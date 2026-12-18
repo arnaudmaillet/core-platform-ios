@@ -342,12 +342,11 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // signal this side can read is client-side, so the gate is the card's
         // own drawing report plus one display refresh — the only observable
         // proxy for "the render server has had a pass with the card in it".
-        // Overlap is free either way: while the source is still up, a live
-        // card is transparent beneath its surface and a cover-only card is a
-        // pixel-identical twin, so no frame in the window can show a
-        // mismatch. See `afterCurrentTransactionCommits` for why the commit
-        // half is a transaction completion rather than the flush it was.
+        // Overlap is free: while the source is up, a live card AND its page
+        // window are transparent beneath the surface (#3003: an opaque floor
+        // was the flash), a cover-only card a pixel-identical twin.
         flight.poseAtSource()
+        flight.card.zoomSourceShowsUnderCard(true)
         Self.afterCurrentTransactionCommits {
             Self.whenReady(ceiling: Self.maximumFirstFrameHold, afterTicks: 1,
                            condition: { [weak card = flight.card] in
@@ -362,6 +361,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                 Self.logFirstFrameHandoff("present", card: flight.card)
                 #endif
                 self.source.setZoomSourceHidden(true)
+                flight.card.zoomSourceShowsUnderCard(false)
             }
         }
 
@@ -1208,10 +1208,10 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // The clip-morph home — card shrinks + rounds + regrows its ring and
         // shadow, chrome fades, dim lifts, the map returns — arriving together,
         // then the landed card snaps into its socket with a uniform dip
-        // (`ZoomLandingBounce`), the released grab's landing too. A property
-        // animator, so the flight can be paused and scrubbed mid-air. The
-        // flight's duration; its push-off is in the curve's departure.
+        // (`ZoomLandingBounce`), the released grab's landing too. A property animator,
+        // so the flight can be paused and scrubbed; its clock on the hero's view (`HeroPacer`).
         let animator = UIViewPropertyAnimator(duration: duration, timingParameters: ZoomLandingBounce.timing)
+        HeroPacer.pace(animator, in: dim)
         #if DEBUG
         // Per frame like the present and the grab: the take-off (a donated
         // surface drawn off its card) and the landing's shape (#2646).
@@ -1297,10 +1297,12 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             // frames, so hold it until the source's own surface is rendering.
             // Re-binding a player layer costs a decode round-trip that no
             // ordering avoids; holding the twin over it for those few frames is
-            // what keeps the dip off screen.
+            // what keeps the dip off screen. The hold keeps the source it asks
+            // (`ZoomLandingHoldSource`, #3003).
             if landsOffScreen {
                 flight.card.removeFromSuperview()
             } else {
+                let held = ZoomLandingHoldSource(self.source)
                 Self.holdCard(
                     flight.card,
                     liveMediaIsDrawing: { [weak card = flight.card] in
@@ -1309,13 +1311,9 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                     liveMediaState: { [weak card = flight.card] in
                         card?.zoomLiveMediaDebugState ?? "card gone"
                     },
-                    finalizeLanding: { [weak sourceRef = self.source] in
-                        sourceRef?.zoomFinalizeLanding()
-                    },
+                    finalizeLanding: held.finalize,
                     path: "animator/tap-back",
-                    while: { [weak sourceRef = self.source] in
-                        sourceRef.map { !$0.zoomLandingMediaIsReady } ?? false
-                    }
+                    while: held.isWaiting
                 )
             }
             self.destination?.setZoomContentHidden(false)

@@ -345,13 +345,13 @@ final class SnapZoomDestination {
         if hidden { host.applyPendingComments(animated: false) }
         // ⚠️ AN ARMED GRAB REFUSES THE HIDE, and refusing it once is not enough.
         //
-        // The hide does not run at the grab's start: it is deferred by a commit
-        // and a display tick, so it lands AFTER the first pan events. Arming
-        // the dismissal set the page visible once and the hide then arrived and
-        // won, which is "the thread disappears the instant I grab" exactly.
-        // Declining here is what makes the visibility hold for the length of
-        // the gesture.
+        // The hide waits for a commit and for the card's surface to draw, so it
+        // lands AFTER the first pan events: arming set the page visible once and
+        // the hide then won ("the thread disappears the instant I grab"). Declined,
+        // the page holds for the gesture; only its picture goes, to the card now
+        // drawing it (#3003: hidden at the grab, the card's cover showed a frame).
         guard !host.flight.isEngagedDismissalActive else {
+            if hidden { host.activeSnapCell?.pageGrab.handMediaToCard() }
             return host.view.alpha = 1
         }
         host.view.alpha = hidden ? 0 : 1

@@ -173,6 +173,15 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     func adoptZoomLiveMedia(_ mirror: (UIView) -> Bool) { media.adoptZoomLiveMedia(mirror) }
     func adoptZoomLiveMediaView(_ view: UIView) { media.adoptZoomLiveMediaView(view) }
     func zoomLiveMediaDidStall() { media.zoomLiveMediaDidStall() }
+    /// While the source still shows the post under the window (a present's
+    /// take-off, #3003), the window's black grounds would be the flash: clear
+    /// until the frame-0 gate hides the source.
+    func zoomSourceShowsUnderCard(_ shows: Bool) {
+        backgroundColor = shows ? .clear : .black
+        backdropView.backgroundColor = shows ? .clear : .black
+        backdropView.isHidden = shows
+        media.zoomSourceShowsUnderCard(shows)
+    }
     func fadeInAdoptedLiveMedia(over duration: TimeInterval) { media.fadeInAdoptedLiveMedia(over: duration) }
     func holdAdoptedLiveMediaUntilLanding() { media.holdAdoptedLiveMediaUntilLanding() }
     func setZoomContentBlend(_ t: CGFloat) { media.setZoomContentBlend(t) }

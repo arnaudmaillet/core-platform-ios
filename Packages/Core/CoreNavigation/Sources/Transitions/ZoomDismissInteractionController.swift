@@ -51,11 +51,11 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     /// Weak, like `destination`: the transition controller owns the source for
     /// the flight's lifetime, and this seam only borrows it. A strong copy
     /// here silently doubled the ownership for no benefit.
-    private weak var source: (any ZoomTransitionSource)?
-    private weak var destination: (any ZoomTransitionDestination)?
+    private(set) weak var source: (any ZoomTransitionSource)?
+    private(set) weak var destination: (any ZoomTransitionDestination)?
     /// Kicks off `dismiss(animated:)` on the presented feed when a grab begins.
     private var onBeginDismiss: (() -> Void)?
-    private weak var pannedView: UIView?
+    private(set) weak var pannedView: UIView?
     /// The grab's pan, which UIKit's own pops wait on
     /// (`NativePopSubordination`).
     private(set) weak var pan: ZoomDismissPan?
@@ -156,7 +156,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     /// is chosen from the hand's velocity in `gestureRecognizerShouldBegin`
     /// and holds for the gesture's whole lifetime.
     private var axes: Set<ZoomDismissAxis> = [.horizontal]
-    private var activeAxis: ZoomDismissAxis = .horizontal
+    var activeAxis: ZoomDismissAxis = .horizontal
 
     #if DEBUG
     /// Which axes this driver was armed for, so a harness can pick the one it
@@ -277,18 +277,43 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         isInteracting = true
         // Freeze the pager so a diagonal drag can't page mid-dismiss.
         destination?.setContentScrollEnabled(false)
-        // Triggers dismissal; UIKit calls startInteractiveTransition(_:)
-        // synchronously within, so the flight is staged when this returns.
+        // Triggers dismissal; UIKit may stage it (`startInteractiveTransition`)
+        // only in its next layout pass, after this pass's pan events (#3004).
         onBeginDismiss?()
     }
 
     // MARK: - UIViewControllerInteractiveTransitioning
 
+    /// Stages the flight (`stageFlight`), then flies a release that came first
+    /// (#3004) — a turn later: UIKit runs this inside an implicit animation.
+    func startInteractiveTransition(_ context: any UIViewControllerContextTransitioning) {
+        stageFlight(context)
+        guard unstagedRelease != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let held = self.unstagedRelease else { return }
+            self.unstagedRelease = nil
+            guard self.context != nil, let view = self.pannedView else { return }
+            self.releaseGrab(translation: held.translation, velocity: held.velocity, ended: held.ended, in: view)
+        }
+    }
+
+    /// A release that came before the pop was staged (#3004).
+    private var unstagedRelease: (translation: CGPoint, velocity: CGPoint, ended: Bool)?
+
+    /// Whether the close `onBeginDismiss` asked for is on its way and not yet
+    /// staged: the screen already off its stack (or being dismissed). A seam,
+    /// so a test can say so without UIKit.
+    var dismissalIsPending: @MainActor (any ZoomTransitionDestination) -> Bool = { destination in
+        guard let screen = destination as? UIViewController else { return false }
+        if screen.isBeingDismissed { return true }
+        return screen.navigationController.map { !$0.viewControllers.contains(screen) } ?? false
+    }
+
     /// Stages the same flight the non-interactive animator flies — card,
     /// shadow, dim, receded map — at the page's own pose, and hands control to
     /// the pan events. No animation is started, at staging or at `.began`:
     /// the drag phase owns the card frame-by-frame.
-    func startInteractiveTransition(_ context: any UIViewControllerContextTransitioning) {
+    private func stageFlight(_ context: any UIViewControllerContextTransitioning) {
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
             print("[zoom-live] GRAB from rest: staging own flight")
@@ -767,13 +792,20 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         GrabFramePacer.shared.released()
         #endif
         guard isInteracting, let context, let flight else {
-            // A grab that armed but never got a transition to drive (the pop
-            // was refused, or another driver took it). Left armed, this driver
-            // refused every later pan (`!isInteracting` in its begin gate),
-            // the pager stayed frozen, and `ZoomTransitionController` handed
-            // this dead driver the NEXT pop of the feed, a chevron included,
-            // which then waited forever for pan events.
-            if isInteracting, context == nil { abandonUnstagedGrab() }
+            // ⚠️ RELEASED BEFORE UIKIT STAGED THE POP (#3004). UIKit may start a
+            // pop a pass after `popViewController`, so a flick whose pan began and
+            // ended in one pass arrives here first. Dropped, the pop then staged a
+            // grab no finger would release: the page frozen in the grab, every
+            // later pan and the chevron refused. It is held and flown once staged
+            // (`startInteractiveTransition`). A pop that never comes (refused, or
+            // another driver took it) disarms the driver, or it refused every
+            // later pan, froze the pager and was handed the feed's next pop.
+            guard isInteracting, context == nil else { return }
+            if let destination, dismissalIsPending(destination) {
+                unstagedRelease = (translation, velocity, ended)
+            } else {
+                abandonUnstagedGrab()
+            }
             return
         }
         isInteracting = false
@@ -921,11 +953,11 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             settleRelease(flight: flight, at: flight.pageFrame, commit: false, generation: generation)
             return
         }
-        // A commit LANDS like the tap-back: its curve, then the uniform bounce
-        // (`ZoomLandingBounce`), which the hand's release speed deepens.
+        // A commit LANDS like the tap-back, its clock on the hero's own view (`HeroPacer`, #3004).
         let landingAnimator = UIViewPropertyAnimator(
             duration: ZoomFlight.springDuration, timingParameters: ZoomLandingBounce.timing
         )
+        HeroPacer.pace(landingAnimator, in: dim ?? context.containerView)
         landingAnimator.addAnimations {
             flight.land(with: bounce) {
                 self.destination?.setZoomDismissState(state)
@@ -1036,6 +1068,9 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                     card.removeFromSuperview()
                     break
                 }
+                // The hold keeps the source it asks (#3003): this controller,
+                // its only owner for a map face, may go before the hold ends.
+                let held = ZoomLandingHoldSource(source)
                 ZoomAnimator.holdCard(card,
                                       liveMediaIsDrawing: { [weak card] in
                                           card?.zoomLiveMediaIsDrawing ?? true
@@ -1043,13 +1078,9 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                                       liveMediaState: { [weak card] in
                                           card?.zoomLiveMediaDebugState ?? "card gone"
                                       },
-                                      finalizeLanding: { [weak sourceRef = source] in
-                                          sourceRef?.zoomFinalizeLanding()
-                                      },
+                                      finalizeLanding: held.finalize,
                                       path: "grab",
-                                      while: { [weak sourceRef = source] in
-                                          sourceRef.map { !$0.zoomLandingMediaIsReady } ?? false
-                                      })
+                                      while: held.isWaiting)
             case .removeCardNow:
                 card?.removeFromSuperview()
             case .restoreDestinationContent:
@@ -1123,54 +1154,6 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         catchPercentOffset = 0
         reportedPercent = 0
     }
-
-    #if DEBUG
-    /// Scripted grab for sim recordings (`-maps-demo-grab`): touch injection
-    /// is impossible in the simulator, so this walks the exact
-    /// begin/update/release path a finger drives — a diagonal drag to
-    /// (`peakProgress` × span, `drift` across it), a hold, then a release.
-    /// Whether it completes or springs back is decided by the same threshold
-    /// logic as a real release. `axis` substitutes for the velocity vetting a
-    /// real gesture gets in `gestureRecognizerShouldBegin`.
-    func debugPerformGrab(
-        peakProgress: CGFloat, verticalDrift: CGFloat = 0, axis: ZoomDismissAxis = .horizontal
-    ) async {
-        guard let view = pannedView else { return }
-        // ⚠️ THE SAME TWO AUTHORITIES A FINGER PASSES, or this script reports on
-        // a transition the app would never have run.
-        //
-        // `gestureRecognizerShouldBegin` cannot be called here — it needs a real
-        // recognizer with a velocity — so the two gates that decide whether this
-        // driver claims a drag AT ALL are restated. Everything else in that
-        // method is about touches and timing; these two are about the post.
-        //
-        // Without them the harness drove a hero over a landing the hero refuses,
-        // filmed it, and called the result the product's behaviour. The card
-        // close is what a finger gets there, and it was never once measured.
-        guard DismissalArbiter.heroCarries(
-            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero,
-            landingTakesTextPage: source?.zoomLandingTakesTextPage
-        ) else {
-            print("[zoom-live] scripted grab DECLINED"
-                + " kind=\(String(describing: destination?.zoomDismissalKind))"
-                + " landingAcceptsHero=\(String(describing: source?.zoomLandingAcceptsHero))")
-            return
-        }
-        activeAxis = axis
-        beginGrab()
-        let peak = axis.offset(
-            along: peakProgress * axis.span(of: view.bounds.size), across: verticalDrift
-        )
-        let steps = 30
-        for step in 1...steps {
-            try? await Task.sleep(nanoseconds: 16_000_000)
-            let t = CGFloat(step) / CGFloat(steps)
-            updateDrag(translation: CGPoint(x: peak.x * t, y: peak.y * t), in: view)
-        }
-        try? await Task.sleep(nanoseconds: 250_000_000)
-        releaseGrab(translation: peak, velocity: .zero, ended: true, in: view)
-    }
-    #endif
 }
 
 // MARK: - Direction and coexistence
