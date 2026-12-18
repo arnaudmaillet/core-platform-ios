@@ -204,7 +204,74 @@ struct DismissDragCatchTests {
         }
     }
 
+    /// #3004: a released grab flies its whole landing even when what it
+    /// carries drops its animations mid-flight — the device's one-frame cut.
+    /// A property animator ends when the one animation holding its clock
+    /// stops, wherever UIKit put it (`HeroPacer`): here the clock is taken off
+    /// every view but the hero's pacer, and the page and the presenter drop
+    /// every animation they have, as a page's own views and glass do.
+    @Test func aLandingFliesWhenThePageDropsItsAnimations() async throws {
+        try await hosting { rig in
+            let view = rig.feed.view!
+            rig.driver.beginGrab()
+            rig.driver.updateDrag(translation: CGPoint(x: 300, y: 0), in: view)
+            let card = try #require(rig.driver.debugFlightCard)
+            let released = CACurrentMediaTime()
+            rig.driver.releaseGrab(translation: CGPoint(x: 300, y: 0), velocity: .zero, ended: true, in: view)
+            let clocks = Self.layers(in: rig.window.layer).filter { !Self.clockKeys(on: $0).isEmpty }
+            #expect(clocks.allSatisfy { $0.delegate is HeroPacer }, "the landing's clock is on a view the hero does not own")
+            Self.dropEveryAnimationButTheHeros(rig)
+            let arrived = try await Self.firstSeen(in: rig, since: released) {
+                (card.layer.presentation()?.bounds.width ?? .infinity) <= 121
+            }
+            #expect(rig.context.completed == true)
+            #expect(arrived > Self.cutWindow, "the card cut to its tile \(arrived) s after the release")
+        }
+    }
+
     // MARK: - Harness
+
+    /// A cut shows the card at its end a frame or two after the release; no
+    /// landing gets there in under a tenth of a second.
+    private static let cutWindow: CFTimeInterval = 0.1
+
+    /// How long after `since` `isAtTheEnd` first held on the PRESENTED card
+    /// (the model is at the end from the release on), watched until the
+    /// transition completes. Read against `cutWindow`: a starved main actor
+    /// only sees it later, never sooner.
+    private static func firstSeen(
+        in rig: CatchRig, since start: CFTimeInterval, _ isAtTheEnd: () -> Bool
+    ) async throws -> CFTimeInterval {
+        var seen: CFTimeInterval = .infinity
+        for _ in 0..<1_000 where rig.context.completed == nil {
+            if seen == .infinity, isAtTheEnd() { seen = CACurrentMediaTime() - start }
+            try await Task.sleep(nanoseconds: 4_000_000)
+        }
+        return min(seen, CACurrentMediaTime() - start)
+    }
+
+    /// Takes the clock off every view but the hero's pacer, and the page and
+    /// the presenter drop every animation, as a page's own views and glass do.
+    private static func dropEveryAnimationButTheHeros(_ rig: CatchRig) {
+        for layer in layers(in: rig.window.layer) where !(layer.delegate is HeroPacer) {
+            clockKeys(on: layer).forEach(layer.removeAnimation(forKey:))
+        }
+        layers(in: rig.feed.view.layer).forEach { $0.removeAllAnimations() }
+        layers(in: rig.presenter.view.layer).forEach { $0.removeAllAnimations() }
+    }
+
+    /// Every layer under `root`, `root` included.
+    private static func layers(in root: CALayer) -> [CALayer] {
+        [root] + (root.sublayers ?? []).flatMap { layers(in: $0) }
+    }
+
+    /// The keys of a property animator's clock on `layer`: UIKit's progress
+    /// animation (`uiFractionalProgress`).
+    private static func clockKeys(on layer: CALayer) -> [String] {
+        (layer.animationKeys() ?? []).filter {
+            (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "uiFractionalProgress"
+        }
+    }
 
     /// Animation keys on a layer other than the give's transform.
     private static func springKeys(on layer: CALayer) -> [String] {
@@ -287,13 +354,23 @@ private final class CatchCard: UIView, ZoomFlightCard {
 
 private final class CatchFeed: UIViewController, ZoomTransitionDestination {
     private(set) var lastState: ZoomDismissState?
+    /// The page the grab carries: it rides the card's curve, as a real page's
+    /// window does.
+    private let page = UIView()
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.addSubview(page)
+    }
     func zoomTargetFrame(in container: UICoordinateSpace) -> CGRect { .zero }
     func zoomFlightChrome() -> UIView? { nil }
     func setZoomContentHidden(_ hidden: Bool) {}
     func zoomTransitionDidEnd() {}
     var isReadyForInteractiveDismissal: Bool { true }
     func setContentScrollEnabled(_ enabled: Bool) {}
-    func setZoomDismissState(_ state: ZoomDismissState) { lastState = state }
+    func setZoomDismissState(_ state: ZoomDismissState) {
+        lastState = state
+        page.frame = state.card
+    }
 }
 
 /// Just enough of UIKit's transition context to run the grab: views, frames,

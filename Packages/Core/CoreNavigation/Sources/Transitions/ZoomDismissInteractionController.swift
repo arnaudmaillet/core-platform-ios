@@ -953,11 +953,11 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             settleRelease(flight: flight, at: flight.pageFrame, commit: false, generation: generation)
             return
         }
-        // A commit LANDS like the tap-back: its curve, then the uniform bounce
-        // (`ZoomLandingBounce`), which the hand's release speed deepens.
+        // A commit LANDS like the tap-back, its clock on the hero's own view (`HeroPacer`, #3004).
         let landingAnimator = UIViewPropertyAnimator(
             duration: ZoomFlight.springDuration, timingParameters: ZoomLandingBounce.timing
         )
+        HeroPacer.pace(landingAnimator, in: dim ?? context.containerView)
         landingAnimator.addAnimations {
             flight.land(with: bounce) {
                 self.destination?.setZoomDismissState(state)

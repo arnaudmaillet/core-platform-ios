@@ -1208,10 +1208,10 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // The clip-morph home — card shrinks + rounds + regrows its ring and
         // shadow, chrome fades, dim lifts, the map returns — arriving together,
         // then the landed card snaps into its socket with a uniform dip
-        // (`ZoomLandingBounce`), the released grab's landing too. A property
-        // animator, so the flight can be paused and scrubbed mid-air. The
-        // flight's duration; its push-off is in the curve's departure.
+        // (`ZoomLandingBounce`), the released grab's landing too. A property animator,
+        // so the flight can be paused and scrubbed; its clock on the hero's view (`HeroPacer`).
         let animator = UIViewPropertyAnimator(duration: duration, timingParameters: ZoomLandingBounce.timing)
+        HeroPacer.pace(animator, in: dim)
         #if DEBUG
         // Per frame like the present and the grab: the take-off (a donated
         // surface drawn off its card) and the landing's shape (#2646).
