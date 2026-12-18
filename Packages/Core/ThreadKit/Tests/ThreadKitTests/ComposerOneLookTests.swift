@@ -245,8 +245,8 @@ struct ComposerOneLookTests {
 
     /// Rest → focus → a one-line draft → several lines, on every host:
     ///
-    /// - the placeholder at the text's start, where it stays on focus; "·
-    ///   hold for voice" at rest only;
+    /// - the placeholder at the text's start, where it stays on focus; "🎙
+    ///   hold for voice" at the field's end at rest only (#3014);
     /// - the gallery and emote capsule, the avatar and the field's end never
     ///   move, and the own bubble stays the emote button;
     /// - the send shows inside the field from the first character, at its
@@ -321,22 +321,94 @@ struct ComposerOneLookTests {
         #expect(Still(bar, in: window).matches(rest), "\(host): the row moved with the lines")
     }
 
-    /// The hint drops first where the words and it don't fit: a narrow
-    /// field keeps the words alone; a wide one wears both.
-    @Test func theHintDropsFirstWhereItDoesNotFit() {
-        #expect(CommentsInputBar.placeholderHintFits(needed: 200, available: 240))
-        #expect(!CommentsInputBar.placeholderHintFits(needed: 241, available: 240))
-        #expect(!CommentsInputBar.placeholderHintFits(needed: 10, available: 0))
-        for (width, shows) in [(CGFloat(402), true), (190, false)] {
+    /// "🎙 hold for voice" stands at the field's TRAILING edge (#3014, the
+    /// owner 2026-12-18), the words staying at its start: the owner's
+    /// microphone in outline, then the hint's words, as far in from the
+    /// field's end as the words are from its start, on their line. A draft
+    /// brings the send into that same place and the hint goes; focus takes
+    /// it away. On every host whose field records.
+    @Test(arguments: Host.allCases)
+    func theHintStandsAtTheFieldsTrailingEdgeBehindTheMicrophone(host: Host) throws {
+        let stage = Self.stage(host)
+        defer { stage.tearDown() }
+        let bar = stage.bar
+        #expect(ComposerVoiceHintView.symbol == .mic, "not the microphone's outline: \(ComposerVoiceHintView.symbol)")
+        let content = bar.field.contentView.bounds
+        let inset = CommentsInputBar.placeholderInset(padding: bar.textView.textContainer.lineFragmentPadding)
+        let words = bar.debugPlaceholderFrame
+        let shown = bar.debugVoiceHintShown
+        try #require(shown != .none, "\(host): no hint at rest")
+        #expect(bar.debugPlaceholder == bar.debugPlaceholderWords, "\(host): the hint is still in the words' line")
+        let (glyph, hintWords) = bar.debugVoiceHintFrames
+        let end = shown == .glyphAndWords ? hintWords.maxX : glyph.maxX
+        #expect(abs(end - (content.maxX - inset)) < 1, "\(host): the hint does not end at the field's end: \(end) in \(content)")
+        #expect(abs(glyph.midY - words.midY) < 1, "\(host): the microphone is off the words' line: \(glyph) vs \(words)")
+        #expect(glyph.minX >= words.maxX + CommentsInputBar.voiceHintGap - 0.5, "\(host): the hint runs into the words")
+        if shown == .glyphAndWords {
+            #expect(abs(hintWords.minX - glyph.maxX - ComposerVoiceHintView.glyphGap) < 1, "\(host): the microphone is not 4 pt from its words")
+        }
+        // A draft: the send in the hint's place, the hint gone.
+        bar.draftText = "Hi"
+        stage.layout()
+        let send = bar.debugFieldSend.frame
+        #expect(bar.debugShowsFieldSend && send.maxX > end - 1 && send.minX < end, "\(host): the send is not where the hint stood: \(send) vs \(end)")
+        #expect(bar.placeholderLabel.isHidden, "\(host): the hint stayed beside a draft")
+        bar.draftText = ""
+        stage.layout()
+        #expect(!bar.placeholderLabel.isHidden && bar.debugVoiceHintShown == shown, "\(host): the hint did not come back")
+        // Focus: the hint, microphone included, goes.
+        bar.textView.inputView = UIView(frame: .zero)
+        try #require(bar.textView.becomeFirstResponder(), "\(host): the field took no focus")
+        stage.layout()
+        #expect(bar.debugVoiceHintShown == .none, "\(host): the hint stayed on focus")
+    }
+
+    /// Where room runs out the hint's words drop first, then its microphone;
+    /// the placeholder's words are never cut for it. Pure, then drawn: a
+    /// field shrinking from a wide host to a narrow one goes whole → the
+    /// microphone alone → nothing, never back, and the microphone stays on
+    /// the narrowest supported width.
+    @Test func theHintsWordsDropFirstThenItsMicrophone() {
+        let fit = CommentsInputBar.voiceHintFit
+        let gap = CommentsInputBar.voiceHintGap
+        #expect(fit(100, 110, 18, 100 + gap + 110) == .glyphAndWords)
+        #expect(fit(100, 110, 18, 100 + gap + 109) == .glyph)
+        #expect(fit(100, 110, 18, 100 + gap + 18) == .glyph)
+        #expect(fit(100, 110, 18, 100 + gap + 17) == .none)
+        #expect(fit(100, 110, 18, 0) == .none)
+
+        func bar(width: CGFloat, conversation: Bool) -> CommentsInputBar {
             let bar = CommentsInputBar()
-            bar.configuration = .commentsSheet
+            if conversation {
+                bar.configuration = .conversation(voice: .message, attachments: [Self.library])
+                bar.defaultPlaceholder = "Message…"
+            } else {
+                bar.configuration = .commentsSheet
+            }
             bar.onVoiceHold = { _ in }
             bar.frame = CGRect(x: 0, y: 0, width: width, height: 120)
             bar.layoutIfNeeded()
-            #expect(bar.debugPlaceholderHint == CommentsInputBar.voiceHint)
-            #expect(bar.debugShowsVoiceHint == shows, "\(width) pt: \(bar.debugPlaceholder ?? "-")")
-            #expect(bar.debugPlaceholderWords == "Add a comment…", "the words dropped before the hint")
+            return bar
         }
+        let order: [ComposerVoiceHintView.Shown] = [.glyphAndWords, .glyph, .none]
+        var seen: [ComposerVoiceHintView.Shown] = []
+        for width in stride(from: CGFloat(440), through: 140, by: -10) {
+            let bar = bar(width: width, conversation: false)
+            let shown = bar.debugVoiceHintShown
+            if let last = seen.last {
+                #expect(order.firstIndex(of: shown)! >= order.firstIndex(of: last)!, "\(width) pt: \(shown) after \(last)")
+            }
+            seen.append(shown)
+            #expect(bar.debugPlaceholderWords == "Add a comment…", "the words dropped before the hint")
+            if shown != .none {
+                let label = bar.placeholderLabel
+                #expect(label.frame.width >= label.intrinsicContentSize.width - 0.5, "\(width) pt: the words were cut for the hint")
+            }
+        }
+        #expect(seen.first == .glyphAndWords && seen.contains(.glyph) && seen.last == ComposerVoiceHintView.Shown.none, "\(seen)")
+        // The narrowest supported iPhone (375 pt), a conversation's field
+        // beside its gallery and emote capsule: the microphone at least.
+        #expect(bar(width: 375 - 2 * Spacing.lg, conversation: true).debugVoiceHintShown != .none)
     }
 
     /// The placeholder's words and hint, per axis: the hint follows the

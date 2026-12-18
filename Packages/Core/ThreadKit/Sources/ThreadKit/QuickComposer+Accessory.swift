@@ -29,7 +29,7 @@ extension QuickComposer {
 ///
 /// ```
 ///   (💬→ 12) ( 👏 👑 👍 😆 🤣 → )             ← one line: the row
-///   [◉][Add a comment… · hold for voice][☺]
+///   [◉][Add a comment…  🎙 hold for voice][☺]
 ///
 ///                                     (👏)   ← from line 2: the bubble
 ///   [◉][So good, the light at the  ][☺]

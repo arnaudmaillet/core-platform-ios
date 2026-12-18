@@ -546,7 +546,8 @@ struct VoiceComposerTests {
         bar.debugTextView.raisesNoKeyboard()
         bar.defaultPlaceholder = "Message…"
         bar.layoutIfNeeded()
-        #expect(bar.debugPlaceholder == "Message…" + CommentsInputBar.voiceHintSeparator + CommentsInputBar.voiceHint)
+        // The words lead; the hint stands apart, at the field's end (#3014).
+        #expect(bar.debugPlaceholder == "Message…" && bar.debugPlaceholderHint == CommentsInputBar.voiceHint)
         #expect(bar.debugFieldHoldBegins)
         let resting = bar.debugPlaceholderFrame.minX
         bar.debugTextView.becomeFirstResponder()

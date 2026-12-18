@@ -13,7 +13,7 @@ import UIKit
 ///   ┌───────────────────────────────┐
 ///   │   post (dim)                  │  ← stays put, plays on; a tap here closes
 ///   │(💬→ 12)(👏 👑 👍 😆 🤣 😮 →)  │  ← the accessory row, in glass (#2913)
-///   │[◉][Add a comment… · hold…][☺]│  ← the composer: the one look, every host
+///   │[◉][Add a comment…   🎙 hold…][☺]│  ← the composer: the one look, every host
 ///   │▓▓▓▓▓▓▓▓▓ keyboard ▓▓▓▓▓▓▓▓▓▓▓│  ← dark keys over media
 ///   └───────────────────────────────┘
 /// ```

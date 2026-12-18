@@ -693,7 +693,7 @@ public final class CommentsInputBar: UIView {
     var debugShowsFieldSend: Bool { sendShown && !fieldSendButton.isHidden && sendSlotWidth.constant > 0 }
     /// The emote panel stands in for the keyboard.
     var debugShowsEmotePanel: Bool { emotes.isShowingPanel }
-    /// The placeholder's words, the hint's included when it shows.
+    /// The placeholder's words (the hint stands apart since #3014).
     var debugPlaceholder: String? { placeholderLabel.text }
     /// The placeholder's frame and the field's, in the field's space.
     var debugPlaceholderFrame: CGRect { placeholderLabel.frame }
@@ -1185,12 +1185,12 @@ public final class CommentsInputBar: UIView {
     /// Plays its emotes in place while composing (#699); read and written
     /// through `plainText`, the emoji and `:code:`s that are sent.
     let textView = EmoteTextView()
-    /// At the text's start in every state (#2913): the host's words, and the
-    /// quieter "· hold for voice" where the field records
-    /// (`CommentsInputBar+Placeholder`).
+    /// At the text's start in every state (#2913): the host's words.
     let placeholderLabel = UILabel()
-    /// The placeholder's words and its hint, as last resolved; the label
-    /// wears the hint only while it fits (`fitPlaceholder`).
+    /// "🎙 hold for voice" at the field's end, at rest (#3014), riding the label.
+    let voiceHintView = ComposerVoiceHintView()
+    /// The words and the hint, as last resolved; the hint drops for room
+    /// (`fitPlaceholder`, `CommentsInputBar+Placeholder`).
     var placeholderWords = "Add a comment…"
     var placeholderHint: String?
     /// The emote panel and the inline `:query` strip for this field; the own
