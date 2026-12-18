@@ -260,6 +260,35 @@ struct SnapMediaAreaTests {
         #expect(reduced.1.allSatisfy { $0 == 1 }, "not black under Reduce Transparency: \(reduced.1)")
     }
 
+    #if DEBUG
+    /// `-scrim-instagram` (#3012, DEBUG): Instagram's measured gradient, from
+    /// the line: one curve, never lighter going down, no step at the line, its
+    /// fall under the line Instagram's — and the ramp's band, darker than the
+    /// picture, fitted under it row by row, so the slope above the line is the
+    /// curve's own and not the band's darkening.
+    @Test func instagramsGradientRunsThroughTheLineWithTheBandFittedUnderIt() {
+        typealias Curve = SnapInstagramScrim
+        #expect(Curve.bandDarkening == MediaBackdrop.darkening)
+        let rows = Array(stride(from: CGFloat(200), through: -100, by: -0.5))
+        let lights = rows.map { Curve.light(above: $0) }
+        #expect(zip(lights, lights.dropFirst()).allSatisfy { $1 <= $0 + 0.000_1 }, "lighter going down")
+        #expect(abs(Curve.light(above: 0.25) - Curve.light(above: -0.25)) < 0.002, "a step at the line")
+        #expect(Curve.light(above: Curve.height) == 1)
+        let bottom = Curve.light(above: -88) / Curve.light(above: 0)
+        #expect(abs(bottom - (1 - Curve.falloff * 88)) < 0.001)
+        for above in stride(from: CGFloat(0), through: 40, by: 0.5) {
+            let picture = 1 - Curve.bandDarkening * Curve.rampOpacity(above: above)
+            let composite = (1 - Curve.overlayAlpha(above: above, ramp: true)) * picture
+            #expect(abs(composite - Curve.light(above: above)) < 0.002,
+                    "the band does not fit under the curve \(above) pt above the line: \(composite)")
+        }
+        for under in stride(from: CGFloat(0), through: 100, by: 1) {
+            let mirror = (1 - Curve.bandDarkening) * (1 - Curve.veilAlpha(under: under))
+            #expect(abs(mirror - Curve.light(above: -under)) < 0.002, "the veil is off \(under) pt under the line")
+        }
+    }
+    #endif
+
     // MARK: - The flight
 
     /// Flag on, every media page names its area to the flight — a filling
