@@ -1179,11 +1179,10 @@ extension ZoomDismissInteractionController: UIGestureRecognizerDelegate {
         // ⚠️ ONLY FOR A POST THAT HAS SOMETHING TO FLY.
         //
         // This screen is a pager: the post dismissed is not always the one that
-        // opened it, and a text page has no media for a hero to carry (but onto
-        // the top of one, #2952). Refusing leaves the drag to the card close —
-        // both gate on one question from opposite sides: one claims the grab.
-        guard DismissalArbiter.heroCarries(kind: destination?.zoomDismissalKind,
-                                           landingTakesTextPage: source?.zoomLandingTakesTextPage)
+        // opened it, and a text page has no media for a hero to carry.
+        // Refusing leaves the drag to the slide close — both gate on one
+        // question from opposite sides: one claims the grab.
+        guard DismissalArbiter.heroCarries(kind: destination?.zoomDismissalKind)
         else { return grabLog("post wants a card, not a hero", false) }
         // ⚠️ AND ONLY WHERE THERE IS SOMETHING TO FLY IT ONTO — see
         // `ZoomTransitionSource.zoomLandingAcceptsHero`.
@@ -1196,8 +1195,7 @@ extension ZoomDismissInteractionController: UIGestureRecognizerDelegate {
         // Both halves together are `DismissalArbiter.heroCarries` — the one
         // rule the card close asks from the other side.
         guard DismissalArbiter.heroCarries(
-            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero,
-            landingTakesTextPage: source?.zoomLandingTakesTextPage
+            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero
         ) else { return grabLog("landing cannot receive a hero", false) }
         // `context == nil` only covers OUR transitions. A pop of a screen
         // pushed above the feed (profile, comments) can still be settling —

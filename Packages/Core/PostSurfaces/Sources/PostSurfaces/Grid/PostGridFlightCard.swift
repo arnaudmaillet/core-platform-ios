@@ -411,10 +411,9 @@ final public class PostGridFlightCard: UIView {
     /// only soften.
     ///
     /// An operand that is not a photograph is still fine as long as it is an
-    /// opaque IMAGE: a text page can hand in the flat ground it was drawn on and
-    /// the fade runs from that colour to the tile. What must never arrive here is
-    /// its TEXT — blending two runs of text draws both of them, which is the law
-    /// this whole channel is built around.
+    /// opaque IMAGE. What must never arrive here is TEXT — blending two runs of
+    /// text draws both of them, which is the law this whole channel is built
+    /// around.
     ///
     /// ⚠️ CALLER CONTRACT: this is the picture a card flies when it has no LIVE
     /// one. A card that is still holding a live surface at the landing lands on

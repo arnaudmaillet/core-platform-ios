@@ -359,10 +359,7 @@ extension MapsViewController: MapCanvasDelegate {
             anchor: anchor,
             thumbnail: thumbnail,
             liveView: liveView,
-            // A heard text post's tile flies as a media's cover (#2952).
-            face: anchor.marker.map { marker in
-                (canvas as? MapboxCanvas)?.textTile(for: marker) != nil ? .media : Self.face(of: marker)
-            } ?? .media,
+            face: anchor.marker.map(Self.face(of:)) ?? .media,
             // The marker's ring and badge ride the flight, so the card is the
             // tapped marker's twin down to its furniture.
             dress: anchor.marker.map { dress(for: $0) } ?? .neutral,
@@ -522,10 +519,7 @@ extension MapsViewController: MapCanvasDelegate {
         // `.hero` forward comes first, so a media post's close is still the
         // flight. A row face's reader holds one kind of page (#1421): media
         // only, nothing for the slide to carry.
-        // A heard text post's tile (#2952) takes every close through the hero,
-        // its text pages included (`zoomLandingTakesTextPage`): no slide close
-        // beside it — ONE close, the way it opened.
-        guard anchor.marker != nil, !source.zoomLandingTakesTextPage else { return }
+        guard anchor.marker != nil else { return }
         attachCardCloseAlongsideFlight(feed: feedVC, on: nav)
     }
 

@@ -11,9 +11,8 @@
 ///
 /// The hero carries a close when BOTH of these hold:
 /// - the post on screen has a picture to fly (`zoomDismissalKind == .hero`;
-///   a screen that is not a destination at all has nothing to fly) — or it is
-///   a text page and the landing is the top of one (`landingTakesTextPage`,
-///   #2952: the map's text tile), whose own picture the card flies;
+///   a screen that is not a destination at all has nothing to fly) — a text
+///   page never has, wherever it lands (#3019);
 /// - the row it lands on can receive a picture (`zoomLandingAcceptsHero`).
 ///
 /// A missing answer (`nil`) is "no objection": only an explicit `false`
@@ -21,10 +20,8 @@
 public enum DismissalArbiter {
     public static func heroCarries(
         kind: ZoomDismissalKind?,
-        landingAcceptsHero: Bool? = nil,
-        landingTakesTextPage: Bool? = nil
+        landingAcceptsHero: Bool? = nil
     ) -> Bool {
-        let flies = kind == .hero || (kind == .card && landingTakesTextPage == true)
-        return flies && landingAcceptsHero != false
+        kind == .hero && landingAcceptsHero != false
     }
 }
