@@ -72,10 +72,11 @@ struct PersonListContractGuardTests {
         return false
     }
 
-    /// Whether `code` lays a face and a label out in a row of its own.
+    /// Whether `code` lays a face and a label out in a row of its own — a
+    /// time label (`TimeLabel`, #3028) counts as one.
     static func buildsAvatarRow(_ code: String) throws -> Bool {
         try declaresRow(code) && buildsFace(code)
-            && ["UILabel(", "nameLabel", "displayName"].contains { code.contains($0) }
+            && ["UILabel(", "TimeLabel(", "nameLabel", "displayName"].contains { code.contains($0) }
     }
 
     /// Whether `code` registers the shared row or its skeleton by hand.
