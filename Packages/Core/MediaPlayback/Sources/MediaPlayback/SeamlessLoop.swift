@@ -36,6 +36,19 @@ import CoreModels
 /// So the player starts at `.none`, takes `.advance` when the copy playing is
 /// ready, and goes back to `.none` as soon as any copy fails: the failed item
 /// stays current, and a failed twin turns the next wrap into a seek.
+///
+/// ⚠️ **THE COPY THAT ENDED IS RECYCLED WHEN IT LEAVES THE QUEUE, NOT WHEN
+/// THE END IS ANNOUNCED.** The main queue hears `AVPlayerItemDidPlayToEndTime`
+/// BEFORE the queue's move shows in `currentItem` (measured in the app, on
+/// a clip and a post's track: the copy that ended still current, past its
+/// length). Read there, "still current" looked like an unarmed queue: the copy
+/// was sought back in place, the queue dropped it all the same, it was never
+/// queued again, and at the twin's end the queue ran dry — no item, the
+/// player waiting for ever, the picture frozen and the page's line loading
+/// (the owner's device, 2026-12-18). So the end notification only loops an
+/// UNARMED queue (a seek, as before the queue), and the queue's own move,
+/// observed on `currentItem`, takes the copy that left back to its start and
+/// behind the one playing.
 @MainActor
 public final class SeamlessLoop {
     /// How long each side of the seam fades, in seconds: out before the end,
@@ -61,6 +74,8 @@ public final class SeamlessLoop {
     private var fades: Task<Void, Never>?
     /// The copies' status, which arms the queue's advance (see the type).
     private var statusObservations: [NSKeyValueObservation] = []
+    /// The player's current item: the queue moving on to the next copy.
+    private var queueObservation: NSKeyValueObservation?
     private var isLooping = true
 
     /// Loops `item`, which must be `player`'s current item, from now on.
@@ -79,13 +94,20 @@ public final class SeamlessLoop {
                 }
             }
         }
+        // The copy that LEFT, named by identity: an item is not `Sendable`.
+        queueObservation = player.observe(\.currentItem, options: [.old]) { @Sendable [weak self] _, change in
+            let left = (change.oldValue ?? nil).map(ObjectIdentifier.init)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.queueMoved(leaving: left) }
+            }
+        }
         for copy in items {
             tokens.add(NotificationCenter.default.addObserver(
                 forName: .AVPlayerItemDidPlayToEndTime, object: copy, queue: .main
             ) { [weak self, weak copy] _ in
                 MainActor.assumeIsolated {
                     guard let self, let copy else { return }
-                    self.wrap(after: copy)
+                    self.ended(copy)
                 }
             })
         }
@@ -111,6 +133,8 @@ public final class SeamlessLoop {
         isLooping = false
         statusObservations.forEach { $0.invalidate() }
         statusObservations = []
+        queueObservation?.invalidate()
+        queueObservation = nil
         tokens.removeAll()
         fades?.cancel()
         fades = nil
@@ -135,35 +159,48 @@ public final class SeamlessLoop {
         }
     }
 
-    /// The copy that ended has left the queue, which has moved on to the
-    /// other: it goes back to its start and behind the one playing.
-    private func wrap(after ended: AVPlayerItem) {
-        guard let player else { return }
+    /// A copy reached its end. An armed queue moves on by itself, and its
+    /// move (`queueMoved`) recycles the copy — even while `currentItem` still
+    /// names the copy that ended here (see the type). Unarmed, nothing moves:
+    /// the loop is a seek of the copy, as it was before the queue.
+    private func ended(_ copy: AVPlayerItem) {
+        guard isLooping, let player, player.actionAtItemEnd != .advance, player.currentItem === copy else { return }
         wraps += 1
-        let playing = player.currentItem
-        if let playing, playing !== ended {
-            Self.carry(from: ended, to: playing)
+        if copy.status == .readyToPlay {
+            copy.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
         }
+        player.play()
+        onWrap?()
+    }
+
+    /// The queue moved on from the copy `left` names: once that copy has left
+    /// the queue for the next copy (or for nothing: both ended before the main
+    /// queue came here), it goes back to its start and behind the one playing.
+    /// A move to an item that is not a copy is a caller's replace, not a turn.
+    private func queueMoved(leaving left: ObjectIdentifier?) {
+        guard isLooping, let player, let left,
+              let ended = items.first(where: { ObjectIdentifier($0) == left }),
+              !player.items().contains(where: { $0 === ended }), ended.status != .failed
+        else { return }
+        let playing = player.currentItem
+        if let playing, !items.contains(where: { $0 === playing }) { return }
+        wraps += 1
+        if let playing { Self.carry(from: ended, to: playing) }
         // From now on this copy is a loop: it fades in too.
         if let seamFade {
             ended.audioMix = Self.seamMix(tracks: seamFade.tracks, duration: seamFade.duration, fadesIn: true)
         }
         // ⚠️ QUEUED FIRST, SEEKED SECOND: an item seeks with a completion only
         // while it is ready to play, and one out of every queue is not asked.
-        if playing == nil {
-            // The twin ended too before the main queue came here (a very short
-            // clip under a stalled main thread): the queue ran dry. Start again.
-            player.insert(ended, after: nil)
-            player.play()
-        } else if !player.items().contains(where: { $0 === ended }) {
-            player.insert(ended, after: player.items().last)
-        }
+        let last = player.items().last
+        guard player.canInsert(ended, after: last) else { return }
+        player.insert(ended, after: last)
         if ended.status == .readyToPlay {
             ended.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
         }
-        // Still current: the queue was not armed (see `armAdvance`), and the
-        // seek above is the loop, as it was before the queue.
-        if playing === ended { player.play() }
+        // The queue ran dry (a very short clip under a stalled main thread):
+        // the copy is the only one left, and starts again.
+        if playing == nil { player.play() }
         onWrap?()
     }
 

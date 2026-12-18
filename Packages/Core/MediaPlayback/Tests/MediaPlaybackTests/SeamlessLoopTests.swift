@@ -98,6 +98,39 @@ struct SeamlessLoopTests {
         #expect(next.item !== last.item, "the next turn was a seek on the same item")
     }
 
+    /// ⚠️ **TURN AFTER TURN, NOT ONCE (the owner's device, 2026-12-18: "at the
+    /// end of a clip it does not go back to the start, it freezes and the
+    /// line loads for ever").** The main queue hears of a copy's end BEFORE the
+    /// queue's move shows in `currentItem` (measured in the app: the copy that
+    /// ended still current, past its length). The loop took that for an
+    /// unarmed queue and sought the copy back in place; the queue then dropped
+    /// it all the same, so it was never queued again, and at the twin's end the
+    /// queue ran dry: no item, the player waiting for ever. One wrap looked
+    /// right — the twin took over — which is all the first test asks.
+    @Test func aLoopingClipKeepsTurningWithBothCopiesQueued() async throws {
+        let file = try await PlaceholderVideoFetcher(durationSeconds: 0.5)
+            .playableURL(for: URL(string: "mock://video/seam-turns?w=160&h=160")!)
+        let controller = VideoPlaybackController(source: Passthrough(), poolSize: 1, capacity: 1)
+        let surface = VideoRenderView()
+        surface.frame = CGRect(x: 0, y: 0, width: 80, height: 80)
+        await controller.play(file, in: surface)
+        let player = try #require(controller.activePlayers[ObjectIdentifier(surface)] as? AVQueuePlayer)
+        let loop = try #require(controller.seamlessLoops[ObjectIdentifier(player)])
+        var dry = false
+        let turned = await settle {
+            if player.currentItem == nil { dry = true }
+            return loop.wraps >= 4 || dry
+        }
+        #expect(!dry, "the queue ran dry after \(loop.wraps) wraps: the clip froze")
+        #expect(turned, "the clip stopped turning after \(loop.wraps) wraps")
+        // Each turn hands the copy that ended back to the queue, behind the
+        // one playing: both copies, and the player still running.
+        let queued = await settle(looks: 200) { player.items().count == 2 }
+        #expect(queued, "\(player.items().count) cop\(player.items().count == 1 ? "y" : "ies") left in the queue")
+        #expect(player.currentItem != nil, "the player has no item left to play")
+        controller.stop(surface)
+    }
+
     /// The picture follows the copy that took over: the next turn's frames
     /// reach the surface, from the twin's own video output.
     ///
