@@ -197,10 +197,19 @@ struct DismissDragCatchTests {
             )
             #expect(rig.driver.isInteracting, "a release before the staging disarmed the grab")
             rig.startDeferredPop()
-            #expect(await TestSupport.settle { rig.driver.debugReleaseShield != nil },
+            // ⚠️ A RECORDED FACT, NOT THE RELEASE SHIELD. The shield stands only
+            // for the landing, and a look resumes through the cooperative pool:
+            // on a starved runner the main thread flew the whole landing and
+            // lifted the shield before the first look (CI, #3010; reproduced
+            // with the pool saturated: the first look at 8 s, the flight home).
+            #expect(await TestSupport.settle { rig.context.finishes > 0 },
                     "the staged grab was never released: the page waits for a finger that has lifted")
             #expect(await TestSupport.settle { rig.context.completed != nil })
             #expect(rig.context.completed == true, "the flick did not fly home")
+            #expect(rig.context.finishes == 1, "the commit was reported \(rig.context.finishes) times")
+            #expect(!rig.context.wasCancelled)
+            #expect(rig.driver.debugReleaseShield == nil, "the release's shield outlived its landing")
+            #expect(!rig.driver.isInteracting, "the driver stayed armed: every later grab refused")
         }
     }
 
@@ -381,6 +390,9 @@ private final class CatchTransitionContext: NSObject, UIViewControllerContextTra
     private let to: UIViewController
     private(set) var wasCancelled = false
     private(set) var completed: Bool?
+    /// How many times a commit was reported (`finishInteractiveTransition`):
+    /// a release that flew stays recorded after its landing has come and gone.
+    private(set) var finishes = 0
 
     init(container: UIView, from: UIViewController, to: UIViewController) {
         containerView = container
@@ -393,7 +405,7 @@ private final class CatchTransitionContext: NSObject, UIViewControllerContextTra
     var transitionWasCancelled: Bool { wasCancelled }
     var presentationStyle: UIModalPresentationStyle { .none }
     func updateInteractiveTransition(_ percentComplete: CGFloat) {}
-    func finishInteractiveTransition() {}
+    func finishInteractiveTransition() { finishes += 1 }
     func cancelInteractiveTransition() { wasCancelled = true }
     func pauseInteractiveTransition() {}
     func completeTransition(_ didComplete: Bool) { completed = didComplete }
