@@ -67,7 +67,8 @@ public final class VideoPlaybackController {
     /// can never collide with a token minted after it.
     var generation: [ObjectIdentifier: Int] = [:]
     private var generationCounter = 0
-    private var loopObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
+    var loopObservers: [ObjectIdentifier: NSObjectProtocol] = [:]
+    var seamlessLoops: [ObjectIdentifier: SeamlessLoop] = [:] // Gapless loops (#3009): `+Loop`.
     /// Stall observers, keyed by PLAYER like the loop observers and removed
     /// with them. Diagnostic, armed by `-carousel-audit` and empty otherwise —
     /// which is exactly why the bookkeeping has to be tight: this used to be
@@ -596,11 +597,11 @@ public final class VideoPlaybackController {
         composing composed: ComposedVideo? = nil
     ) {
         detach(key: key, view: view)
-        let player = idlePlayers.popLast() ?? AVPlayer()
+        let player = idlePlayers.popLast() ?? AVQueuePlayer()
         itemCreations += 1
-        installLoop(for: player, item: item)
         settle(loop, on: item, of: player)
         player.replaceCurrentItem(with: item)
+        installLoop(for: player, item: item)
         if let start {
             // ⚠️ The completion handler is what picks the SYNCHRONOUS overload.
             // This runs under an `async` caller, where the bare call resolves to
@@ -782,9 +783,9 @@ public final class VideoPlaybackController {
         seeking.remove(key)
         item.preferredPeakBitRate = player.currentItem?.preferredPeakBitRate ?? 0
         itemCreations += 1
-        installLoop(for: player, item: item)
         settle(loop, on: item, of: player)
         player.replaceCurrentItem(with: item)
+        installLoop(for: player, item: item)
         player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
         // ⚠️ AND A PAUSE ANCHOR MOVES TO THE NEW START, or the next resume would
         // pin the new item back to where the old one was stopped.
@@ -880,12 +881,6 @@ public final class VideoPlaybackController {
         guard player.timeControlStatus == .paused else { return false }
         guard case .range = looping[ObjectIdentifier(player)] else { return true }
         return player.rate == 0 && !isWrapping(player)
-    }
-
-    /// Where the player goes back to when its item ends.
-    private func loopStart(of player: AVPlayer) -> CMTime {
-        guard case .range(let range) = looping[ObjectIdentifier(player)] else { return .zero }
-        return CMTime(seconds: range.lowerBound, preferredTimescale: 600)
     }
 
     /// The shortest stretch worth looping: a tenth of a second is three frames,
@@ -1660,70 +1655,6 @@ public final class VideoPlaybackController {
             // over-pool player, its video output and its renderer alive for
             // the life of the app; the map only ever grew.
             renderers.removeValue(forKey: ObjectIdentifier(player))
-        }
-    }
-
-    /// Records the one thing that can move a playhead without anyone asking.
-    ///
-    /// ⚠️ THE OBJECTION THAT REDIRECTED THIS: a pause cannot make a video run
-    /// fast. Whatever is happening is not pause-then-resume, so the remaining
-    /// candidate is playback that ran out of data and jumped when it came back
-    /// — which is also the only mechanism that would explain the effect showing
-    /// on a long remote HLS stream and never on a short one.
-    ///
-    /// A stall next to a `fast` dispatch in the log is that story confirmed. A
-    /// `fast` dispatch with no stall anywhere near it kills it, and the cause is
-    /// ours after all. The instrument is what makes those two distinguishable
-    /// instead of arguable.
-    private func observeStalls(for item: AVPlayerItem, player: AVPlayer) {
-        guard VideoPlaybackTrace.isEnabled else { return }
-        // Keyed by player and removed with the loop observer: the diagnostic
-        // must not outlive what it diagnoses. `item` is weak for the same
-        // reason — the old strong capture kept every item ever played alive
-        // for as long as its entry did, which used to be forever.
-        stallObservers[ObjectIdentifier(player)] = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.playbackStalledNotification,
-            object: item, queue: .main
-        ) { [weak item] _ in
-            MainActor.assumeIsolated {
-                VideoPlaybackTrace.emit(
-                    String(format: "STALLED at=%.3fs", item?.currentTime().seconds ?? -1)
-                )
-            }
-        }
-    }
-
-    func installLoop(for player: AVPlayer, item: AVPlayerItem) {
-        removeLoop(for: player)
-        observeStalls(for: item, player: player)
-        loopObservers[ObjectIdentifier(player)] = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime,
-            object: item,
-            queue: .main
-        ) { [weak self, weak player] _ in
-            MainActor.assumeIsolated {
-                guard let player else { return }
-                // ⚠️ EXACT, OR THE LOOP SKIPS THE OPENING OF AN ARRANGEMENT. A
-                // bare `seek(to:)` is tolerant, and on a composition whose first
-                // piece starts between two keyframes it lands on the first
-                // keyframe INSIDE that piece — measured at 0.6s late for a piece
-                // cut from 1.4s of a clip keyed every two seconds. A plain file
-                // starts on a keyframe, so for it this changes nothing.
-                // ⚠️ AND TO THE START OF THE RANGE, WHEN ONE IS LOOPING: the item
-                // ended at the range's end, not at its own.
-                let start = self?.loopStart(of: player) ?? .zero
-                player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero)
-                player.play()
-            }
-        }
-    }
-
-    private func removeLoop(for player: AVPlayer) {
-        if let observer = loopObservers.removeValue(forKey: ObjectIdentifier(player)) {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        if let observer = stallObservers.removeValue(forKey: ObjectIdentifier(player)) {
-            NotificationCenter.default.removeObserver(observer)
         }
     }
 

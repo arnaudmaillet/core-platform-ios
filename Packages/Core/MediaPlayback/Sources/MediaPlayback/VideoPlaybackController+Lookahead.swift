@@ -195,11 +195,11 @@ extension VideoPlaybackController {
         else { return }
         let playerItem = makeItem(for: resolved, priority: .next)
         playerItem.preferredForwardBufferDuration = Self.lookaheadForwardBufferSeconds
-        let player = idlePlayers.popLast() ?? AVPlayer()
+        let player = idlePlayers.popLast() ?? AVQueuePlayer()
         itemCreations += 1
-        installLoop(for: player, item: playerItem)
         settle(nil, on: playerItem, of: player)
         player.replaceCurrentItem(with: playerItem)
+        installLoop(for: player, item: playerItem)
         // A position filed for this post (a stop, a flight) is where its page
         // will start: warm THAT frame. Read, not spent: the adoption spends it.
         let start = resumeTimes[ResumeKey(scope: item.scope, url: item.url)] ?? .zero
@@ -208,7 +208,6 @@ extension VideoPlaybackController {
         }
         renderer(for: player)?.setItem(playerItem)
         player.isMuted = true
-        player.actionAtItemEnd = .none
         var holder: VideoRenderView?
         if VideoRenderFlags.usesSampleBufferLayer {
             let view = VideoRenderView()

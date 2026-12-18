@@ -93,6 +93,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A cache of the viewer's data | `ViewerScoped` | AuthInterface | `ViewerScopedGuardTests` |
 | A handoff of a just-composed post | `ComposedPostChannel` | CoreModels | |
 | Who holds the sound | `AudioFocus` | CoreModels | |
+| A clip or a track that loops: no hole, a 25 ms fade each side of the seam (#3009) | `SeamlessLoop` (an `AVQueuePlayer` and a twin item) | MediaPlayback | |
 | Rewriting a media host | `HostRewrite` | CoreModels | `SharedHelperGuardTests` |
 | Notification observer tokens | `NotificationTokens` | CoreModels | `SharedHelperGuardTests` |
 | A launch argument | `LaunchArgument` | LaunchArguments | `LaunchArgumentReadGuardTests` |

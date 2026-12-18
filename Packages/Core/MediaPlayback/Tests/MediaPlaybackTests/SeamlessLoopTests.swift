@@ -1,0 +1,171 @@
+import AVFoundation
+import CoreMedia
+import Foundation
+import MediaPlaybackFixtures
+import Testing
+import UIKit
+@testable import MediaPlayback
+
+/// **A LOOP WITH NO HOLE AND NO CLICK (#3009).**
+///
+/// The owner's recording of a looping post: the end's sound cut dead, 186 ms of
+/// digital silence, then the start back at full level in two samples. The loop
+/// was a seek on the main queue at the end notification. These tests measure
+/// the two halves of the fix: the clock that keeps running across the seam,
+/// and the fade on each side of it.
+@MainActor
+@Suite(.exclusiveMediaWork)
+struct SeamlessLoopTests {
+    private struct Passthrough: VideoSource {
+        func playableURL(for url: URL) async throws -> URL { url }
+    }
+
+    /// A look budget, never a deadline: a starved runner only makes it slower.
+    private func settle(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<6_000 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return condition()
+    }
+
+    /// One reading of an item's clock: the host time at which it read
+    /// `itemSeconds`, while it ran at 1x.
+    private struct ClockReading {
+        let item: AVPlayerItem
+        let itemSeconds: Double
+        let hostSeconds: Double
+
+        /// When, on the host clock, this item's clock read `seconds`.
+        func host(at seconds: Double) -> Double { hostSeconds + (seconds - itemSeconds) }
+    }
+
+    private func read(_ item: AVPlayerItem) -> ClockReading? {
+        guard let timebase = item.timebase, CMTimebaseGetRate(timebase) == 1 else { return nil }
+        let host = CMClockGetTime(CMClockGetHostTimeClock())
+        let time = CMSyncConvertTime(host, from: CMClockGetHostTimeClock(), to: timebase)
+        guard time.isValid else { return nil }
+        return ClockReading(item: item, itemSeconds: time.seconds, hostSeconds: host.seconds)
+    }
+
+    /// ⚠️ **THE SEAM, MEASURED ON THE PLAYER'S OWN CLOCK — NOT BY WHEN THE TEST
+    /// LOOKED.** The last reading of the clip before the wrap says when it
+    /// reached its end; the first reading after it says when the next turn was
+    /// at zero. Both are extrapolated on the timebase that drives the sound, so
+    /// a starved runner that looks late changes nothing: the gap between them
+    /// is the hole the viewer hears.
+    ///
+    /// ⚠️ **AND THE WRAP IS THE QUEUE'S, NOT A SEEK.** In this test host a
+    /// MUTED player's clock restarts after the old loop's seek within a frame
+    /// too (measured: this assertion alone passed with the seek loop put back);
+    /// the 186 ms the owner heard are the audio renderer's flush and restart
+    /// around that seek on a device. So the test also asks that the next turn
+    /// was the twin queued behind, taken over with no seek on the playing item —
+    /// the one assertion that went red with the seek loop put back.
+    @Test func aLoopingClipWrapsWithNoHoleInItsClock() async throws {
+        let duration = 1.0
+        let file = try await PlaceholderVideoFetcher(durationSeconds: duration)
+            .playableURL(for: URL(string: "mock://video/seam?w=160&h=160")!)
+        let controller = VideoPlaybackController(source: Passthrough(), poolSize: 1, capacity: 1)
+        let surface = VideoRenderView()
+        surface.frame = CGRect(x: 0, y: 0, width: 80, height: 80)
+        await controller.play(file, in: surface)
+        try #require(await settle { controller.playhead(in: surface) != nil }, "the item never reported a length")
+        let length = try #require(controller.currentItem(in: surface)?.duration.seconds)
+
+        var before: ClockReading?
+        var after: ClockReading?
+        let wrapped = await settle {
+            guard let item = controller.currentItem(in: surface), let reading = read(item) else { return false }
+            // A turn starts when the clock reads earlier than the last reading.
+            if let last = before, reading.item !== last.item || reading.itemSeconds < last.itemSeconds - 0.2 {
+                after = reading
+                return true
+            }
+            before = reading
+            return false
+        }
+        try #require(wrapped, "the clip never looped")
+        let last = try #require(before)
+        let next = try #require(after)
+        let end = last.host(at: length)
+        let start = next.host(at: 0)
+        let hole = start - end
+        #expect(abs(hole) <= 1.0 / 60,
+                "the loop's seam left \(Int((hole * 1_000).rounded())) ms between the end and the next start")
+        print(String(format: "[seam] the loop's clock hole: %.1f ms", hole * 1_000))
+        #expect(controller.seamlessLoops.values.first?.wraps ?? 0 >= 1, "the wrap was not the queue's")
+        #expect(next.item !== last.item, "the next turn was a seek on the same item")
+    }
+
+    /// The picture follows the copy that took over: the next turn's frames
+    /// reach the surface, from the twin's own video output.
+    @Test func thePictureCarriesOnAfterTheWrap() async throws {
+        try #require(VideoRenderFlags.usesSampleBufferLayer, "guard: the sample-buffer path is the default")
+        let file = try await PlaceholderVideoFetcher(durationSeconds: 1)
+            .playableURL(for: URL(string: "mock://video/seam-picture?w=160&h=160")!)
+        let controller = VideoPlaybackController(source: Passthrough(), poolSize: 1, capacity: 1)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        let surface = VideoRenderView()
+        surface.frame = CGRect(x: 0, y: 0, width: 80, height: 80)
+        window.addSubview(surface)
+        window.isHidden = false
+        defer {
+            surface.removeFromSuperview()
+            window.isHidden = true
+        }
+        await controller.play(file, in: surface)
+        let first = try #require(controller.currentItem(in: surface))
+        try #require(await settle { controller.currentItem(in: surface) !== first }, "the queue never moved on")
+        let player = try #require(controller.activePlayers[ObjectIdentifier(surface)])
+        let renderer = try #require(controller.renderer(for: player))
+        let framesAtWrap = renderer.dispatchedFrameCount
+        let drawn = await settle {
+            renderer.dispatchedFrameCount > framesAtWrap + 3 && (renderer.currentFrameTime?.seconds ?? 1) < 0.5
+        }
+        #expect(drawn, "no frame of the next turn reached the surface after the wrap")
+    }
+
+    /// ⚠️ **THE FADE'S GAINS, READ FROM THE MIXED SOUND** — a loud steady tone
+    /// through the mix each copy carries: silent at the seam on both sides,
+    /// full `fadeSeconds` (25 ms) away from it. And the very first start keeps
+    /// its attack. The engine's own shortest ramp sets that length: written
+    /// 15 ms, the fade out still played 43 % of the level on its last sample.
+    @Test func eachSideOfTheSeamFadesFromSilenceToFull() async throws {
+        let file = try ToneWriter.steady(seconds: 1)
+        let asset = AVURLAsset(url: file)
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        let duration = try await asset.load(.duration)
+        let rate = ToneWriter.rate
+        let fade = SeamlessLoop.fadeSeconds
+
+        let looped = try await SoundProbe.listen(
+            to: asset, mix: SeamlessLoop.seamMix(tracks: tracks, duration: duration, fadesIn: true)
+        ).samples
+        let full = peak(looped, from: 0.4, to: 0.6, rate: rate)
+        try #require(full > 10_000, "guard: the tone is loud")
+        let end = Double(looped.count) / rate
+        #expect(peak(looped, from: 0, to: 0.001, rate: rate) < full / 10, "the next turn starts loud")
+        #expect(peak(looped, from: fade, to: fade + 0.003, rate: rate) > full * 9 / 10, "not full a fade's length in")
+        #expect(peak(looped, from: end - 0.001, to: end, rate: rate) < full / 10, "the turn ends loud")
+        #expect(peak(looped, from: end - fade - 0.003, to: end - fade, rate: rate) > full * 9 / 10,
+                "the fade out starts earlier than a fade's length before the end")
+        // The seam itself: the end's last sample against the next start's
+        // first, no larger a step than the tone's own between two samples.
+        let ownStep = Double(full) * 2 * .pi * 1_000 / rate
+        let seamStep = abs(Double(looped[looped.count - 1]) - Double(looped[0]))
+        #expect(seamStep <= ownStep, "a step of \(seamStep) at the seam, the tone's own is \(ownStep)")
+
+        let first = try await SoundProbe.listen(
+            to: asset, mix: SeamlessLoop.seamMix(tracks: tracks, duration: duration, fadesIn: false)
+        ).samples
+        #expect(peak(first, from: 0, to: 0.003, rate: rate) > full * 9 / 10, "the first start lost its attack")
+    }
+
+    private func peak(_ samples: [Int16], from start: Double, to end: Double, rate: Double) -> Int {
+        let lower = max(Int(start * rate), 0)
+        let upper = min(Int(end * rate), samples.count)
+        guard lower < upper else { return 0 }
+        return samples[lower..<upper].map { abs(Int($0)) }.max() ?? 0
+    }
+}

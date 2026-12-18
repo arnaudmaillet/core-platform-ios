@@ -1664,8 +1664,8 @@ final class SoundSheetViewController: UIViewController {
     /// (the owner, 2026-10-31): pausing the record does not hand the sound
     /// back to the post behind.
     private(set) var isTrackEngaged = false
-    private var preview: AVPlayer?
-    private var previewEndObserver: NSObjectProtocol?
+    private var preview: AVQueuePlayer?
+    private var previewLoop: SeamlessLoop?
     private var previewStart: Task<Void, Never>?
     /// Feeds the header's bar while the track plays (#1964): 30 fps, the
     /// Shots clip bar's feed (`SnapCellPlayback.startPlayheadFeed`).
@@ -1713,12 +1713,9 @@ final class SoundSheetViewController: UIViewController {
             }
             guard let self, isPreviewing, !Task.isCancelled else { return }
             let player = makePreviewPlayer(for: playable)
-            player.actionAtItemEnd = .pause
-            previewEndObserver = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime, object: player.currentItem, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.loopPreview() }
-            }
+            // Gapless and faded at its seam (#3009); the bar goes back with it.
+            previewLoop = player.currentItem.map { SeamlessLoop(player: player, item: $0) }
+            previewLoop?.onWrap = { [weak self] in self?.loopPreview() }
             preview = player
             header?.trackBar.isScrubbable = true
             player.play()
@@ -1728,8 +1725,8 @@ final class SoundSheetViewController: UIViewController {
     /// The preview's player: through the pool's byte cache when there is one
     /// (#895), so a sound previewed twice, or a clip's original sound whose
     /// clip already played, is not fetched again.
-    func makePreviewPlayer(for url: URL) -> AVPlayer {
-        AVPlayer(playerItem: videoPlayback?.soundItem(for: url) ?? AVPlayerItem(url: url))
+    func makePreviewPlayer(for url: URL) -> AVQueuePlayer {
+        AVQueuePlayer(playerItem: videoPlayback?.soundItem(for: url) ?? AVPlayerItem(url: url))
     }
 
     /// Pauses the sheet's own track: its record's tap, or the sheet going.
@@ -1755,25 +1752,19 @@ final class SoundSheetViewController: UIViewController {
         refreshCover()
     }
 
-    /// The end of the track: it LOOPS (the owner, 2026-10-31) — back to the
-    /// start, the bar with it, and on.
+    /// The end of the track: it LOOPS (the owner, 2026-10-31) — the sound by
+    /// its `SeamlessLoop`, the bar back to the start with it.
     fileprivate func loopPreview() {
         previewFraction = 0
         header?.setTrackProgress(0, loading: false)
-        preview?.seek(to: .zero) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.isPreviewing else { return }
-                self.preview?.play()
-            }
-        }
     }
 
     /// The preview's player and its observers go with the sheet.
     private func tearDownPreview() {
         previewStart?.cancel()
         previewStart = nil
-        if let previewEndObserver { NotificationCenter.default.removeObserver(previewEndObserver) }
-        previewEndObserver = nil
+        previewLoop?.invalidate()
+        previewLoop = nil
         stopPreviewFeed()
         previewFraction = nil
         trackShown = false
