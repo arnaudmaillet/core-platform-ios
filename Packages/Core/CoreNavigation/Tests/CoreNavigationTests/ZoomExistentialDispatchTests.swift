@@ -115,7 +115,7 @@ struct ZoomExistentialDispatchTests {
         card.zoomSourceShowsUnderCard(true)
         #expect(card.zoomPresentedContentBlend == 0.25)
         #expect(card.zoomRestingOutline == ZoomRestingOutline(exponent: 3))
-        card.applyZoomOutline(nil, size: .zero)
+        card.applyZoomOutline(nil)
 
         #expect(spy.calls == [
             "isDrawing", "debugState", "nativeSize", "surface", "cover", "contentRect",
@@ -231,5 +231,5 @@ private final class SpyCard: UIView, ZoomFlightCard {
     func zoomSourceShowsUnderCard(_ shows: Bool) { calls.append("sourceShowsUnder") }
     var zoomPresentedContentBlend: CGFloat? { calls.append("presentedBlend"); return 0.25 }
     var zoomRestingOutline: ZoomRestingOutline? { calls.append("outline"); return ZoomRestingOutline(exponent: 3) }
-    func applyZoomOutline(_ path: CGPath?, size: CGSize) { calls.append("applyOutline") }
+    func applyZoomOutline(_ corner: ZoomOutlineCorner?) { calls.append("applyOutline") }
 }
