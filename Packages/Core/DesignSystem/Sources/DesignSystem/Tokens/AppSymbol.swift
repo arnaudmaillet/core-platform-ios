@@ -94,8 +94,8 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// tub with one slot; the fill is the owner's, the slot cut out (#2693).
     case trash = "core.trash"
     case trashFill = "core.trash.fill"
-    /// The microphone (#2459): a capsule with three slots on a cradle, no
-    /// stand. The outline is derived from the drawn fill.
+    /// The microphone (#3030, the owner's lot 12): a capsule on an arc
+    /// cradle and a stem, no base; the fill fills the capsule.
     case mic = "core.mic"
     case micFill = "core.mic.fill"
     /// A conversation's pin (#2459): the owner's push pin (#2693).

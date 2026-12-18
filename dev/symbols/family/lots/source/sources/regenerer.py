@@ -152,7 +152,7 @@ def lot12(nm):  # lot 12 : compléments hors inventaire (lot12.py, PISTES)
         _L12.update({'__file__':os.path.join(ICI,'lot12.py')}); exec(part('lot12.py','\nif __name__'),_L12)
     c,p,_=_L12['construire'](nm); H=_L12['lisse'].H
     return H+c+'</svg>', H+p+'</svg>'
-LOT12=['identification','commentaire-ouvrir','commentaire-lien']
+LOT12=['identification','commentaire-ouvrir','commentaire-lien','microphone']
 ICONES={'channel':channel,'coeur':coeur,'amis':amis,'inscription':inscription,'deconnexion':deconnexion,'connexion':connexion,'vide':vide,'punaise-c-fisheye':punaise,'cloche':cloche,'edition':edition,'nouveau-message-b-crayon':nouveau_message,'emote-sticker':sticker}
 ICONES.update({nm:(lambda nm=nm: reglages(nm)) for nm in REGLAGES})
 ICONES.update({nm:(lambda nm=nm: lot1(nm)) for nm in LOT1})
