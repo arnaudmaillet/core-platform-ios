@@ -82,6 +82,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | CommentsInputBar.swift:1264 | emote | control | outline → **fill** (the owner's exception, #2894) |
 | CommentsInputBar.swift:2871 | rail pin | control | = outline ↔ fill (→ role API) |
 | CommentsInputBar.swift:2874 | rail way back | control | = |
+| QuickComposer+Accessory.swift (`viewCommentsSymbol`) | the quick composer's View comments, with its count | control | words → **`core.comment.open` outline** (the owner's `commentaire-ouvrir`, #3008): a control that opens a sheet, outline at rest |
 
 ## Messages (Chat, ThreadKit)
 | Site | Glyph | Role | Before → after |

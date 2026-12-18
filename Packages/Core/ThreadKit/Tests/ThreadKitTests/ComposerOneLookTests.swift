@@ -15,6 +15,9 @@ struct ComposerOneLookTests {
     enum Host: String, CaseIterable, CustomTestStringConvertible {
         case conversation, commentsSheet, mediaPage, textPage
         var testDescription: String { rawValue }
+        /// The ground the host declares: only the media page stands over a
+        /// moving picture.
+        var ground: ComposerConfiguration.Ground { self == .mediaPage ? .media : .page }
     }
 
     /// A host's composer, on a window, the way the host builds it.
@@ -122,14 +125,15 @@ struct ComposerOneLookTests {
 
     /// Every host wears the one look (`Material.tray` and the tray are gone):
     /// the field interactive glass with no fill of its own, the avatar in
-    /// its glass bubble and leading the row, no appearance forced by the
-    /// bar, the same metrics — the field's line, the avatar, the own bubble.
+    /// its glass bubble and leading the row, the look its ground asks
+    /// (#3008: dark over media, the device's on a page), the same metrics —
+    /// the field's line, the avatar, the own bubble.
     @Test(arguments: Host.allCases)
     func everyHostWearsTheOneLook(host: Host) {
         let stage = Self.stage(host)
         defer { stage.tearDown() }
         let bar = stage.bar
-        #expect(bar.debugLook == CommentsInputBar.debugOneLook, "\(host): \(bar.debugLook)")
+        #expect(bar.debugLook == CommentsInputBar.debugOneLook(on: host.ground), "\(host): \(bar.debugLook)")
         let side = CommentsInputBar.Metrics.controlSize
         #expect(bar.debugShowsInputRow && bar.showsAvatar && bar.avatarBubble.alpha == 1, "\(host): no avatar")
         #expect(abs(bar.debugAvatarFrame.width - side) < 0.5 && abs(bar.debugAvatarFrame.minX) < 0.5,
@@ -141,21 +145,21 @@ struct ComposerOneLookTests {
         #expect(bar.textView.keyboardAppearance == (host == .mediaPage ? .dark : .default))
     }
 
-    /// Over media the one look is tinted, and only tinted: the ground is
-    /// the host's declaration (`ComposerConfiguration.Ground`), the tint the
-    /// composer's (`glassTint(for:)`) — dark in the dark look, light in the
-    /// light one — on the field, the avatar, the emote capsule and the
+    /// Over media the one look is tinted: the ground is the host's
+    /// declaration (`ComposerConfiguration.Ground`), the tint the composer's
+    /// (`glassTint(for:)`) — black in the dark look the composer wears there
+    /// (#3008) — on the field, the avatar, the emote capsule and the
     /// accessory row's capsules alike. On a page, no tint.
     @Test(arguments: Host.allCases)
     func theGroundIsDeclaredAndOnlyTintsTheGlass(host: Host) throws {
         let stage = Self.stage(host)
         defer { stage.tearDown() }
         let bar = stage.bar
-        let ground: ComposerConfiguration.Ground = host == .mediaPage ? .media : .page
+        let ground = host.ground
         #expect(bar.configuration.ground == ground, "\(host) declares \(bar.configuration.ground)")
         let field = try #require(bar.field.effect as? UIGlassEffect)
         #expect((field.tintColor == nil) == (ground == .page), "\(host): \(String(describing: field.tintColor))")
-        #expect(bar.debugLook == CommentsInputBar.debugOneLook, "\(host): \(bar.debugLook)")
+        #expect(bar.debugLook == CommentsInputBar.debugOneLook(on: ground), "\(host): \(bar.debugLook)")
         guard ground == .media, let tint = CommentsInputBar.glassTint(for: .media) else {
             #expect(CommentsInputBar.glassTint(for: .page) == nil)
             return
@@ -185,6 +189,43 @@ struct ComposerOneLookTests {
         #expect(Self.isWhite(face, atFraction: 0.5, 0.5), "the media send's arrow is not white")
         #expect(!Self.isWhite(try #require(CommentsInputBar.sendImage(on: .page)?.cgImage), atFraction: 0.5, 0.5),
                 "the page's send lost its cut-out arrow")
+    }
+
+    /// ⚠️ OVER MEDIA, THE DARK LOOK WHATEVER THE DEVICE'S THEME (#3008, the
+    /// owner's iPhone in Light Mode: light bubbles between a dark photo and
+    /// dark keys). The media page's whole composer — the row's glass, its
+    /// placeholder, the keys, the accessory row and its folded bubble —
+    /// resolves dark on a light device and on a dark one alike, and a theme
+    /// switched while it is up changes nothing. The other hosts follow the
+    /// device, both ways.
+    @Test(arguments: Host.allCases, [UIUserInterfaceStyle.light, .dark])
+    func overMediaTheComposerIsDarkWhateverTheDevicesTheme(host: Host, device: UIUserInterfaceStyle) throws {
+        let stage = Self.stage(host)
+        defer { stage.tearDown() }
+        let bar = stage.bar
+        for theme in [device, device == .light ? .dark : .light] {
+            stage.window.overrideUserInterfaceStyle = theme
+            stage.layout()
+            let wanted: UIUserInterfaceStyle = host == .mediaPage ? .dark : theme
+            let tag = "\(host) on a \(theme == .light ? "light" : "dark") device"
+            #expect(bar.traitCollection.userInterfaceStyle == wanted, "\(tag): the row is \(bar.traitCollection.userInterfaceStyle.rawValue)")
+            #expect(bar.textView.keyboardAppearance == (host == .mediaPage ? .dark : .default), "\(tag): the keys")
+            var white: CGFloat = 0, alpha: CGFloat = 0
+            CommentsInputBar.placeholderInk(for: host.ground).resolvedColor(with: bar.traitCollection).getWhite(&white, alpha: &alpha)
+            #expect((white > 0.5) == (wanted == .dark), "\(tag): the placeholder's ink is \(white)")
+            if let tint = (bar.field.effect as? UIGlassEffect)?.tintColor {
+                tint.resolvedColor(with: bar.traitCollection).getWhite(&white, alpha: &alpha)
+                #expect(white < 0.01, "\(tag): the glass's tint is not black: \(white)")
+            }
+            guard let composer = stage.composer else { continue }
+            let row = composer.debugAccessoryRow
+            let parts: [(UIView, String)] = [
+                (row, "the accessory row"), (row.rail, "the rail and its folded bubble"), (row.viewCommentsGlass, "View comments"),
+            ]
+            for (part, what) in parts {
+                #expect(part.traitCollection.userInterfaceStyle == wanted, "\(tag): \(what) is \(part.traitCollection.userInterfaceStyle.rawValue)")
+            }
+        }
     }
 
     /// Whether `image`'s pixel at a fraction of its size is near white.

@@ -90,7 +90,7 @@ Beyond the root rows, a glyph swaps where it means the same: Security Checkup, A
 - **Not swapped:** the table rows' disclosure arrows (`accessoryType = .disclosureIndicator`, 38 sites). UIKit offers no shared place to change that image, and drawing an accessory per row is what the issue rules out, so they stay the system's. The pickers' `chevron.up.chevron.down` has no file in the folder and stays too.
 
 ## Part 6: the lots, every SF Symbol the app still drew (#2954)
-On 2026-12-14 and 15 the owner redrew, in the family, every glyph the app still took from SF Symbols (the inventory of 2026-12-13, `docs/design/icon-inventory-2026-12-13.md`, section 4): **158 drawings in 11 lots**, plus **lot 12, `identification`** (a tag, for the posts a person is tagged in: #2953's Tagged tab). Each is imported here as one `core.*` symbolset per face, the outline and its `.fill`: **159 drawings, 318 symbolsets**. Where a system glyph means what an existing glyph of the family already means, the owner's table reuses it (**16 reuses**, no duplicate).
+On 2026-12-14 and 15 the owner redrew, in the family, every glyph the app still took from SF Symbols (the inventory of 2026-12-13, `docs/design/icon-inventory-2026-12-13.md`, section 4): **158 drawings in 11 lots**, plus **lot 12, `identification`** (a tag, for the posts a person is tagged in: #2953's Tagged tab), and on 2026-12-17 **`commentaire-ouvrir` and `commentaire-lien`** (#3008, below). Each is imported here as one `core.*` symbolset per face, the outline and its `.fill`: **161 drawings, 322 symbolsets**. Where a system glyph means what an existing glyph of the family already means, the owner's table reuses it (**16 reuses**, no duplicate).
 
 **Their call sites, issue by issue** (#2955, #2956, #2957, #2958, and #2953 for `core.posts` and `core.tag`), from the table below. A glyph waits in the manifest's `awaitingPlaces` until its first site draws it, then leaves the list. Then #2959 keeps SF Symbols out with a guard.
 - **#2955** (sites 1/4): the shared components, the toasts' default glyphs (`Feedback.Kind.defaultSymbol`, filled: a toast's glyph is a mark), the "Taking longer than usual" status (`TakingLongerCopy.symbol`), the connectivity toasts, the warning note (`Palette.Warning`), the person rows' ✕ and ↖, the selection mark, the verified seal, the screen-time cover, the Profile tab before its avatar loads (`TabFaces.app`) and the Create menu's Text. The toast sheet's ✕ is an image item now, not the system's `.close`.
@@ -356,6 +356,10 @@ A site that drew the system glyph's outline takes the `core.*` outline, one that
 | The owner's file | Symbol (+ `.fill`) | Replaces |
 |---|---|---|
 | `identification` | `core.tag` | `tag` |
+| `commentaire-ouvrir` | `core.comment.open` | — (new, #3008: the comment's bubble with → in a disc, the quick composer's View comments; outline at rest, a control) |
+| `commentaire-lien` | `core.comment.link` | — (new, #3008: the same with ↗, "opens elsewhere"; no place yet, in `awaitingPlaces`) |
+
+**The two comment glyphs (#3008, drawn 2026-12-17)** replace no system glyph: they take the family's **optical size** (`"size": "optical"`, as Settings' sixteen), the bubble being the comment's (`commentaire-a-lignes`, read from its file by the owner's `lot12.py`). Built with `gen-family.swift … core.comment.open core.comment.link`; every other glyph is unchanged.
 
 #### Already replaced (#2897, #2898, on `develop`)
 Inventory glyphs the owner's table leaves out because their sites already wear the family's: `heart` (Phosphor's, the like) → `core.heart`; `globe` → `core.globe`; `checkmark.shield`, `exclamationmark.shield`, `lock.shield` → `core.shield.check`; `person.badge.key` → `core.key`; `rectangle.portrait.and.arrow.right` → `core.logout`; `eye` → `core.eye`; `figure.2.and.child.holdinghands` → `core.family`; `internaldrive` → `core.storage`; `questionmark` → `core.help`; `battery.50` → `core.battery`; `building.columns` → `core.legal`; `creditcard` → `core.wallet`; `sun.max` → `core.display`.
@@ -366,7 +370,7 @@ Inventory glyphs the owner's table leaves out because their sites already wear t
 
 #### Counts
 - **The inventory**: 239 distinct glyphs, 238 SF Symbols and Phosphor's heart. **222** of the SF Symbols are in the table above (with `tag`, not in the inventory, 223 names), **14** and the heart were replaced by #2897 and #2898, and **2** are out of scope: every one is mapped, **none left**.
-- **The lots**: 159 new drawings (158 and the tag), 318 symbolsets, 16 reuse rows (14 existing glyphs: `compte` twice).
+- **The lots**: 161 new drawings (158, the tag and the two comment glyphs), 322 symbolsets, 16 reuse rows (14 existing glyphs: `compte` twice).
 
 ### Regenerate
 ```bash
