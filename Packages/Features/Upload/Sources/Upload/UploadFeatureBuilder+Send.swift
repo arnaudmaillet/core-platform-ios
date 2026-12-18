@@ -1,4 +1,5 @@
 import AVFoundation
+import DesignSystem
 import LaunchArguments
 import MediaPlayback
 import UIKit
@@ -67,7 +68,7 @@ extension UploadFeatureBuilder {
         if root is CaptureViewController {
             navigation.modalPresentationStyle = .fullScreen
         } else {
-            navigation.modalPresentationStyle = .pageSheet
+            navigation.adoptSheet()
             if let sheet = navigation.sheetPresentationController {
                 sheet.detents = [.large()]
                 sheet.selectedDetentIdentifier = .large

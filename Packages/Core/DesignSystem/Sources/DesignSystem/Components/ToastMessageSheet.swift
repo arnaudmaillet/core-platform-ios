@@ -73,7 +73,7 @@ final class ToastMessageSheet: UIViewController {
     func wrappedInSheet() -> UINavigationController {
         let navigation = UINavigationController(rootViewController: self)
         navigation.setToolbarHidden(actionTitle == nil, animated: false)
-        navigation.modalPresentationStyle = .pageSheet
+        navigation.adoptSheet()
         if let sheet = navigation.sheetPresentationController {
             sheet.prefersGrabberVisible = true
             sheet.detents = [.custom(identifier: Self.detent) { [weak self] context in

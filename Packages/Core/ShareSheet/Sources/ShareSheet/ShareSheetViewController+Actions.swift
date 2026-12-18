@@ -120,9 +120,9 @@ extension ShareSheetViewController {
     /// `fittedContentHeight`).
     private func resizeSheet(_ changes: @escaping () -> Void) {
         guard let sheet = sheetPresentationController, view.window != nil else { return changes() }
-        sheet.animateChanges {
+        sheet.animateOnPace {
             changes()
-            view.layoutIfNeeded()
+            self.view.layoutIfNeeded()
             sheet.invalidateDetents()
         }
     }

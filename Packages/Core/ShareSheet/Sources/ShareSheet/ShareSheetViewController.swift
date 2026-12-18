@@ -201,7 +201,7 @@ public final class ShareSheetViewController: UIViewController {
         cardView = ShareQRCardView(imagePipeline: imagePipeline)
         targetsView = ShareTargetsView(imagePipeline: imagePipeline, inset: Self.margin)
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .pageSheet
+        adoptSheet()
         // The screen's forced appearance, set before the first frame (#1710).
         overrideUserInterfaceStyle = configuration.interfaceStyle
         configureDetent()
@@ -666,7 +666,7 @@ public final class ShareSheetViewController: UIViewController {
         nonSearchSections.removeAll { section in removed.contains { $0 === section } }
         for view in removed { view.isHidden = true }
         guard animated, let sheet = sheetPresentationController else { return }
-        sheet.animateChanges { sheet.invalidateDetents() }
+        sheet.animateOnPace { sheet.invalidateDetents() }
     }
 
     #if DEBUG
@@ -759,8 +759,8 @@ public final class ShareSheetViewController: UIViewController {
         // Searching grows it to large, a cover's height (#1970); a
         // programmatic change tells no delegate.
         defer { coverChanged() }
-        sheet.animateChanges {
-            sheet.detents = searching ? [.large()] : [contentDetent()]
+        sheet.animateOnPace {
+            sheet.detents = searching ? [.large()] : [self.contentDetent()]
             sheet.selectedDetentIdentifier = searching ? .large : Self.detentIdentifier
             // Inside the SAME block as the detent, so the corners morph with
             // the expansion instead of snapping once it lands. `nil` restores
@@ -768,7 +768,7 @@ public final class ShareSheetViewController: UIViewController {
             // device radius was unreadable and was never set to begin with.
             sheet.preferredCornerRadius = searching
                 ? Self.searchCornerRadius
-                : (deviceCornerRadius > 0 ? deviceCornerRadius : nil)
+                : (self.deviceCornerRadius > 0 ? self.deviceCornerRadius : nil)
         }
         #if DEBUG
         if LaunchArgument.profileShareDemo.isPassed() {

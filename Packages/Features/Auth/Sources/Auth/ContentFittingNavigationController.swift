@@ -146,7 +146,7 @@ public final class ContentFittingNavigationController: UINavigationController, U
         applyDetents(for: shownStage, to: sheet)
         onFittedHeightChange = { [weak sheet] in
             guard let sheet else { return }
-            sheet.animateChanges { sheet.invalidateDetents() }
+            sheet.animateOnPace { sheet.invalidateDetents() }
         }
     }
 
@@ -174,7 +174,7 @@ public final class ContentFittingNavigationController: UINavigationController, U
         let next = self.stage(for: step)
         guard next != shownStage, let sheet else { return }
         shownStage = next
-        sheet.animateChanges { applyDetents(for: next, to: sheet) }
+        sheet.animateOnPace { self.applyDetents(for: next, to: sheet) }
     }
 
     /// The detent's answer: the step's height, or the fallback while it has
