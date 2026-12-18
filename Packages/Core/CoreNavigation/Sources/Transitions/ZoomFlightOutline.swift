@@ -140,6 +140,16 @@ final class ZoomOutlineStrokeLayer: CAShapeLayer {}
 /// card grows ~12 pt a frame, and a mask a frame behind would clip its edge.
 /// The size is carried forward to the link's target time from the last two
 /// samples; at a landing, where the card comes to rest, the two agree.
+///
+/// ⚠️ AHEAD ON GROWTH ONLY. On a shrink the carried size is SMALLER than the
+/// card being drawn, and the mask, anchored at the card's top-left, cut a
+/// frame of travel off its right and bottom edges: measured on a map face's
+/// grab close, the outline at 251 × 468 on a card presented at 276 × 537. A
+/// live grab's page follows the card's own frame under its own window
+/// (`SnapPageGrab`), so the page stuck out right and below the card, chrome
+/// and all — the owner's film of 2026-12-18, for the length of the landing
+/// once #3005 slowed it. A mask a frame behind a shrinking card is larger
+/// than the card, and the card's own bounds clip the difference.
 @MainActor
 final class ZoomFlightOutline: NSObject {
     private weak var card: (any ZoomFlightCard)?
@@ -206,17 +216,17 @@ final class ZoomFlightOutline: NSObject {
         apply(size: carried, corner: layer.cornerRadius)
     }
 
-    /// `size` carried `ahead` seconds forward at the speed it changed since
-    /// `last`. Pure.
+    /// `size` carried `ahead` seconds forward at the speed it GREW since
+    /// `last`; a shrinking side stays at its presented length (see the type).
+    /// Pure.
     nonisolated static func carried(
         _ size: CGSize, from last: (time: CFTimeInterval, size: CGSize)?, now: CFTimeInterval, ahead: CFTimeInterval
     ) -> CGSize {
         guard let last, now - last.time > 0.001, ahead > 0 else { return size }
         let k = CGFloat(min(ahead / (now - last.time), 2))
-        return CGSize(
-            width: max(size.width + (size.width - last.size.width) * k, 0),
-            height: max(size.height + (size.height - last.size.height) * k, 0)
-        )
+        let grownWidth = max(size.width - last.size.width, 0)
+        let grownHeight = max(size.height - last.size.height, 0)
+        return CGSize(width: size.width + grownWidth * k, height: size.height + grownHeight * k)
     }
 
     private func apply(size: CGSize, corner: CGFloat) {
