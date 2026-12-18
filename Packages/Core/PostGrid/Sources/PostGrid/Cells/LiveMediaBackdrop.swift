@@ -109,6 +109,10 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
     public weak var mirror: UIImageView? {
         didSet { mirror?.image = target?.image }
     }
+    /// The key of the cross-fade the band and its mirror get when the picture
+    /// changes between a still and the live band: a view that copies the
+    /// mirror's picture copies that fade too.
+    public static let transitionKey = "liveBackdrop"
     /// Whether the band may follow the surface's frames — see the protocol.
     public weak var source: (any LiveBackdropFrameSource)?
 
@@ -316,9 +320,9 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
         let transition = CATransition()
         transition.type = .fade
         transition.duration = fade
-        target.layer.add(transition, forKey: "liveBackdrop")
+        target.layer.add(transition, forKey: Self.transitionKey)
         target.image = image
-        mirror?.layer.add(transition, forKey: "liveBackdrop")
+        mirror?.layer.add(transition, forKey: Self.transitionKey)
         mirror?.image = image
     }
 
