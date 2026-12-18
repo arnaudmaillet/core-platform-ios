@@ -233,6 +233,8 @@ final class ConversationThreadViewController: UIViewController {
 
     private var phase: ConversationThreadPhase = .loading
     private var messagesByID: [String: ConversationThreadMessage] = [:]
+    /// Where each message stands in its run (#3029), worked out from the list on every apply.
+    private(set) var runPositions: [String: ThreadRunPosition] = [:]
     /// Where each voice message was left, 0…1, for the conversation's life
     /// on screen (#2104): coming back to one mid-way shows — and plays from —
     /// where it was.
@@ -1277,6 +1279,7 @@ final class ConversationThreadViewController: UIViewController {
         case .content(let messages):
             headerPolicy.daySections = true
             let calendar = Calendar.current
+            runPositions = ConversationRuns.positions(of: messages, isChannel: group?.isChannel == true, calendar: calendar)
             var currentDay: Date?
             for message in messages {
                 let day = calendar.startOfDay(for: message.sentAt)
@@ -1287,8 +1290,8 @@ final class ConversationThreadViewController: UIViewController {
                 snapshot.appendItems([message.isSystem ? .system(message.id) : .message(message.id)], toSection: .day(day))
             }
             // Rows already on screen re-render in place when what they show
-            // changed: a name, a face or a quote under a message whose
-            // identity did not.
+            // changed: a name, a face, a quote, or their place in a run (a
+            // message landing under it, its head deleted, older history above).
             //
             // ⚠️ ONLY THOSE (#725). Reconfiguring every surviving row on every
             // render re-ran each row's configure — avatars back to initials
@@ -1297,7 +1300,8 @@ final class ConversationThreadViewController: UIViewController {
             let stale = snapshot.itemIdentifiers.filter { item in
                 guard previous.indexOfItem(item) != nil, case .message(let id) = item,
                       let message = messagesByID[id] else { return false }
-                return renderedRows[id] != rowSignature(for: message)
+                let signature = rowSignature(for: message)
+                return renderedRows[id] != signature && !moveInRun(id, to: signature)
             }
             snapshot.reconfigureItems(stale)
         }
@@ -1316,51 +1320,36 @@ final class ConversationThreadViewController: UIViewController {
         Self.showsDeliveryBesideName(message) && message.delivery != .sent
     }
 
-    /// Whether the viewer's message shows its delivery beside "You": a text,
-    /// and a voice message — its bubble keeps its play button, no loader
-    /// over it (the owner, 2026-11-07). A photo or a clip shows it on its
-    /// picture (`ThreadMediaView`).
-    static func showsDeliveryBesideName(_ message: ConversationThreadMessage) -> Bool {
-        message.isMine && (message.media == nil || message.media?.kind == .voice)
-    }
-
-    /// What delivery a row shows beside "You": a text's, sending or failed;
-    /// a voice message's while sending only — its bubble says "Not sent.
-    /// Tap to retry" itself.
-    static func deliveryBesideName(of message: ConversationThreadMessage) -> ConversationThreadDelivery? {
-        guard showsDeliveryBesideName(message) else { return nil }
-        if message.media?.kind == .voice, message.delivery == .failed { return nil }
-        return message.delivery
-    }
-
-    /// Whether `sent` is the delivered copy of the pending `pending`: the
-    /// same words, and no media or the same voice take.
-    static func isSameSend(_ pending: ConversationThreadMessage, _ sent: ConversationThreadMessage) -> Bool {
-        guard pending.body == sent.body else { return false }
-        switch (pending.media, sent.media) {
-        case (nil, nil): return true
-        case let (mine?, theirs?):
-            return mine.kind == .voice && theirs.kind == .voice
-                && abs((mine.duration ?? 0) - (theirs.duration ?? 0)) < 0.5
-        default: return false
-        }
-    }
-
     /// What a message's row was last configured with, so a render can tell
     /// the rows that changed from the ones that did not (#725).
     private struct RowSignature: Equatable {
         let message: ConversationThreadMessage
         let author: ConversationThreadPerson
         let isGroupMember: Bool
+        let run: ThreadRunPosition
     }
 
     private var renderedRows: [String: RowSignature] = [:]
+
+    /// A row on screen whose place in its run ALONE changed (a message landing under it, its head deleted, #3029)
+    /// takes its new place where it stands — its gap, its face and name line — and is re-measured, never re-drawn
+    /// (#725: a re-draw restarts its emotes). False when it is not on screen or more than its place changed.
+    private func moveInRun(_ id: String, to signature: RowSignature) -> Bool {
+        guard let rendered = renderedRows[id], rendered.message == signature.message, rendered.author == signature.author,
+              rendered.isGroupMember == signature.isGroupMember, let path = dataSource.indexPath(for: .message(id)),
+              let cell = collectionView.cellForItem(at: path) as? ThreadRowCell else { return false }
+        cell.setRun(signature.run)
+        cell.invalidateIntrinsicContentSize()
+        renderedRows[id] = signature
+        return true
+    }
 
     private func rowSignature(for message: ConversationThreadMessage) -> RowSignature {
         RowSignature(
             message: message,
             author: author(of: message),
-            isGroupMember: group == nil && !message.isMine && peer.id == nil && !peer.name.isEmpty
+            isGroupMember: group == nil && !message.isMine && peer.id == nil && !peer.name.isEmpty,
+            run: runPositions[message.id] ?? .alone
         )
     }
 
@@ -1376,24 +1365,6 @@ final class ConversationThreadViewController: UIViewController {
         if message.isMine { return viewer }
         guard let group else { return peer }
         return group.members[message.senderID] ?? ConversationThreadPerson(id: message.senderID, name: "", avatarURL: nil)
-    }
-
-    /// What a row's sender is called: "You", their name — "Member" for a
-    /// group sender not known (#2214), or any sender of a group drawn with
-    /// no member list.
-    static func authorName(
-        of message: ConversationThreadMessage, author: ConversationThreadPerson, isGroup: Bool, peer: ConversationThreadPerson,
-        isChannel: Bool = false
-    ) -> String {
-        // A channel signs every post itself (#2215).
-        if isChannel { return author.name.isEmpty ? "Channel" : author.name }
-        if message.isMine { return author.name.isEmpty ? "You" : author.name }
-        if isGroup { return author.name.isEmpty ? "Member" : author.name }
-        // A group drawn the old way: the header's name is every member's,
-        // joined, and no per-member name exists — so a neutral label rather
-        // than attributing each message to the whole group.
-        if peer.id == nil, !peer.name.isEmpty { return "Member" }
-        return author.name.isEmpty ? "Message" : author.name
     }
 
     #if DEBUG
@@ -1479,6 +1450,7 @@ final class ConversationThreadViewController: UIViewController {
             guard let self, let cell else { return }
             self.tapMedia(of: messageID, in: cell)
         }
+        cell.setRun(runPositions[messageID] ?? .alone)  // last: it reads what the row was configured with
     }
 
     /// Which of the viewer's messages just appeared on their way, and which
@@ -1863,9 +1835,11 @@ final class ConversationThreadViewController: UIViewController {
 
     // MARK: - Scrolling
 
-    /// The topmost message on screen and its distance from the top of the
-    /// viewport — when `phase` brings older history above the oldest message
-    /// shown, and only then.
+    /// The topmost message on screen and its BOTTOM's distance from the top
+    /// of the viewport — when `phase` brings older history above the oldest
+    /// message shown, and only then. ⚠️ THE BOTTOM: older history can make
+    /// that message a run's continuation (#3029), its name line gone from
+    /// its top; its content, above its bottom, must not move.
     private func olderHistoryAnchor(for phase: ConversationThreadPhase) -> (id: String, offset: CGFloat)? {
         guard hasRenderedContent, case .content(let messages) = phase,
               let oldestID, messages.first?.id != oldestID,
@@ -1875,7 +1849,7 @@ final class ConversationThreadViewController: UIViewController {
             guard case .message(let id) = dataSource.itemIdentifier(for: indexPath),
                   let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame
             else { continue }
-            return (id, frame.minY - collectionView.contentOffset.y)
+            return (id, frame.maxY - collectionView.contentOffset.y)
         }
         return nil
     }
@@ -1887,7 +1861,7 @@ final class ConversationThreadViewController: UIViewController {
         guard let indexPath = dataSource.indexPath(for: .message(anchor.id)),
               let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame
         else { return }
-        collectionView.contentOffset.y = frame.minY - anchor.offset
+        collectionView.contentOffset.y = frame.maxY - anchor.offset
     }
 
     /// ⚠️ THE TAIL HOLDS WHILE THE ROWS SIZE THEMSELVES (the owner's device,
