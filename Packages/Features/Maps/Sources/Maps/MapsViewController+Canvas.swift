@@ -201,28 +201,27 @@ extension MapsViewController: MapCanvasDelegate {
             }
         }
         let face = Self.face(of: annotation)
-        // A heard text post's tile (#2952) flies, its picture the card's.
-        let tile = (canvas as? MapboxCanvas)?.textTilePicture(for: annotation)
-        let presentation = MapMarkerPresentation(
-            face: face, showsTile: tile != nil, reducesMotion: HeroMotionPolicy.prefersNativePush
-        )
+        // A heard text post's tile pushes as every text face does (#3019).
+        let presentation = MapMarkerPresentation(face: face, reducesMotion: HeroMotionPolicy.prefersNativePush)
         #if DEBUG
         // Which face a tapped marker wears decides its TRANSITION
         // (`MapMarkerPresentation`: media flies, everything else slides in,
         // #2015). Without this line, "the present animation is wrong" and
         // "this marker is not the face you think" are indistinguishable from
         // outside.
-        print("[maps] tap face=\(face) presentation=\(presentation) tile=\(tile != nil) "
+        print("[maps] tap face=\(face) presentation=\(presentation) "
               + "posts=\(postIDs.count) first=\(postIDs.first?.rawValue ?? "-")")
         #endif
         switch presentation {
         case .plainPush where navigationController != nil:
             // ⚠️ EVERY NON-MEDIA MARKER (#2015, the owner 2026-11-01): a text
-            // post — a text marker, an avatar, an emote, a GIF — opens with
-            // the platform's own slide, and closes with it (the plain push
-            // pins its native close). It opened as a window growing out of
-            // the disc since #125. Through the feed's shared plain-push seam
-            // so this screen gets the same swipe-back it gets everywhere.
+            // post — a text marker, an avatar, an emote, a GIF, a heard text
+            // post's tile (#3019) — opens with the platform's own slide, and
+            // closes with it (the plain push pins its native close). It
+            // opened as a window growing out of the disc since #125, and a
+            // tile through the hero since #2952. Through the feed's shared
+            // plain-push seam so this screen gets the same swipe-back it gets
+            // everywhere.
             //
             // The map's own chrome is left alone on purpose: the filter bars
             // live in this view and slide out WITH it, where the flight has to
@@ -243,7 +242,7 @@ extension MapsViewController: MapCanvasDelegate {
             // No stack to push onto: the window has nowhere to open, so the
             // feed is presented instead — the same concession the plain push
             // already made.
-            presentSnapFeed(postIDs: postIDs, from: .marker(annotation), thumbnail: tile ?? thumbnail)
+            presentSnapFeed(postIDs: postIDs, from: .marker(annotation), thumbnail: thumbnail)
         }
     }
 
