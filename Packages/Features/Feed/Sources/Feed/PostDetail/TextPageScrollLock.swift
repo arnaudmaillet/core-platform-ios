@@ -5,8 +5,8 @@ import UIKit
 ///
 /// - **Locked**, the page is the post and its most popular comments, enough
 ///   for the list to run on under the toolbar to the page's end; a vertical
-///   swipe turns the post (`TextPageDragRule`), and the toolbar's ↑↓ is
-///   greyed (`TextPageToolbarRule.arrow`).
+///   swipe turns the post (`TextPageDragRule`), and the toolbar's ↑↓ is out
+///   of the bar (`TextPageToolbarRule.arrow`, #3020).
 /// - **Unlocked** by a tap on "N more comments" (which loads the next ones),
 ///   on a long post's "… See more" (which unfolds it in place) or on "View N
 ///   more replies" (which opens the thread). Then the list scrolls, and a drag

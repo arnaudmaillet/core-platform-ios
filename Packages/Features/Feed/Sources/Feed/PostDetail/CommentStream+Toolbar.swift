@@ -15,8 +15,8 @@ import UIKit
 /// - **Recent**, a conversation resting at its end (#2287), adds its older
 ///   page above without moving what is on screen — the anchoring it has
 ///   (`renderCommentsNow`, `applyStream`'s hold, or its pinned end).
-/// - **While the list is locked** (`TextPageScrollLock`) the arrow is
-///   greyed, and the centre's tap unlocks it too: a page that already holds
+/// - **While the list is locked** (`TextPageScrollLock`) the arrow is out
+///   of the bar (#3020), and the centre's tap unlocks it too: a page that already holds
 ///   everything, more than its room shows, unlocks onto the first thread the
 ///   toolbar hides. The next ranked page is asked for ahead only once the
 ///   reader reads on: the opening asked for one screenful

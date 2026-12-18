@@ -13,8 +13,15 @@ import UIKit
 /// There is no look to choose: a host declares what differs
 /// (`ComposerConfiguration`), never how the row is drawn — its GROUND
 /// included (`ComposerConfiguration.Ground`): over media the same glass
-/// takes a tint, dark in the dark look and light in the light one, so the
-/// field reads over a white frame (#2760's measure, `glassTint(for:)`).
+/// takes a tint, so the field reads over a white frame (#2760's measure,
+/// `glassTint(for:)`).
+///
+/// ⚠️ OVER MEDIA, THE DARK LOOK WHATEVER THE DEVICE'S THEME (#3008, the
+/// owner 2026-12-17, an iPhone in Light Mode: light bubbles between a dark
+/// photo and dark keys). The ground decides the look (`appearance(for:)`),
+/// and the keys and the glass both follow it — the glass is never slaved to
+/// the keys: the bubbles show with the keys down too, at rest over the
+/// photo. On a page the composer follows the device, as before.
 extension CommentsInputBar {
     /// The tint's strength over media: the lightest that keeps the draft at
     /// 4.5:1 over a white frame under the 0.40 dim, in both looks, with the
@@ -25,8 +32,21 @@ extension CommentsInputBar {
     /// brought the system's placeholder grey past 2.2:1).
     static let mediaGlassTintAlpha: CGFloat = 0.3
 
+    /// The look the composer wears on `ground` (#3008): over media the dark
+    /// one, whatever the device's theme — the glass, its words and glyphs,
+    /// and the keys; on a page the device's (`.unspecified`).
+    public static func appearance(for ground: ComposerConfiguration.Ground) -> UIUserInterfaceStyle {
+        ground == .media ? .dark : .unspecified
+    }
+
+    /// The keys on `ground`: dark over media, as the glass (`appearance(for:)`).
+    static func keyboardAppearance(for ground: ComposerConfiguration.Ground) -> UIKeyboardAppearance {
+        ground == .media ? .dark : .default
+    }
+
     /// The glass's tint on `ground`: none on a page; over media, black in
-    /// the dark look and white in the light one, at `mediaGlassTintAlpha`.
+    /// the dark look (the one it wears there, `appearance(for:)`) and white
+    /// in the light one, at `mediaGlassTintAlpha`.
     public static func glassTint(for ground: ComposerConfiguration.Ground) -> UIColor? {
         guard ground == .media else { return nil }
         var alpha = mediaGlassTintAlpha
@@ -39,9 +59,11 @@ extension CommentsInputBar {
         }
     }
 
-    /// The ground changed: the glass is made again with its tint, and the
-    /// faces and the placeholder follow.
+    /// The ground changed: the look and the keys follow it, the glass is
+    /// made again with its tint, and the faces and the placeholder follow.
     func applyGround() {
+        overrideUserInterfaceStyle = Self.appearance(for: configuration.ground)
+        textView.keyboardAppearance = Self.keyboardAppearance(for: configuration.ground)
         field.effect = nil
         avatarBubble.effect = nil
         ownBubbleGlass.effect = nil
@@ -80,13 +102,15 @@ extension CommentsInputBar {
     #if DEBUG
     /// The row's look as drawn, for the test that holds every host to the
     /// one look: the field's and the avatar's glass, a fill under the field
-    /// (the tray's), and an appearance the bar forces on itself (the tray's
-    /// dark) — a host's appearance is its surface's, never the bar's.
+    /// (the tray's), and the appearance the bar wears — its ground's
+    /// (`appearance(for:)`, #3008): dark over media, the device's on a page.
     struct DebugLook: Equatable {
         let fieldIsInteractiveGlass: Bool
         let avatarIsGlass: Bool
         let fieldHasFill: Bool
-        let forcesAppearance: Bool
+        let appearance: UIUserInterfaceStyle
+        /// The keys wear the same look as the glass.
+        let keyboard: UIKeyboardAppearance
         /// The glass wears its declared ground's tint, and only that.
         let tintIsTheGrounds: Bool
     }
@@ -102,15 +126,19 @@ extension CommentsInputBar {
             fieldIsInteractiveGlass: (field.effect as? UIGlassEffect)?.isInteractive == true,
             avatarIsGlass: avatarBubble.effect is UIGlassEffect,
             fieldHasFill: field.backgroundColor != nil,
-            forcesAppearance: overrideUserInterfaceStyle != .unspecified,
+            appearance: overrideUserInterfaceStyle,
+            keyboard: textView.keyboardAppearance,
             tintIsTheGrounds: wears(field.effect) && wears(avatarBubble.effect)
         )
     }
 
-    /// The one look every host wears, on whatever ground it declares.
-    static let debugOneLook = DebugLook(
-        fieldIsInteractiveGlass: true, avatarIsGlass: true, fieldHasFill: false, forcesAppearance: false,
-        tintIsTheGrounds: true
-    )
+    /// The one look every host wears, on the ground it declares: the dark
+    /// one over media, the device's on a page (#3008).
+    static func debugOneLook(on ground: ComposerConfiguration.Ground) -> DebugLook {
+        DebugLook(
+            fieldIsInteractiveGlass: true, avatarIsGlass: true, fieldHasFill: false,
+            appearance: appearance(for: ground), keyboard: keyboardAppearance(for: ground), tintIsTheGrounds: true
+        )
+    }
     #endif
 }

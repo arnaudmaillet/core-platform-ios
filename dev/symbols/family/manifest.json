@@ -2986,6 +2986,30 @@
         "identification.svg",
         "identification-plein.svg"
       ]
+    },
+    {
+      "file": "commentaire-ouvrir",
+      "folder": "family/lots",
+      "symbol": "core.comment.open",
+      "lot": 12,
+      "size": "optical",
+      "replaces": [],
+      "files": [
+        "commentaire-ouvrir.svg",
+        "commentaire-ouvrir-plein.svg"
+      ]
+    },
+    {
+      "file": "commentaire-lien",
+      "folder": "family/lots",
+      "symbol": "core.comment.link",
+      "lot": 12,
+      "size": "optical",
+      "replaces": [],
+      "files": [
+        "commentaire-lien.svg",
+        "commentaire-lien-plein.svg"
+      ]
     }
   ],
   "opticalSize": {
@@ -3051,6 +3075,10 @@
     {
       "symbol": "core.export",
       "issue": "#2955–#2958 (#2953 for core.posts and core.tag)"
+    },
+    {
+      "symbol": "core.comment.link",
+      "issue": "#3008: the ↗ sibling of core.comment.open (\"opens elsewhere\"), drawn the same evening and imported with it; the owner chose → for View comments, so no place yet"
     }
   ]
 }

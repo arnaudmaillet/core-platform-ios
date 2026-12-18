@@ -812,6 +812,14 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// A tag (`tag`).
     case tag = "core.tag"
     case tagFill = "core.tag.fill"
+    /// The comment's bubble with → in a disc: the comments open, in the app
+    /// (`commentaire-ouvrir`, the quick composer's View comments, #3008).
+    case commentOpen = "core.comment.open"
+    case commentOpenFill = "core.comment.open.fill"
+    /// The same bubble with ↗: the comments elsewhere (`commentaire-lien`,
+    /// #3008; no place yet).
+    case commentLink = "core.comment.link"
+    case commentLinkFill = "core.comment.link.fill"
 
     /// The glyph as a template image, sized by `configuration` (a text style
     /// for a glyph beside text, a point size for fixed chrome — see

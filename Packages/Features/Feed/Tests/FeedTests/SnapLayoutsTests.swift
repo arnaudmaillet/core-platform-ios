@@ -244,9 +244,8 @@ struct SnapLayoutsTests {
         text.feed.toolbarComposer.presentToolbar()
         #expect(!textStack.isToolbarHidden, "the text page hides its bar")
         #expect(
-            Self.toolbarIDs(text.feed) == [
-                SnapTextPageToolbar.ID.jump, SnapTextPageToolbar.ID.more, SnapTextPageToolbar.ID.comment,
-            ],
+            // Opened, locked: no jump until it can be used (#3020).
+            Self.toolbarIDs(text.feed) == [SnapTextPageToolbar.ID.more, SnapTextPageToolbar.ID.comment],
             "the text page's toolbar holds \(Self.toolbarIDs(text.feed))"
         )
         withExtendedLifetime((media.window, text.window)) {}

@@ -5,7 +5,7 @@ Source : `core-platform-ios/docs/design/icon-inventory-2026-12-13.md` (section 4
 - **Exclus** : `apple.logo` et `g.circle` (les chartes Apple et Google imposent leur marque) ; les glyphes déjà remplacés par les PR #2897 (cœur) et #2898 (Réglages).
 - **Reprise** : une icône existante de la famille, de même sens, est réutilisée telle quelle.
 - **158 dessins nouveaux**, répartis en 11 lots.
-- **1 complément hors inventaire** (lot 12) : une icône demandée en plus des glyphes SF.
+- **3 compléments hors inventaire** (lot 12) : icônes demandées en plus des glyphes SF.
 
 ## Lot 1 — Alertes et statuts (22 nouveaux, installés le 2026-12-14)
 
@@ -236,8 +236,10 @@ Source : `core-platform-ios/docs/design/icon-inventory-2026-12-13.md` (section 4
 | `mouvement` | `figure.walk.motion` | 1 | installée |
 | `bug` | `ant` | 1 | installée |
 
-## Lot 12 — Compléments hors inventaire (1 nouveau, installé le 2026-12-15)
+## Lot 12 — Compléments hors inventaire (3 nouveaux, installés le 2026-12-15 et le 2026-12-17)
 
 | Icône | Glyphes SF | Sites restants | Statut |
 |---|---|---|---|
 | `identification` | `tag` (équivalent, pour l'identification dans les publications) | 0 | installée |
+| `commentaire-ouvrir` | — (lien vers la page des commentaires ; bulle de `commentaire-a-lignes` + flèche →) | 0 | installée |
+| `commentaire-lien` | — (variante de `commentaire-ouvrir` avec une flèche ↗) | 0 | installée |

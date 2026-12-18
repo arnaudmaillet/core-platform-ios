@@ -1,3 +1,4 @@
+import DesignSystem
 import Testing
 import UIKit
 @testable import CoreNavigation
@@ -88,8 +89,10 @@ struct CreateBarItemTests {
         #expect(create.item.style == .prominent)
         #expect(create.item.menu == nil)
         #expect(create.item.image != nil)
-        // The door filled, role 4 (#2894): a prominent primary button.
-        #expect(CreateBarItem.signInSymbol.rawValue == "core.login.fill")
+        // The door in OUTLINE (the owner, 2026-12-18, #3013), against the
+        // primary role's fill — this button only: the role still fills.
+        #expect(CreateBarItem.signInSymbol == .login && CreateBarItem.signInSymbol.rawValue == "core.login")
+        #expect(AppSymbol.login.shape(role: .primary) == .loginFill, "the role table moved: only this site takes the outline")
         fire(try #require(create.item.primaryAction))
         #expect(spy.signIns == 1)
         #expect(spy.opened.isEmpty)
