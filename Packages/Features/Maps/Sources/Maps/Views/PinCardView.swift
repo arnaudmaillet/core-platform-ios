@@ -1600,9 +1600,6 @@ extension PinCardView: ZoomFlightCard {
             + " hAnim=[\(host.layer.animationKeys()?.joined(separator: ",") ?? "-")]"
     }
 
-    /// Same rule as the grid's flight card: a pin flying without live media
-    /// shows its cover, which is always drawing; one flying with live media is
-    /// only "drawing" while that surface is actually visible.
     /// ⚠️ FALSE, so the flight poses this surface by TRANSFORM — see
     /// `prepareVideoForFlight`, which carries the measurement.
     ///
@@ -1621,11 +1618,14 @@ extension PinCardView: ZoomFlightCard {
     /// pose that arrived late.
     var zoomLiveMediaTracksCardBounds: Bool { false }
 
+    /// No live media: the cover, always drawing. A DONATED surface has no poster: drawn only (#3003).
+    /// ⚠️ The OWN mirror (every present) counts once primed: its poster or the cover under it shows
+    /// until its layer draws. Waiting for the draw held the present's source hide to its ceiling.
     var zoomLiveMediaIsDrawing: Bool {
         if let donatedSurface, !donatedMediaHost.isHidden {
             return donatedSurface.isDrawingVisibly
         }
-        return videoRenderView.isHidden ? true : videoRenderView.isDrawingVisibly
+        return videoRenderView.isHidden ? true : videoRenderView.isRenderingVisibly
     }
 
     /// Takes a surface the other screen is ALREADY rendering, in place of
