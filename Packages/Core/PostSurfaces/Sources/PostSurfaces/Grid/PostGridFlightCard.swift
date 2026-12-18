@@ -360,7 +360,7 @@ final public class PostGridFlightCard: UIView {
     /// source wears them.
     ///
     /// ⚠️ AND THE OVERLAY IS LAID OUT HERE, in whatever block is posing the
-    /// card, for `RevealStage.apply`'s reason: its pieces are placed in its
+    /// card: its pieces are placed in its
     /// own `layoutSubviews`, and a layout pass UIKit defers to the end of the
     /// turn runs OUTSIDE the flight's animation. Its frame then travelled with
     /// the window while the caption inside jumped to where it lands — riding
@@ -411,10 +411,9 @@ final public class PostGridFlightCard: UIView {
     /// only soften.
     ///
     /// An operand that is not a photograph is still fine as long as it is an
-    /// opaque IMAGE: a text page can hand in the flat ground it was drawn on and
-    /// the fade runs from that colour to the tile. What must never arrive here is
-    /// its TEXT — blending two runs of text draws both of them, which is the law
-    /// this whole channel is built around.
+    /// opaque IMAGE. What must never arrive here is TEXT — blending two runs of
+    /// text draws both of them, which is the law this whole channel is built
+    /// around.
     ///
     /// ⚠️ CALLER CONTRACT: this is the picture a card flies when it has no LIVE
     /// one. A card that is still holding a live surface at the landing lands on
@@ -573,7 +572,7 @@ final public class PostGridFlightCard: UIView {
     /// allowed where the flight's other fades are not. Two half-drawn layers over
     /// the card's floor is the "two half-drawn overlays" that
     /// `ZoomFlight.poseInterpolated` rules out for the chrome alphas and that
-    /// `RevealTransition`'s window law rules out for the caption. With one opaque
+    /// the text window's law ruled out for the caption (until #3019). With one opaque
     /// operand behind, every intermediate frame is an opaque sum of two
     /// photographs — a whole picture, never two transparent ones.
     ///

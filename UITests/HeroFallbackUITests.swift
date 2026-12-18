@@ -10,23 +10,23 @@ final class HeroFallbackUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    // MARK: - S04/S08: the reveal family, via the Maps text pin
+    // MARK: - S04/S08: the plain push, via the Maps text pin
 
-    /// A text pin opens as a REVEAL (the marker's disc is the window) — the
-    /// scripted opener drives it, the swipe closes it, and the checklist is
-    /// the same one the hero owes. This is the fallback-presentation family's
-    /// end-to-end: no card, no flight, still zero residue.
-    func testATextPinRevealOpensAndClosesClean() {
+    /// A text pin opens with the stack's own PUSH (#2015, every text post
+    /// since #3019) — the scripted opener drives it, the swipe closes it with
+    /// the pop, and the checklist is the same one the hero owes: no card, no
+    /// flight, still zero residue.
+    func testATextPinPushesAndPopsClean() {
         let app = launchHeroApp(arguments: ["-maps-open-first-text-pin"])
-        let opened = waitForHeroSettle(in: app, after: 0, "the text-pin reveal never settled")
-        assertHeroResidueClear(opened, "after the reveal opened")
-        attachHeroEvidence(app, name: "s04-text-reveal-open")
+        let opened = waitForHeroSettle(in: app, after: 0, "the text-pin push never settled")
+        assertHeroResidueClear(opened, "after the push opened")
+        attachHeroEvidence(app, name: "s04-text-push-open")
 
         let before = opened?.sequence ?? 0
         app.swipeRight()
-        let returned = waitForHeroSettle(in: app, after: before, "the reveal close never settled")
-        assertHeroResidueClear(returned, "after the reveal closed")
-        attachHeroEvidence(app, name: "s04-text-reveal-closed")
+        let returned = waitForHeroSettle(in: app, after: before, "the pop never settled")
+        assertHeroResidueClear(returned, "after the pop")
+        attachHeroEvidence(app, name: "s04-text-push-closed")
     }
 
     /// The media pin flies a PinCardView — the Maps side of the shared

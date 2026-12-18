@@ -21,8 +21,7 @@ import UIKit
 ///
 /// ⚠️ ONE SOURCE, deliberately. A feature that opens a window on the same beat
 /// as a flight needs the same duration, and a second copy agrees on the day it
-/// is written and drifts from the first correction onward — the reasoning
-/// `TextRevealInstaller` already records for its thirteen fields.
+/// is written and drifts from the first correction onward.
 @MainActor
 public enum ZoomFlightSpring {
     public static var duration: TimeInterval { HeroTiming.duration }

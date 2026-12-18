@@ -243,7 +243,7 @@ struct SnapFeedAssembly {
                 // The opening post is unknown: its loading page, as before.
                 // A feed pushed before its corpus has nothing to draw for as
                 // long as this Task takes. Arm the ARRIVAL screen's own loading
-                // state; the text-reveal installer is what draws it. For a
+                // state; a text push's landing is what draws it. For a
                 // cluster this is the representative, which leads `memberIDs` —
                 // one skeleton page, never N.
                 if let head = postIDs.first { snapFeed.armLoadingPage(for: head) }

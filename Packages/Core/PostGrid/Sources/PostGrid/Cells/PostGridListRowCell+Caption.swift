@@ -90,16 +90,6 @@ extension PostGridListRowCell {
         UIFont.appFont(forTextStyle: .body, compatibleWith: traits).lineHeight
     }
 
-    /// Whether a FIXED-height card's caption is cut short by its line cap
-    /// (`fixedCaptionLines`) — the label's own ellipsis, which leaves no
-    /// "Show more" range to say so.
-    var isFixedCaptionCut: Bool {
-        guard let cap = fixedCaptionLines, !isCaptionExpanded else { return false }
-        let available = bounds.width - Self.captionInset * 2
-        guard available > 0 else { return false }
-        return Self.lineCount(Self.plain(fullCaption, font: captionLabel.font), width: available) > cap
-    }
-
     private static let showMoreTitle = "Show more"
     private static let ellipsis = "\u{2026} "
 
@@ -242,20 +232,4 @@ extension PostGridListRowCell {
             length: (title as NSString).length
         )
     }
-
-    /// ⚠️ NOTHING IS FADED IN AT THE LANDING, and the deletion of the thing
-    /// that used to be here is worth recording.
-    ///
-    /// The closing metric line was brought in over 0.22s once the card was
-    /// alone, on the reasoning that the PAGE never had one — true of the
-    /// reveal's push, and irrelevant to the leg this actually ran on. A
-    /// dismissal's window carries `RevealDismissCardView`, which is a whole row
-    /// including that line, so by the time this fired the viewer had been
-    /// looking at the metric line for the length of the flight. Dropping it to
-    /// zero and bringing it back is a blink of something already on screen —
-    /// reported exactly that way.
-    ///
-    /// It is the same argument the band already won: the window shows a header
-    /// identical to the row's, so the swap at the landing is the identity.
-    /// Every part of this row now arrives that way.
 }

@@ -2043,8 +2043,8 @@ final class SoundSheetViewController: UIViewController {
     var previewLaunch: PreviewLaunch?
 
     /// The tile, described for the shared flight (`presentSnapFeedHero`): its
-    /// hero, and the window it opens through (a text post) or closes through
-    /// (any post, once the feed is on words). Internal for the suite.
+    /// hero. A text post's tile opens with the stack's own push (#3019).
+    /// Internal for the suite.
     func heroOrigin(
         for tile: Tile, post: GalleryPost, stream: [GalleryPost], source: TileSource
     ) -> SnapFeedHeroOrigin {
@@ -2089,21 +2089,6 @@ final class SoundSheetViewController: UIViewController {
         // Every tile is the same shape, and the one measured at the tap
         // stands in for a close that finds it scrolled out.
         let tappedSize = cell()?.bounds.size
-        let traits = cell()?.traitCollection ?? traitCollection
-        let standIn: () -> UIView? = {
-            guard let size = cell()?.bounds.size ?? tappedSize else { return nil }
-            if let standard {
-                // The standard tile's twin, its words by size (#1280).
-                return PostGridTileStandInView(
-                    post: standard, size: size, cornerRadius: SoundSheetTileCell.cornerRadius,
-                    imagePipeline: pipeline, showsInfo: true
-                )
-            }
-            // The picture the tile shows NOW, or the one it showed at the tap.
-            return SoundSheetTileCell.makeStandIn(
-                for: tile, cover: cell()?.renderedCover ?? cover, size: size, traits: traits
-            )
-        }
         // ⚠️ THE CARD WEARS THE TILE'S COUNT. A `.tile` flight card draws the
         // post's likes at the tile's foot (`PostGridFlightCard`), and the
         // tile draws the count the feed knew when the sheet was dealt — the
@@ -2121,7 +2106,7 @@ final class SoundSheetViewController: UIViewController {
         return SnapFeedHeroOrigin(
             post: flown,
             stream: stream,
-            // A text post has no picture to fly: it opens through its window.
+            // A text post has no picture to fly: it opens with the push.
             hasHero: post.kind != .text && cover != nil,
             cover: cover,
             style: .tile,
@@ -2139,25 +2124,6 @@ final class SoundSheetViewController: UIViewController {
                 guard let videoURL else { return nil }
                 return screenAutoplay()?.playback.tileFlightSurface(for: id, url: videoURL, cell: cell())
             },
-            // ⚠️ EVERY TILE, and For You's Following cards are why
-            // (`RowOrigins`): a TEXT post opens as a window out of its
-            // tile and closes back onto it — it used to open with the plain
-            // push — and a MEDIA post, which opens with its flight, closes
-            // through the same window once the viewer has paged onto words,
-            // where there is no picture left to fly. Marker-shaped: the feed
-            // is a pager, so nothing is aligned; the tile, drawn fresh, is the
-            // stand-in at both ends.
-            textReveal: TextRevealOrigin(
-                rowFrame: { space in frame(space) },
-                captionEnd: nil,
-                makeDismissStandIn: { _ in standIn() },
-                makePresentStandIn: standIn,
-                alignsPageToSource: false,
-                pageFit: .covering,
-                cornerRadius: SoundSheetTileCell.cornerRadius,
-                fill: standard.map(PostGridTileCell.fillColor(for:)) ?? SoundSheetTileCell.standInGround(traits: traits),
-                setConcealed: { concealed in conceal(concealed) }
-            ),
             // ⚠️ THE TILE'S OWN CORNER, AND ITS CURVE. Left to the style, the
             // card rounded as a For You brick (16pt) and landed on a 12pt tile:
             // the corners jumped in the frame the card was taken away — the
@@ -2385,7 +2351,7 @@ extension SoundSheetViewController: UICollectionViewDelegate {
     }
 
     /// Tapping the lift opens the post out of the lift itself (#1543): a
-    /// picture's flight, or words' window (`TextRevealInstaller`).
+    /// picture's flight; words go back into their tile and are pushed (#3019).
     func collectionView(
         _ collectionView: UICollectionView,
         willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,

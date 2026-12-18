@@ -383,8 +383,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // mint a replacement marker. Either one leaves the twin
         // showing under the page for the whole drag.
         //
-        // Idempotent everywhere it is not needed, and the same thing the reveal
-        // driver has always done at its own staging.
+        // Idempotent everywhere it is not needed.
         source.setZoomSourceHidden(true)
         // The presenter can't move under the user while the feed covers it, so
         // this rect is stable for the grab's lifetime — but it is recomputed at
@@ -509,9 +508,9 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     /// avoid: radius over size is the screen's at every instant of the drag,
     /// and the release's spring carries the corner to the landing's along with
     /// the frame (`poseAtSource` sets it from inside the animation block). The
-    /// reveal reached the same rule from the other end — see
-    /// `RevealStage.heldRadius` — after a viewer reported its window turning
-    /// into a capsule halfway through a drag that had decided nothing.
+    /// text window reached the same rule from the other end (#3019 removed it)
+    /// after a viewer reported its window turning into a capsule halfway
+    /// through a drag that had decided nothing.
     private static func grabCornerRadius(forEase ease: CGFloat, screen: CGFloat) -> CGFloat {
         screen * grabScale(forEase: ease)
     }
@@ -979,9 +978,8 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // PRESENTED frame, transform included: a bounce hands over back at the
         // landing rect within a tenth of a point (#3006), not a point.
         whenViewSettles(flight.card, settlingAt: target, within: exact ? 0.1 : nil, ceiling: viewSettleCeiling) {
-            // Strong, as the reveal grab's (`RevealDismissInteractionController`):
-            // the only call that completes the transition and lifts the release
-            // shield; the watcher's ceiling bounds the hold. Unless a re-grab
+            // Strong: the only call that completes the transition and lifts
+            // the release shield; the watcher's ceiling bounds the hold. Unless a re-grab
             // caught this release (#2362): its own release has its own watch.
             guard self.releaseGeneration == generation, !self.isInteracting else { return }
             if !commit {
@@ -1181,11 +1179,10 @@ extension ZoomDismissInteractionController: UIGestureRecognizerDelegate {
         // ⚠️ ONLY FOR A POST THAT HAS SOMETHING TO FLY.
         //
         // This screen is a pager: the post dismissed is not always the one that
-        // opened it, and a text page has no media for a hero to carry (but onto
-        // the top of one, #2952). Refusing leaves the drag to the card close —
-        // both gate on one question from opposite sides: one claims the grab.
-        guard DismissalArbiter.heroCarries(kind: destination?.zoomDismissalKind,
-                                           landingTakesTextPage: source?.zoomLandingTakesTextPage)
+        // opened it, and a text page has no media for a hero to carry.
+        // Refusing leaves the drag to the slide close — both gate on one
+        // question from opposite sides: one claims the grab.
+        guard DismissalArbiter.heroCarries(kind: destination?.zoomDismissalKind)
         else { return grabLog("post wants a card, not a hero", false) }
         // ⚠️ AND ONLY WHERE THERE IS SOMETHING TO FLY IT ONTO — see
         // `ZoomTransitionSource.zoomLandingAcceptsHero`.
@@ -1198,8 +1195,7 @@ extension ZoomDismissInteractionController: UIGestureRecognizerDelegate {
         // Both halves together are `DismissalArbiter.heroCarries` — the one
         // rule the card close asks from the other side.
         guard DismissalArbiter.heroCarries(
-            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero,
-            landingTakesTextPage: source?.zoomLandingTakesTextPage
+            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero
         ) else { return grabLog("landing cannot receive a hero", false) }
         // `context == nil` only covers OUR transitions. A pop of a screen
         // pushed above the feed (profile, comments) can still be settling —

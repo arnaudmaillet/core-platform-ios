@@ -386,63 +386,20 @@ struct PostShelfRowsTests {
 
         #expect(frame == cell.convert(cell.bounds, to: fixture.host.view))
         #expect(origin.hasHero == (kind != .text))
-        let reveal = try #require(origin.textReveal)
-        #expect(reveal.rowFrame(fixture.host.view) == frame)
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-        standIn.frame = CGRect(origin: .zero, size: frame.size)
-        standIn.layoutIfNeeded()
-        if kind == .text {
-            // The list's stand-in, drawing the text row's card.
-            #expect(standIn is RevealDismissCardView)
-            let card = try #require(standIn.subviews.first as? PostGridListRowCell)
-            #expect(card.bounds.size == frame.size, "the close lands as the row's own card")
-        } else {
-            #expect(standIn.bounds.size == frame.size, "the close lands as the row's own card")
-        }
     }
 
-    /// ⚠️ A TEXT CARD OPENS THE WAY DISCOVER'S LIST OPENS ITS TEXT CARDS: the
-    /// page aligned to the card's caption, the card's band borrowed for the
-    /// flight, the page veiled below the card's two lines, on the list card's
-    /// own corner and fill — and it never flies or wears a furniture copy.
-    @Test func aTextCardOpensAsTheListsWindow() throws {
-        let long = String(repeating: "A long post that goes on and on. ", count: 12)
-        let cards = [Self.post("m0", kind: .photo), Self.post("t0", kind: .text, caption: long)]
+    /// ⚠️ A TEXT CARD NEVER FLIES (#3019): it opens with the stack's own
+    /// push, so it wears no furniture copy for a flight either.
+    @Test func aTextCardIsPushed() throws {
+        let cards = [Self.post("m0", kind: .photo), Self.post("t0", kind: .text)]
         let fixture = Fixture(cards: cards)
-        let cell = try #require(fixture.lead.shelf.debugTextCardCell(at: 1))
-        cell.layoutIfNeeded()
         let origin = PostShelfOrigins.card(
             cards[1], stream: cards, shelf: fixture.lead.shelf, page: fixture.page, host: fixture.host.view
         )
-        let reveal = try #require(origin.textReveal)
 
         #expect(!origin.hasHero)
+        #expect(!SnapFeedOpening.flies(origin, reducesMotion: false), "a text card flew")
         #expect(origin.restingOverlay == nil, "a text card never flies, so it wears no copy")
-        #expect(reveal.alignsPageToSource, "the page grows out of the card, caption on caption")
-        #expect(reveal.captionTop == cell.revealCaptionTop)
-        #expect(reveal.captionTop > 0, "under the band")
-        #expect(reveal.captionEnd == cell.revealCut)
-        #expect(reveal.captionEnd.map { $0 < cell.bounds.height - cell.revealCaptionTop } == true,
-                "a cut caption veils the page below its two lines")
-        #expect(reveal.authorBand == cell.authorBandModel)
-        #expect(reveal.cornerRadius == nil, "the card's own curve")
-        #expect(reveal.fill == PostGridListRowCell.cardFillColor)
-
-        // The stand-in is the card, line for line.
-        let standIn = try #require(reveal.makeDismissStandIn(nil))
-        standIn.frame = cell.bounds
-        standIn.layoutIfNeeded()
-        let card = try #require(standIn.subviews.first as? PostGridListRowCell)
-        #expect(card.fixedCaptionLines == 2)
-        #expect(card.debugCaptionFrame == cell.debugCaptionFrame)
-        #expect(card.debugClosingLineFrame == cell.debugClosingLineFrame)
-        #expect(card.visibleRowActions == cell.visibleRowActions, "the stand-in draws other controls than the card")
-
-        // The opening hides the card under its window; the close puts it back.
-        reveal.setConcealed(true)
-        #expect(cell.isHidden)
-        reveal.setConcealed(false)
-        #expect(!cell.isHidden)
     }
 
     /// A card scrolled away under the open post is brought back before the

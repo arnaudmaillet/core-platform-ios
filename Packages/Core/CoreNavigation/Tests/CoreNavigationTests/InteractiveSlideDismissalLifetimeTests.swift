@@ -5,10 +5,10 @@ import UIKit
 
 /// One dismissal driver per opened post, and every one of them released.
 ///
-/// ⚠️ THE CYCLE IS THE OBVIOUS WAY TO WRITE THE CLOSURE. `prepareForDismissal`
-/// exists so an owner can swap `revealGeometry` before the driver reads it —
-/// so the natural body writes back through the driver, and the natural capture
-/// is strong. The driver owns the closure; the closure then owns the driver.
+/// ⚠️ THE CYCLE IS THE OBVIOUS WAY TO WRITE A CLOSURE THE DRIVER OWNS. An
+/// owner's hook (`onWillBeginPop`) restages the close, and the natural body
+/// writes back through the driver, so the natural capture is strong. The
+/// driver owns the closure; the closure then owns the driver.
 ///
 /// It leaks one `InteractiveSlideDismissal` per opened post for the life of the
 /// process, and nothing observes it: the hero census counts animators,
@@ -23,8 +23,8 @@ struct InteractiveSlideDismissalLifetimeTests {
         weak var observed: InteractiveSlideDismissal?
         autoreleasepool {
             let driver = InteractiveSlideDismissal()
-            driver.prepareForDismissal = { [weak driver] _ in
-                driver?.revealGeometry = nil
+            driver.onWillBeginPop = { [weak driver] _ in
+                driver?.closesByPull = true
             }
             observed = driver
             #expect(observed != nil)
@@ -39,8 +39,8 @@ struct InteractiveSlideDismissalLifetimeTests {
         weak var observed: InteractiveSlideDismissal?
         autoreleasepool {
             let driver = InteractiveSlideDismissal()
-            driver.prepareForDismissal = { _ in
-                driver.revealGeometry = nil
+            driver.onWillBeginPop = { _ in
+                driver.closesByPull = true
             }
             observed = driver
         }
@@ -50,6 +50,6 @@ struct InteractiveSlideDismissalLifetimeTests {
             the weak-capture test above is now unfalsifiable
             """)
         // Break it so the deliberate leak does not outlive the test.
-        observed?.prepareForDismissal = nil
+        observed?.onWillBeginPop = nil
     }
 }

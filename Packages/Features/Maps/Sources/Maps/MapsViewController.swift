@@ -100,12 +100,6 @@ final class MapsViewController: UIViewController {
     let pushPlainSnapFeed: (
         [PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage, SnapFeedOnward?
     ) -> Void
-    /// The same window built for a CLOSE, pushing nothing — what a feed opened
-    /// by a hero uses when the viewer has paged onto a post it cannot fly.
-    /// Injected like its push-shaped sibling: Maps depends on FeedInterface and
-    /// never on Feed.
-    let makeRevealGeometry:
-        (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry
     /// Warms the given posts into the shared cache so a tap opens instantly.
     let prewarm: ([PostID]) async -> Void
     /// Warms the openings of the text posts among them (#2855): the comments
@@ -354,8 +348,6 @@ final class MapsViewController: UIViewController {
         pushPlainSnapFeed: @escaping (
             [PostID], UIViewController, ((UIViewController) -> UIViewController)?, SnapFeedOpeningPage, SnapFeedOnward?
         ) -> Void,
-        makeRevealGeometry: @escaping
-            (UIViewController, TextRevealOrigin, (() -> Void)?) -> RevealGeometry,
         prewarm: @escaping ([PostID]) async -> Void,
         prewarmTextOpenings: @escaping ([PostID]) -> Void,
         warmPlayback: @escaping (PostID, TimeInterval?) -> (any FeedPlaybackWarm)? = { _, _ in nil },
@@ -391,7 +383,6 @@ final class MapsViewController: UIViewController {
         self.videoPool = videoPlayback
         self.makeSnapFeed = makeSnapFeed
         self.pushPlainSnapFeed = pushPlainSnapFeed
-        self.makeRevealGeometry = makeRevealGeometry
         self.prewarm = prewarm
         self.prewarmTextOpenings = prewarmTextOpenings
         self.warmPlayback = warmPlayback

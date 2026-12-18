@@ -16,14 +16,12 @@ import FeedInterface
 /// ⚠️ IT OPENS WITH THE PLATFORM'S PUSH (#2015, the owner 2026-11-01): a text
 /// marker, an avatar, an emote, a GIF — the page slides in from the right and
 /// goes back the native way, uncovering the map. It opened as a window growing
-/// out of the disc from #125 (2026-08-21) until then. The map pushes ON
-/// PURPOSE: For You and the profile keep the window for their text rows, so
-/// one post can arrive two ways — the owner asked for the map only.
+/// out of the disc from #125 (2026-08-21) until then. A heard text post's tile
+/// (#2952) flew through the hero until #3019 (the owner 2026-12-18): every
+/// text post opens with the push, on the map as on every other surface.
 ///
 /// "A screen closes the way it opened": a plain-pushed feed closes with the
-/// native pop whatever page is on screen by then (the plain push pins it), and
-/// a flight-opened feed paged onto a text post still closes as the marker's
-/// window (`makeRevealGeometry`) — a custom opening, a custom close.
+/// native pop whatever page is on screen by then (the plain push pins it).
 ///
 /// Pure and marker-shaped so the decision can be pinned by a test: the view
 /// controller needs a live map to exist at all, and the rule does not.
@@ -44,14 +42,6 @@ enum MapMarkerPresentation: Equatable {
     /// plain push: no zoom.
     init(face: PinCardView.Face, reducesMotion: Bool) {
         self = reducesMotion ? .plainPush : MapMarkerPresentation(face: face)
-    }
-
-    /// A face showing its text tile (#2952, the owner 2026-12-15) flies as a
-    /// media's does, through the same hero: the tile is the top of its page,
-    /// a picture at both ends — its words — and its close lands back on it.
-    /// Under Reduce Motion, the plain push as every face.
-    init(face: PinCardView.Face, showsTile: Bool, reducesMotion: Bool) {
-        self = showsTile && !reducesMotion ? .hero : MapMarkerPresentation(face: face, reducesMotion: reducesMotion)
     }
 
     init(face: PinCardView.Face) {

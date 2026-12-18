@@ -3,8 +3,7 @@ import LaunchArguments
 import UIKit
 
 // A heard text post's tile on the canvas (#2952): the words reach the faces
-// (`MapFacesScene+TextTile`), and the tile is read back for the hero's card
-// and VoiceOver.
+// (`MapFacesScene+TextTile`), and the tile is read back for VoiceOver.
 
 extension MapboxCanvas {
     /// `marker`'s words (nil: none known, or a media post).
@@ -18,19 +17,6 @@ extension MapboxCanvas {
     func textTile(for marker: any MapMarker) -> MapTextTile? {
         guard let id = store.id(of: marker) else { return nil }
         return faces.textTile(of: id)
-    }
-
-    /// The tile's picture, for the hero's card (#2952): the face's twin.
-    func textTilePicture(for marker: any MapMarker) -> UIImage? {
-        guard let id = store.id(of: marker) else { return nil }
-        return faces.textTilePicture(of: id)
-    }
-
-    /// The tile's ground now (the text posts' look, #2243, #2901): white on
-    /// the light map, the elevated grey on the dark one.
-    var textTileGround: UIColor {
-        let ground = (faces.isDarkMap ? MapTextTileArt.Inks.dark : .light).ground.map { CGFloat($0) }
-        return UIColor(cgColor: CGColor(srgbRed: ground[0], green: ground[1], blue: ground[2], alpha: 1))
     }
 
     /// What VoiceOver reads of the tile with the post (#2925's reading):
@@ -126,7 +112,7 @@ extension LaunchArgument {
     /// post.
     static let mapHeardTextPick = LaunchArgument("-map-heard-text-pick")
     /// With `-map-heard-text`: `<seconds>` after the tile shows, it is opened
-    /// as a tap opens it (the hero); `-maps-demo-grab` closes it.
+    /// as a tap opens it (the native push, #3019); `-text-swipe-demo` closes it.
     static let mapHeardTextOpen = LaunchArgument("-map-heard-text-open")
     /// With `-map-heard-text`: `<seconds>` — 2 s after the tile shows, the
     /// map scrubs away from it over that long and steps on.

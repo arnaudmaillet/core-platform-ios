@@ -261,14 +261,12 @@ struct PlainPushDismissalTests {
     /// ⚠️ A NATIVE PUSH CLOSES WITH THE NATIVE POP (#2015, the owner: a
     /// screen closes the way it opened): whatever page is on screen at the
     /// close — a photograph's `.hero` page included — no flight takes the
-    /// pop, and no window either.
+    /// pop.
     @Test func anOriginLessPushNeverHandsItsPopToAFlight() throws {
         let stack = Stack()
         stack.builder.pushSnapFeed(postIDs: [PostID("t1")], from: stack.presenter)
         let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
         #expect(slide.heroLandingAcceptsHero?() == false, "a hero page could take this push's close")
-        #expect(slide.revealGeometry == nil, "a plain push closes as a window")
-        #expect(!slide.revealPresents)
         // Its vertical closes are pulls, released into that same pop (#2045,
         // #2046) — never a page sliding up or down over what is beneath.
         #expect(slide.closesByPull, "a plain push's vertical close still slides")
@@ -276,35 +274,17 @@ struct PlainPushDismissalTests {
 
     // MARK: - List rows (#2243, #2290)
 
-    /// ⚠️ A LIST ROW OF WORDS OPENS WITH THE NATIVE PUSH (#2243), though it
-    /// hands over a window: no reveal, and the native push's close — never a
-    /// flight for a photograph paged onto, never a window, its vertical
-    /// closes pulls.
+    /// ⚠️ A LIST ROW OF WORDS OPENS WITH THE NATIVE PUSH (#2243, every text
+    /// post since #3019): the native push's close — never a flight for a
+    /// photograph paged onto, its vertical closes pulls.
     @Test func aListTextRowOpensWithTheNativePushAndClosesWithItsPop() throws {
         let stack = Stack()
         stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, textReveal: rowWindow(), opensWithNativePush: true)
+            postIDs: [PostID("t1")], from: stack.presenter, origin: origin(hasHero: false)
         )
         let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
-        #expect(!slide.revealPresents, "a list row opened as a window")
-        #expect(slide.revealGeometry == nil, "a list row's push closes as a window")
         #expect(slide.heroLandingAcceptsHero?() == false, "a photograph paged onto could take the close")
         #expect(slide.closesByPull)
-    }
-
-    /// The control: words that do not push natively — a tile of words, a
-    /// shelf's text card — still open through their window (#2290 removed
-    /// only the list card's).
-    @Test func aTextTileStillOpensAsTheWindow() throws {
-        let stack = Stack()
-        stack.builder.presentSnapFeedHero(
-            postIDs: [PostID("t1")], from: stack.presenter,
-            origin: origin(hasHero: false, textReveal: rowWindow(), opensWithNativePush: false)
-        )
-        let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
-        #expect(slide.revealPresents == TextRevealInstaller.isEnabled)
-        #expect((slide.revealGeometry != nil) == TextRevealInstaller.isEnabled)
     }
 
     /// The pull lifts only the page — the bar stays — and a release short of
@@ -359,10 +339,7 @@ struct PlainPushDismissalTests {
         }
         let slide = try #require(stack.nav.leasedDelegate as? InteractiveSlideDismissal)
         #expect(slide.heroLandingAcceptsHero?() == false)
-        #expect(slide.fallbackSlideAxis == .horizontal)
 
-        slide.prepareForDismissal?(.horizontal)
-        #expect(slide.revealGeometry == nil, "the rightward close is not the plain slide")
         slide.onWillBeginPop?(.horizontal)
         #expect(!stack.nav.viewControllers.contains(place), "a rightward close inserted the place page")
 
@@ -478,9 +455,7 @@ struct PlainPushDismissalTests {
 
     private func origin(
         hasHero: Bool,
-        stream: [GalleryPost]? = nil,
-        textReveal: TextRevealOrigin? = nil,
-        opensWithNativePush: Bool = false
+        stream: [GalleryPost]? = nil
     ) -> SnapFeedHeroOrigin {
         let post = GalleryPost(
             id: PostID(hasHero ? "m1" : "t1"),
@@ -501,15 +476,8 @@ struct PlainPushDismissalTests {
             // "still on screen?" question rather than the permanent one.
             frame: { _ in CGRect(x: 0, y: 0, width: 100, height: 100) },
             isOnScreen: { true },
-            setConcealed: { _ in },
-            textReveal: textReveal,
-            opensWithNativePush: opensWithNativePush
+            setConcealed: { _ in }
         )
-    }
-
-    /// A text row's window, as a list hands one over.
-    private func rowWindow() -> TextRevealOrigin {
-        TextRevealOrigin(rowFrame: { _ in CGRect(x: 16, y: 300, width: 370, height: 120) }, captionEnd: nil)
     }
 }
 

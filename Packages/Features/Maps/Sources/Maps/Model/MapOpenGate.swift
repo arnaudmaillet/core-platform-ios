@@ -7,9 +7,7 @@ import Foundation
 /// The rule was two booleans set in three branches and released from five
 /// unrelated places, and nothing at all wrote the map's interaction. What
 /// actually stopped a finger during a hero flight was a full-container shield
-/// the ANIMATOR happens to install; the reveal route installs none, and is
-/// covered only because its host view sits over the whole screen. Two accidents
-/// with different coverage, neither of them the product rule.
+/// the ANIMATOR happens to install — an accident, not the product rule.
 ///
 /// The rule is one sentence: **while a transition owns the screen, the map is
 /// inert.** Not scrolled by accident, not able to open a second post, not able
@@ -37,11 +35,10 @@ import Foundation
 struct MapOpenGate: Equatable {
 
     /// How a post was opened, kept because the endings differ per route: the
-    /// hero reports through the transition controller, the reveal through its
-    /// origin's `dismissalDidEnd`, and a plain push only through appearance.
+    /// hero reports through the transition controller, and a plain push only
+    /// through appearance.
     enum Route: Equatable {
         case hero
-        case reveal
         case plainPush
         /// The defensive branch: no hero seam, or no navigation controller.
         /// It set neither flag before, so two taps could present twice.
@@ -140,13 +137,12 @@ struct MapOpenGate: Equatable {
         state = .intermediate
     }
 
-    /// ⚠️ AND IT IS THE REVEAL ROUTE'S ORDINARY RELEASE, not only a backstop.
-    /// Traced over six cycles: a reveal reports `idle -> presenting(reveal)`
-    /// and then `presenting(reveal) -> idle`, never passing through `.open`,
-    /// because that route has no "the destination is up" hook on the map's
-    /// side. The gate is therefore COARSER there — it cannot tell presenting
-    /// from open, so a cancelled reveal dismissal is a no-op rather than a
-    /// return to `.open`.
+    /// ⚠️ AND IT IS THE PLAIN PUSH'S ORDINARY RELEASE, not only a backstop: a
+    /// plain push reports `idle -> presenting(plainPush)` and then `-> idle`
+    /// here, never passing through `.open`, because that route has no "the
+    /// destination is up" hook on the map's side. The gate is therefore
+    /// COARSER there — it cannot tell presenting from open, so a cancelled
+    /// close is a no-op rather than a return to `.open`.
     ///
     /// That coarseness is safe, and the reason is worth stating: every one of
     /// those states answers `canOpen == false` and `mapIsInert == true`, so the

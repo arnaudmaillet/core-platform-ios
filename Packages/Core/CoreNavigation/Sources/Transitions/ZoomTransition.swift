@@ -210,21 +210,12 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// dissolving away over an EMPTY grey row, the words snapping in five
     /// frames later.
     ///
-    /// Answering `false` hands the drag to the driver that carries a whole page
-    /// instead, which is the mechanism that can land anything on anything.
+    /// Answering `false` hands the drag to the slide armed beside the flight
+    /// (`armAsCardCloseAlongsideFlight`): the page leaves as a pushed page
+    /// does, landing nothing on anything.
     /// Default `true`: a source whose landing is always a picture — a map's
     /// marker, a mosaic that adopts what it lands on — has nothing to decline.
     var zoomLandingAcceptsHero: Bool { get }
-
-    /// Whether this landing is the top of a TEXT page (#2952: the map's heard
-    /// text tile, its words a picture): a page with no media then flies home
-    /// to it through the hero like a picture's — its card the landing's own
-    /// picture — rather than through the card close. The ONE close for a
-    /// source that opened through the hero. Default `false`: a page with
-    /// nothing to fly goes home as a card (`ZoomDismissalKind.card`).
-    ///
-    /// ⚠️ A REQUIREMENT, read through the existential (`zoomLandingAcceptsHero`).
-    var zoomLandingTakesTextPage: Bool { get }
 
     /// The time in its clip of the picture this source is showing, when it is
     /// a clip played back as something other than a player — a map marker's
@@ -269,7 +260,6 @@ public extension ZoomTransitionSource {
     var zoomLandingMediaIsReady: Bool { true }
     func zoomFinalizeLanding() {}
     var zoomLandingAcceptsHero: Bool { true }
-    var zoomLandingTakesTextPage: Bool { false }
     var zoomFlightMediaTime: TimeInterval? { nil }
     var zoomLanding: HeroLanding { .settles }
 }
@@ -354,7 +344,8 @@ public struct ZoomDismissState: Sendable {
 public enum ZoomDismissalKind: Sendable, Equatable {
     /// A piece of media flies between two places that both have it.
     case hero
-    /// A whole card travels — for a post whose page is not a picture.
+    /// Nothing flies — a post whose page is not a picture. It leaves as a
+    /// pushed page does, with the slide (`InteractiveSlideDismissal`, #3019).
     case card
 }
 

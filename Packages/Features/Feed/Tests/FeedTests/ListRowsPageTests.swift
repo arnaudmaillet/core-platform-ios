@@ -97,32 +97,4 @@ struct ListRowsPageTests {
             #expect(page.rowSeparators(at: IndexPath(item: 0, section: afterChunk)).top == .full)
         }
     }
-
-    // MARK: - The opening
-
-    /// ⚠️ A LIST ROW OF WORDS NEVER OPENS THROUGH THE WINDOW (#2290): it opens
-    /// with the native push; a picture keeps its flight.
-    @Test func aRowOfWordsPushesNatively() throws {
-        let posts = corpus(3)
-        let page = page(posts, style: .list)
-        let text = try #require(posts.first { $0.kind == .text })
-        let photo = try #require(posts.first { $0.kind != .text })
-        #expect(page.opensWithNativePush(text.id))
-        #expect(!page.opensWithNativePush(photo.id))
-    }
-
-    /// The origin the page describes for every other host (a profile, a
-    /// place, a post set) carries the answer to `presentSnapFeedHero`.
-    @Test func theHeroOriginCarriesTheNativePush() throws {
-        let posts = corpus(3)
-        let text = try #require(posts.first { $0.kind == .text })
-        let photo = try #require(posts.first { $0.kind != .text })
-        let page = page(posts, style: .list)
-        let host = UIView()
-        let textOrigin = page.heroOrigin(opening: text, stream: posts, in: host, textReveal: nil, continuation: nil)
-        let photoOrigin = page.heroOrigin(opening: photo, stream: posts, in: host, textReveal: nil, continuation: nil)
-        #expect(textOrigin.opensWithNativePush)
-        #expect(!photoOrigin.opensWithNativePush)
-        page.endPlaybackHandoff()
-    }
 }

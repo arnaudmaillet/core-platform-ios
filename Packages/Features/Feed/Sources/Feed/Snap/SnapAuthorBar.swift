@@ -221,7 +221,7 @@ final class SnapAuthorBar {
     var authorPillAwaitsLandingInstall = false
 
     func installAuthorPillAfterLanding() {
-        guard authorPillAwaitsLandingInstall, !host.flight.isAwaitingAnyFlight else { return }
+        guard authorPillAwaitsLandingInstall, !host.flight.isAwaitingZoomPresentation else { return }
         #if DEBUG
         if LaunchArgument.pillNoLandingInstall.isPassed() { return }
         #endif
@@ -257,7 +257,7 @@ final class SnapAuthorBar {
         // (`pendingAuthor`) is drawn when its pill swaps in.
         guard authorIdentityView.shownAuthor?.authorID == authorMarkBinding.author(of: barAuthorMark),
               authorIdentityView.relationMark != mark else { return }
-        if authorPillAwaitsLandingInstall, host.flight.isAwaitingAnyFlight || host.transitionCoordinator != nil { return }
+        if authorPillAwaitsLandingInstall, host.flight.isAwaitingZoomPresentation || host.transitionCoordinator != nil { return }
         authorIdentityView.setRelationMark(mark, animated: host.canAnimateBarItems)
     }
 

@@ -15,8 +15,7 @@ import UIKit
 /// ⚠️ **THE TEXT PAGE'S OWN LAYOUT (#2704, #2844)**: the post as its card,
 /// capped at half the page's room as the page caps it, the hairline under
 /// it, then the comments — so the panel that replaces it on the next quiet
-/// turn lands on the same pixels, and a text reveal lands on its card
-/// (`cardFrame`).
+/// turn lands on the same pixels.
 ///
 /// ⚠️ **THE REASON IS A MEASUREMENT** (charter PR 5b, the rule since #2855).
 /// A text page's caption lives INSIDE its comments panel, so the page used
@@ -183,13 +182,6 @@ final class RestingCommentsPlaceholderView: UIView {
     var drawnCommentIDs: Set<String> { Set(drawnIDs) }
     /// The bones standing for comments not held yet, as laid out.
     var boneRowCount: Int { rows.count }
-
-    /// The card's row in `space` — where the panel's stream draws its
-    /// caption row; nil with no card.
-    func cardFrame(in space: UICoordinateSpace) -> CGRect? {
-        guard let row = card?.cell.superview, row.bounds.height > 0 else { return nil }
-        return row.convert(row.bounds, to: space)
-    }
 
     #if DEBUG
     /// The post the card draws. Tests.

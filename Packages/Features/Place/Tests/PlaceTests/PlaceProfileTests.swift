@@ -51,27 +51,7 @@ struct PlaceProfileTests {
             withheldPosts: UnavailablePosts(viewerEvents: ViewerEvents()),
             openPost: { _, _, _ in }
         )
-        // The reader's reveal, as `PlaceFeatureBuilder` wires it, reduced to
-        // the window it closes through: the origin's own frame (#2381: the
-        // reveal lives in Feed, which these tests no longer link).
-        profile.revealGeometry = { _, origin in
-            RevealGeometry(sourceFrame: origin.rowFrame, sourceCornerRadius: 0)
-        }
         return profile
-    }
-
-    // MARK: - The landing
-
-    /// A close with no departure on this page — a post this page did not open
-    /// — has nowhere here to land: nil, the plain slide (#2700, the map's
-    /// route under a cluster's feed is gone).
-    @Test func aCloseThatDidNotLeaveFromHereLandsNowhere() async {
-        let profile = makeProfile(posts: [post("p1", reactions: 3)])
-        laidOut(profile)
-        await loaded(profile)
-        let feed = UIViewController()
-        feed.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        #expect(profile.cardCloseGeometry(dismissing: feed) == nil)
     }
 
     // MARK: - The banner
@@ -333,26 +313,6 @@ struct PlaceProfileTests {
         // Not the strict date order, and not the popularity one either.
         #expect(ordered != PlaceProfileViewController.ranked(ordered))
         #expect(PlaceProfileViewController.recent([]) == [])
-    }
-
-    /// Which posts open through a WINDOW rather than the platform's slide.
-    ///
-    /// ⚠️ Both errors here are silent, which is why the rule is pinned apart
-    /// from the animation. A text row denied its window keeps the plain push —
-    /// a perfectly good slide, and precisely how this screen shipped without
-    /// one while every other list had it. A media row handed one would open a
-    /// card onto a photograph the card does not draw.
-    @Test func onlyTextRowsOnTheListTabOpenThroughAWindow() {
-        #expect(PlaceProfileViewController.textWindowIsAvailable(
-            for: post("post-1", kind: .text), onListTab: true))
-        #expect(!PlaceProfileViewController.textWindowIsAvailable(
-            for: post("post-2", kind: .photo), onListTab: true))
-        #expect(!PlaceProfileViewController.textWindowIsAvailable(
-            for: post("post-3", kind: .video), onListTab: true))
-        // Discover is a GRID: its text posts are tiles, with no caption to
-        // open out of and nothing for the window to be shaped like.
-        #expect(!PlaceProfileViewController.textWindowIsAvailable(
-            for: post("post-4", kind: .text), onListTab: false))
     }
 
     /// The whole fan-out through one hydration: the Popular row and the

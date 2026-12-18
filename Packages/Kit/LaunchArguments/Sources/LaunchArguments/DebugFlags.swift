@@ -60,8 +60,6 @@ public enum DebugFlags {
              appliesAtLaunch: true),
         Flag(argument: "-still-video-backdrop", title: "Still video backdrops",
              detail: "Video tiles' frosted backdrop stays a still", appliesAtLaunch: false),
-        Flag(argument: "-text-reveal-plain", title: "Plain text-post push",
-             detail: "Text posts open with the native push, no window", appliesAtLaunch: false),
         Flag(argument: "-top-fade-trace", title: "Titled top-edge trace",
              detail: "Logs each titled list's first content against the soft fade, and the fade's frames (#2240)",
              appliesAtLaunch: false),

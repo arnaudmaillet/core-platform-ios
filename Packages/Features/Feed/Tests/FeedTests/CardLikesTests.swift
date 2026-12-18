@@ -284,9 +284,9 @@ struct CardLikesTests {
         #expect(lead.shelf.cardStake(for: lead.shelf.cards[0]) == WalletStore.Policy.defaultStakeAmount)
     }
 
-    /// The copies a flight and a close wear carry the card's heart, in the
-    /// card's colour.
-    @Test func aFollowingCardsCopiesWearTheHeart() throws {
+    /// The copy a flight wears carries the card's heart, in the card's
+    /// colour.
+    @Test func aFollowingCardsCopyWearsTheHeart() throws {
         let post = GalleryPost(
             id: PostID("picture"), kind: .photo, isRepost: false,
             thumbnailURL: URL(string: "https://example.com/picture.jpg"),
@@ -298,10 +298,5 @@ struct CardLikesTests {
         #expect(overlay.likeReadout?.debugIsStaked == true)
         #expect(overlay.likeReadout?.debugCountText == "7")
         #expect(!overlay.debugLikeFrame.isNull)
-
-        let standIn = PostShelfMediaCardCell.makeStandIn(for: post, cover: nil, size: size)
-        let standInOverlay = try #require(standIn.subviews.compactMap { $0 as? PostCardCaptionOverlay }.first)
-        #expect(standInOverlay.likeReadout?.debugIsStaked == false)
-        #expect(standInOverlay.likeReadout?.debugCountText == "7")
     }
 }

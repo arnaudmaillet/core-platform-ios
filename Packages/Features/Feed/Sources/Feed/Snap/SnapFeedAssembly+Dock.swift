@@ -1,42 +1,8 @@
 import CoreNavigation
 import LaunchArguments
-import PostGrid
 import UIKit
 
 extension SnapFeedAssembly {
-    /// Wraps a surface's reveal hooks with the DOCK's own choreography.
-    ///
-    /// Composed rather than asked of the surface, because the dock belongs to
-    /// the navigation shell and not to whichever screen is opening a post — a
-    /// profile should no more have to know how the bar is retired than For You
-    /// should have to be told where a profile's rows are. Each hook runs both:
-    /// the shell's part and the surface's own.
-    static func withDockChoreography(
-        _ reveal: TextRevealOrigin, on nav: UINavigationController
-    ) -> TextRevealOrigin {
-        // `replacingChrome`, never a rebuilt `TextRevealOrigin`. This method
-        // used to construct one field by field and dropped four of them —
-        // `captionTop`, `authorBand`, `makeDismissStandIn` and `setConcealed` —
-        // which are exactly the pieces a profile gallery's reveal was missing
-        // while For You's, which does not come through here, had them all.
-        reveal.replacingChrome(
-            presentationDidEnd: { [weak nav] landed in
-                // The bar went down through UIKit with the push. A REVERSED
-                // opening never showed the page, so the bar goes back to being
-                // the grid's — through UIKit again.
-                if !landed { Self.restoreTabBar(on: nav) }
-                reveal.presentationDidEnd(landed)
-            },
-            dismissalDidEnd: { [weak nav] committed in
-                reveal.dismissalDidEnd(committed)
-                // A BACKSTOP for the dock: the release's commit has normally
-                // shown it already. A cancelled swipe never raised it.
-                guard committed else { return }
-                Self.restoreTabBar(on: nav)
-            }
-        )
-    }
-
     /// Brings the dock back after a flight that hid it.
     ///
     /// ⚠️ Called from EVERY close-out, not just the completed return. A flight

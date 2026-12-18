@@ -4,17 +4,11 @@ import MediaCore
 import MediaPlayback
 @testable import Maps
 
-/// `PinCardView`'s two opacity channels, and the fact that they are two.
-///
-/// `setContentOpacity` fades the marker's CONTENT — cover, glyph and the ring
-/// that draws the marker's edge — for the reveal, and the ring is in there on
-/// purpose: it reads as a border at 44pt and as an outline drawn around the
-/// whole screen at full size, so it has to be gone well before the window is.
-/// `setBlend` is the hero flight's picture channel, and it must not inherit any
-/// of that clock. What is pinned here is that the two touch disjoint
-/// properties, that the blend never moves the ring, and that a card with no
-/// departure picture is byte-for-byte the card that existed before the blend
-/// did.
+/// `PinCardView`'s blend channel: `setBlend` is the hero flight's picture
+/// channel. What is pinned here is that the blend never moves the ring (a
+/// border reads as an outline drawn around the whole screen at full size, and
+/// keeps its own clock), and that a card with no departure picture is
+/// byte-for-byte the card that existed before the blend did.
 @MainActor
 struct PinCardBlendTests {
     private static let side: CGFloat = 56
@@ -269,67 +263,14 @@ struct PinCardBlendTests {
 
     // MARK: - Channel independence
 
-    /// The ring belongs to `setContentOpacity` and to nothing else. It is in
-    /// that channel because it has to be gone well before the window is, and a
-    /// blend riding the same property would drag the pictures onto that clock.
-    @Test func theContentChannelMovesTheRingAndTheBlendNeverDoes() {
+    /// The blend never drags the ring onto its clock.
+    @Test func theBlendNeverMovesTheRing() {
         let card = makeCard(.media)
         card.setDeparturePicture(picture())
-
-        card.setContentOpacity(0.5)
-        #expect(isAlpha(card.ringView, 0.5))
-
         for step in 0...4 {
             card.setBlend(CGFloat(step) / 4)
-            #expect(isAlpha(card.ringView, 0.5), "the blend dragged the ring onto its clock")
+            #expect(isAlpha(card.ringView, 1), "the blend dragged the ring onto its clock")
         }
-    }
-
-    /// ⚠️ AND THE REVERSE IS NO LONGER SYMMETRIC: with a departure picture
-    /// loaded, the reveal's channel RE-AIMS the blend.
-    ///
-    /// This used to assert the two never overwrote each other, and the change
-    /// is the point rather than a concession. A reveal closing onto a marker
-    /// carries the picture it is leaving — that is what makes the media scale
-    /// with the window instead of being clipped by it — and
-    /// `RevealStandInShaping` gives it exactly one content ramp to hand that
-    /// picture over on. Left independent, the card's opaque face would sit on
-    /// top of the departing picture from frame 0 and the viewer would see none
-    /// of it.
-    ///
-    /// What did NOT change is the direction that mattered: the blend still
-    /// never drags the ring onto its clock, which is the reason the two were
-    /// ever separate. Only the reveal writes across, and only when there is a
-    /// second operand to write about.
-    @Test func theRevealChannelAimsTheBlendAndTheBlendLeavesTheRingAlone() {
-        let card = makeCard(.media)
-        card.setDeparturePicture(picture())
-        card.setBlend(0.25)
-        #expect(isAlpha(departureCover(of: card), 0.75), "precondition: the blend took")
-
-        card.setContentOpacity(0.5)
-        #expect(isAlpha(departureCover(of: card), 0.5),
-                "the reveal's ramp must carry the departing picture with it")
-        #expect(isAlpha(card.ringView, 0.5))
-        #expect(isAlpha(card.imageView, 0.5))
-
-        card.setBlend(0.75)
-        #expect(isAlpha(departureCover(of: card), 0.25))
-        #expect(isAlpha(card.ringView, 0.5), "the blend dragged the ring onto its clock")
-        #expect(isAlpha(card.imageView, 0.5))
-    }
-
-    /// And with NO second operand the reveal's channel is what it always was,
-    /// byte for byte — the coupling above is conditional on there being a
-    /// picture to hand over, not a new fact about every marker.
-    @Test func theRevealChannelIsUnchangedWithoutADeparturePicture() {
-        let card = makeCard(.media)
-        card.setContentOpacity(0.5)
-
-        #expect(isAlpha(card.ringView, 0.5))
-        #expect(isAlpha(card.imageView, 0.5))
-        #expect(isAlpha(departureCover(of: card), 1),
-                "a cover with no picture must stay at its resting value")
     }
 
     // MARK: - The departing picture's geometry
@@ -392,9 +333,8 @@ struct PinCardBlendTests {
     /// `layoutSubviews`, which UIKit DEFERS past the animation block that set
     /// the frame — so the cover snapped to its landing size on the flight's
     /// first frame and sat there as a small patch on a card still filling the
-    /// screen. The reveal never showed it because `RevealStage.apply` calls
-    /// `layoutIfNeeded()` from inside its own block; the flight has no such
-    /// call, and every pose ends in `setZoomContentBlend`.
+    /// screen. The flight calls no `layoutIfNeeded()` inside its own block,
+    /// and every pose ends in `setZoomContentBlend`.
     ///
     /// A test that laid the card out itself would pass against the defect.
     @Test func theFlightPosesTheDepartureCoverWithoutALayoutPass() {

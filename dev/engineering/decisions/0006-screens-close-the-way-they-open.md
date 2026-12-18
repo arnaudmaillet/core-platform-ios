@@ -7,7 +7,7 @@ Screens were closed from many places by raw `popViewController` and `dismiss` ca
 
 ## Decision
 - **Every pushed screen is a `StackScreen`** and states how it is left. It closes through `closeScreen()` (its stack's arbiter) or `closePresentation()`, never a raw pop or dismiss.
-- **A screen closes the way it opened**: a native push gets a native pop, whatever the content has become; a custom opening (a zoom flight, the text window) gets a custom close. The fallback slide when the landing is lost is the only exception.
+- **A screen closes the way it opened**: a native push gets a native pop, whatever the content has become; a custom opening (a zoom flight; the text window until #3019 removed it) gets a custom close. The fallback slide when the landing is lost is the only exception.
 
 ## Consequences
 - One arbiter per stack decides every close; gestures and calls cannot race.

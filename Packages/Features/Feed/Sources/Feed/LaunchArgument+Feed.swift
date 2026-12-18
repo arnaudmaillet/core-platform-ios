@@ -24,7 +24,6 @@ extension LaunchArgument {
     static let mediaLog = LaunchArgument("-media-log")
     static let mediaWaitGrace = LaunchArgument("-media-wait-grace")
     static let noCommentSeed = LaunchArgument("-no-comment-seed")
-    static let noTextReveal = LaunchArgument("-no-text-reveal")
     static let noToolbar = LaunchArgument("-no-toolbar")
     static let occlusionLog = LaunchArgument("-occlusion-log")
     /// `-panel-stage-log` (#2855): each staged build of a text page's panel
