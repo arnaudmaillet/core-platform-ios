@@ -88,6 +88,26 @@ struct ZoomFlightOutlineTests {
         #expect(ZoomFlightOutline.carried(heard, from: nil, now: now, ahead: 1.0 / 120) == heard)
     }
 
+    /// ⚠️ A SHRINKING CARD IS NEVER MASKED INSIDE ITS OWN FRAME. Carried a
+    /// frame ahead on the way home, the mask was smaller than the card being
+    /// drawn and, anchored at its top-left, cut its right and bottom edges —
+    /// where a live grab's page, which follows the card's frame, then stuck
+    /// out (the owner's film, 2026-12-18; sampled 251 × 468 on 276 × 537).
+    @Test func aShrinkingCardIsNeverMaskedInsideItsOwnFrame() {
+        let now = 10.0
+        let landing = CGSize(width: 276, height: 537)
+        let shrunk = ZoomFlightOutline.carried(
+            landing, from: (now - 1.0 / 60, CGSize(width: 301, height: 606)), now: now, ahead: 1.0 / 60
+        )
+        #expect(shrunk == landing, "the mask cut \(landing.width - shrunk.width) × \(landing.height - shrunk.height) pt")
+        // One side growing while the other shrinks: each side on its own rule.
+        let mixed = ZoomFlightOutline.carried(
+            CGSize(width: 212, height: 400), from: (now - 1.0 / 120, CGSize(width: 200, height: 420)), now: now,
+            ahead: 1.0 / 120
+        )
+        #expect(abs(mixed.width - 224) < 1e-6 && abs(mixed.height - 400) < 1e-6)
+    }
+
     // MARK: - On the flight
 
     @Test func aCardWithAnOutlineLandsOnItAndTakesOffFromIt() throws {
