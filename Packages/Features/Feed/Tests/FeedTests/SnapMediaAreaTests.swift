@@ -3,11 +3,11 @@ import CoreNavigation
 import CoreStorage
 import MediaCore
 import MediaCoreFixtures
-import PostGrid
 import Testing
 import Transitions
 import UIKit
 @testable import Feed
+@testable import PostGrid
 @testable import PostSurfaces
 
 /// The picture area (#2748, the default since 2026-12-06): a media page's picture
@@ -181,12 +181,15 @@ struct SnapMediaAreaTests {
     }
 
     /// ⚠️ THE BAR STANDS ON THE PICTURE'S MIRROR (#3012): given a picture, the
-    /// band under the bar is a veil over it, coming in over `veilLead` under
-    /// the line, and the mirror is the picture area flipped about the strip's
-    /// bottom — the row under the line is the picture's last. Above the line
-    /// the same picture, upright, fades in over `rampHeight` (the owner's
-    /// device check: progressive, like Instagram's). Reduce Transparency puts
-    /// the solid black back, with no ramp.
+    /// band under the bar is a veil over it, and the mirror is the picture
+    /// area flipped about the strip's bottom — the row under the line is the
+    /// picture's last. Above the line the same picture, upright, fades in over
+    /// `rampHeight` (the owner's device check: progressive, like Instagram's).
+    /// ONE GRADIENT through the line (the owner's next check: ours stopped at
+    /// the line, Instagram's runs on): over a white clip the page darkens row
+    /// by row from above the line to the screen's bottom, never lighter, with
+    /// no step at the line. Reduce Transparency puts the solid black back,
+    /// with no ramp.
     @Test func theBarStandsOnTheBlurredMirrorOfThePicture() throws {
         let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)], flag: true)
         let frame = CGRect(x: 0, y: 0, width: 390, height: 844)
@@ -207,11 +210,23 @@ struct SnapMediaAreaTests {
         let atLine = band.scrimAlphaAtLine()
         #expect(atLine > 0 && abs((band.stopAlphas.first ?? -1) - atLine) < 0.001,
                 "the reflection's first row is not as dark as the picture's last: \(band.stopAlphas), scrim \(atLine)")
-        // Then the veil, whole from `veilLead` down.
+        // Never lighter than the veil the owner saw under the glyphs.
         let whole = Int((SnapBarGround.veilLead / SnapBarGround.stopSpacing).rounded(.up))
-        #expect(band.stopAlphas.dropFirst(whole).allSatisfy { abs($0 - SnapBarGround.mirrorVeil) < 0.001 },
-                "the veil is not whole \(SnapBarGround.veilLead) pt under the line: \(band.stopAlphas)")
+        #expect(band.stopAlphas.dropFirst(whole).allSatisfy { $0 >= SnapBarGround.mirrorVeil - 0.001 },
+                "the veil is lighter than \(SnapBarGround.mirrorVeil) under the glyphs: \(band.stopAlphas)")
         let strip = chrome.mediaPageBar.frame
+        // A white clip, row by row from 40 pt above the line to the bottom.
+        let white = Self.whiteClipProfile(chrome: chrome, band: band, from: strip.maxY - 40)
+        let rises = zip(white, white.dropFirst()).filter { $1.light > $0.light + 0.0005 }
+        #expect(rises.isEmpty, "the page gets lighter going down: \(rises.prefix(4))")
+        let above = try #require(white.last { $0.y < strip.maxY })
+        let under = try #require(white.first { $0.y >= strip.maxY })
+        #expect(above.light - under.light < 0.01, "a step at the line: \(above) over \(under)")
+        // And on down as Instagram's: the line's light, less `mirrorFalloff` a point.
+        let bottom = try #require(white.last)
+        let falloff = 1 - SnapBarGround.mirrorFalloff * (bottom.y - under.y)
+        #expect(abs(bottom.light - under.light * falloff) < 0.01,
+                "the bar does not darken on as Instagram's: \(under) → \(bottom)")
         let reflected = picture.convert(picture.bounds, to: chrome)
         #expect(abs(reflected.minY - strip.maxY) < 0.5, "the mirror does not start at the strip: \(reflected)")
         #expect(abs(reflected.height - strip.maxY) < 0.5, "the mirror is not the picture area's height: \(reflected)")
@@ -287,6 +302,38 @@ struct SnapMediaAreaTests {
     }
 
     // MARK: - Helpers
+
+    /// How much of a white clip's light the page shows on each row `from`
+    /// `top` to the bottom, every point: over the line the picture under the
+    /// scrim, blurring into the band (its darkening) through the ramp's fade;
+    /// under it the band's mirror under the veil, whose stops the gradient
+    /// joins with straight lines.
+    private static func whiteClipProfile(
+        chrome: SnapChromeView, band: SnapBarGround.GroundView, from top: CGFloat
+    ) -> [(y: CGFloat, light: CGFloat)] {
+        let scrimTop = chrome.scrimView.convert(chrome.scrimView.bounds, to: chrome).minY
+        let ramp = band.ramp.convert(band.ramp.bounds, to: chrome)
+        let darkening = MediaBackdrop.darkening
+        func interpolate(_ stops: [(at: CGFloat, value: CGFloat)], _ x: CGFloat) -> CGFloat {
+            guard let first = stops.first, x > first.at else { return stops.first?.value ?? 0 }
+            for (low, high) in zip(stops, stops.dropFirst()) where x <= high.at {
+                return low.value + (high.value - low.value) * (x - low.at) / (high.at - low.at)
+            }
+            return stops.last?.value ?? 0
+        }
+        let fade = SnapBarGround.RampView.fadeStops.map { (at: $0.location, value: $0.opacity) }
+        var points = Array(stride(from: CGFloat(0), to: band.bounds.height, by: SnapBarGround.stopSpacing))
+        points.append(band.bounds.height)
+        let veil = zip(points, band.stopAlphas).map { (at: $0, value: $1) }
+        return stride(from: top, through: chrome.bounds.height, by: 1).map { y in
+            guard y < band.frame.minY else {
+                return (y, (1 - darkening) * (1 - interpolate(veil, y - band.frame.minY)))
+            }
+            let blur = y < ramp.minY ? 0 : interpolate(fade, (y - ramp.minY) / ramp.height)
+            let scrim = SnapPageScrim.scrimAlpha(at: y - scrimTop)
+            return (y, (1 - scrim) * (1 - darkening * blur))
+        }
+    }
 
     private func feed(_ models: [FeedItemDisplayModel], flag: Bool) -> SnapFeedViewController {
         let controller = SnapFeedViewController(
