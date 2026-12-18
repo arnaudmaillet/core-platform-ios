@@ -356,6 +356,9 @@ A site that drew the system glyph's outline takes the `core.*` outline, one that
 | The owner's file | Symbol (+ `.fill`) | Replaces |
 |---|---|---|
 | `identification` | `core.tag` | `tag` |
+| `microphone` | `core.mic` | `mic`, `mic.fill` |
+
+**The microphone (#3030, 2026-12-18)** is a redrawing, not a new glyph: the owner's capsule 18 × 25 on an arc cradle (r 17 about (32, 30)) and a stem, no base, the fill filling the capsule (`microphone()` in `sources/lot12.py`). It replaces #2459's traced drawing (a rounded head with three slits, `dev/symbols/mic/`, retired) under the same names, so `AppSymbol.mic` and `.micFill` and every site's face (#2777) are unchanged. Sized as the lots are, to `mic`'s optical size (68.176 units, read as the lots' were at 100 pt semibold, 2× bitmap; the same reading gives the manifest's `tag`, `number`, `checkmark`, `xmark` to 0.001), it stands 83.4 units tall, 15 pt at 12 pt semibold against `mic`'s 16 (`AppSymbolSizeTests` keeps the pair). At 13 pt, the shared post's and the map badge's size, the capsule's opening (19 px down the middle at 3×) and the gap between the capsule and the cradle (7 px) stay open, and the stem hangs below the cradle. `commentaire-ouvrir` and `commentaire-lien`, in the owner's same `lot12.py`, belong to #3008 and are not imported here.
 
 #### Already replaced (#2897, #2898, on `develop`)
 Inventory glyphs the owner's table leaves out because their sites already wear the family's: `heart` (Phosphor's, the like) → `core.heart`; `globe` → `core.globe`; `checkmark.shield`, `exclamationmark.shield`, `lock.shield` → `core.shield.check`; `person.badge.key` → `core.key`; `rectangle.portrait.and.arrow.right` → `core.logout`; `eye` → `core.eye`; `figure.2.and.child.holdinghands` → `core.family`; `internaldrive` → `core.storage`; `questionmark` → `core.help`; `battery.50` → `core.battery`; `building.columns` → `core.legal`; `creditcard` → `core.wallet`; `sun.max` → `core.display`.

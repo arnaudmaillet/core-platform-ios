@@ -60,8 +60,9 @@ struct IconFamilyLotsTests {
         // Lot 11.
         "core.document", "core.document.search", "core.archive", "core.document.download", "core.download",
         "core.export", "core.chart", "core.health", "core.transparency", "core.motion", "core.bug",
-        // Lot 12.
-        "core.tag",
+        // Lot 12: the tag, and the microphone redrawn (#3030, same names as
+        // #2459's, so no call site changed).
+        "core.tag", "core.mic",
     ]
 
     private static var manifest: URL {
@@ -76,7 +77,7 @@ struct IconFamilyLotsTests {
     }
 
     @Test func theListIsTheManifestsLots() throws {
-        #expect(Self.names.count == 159, "the inventory's 158 drawings and the tag")
+        #expect(Self.names.count == 160, "the inventory's 158 drawings, the tag and the microphone")
         #expect(Set(Self.names).count == Self.names.count, "a name is listed twice")
         let json = try #require(
             try JSONSerialization.jsonObject(with: Data(contentsOf: Self.manifest)) as? [String: Any]

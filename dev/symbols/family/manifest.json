@@ -2986,6 +2986,22 @@
         "identification.svg",
         "identification-plein.svg"
       ]
+    },
+    {
+      "file": "microphone",
+      "folder": "family/lots",
+      "symbol": "core.mic",
+      "lot": 12,
+      "optical": 68.176,
+      "sizedTo": "mic",
+      "replaces": [
+        "mic",
+        "mic.fill"
+      ],
+      "files": [
+        "microphone.svg",
+        "microphone-plein.svg"
+      ]
     }
   ],
   "opticalSize": {
