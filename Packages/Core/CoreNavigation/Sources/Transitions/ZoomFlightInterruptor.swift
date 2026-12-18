@@ -360,8 +360,25 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
     /// caught one does too: `completionSpeed` divides the remaining time,
     /// making it the full duration again.
     private func continueOverFullSpring(fromProgress progress: CGFloat, towardEnd: Bool) {
-        let remaining = towardEnd ? 1 - progress : progress
-        completionSpeed = min(max(remaining, 0.001), 1)
+        completionSpeed = Self.continuationSpeed(fromProgress: progress, towardEnd: towardEnd)
+    }
+
+    /// The `completionSpeed` that makes a flight caught at `progress` end in
+    /// one `HeroTiming.duration`.
+    ///
+    /// ⚠️ THE DRIVER'S REMAINING IS TIME, NOT PROGRESS (#3004). UIKit
+    /// continues for (1 − the animator's TIME fraction) × duration ÷
+    /// `completionSpeed`, and on the hero's long ease into place the time
+    /// left is far more than the travel left: 1 % of the travel is about 14 %
+    /// of the time. Divided by the travel left, a flight caught near its end
+    /// crawled home for seconds — on the owner's device a present caught at
+    /// its end (`CATCH release completes=yes caught=1.00`) landed 8.6 s
+    /// later, and every grab was refused while it ran ("I can't dismiss at
+    /// all"). Measured in the simulator, a present caught at 0.976 of its
+    /// travel: 4.5 s home before, 0.53 s with the time left here.
+    static func continuationSpeed(fromProgress progress: CGFloat, towardEnd: Bool) -> CGFloat {
+        let elapsed = HeroTiming.time(atProgress: min(max(progress, 0), 1))
+        return min(max(towardEnd ? 1 - elapsed : elapsed, 0.001), 1)
     }
 
     /// Brings the free channel's offset home alongside the percent driver's

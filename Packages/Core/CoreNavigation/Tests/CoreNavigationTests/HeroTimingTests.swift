@@ -108,6 +108,23 @@ struct HeroTimingTests {
         #expect(abs((samples.last ?? 0) - 1) < 1e-6)
     }
 
+    /// #3004: a flight caught anywhere, at its very end too, finishes in one
+    /// duration, home or back. UIKit continues a caught flight for (1 − the
+    /// animator's TIME fraction) × duration ÷ `completionSpeed`; divided by
+    /// the travel left instead, a present caught at its end took 8.6 s on the
+    /// device, every grab refused meanwhile.
+    @Test func aCaughtFlightFinishesInOneDuration() {
+        let caught: [CGFloat] = Array(stride(from: CGFloat(0.02), through: 0.98, by: 0.02)) + [0.99, 0.995, 0.9999]
+        for progress in caught {
+            let elapsed = HeroTiming.time(atProgress: progress)
+            #expect(abs(HeroTiming.progress(atTime: elapsed) - progress) < 1e-4)
+            let home = (1 - elapsed) / ZoomFlightInterruptor.continuationSpeed(fromProgress: progress, towardEnd: true)
+            let back = elapsed / ZoomFlightInterruptor.continuationSpeed(fromProgress: progress, towardEnd: false)
+            #expect(home <= 1.01, "caught at \(progress), home in \(home) durations")
+            #expect(back <= 1.01, "caught at \(progress), back in \(back) durations")
+        }
+    }
+
     /// DEBUG's `-hero-curve`: four numbers in 0…1, or the shipped curve.
     @Test func theCurveIsTunedByLaunchArgument() {
         let argument = LaunchArgument("-hero-curve")
