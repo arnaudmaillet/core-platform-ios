@@ -58,8 +58,12 @@ final class MapHeardPillView: UIView {
     struct Content: Equatable {
         let name: String
         let avatarURL: URL?
+        /// The post's `age` ("2h"), shown.
         let age: String?
         let reason: MapHeardReason
+        /// The same age as VoiceOver says it ("2 hours ago", #3028); the
+        /// shown age when nil.
+        var spokenAge: String?
     }
 
     var onOpenProfile: (() -> Void)?
@@ -430,7 +434,7 @@ final class MapHeardPillView: UIView {
 
     private func postElement(_ content: Content) -> UIAccessibilityElement {
         let element = PillElement(accessibilityContainer: self) { [weak self] in self?.onOpenPost?() }
-        element.accessibilityLabel = String(Self.detail(age: content.age, reason: content.reason).dropFirst(2))
+        element.accessibilityLabel = [content.spokenAge ?? content.age, content.reason.title].compactMap { $0 }.joined(separator: ", ")
         element.accessibilityHint = "Opens the post"
         element.accessibilityTraits = .button
         element.accessibilityFrameInContainerSpace = bounds

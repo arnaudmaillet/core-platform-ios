@@ -104,7 +104,9 @@ final class PersonListPageViewController: UIViewController {
 
     private func configure(_ cell: PersonListCell, with row: PersonListRow) {
         cell.configure(
-            with: PersonRowContent(displayName: row.name, handle: row.detail, monogram: row.monogram),
+            with: PersonRowContent(
+                displayName: row.name, handle: row.detail, monogram: row.monogram, handleAge: row.detailAge
+            ),
             trailing: trailing(for: row, in: cell)
         )
         cell.avatar.setPicture(row.avatarURL, pipeline: imagePipeline)

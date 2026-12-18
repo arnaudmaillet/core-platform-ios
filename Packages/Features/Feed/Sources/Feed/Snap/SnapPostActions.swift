@@ -76,7 +76,7 @@ final class SnapPostActions {
         #endif
         let card = ShareCard(
             displayName: model.authorName,
-            handle: SnapAuthorIdentityView.pillMetaLine(fromMeta: model.metaText),
+            handle: model.handleText,
             avatarURL: model.avatarURL,
             url: link,
             // A showcase says its channel (#2216), a voice post its voice

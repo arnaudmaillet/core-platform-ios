@@ -113,16 +113,16 @@ final class ChannelJoinRequestsViewController: UIViewController {
     }
 
     private func configure(_ cell: PersonListCell, with row: ChannelJoinRequestsViewModel.Row) {
-        let when = TimeText.string(row.requestedAt, as: .age)
-        let second = [row.handle.map { "@\($0)" }, when].compactMap(\.self).joined(separator: " · ")
         let id = row.id
         let channel = row.channelID
         // The request's two answers, one slot (#2231): Approve on the row
         // action's tinted ground — repeated on every request — and a ✕.
         cell.configure(
             with: PersonRowContent(
-                displayName: row.name, handle: second,
-                monogram: MonogramAvatarView.monogram(name: row.name, handle: row.handle ?? "")
+                displayName: row.name, handle: row.handle.map { "@\($0)" } ?? "",
+                monogram: MonogramAvatarView.monogram(name: row.name, handle: row.handle ?? ""),
+                // When they asked: an age the row keeps alive and speaks whole.
+                handleAge: row.requestedAt
             ),
             trailing: .answer(PersonRowAnswer(
                 name: row.name,

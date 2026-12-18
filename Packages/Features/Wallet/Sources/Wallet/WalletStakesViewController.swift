@@ -116,6 +116,7 @@ final class WalletStakesViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         startCountdownTimer()
+        MinuteClock.shared.follow(self) // settled rows' ages and the day titles (`timeDidTick`)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -455,4 +456,31 @@ extension WalletStakesViewController: UICollectionViewDelegate {
 
 extension WalletStakesViewController: StackScreen {
     var leaving: ScreenLeaving { .nativeBack }
+}
+
+/// The settled rows' ages ("staked · 2d") and the days' titles stay alive
+/// (#3028): the active rows are redrawn each second already; on the minute
+/// clock's tick the visible settled ones are, and the visible headers are
+/// named again.
+extension WalletStakesViewController: TimeTicking {
+    func timeDidTick(now: Date) {
+        guard isViewLoaded, view.window != nil, let collectionView, let dataSource else { return }
+        for cell in collectionView.visibleCells {
+            guard let cell = cell as? WalletStakeCell,
+                  let indexPath = collectionView.indexPath(for: cell),
+                  case .stake(let id) = dataSource.itemIdentifier(for: indexPath),
+                  let stake = stakesByID[id], stake.isSettled else { continue }
+            cell.applyStatus(stake: stake, now: now, verdictPending: wallet.awaitsServerStakes)
+        }
+        let kind = UICollectionView.elementKindSectionHeader
+        for indexPath in collectionView.indexPathsForVisibleSupplementaryElements(ofKind: kind) {
+            guard case .day(let day)? = dataSource.sectionIdentifier(for: indexPath.section),
+                  let header = collectionView.supplementaryView(forElementKind: kind, at: indexPath) as? UICollectionViewListCell,
+                  var content = header.contentConfiguration as? UIListContentConfiguration else { continue }
+            let title = Self.dayTitle(for: day, now: now)
+            guard content.text != title else { continue }
+            content.text = title
+            header.contentConfiguration = content
+        }
+    }
 }

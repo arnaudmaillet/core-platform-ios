@@ -29,6 +29,10 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
     public let authorID: ProfileID
     public let authorName: String
     public let metaText: String // "@handle · 3m"
+    /// When the post was published: what its meta line's age follows on the
+    /// minute clock (#3028, `metaText(now:)`). Nil for a model built without
+    /// one (tests), which keeps `metaText` as given.
+    public let publishedAt: Date?
     /// The author's raw @handle, without the "@" — nil when unknown. Read
     /// where the handle itself is wanted (a follow failure's toast, #802)
     /// rather than parsed back out of `metaText`.
@@ -117,8 +121,10 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
         authorHandle: String? = nil,
         avatarFrameID: String? = nil,
         voice: PostVoice? = nil,
-        embed: PostEmbed? = nil
+        embed: PostEmbed? = nil,
+        publishedAt: Date? = nil
     ) {
+        self.publishedAt = publishedAt
         self.voice = voice
         self.embed = embed
         self.avatarFrameID = avatarFrameID
@@ -152,6 +158,29 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
     /// Whether this post is a collection — the only question the page's
     /// carousel asks.
     public var isCollection: Bool { !extraMedia.isEmpty }
+
+    /// "@handle": the author's handle, or the meta line's for a model built
+    /// without one; empty when there is none.
+    public var handleText: String {
+        if let authorHandle { return "@" + authorHandle }
+        let first = metaText.components(separatedBy: " · ").first ?? ""
+        return first.hasPrefix("@") ? first : ""
+    }
+
+    /// The meta line read at `now` (the minute clock's tick): the handle and
+    /// the `age` of `publishedAt`, "@handle · 3m". `metaText` without a date.
+    public func metaText(now: Date) -> String {
+        guard let publishedAt else { return metaText }
+        let age = TimeText.string(publishedAt, as: .age, now: now)
+        return handleText.isEmpty ? age : "\(handleText) · \(age)"
+    }
+
+    /// The meta line as VoiceOver says it: "@handle, 3 minutes ago".
+    public func spokenMetaText(now: Date) -> String {
+        guard let publishedAt else { return metaText }
+        let age = TimeText.spoken(publishedAt, as: .age, now: now)
+        return handleText.isEmpty ? age : "\(handleText), \(age)"
+    }
 }
 
 /// Builds display models from hydrated feed entries. Pure, deterministic, and
@@ -215,7 +244,8 @@ public struct FeedDisplayModelBuilder: Sendable {
             authorHandle: entry.author.handle,
             avatarFrameID: entry.author.avatarFrameID,
             voice: entry.post.voice,
-            embed: entry.post.embed
+            embed: entry.post.embed,
+            publishedAt: entry.post.publishedAt
         )
     }
 }

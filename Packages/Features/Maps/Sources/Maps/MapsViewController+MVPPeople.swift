@@ -265,6 +265,7 @@ extension MapsViewController {
         _ pill: MapHeardPillView, _ content: MapHeardPillView.Content, marker: any MapMarker, face: CGRect?
     ) {
         pill.show(content, pipeline: imagePipeline)
+        MinuteClock.shared.follow(self) // its age stays alive (`timeDidTick`)
         if let annotation = marker as? MapAnnotation { pill.menu = faceMenu(for: annotation, anchor: pill.surface) }
         #if DEBUG
         print("MAPMVP pill \(content.name) \(MapHeardPillView.detail(age: content.age, reason: content.reason))")
@@ -315,7 +316,8 @@ extension MapsViewController {
         return MapHeardPillView.Content(
             name: author.firstName, avatarURL: author.avatarURL,
             age: author.publishedAt.map { TimeText.string($0, as: .age, now: now) },
-            reason: heardReason(for: marker.pin, author: author, now: now)
+            reason: heardReason(for: marker.pin, author: author, now: now),
+            spokenAge: author.publishedAt.map { TimeText.spoken($0, as: .age, now: now) }
         )
     }
 

@@ -333,7 +333,7 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
     private var squareClosesRow: NSLayoutConstraint?
     private var embedPlacing: [NSLayoutConstraint] = []
     private weak var linesColumn: UIStackView?
-    private let timeLabel = UILabel()
+    let timeLabel = UILabel()
     private let authorView = UIView()
     private let avatar = AvatarView(diameter: 16, size: .avatar)
     private let nameLabel = UILabel()
@@ -346,9 +346,9 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
     private var titleHeight: NSLayoutConstraint?
     private var avatarSide: NSLayoutConstraint?
     private var post: GalleryPost?
-    private var viewedAt: Date?
+    var viewedAt: Date? { didSet { MinuteClock.shared.follow(self) } } // alive: `timeDidTick`
     /// The width the trailing values were last decided for.
-    private var wrapWidth: CGFloat = -1
+    var wrapWidth: CGFloat = -1
     /// Whether the trailing values sit under the leading ones now.
     public private(set) var wrapsTrailingValues = false
 
@@ -598,7 +598,7 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
         embedCard.isUserInteractionEnabled = showsCard && !isEditingRows
     }
 
-    private func refreshEmbedAccessibility() {
+    func refreshEmbedAccessibility() {
         guard let post else { return }
         accessibilityLabel = Self.accessibilityLabel(
             for: post, viewedAt: viewedAt, now: Date(), speaks: speaks, showsEmbed: showsCard

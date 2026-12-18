@@ -14,6 +14,8 @@ import UIKit
 public final class TimeLabel: UILabel, TimeTicking {
     public private(set) var date: Date?
     public private(set) var role: TimeRole = .age
+    /// Drawn before the time, never spoken: a row's separator ("· 5m").
+    public var prefix = ""
     private var clock: MinuteClock?
     private var context: TimeContext = .current
     /// The minute the text was drawn for: a label back on screen after a
@@ -61,7 +63,7 @@ public final class TimeLabel: UILabel, TimeTicking {
     private func draw(now: Date) {
         guard let date else { return }
         drawnMinute = Self.minute(of: now)
-        let words = TimeText.string(date, as: role, now: now, in: context)
+        let words = prefix + TimeText.string(date, as: role, now: now, in: context)
         if text != words { text = words }
     }
 

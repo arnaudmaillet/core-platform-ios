@@ -120,6 +120,18 @@ struct FeedDisplayModelBuilderTests {
         #expect(timestamp(10) == "just now")
     }
 
+    /// The meta line is read again at the minute clock's tick from the
+    /// post's date, never parsed out of a string (#3028), and spoken whole.
+    @Test func theMetaLineIsReadAgainFromThePostsDate() {
+        let published = Date(timeIntervalSince1970: 1_800_000_000)
+        let model = builder.build([entry(caption: "x", publishedAt: published)], relativeTo: published)[0]
+        #expect(model.publishedAt == published)
+        #expect(model.metaText(now: published) == "@ava · now")
+        #expect(model.metaText(now: published.addingTimeInterval(60)) == "@ava · 1m")
+        #expect(model.spokenMetaText(now: published.addingTimeInterval(120)) == "@ava, 2 minutes ago")
+        #expect(model.handleText == "@ava")
+    }
+
     /// The meta line's age past a week is a numeric date, never "52d" (#3028).
     @Test func theMetaLinePastAWeekIsADate() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)

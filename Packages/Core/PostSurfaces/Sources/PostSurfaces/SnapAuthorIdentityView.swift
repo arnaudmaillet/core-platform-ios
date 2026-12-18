@@ -203,7 +203,7 @@ final public class SnapAuthorIdentityView: UIView {
     /// in a NEW pill instead (#1791), so there this is the first author, or
     /// the same author's better data.
     ///
-    /// The meta line is the author's HANDLE alone (`pillMetaLine`): the post's
+    /// The meta line is the author's HANDLE alone (`handleText`): the post's
     /// age is not the pill's to say (asked 2026-10-01) — so paging between
     /// posts by the same author changes nothing on it at all.
     ///
@@ -222,7 +222,7 @@ final public class SnapAuthorIdentityView: UIView {
         // the name are already right, and there is no reason to refetch an
         // avatar. Only a handle the projection lacked can still move.
         let sameFace = showsSameFace(as: model)
-        let meta = secondLine ?? Self.pillMetaLine(fromMeta: model.metaText)
+        let meta = secondLine ?? model.handleText
         renderedModel = model
         authorID = model.authorID
         guard !sameFace else {
@@ -241,7 +241,7 @@ final public class SnapAuthorIdentityView: UIView {
             self.pill.setName(model.authorName, handle: meta)
             self.pill.scrollsSecondLine = secondLine != nil
             self.pill.avatar.setMonogram(MonogramAvatarView.monogram(
-                name: model.authorName, handle: Self.handle(fromMeta: model.metaText)
+                name: model.authorName, handle: String(model.handleText.dropFirst())
             ))
             // A face already in the pipeline's memory is drawn here, in the
             // same pass as the name — nothing to fade in after the pill
@@ -387,15 +387,8 @@ final public class SnapAuthorIdentityView: UIView {
     public var debugGroupAvatarView: GroupAvatarView? { pill.debugGroupAvatar }
     #endif
 
-    /// What the pill's second line says for a post's meta ("@handle · 3m"):
-    /// the "@handle" alone — never the age, which is the post's, not the
-    /// author's. Empty when the meta carries no handle.
-    static public func pillMetaLine(fromMeta meta: String) -> String {
-        let handle = handle(fromMeta: meta)
-        return handle.isEmpty ? "" : "@" + handle
-    }
-
-    /// "@handle" off a meta line ("@handle · 3m"); empty when it carries none.
+    /// "@handle" off a person's meta line (`setPerson`), without its "@";
+    /// empty when it carries none.
     private static func handle(fromMeta meta: String) -> String {
         let first = meta.components(separatedBy: " · ").first ?? ""
         return first.hasPrefix("@") ? String(first.dropFirst()) : ""

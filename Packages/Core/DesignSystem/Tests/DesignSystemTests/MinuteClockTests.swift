@@ -88,6 +88,28 @@ struct MinuteClockTests {
         #expect(label.accessibilityLabel == "5 minutes ago")
     }
 
+    @Test func aPrefixIsDrawnBeforeTheTimeAndNeverSpoken() {
+        let hand = HandClock()
+        let label = TimeLabel()
+        label.prefix = "· "
+        label.show(hand.now.addingTimeInterval(-300), as: .age, clock: hand.clock, in: Self.gb)
+        #expect(label.text == "· 5m")
+        #expect(label.accessibilityLabel == "5 minutes ago")
+    }
+
+    /// A person row's age (a join request's) follows the handle, and is
+    /// spoken whole (#3028).
+    @Test func aPersonRowsAgeFollowsItsHandleAndIsSpokenWhole() {
+        let asked = Date().addingTimeInterval(-300)
+        let row = PersonRowContent(displayName: "Ava", handle: "@ava", monogram: "A", handleAge: asked)
+        #expect(PersonListCell.handleLine(row, now: asked.addingTimeInterval(300)) == "@ava · 5m")
+        #expect(PersonListCell.spokenLabel(row, now: asked.addingTimeInterval(300)) == "Ava, @ava, 5 minutes ago")
+        let bare = PersonRowContent(displayName: "Ava", handle: "", monogram: "A", handleAge: asked)
+        #expect(PersonListCell.handleLine(bare, now: asked.addingTimeInterval(60)) == "1m")
+        let none = PersonRowContent(displayName: "Ava", handle: "@ava", monogram: "A")
+        #expect(PersonListCell.handleLine(none, now: asked) == "@ava")
+    }
+
     /// A follower that is not a view (a screen's model) hears every tick.
     @Test func aFollowerThatIsNoViewHearsEveryTick() {
         @MainActor

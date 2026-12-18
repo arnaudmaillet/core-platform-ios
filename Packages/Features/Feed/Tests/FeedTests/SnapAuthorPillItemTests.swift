@@ -118,13 +118,13 @@ struct SnapAuthorPillItemTests {
         #expect(!after.contains { $0.contains("3d") || $0.contains("·") }, "the pill dates the post: \(after)")
     }
 
-    /// The meta line's rule, alone: the handle, or nothing when a meta carries
+    /// The meta line's rule, alone: the handle, or nothing when a model has
     /// no handle (an age alone is still not the pill's to say).
     @Test func thePillsMetaLineIsTheHandleAlone() {
-        #expect(SnapAuthorIdentityView.pillMetaLine(fromMeta: "@sam.whitfield · 28 May") == "@sam.whitfield")
-        #expect(SnapAuthorIdentityView.pillMetaLine(fromMeta: "@ana") == "@ana")
-        #expect(SnapAuthorIdentityView.pillMetaLine(fromMeta: "3m") == "")
-        #expect(SnapAuthorIdentityView.pillMetaLine(fromMeta: "") == "")
+        #expect(Self.model(id: "a", author: "Sam", authorID: "s", meta: "@sam.whitfield · 28/05").handleText == "@sam.whitfield")
+        #expect(Self.model(id: "b", author: "Ana", authorID: "a", meta: "@ana").handleText == "@ana")
+        #expect(Self.model(id: "c", author: "Ana", authorID: "a", meta: "3m").handleText == "")
+        #expect(Self.model(id: "d", author: "Ana", authorID: "a", meta: "").handleText == "")
     }
 
     /// ⚠️ THE PILL TAKES ITS OWN WIDTH, CAPPED BY THE TOOLBAR (#925). Every
