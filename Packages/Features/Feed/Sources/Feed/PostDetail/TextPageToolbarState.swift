@@ -9,9 +9,12 @@ import Foundation
 /// ```
 ///
 /// - **The arrow** takes the reader to either end of what is loaded: ↓ while
-///   they are in the list's upper part, ↑ once they have gone down — greyed,
-///   never hidden, while the list is locked (`TextPageScrollLock`) or
-///   everything fits, so the bar never jumps.
+///   they are in the list's upper part, ↑ once they have gone down. It is in
+///   the bar only when it can be used (#3020, the owner 2026-12-18, which
+///   reverses #2844's "greyed, never hidden"): the list unlocked
+///   (`TextPageScrollLock`) and taller than its room. Otherwise the bar is
+///   `[═══ 41 more comments ═══] [💬]`, and UIKit morphs it as the jump comes
+///   or goes (`SnapTextPageToolbar`).
 /// - **The centre** loads the next comments into the same list: Popular's
 ///   next threads appended below, Recent's older page above.
 /// - **💬** is the composer's: it holds no state.
@@ -26,6 +29,7 @@ struct TextPageToolbarState: Equatable {
     }
 
     var arrow: Arrow
+    /// The jump can be used — and so it is in the bar (#3020).
     var arrowEnabled: Bool
     var moreTitle: String
     var moreEnabled: Bool
@@ -46,8 +50,10 @@ enum TextPageToolbarRule {
     static let threadsPerLoad = 10
 
     /// The arrow for a list standing at `offset`, between its `top` and its
-    /// `tail` offsets: greyed while it is `locked` or they meet (everything
-    /// fits); ↓ in the upper half of the way, ↑ in the lower. Popular opens
+    /// `tail` offsets: usable — in the bar (#3020) — only when the list is not
+    /// `locked` and they do not meet (it does not all fit); ↓ in the upper
+    /// half of the way, ↑ in the lower. Scrolling never changes whether it is
+    /// usable: only the lock and the list's length do. Popular opens
     /// at its top (↓), Recent rests at its end (↑ to the oldest loaded): one
     /// rule for both.
     static func arrow(

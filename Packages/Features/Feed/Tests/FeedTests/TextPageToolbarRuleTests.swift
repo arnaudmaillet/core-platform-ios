@@ -1,5 +1,7 @@
 import CoreGraphics
+import CoreModels
 import Testing
+import UIKit
 @testable import Feed
 
 /// **A text page's toolbar, `[↑↓] [══ load more comments ══] [💬]` (#2844).**
@@ -9,7 +11,8 @@ import Testing
 struct TextPageToolbarRuleTests {
     // MARK: - The arrow
 
-    /// Greyed, never hidden, while everything fits: nothing to scroll.
+    /// Not usable while everything fits — nothing to scroll — and so out of
+    /// the bar (#3020).
     @Test func theArrowIsGreyedWhileEverythingFits() {
         let fits = TextPageToolbarRule.arrow(offset: -100, top: -100, tail: -100, locked: false)
         #expect(fits.arrow == .down && !fits.enabled)
@@ -90,5 +93,76 @@ struct TextPageToolbarRuleTests {
         #expect(!SnapTextPageToolbar.isOnTrailingBubble(x: 200, width: width, margin: margin, rightToLeft: false))
         #expect(SnapTextPageToolbar.isOnTrailingBubble(x: 20, width: width, margin: margin, rightToLeft: true))
         #expect(!SnapTextPageToolbar.isOnTrailingBubble(x: 380, width: width, margin: margin, rightToLeft: true))
+    }
+
+    // MARK: - The jump in the bar (#3020)
+
+    /// ⚠️ THE JUMP IS IN THE BAR EXACTLY WHEN IT CAN BE USED (#3020, the owner
+    /// 2026-12-18, reversing #2844's greyed jump): the list unlocked AND
+    /// taller than its room; never while locked, never when it all fits —
+    /// and scrolling never changes the answer.
+    @Test func theJumpIsInTheBarExactlyWhenUnlockedAndTallerThanItsRoom() {
+        for locked in [false, true] {
+            for (tail, fits) in [(CGFloat(-100), true), (900, false)] {
+                for offset in [CGFloat(-100), 300, 900] {
+                    let read = TextPageToolbarRule.arrow(offset: offset, top: -100, tail: tail, locked: locked)
+                    var state = TextPageToolbarState.resting
+                    state.arrowEnabled = read.enabled
+                    #expect(SnapTextPageToolbar.showsJump(state) == (!locked && !fits),
+                            "locked \(locked), fits \(fits), at \(offset)")
+                }
+            }
+        }
+    }
+
+    /// A text page's toolbar as its page stands, with the page stood in.
+    @MainActor private final class Page: UIViewController, SnapTextPageToolbarHost {
+        var state = TextPageToolbarState(
+            arrow: .down, arrowEnabled: false, moreTitle: "40 more comments", moreEnabled: true, moreBusy: false
+        )
+        var runChanges = 0
+        func textPagePanel(for id: PostID) -> PostDetailViewController? { nil }
+        func standInToolbarState(for id: PostID) -> TextPageToolbarState? { state }
+        func textPageToolbarRunChanged() { runChanges += 1 }
+    }
+
+    /// `[ N more comments ] [💬]` while locked; the jump comes once what a
+    /// tap loaded is in (never while the centre's loader runs), the run
+    /// handed over once, the staying items the same instances (R3); a ↓ ↔ ↑
+    /// is a change in place; an arrival on another post takes it away.
+    @Test func theJumpComesAndGoesWithTheSameItems() throws {
+        let page = Page()
+        let toolbar = SnapTextPageToolbar(host: page)
+        let ids = { (items: [UIBarButtonItem]) in items.compactMap(\.identifier) }
+        let jump = SnapTextPageToolbar.ID.jump, more = SnapTextPageToolbar.ID.more, comment = SnapTextPageToolbar.ID.comment
+        let opened = toolbar.items(for: PostID("p1"))
+        #expect(ids(opened) == [more, comment], "a locked page shows the jump: \(ids(opened))")
+
+        // The tap: unlocked, the loader running — nothing moves yet.
+        page.state.moreBusy = true
+        page.state.arrowEnabled = true
+        toolbar.refresh(for: PostID("p1"))
+        #expect(page.runChanges == 0 && !toolbar.showsJump, "the jump came while the loader ran")
+
+        // The comments are in and the list scrolls: the jump comes, once.
+        page.state.moreBusy = false
+        toolbar.refresh(for: PostID("p1"))
+        #expect(page.runChanges == 1 && toolbar.showsJump)
+        let loaded = toolbar.items(for: PostID("p1"))
+        #expect(ids(loaded) == [jump, more, comment], "\(ids(loaded))")
+        let staying = { (items: [UIBarButtonItem]) in items.filter { $0.identifier == more || $0.identifier == comment } }
+        #expect(zip(staying(opened), staying(loaded)).allSatisfy { $0 === $1 }, "the staying items were made again")
+        let jumpItem = try #require(loaded.first)
+        #expect(jumpItem.isEnabled, "the jump is in the bar greyed")
+
+        // Scrolled down: ↑, in place — no new run.
+        page.state.arrow = .up
+        toolbar.refresh(for: PostID("p1"))
+        #expect(page.runChanges == 1 && toolbar.items(for: PostID("p1")).first === jumpItem)
+
+        // The next post, locked again: the jump goes.
+        page.state = Page().state
+        let next = toolbar.items(for: PostID("p2"))
+        #expect(ids(next) == [more, comment] && !toolbar.showsJump, "\(ids(next))")
     }
 }

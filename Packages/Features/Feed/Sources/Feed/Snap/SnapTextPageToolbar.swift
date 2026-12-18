@@ -13,17 +13,26 @@ protocol SnapTextPageToolbarHost: UIViewController {
     /// The toolbar a page standing in shows: the panel's, as near as the
     /// stand-in knows it (#2855).
     func standInToolbarState(for id: PostID) -> TextPageToolbarState?
+    /// The run of items changed — the jump came or went (#3020): the bar is
+    /// handed the new run, animated, so UIKit morphs it (R3).
+    func textPageToolbarRunChanged()
 }
 
 /// A text page's toolbar (#2844, the owner 2026-12-11), in place of its
 /// composer bar — the sound sheet's and someone's profile's layout:
 ///
 /// ```
-///   [↑↓]  [═══ 41 more comments ═══]  [💬]
+///   [↑↓]  [═══ 41 more comments ═══]  [💬]      the list unlocked and scrolling
+///   [══════ 41 more comments ══════]  [💬]      otherwise: an opening, a fit
 /// ```
 ///
-/// - **↑↓**, a native icon: to either end of what is loaded, greyed while
-///   the list is locked or everything fits (`TextPageToolbarState`).
+/// - **↑↓**, a native icon: to either end of what is loaded — in the bar
+///   only when it can be used (#3020, the owner 2026-12-18, reversing
+///   #2844's greyed jump): the list unlocked and taller than its room
+///   (`TextPageToolbarState`). It comes and goes through UIKit's morph: the
+///   same instances, the run handed over animated only when it changes
+///   (R3), never while the centre's loader runs, and scrolling never moves
+///   it.
 /// - **The centre**, the bar's stretched item (`BarItems.stretched`), plain
 ///   — navigation, not a commitment: the next comments in the same list; the
 ///   bar's loader while a page it waits for is on its way (#1775).
@@ -62,6 +71,8 @@ final class SnapTextPageToolbar: NSObject {
     private(set) var postID: PostID?
     /// The arrow's glyph as last drawn.
     private var drawnArrow: TextPageToolbarState.Arrow?
+    /// Whether the jump is in the run now (#3020).
+    private(set) var showsJump = false
 
     init(host: any SnapTextPageToolbarHost) {
         self.host = host
@@ -73,8 +84,12 @@ final class SnapTextPageToolbar: NSObject {
     /// The items for `id`'s page, dressed for its panel as it stands: the
     /// same instances on every call (R3).
     func items(for id: PostID) -> [UIBarButtonItem] {
+        let arriving = postID != id
         postID = id
         let state = host.textPagePanel(for: id)?.stream.toolbarState ?? host.standInToolbarState(for: id) ?? .resting
+        // The jump when it can be used (#3020); while the centre's loader
+        // runs nothing moves yet — it comes once what the tap loads is in.
+        if arriving || !state.moreBusy { showsJump = Self.showsJump(state) }
         let jump = store.item(ID.jump) {
             BarItems.icon(id: ID.jump, image: nil, label: "") { [weak self] in self?.panel?.textPage.jump() }
         } update: { [weak self] item in
@@ -98,14 +113,23 @@ final class SnapTextPageToolbar: NSObject {
             item.accessibilityHint = "Hold to record a voice comment."
             return item
         }
-        return [jump, store.separator(before: ID.more), more, store.separator(before: ID.comment), comment]
+        let run = [more, store.separator(before: ID.comment), comment]
+        return showsJump ? [jump, store.separator(before: ID.more)] + run : run
     }
 
+    /// Whether the jump is in the bar for `state` (#3020): exactly when it
+    /// can be used — the list unlocked and taller than its room. Pure, for
+    /// tests.
+    static func showsJump(_ state: TextPageToolbarState) -> Bool { state.arrowEnabled }
+
     /// `id`'s panel said its toolbar changed: the items dressed in place,
-    /// when they are its.
+    /// when they are its; the run handed over again when the jump came or
+    /// went (#3020).
     func refresh(for id: PostID) {
         guard id == postID else { return }
+        let shown = showsJump
         _ = items(for: id)
+        if showsJump != shown { host.textPageToolbarRunChanged() }
     }
 
     /// The bar left the text page.
