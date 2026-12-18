@@ -346,13 +346,14 @@ public protocol ZoomFlightCard: UIView {
     /// ⚠️ A REQUIREMENT, for the reason `setZoomContentBlend` gives.
     var zoomRestingOutline: ZoomRestingOutline? { get }
 
-    /// Shapes the card to `path`, a box of `size` in its own space, every
+    /// Shapes the card to an outline of `corner` at its own bounds, every
     /// frame the flight tends to its outline; nil takes the shape off. The
-    /// default masks the card's own layer; a card whose rim is a border
-    /// strokes `path` instead, where a border would follow a circular corner.
+    /// default masks the card itself (`ZoomOutlineLayers.mask`, whose sides
+    /// ride the card's bounds); a card whose rim is a border strokes the
+    /// outline instead, where a border would follow a circular corner.
     ///
     /// ⚠️ A REQUIREMENT, for the reason `setZoomContentBlend` gives.
-    func applyZoomOutline(_ path: CGPath?, size: CGSize)
+    func applyZoomOutline(_ corner: ZoomOutlineCorner?)
 }
 
 /// A card's resting rim (#2773): its colour, as worn on the source at the tap
@@ -394,7 +395,7 @@ public extension ZoomFlightCard {
     func zoomSourceShowsUnderCard(_ shows: Bool) {}
     var zoomRestingRim: ZoomRestingRim? { nil }
     var zoomRestingOutline: ZoomRestingOutline? { nil }
-    func applyZoomOutline(_ path: CGPath?, size: CGSize) {
-        ZoomOutlineLayers.mask(layer, path: path, size: size)
+    func applyZoomOutline(_ corner: ZoomOutlineCorner?) {
+        ZoomOutlineLayers.mask(self, corner: corner)
     }
 }

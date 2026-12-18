@@ -76,10 +76,10 @@ extension PinCardView {
     /// The whole card takes the outline, and its ring follows it: a border
     /// keeps a circular corner, which leaves the tile's diagonal bare on a
     /// large face (its corner sits up to 2 pt inside the circle's there).
-    func applyZoomOutline(_ path: CGPath?, size: CGSize) {
-        ZoomOutlineLayers.mask(layer, path: path, size: size)
+    func applyZoomOutline(_ corner: ZoomOutlineCorner?) {
+        ZoomOutlineLayers.mask(self, corner: corner)
         let rim = ridesPageWindow || !wearsRim ? 0 : ringView.layer.borderWidth
-        ZoomOutlineLayers.stroke(ringView.layer, path: path, size: size, width: rim, color: ringView.layer.borderColor)
+        ZoomOutlineLayers.stroke(ringView, corner: corner, width: rim, color: ringView.layer.borderColor)
     }
 }
 

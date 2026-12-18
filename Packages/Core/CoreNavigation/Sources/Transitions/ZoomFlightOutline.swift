@@ -83,79 +83,24 @@ public struct ZoomRestingOutline: Equatable, Sendable {
     }
 }
 
-/// The masks and strokes a card wears for its outline (#2949): one place
-/// for the window, a source's own card, and the default.
-public enum ZoomOutlineLayers {
-    /// Masks `layer` to `path`, a `size` box in its own space; nil takes the
-    /// outline's mask off (a mask of anyone else's is left alone).
-    public static func mask(_ layer: CALayer, path: CGPath?, size: CGSize) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        guard let path else {
-            if layer.mask is ZoomOutlineMaskLayer { layer.mask = nil }
-            return
-        }
-        let mask = (layer.mask as? ZoomOutlineMaskLayer) ?? ZoomOutlineMaskLayer()
-        mask.frame = CGRect(origin: .zero, size: size)
-        mask.path = path
-        if layer.mask !== mask { layer.mask = mask }
-    }
-
-    /// Draws a rim of `width` along `path`, inside it, on `layer` — the
-    /// outline's own edge, where a border would follow a circular corner and
-    /// leave the tile's diagonal bare; nil takes it off.
-    public static func stroke(_ layer: CALayer, path: CGPath?, size: CGSize, width: CGFloat, color: CGColor?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        let existing = layer.sublayers?.first { $0 is ZoomOutlineStrokeLayer } as? ZoomOutlineStrokeLayer
-        guard let path, width > 0, let color else {
-            existing?.removeFromSuperlayer()
-            return
-        }
-        let stroke = existing ?? ZoomOutlineStrokeLayer()
-        stroke.frame = CGRect(origin: .zero, size: size)
-        stroke.path = path
-        stroke.fillColor = nil
-        stroke.strokeColor = color
-        // Twice the rim, centred on the edge: the card's mask keeps the
-        // inner half.
-        stroke.lineWidth = width * 2
-        if stroke.superlayer !== layer { layer.addSublayer(stroke) }
-    }
-}
-
-final class ZoomOutlineMaskLayer: CAShapeLayer {}
-final class ZoomOutlineStrokeLayer: CAShapeLayer {}
-
-/// Tends a flying card to its source's outline (#2949), frame by frame: the
-/// card's mask is the outline `ZoomRestingOutline.pose` gives for where the
-/// flight stands (read off the corner the drivers sweep) at the card's size,
-/// so the window lands on the face's outline pixel for pixel and takes off
-/// from it on an open.
+/// Tends a flying card to its source's outline (#2949): the card's mask has
+/// the corner `ZoomRestingOutline.pose` gives for where the flight stands
+/// (read off the corner the drivers sweep), so the window lands on the face's
+/// outline pixel for pixel and takes off from it on an open.
 ///
-/// ⚠️ ONE FRAME AHEAD. A display link reads the presentation layer, and
-/// what it sets is drawn a frame later: at the fastest part of a present the
-/// card grows ~12 pt a frame, and a mask a frame behind would clip its edge.
-/// The size is carried forward to the link's target time from the last two
-/// samples; at a landing, where the card comes to rest, the two agree.
-///
-/// ⚠️ AHEAD ON GROWTH ONLY. On a shrink the carried size is SMALLER than the
-/// card being drawn, and the mask, anchored at the card's top-left, cut a
-/// frame of travel off its right and bottom edges: measured on a map face's
-/// grab close, the outline at 251 × 468 on a card presented at 276 × 537. A
-/// live grab's page follows the card's own frame under its own window
-/// (`SnapPageGrab`), so the page stuck out right and below the card, chrome
-/// and all — the owner's film of 2026-12-18, for the length of the landing
-/// once #3005 slowed it. A mask a frame behind a shrinking card is larger
-/// than the card, and the card's own bounds clip the difference.
+/// ⚠️ THE LINK SETS THE CORNER'S DRAWING, NEVER THE MASK'S SIZE. The mask's
+/// sides are the card's own bounds, animated with them in the render server
+/// (`ZoomOutlineLayers`); a size read here off the presentation layer is drawn
+/// a frame later, and no guess at the next frame — carried a frame ahead on
+/// growth, held on a shrink (8c0d43891) — lands on the card's edge every
+/// frame. Every miss cut the card's right and bottom edges, a few points at a
+/// time: the "trembling" window of the owner's 2026-12-18 film. The corner's
+/// radius and exponent drawn a frame late are a fraction of a point off.
 @MainActor
 final class ZoomFlightOutline: NSObject {
     private weak var card: (any ZoomFlightCard)?
     private let outline: ZoomRestingOutline
     private var link: CADisplayLink?
-    private var last: (time: CFTimeInterval, size: CGSize)?
     private var hasBeenInWindow = false
 
     private init(card: any ZoomFlightCard, outline: ZoomRestingOutline) {
@@ -208,25 +153,7 @@ final class ZoomFlightOutline: NSObject {
         }
         hasBeenInWindow = true
         let layer = card.layer.presentation() ?? card.layer
-        let size = layer.bounds.size
-        let now = link?.timestamp ?? CACurrentMediaTime()
-        let ahead = (link?.targetTimestamp ?? now) - now
-        let carried = Self.carried(size, from: last, now: now, ahead: ahead)
-        last = (now, size)
-        apply(size: carried, corner: layer.cornerRadius)
-    }
-
-    /// `size` carried `ahead` seconds forward at the speed it GREW since
-    /// `last`; a shrinking side stays at its presented length (see the type).
-    /// Pure.
-    nonisolated static func carried(
-        _ size: CGSize, from last: (time: CFTimeInterval, size: CGSize)?, now: CFTimeInterval, ahead: CFTimeInterval
-    ) -> CGSize {
-        guard let last, now - last.time > 0.001, ahead > 0 else { return size }
-        let k = CGFloat(min(ahead / (now - last.time), 2))
-        let grownWidth = max(size.width - last.size.width, 0)
-        let grownHeight = max(size.height - last.size.height, 0)
-        return CGSize(width: size.width + grownWidth * k, height: size.height + grownHeight * k)
+        apply(size: layer.bounds.size, corner: layer.cornerRadius)
     }
 
     private func apply(size: CGSize, corner: CGFloat) {
@@ -236,13 +163,11 @@ final class ZoomFlightOutline: NSObject {
         // Read again each frame: a source that measures its face again at a
         // dismissal's staging (the map laid it since) updates it on the card.
         let pose = (card.zoomRestingOutline ?? outline).pose(progress: progress, size: size, corner: corner)
-        card.applyZoomOutline(
-            ZoomRestingOutline.path(size: size, radius: pose.radius, exponent: pose.exponent), size: size
-        )
+        card.applyZoomOutline(ZoomOutlineCorner(radius: pose.radius, exponent: pose.exponent))
     }
 
     fileprivate func finish() {
-        card?.applyZoomOutline(nil, size: .zero)
+        card?.applyZoomOutline(nil)
         stop()
     }
 
