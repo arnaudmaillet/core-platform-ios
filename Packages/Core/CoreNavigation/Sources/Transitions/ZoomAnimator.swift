@@ -342,12 +342,11 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // signal this side can read is client-side, so the gate is the card's
         // own drawing report plus one display refresh — the only observable
         // proxy for "the render server has had a pass with the card in it".
-        // Overlap is free either way: while the source is still up, a live
-        // card is transparent beneath its surface and a cover-only card is a
-        // pixel-identical twin, so no frame in the window can show a
-        // mismatch. See `afterCurrentTransactionCommits` for why the commit
-        // half is a transaction completion rather than the flush it was.
+        // Overlap is free: while the source is up, a live card AND its page
+        // window are transparent beneath the surface (#3003: an opaque floor
+        // was the flash), a cover-only card a pixel-identical twin.
         flight.poseAtSource()
+        flight.card.zoomSourceShowsUnderCard(true)
         Self.afterCurrentTransactionCommits {
             Self.whenReady(ceiling: Self.maximumFirstFrameHold, afterTicks: 1,
                            condition: { [weak card = flight.card] in
@@ -362,6 +361,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                 Self.logFirstFrameHandoff("present", card: flight.card)
                 #endif
                 self.source.setZoomSourceHidden(true)
+                flight.card.zoomSourceShowsUnderCard(false)
             }
         }
 

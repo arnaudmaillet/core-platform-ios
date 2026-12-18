@@ -105,6 +105,27 @@ struct ZoomPageWindowTests {
         #expect(window.backgroundColor == .black)
     }
 
+    /// While the source still shows the post under the window (a present's
+    /// take-off, #3003), the window's black grounds would be the flash under
+    /// a fresh surface: the window is clear, and tells its picture's card.
+    /// The frame-0 gate hides the source and brings the black back.
+    @Test func theWindowIsClearWhileTheSourceShowsUnderIt() throws {
+        let card = WindowProbeCard()
+        let framing = try #require(ZoomPageFraming(mediaAspect: aspect, backdrop: .black))
+        let flight = Self.build(card: card, framing: framing, page: page, tile: tile)
+        let window = try #require(flight.card as? ZoomPageWindowCard)
+        flight.card.zoomSourceShowsUnderCard(true)
+        #expect(window.backgroundColor == .clear, "the window's black showed over the source")
+        #expect(window.backdropView.isHidden, "the window's backdrop showed over the source")
+        #expect(card.sourceShowsUnder == [true], "the picture's card was not told")
+
+        flight.card.zoomSourceShowsUnderCard(false)
+        #expect(window.backgroundColor == .black)
+        #expect(!window.backdropView.isHidden)
+        #expect(window.backdropView.backgroundColor == .black)
+        #expect(card.sourceShowsUnder == [true, false])
+    }
+
     /// At the tile end the WINDOW is the tile, at the tile's own corner, and
     /// the picture is the whole window: pixel for pixel the tile. The picture
     /// is square inside it (#2773): the window is the one outline.
@@ -334,6 +355,8 @@ private final class WindowProbeCard: UIView, ZoomFlightCard {
     private(set) var enteredPageWindow = false
     var rim: ZoomRestingRim?
     func zoomCardDidEnterPageWindow() { enteredPageWindow = true }
+    private(set) var sourceShowsUnder: [Bool] = []
+    func zoomSourceShowsUnderCard(_ shows: Bool) { sourceShowsUnder.append(shows) }
     var zoomRestingRim: ZoomRestingRim? { rim }
 
     var zoomRestingCornerRadius: CGFloat { 10 }

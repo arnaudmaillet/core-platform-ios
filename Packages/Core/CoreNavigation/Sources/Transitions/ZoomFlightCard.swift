@@ -323,6 +323,14 @@ public protocol ZoomFlightCard: UIView {
     /// composite would show the source through it — would show that black
     /// instead, so it must keep its cover. Defaults to nothing.
     func zoomCardDidEnterPageWindow()
+    /// Whether the source still shows the post right under the card: true
+    /// from a present's take-off until its frame-0 gate hides the source
+    /// (#3003). Meanwhile a card — and its page window — stays transparent
+    /// beneath a surface that had a frame, even in a window: an opaque cover,
+    /// then the window's black, showed under a fresh surface that had not
+    /// composited yet, where the source would have shown the post. Defaults
+    /// to nothing.
+    func zoomSourceShowsUnderCard(_ shows: Bool)
 
     /// The rim the card wears round its edge at rest — the map face's white
     /// ring — or nil. A page WINDOW (`ZoomPageWindowCard`) draws it on ITS
@@ -383,6 +391,7 @@ public extension ZoomFlightCard {
     func applyZoomRestingShadow(to layer: CALayer) {}
     func zoomLiveMediaDidStall() {}
     func zoomCardDidEnterPageWindow() {}
+    func zoomSourceShowsUnderCard(_ shows: Bool) {}
     var zoomRestingRim: ZoomRestingRim? { nil }
     var zoomRestingOutline: ZoomRestingOutline? { nil }
     func applyZoomOutline(_ path: CGPath?, size: CGSize) {

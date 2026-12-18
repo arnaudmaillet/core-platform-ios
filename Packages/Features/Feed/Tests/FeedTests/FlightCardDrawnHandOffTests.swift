@@ -45,4 +45,28 @@ struct FlightCardDrawnHandOffTests {
         surface.drawnFirstFrameOverride = true
         #expect(flying.zoomLiveMediaIsDrawing, "a drawn surface held the hand-off")
     }
+
+    /// A present in a page window (#3003, the owner's device, 2026-12-18):
+    /// until the frame-0 gate hides the source, the source shows the post
+    /// right under the card, so the card stays transparent beneath a surface
+    /// that had a frame — even in a window. Its opaque cover flashed under the
+    /// fresh surface before it composited. Once the source is hidden, the
+    /// window's black ground is under the card, and the cover comes back.
+    @Test func aWindowedCardStaysTransparentWhileTheSourceShowsUnderIt() throws {
+        let card = makeCard()
+        let surface = VideoRenderView()
+        surface.debugSimulateFirstFrame()
+        card.adoptZoomLiveMediaView(surface)
+        let flying: any ZoomFlightCard = card
+        flying.zoomCardDidEnterPageWindow()
+        let floor = try #require(flying.zoomCoverSurface)
+        #expect(!floor.isHidden, "a windowed card over a hidden source lost its cover")
+
+        flying.zoomSourceShowsUnderCard(true)
+        #expect(floor.isHidden, "the cover showed under a fresh surface while the source showed the post")
+        #expect(card.backgroundColor == .clear, "the card's ground showed while the source showed the post")
+
+        flying.zoomSourceShowsUnderCard(false)
+        #expect(!floor.isHidden, "the source is hidden: the window's black needs the cover over it")
+    }
 }

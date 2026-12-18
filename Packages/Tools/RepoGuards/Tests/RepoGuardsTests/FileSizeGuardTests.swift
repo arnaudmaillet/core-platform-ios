@@ -44,7 +44,7 @@ struct FileSizeGuardTests {
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostGridCells.swift": 1336,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostHistoryRowCell.swift": 1096,
         "Packages/Core/PostGrid/Sources/PostGrid/Playback/GridVideoPlaybackCoordinator.swift": 1649,
-        "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridFlightCard.swift": 1084,
+        "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridFlightCard.swift": 1079,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridPageView.swift": 4682,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/Shelf/PostShelf/PostShelfSection.swift": 1403,
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentRowView.swift": 1549,
