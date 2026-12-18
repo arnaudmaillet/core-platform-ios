@@ -25,9 +25,10 @@ import UIKit
 ///   control too, at rest and on (`alwaysFilled`): the comment and message
 ///   bars, the emote keyboard's toggle, the picker's tab, the media editor's
 ///   stickers. Settings' rows name it by name and keep the page's outline.
-///   One site takes the outline where its role fills: the inbox's ✎ compose
-///   (`MessagesInboxViewController`), a primary button. Both are listed in
-///   `dev/symbols/family/ROLES.md`.
+///   Two sites take the outline where their role fills, both primary
+///   buttons: the inbox's ✎ compose (`MessagesInboxViewController`, #2894)
+///   and the guest's Sign in door (`CreateBarItem`, the owner 2026-12-18,
+///   #3013). All are listed in `dev/symbols/family/ROLES.md`.
 /// - **Call sites ask by role** (`image(role:isOn:_:)`, `shape(role:isOn:)`)
 ///   and never name a fill case by hand; `SymbolRoleGuardTests` (RepoGuards)
 ///   holds them to it, with its listed exceptions.

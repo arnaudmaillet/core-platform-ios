@@ -14,6 +14,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 **The owner's exceptions (2026-12-13, #2894)**, written in the rule itself (`SymbolRole`):
 - **The emote is always filled** (against role 1, a control's outline at rest): every emote or sticker button and tab draws `core.emote.fill`, at rest and on: the comment and message bars, the emote keyboard's toggle (the keyboard glyph comes back as before while the panel is up), the picker's smileys tab, the media editor's Stickers category and its "Add sticker". `AppSymbol.alwaysFilled` holds it, so the sites ask `name(role: .control)` and the guard sees no hand-named fill. Settings' Emojis and Animate Emojis rows keep the outline: the page is one family of outlines.
 - **The inbox's ✎ compose is the outline** (against role 4, a primary button's fill): `MessagesInboxViewController.composeSymbol` is `core.compose`. Every other compose keeps its role (the channel's Share pill stays filled).
+- **The guest's Sign in door is the outline** (the owner, 2026-12-18, #3013, against role 4 and reversing #2894's fill for this button): `CreateBarItem.signInSymbol` is `core.login`, asked of the role API as the control's shape at rest. Every other primary keeps its fill.
 
 **Kept as they are, against the letter of the rule:**
 - **Chevrons stay outlines everywhere.** They are arrows, and their fills read heavy. This covers the pull-to-go-back pill, the lock capsule's hint, the column's way back, the comments preview's tab and the disclosures. The table rows' arrows stay the system's.
@@ -174,7 +175,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | MediaEditorOverlayMode.swift:53, MediaTransitionCatalog.swift:21, :76, MediaSoundtrackToolsView.swift:43 | tools | control | = |
 | MediaEffectsToolsView.swift:46 | brightness | control | `sun.max` → **core.display** (#2894); the dip to white keeps `sun.max.fill` (a transition, not the display) |
 | MediaAccessNoticeView.swift:147, :150, MediaOverlayToolsView.swift:127 | menus | menu | = |
-| CreateBarItem.swift:77 (`signInSymbol`) | guest's Sign in, prominent | primary | outline → **fill**: the owner's door in fill, role 4 (the owner's choice, 2026-12-13, #2894) |
+| CreateBarItem.swift:77 (`signInSymbol`) | guest's Sign in, prominent | primary | outline → **fill**: the owner's door in fill, role 4 (the owner's choice, 2026-12-13, #2894) → **outline** (the owner's exception, 2026-12-18, #3013) |
 | CreateBarItem.swift:103, CreateDestination.swift:37–40 | Create and its menu | control / menu | = |
 | SoundPillView.swift:68 | sound pill's plus | control | = |
 
