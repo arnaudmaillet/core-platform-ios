@@ -195,10 +195,12 @@ struct MapHeardPictureTests {
         return (pixel[0], pixel[1], pixel[2])
     }
 
-    /// The faces' shader's `livePicture` at the face's centre over
-    /// `before`, with `bound`'s textures and numbers, run on the GPU.
+    /// The faces' shader's `livePicture` at `local` on a square face (-1…1
+    /// across it; its centre by default) over `before`, with `bound`'s
+    /// textures and numbers, run on the GPU.
     static func livePicture(
-        over before: SIMD3<Float>, _ bound: MapFacesLive.Bound, device: MTLDevice, queue: MTLCommandQueue
+        over before: SIMD3<Float>, _ bound: MapFacesLive.Bound, at local: SIMD2<Float> = .zero,
+        device: MTLDevice, queue: MTLCommandQueue
     ) throws -> SIMD3<Float> {
         let kernel = """
 
@@ -206,7 +208,8 @@ struct MapHeardPictureTests {
                                     device float4 *output [[buffer(2)]], texture2d<float> luma [[texture(0)]],
                                     texture2d<float> chroma [[texture(1)]], texture2d<float> still [[texture(2)]]) {
             constexpr sampler s(filter::linear, address::clamp_to_edge);
-            output[0] = float4(livePicture(before, float2(0.0), 1.0, luma, chroma, still, s, u), 1.0);
+            float2 local = float2(\(local.x), \(local.y));
+            output[0] = float4(livePicture(before, local, 1.0, luma, chroma, still, s, u), 1.0);
         }
         """
         let library = try device.makeLibrary(source: MapFacesShaders.source + kernel, options: nil)

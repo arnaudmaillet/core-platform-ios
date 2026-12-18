@@ -106,6 +106,8 @@ enum MapFacesShaders {
     constant uint kNoCell = 4294967295u; // `MapFaceInstance.noCell`
     // How much a pressed face's picture dims (#2773).
     constant float kPressedDim = \(MapFaceInstance.pressedDim);
+    // A texel of an atlas cell and of a sheet's frame (`pictureUV`).
+    constant float2 kCellEdge = float2(1.0 / \(MapFacesAtlas.cell), 1.0 / \(MapFacesSheets.cell));
     // A bubble growing into its text tile (#2952, `MapTextTileFade.icon`):
     // its icon whole up to this width over height, gone past the next.
     constant float2 kIconFade = float2(\(MapTextTileFade.iconFrom), \(MapTextTileFade.iconTo));
@@ -149,6 +151,15 @@ enum MapFacesShaders {
     static float2 fillScale(float face, float content) {
         if (face <= 0.0 || content <= 0.0) { return float2(1.0); }
         return face < content ? float2(face / content, 1.0) : float2(1.0, content / face);
+    }
+
+    // A picture, -1…1 across the face (already filled), in its texture's UV:
+    // its WHOLE aspect-fill, the crop a hero card draws on the face's rect.
+    // It read the middle 96 % (`0.5 ± 0.48`): every face drew its picture
+    // 4 % larger than the card, a zoom at each hand-off (2026-12-18). A
+    // packed cell stops `edge` short of its sides, under the rim.
+    static float2 pictureUV(float2 filled, float edge) {
+        return clamp(0.5 + filled * 0.5, edge, 1.0 - edge);
     }
 
     // The outline's exponent for a corner the flags carry: 2, the circle,
@@ -310,7 +321,7 @@ enum MapFacesShaders {
         uint frame = (uint(floor(u.clock.x * rate)) + (sheet >> 16)) % count;
         uint perRow = uint(u.clock.w);
         float2 origin = float2(float(frame % perRow) * u.clock.y, float(frame / perRow) * u.clock.z);
-        float2 uv = origin + (local * 0.48 + 0.5) * u.clock.yz;
+        float2 uv = origin + pictureUV(local, kCellEdge.y) * u.clock.yz;
         return sheets.sample(s, uv, sheet & 0xFFu).rgb;
     }
 
@@ -327,7 +338,7 @@ enum MapFacesShaders {
     // once more, red and blue swapped against the cover beside it.
     static float3 liveFrame(float2 local, float face, texture2d<float> luma, texture2d<float> chroma, sampler s,
                             FaceUniforms u) {
-        float2 uv = 0.5 + local * 0.48 * fillScale(face, u.live.w);
+        float2 uv = pictureUV(local * fillScale(face, u.live.w), 0.0);
         if (u.live.x > 2.5) { return luma.sample(s, uv).rgb; }
         float y = luma.sample(s, uv).r;
         float2 c = chroma.sample(s, uv).rg;
@@ -349,7 +360,7 @@ enum MapFacesShaders {
                               texture2d<float> chroma, texture2d<float> still, sampler s, FaceUniforms u) {
         float3 picture = before;
         if (u.picture.y > 0.5) {
-            picture = still.sample(s, 0.5 + local * 0.48 * fillScale(face, u.picture.z)).rgb;
+            picture = still.sample(s, pictureUV(local * fillScale(face, u.picture.z), 0.0)).rgb;
         }
         if (u.live.x > 0.5) {
             picture = mix(picture, liveFrame(local, face, luma, chroma, s, u), u.picture.x);
@@ -442,7 +453,7 @@ enum MapFacesShaders {
             pic *= 1.0 - smoothstep(kIconFade.x, kIconFade.y, max(faceAspect, 1.0 / faceAspect));
             picture = pic.rgb + disc * (1.0 - pic.a);
         } else if (in.cell != kNoCell) {
-            float2 uv = in.uvOrigin + (filled * 0.48 + 0.5) * u.misc.y;
+            float2 uv = in.uvOrigin + pictureUV(filled, kCellEdge.x) * u.misc.y;
             float4 pic = atlas.sample(s, uv, in.page);
             picture = pic.rgb + disc * (1.0 - pic.a);
         }
