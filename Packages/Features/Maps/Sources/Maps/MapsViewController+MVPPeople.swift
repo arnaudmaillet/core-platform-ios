@@ -314,7 +314,7 @@ extension MapsViewController {
         let now = Date()
         return MapHeardPillView.Content(
             name: author.firstName, avatarURL: author.avatarURL,
-            age: author.publishedAt.map { RelativeAgeFormatter.short(from: $0, to: now) },
+            age: author.publishedAt.map { TimeText.string($0, as: .age, now: now) },
             reason: heardReason(for: marker.pin, author: author, now: now)
         )
     }
@@ -360,7 +360,7 @@ extension MapsViewController {
         let now = Date()
         return MapFacesAccessibility.spokenLabel(
             name: author.firstName, relation: mvp.people.relation(of: author.profileID),
-            age: author.publishedAt.map { MapFacesAccessibility.spokenAge(of: $0, now: now) },
+            age: author.publishedAt.map { TimeText.string($0, as: .spokenAge, now: now) },
             kind: annotation.pin.kind, lines: (canvas as? MapboxCanvas)?.shownTileWords(for: marker),
             place: annotation.pin.place?.name,
             isNew: MapHeardReason.isNew(publishedAt: author.publishedAt, isSeen: false, now: now),

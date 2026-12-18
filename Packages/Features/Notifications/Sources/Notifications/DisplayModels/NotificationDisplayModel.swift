@@ -23,7 +23,12 @@ public struct NotificationDisplayModel: Equatable, Sendable, Identifiable {
     /// The whole sentence — the accessibility label's opening, and what the
     /// tests read.
     public let text: String
+    /// The event's age (`TimeRole.age`): "2h", a numeric date past a week.
     public let timeText: String
+    /// What VoiceOver says for it: "2 hours ago".
+    public let spokenTimeText: String
+    /// When it happened: what the row's age follows on the minute clock.
+    public let createdAt: Date
     /// The primary sender's initials (kept for callers that draw one disc).
     public let monogram: String
     /// One face, or two for a row with more than one sender (the most recent
@@ -52,7 +57,9 @@ public struct NotificationDisplayModel: Equatable, Sendable, Identifiable {
         actorsText = Self.actors(for: item)
         phrase = Self.phrase(for: item)
         text = "\(actorsText) \(phrase)"
-        timeText = RelativeAgeFormatter.short(from: item.createdAt, to: now)
+        timeText = TimeText.string(item.createdAt, as: .age, now: now)
+        spokenTimeText = TimeText.spoken(item.createdAt, as: .age, now: now)
+        createdAt = item.createdAt
         monogram = MonogramAvatarView.monogram(name: item.senderName, handle: "")
         var faces = [Face(monogram: monogram, avatarURL: item.senderAvatarURL)]
         if item.otherSenderCount > 0, let second = item.sampleSenders.first {
@@ -65,11 +72,20 @@ public struct NotificationDisplayModel: Equatable, Sendable, Identifiable {
     }
 
     /// The row as VoiceOver reads it: the sentence, the text it is about, and
-    /// how long ago.
-    public var accessibilityText: String {
-        let when = timeText == "now" ? "just now" : "\(timeText) ago"
-        return [text, excerpt, when].compactMap { $0 }.joined(separator: ", ")
+    /// how long ago (`TimeRole.age`'s spoken form).
+    public var accessibilityText: String { accessibilityText(spokenTime: spokenTimeText) }
+
+    /// The same, read at `now` (the minute clock's tick).
+    public func accessibilityText(now: Date) -> String {
+        accessibilityText(spokenTime: TimeText.spoken(createdAt, as: .age, now: now))
     }
+
+    private func accessibilityText(spokenTime: String) -> String {
+        [text, excerpt, spokenTime].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// The age read at `now`.
+    public func timeText(now: Date) -> String { TimeText.string(createdAt, as: .age, now: now) }
 
     /// The line under the sentence: a text post's opening, a showcase's
     /// channel and words (#2216), or a voice post's text (#2208) — none

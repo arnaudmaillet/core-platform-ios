@@ -584,7 +584,7 @@ enum ConversationRequestsPage {
         let rows: [PersonListRow] = slice.map { request in
             let profile = profiles[request.profileID]
             let name = profile.flatMap { $0.name.isEmpty ? $0.handle : $0.name } ?? "Someone"
-            let when = RelativeAgeFormatter.short(from: request.requestedAt, to: now)
+            let when = TimeText.string(request.requestedAt, as: .age, now: now)
             let detail = [profile?.handle.map { "@\($0)" }, when].compactMap(\.self).joined(separator: " · ")
             return PersonListRow(
                 id: request.profileID.rawValue, name: name, detail: detail, avatarURL: profile?.avatarURL,

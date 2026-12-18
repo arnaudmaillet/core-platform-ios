@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import Foundation
 import MediaCore
 import PostGrid
@@ -55,24 +56,15 @@ public enum GalleryPostProjection {
     /// guessing an author here (a tagged, saved or liked post is by somebody
     /// else, and this type cannot tell which).
     ///
-    /// The two time strings answer to DIFFERENT masters, and the split is the
-    /// point.
-    ///
-    /// `metaText` feeds the nav pill, which is the FEED's furniture and keeps
-    /// the feed's register: seeding the tile's spelling there made the pill
-    /// rewrite itself from "28 May" to "75d" the moment the entry landed.
-    ///
-    /// `timestampText` feeds the caption ROW, which is the card's twin — a
-    /// reveal opens the gallery row into it, so the row's closing line and the
-    /// page's first line are one line seen twice. It therefore takes the
-    /// GRID's spelling, and `PostDetailDisplayModel` takes it too, so seeded
-    /// and hydrated agree with each other as well as with the card. Three
-    /// spellings of one instant is what this replaces.
+    /// Both time strings are the `age` role (#3028), the one every list
+    /// shares: `metaText` feeds the nav pill, `timestampText` the caption
+    /// ROW, the card's twin — a reveal opens the gallery row into it, so the
+    /// row's closing line and the page's first line are one line seen twice.
+    /// `PostDetailDisplayModel` reads the same role, so seeded and hydrated
+    /// agree with each other as well as with the card.
     public static func seedModel(from post: GalleryPost) -> FeedItemDisplayModel {
         let handle = post.authorHandle.map { "@\($0)" } ?? ""
-        let published = Date(timeIntervalSince1970: TimeInterval(post.publishedAtMS) / 1000)
-        let now = Date()
-        let age = FeedDisplayModelBuilder.relativeTime(from: published, to: now)
+        let age = TimeText.string(post.publishedAt, as: .age)
         return FeedItemDisplayModel(
             id: post.id,
             authorID: post.authorID ?? ProfileID(""),
@@ -86,7 +78,7 @@ public enum GalleryPostProjection {
             audioText: post.kind == .video && !handle.isEmpty
                 ? "Original sound · \(handle)" : nil,
             likeCount: post.reactionCount ?? 0,
-            timestampText: PostMetadata.compactAge(ofMillis: post.publishedAtMS, now: now),
+            timestampText: age,
             // Passed through as OPTIONALS, not collapsed to zero: this is the
             // one place that knows both, and a text page's caption row spells
             // them exactly as the row it was opened from does.

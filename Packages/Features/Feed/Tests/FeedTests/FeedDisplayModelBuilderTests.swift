@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import Foundation
 import Testing
 @testable import Feed
@@ -98,23 +99,32 @@ struct FeedDisplayModelBuilderTests {
         #expect(model.metaText == "@ava · 3m")
     }
 
-    /// The engaged info card's timestamp is the HUMAN-READABLE form — full
-    /// words, pluralized, with days rolling into weeks past 7 days. (The
-    /// formatter localizes; asserted against the test host's en_US.)
-    @Test func readableTimestampUsesFullWordsAndWeeks() {
+    /// The caption's readable age is the `spokenAge` role (#3028): full words,
+    /// pluralized, then the day past a week — never weeks.
+    @Test func readableTimestampUsesFullWordsThenTheDay() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
         func timestamp(_ interval: TimeInterval) -> String {
             builder.build([entry(caption: "x", publishedAt: now.addingTimeInterval(-interval))], relativeTo: now)[0]
                 .timestampText
         }
         // Full words, correct pluralization…
-        #expect(timestamp(5 * 86_400) == "5 days")
-        #expect(timestamp(86_400) == "1 day")
-        #expect(timestamp(3_600) == "1 hour")
-        #expect(timestamp(5 * 60) == "5 minutes")
-        // …days roll into WEEKS past 7 days (52 days → 7 weeks, not "52 days")…
-        #expect(timestamp(52 * 86_400) == "7 weeks")
-        #expect(timestamp(7 * 86_400) == "1 week")
-        // …and the fresh edge stays "now".
-        #expect(timestamp(10) == "now")
+        #expect(timestamp(5 * 86_400) == "5 days ago")
+        #expect(timestamp(86_400) == "1 day ago")
+        #expect(timestamp(3_600) == "1 hour ago")
+        #expect(timestamp(5 * 60) == "5 minutes ago")
+        // …past a week the day itself, as the contract spells it, never "7 weeks"…
+        #expect(timestamp(52 * 86_400) == TimeText.string(now.addingTimeInterval(-52 * 86_400), as: .spokenAge, now: now))
+        #expect(timestamp(52 * 86_400).hasPrefix("on "))
+        #expect(!timestamp(7 * 86_400).contains("week"))
+        // …and the fresh edge reads "just now".
+        #expect(timestamp(10) == "just now")
+    }
+
+    /// The meta line's age past a week is a numeric date, never "52d" (#3028).
+    @Test func theMetaLinePastAWeekIsADate() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let model = builder.build([entry(caption: "x", publishedAt: now.addingTimeInterval(-52 * 86_400))], relativeTo: now)[0]
+        #expect(!model.metaText.hasSuffix("52d"))
+        #expect(model.metaText == "@ava · " + TimeText.string(now.addingTimeInterval(-52 * 86_400), as: .age, now: now))
     }
 }

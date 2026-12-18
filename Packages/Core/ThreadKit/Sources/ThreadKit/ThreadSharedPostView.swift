@@ -434,18 +434,13 @@ public final class ThreadSharedPostView: UIView {
         return min(max(ratio, ratioRange.lowerBound), ratioRange.upperBound)
     }
 
-    /// "@wes · 28 May", or the handle alone with no date.
-    static func metaLine(handle: String, publishedAt: Date?) -> String {
+    /// "@wes · 3d" — a post's `age`, as its card reads everywhere else
+    /// (#3028) — or the handle alone with no date.
+    static func metaLine(handle: String, publishedAt: Date?, now: Date = Date()) -> String {
         let handle = handle.hasPrefix("@") ? handle : "@" + handle
         guard let publishedAt else { return handle }
-        return handle + " · " + dayFormatter.string(from: publishedAt)
+        return handle + " · " + TimeText.string(publishedAt, as: .age, now: now)
     }
-
-    private static let dayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("dMMM")
-        return formatter
-    }()
 
     private static let spokenLength: DateComponentsFormatter = {
         let formatter = DateComponentsFormatter()

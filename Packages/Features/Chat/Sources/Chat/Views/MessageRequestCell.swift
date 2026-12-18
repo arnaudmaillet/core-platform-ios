@@ -144,7 +144,7 @@ final class MessageRequestCell: UITableViewCell {
         contentView.isAccessibilityElement = true
         // "New request", never a message count: the row shows none (#2171).
         spokenDetails = [
-            model.isUnread ? Self.newWords : nil, model.timeText, Self.previewText(for: model)
+            model.isUnread ? Self.newWords : nil, model.spokenTimeText, Self.previewText(for: model)
         ].compactMap(\.self).filter { !$0.isEmpty }
         applySpokenLabel()
     }

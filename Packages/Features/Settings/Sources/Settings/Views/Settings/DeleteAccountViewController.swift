@@ -107,13 +107,6 @@ package final class DeleteAccountViewController: UIViewController {
         Task { await viewModel.load() }
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter
-    }()
-
     /// `failure` words the failed footer: "You’re offline…" when that is why
     /// the record couldn't be reached (#794).
     package static func footer(for phase: DeleteAccountViewModel.Phase, failure: NetworkFailure? = nil) -> String? {
@@ -121,12 +114,12 @@ package final class DeleteAccountViewController: UIViewController {
         case .loading:
             nil
         case .ready(let permanentOn):
-            "Deletion becomes permanent on \(dateFormatter.string(from: permanentOn)), "
+            "Deletion becomes permanent on \(TimeText.string(permanentOn, as: .longDate)), "
                 + "\(AccountDeletionPolicy.gracePeriodDays) days after you ask. "
                 + "Until then your profiles are hidden, and logging back in cancels it."
         case .requested(let on, let permanentOn):
-            "You asked to delete this account on \(dateFormatter.string(from: on)). "
-                + "It becomes permanent on \(dateFormatter.string(from: permanentOn)). "
+            "You asked to delete this account on \(TimeText.string(on, as: .longDate)). "
+                + "It becomes permanent on \(TimeText.string(permanentOn, as: .longDate)). "
                 + "Until then you can cancel it here, or by logging back in."
         case .failed:
             FailureCopy.message(
@@ -333,7 +326,7 @@ package final class DeleteAccountViewController: UIViewController {
         let alert = UIAlertController(
             title: "Delete your account?",
             message: "Every profile and everything on them will be permanently deleted on "
-                + "\(Self.dateFormatter.string(from: permanentOn)). You'll be logged out now; "
+                + "\(TimeText.string(permanentOn, as: .longDate)). You'll be logged out now; "
                 + "logging back in before then cancels it.",
             preferredStyle: .alert
         )
@@ -375,7 +368,7 @@ package final class DeleteAccountViewController: UIViewController {
                 PendingDeletionNotice.recordRequest()
                 let done = UIAlertController(
                     title: "Deletion requested",
-                    message: "Your account will be permanently deleted on \(Self.dateFormatter.string(from: permanentOn)). "
+                    message: "Your account will be permanently deleted on \(TimeText.string(permanentOn, as: .longDate)). "
                         + "Log back in before then to cancel it.",
                     preferredStyle: .alert
                 )

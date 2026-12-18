@@ -73,12 +73,10 @@ public struct PostDetailDisplayModel: Sendable, Equatable {
     /// medium date), and the seeded projection said "12 weeks". The last frame
     /// of every close swapped one for another.
     ///
-    /// Both producers now defer to `PostMetadata.compactAge`, which matters as
-    /// much as which one won: seeded and hydrated have to agree with each
-    /// other too, or the row rewrites itself the moment its entry lands.
+    /// Both producers now read the `age` role (#3028), which matters as much
+    /// as which one won: seeded and hydrated have to agree with each other
+    /// too, or the row rewrites itself the moment its entry lands.
     private static func timestamp(_ date: Date, now: Date) -> String {
-        PostMetadata.compactAge(
-            ofMillis: Int64(date.timeIntervalSince1970 * 1000), now: now
-        )
+        TimeText.string(date, as: .age, now: now)
     }
 }

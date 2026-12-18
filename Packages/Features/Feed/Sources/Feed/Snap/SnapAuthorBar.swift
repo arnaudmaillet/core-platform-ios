@@ -358,7 +358,7 @@ final class SnapAuthorBar {
     }
 
     private func makeCommentsDayItem(_ day: Date) -> UIBarButtonItem {
-        let pill = SnapBarDayPill(title: DayTitleFormatter.title(for: day))
+        let pill = SnapBarDayPill(day: day)
         pill.addAction(UIAction { [weak self] _ in
             (self?.host.commentsContentVC as? PostDetailViewController)?.scrollToDay(day)
         }, for: .primaryActionTriggered)

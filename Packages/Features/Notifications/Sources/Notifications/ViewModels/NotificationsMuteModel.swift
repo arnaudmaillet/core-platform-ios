@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 
 /// The Notifications screen's mute toolbar (#1575, the owner 2026-10-22):
@@ -187,20 +188,12 @@ public final class NotificationsMuteModel {
     }
 
     /// The toast confirming a change.
-    public static func confirmation(for pause: PushPause, now: Date, calendar: Calendar = .current) -> String {
+    public static func confirmation(for pause: PushPause, now: Date) -> String {
         switch pause {
         case .off: return "Notifications unmuted"
         case .indefinite: return "Muted until you turn it back on"
-        case .until(let deadline):
-            // Today: a time; this week: its day; further: its date.
-            let style: Date.FormatStyle = if calendar.isDate(deadline, inSameDayAs: now) {
-                .dateTime.hour().minute()
-            } else if deadline.timeIntervalSince(now) < 6 * 24 * 3_600 {
-                .dateTime.weekday(.abbreviated).hour().minute()
-            } else {
-                .dateTime.month(.abbreviated).day().hour().minute()
-            }
-            return "Muted until \(deadline.formatted(style))"
+        // Today: its hour; another day: the day and the hour (`TimePhrase.until`).
+        case .until(let deadline): return "Muted " + TimeText.phrase(.until, deadline, now: now)
         }
     }
 

@@ -113,7 +113,7 @@ final class ChannelJoinRequestsViewController: UIViewController {
     }
 
     private func configure(_ cell: PersonListCell, with row: ChannelJoinRequestsViewModel.Row) {
-        let when = RelativeAgeFormatter.short(from: row.requestedAt, to: Date())
+        let when = TimeText.string(row.requestedAt, as: .age)
         let second = [row.handle.map { "@\($0)" }, when].compactMap(\.self).joined(separator: " · ")
         let id = row.id
         let channel = row.channelID

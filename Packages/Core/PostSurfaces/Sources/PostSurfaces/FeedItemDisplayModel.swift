@@ -171,7 +171,9 @@ public struct FeedDisplayModelBuilder: Sendable {
             id: entry.post.id,
             authorID: entry.author.id,
             authorName: entry.author.displayName,
-            metaText: "@\(entry.author.handle) · \(Self.relativeTime(from: entry.post.publishedAt, to: now))",
+            // The meta line's age and the caption's readable one (#3028): the
+            // same roles as every list and sentence, a date past a week.
+            metaText: "@\(entry.author.handle) · \(TimeText.string(entry.post.publishedAt, as: .age, now: now))",
             avatarURL: entry.author.avatarURL,
             caption: trimmed.isEmpty ? nil : trimmed,
             mediaURL: attachment?.url,
@@ -180,7 +182,7 @@ public struct FeedDisplayModelBuilder: Sendable {
             audioText: (attachment != nil && mediaKind == .video)
                 ? "Original sound · @\(entry.author.handle)" : nil,
             likeCount: entry.likeCount,
-            timestampText: Self.readableTimestamp(from: entry.post.publishedAt, to: now),
+            timestampText: TimeText.string(entry.post.publishedAt, as: .spokenAge, now: now),
             // Everything after the head. `attachments` is a repeated field and
             // this builder kept only its first element — the page showed one
             // photograph of a collection and nothing said there were more.
@@ -215,44 +217,5 @@ public struct FeedDisplayModelBuilder: Sendable {
             voice: entry.post.voice,
             embed: entry.post.embed
         )
-    }
-
-    /// The COMPACT relative age ("now"/"3m"/"5h"/"5d") — the nav pill and
-    /// the comment rows' register. Kept terse: it rides inside the
-    /// "@handle · 3m" meta line where space is scarce.
-    ///
-    /// ⚠️ Internal rather than private so `GalleryPostProjection` can spell an
-    /// age the same way. A grid tile's own register is a calendar date past a
-    /// week ("28 May", see `PostMetadata.compactAge`) and this one never stops
-    /// counting days — both are right for their surface, and a seed built with
-    /// the wrong one visibly rewrites itself the moment the real entry lands.
-    ///
-    /// The shared ladder (#811) with the week rung switched off: the other
-    /// short ages roll 7 days up to "1w", this one keeps saying "7d", "52d".
-    static func relativeTime(from date: Date, to now: Date) -> String {
-        RelativeAgeFormatter.short(from: date, to: now, rollsUpToWeeks: false)
-    }
-
-    /// The HUMAN-READABLE age for the engaged info card ("5 minutes",
-    /// "1 hour", "5 days", "7 weeks") — full words, pluralized and
-    /// localized by `DateComponentsFormatter`, with days rolling into
-    /// weeks past 7 days (52 days reads "7 weeks", never "52 days"). The
-    /// unit is chosen HERE (one explicit component) so the day→week
-    /// threshold is exact; the formatter only supplies the localized,
-    /// correctly-pluralized word.
-    static func readableTimestamp(from date: Date, to now: Date) -> String {
-        let seconds = Int(max(0, now.timeIntervalSince(date)))
-        if seconds < 60 { return "now" }
-        var components = DateComponents()
-        switch seconds {
-        case ..<3_600: components.minute = seconds / 60
-        case ..<86_400: components.hour = seconds / 3_600
-        case ..<604_800: components.day = seconds / 86_400        // 1–6 days
-        default: components.weekOfMonth = seconds / 604_800       // 7+ days → weeks
-        }
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .full // "5 days", not "5d"
-        formatter.maximumUnitCount = 1
-        return formatter.string(from: components) ?? "now"
     }
 }

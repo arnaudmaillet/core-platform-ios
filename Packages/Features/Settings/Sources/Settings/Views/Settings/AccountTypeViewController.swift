@@ -138,7 +138,7 @@ package final class AccountTypeViewController: UIViewController {
         case .loaded(.pending(let category, let submittedAt)):
             (
                 "Verification Requested",
-                [category?.title, "Sent \(submittedAt.formatted(date: .abbreviated, time: .omitted))", "Waiting for a decision"]
+                [category?.title, TimeText.phrase(.sent, submittedAt), "Waiting for a decision"]
                     .compactMap { $0 }.joined(separator: " · ")
             )
         case .loaded(.rejected(let reason, _)):

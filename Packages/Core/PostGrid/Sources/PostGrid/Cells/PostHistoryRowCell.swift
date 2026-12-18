@@ -99,10 +99,10 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
         return firstLine.trimmingCharacters(in: .whitespaces)
     }
 
-    /// When the post was viewed, as the row writes it: the app's short
-    /// relative age ("2h", "3d", "1w").
+    /// When the post was viewed, as the row writes it: the `age` role
+    /// ("2h", "3d", a numeric date past a week).
     public static func viewedText(_ viewedAt: Date?, now: Date) -> String? {
-        viewedAt.map { RelativeAgeFormatter.short(from: $0, to: now) }
+        viewedAt.map { TimeText.string($0, as: .age, now: now) }
     }
 
     // MARK: - Accessibility
@@ -134,7 +134,7 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
         if let author = post.authorName ?? post.authorHandle.map({ "@\($0)" }), !author.isEmpty {
             parts.append("by \(author)")
         }
-        if let viewedAt { parts.append("viewed \(spokenAge(of: viewedAt, now: now))") }
+        if let viewedAt { parts.append("viewed \(TimeText.string(viewedAt, as: .spokenAge, now: now))") }
         if let likes = post.reactionCount {
             let number = NumberFormatter.localizedString(from: NSNumber(value: likes), number: .decimal)
             parts.append(likes == 1 ? "\(number) like" : "\(number) likes")
@@ -150,14 +150,6 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
         case .photo: return "Photo"
         case .text: return "Text post"
         }
-    }
-
-    /// The view time spelled out: "just now", "2 hours ago".
-    static func spokenAge(of date: Date, now: Date) -> String {
-        guard now.timeIntervalSince(date) >= 60 else { return "just now" }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: now)
     }
 
     /// The row's VoiceOver action to the author's profile: the row is one

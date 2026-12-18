@@ -46,7 +46,7 @@ import UIKit
 /// is the moment the transition is trying to make invisible.
 ///
 /// So there is one band, configured from one model.
-public final class PostAuthorBandView: UIView {
+public final class PostAuthorBandView: UIView, TimeTicking {
     /// The band's disc: two lines tall, because that is what it sits beside —
     /// the display name over the handle.
     public static let avatarDiameter: CGFloat = 40
@@ -404,6 +404,8 @@ public final class PostAuthorBandView: UIView {
 
     public func configure(with model: Model, imagePipeline: ImagePipeline?) {
         self.model = model
+        // The age stays alive while it counts from the post (#3028).
+        if model.publishedAt == nil { MinuteClock.shared.unfollow(self) } else { MinuteClock.shared.follow(self) }
 
         let showsIdentity = model.showsIdentity
         identityControl.isHidden = !showsIdentity
@@ -445,6 +447,17 @@ public final class PostAuthorBandView: UIView {
     public func setAge(_ age: String) {
         guard let model else { return }
         self.model = model.withAge(age)
+        MinuteClock.shared.unfollow(self)
+        renderHandleLine()
+    }
+
+    /// The minute clock's tick (#3028): the age read again, the line redrawn
+    /// only when its words changed.
+    public func timeDidTick(now: Date) {
+        guard let model else { return }
+        let aged = model.aged(at: now)
+        guard aged != model else { return }
+        self.model = aged
         renderHandleLine()
     }
 
@@ -455,6 +468,10 @@ public final class PostAuthorBandView: UIView {
         handleLabel.text = [model.handle.isEmpty ? nil : "@" + model.handle, model.age]
             .compactMap { $0 }
             .joined(separator: " · ")
+        // VoiceOver hears the age whole ("2 hours ago"), not "2h" (#3028).
+        handleLabel.accessibilityLabel = model.publishedAt.map { date in
+            [model.handle.isEmpty ? nil : "@" + model.handle, TimeText.spoken(date, as: .age)].compactMap { $0 }.joined(separator: ", ")
+        }
     }
 
     /// Whether the band is drawing the author's picture (rather than their

@@ -285,7 +285,7 @@ package final class AccountSettingsViewController: UIViewController {
     /// "12 March 2001", or "Add" while none is on file.
     package static func birthDateText(_ birthDate: BirthDate?) -> String {
         guard let date = birthDate?.date() else { return "Add" }
-        return DateFormatter.localizedString(from: date, dateStyle: .long, timeStyle: .none)
+        return TimeText.string(date, as: .longDate)
     }
 
     private func valueCell(_ cell: UICollectionViewListCell, label: String, value: String?, verified: Bool?) {

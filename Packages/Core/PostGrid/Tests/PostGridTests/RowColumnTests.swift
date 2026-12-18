@@ -133,7 +133,7 @@ struct RowColumnTests {
     /// the closing line, on the caption's column too.
     @Test func aRowsLeadingDateStandsOnTheCaptionsColumn() throws {
         let row = cell(.row, author: false, saves: false)
-        let age = PostMetadata.compactAge(ofMillis: 0)
+        let age = TimeText.string(Date(timeIntervalSince1970: 0), as: .age)
         // The closing line's date: the lowest label with the age (a bare band
         // may say it too, beside its face).
         let dates = shown(row, UILabel.self).filter { $0.text == age }

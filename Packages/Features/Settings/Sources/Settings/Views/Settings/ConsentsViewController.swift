@@ -89,17 +89,10 @@ package final class ConsentsViewController: UIViewController {
         }
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }()
-
     /// "Given on 4 Oct 2026", "Withdrawn on 4 Oct 2026", "Not given".
     package static func statusText(_ consent: AccountConsents.Consent) -> String {
         guard let changedAt = consent.changedAt else { return consent.isGiven ? "Given" : "Not given" }
-        return "\(consent.isGiven ? "Given" : "Withdrawn") on \(dateFormatter.string(from: changedAt))"
+        return "\(consent.isGiven ? "Given" : "Withdrawn") on \(TimeText.string(changedAt, as: .date))"
     }
 
     // MARK: - Data

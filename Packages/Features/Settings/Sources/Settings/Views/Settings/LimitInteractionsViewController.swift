@@ -126,13 +126,6 @@ package final class LimitInteractionsViewController: UIViewController {
 
     // MARK: - Copy
 
-    private static let untilFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
     package static func durationTitle(days: Int) -> String {
         switch days {
         case 1: "1 Day"
@@ -155,7 +148,7 @@ package final class LimitInteractionsViewController: UIViewController {
         switch section {
         case .limit:
             if case .loaded(let state) = phase, let limit = state.limit {
-                return "On until \(Self.untilFormatter.string(from: limit.until)). Held comments are seen only by you and the people who wrote them, who aren't told."
+                return "On \(TimeText.phrase(.until, limit.until)). Held comments are seen only by you and the people who wrote them, who aren't told."
             }
             return "For when you're getting unwanted attention: for up to 4 weeks, comments and messages from the people you choose are held, seen only by you and the people who wrote them."
         case .audience:
@@ -195,7 +188,7 @@ package final class LimitInteractionsViewController: UIViewController {
             case .duration:
                 content = .valueCell()
                 content.text = "Until"
-                content.secondaryText = state?.limit.map { Self.untilFormatter.string(from: $0.until) }
+                content.secondaryText = state?.limit.map { TimeText.string($0.until, as: .dateTime) }
                 let choices = InteractionLimit.durations.map { days in
                     UIAction(title: Self.durationTitle(days: days)) { [weak self] _ in self?.setDuration(days: days) }
                 }

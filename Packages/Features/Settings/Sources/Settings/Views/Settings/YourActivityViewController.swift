@@ -182,7 +182,7 @@ package final class YourActivityViewController: UIViewController {
         case .today:
             let seconds = store.ledger.seconds(on: now(), calendar: calendar)
             cell.contentConfiguration = Self.valueContent(
-                "Today", symbol: AppSymbol.clockFace.rawValue, value: ScreenTimeLedger.durationText(seconds)
+                TimeText.today, symbol: AppSymbol.clockFace.rawValue, value: ScreenTimeLedger.durationText(seconds)
             )
         case .week:
             let days = store.ledger.lastDays(7, endingOn: now(), calendar: calendar)
@@ -293,12 +293,8 @@ package final class ScreenTimeWeekView: UIView, UIContentView {
         guard let configuration = configuration as? ScreenTimeWeekConfiguration else { return }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let peak = max(configuration.days.map(\.seconds).max() ?? 0, 60)
-        let formatter = DateFormatter()
-        formatter.calendar = configuration.calendar
-        formatter.setLocalizedDateFormatFromTemplate("EEEEE")
-        let spoken = DateFormatter()
-        spoken.calendar = configuration.calendar
-        spoken.setLocalizedDateFormatFromTemplate("EEEE")
+        // The columns' weekday initials, spoken whole (`TimeRole.weekdayInitial`).
+        let context = TimeContext(locale: .autoupdatingCurrent, timeZone: configuration.calendar.timeZone, calendar: configuration.calendar)
         for (index, day) in configuration.days.enumerated() {
             let isToday = index == configuration.days.count - 1
             let bar = UIView()
@@ -306,7 +302,7 @@ package final class ScreenTimeWeekView: UIView, UIContentView {
             bar.layer.cornerRadius = 3
             bar.layer.cornerCurve = .continuous
             let label = UILabel()
-            label.text = formatter.string(from: day.day)
+            label.text = TimeText.string(day.day, as: .weekdayInitial, in: context)
             label.font = .appFont(forTextStyle: .caption2)
             label.adjustsFontForContentSizeCategory = true
             label.textColor = isToday ? .label : .secondaryLabel
@@ -321,7 +317,7 @@ package final class ScreenTimeWeekView: UIView, UIContentView {
         }
         accessibilityLabel = "Last 7 days"
         accessibilityValue = configuration.days.map {
-            "\(spoken.string(from: $0.day)): \(ScreenTimeLedger.durationText($0.seconds))"
+            "\(TimeText.spoken($0.day, as: .weekdayInitial, in: context)): \(ScreenTimeLedger.durationText($0.seconds))"
         }.joined(separator: ", ")
     }
 }

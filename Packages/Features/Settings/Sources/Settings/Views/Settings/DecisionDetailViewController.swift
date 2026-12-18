@@ -111,20 +111,13 @@ package final class DecisionDetailViewController: UIViewController {
         appeals.first { $0.decisionID == decisionID && !$0.byReporter }
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }()
-
     package static func decidedBy(automated: Bool) -> String {
         automated ? "An automated system" : "A member of our safety team"
     }
 
     /// The appeal row's words: what stage it is at, and when.
     package static func appealStatusText(_ appeal: FiledAppeal) -> (title: String, detail: String?) {
-        let day = { (date: Date?) in date.map { dateFormatter.string(from: $0) } }
+        let day = { (date: Date?) in date.map { TimeText.string($0, as: .date) } }
         switch appeal.status {
         case .pending:
             return ("Appeal under review", day(appeal.filedAt).map { "Sent on \($0)" })
@@ -310,7 +303,7 @@ package final class DecisionDetailViewController: UIViewController {
         case .loaded(let statement):
             var details: [Item] = [.restriction, .detail(title: "Policy", value: statement.policy)]
             if let decidedAt = statement.decidedAt {
-                details.append(.detail(title: "Decided on", value: Self.dateFormatter.string(from: decidedAt)))
+                details.append(.detail(title: "Decided on", value: TimeText.string(decidedAt, as: .date)))
             }
             details.append(.detail(title: "Decided by", value: Self.decidedBy(automated: statement.automated)))
             var layout: [(Section, [Item])] = [(.decision, details)]

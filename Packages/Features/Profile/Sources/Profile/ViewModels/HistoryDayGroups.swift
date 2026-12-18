@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import ProfileData
 
@@ -26,32 +27,32 @@ nonisolated enum HistoryDayGroups {
     /// `now`. Posts of one title are one group even if they are not
     /// consecutive — an undated view in the middle of dated ones joins
     /// "Earlier" — so the caller moves undated posts to the end first.
-    static func groups(for dates: [Date?], now: Date, calendar: Calendar = .current) -> [HistoryGroup] {
+    static func groups(for dates: [Date?], now: Date, context: TimeContext = .current) -> [HistoryGroup] {
         var titles: [String] = []
         var counts: [String: Int] = [:]
         for date in dates {
-            let day = title(for: date, now: now, calendar: calendar)
+            let day = title(for: date, now: now, context: context)
             if counts[day] == nil { titles.append(day) }
             counts[day, default: 0] += 1
         }
         return titles.map { HistoryGroup(title: $0, count: counts[$0] ?? 0) }
     }
 
-    /// The title a post viewed at `date` goes under.
-    static func title(for date: Date?, now: Date, calendar: Calendar = .current) -> String {
+    /// The title a post viewed at `date` goes under: the `day` role's words
+    /// for today and yesterday, the weeks', then the `month` role (#3028).
+    static func title(for date: Date?, now: Date, context: TimeContext = .current) -> String {
         guard let date else { return earlierTitle }
-        if calendar.isDate(date, inSameDayAs: now) || date > now { return "Today" }
+        let calendar = context.calendar
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
+           calendar.isDate(date, inSameDayAs: now) || date > now || calendar.isDate(date, inSameDayAs: yesterday) {
+            return TimeText.string(date, as: .day, now: now, in: context)
+        }
         if calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear) { return "This Week" }
         if let lastWeek = calendar.date(byAdding: .weekOfYear, value: -1, to: now),
            calendar.isDate(date, equalTo: lastWeek, toGranularity: .weekOfYear) { return "Last Week" }
         if calendar.isDate(date, equalTo: now, toGranularity: .month) { return "This Month" }
         if let lastMonth = calendar.date(byAdding: .month, value: -1, to: now),
            calendar.isDate(date, equalTo: lastMonth, toGranularity: .month) { return "Last Month" }
-        var style = Date.FormatStyle(date: .omitted, time: .omitted, locale: calendar.locale ?? .current, calendar: calendar)
-            .month(.wide)
-        if !calendar.isDate(date, equalTo: now, toGranularity: .year) { style = style.year() }
-        return date.formatted(style)
+        return TimeText.string(date, as: .month, now: now, in: context)
     }
 }

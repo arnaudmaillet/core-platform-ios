@@ -10,15 +10,19 @@ import UIKit
 /// (the bar's own rule, see `SnapBarPillWidths`). This pill takes the width
 /// the run leaves it (`setMaxWidth`) and truncates its title in it, first of
 /// everything on the bar — the owner's call, 2026-10-10.
-final class SnapBarDayPill: UIButton {
+///
+/// The title is the day's `TimeRole.day` and follows `MinuteClock`: at
+/// midnight "Today" turns into "Yesterday" with the bar left in place.
+final class SnapBarDayPill: UIButton, TimeTicking {
     private var maxWidth: NSLayoutConstraint?
+    private let day: Date
 
-    init(title: String) {
+    init(day: Date, clock: MinuteClock = .shared) {
+        self.day = day
         super.init(frame: .zero)
+        let title = TimeText.string(day, as: .day, now: clock.now)
         var config = UIButton.Configuration.plain()
-        var attributed = AttributedString(title)
-        attributed.font = UIFont.scaledFont(forTextStyle: .footnote, weight: .semibold)
-        config.attributedTitle = attributed
+        config.attributedTitle = Self.attributed(title)
         // Semantic, never `.white`: the bar carries the page's theme
         // (`applyChromeTheme`) — dark over media, the system's on a text page.
         config.baseForegroundColor = .label
@@ -34,6 +38,20 @@ final class SnapBarDayPill: UIButton {
         height.priority = UILayoutPriority(999)
         height.isActive = true
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        clock.follow(self)
+    }
+
+    private static func attributed(_ title: String) -> AttributedString {
+        var attributed = AttributedString(title)
+        attributed.font = UIFont.scaledFont(forTextStyle: .footnote, weight: .semibold)
+        return attributed
+    }
+
+    func timeDidTick(now: Date) {
+        let title = TimeText.string(day, as: .day, now: now)
+        guard title != accessibilityLabel else { return }
+        configuration?.attributedTitle = Self.attributed(title)
+        accessibilityLabel = title
     }
 
     @available(*, unavailable)

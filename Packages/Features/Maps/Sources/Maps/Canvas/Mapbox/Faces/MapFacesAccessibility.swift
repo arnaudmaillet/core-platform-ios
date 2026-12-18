@@ -70,13 +70,6 @@ enum MapFacesAccessibility {
         return words.joined(separator: ", ")
     }
 
-    /// "2 hours ago", in full words.
-    static func spokenAge(of date: Date, now: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: min(date, now), relativeTo: now)
-    }
-
     static func kindWord(_ kind: MapPin.Kind) -> String {
         switch kind {
         case .photo: "photo"

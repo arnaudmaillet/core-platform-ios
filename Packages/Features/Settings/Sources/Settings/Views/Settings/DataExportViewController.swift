@@ -40,13 +40,6 @@ package final class DataExportViewController: UIViewController {
         Task { await viewModel.load() }
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter
-    }()
-
     /// The status line, pure so tests pin the wording.
     /// `failure` words the failed row: "You’re offline…" when that is why
     /// the read failed (#794).
@@ -61,9 +54,9 @@ package final class DataExportViewController: UIViewController {
         case .available:
             return "Get a copy of the information linked to your account, as machine-readable files (JSON)."
         case .preparing(let requestedOn):
-            return "Requested on \(dateFormatter.string(from: requestedOn)). Preparing the file can take up to 30 days; it will be sent \(destination)."
+            return "Requested on \(TimeText.string(requestedOn, as: .longDate)). Preparing the file can take up to 30 days; it will be sent \(destination)."
         case .ready(let completedOn):
-            return "Your file was prepared on \(dateFormatter.string(from: completedOn)) and sent \(destination)."
+            return "Your file was prepared on \(TimeText.string(completedOn, as: .longDate)) and sent \(destination)."
         case .failed:
             return FailureCopy.row(for: failure, fallback: "Couldn't check your data download. Tap to try again.")
         }

@@ -411,15 +411,9 @@ final class WalletHistoryViewController: UIViewController {
         return groups
     }
 
-    /// "Today", "Yesterday", then the weekday and date.
-    nonisolated static func dayTitle(for day: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-        if calendar.isDate(day, inSameDayAs: now) { return "Today" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(day, inSameDayAs: yesterday) { return "Yesterday" }
-        let sameYear = calendar.component(.year, from: day) == calendar.component(.year, from: now)
-        return day.formatted(sameYear
-            ? .dateTime.weekday(.abbreviated).day().month(.abbreviated)
-            : .dateTime.day().month(.abbreviated).year())
+    /// The section's day: the `day` role ("Today", "Monday", "18 December").
+    nonisolated static func dayTitle(for day: Date, now: Date = Date(), in context: TimeContext = .current) -> String {
+        TimeText.string(day, as: .day, now: now, in: context)
     }
 
     // MARK: Wording
@@ -446,10 +440,7 @@ final class WalletHistoryViewController: UIViewController {
     }
 
     static func subtitle(for transaction: WalletTransaction, now: Date = Date()) -> String {
-        let when = transaction.createdAt.map { date -> String in
-            let age = RelativeAgeFormatter.short(from: date, to: now)
-            return age == "now" ? "Just now" : "\(age) ago"
-        }
+        let when = transaction.createdAt.map { TimeText.string($0, as: .age, now: now) }
         let balance = "Balance \(transaction.balanceAfter.formatted())"
         return [when, balance].compactMap { $0 }.joined(separator: " · ")
     }

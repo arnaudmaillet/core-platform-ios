@@ -88,7 +88,7 @@ struct AuthorizedAppsTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(AuthorizedAppsViewController.subtitle(
             for: app("a", scopes: ["email", "profile:read"], lastUsed: now.addingTimeInterval(-3 * 3_600)), now: now
-        ) == "Email address and Profile · Last used 3h ago")
+        ) == "Email address and Profile · Last used 3 hours ago")
         #expect(AuthorizedAppsViewController.subtitle(for: app("b", scopes: []), now: now) == "Sign-in only · Never used")
     }
 }

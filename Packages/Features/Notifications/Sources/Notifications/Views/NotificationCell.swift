@@ -25,7 +25,7 @@ import UIKit
 /// the initials are the rendered state, the picture dissolves in over them when
 /// it arrives, and every fetch is guarded by what the cell shows NOW — a
 /// recycled cell never takes a picture meant for the row it used to be.
-final class NotificationCell: UICollectionViewListCell {
+final class NotificationCell: UICollectionViewListCell, TimeTicking {
     enum Metrics {
         /// The avatar area: one 44pt face, or two 32pt faces overlapping.
         static let avatarArea: CGFloat = 44
@@ -51,6 +51,9 @@ final class NotificationCell: UICollectionViewListCell {
     let avatar = NotificationAvatarView()
     private let sentenceLabel = UILabel()
     private let excerptLabel = UILabel()
+    /// The row shown, and the age its sentence reads: what a tick redraws.
+    private var model: NotificationDisplayModel?
+    private var shownTimeText = ""
     let thumbnailView = UIImageView()
     /// "Not seen yet" (#1572): the brand's pink, never a raw hue.
     let unseenDot = UIView()
@@ -107,18 +110,34 @@ final class NotificationCell: UICollectionViewListCell {
 
     func configure(with model: NotificationDisplayModel, imagePipeline: ImagePipeline?) {
         self.imagePipeline = imagePipeline
-        sentenceLabel.attributedText = Self.sentence(for: model)
+        self.model = model
+        MinuteClock.shared.follow(self)
         excerptLabel.text = model.excerpt
         excerptLabel.isHidden = model.excerpt == nil
         avatar.configure(faces: model.faces, action: model.action, imagePipeline: imagePipeline)
         loadThumbnail(model.thumbnailURL)
         unseenDot.isHidden = model.isRead
-        accessibilityLabel = model.isRead ? model.accessibilityText : "Unread, " + model.accessibilityText
+        showTime(of: model, timeText: model.timeText, spoken: model.accessibilityText)
+    }
+
+    /// The row's age stays alive (#3028): "now" turns into "1m" on the
+    /// minute clock's tick, the sentence redrawn only when its words change.
+    func timeDidTick(now: Date) {
+        guard let model else { return }
+        let timeText = model.timeText(now: now)
+        guard timeText != shownTimeText else { return }
+        showTime(of: model, timeText: timeText, spoken: model.accessibilityText(now: now))
+    }
+
+    private func showTime(of model: NotificationDisplayModel, timeText: String, spoken: String) {
+        shownTimeText = timeText
+        sentenceLabel.attributedText = Self.sentence(for: model, timeText: timeText)
+        accessibilityLabel = model.isRead ? spoken : "Unread, " + spoken
     }
 
     /// "**Ava Moreau and 3 others** liked your post. 2h" — the people bold,
     /// the time quieter, one paragraph so it wraps as a sentence.
-    static func sentence(for model: NotificationDisplayModel) -> NSAttributedString {
+    static func sentence(for model: NotificationDisplayModel, timeText: String? = nil) -> NSAttributedString {
         let body = UIFont.appFont(forTextStyle: .subheadline)
         let semibold = UIFont(
             descriptor: body.fontDescriptor.addingAttributes([
@@ -137,7 +156,7 @@ final class NotificationCell: UICollectionViewListCell {
         // A no-break space ties the time to the sentence's last word, so it is
         // never stranded alone on a line.
         text.append(NSAttributedString(
-            string: "\u{00A0}· \(model.timeText)",
+            string: "\u{00A0}· \(timeText ?? model.timeText)",
             attributes: [.font: body, .foregroundColor: UIColor.secondaryLabel]
         ))
         return text

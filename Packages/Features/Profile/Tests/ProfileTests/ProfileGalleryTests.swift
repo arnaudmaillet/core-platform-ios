@@ -164,25 +164,6 @@ struct PostMetadataTests {
         #expect(PostMetadata.count(1_234) == "1.2K")
         #expect(PostMetadata.count(2_000_000) == "2M")
     }
-
-    @Test func compactAgeStepsThroughTheLadder() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        func age(secondsAgo: TimeInterval) -> String {
-            PostMetadata.compactAge(
-                ofMillis: Int64((now.timeIntervalSince1970 - secondsAgo) * 1000),
-                now: now
-            )
-        }
-        #expect(age(secondsAgo: 30) == "now")
-        #expect(age(secondsAgo: 5 * 60) == "5m")
-        #expect(age(secondsAgo: 3 * 3600) == "3h")
-        #expect(age(secondsAgo: 2 * 86_400) == "2d")
-        // A week and beyond falls back to a calendar date; exact wording is
-        // locale-dependent, so assert the shape (contains a digit, no "d").
-        let dated = age(secondsAgo: 30 * 86_400)
-        #expect(dated.rangeOfCharacter(from: .decimalDigits) != nil)
-        #expect(!dated.hasSuffix("d"))
-    }
 }
 
 // MARK: - View-model gallery flows

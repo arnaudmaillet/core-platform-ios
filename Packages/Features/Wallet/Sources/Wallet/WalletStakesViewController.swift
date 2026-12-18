@@ -312,10 +312,12 @@ final class WalletStakesViewController: UIViewController {
         return content
     }
 
-    /// "Today", "Yesterday", then the date — of the UTC day, as the stakes
-    /// are cut.
+    /// The `day` role — "Today", "Yesterday", the weekday, the date — of the
+    /// UTC day, as the stakes are cut.
     nonisolated static func dayTitle(for day: Date, now: Date = Date()) -> String {
-        WalletHistoryViewController.dayTitle(for: day, now: now, calendar: WalletStakeDays.calendar)
+        let calendar = WalletStakeDays.calendar
+        let context = TimeContext(locale: .autoupdatingCurrent, timeZone: calendar.timeZone, calendar: calendar)
+        return WalletHistoryViewController.dayTitle(for: day, now: now, in: context)
     }
 
     // MARK: - Rows
