@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import PostGrid
 import UIKit
 
 /// The dark band under the page strip (#2651, the owner's fourth and
@@ -35,6 +36,17 @@ import UIKit
 /// black, as before — in light mode too, as the media chrome is dark.
 /// It starts at the strip's BOTTOM then: the strip draws on the picture,
 /// whose card runs a hair under it (`SnapMediaArea.underStripOverlap`).
+///
+/// ⚠️ THE BLUR COMES IN ABOVE THE LINE, PROGRESSIVELY (#3012, the owner's
+/// device check: "progressive over a fairly short height above the progress
+/// line, exactly as Instagram does"). Measured on their Reels recording, the
+/// picture is sharp until ~20 pt above the line, softens over the next ~14 pt
+/// and is wholly blurred from ~6 pt above it; the mirror carries on under the
+/// line with no step in sharpness or darkness. So the same blurred picture,
+/// upright, fades in over the picture's last `rampHeight` points
+/// (`RampView`, under the scrim like the picture), and the veil over the
+/// mirror starts at the scrim's darkness and eases to its own over
+/// `veilLead` points under the line.
 @MainActor
 enum SnapBarGround {
     /// The darkness the eye reads under the bar, over a white picture: the
@@ -46,6 +58,26 @@ enum SnapBarGround {
     /// (`MediaBackdrop.darkening`, 0.2) the mirror reads ~40 % darker than the
     /// picture. To tune on the device against #2760's white-frame measure.
     static let mirrorVeil: CGFloat = 0.25
+    /// How far under the line the veil takes to go from the scrim's darkness
+    /// at the line to `mirrorVeil`, eased: the blurred picture above the line
+    /// (under the scrim) and its reflection under it meet at ONE darkness, as
+    /// on Instagram (0.89 of the picture just above the line, 0.87 just under).
+    /// A flat veil met a scrim ~0.7 dark there (a page with its comment band):
+    /// the reflection's first rows read three times brighter than the
+    /// picture's last (measured on the simulator), a hard edge at the line.
+    /// So the mirror's first rows are as dark as the scrim makes the picture,
+    /// and lighten to the veil the owner saw on the device under the glyphs.
+    static let veilLead: CGFloat = 24
+    /// How far above the strip's line the picture starts to blur.
+    static let rampHeight: CGFloat = 20
+    /// The blurred picture's opacity over the sharp one, by points above the
+    /// strip's line, top to bottom — fitted to the sharpness measured on the
+    /// owner's Instagram recording (288 frames): a blend that leaves 30 % of
+    /// the detail when whole gives 0.92 at 18 pt, 0.76 at 15, 0.49 at 11,
+    /// 0.35 at 6 and 0.30 at the line. Under the line: wholly blurred.
+    static let rampStops: [(above: CGFloat, opacity: CGFloat)] = [
+        (rampHeight, 0), (15, 0.35), (11, 0.75), (6, 0.93), (3, 1), (0, 1),
+    ]
     /// Whether the mirror gives way to solid black. Injectable for tests.
     static var reducesTransparency: () -> Bool = { UIAccessibility.isReduceTransparencyEnabled }
 
@@ -83,16 +115,25 @@ enum SnapBarGround {
     }
 
     /// From the strip's top edge to the page's bottom, above the scrim and
-    /// under everything else the page draws.
+    /// under everything else the page draws; its blur ramp above the strip,
+    /// UNDER the scrim, as the picture it blurs: the scrim's darkness over the
+    /// picture's last rows stays as it is.
     private static func install(in chrome: SnapChromeView) -> GroundView {
-        let ground = GroundView(caption: chrome.captionLabel)
+        let ground = GroundView(caption: chrome.captionLabel, scrim: chrome.scrimView)
         ground.isUserInteractionEnabled = false
         ground.translatesAutoresizingMaskIntoConstraints = false
         chrome.insertSubview(ground, aboveSubview: chrome.scrimClip)
+        let ramp = ground.ramp
+        ramp.translatesAutoresizingMaskIntoConstraints = false
+        chrome.insertSubview(ramp, belowSubview: chrome.scrimClip)
         NSLayoutConstraint.activate([
             ground.leadingAnchor.constraint(equalTo: chrome.leadingAnchor),
             ground.trailingAnchor.constraint(equalTo: chrome.trailingAnchor),
             ground.bottomAnchor.constraint(equalTo: chrome.bottomAnchor),
+            ramp.leadingAnchor.constraint(equalTo: chrome.leadingAnchor),
+            ramp.trailingAnchor.constraint(equalTo: chrome.trailingAnchor),
+            ramp.bottomAnchor.constraint(equalTo: chrome.mediaPageBar.bottomAnchor),
+            ramp.heightAnchor.constraint(equalToConstant: RampView.height),
         ])
         ground.stripTop = ground.topAnchor.constraint(equalTo: chrome.mediaPageBar.topAnchor)
         ground.stripBottom = ground.topAnchor.constraint(equalTo: chrome.mediaPageBar.bottomAnchor)
@@ -107,21 +148,40 @@ enum SnapBarGround {
         /// The page's caption: the scrim starts `SnapPageScrim.scrimLead`
         /// above its top (`SnapChromeView`'s scrim constraint).
         private weak var caption: UIView?
+        /// The scrim itself, whose darkness at the line the mirror starts from.
+        private weak var scrim: UIView?
+        /// The scrim moving (a comment surface shown or gone): the mirror's
+        /// first rows follow its darkness.
+        private var scrimObservation: NSKeyValueObservation?
         /// The picture's mirror, under the gradient.
         let mirror = MirrorView()
+        /// The picture's blur coming in above the strip: a sibling under the
+        /// scrim (`install`), shown with the mirror, faded with the band.
+        let ramp = RampView()
         /// The gradient, ABOVE the mirror: a layer of its own, added after the
         /// mirror's, since a view's own layer draws under its subviews.
         private let gradient = CAGradientLayer()
         private let tokens = NotificationTokens()
 
-        init(caption: UIView) {
+        init(caption: UIView, scrim: UIView) {
             self.caption = caption
+            self.scrim = scrim
             super.init(frame: .zero)
+            // ⚠️ `@Sendable` and a hop when off the main thread (see
+            // `VideoRenderView`'s readiness observation for the trap).
+            scrimObservation = scrim.layer.observe(\.position) { @Sendable [weak self] _, _ in
+                guard Thread.isMainThread else {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.setNeedsLayout() } }
+                    return
+                }
+                MainActor.assumeIsolated { self?.setNeedsLayout() }
+            }
             accessibilityIdentifier = "feed.snap.bar-ground"
             clipsToBounds = true
             addSubview(mirror)
             layer.addSublayer(gradient)
             mirror.picture.onPresenceChange = { [weak self] in self?.setNeedsLayout() }
+            mirror.picture.upright = ramp.picture
             tokens.observe(UIAccessibility.reduceTransparencyStatusDidChangeNotification) { [weak self] in
                 self?.setNeedsLayout()
             }
@@ -129,6 +189,16 @@ enum SnapBarGround {
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+        /// The ramp is the band's: hidden and faded with it (the side list's
+        /// reveal fades the band, `SnapFooterReveal`).
+        override var isHidden: Bool {
+            didSet { ramp.isHidden = isHidden || !showsMirror }
+        }
+
+        override var alpha: CGFloat {
+            didSet { ramp.alpha = alpha }
+        }
 
         /// The alpha at each of its stops, top to bottom, as last laid out.
         private(set) var stopAlphas: [CGFloat] = []
@@ -161,6 +231,21 @@ enum SnapBarGround {
             return SnapPageScrim.scrimAlpha(at: frame.minY + y - scrimTop)
         }
 
+        /// The scrim's darkness at the band's top, read off the SCRIM: its top
+        /// follows the comment band or the subtitles when they show
+        /// (`SnapChromeCommentSurfaces`), not only the caption — 0.3 by the
+        /// caption where the line stood under 0.7 on a page with comments
+        /// (measured on the simulator). Its clip is laid out first, the trap
+        /// `scrimAlpha(atBandY:)` names.
+        func scrimAlphaAtLine() -> CGFloat {
+            guard let scrim, !scrim.isHidden, let clip = scrim.superview, clip.superview === superview else {
+                return scrimAlpha(atBandY: 0)
+            }
+            clip.layoutIfNeeded()
+            let top = clip.convert(scrim.frame, to: superview).minY
+            return SnapPageScrim.scrimAlpha(at: frame.minY - top)
+        }
+
         /// Whether the picture's mirror shows under the band: the picture
         /// stops at the strip, the card has given it a picture, and the viewer
         /// has not asked for less transparency.
@@ -171,12 +256,18 @@ enum SnapBarGround {
         /// The band's own alpha `y` points below its top.
         func bandAlpha(atBandY y: CGFloat) -> CGFloat {
             guard solid else { return SnapBarGround.bandAlpha(overScrim: scrimAlpha(atBandY: y)) }
-            return showsMirror ? SnapBarGround.mirrorVeil : 1
+            guard showsMirror else { return 1 }
+            let atLine = scrimAlphaAtLine()
+            let progress = min(1, max(0, y / SnapBarGround.veilLead))
+            let eased = progress * progress * (3 - 2 * progress)
+            return atLine + (SnapBarGround.mirrorVeil - atLine) * eased
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
             mirror.isHidden = !showsMirror
+            ramp.isHidden = isHidden || !showsMirror
+            ramp.pictureAreaHeight = frame.minY
             // The picture area is everything above the band: the chrome is the
             // page, and the band's top is the strip's bottom.
             mirror.frame = bounds
@@ -236,12 +327,85 @@ extension SnapBarGround {
         /// The mirror's image view, telling the band when it gains or loses
         /// a picture: the veil and the black depend on it, and the frames
         /// that follow each other between those changes cost nothing more.
+        ///
+        /// ⚠️ AND IT HANDS EACH PICTURE TO THE RAMP (`upright`), with the
+        /// cross-fade the band gave it if any: one band feeds this one view
+        /// (`LiveMediaBackdrop.mirror`), and the blur above the strip must be
+        /// the same frame as the reflection under it, or the line shows a seam.
         final class Picture: UIImageView {
             var onPresenceChange: (() -> Void)?
+            /// The ramp's upright copy of the picture.
+            weak var upright: UIImageView?
 
             override var image: UIImage? {
-                didSet { if (oldValue == nil) != (image == nil) { onPresenceChange?() } }
+                didSet {
+                    if let upright {
+                        if let fade = layer.animation(forKey: LiveMediaBackdrop.transitionKey) {
+                            upright.layer.add(fade, forKey: LiveMediaBackdrop.transitionKey)
+                        }
+                        upright.image = image
+                    }
+                    if (oldValue == nil) != (image == nil) { onPresenceChange?() }
+                }
             }
+        }
+    }
+
+    /// The picture's blur coming in over its last `rampHeight` points above
+    /// the strip (#3012): the mirror's picture, UPRIGHT this time, over the
+    /// picture area as the card draws it, seen through a fade from nothing to
+    /// whole (`rampStops`). Under the strip the mirror takes over from the very
+    /// same frame, reflected: sharp → blurred → its reflection, no edge.
+    ///
+    /// A blend, not a blur whose radius grows (no public API draws one live):
+    /// over ~14 pt the two read as the picture going soft, as Instagram's does.
+    final class RampView: UIView {
+        /// The ramp's height: `rampHeight` above the strip, and the strip.
+        static let height = SnapBarGround.rampHeight + SnapMediaPageBarView.thickness
+        /// The blurred picture, upright, the size of the picture area.
+        let picture = UIImageView()
+        private let fade = CAGradientLayer()
+
+        /// The height of the picture area, from the page's top to the strip's
+        /// bottom: where the ramp's picture lines up with the card's.
+        var pictureAreaHeight: CGFloat = 0 {
+            didSet { if pictureAreaHeight != oldValue { setNeedsLayout() } }
+        }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            accessibilityIdentifier = "feed.snap.bar-ground.ramp"
+            isUserInteractionEnabled = false
+            isHidden = true
+            clipsToBounds = true
+            picture.contentMode = .scaleAspectFill
+            picture.clipsToBounds = true
+            addSubview(picture)
+            layer.mask = fade
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+        /// The fade's opacity at each `rampStops` point, top to bottom, and
+        /// where it stands in the ramp (0 its top, 1 the strip's bottom).
+        static var fadeStops: [(location: CGFloat, opacity: CGFloat)] {
+            SnapBarGround.rampStops.map { stop in
+                ((SnapBarGround.rampHeight - stop.above) / height, stop.opacity)
+            } + [(1, 1)]
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // The picture area [0, h] of the page, in the ramp's own space.
+            picture.frame = CGRect(x: 0, y: -frame.minY, width: bounds.width, height: pictureAreaHeight)
+            let stops = Self.fadeStops
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            fade.frame = bounds
+            fade.colors = stops.map { UIColor.black.withAlphaComponent($0.opacity).cgColor }
+            fade.locations = stops.map { NSNumber(value: Double($0.location)) }
+            CATransaction.commit()
         }
     }
 }

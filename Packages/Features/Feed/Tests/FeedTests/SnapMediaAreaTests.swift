@@ -181,9 +181,12 @@ struct SnapMediaAreaTests {
     }
 
     /// ⚠️ THE BAR STANDS ON THE PICTURE'S MIRROR (#3012): given a picture, the
-    /// band under the bar is a flat veil over it, and the mirror is the picture
-    /// area flipped about the strip's bottom — the row under the line is the
-    /// picture's last. Reduce Transparency puts the solid black back.
+    /// band under the bar is a veil over it, coming in over `veilLead` under
+    /// the line, and the mirror is the picture area flipped about the strip's
+    /// bottom — the row under the line is the picture's last. Above the line
+    /// the same picture, upright, fades in over `rampHeight` (the owner's
+    /// device check: progressive, like Instagram's). Reduce Transparency puts
+    /// the solid black back, with no ramp.
     @Test func theBarStandsOnTheBlurredMirrorOfThePicture() throws {
         let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)], flag: true)
         let frame = CGRect(x: 0, y: 0, width: 390, height: 844)
@@ -200,19 +203,45 @@ struct SnapMediaAreaTests {
         let band = try #require(chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first)
         band.layoutIfNeeded()
         #expect(band.showsMirror && !band.mirror.isHidden)
-        #expect(band.stopAlphas.allSatisfy { abs($0 - SnapBarGround.mirrorVeil) < 0.001 }, "\(band.stopAlphas)")
+        // Under the line, the scrim's darkness there: no step at the line.
+        let atLine = band.scrimAlphaAtLine()
+        #expect(atLine > 0 && abs((band.stopAlphas.first ?? -1) - atLine) < 0.001,
+                "the reflection's first row is not as dark as the picture's last: \(band.stopAlphas), scrim \(atLine)")
+        // Then the veil, whole from `veilLead` down.
+        let whole = Int((SnapBarGround.veilLead / SnapBarGround.stopSpacing).rounded(.up))
+        #expect(band.stopAlphas.dropFirst(whole).allSatisfy { abs($0 - SnapBarGround.mirrorVeil) < 0.001 },
+                "the veil is not whole \(SnapBarGround.veilLead) pt under the line: \(band.stopAlphas)")
         let strip = chrome.mediaPageBar.frame
         let reflected = picture.convert(picture.bounds, to: chrome)
         #expect(abs(reflected.minY - strip.maxY) < 0.5, "the mirror does not start at the strip: \(reflected)")
         #expect(abs(reflected.height - strip.maxY) < 0.5, "the mirror is not the picture area's height: \(reflected)")
         #expect(picture.transform.d == -1, "the mirror is not upside down")
 
+        // The ramp: the same picture, upright over the picture area, seen from
+        // `rampHeight` above the strip to its bottom, under the scrim.
+        let ramp = band.ramp
+        #expect(!ramp.isHidden && ramp.picture.image === picture.image, "the ramp does not show the mirror's frame")
+        let rampFrame = ramp.convert(ramp.bounds, to: chrome)
+        #expect(abs(rampFrame.maxY - strip.maxY) < 0.5 && abs(rampFrame.minY - (strip.minY - SnapBarGround.rampHeight)) < 0.5,
+                "the ramp does not end on the strip: \(rampFrame), strip \(strip)")
+        let upright = ramp.picture.convert(ramp.picture.bounds, to: chrome)
+        #expect(abs(upright.minY) < 0.5 && abs(upright.height - strip.maxY) < 0.5,
+                "the ramp's picture is not the picture area: \(upright)")
+        let rampIndex = try #require(chrome.subviews.firstIndex(of: ramp))
+        let scrimIndex = try #require(chrome.subviews.firstIndex(of: chrome.scrimClip))
+        #expect(rampIndex < scrimIndex, "the ramp is drawn over the scrim")
+        let stops = SnapBarGround.RampView.fadeStops
+        #expect(stops.first?.location == 0 && stops.first?.opacity == 0, "the ramp's top is not the sharp picture")
+        #expect(stops.last?.location == 1 && stops.last?.opacity == 1, "the ramp is not whole at the line")
+        #expect(zip(stops, stops.dropFirst()).allSatisfy { $0.location <= $1.location && $0.opacity <= $1.opacity })
+
         SnapBarGround.reducesTransparency = { true }
         band.setNeedsLayout()
         band.layoutIfNeeded()
-        let reduced = (band.mirror.isHidden, band.stopAlphas)
+        let reduced = (band.mirror.isHidden, band.stopAlphas, ramp.isHidden)
         SnapBarGround.reducesTransparency = { UIAccessibility.isReduceTransparencyEnabled }
         #expect(reduced.0, "the mirror showed under Reduce Transparency")
+        #expect(reduced.2, "the ramp showed under Reduce Transparency")
         #expect(reduced.1.allSatisfy { $0 == 1 }, "not black under Reduce Transparency: \(reduced.1)")
     }
 
