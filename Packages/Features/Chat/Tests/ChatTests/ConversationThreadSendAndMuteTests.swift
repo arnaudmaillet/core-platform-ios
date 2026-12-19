@@ -182,7 +182,7 @@ struct ConversationThreadSendAndMuteTests {
     @Test func theHeaderHasNoPointsBadge() {
         let (screen, _, window) = makeScreen(phase: .content([Self.message("m1", mine: false, minutes: 1)]))
         defer { window.isHidden = true }
-        let customViews = (screen.navigationItem.rightBarButtonItems ?? []).compactMap(\.customView)
+        let customViews = screen.debugBarItems.compactMap(\.customView)
         #expect(!customViews.contains { $0 is WalletBadgeButton }, "the points badge is still in the bar")
         #expect(customViews.count == 1 && customViews.first is SnapAuthorIdentityView, "the bar holds \(customViews)")
     }
@@ -741,7 +741,7 @@ struct ConversationThreadSendAndMuteTests {
         let (screen, driver, window) = makeScreen(graph: graph, entities: entities)
         defer { window.isHidden = true; graph.releaseReads() }
         driver.onPeerChange?(ConversationThreadPerson(id: ProfileID("them"), name: "Ava", avatarURL: nil))
-        #expect(screen.debugPeerRelationMark == .friends, "the pill waited for the read")
+        #expect(screen.debugPeerContextLine == .friends, "the pill waited for the read")
     }
 
     /// KNOWN FIRST, WHOLE (#2049, the owner's device 2026-11-02): the
@@ -774,7 +774,8 @@ struct ConversationThreadSendAndMuteTests {
 
     /// ONE STATE PER PERSON (#2049): a follow made elsewhere — a profile
     /// card over the thread moves the app's store through the follow
-    /// channel — reaches the pill. Anyone but a friend draws no mark (#2603).
+    /// channel — reaches the pill: "Follows you", then "Friends", then
+    /// "Follows you" again (#3041).
     @Test func thePillFollowsTheAppsOneCopy() async {
         let graph = Graph(.followedBy)
         let entities = EntityStore()
@@ -782,27 +783,62 @@ struct ConversationThreadSendAndMuteTests {
         defer { window.isHidden = true }
         driver.onPeerChange?(ConversationThreadPerson(id: ProfileID("them"), name: "Ava", avatarURL: nil))
         #expect(await settle { entities.relation(to: ProfileID("them")) == .followedBy }, "the read was not written to the store")
-        #expect(screen.debugPeerRelationMark == PersonRelationMark.none)
+        #expect(await settle { screen.debugPeerContextLine == .followsYou })
         entities.applyFollowChange(FollowChange(profileID: ProfileID("them"), isFollowing: true))
-        #expect(await settle { screen.debugPeerRelationMark == .friends }, "a follow back made elsewhere left the pill behind")
+        #expect(await settle { screen.debugPeerContextLine == .friends }, "a follow back made elsewhere left the pill behind")
         entities.applyFollowChange(FollowChange(profileID: ProfileID("them"), isFollowing: false))
-        #expect(await settle { screen.debugPeerRelationMark == PersonRelationMark.none })
+        #expect(await settle { screen.debugPeerContextLine == .followsYou })
     }
 
-    /// THE PILL'S MARK IS PASSIVE (#2419): someone who follows the viewer,
-    /// not followed back, wears no mark — nor while the read is under way —
-    /// and the pill follows nobody: no follow from a conversation.
-    @Test func thePeerPillsBadgeIsPassive() async {
+    /// THE PILL'S LINE IS PASSIVE (#2419, #3041): the handle while the read
+    /// is under way, "Follows you" once it lands — and the pill follows
+    /// nobody: no follow from a conversation.
+    @Test func thePeerPillsLineIsPassive() async {
         let graph = Graph(.followedBy)
         graph.holdsReads = true
         let (screen, driver, window) = makeScreen(graph: graph)
         defer { window.isHidden = true; graph.releaseReads() }
-        driver.onPeerChange?(ConversationThreadPerson(id: ProfileID("them"), name: "Ava", avatarURL: nil))
+        driver.onPeerChange?(ConversationThreadPerson(id: ProfileID("them"), name: "Ava", avatarURL: nil, handle: "ava"))
         #expect(await settle { graph.hasHeldRead })
-        #expect(screen.debugPeerRelationMark == PersonRelationMark.none, "a mark before the read answered")
+        #expect(screen.debugPeerContextLine == .handle, "a relation before the read answered")
+        #expect(screen.debugPeerPillLines == ["Ava", "@ava"], "\(screen.debugPeerPillLines)")
         graph.releaseReads()
-        #expect(await settle { screen.debugPeerRelationMark == PersonRelationMark.none })
+        #expect(await settle { screen.debugPeerContextLine == .followsYou })
+        window.layoutIfNeeded()
+        #expect(screen.debugPeerPillLines == ["Ava", "Follows you"], "\(screen.debugPeerPillLines)")
+        #expect(screen.debugPeerPillLabel == "Ava, follows you")
         #expect(graph.follows.isEmpty)
+    }
+
+    /// #3035'S LINE UNDER THE CORRESPONDENT'S NAME (#3041): a friend reads
+    /// "👥 Friends" and no mark after the name; a follower "Follows you";
+    /// anyone else, or a relation not known, "@handle". VoiceOver reads the
+    /// name, then the line.
+    @Test(arguments: [
+        (FollowRelation?.some(.mutual), "Friends", "Ava Moreau, friend"),
+        (.followedBy, "Follows you", "Ava Moreau, follows you"),
+        (.following, "@ava.moreau", "Ava Moreau, @ava.moreau"),
+        (.notFollowing, "@ava.moreau", "Ava Moreau, @ava.moreau"),
+        (nil, "@ava.moreau", "Ava Moreau, @ava.moreau"),
+    ])
+    func thePeerPillSaysWhoTheyAreToTheViewer(_ relation: FollowRelation?, _ line: String, _ spoken: String) async throws {
+        let entities = EntityStore()
+        if let relation { entities.setRelation(relation, for: ProfileID("them")) }
+        // Not known: the read is held, so nothing lands before the check.
+        let graph = Graph(.mutual)
+        graph.holdsReads = relation == nil
+        if let relation { graph.relation = relation }
+        let (screen, driver, window) = makeScreen(graph: graph, entities: entities)
+        defer { window.isHidden = true; graph.releaseReads() }
+        driver.onPeerChange?(ConversationThreadPerson(
+            id: ProfileID("them"), name: "Ava Moreau", avatarURL: nil, handle: "ava.moreau"
+        ))
+        window.layoutIfNeeded()
+        #expect(screen.debugPeerPillLines == ["Ava Moreau", line], "\(screen.debugPeerPillLines)")
+        #expect(screen.debugPeerPillLabel == spoken)
+        let pill = try #require(peerPill(screen))
+        #expect(!pill.debugNameLabel.debugShowsGlyph, "the friends mark is still after the name")
+        #expect(pill.debugContextLine.debugShowsGlyph == (relation == .mutual))
     }
 
     // MARK: - The pill is drawn once (#889)
@@ -822,21 +858,23 @@ struct ConversationThreadSendAndMuteTests {
         #expect(driver.identityTaps == 1, "the pill's tap did not open the profile")
     }
 
-    /// ⚠️ A LATE RELATION FADES THE MARK IN, IN PLACE (#889, #2603): the read
-    /// answers after the pill is on screen, and the bar keeps its items,
-    /// the item its pill — and the whole pill is never blurred out and back
-    /// in for it.
+    /// ⚠️ A LATE RELATION CROSS-FADES THE LINE, IN PLACE (#889, #3041): the
+    /// read answers after the pill is on screen, and the bar keeps its
+    /// items, the item its pill — and the whole pill is never blurred out
+    /// and back in for it.
     @Test func aLateRelationChangesTheGlyphInPlace() async throws {
         let graph = Graph(.mutual)
         graph.holdsReads = true
-        let (screen, _, window) = makeScreen(graph: graph)
+        let (screen, driver, window) = makeScreen(graph: graph)
         defer { window.isHidden = true }
+        // Their @handle on show: the line the relation cross-fades from.
+        driver.onPeerChange?(ConversationThreadPerson(id: ProfileID("them"), name: "Ava", avatarURL: nil, handle: "ava"))
         window.layoutIfNeeded()
         let items = screen.debugBarItems
         let pill = try #require(peerPill(screen))
         #expect(pill.window != nil, "the pill is not on screen: nothing to prove")
         #expect(pill.bounds.width > 0)
-        #expect(screen.debugPeerRelationMark == PersonRelationMark.none, "the relation was already there")
+        #expect(screen.debugPeerContextLine == .handle, "the relation was already there")
 
         // ⚠️ AT REST FIRST (#996). The screen's first appearance can redraw
         // the whole pill on its own (the person landing); on a starved runner
@@ -845,9 +883,11 @@ struct ConversationThreadSendAndMuteTests {
         // is held until the pill is still, then released.
         #expect(await settle { graph.hasHeldRead && !pill.isRedrawingWholePill })
         graph.releaseReads()
-        #expect(await settle { screen.debugPeerRelationMark == .friends })
+        #expect(await settle { screen.debugPeerContextLine == .friends })
         #expect(!pill.isRedrawingWholePill, "the whole pill was redrawn for the relation")
-        #expect(pill.debugNameLabel.debugShowsGlyph, "the friends mark is not after the name")
+        #expect(pill.debugContextLine.debugIsCrossFading, "the late relation cut in")
+        #expect(pill.debugContextLine.debugShowsGlyph, "the friends glyph is not on the line")
+        #expect(!pill.debugNameLabel.debugShowsGlyph, "the friends mark is after the name")
         let after = screen.debugBarItems
         #expect(after.count == items.count)
         #expect(zip(after, items).allSatisfy { $0 === $1 }, "the bar's items were rebuilt")

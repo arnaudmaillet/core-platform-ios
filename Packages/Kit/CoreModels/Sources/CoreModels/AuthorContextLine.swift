@@ -1,5 +1,3 @@
-import CoreModels
-
 /// WHO THE AUTHOR IS TO THE VIEWER, IN ONE LINE UNDER THEIR NAME (#3035, the
 /// owner 2026-12-19): the single most useful fact, in this order.
 ///
@@ -15,12 +13,17 @@ import CoreModels
 ///       Follows you                       the media page's author line
 ///   (◯) Noah Brandt         (Follow) •••
 ///       Follows you · 3d                  a list row's band (#3036)
+///   ‹ [(◉) Noah Brandt ]      [📌 🔔]
+///          Follows you                    a conversation's bar (#3041)
 /// ```
 ///
-/// ⚠️ THE ONE MAPPING: the media page's author line and the lists' author
-/// band both read it, so a relation never reads two ways. Beside
-/// `AuthorFollowOffer`, whose Follow says "Follow" where this line says
-/// "Follows you" (`AuthorFollowOffer.Wording.follow`).
+/// ⚠️ THE ONE MAPPING: the media page's author line, the lists' author
+/// band and the app's person pill (`PersonPill`: the conversation's bar, the
+/// post page's and the text composer's, #3041) all read it, so a relation
+/// never reads two ways. Here, beside `FollowRelation`, so every layer that
+/// draws a person reaches it (#3041: it lived in PostGridSeam, out of
+/// MediaCore's reach). `AuthorFollowOffer`'s Follow says "Follow" where this
+/// line says "Follows you" (`AuthorFollowOffer.Wording.follow`).
 ///
 /// A value, so a row and the reveal's stand-in that copies it draw the same
 /// line (`PostAuthorBandModel.contextLine`).

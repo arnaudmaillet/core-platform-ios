@@ -9,13 +9,12 @@ import UIKit
 @testable import Feed
 @testable import PostSurfaces
 
-/// THE PILL'S BADGE IS INFORMATION, NEVER A CONTROL (#2419, the owner
-/// 2026-11-13): it keeps only Following and Friends. Someone the viewer
-/// doesn't follow, or asked, wears no badge, and the pill offers no follow:
-/// until #2409's Follow, the full-screen page follows from the profile. Every
-/// change of badge is drawn IN PLACE, as the badge's symbol replace and
-/// nothing else (#925): the item and its identifier never change, and the
-/// pill is never blurred for it.
+/// THE PILL'S RELATION IS INFORMATION, NEVER A CONTROL (#2419, the owner
+/// 2026-11-13): the line under the name says who the author is to the
+/// viewer — "👥 Friends", "Follows you" or "@handle" (#3041, #3035's rule) —
+/// and the pill offers no follow. Every change of line is drawn IN PLACE,
+/// its cross-fade and nothing else (#925): the item and its identifier
+/// never change, and the pill is never blurred for it.
 ///
 /// The graph is GATED (`SnapAuthorFollowStoreTests`' shape): every lookup and
 /// follow waits until the test answers it, and every wait is a bounded run of
@@ -71,53 +70,51 @@ struct SnapAuthorFollowTests {
         try #require(try authorItem(feed).customView as? SnapAuthorIdentityView)
     }
 
-    /// An unknown relation draws nothing and holds no room (#2603), under the
-    /// slot's one identifier.
-    @Test func anAuthorWhoseRelationIsUnknownWearsNothing() throws {
+    /// An unknown relation says the handle (#3041), under the slot's one
+    /// identifier; the name wears no mark.
+    @Test func anAuthorWhoseRelationIsUnknownShowsTheHandle() throws {
         let feed = Self.feed()
         feed.authorBar.showAuthor(Self.model(authorID: "prof-1"))
 
-        #expect(try Self.pill(feed).relationMark == .none)
+        #expect(try Self.pill(feed).contextLine == .handle)
+        #expect(try Self.pill(feed).debugShownLines == ["Name prof-1", "@prof-1"])
         #expect(try !Self.pill(feed).debugNameLabel.debugShowsGlyph)
         #expect(try Self.authorItem(feed).identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
     }
 
-    /// Each relation draws its mark: friends only (#2603).
+    /// Each relation draws its line (#3041, #3035's rule); the name wears no
+    /// mark.
     @Test(arguments: [
-        (FollowRelation.notFollowing, PersonRelationMark.none),
-        (.followedBy, .none),
-        (.following, .none),
-        (.mutual, .friends),
-        (.viewer, .none),
-        (.blocked, .none),
-        (.requested, .none),
+        (FollowRelation.notFollowing, AuthorContextLine.handle, "@prof-2"),
+        (.followedBy, .followsYou, "Follows you"),
+        (.following, .handle, "@prof-2"),
+        (.mutual, .friends, "Friends"),
+        (.viewer, .handle, "@prof-2"),
+        (.blocked, .handle, "@prof-2"),
+        (.requested, .handle, "@prof-2"),
     ])
-    func eachRelationDrawsItsOwnMark(
-        _ relation: FollowRelation, _ mark: PersonRelationMark
+    func eachRelationDrawsItsOwnLine(
+        _ relation: FollowRelation, _ line: AuthorContextLine, _ words: String
     ) throws {
         let feed = Self.feed()
         feed.followStore.setRelation(relation, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
 
-        #expect(try Self.pill(feed).relationMark == mark)
-        #expect(try Self.pill(feed).debugNameLabel.debugShowsGlyph == mark.isFriends, "the name wears another mark")
+        #expect(try Self.pill(feed).contextLine == line)
+        #expect(try Self.pill(feed).debugShownLines == ["Name prof-2", words])
+        #expect(try !Self.pill(feed).debugNameLabel.debugShowsGlyph, "the name wears a mark")
         #expect(try Self.authorItem(feed).identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
     }
 
-    /// The mark is the owner's two people (#2603), over media in the name's
-    /// own ink at `markOpacity`, a dimmed white beside the white name (#2656).
-    @Test func theMarkIsTheOwnersGlyphInTheNamesInkOverMedia() throws {
+    /// A friend's line carries the owner's two people before "Friends"
+    /// (#3041), the line's own glyph, not a mark after the name.
+    @Test func aFriendsLineCarriesTheOwnersGlyph() throws {
         let feed = Self.feed()
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        let label = try Self.pill(feed).debugNameLabel
-        let glyph = try #require(label.debugGlyphImage)
-        #expect(glyph.size.width > 0 && glyph.size.height > 0)
-        let name = label.textColor.resolvedColor(with: label.traitCollection)
-        #expect(
-            label.debugGlyphInk == name.withAlphaComponent(name.cgColor.alpha * FriendsNameLabel.markOpacity),
-            "the mark is not the name's ink on the full-screen post's pill"
-        )
+        let pill = try Self.pill(feed)
+        #expect(pill.debugContextLine.debugShowsGlyph, "a friend's line lost its two people")
+        #expect(!pill.debugNameLabel.debugShowsGlyph)
     }
 
     /// The answer arriving for the author ON the pill re-draws its mark — in
@@ -132,12 +129,12 @@ struct SnapAuthorFollowTests {
         await Self.settle { graph.pendingLookups == 1 }
         #expect(graph.lookups == [ProfileID("prof-2")])
         graph.answerLookup(.mutual)
-        await Self.settle { (try? Self.pill(feed).relationMark) == .friends }
+        await Self.settle { (try? Self.pill(feed).contextLine) == .friends }
 
         let after = try Self.authorItem(feed)
-        #expect(after === before, "a new item for a mark: iOS 26 morphs the glass between them")
+        #expect(after === before, "a new item for a line: iOS 26 morphs the glass between them")
         #expect(after.identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
-        #expect(try Self.pill(feed).relationMark == .friends)
+        #expect(try Self.pill(feed).contextLine == .friends)
     }
 
     /// Paging re-evaluates: the mark belongs to the author, not to the pill.
@@ -147,11 +144,11 @@ struct SnapAuthorFollowTests {
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-1"))
 
         feed.authorBar.showAuthor(Self.model(id: "p1", authorID: "prof-2"))
-        #expect(try Self.pill(feed).relationMark == .none)
+        #expect(try Self.pill(feed).contextLine == .handle)
         feed.authorBar.showAuthor(Self.model(id: "p2", authorID: "prof-1"))
-        #expect(try Self.pill(feed).relationMark == .friends)
+        #expect(try Self.pill(feed).contextLine == .friends)
         feed.authorBar.showAuthor(Self.model(id: "p3", authorID: "prof-2"))
-        #expect(try Self.pill(feed).relationMark == .none)
+        #expect(try Self.pill(feed).contextLine == .handle)
     }
 
     /// A feed on screen in a window, wearing `relation`'s mark for "prof-2"
@@ -187,49 +184,52 @@ struct SnapAuthorFollowTests {
         return (feed, pill, window)
     }
 
-    /// ⚠️ NO MARK → THE MARK IS ITS OWN FADE (#925, #2419, #2603): a
-    /// relation that turns into a friendship on screen fades the two people
-    /// in after the name, in the same item, the pill never blurred; and the
-    /// reverse fades them out.
-    @Test func aMarkArrivingOrLeavingFades() async throws {
+    /// ⚠️ THE LINE IS ITS OWN CROSS-FADE (#925, #2419, #3041): a follower
+    /// turning into a friend on screen fades "Follows you" into "👥 Friends",
+    /// in the same item, the pill never blurred; and the reverse fades back.
+    @Test func aLineChangingOnScreenCrossFades() async throws {
         let graph = GatedFollowGraph()
         let (feed, pill, window) = try await Self.onScreenFeed(graph: graph, relation: .followedBy)
         defer { window.isHidden = true }
         #expect(pill.window != nil, "the pill is not on screen: nothing to prove")
-        #expect(!pill.debugNameLabel.debugShowsGlyph)
+        #expect(pill.contextLine == .followsYou)
         let item = try Self.authorItem(feed)
 
         feed.followStore.resolve(for: ProfileID("prof-2"), refresh: true)
         await Self.settle { graph.pendingLookups == 1 }
         graph.answerLookup(.mutual)
-        await Self.settle { pill.relationMark == .friends }
-        await Self.settle { pill.debugNameLabel.debugShowsGlyph }
-        #expect(pill.debugNameLabel.debugShowsGlyph, "the mark did not arrive")
-        #expect(!pill.isRedrawingWholePill, "the mark's arrival blurred the whole pill")
+        await Self.settle { pill.contextLine == .friends }
+        #expect(pill.debugContextLine.line == .friends, "the line did not change")
+        #expect(pill.debugContextLine.debugIsCrossFading, "the friendship cut in")
+        #expect(!pill.isRedrawingWholePill, "the line's change blurred the whole pill")
         #expect(try Self.authorItem(feed) === item)
 
         feed.followStore.setRelation(.followedBy, for: ProfileID("prof-2"))
-        #expect(pill.relationMark == .none)
-        #expect(pill.debugNameLabel.debugIsFading, "the mark left without its fade")
+        #expect(pill.contextLine == .followsYou)
+        #expect(pill.debugContextLine.debugIsCrossFading, "the line left without its fade")
         #expect(!pill.isRedrawingWholePill)
     }
 
-    /// PASSIVE (#2419): the mark takes no touch and no Follow is offered to
-    /// VoiceOver; the pill is ONE element (#1277) saying "Name, friend,
-    /// @handle" for a friend (#2603), "Name, @handle" otherwise.
-    @Test(arguments: [PersonRelationMark.none, .friends])
-    func theMarkIsPassive(_ mark: PersonRelationMark) throws {
+    /// PASSIVE (#2419): the line takes no touch and no Follow is offered to
+    /// VoiceOver; the pill is ONE element (#1277) saying the name, then
+    /// "friend", "follows you" or the handle (#3041,
+    /// `AuthorContextLine.spoken`).
+    @Test(arguments: [
+        (AuthorContextLine.handle, "Ava Moreau, @ava"),
+        (.friends, "Ava Moreau, friend"),
+        (.followsYou, "Ava Moreau, follows you"),
+    ])
+    func theLineIsPassive(_ line: AuthorContextLine, _ words: String) throws {
         let host = SnapAuthorIdentityView()
         host.setPerson(id: ProfileID("prof-2"), name: "Ava Moreau", meta: "@ava", avatarURL: nil,
                        pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), animated: true)
-        host.setRelationMark(mark)
+        host.setContextLine(line)
         let pill = try #require(Self.personPill(in: host))
 
-        #expect(host.debugNameLabel.subviews.allSatisfy { !$0.isAccessibilityElement && !$0.isUserInteractionEnabled })
+        #expect(host.debugContextLine.subviews.allSatisfy { !$0.isAccessibilityElement })
         #expect(pill.isAccessibilityElement)
-        let words = mark.isFriends ? "Ava Moreau, friend, @ava" : "Ava Moreau, @ava"
         #expect(pill.accessibilityLabel == words)
-        #expect(pill.accessibilityCustomActions?.isEmpty ?? true, "the mark offers an action")
+        #expect(pill.accessibilityCustomActions?.isEmpty ?? true, "the line offers an action")
     }
 
     private static func personPill(in view: UIView) -> PersonPill? {
@@ -241,41 +241,41 @@ struct SnapAuthorFollowTests {
     }
 
     /// A follow back accepted ELSEWHERE — on the author's own profile —
-    /// draws the friends mark, and an unfollow elsewhere takes it away: the
+    /// says "Friends", and an unfollow elsewhere "Follows you" again: the
     /// pill and the profile's button never disagree.
     @Test func aFollowOrUnfollowMadeElsewhereReachesThePill() async throws {
         let events = FollowGraphEvents()
         let feed = Self.feed(events: events)
         feed.followStore.setRelation(.followedBy, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        #expect(try Self.pill(feed).relationMark == .none)
+        #expect(try Self.pill(feed).contextLine == .followsYou)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: true))
-        await Self.settle { (try? Self.pill(feed).relationMark) == .friends }
-        #expect(try Self.pill(feed).relationMark == .friends)
+        await Self.settle { (try? Self.pill(feed).contextLine) == .friends }
+        #expect(try Self.pill(feed).contextLine == .friends)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: false))
-        await Self.settle { (try? Self.pill(feed).relationMark) == PersonRelationMark.none }
-        #expect(try Self.pill(feed).relationMark == .none)
+        await Self.settle { (try? Self.pill(feed).contextLine) == .followsYou }
+        #expect(try Self.pill(feed).contextLine == .followsYou)
     }
 
-    /// A friend unfollowed elsewhere still follows the viewer: the mark
-    /// goes, and following again from anywhere makes a friend again.
+    /// A friend unfollowed elsewhere still follows the viewer: "Follows
+    /// you", and following again from anywhere makes a friend again.
     @Test func aFriendUnfollowedElsewhereStillFollowsTheViewer() async throws {
         let events = FollowGraphEvents()
         let feed = Self.feed(events: events)
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        #expect(try Self.pill(feed).relationMark == .friends)
+        #expect(try Self.pill(feed).contextLine == .friends)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: false))
-        await Self.settle { (try? Self.pill(feed).relationMark) == PersonRelationMark.none }
-        #expect(try Self.pill(feed).relationMark == .none)
+        await Self.settle { (try? Self.pill(feed).contextLine) == .followsYou }
+        #expect(try Self.pill(feed).contextLine == .followsYou)
         #expect(feed.followStore.relation(for: ProfileID("prof-2")) == .followedBy)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: true))
-        await Self.settle { (try? Self.pill(feed).relationMark) == .friends }
-        #expect(try Self.pill(feed).relationMark == .friends)
+        await Self.settle { (try? Self.pill(feed).contextLine) == .friends }
+        #expect(try Self.pill(feed).contextLine == .friends)
     }
 
     /// An unfollow does not make the viewer themself, or someone they block,
@@ -298,13 +298,13 @@ struct SnapAuthorFollowTests {
         #expect(feed.followStore.relation(for: ProfileID("prof-3")) == .blocked)
     }
 
-    /// Nothing to follow THROUGH, no relation drawn.
-    @Test func withoutAFollowSeamThereIsNoMark() throws {
+    /// Nothing to follow THROUGH, no relation drawn: the handle.
+    @Test func withoutAFollowSeamTheLineIsTheHandle() throws {
         let feed = Self.feed(graph: nil)
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
         feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
 
-        #expect(try Self.pill(feed).relationMark == .none)
+        #expect(try Self.pill(feed).contextLine == .handle)
     }
 }
 

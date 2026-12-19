@@ -765,8 +765,8 @@ final class TextPostComposerViewController: UIViewController {
         sortItem = BarItems.container(id: ItemID.commentTabs, view: commentTabs.tabBar)
         applyLeadingItems(animated: true)
 
-        // Your own post: there is nobody to follow.
-        authorPill.setRelationMark(.none)
+        // Your own post: the viewer → "@handle" (#3041).
+        authorPill.setContextLine(AuthorContextLine(relation: .viewer))
         authorPill.setOverMedia(false)
         authorPill.setAuthor(model, pipeline: imagePipeline)
         // The viewer's own pill (#2145): a tap pushes their profile.

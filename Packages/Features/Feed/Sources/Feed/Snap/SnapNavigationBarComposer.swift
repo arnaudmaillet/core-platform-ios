@@ -281,8 +281,8 @@ final class SnapNavigationBarComposer {
         // entry path (menu push and pin flight), so nothing else may install
         // items, here or from outside.
         host.authorBar.wireAuthorIdentityView(host.authorIdentityView)
-        // No mark until the graph has answered for an author.
-        host.authorIdentityView.setRelationMark(.none)
+        // The handle until the graph has answered for an author.
+        host.authorIdentityView.setContextLine(.handle)
         host.toolbarComposer.authorItem = host.toolbarComposer.makeAuthorItem()
         sortItem = BarItems.container(id: "feed.snap.commentTabs", view: host.commentTabs.tabBar)
         if wallet != nil {
