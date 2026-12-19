@@ -20,7 +20,31 @@ struct SwipeContentProbeTests {
         }
     }
 
+    /// A row's own swipe (a comment's reply, #3043): its recogniser claims.
+    private final class ReplyPan: UIPanGestureRecognizer, SwipeContentClaiming {
+        func claimsSwipe(_ slot: SwipeSlot, at point: CGPoint, in space: UIView) -> Bool { slot == .leftward }
+    }
+
     private let space = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+
+    /// ⚠️ CONTENT THAT CLAIMS ITS DRAG ON ITSELF (#3043): a recogniser on the
+    /// view under the finger, or on an ancestor, declares the claim; the
+    /// probe reads it as owned, and the screen's stages never see it.
+    @Test func aRecogniserThatClaimsMakesTheDragTheContents() {
+        let cell = UIView(frame: CGRect(x: 0, y: 100, width: 400, height: 80))
+        let body = UIView(frame: CGRect(x: 60, y: 10, width: 300, height: 40))
+        cell.addSubview(body)
+        let pan = ReplyPan()
+        cell.addGestureRecognizer(pan)
+        space.addSubview(cell)
+        let point = CGPoint(x: 100, y: 120)
+        #expect(SwipeContent.isClaimed(at: point, slot: .leftward, in: space))
+        #expect(probe(.leftward, at: point) == .owns)
+        #expect(!SwipeContent.isClaimed(at: point, slot: .rightward, in: space))
+        #expect(!SwipeContent.isClaimed(at: CGPoint(x: 100, y: 400), slot: .leftward, in: space), "off the row")
+        pan.isEnabled = false
+        #expect(!SwipeContent.isClaimed(at: point, slot: .leftward, in: space), "a disabled recogniser claimed")
+    }
 
     /// A carousel across the screen, 200 pt high at y 100, three pages wide.
     private func carousel(page: Int) -> UIScrollView {
