@@ -12,12 +12,8 @@ def edition():  # P1 : [point][mine][trait]
     ns={}; exec(part('edite2.py','\nif __name__'),ns); return ns['build'](ns['VP']['p1'][0],ANGLE_CRAYON,point=True)
 def nouveau_message():
     from newf import nouveau_message as nm; return nm(ANGLE_CRAYON)
-def sticker():
-    import re
-    ns={}; exec(part('v8.py','\nassert'),ns); c,p=ns['contour'](10),ns['plein'](5)
-    # version sans sourire : on retire l'arc de la bouche et on descend les yeux à y = 30
-    sans=lambda s: re.sub(r'cy="25\.\d+"','cy="30"',re.sub(r'<path fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" d="M21 33\.\d+A[^"]*"/>','',s))
-    return sans(c),sans(p)
+def sticker():  # piste C lissée (2026-12-19) : silhouette de v8.py, pointes arrondies, bande uniforme, yeux ovales
+    from emote import emote_sticker; return emote_sticker()
 def punaise():
     ns={}; exec(part('pin5.py','\nV={'),ns)
     return ns['fe']([(-8.5,0),(8.5,0),(5.5,13),(12,22),(-12,22),(-5.5,13)],[3.2,3.2,2.2,3,3,2.2],15,0.07)

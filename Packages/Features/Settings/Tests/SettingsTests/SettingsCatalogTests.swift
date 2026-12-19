@@ -102,7 +102,7 @@ struct SettingsCatalogTests {
             #expect(symbol?.isFill == false && symbol == symbol?.outline, "\(section) is not an outline")
             #expect(UIImage.symbol(named: section.symbolName) != nil, "\(section)'s glyph does not resolve")
         }
-        #expect(SettingsSection.emojis.symbol == .emote, "the page's outline, not the emote buttons' fill")
+        #expect(SettingsSection.emojis.symbol == .emote, "the page's outline, as the emote buttons' (#3034)")
         #expect(SettingsSection.notifications.symbol == .bell, "no badge in a settings row")
     }
 

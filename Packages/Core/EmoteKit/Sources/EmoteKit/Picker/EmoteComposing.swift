@@ -35,7 +35,7 @@ public enum EmoteComposing {
         switch section {
         // The owner's (#2957); the tabs show their selection by tint.
         case .house: AppSymbol.sparkles.rawValue
-        // The emote, filled as every emote button (#2894).
+        // The emote, a control: its outline, as every emote button (#3034).
         case .smileys: AppSymbol.emote.name(role: .control)
         case .people: AppSymbol.handWave.rawValue
         case .nature: AppSymbol.leaf.rawValue
