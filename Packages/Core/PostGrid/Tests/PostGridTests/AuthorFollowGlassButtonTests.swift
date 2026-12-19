@@ -85,9 +85,16 @@ struct AuthorFollowGlassButtonTests {
         button.show(.followBack, animated: false)
         band.layoutIfNeeded()
         var ran = 0
+        let before = button.frame
         button.show(.following, animated: true)
-        #expect(button.isHidden, "a confirmation showed before the button went")
+        // ⚠️ IN PLACE (the owner, on device, 2026-12-19: it slid and its
+        // word stood out of its glass): the glass dematerializes where the
+        // button stands, the line unmoved, and only then does it leave.
+        #expect(button.isLeaving && !button.wearsGlass, "the glass did not go first")
+        #expect(button.frame == before, "the line moved the button while its glass went")
         #expect(button.face.word == "Follow", "a glyph stood in for the follow")
+        button.debugFinishLeaving()
+        #expect(button.isHidden && !button.isLeaving, "the button stayed on the line")
         button.atFold { ran += 1 }
         #expect(ran == 1, "the line waited for a fold that never comes")
         #expect(button.accessibilityLabel == "Following")

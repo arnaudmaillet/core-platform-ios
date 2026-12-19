@@ -156,7 +156,10 @@ struct SnapAuthorContextLineTests {
         line.layoutIfNeeded()
 
         marks.store.setRelation(.mutual, for: noah)
-        #expect(line.followButton.isHidden, "Follow showed a confirmation instead of going")
+        #expect(line.followButton.isLeaving || line.followButton.isHidden, "Follow showed a confirmation instead of going")
+        #expect(!line.followButton.wearsGlass, "Follow's glass did not go at once")
+        line.followButton.debugFinishLeaving()
+        #expect(line.followButton.isHidden)
         #expect(line.contextLine.text == "Friends", "Follows you did not become Friends with the button")
         #expect(line.contextLine.debugShowsGlyph)
         #expect(line.contextLine.superview?.accessibilityLabel == "Noah Brandt, friend")

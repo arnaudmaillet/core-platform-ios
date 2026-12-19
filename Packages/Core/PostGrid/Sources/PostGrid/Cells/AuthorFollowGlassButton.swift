@@ -97,6 +97,9 @@ public final class AuthorFollowGlassButton: UIButton {
     public let wording: AuthorFollowOffer.Wording
     /// Whether its configuration is the glass one (once in a window).
     public private(set) var wearsGlass = false
+    /// Whether its glass is dematerializing where it stands, before the
+    /// button leaves the line (`hide`).
+    public private(set) var isLeaving = false
 
     /// A glyph's glass is round: as wide as the host makes it tall. Under
     /// required, over a glyph's lowered hugging.
@@ -180,9 +183,10 @@ public final class AuthorFollowGlassButton: UIButton {
     /// one it leaves by. The word
     /// semibold at the row action's size (the app's subheadline); a glyph
     /// alone in its over-media face, swapped by the system's Replace.
-    static func configuration(for face: Face?, glass: Bool) -> UIButton.Configuration {
+    static func configuration(for face: Face?, glass: Bool, visible: Bool = true) -> UIButton.Configuration {
         var configuration = glass ? UIButton.Configuration.glass() : UIButton.Configuration.plain()
         configuration.cornerStyle = .capsule
+        let ink = visible ? Self.ink : .clear
         configuration.baseForegroundColor = ink
         let font = UIFont.scaledFont(forTextStyle: .subheadline, weight: .semibold)
         configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(font: font, scale: .medium)
@@ -210,59 +214,94 @@ public final class AuthorFollowGlassButton: UIButton {
     // MARK: - States, UIKit's motion
 
     /// Shows `face`: in a UIKit animation when seen — UIKit morphs the
-    /// glass and its content from the old configuration to the new; from
-    /// hidden, the glass materializes as the line's stack opens. No motion
-    /// of ours (the owner, 2026-12-19): no fade, no scale, no stand-in.
+    /// glass and its content from the old configuration to the new. No
+    /// motion of ours (the owner, 2026-12-19): no fade, no scale, no
+    /// stand-in.
+    ///
+    /// ⚠️ FROM HIDDEN, IN PLACE (the owner, on device, 2026-12-19: the
+    /// button slid, its word stood out of its glass, it crossed the name).
+    /// Unhidden inside the animation, the line's stack grew it from nothing
+    /// at the name's edge while the glass came: the frame, not the glass,
+    /// moved. Now the line takes its final layout at once with the button
+    /// there but unseen (the plain twin in a clear ink: the very size it
+    /// will have), and only then does UIKit materialize the glass and its
+    /// content where they stand.
     private func present(_ face: Face, animated: Bool) {
+        isLeaving = false
         guard animated else {
             setFace(face)
             isHidden = false
             apply(face, glass: window != nil)
             return
         }
-        if isHidden {
-            // The plain twin, unseen, is what the glass materializes from.
+        guard !isHidden else {
             UIView.performWithoutAnimation {
                 setFace(face)
-                apply(face, glass: false)
+                configuration = Self.configuration(for: face, glass: false, visible: false)
+                wearsGlass = false
+                isHidden = false
+                stackLayoutRoot?.layoutIfNeeded()
             }
+            animate(layout: false) { self.apply(face, glass: true) }
+            return
         }
-        animate {
+        // Word ↔ glyph: the glass reshapes with its own bounds, the line's
+        // other items staying where they are (the button is its last one).
+        animate(layout: true) {
             self.setFace(face)
             self.apply(face, glass: true)
-            self.isHidden = false
         }
     }
 
     /// Hides the button: in a UIKit animation when seen — the glass
-    /// dematerializes into an empty plain configuration, UIKit taking its
-    /// content out with it, and the line's stack closes around it.
-    /// ⚠️ EMPTY, not the plain twin: the twin's glyph stayed bare after the
-    /// glass had gone and cut when the stack hid it (filmed on the
-    /// simulator, 2026-12-19).
+    /// dematerializes WHERE IT STANDS into its plain twin in a clear ink
+    /// (the same size: nothing moves, its content goes with the glass), and
+    /// only once it has gone does the button leave the line, at once.
+    /// ⚠️ NOT HIDDEN INSIDE THE ANIMATION: the line's stack then closed it
+    /// to nothing as the glass went, and on device the glass slid left and
+    /// its word stood out of it (the owner, 2026-12-19).
     private func hide(animated: Bool) {
         guard animated, window != nil, !isHidden else {
             isHidden = true
             return
         }
-        animate {
-            self.configuration = Self.configuration(for: nil, glass: false)
+        let face = self.face
+        isLeaving = true
+        animate(layout: false, changes: {
+            self.configuration = Self.configuration(for: face, glass: false, visible: false)
             self.wearsGlass = false
-            self.isHidden = true
+        }, completion: { [weak self] in self?.finishLeaving() })
+    }
+
+    /// The glass gone, the button leaves the line at once — unless it was
+    /// shown again meanwhile.
+    private func finishLeaving() {
+        guard isLeaving else { return }
+        isLeaving = false
+        UIView.performWithoutAnimation {
+            isHidden = true
+            stackLayoutRoot?.layoutIfNeeded()
         }
     }
 
-    /// `changes` inside UIKit's spring, the line laid out in it: the
-    /// block UIKit animates its own configuration change in.
-    private func animate(_ changes: @escaping () -> Void) {
-        let root = stackLayoutRoot
+    #if DEBUG
+    /// The dematerialize's end, now. Tests.
+    public func debugFinishLeaving() { finishLeaving() }
+    #endif
+
+    /// `changes` inside UIKit's spring — the block UIKit animates its own
+    /// configuration change in — with the line laid out in it only when the
+    /// button's own size changes (`layout`).
+    private func animate(layout: Bool, changes: @escaping () -> Void, completion: (() -> Void)? = nil) {
+        let root = layout ? stackLayoutRoot : nil
         UIView.animate(
             springDuration: Self.motionDuration, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
             animations: {
                 changes()
                 root?.layoutIfNeeded()
-            }
+            },
+            completion: { _ in completion?() }
         )
     }
 
