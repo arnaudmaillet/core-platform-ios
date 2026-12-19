@@ -263,7 +263,7 @@ extension MapboxCanvas {
     /// The chrome (#2921) read again: the faces keep off it, the Mapbox
     /// marks sit bottom-left above the row, the (i) in grey.
     func refreshCalmChrome() {
-        // The free map's reticle follows the chrome (DEBUG `-map-free-nav`).
+        // The reticle follows the chrome (`MapboxCanvas+FreeNav`).
         refreshFreeNavReticle()
         guard let chrome = calmChrome?() else { return }
         faces.keepOut = chrome.keepOut

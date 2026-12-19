@@ -48,15 +48,15 @@ extension MapboxCanvas {
         let heard = visitHeardFaces(posts)
         var picked = PlacementTopThree.pick(posts, viewport: viewport, current: current, heard: heard)
         picked = ledBySound(picked, among: posts, viewport: viewport, heard: heard)
-        // The focused post first (#2803), while the map is snapped: drawn in
-        // the resting layout or only thanks to its boost (⚠️ the resting
-        // layout leaves the boost out: a focus a neighbour hides there lost
-        // its place, and the halo went back to the old face, the owner
+        // The focused post first, while a post is heard: drawn in the
+        // resting layout or only thanks to its boost (⚠️ the resting layout
+        // leaves the boost out: a focus a neighbour hides there lost its
+        // place, and the halo went back to the old face, the owner
         // 2026-12-09), else the face hiding it.
-        let navigator = snappedNav
+        let navigator = focusNav
         if !navigator.mode.isFree,
-           let focus = snappedShownFocus(drawn: Set(posts.map(\.id)).union(snappedCandidates().map(\.id))) {
-            picked = MapSnappedOrder.three(focus: focus, ranked: picked)
+           let focus = shownFocus(drawn: Set(posts.map(\.id)).union(focusCandidates().map(\.id))) {
+            picked = MapFocusOrder.three(focus: focus, ranked: picked)
             if focus != navigator.focusID { navigator.follow(focus) }
         }
         // A lead or a focus put first keeps the three fair (#2939).
@@ -77,8 +77,6 @@ extension MapboxCanvas {
         #endif
         let changed = faces.setTopThree(picked)
         if changed { accessibility.setNeedsRebuild() }
-        // A new heard face, or a new zoom, at rest: its satellites (#2982).
-        freezeSatellites(force: false)
         // The heard face grows away from the screen's edge: the free map it
         // keeps a margin inside (#2811).
         faces.freeArea = viewport

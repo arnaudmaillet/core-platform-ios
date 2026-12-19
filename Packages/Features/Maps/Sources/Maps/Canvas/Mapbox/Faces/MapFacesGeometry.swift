@@ -77,8 +77,8 @@ struct MapFaceInstance: Equatable {
         /// The heard text tile's words (#2952, `MapTextTileTexture`): its
         /// lines over its bubble, by `MapFaceUniforms.text`.
         static let textTile: UInt32 = 256
-        /// The second face wearing its words (#2982, r26): the aimed text
-        /// target beside the heard tile, or the two of a commit's crossing —
+        /// The second face wearing its words (#2982, r26): the text tile
+        /// shrinking while the next one grows —
         /// by `MapFaceUniforms.text`'s y and w, its own texture.
         static let textTileSecond: UInt32 = 512
 

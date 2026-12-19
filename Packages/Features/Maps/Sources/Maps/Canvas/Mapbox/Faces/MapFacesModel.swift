@@ -2,27 +2,6 @@ import CoreGraphics
 import CoreLocation
 import simd
 
-/// A face's shape as drawn: its width over its height (1 the square) and its
-/// corner over its radius (1 the circle) — `MapFaceMotion.Sample`'s.
-struct MapFaceVisualShape: Equatable {
-    var aspect: Double
-    var corner: Double
-
-    /// From `from` toward `to` by `weight` (0…1); the aspect through its
-    /// logarithm, so 4:5 and 5:4 are as far from the square.
-    static func mix(_ from: MapFaceVisualShape, _ to: MapFaceVisualShape, weight: Double) -> MapFaceVisualShape {
-        let weight = min(max(weight, 0), 1)
-        let aspect = exp(log(max(from.aspect, 0.01)) * (1 - weight) + log(max(to.aspect, 0.01)) * weight)
-        return MapFaceVisualShape(aspect: aspect, corner: from.corner + (to.corner - from.corner) * weight)
-    }
-
-    /// Whether `other` is this shape, near enough that no one would see
-    /// the difference.
-    func isNear(_ other: MapFaceVisualShape) -> Bool {
-        abs(aspect - other.aspect) < 0.01 && abs(corner - other.corner) < 0.01
-    }
-}
-
 /// One identity on the faces layer (#2628): where it stands, how much it
 /// matters, its pictures, its place in the last layout and its springs.
 struct MapFaceRecord {
@@ -77,26 +56,13 @@ struct MapFaceRecord {
     /// Its place in the last layout; nil when the layout left it out.
     var tier: PlacementTier?
     var offset: CGVector = .zero
-    /// Its diameter when not its tier's: a spread satellite's (#2822).
+    /// Its diameter when not its tier's: a flower's petal's (#2822).
     var diameter: Double?
     /// It left the map: it springs out, then goes.
     var isLeaving = false
     var motion: MapFaceMotion
     /// What it shows now (stepped while it moves).
     var current: MapFaceMotion.Sample
-    /// A visual scale over what its springs draw (#2931, the swipe
-    /// scrubbing the step): its size. 1: none.
-    var visualScale = 1.0
-    /// A visual shape over what its springs draw (#2931): the aspect and
-    /// corner a scrubbed face morphs toward with the slide, so a face that
-    /// will stand as a 4:5 rectangle turns into one as it grows. Nil: none.
-    var visualShape: MapFaceVisualShape?
-    /// A visual offset over its springs' (#2931): the scrubbed face moves
-    /// toward its place after the step with the slide. Zero: none.
-    var visualOffset: CGVector = .zero
-    /// A visual opacity over its springs' (#2982, r24: the other satellites
-    /// dim while a target is aimed). 1: none.
-    var visualAlpha = 1.0
 
     var isHidden: Bool { isConcealed }
     /// Its outline as the placement places it: its shape, its picture's
@@ -106,14 +72,8 @@ struct MapFaceRecord {
         shape.tile = tile
         return shape
     }
-    /// What it draws now: its springs' sample, under the scrub's shape.
-    var drawn: MapFaceMotion.Sample {
-        var drawn = current
-        if let shape = visualShape { drawn = drawn.aspected(shape.aspect).cornered(shape.corner) }
-        drawn.dx += Double(visualOffset.dx)
-        drawn.dy += Double(visualOffset.dy)
-        return drawn
-    }
+    /// What it draws now: its springs' sample.
+    var drawn: MapFaceMotion.Sample { current }
     var hasPicture: Bool { cell != MapFaceInstance.noCell }
 }
 
@@ -257,8 +217,8 @@ struct MapFacesModel {
     /// from the edge, a margin inside, and the camera stays (the owner,
     /// 2026-12-10: no second movement after a zoom out).
     private(set) var edgeShift: (id: String, shift: CGVector)?
-    /// While set, every retarget springs at its response (DEBUG
-    /// `-map-free-nav`'s un-hearing, `MapFaceQuickSprings`).
+    /// While set, every retarget springs at its response (free
+    /// navigation's un-hearing, `MapFaceQuickSprings`).
     var quickSprings: MapFaceQuickSprings?
 
     /// The heard face's move off the edge changes: its springs take it (and
@@ -435,7 +395,7 @@ struct MapFacesModel {
 
     // MARK: - Layouts
 
-    /// `entry` alone, now (DEBUG `-map-free-nav`'s un-hearing): its face
+    /// `entry` alone, now (free navigation's un-hearing): its face
     /// springs to that slot and tier; the others wait for the pass.
     mutating func apply(_ entry: PlacementEntry, at time: Double) {
         guard records[entry.id]?.isLeaving == false else { return }
@@ -502,12 +462,20 @@ struct MapFacesModel {
     }
 
     /// How far a heard face of half size `halves` round `centre` moves so it
-    /// sits `margin` inside `free`: the opposite of the camera's least move
-    /// (`MapSnappedCamera.nudge`) — the face comes in, the map stays. Nil
-    /// when it already sits there. Pure.
+    /// sits `margin` inside `free` (#2811, the owner 2026-12-10: a face
+    /// chosen at rest after a zoom out landed against the screen's edge):
+    /// the least move — the face comes in, the map stays; too large to fit
+    /// on an axis, it is centred on it. Nil when it already sits there.
+    /// Pure.
     static func edgeShift(centre: CGPoint, halves: CGSize, free: CGRect, margin: CGFloat) -> CGVector? {
-        MapSnappedCamera.nudge(target: centre, face: halves, free: free, margin: margin)
-            .map { CGVector(dx: -$0.dx, dy: -$0.dy) }
+        guard halves != .zero, free.width > 0, free.height > 0 else { return nil }
+        func axis(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat, _ mid: CGFloat) -> CGFloat {
+            guard low <= high else { return mid - value }
+            return value < low ? low - value : value > high ? high - value : 0
+        }
+        let dx = axis(centre.x, free.minX + halves.width + margin, free.maxX - halves.width - margin, free.midX)
+        let dy = axis(centre.y, free.minY + halves.height + margin, free.maxY - halves.height - margin, free.midY)
+        return dx == 0 && dy == 0 ? nil : CGVector(dx: dx, dy: dy)
     }
 
     /// `record`'s corner at `tier`, as its springs carry it: its shape's at
@@ -521,7 +489,7 @@ struct MapFacesModel {
     }
 
     /// `record`'s diameter as a face at `tier`, in points: its own (a
-    /// spread satellite's, #2822), its tile's at the first top tier (#2952),
+    /// flower petal's, #2822), its tile's at the first top tier (#2952),
     /// a media's heard size (#2811), else the tier's.
     func diameter(of record: MapFaceRecord, at tier: PlacementTier) -> Double {
         if let own = record.diameter { return own }
@@ -619,59 +587,6 @@ struct MapFacesModel {
         return moving
     }
 
-    /// Every moving face at its goal at once, no spring (#2923's bell: the
-    /// arrival's faces stand in their layout at its top and grow with the
-    /// zoom in instead); finished leavers go.
-    mutating func settleAll(at time: Double) {
-        for id in active {
-            guard var record = records[id] else { continue }
-            record.motion.snap(record.motion.target, at: time)
-            records[id] = record
-        }
-        step(at: time)
-    }
-
-    /// `id` draws at `scale` times what its springs draw (#2931), its place
-    /// unchanged.
-    mutating func setVisualScale(_ scale: Double, of id: String) {
-        guard records[id] != nil, records[id]?.visualScale != scale else { return }
-        records[id]?.visualScale = scale
-    }
-
-    /// `id` draws at `shape`'s aspect and corner (#2931); nil, its springs'.
-    mutating func setVisualShape(_ shape: MapFaceVisualShape?, of id: String) {
-        guard records[id] != nil, records[id]?.visualShape != shape else { return }
-        records[id]?.visualShape = shape
-    }
-
-    /// `id` draws `offset` away from its springs' place (#2931).
-    mutating func setVisualOffset(_ offset: CGVector, of id: String) {
-        guard records[id] != nil, records[id]?.visualOffset != offset else { return }
-        records[id]?.visualOffset = offset
-    }
-
-    /// `id` draws at `alpha` times its springs' opacity (#2982, r24).
-    mutating func setVisualAlpha(_ alpha: Double, of id: String) {
-        guard records[id] != nil, records[id]?.visualAlpha != alpha else { return }
-        records[id]?.visualAlpha = alpha
-    }
-
-    /// The scrubbed step committed (#2931): `id`'s springs take over from
-    /// what it draws now — size, shape and place — and the visual layers
-    /// go, so the layout after the step springs on from there, unseen.
-    mutating func bakeVisual(of id: String, at time: Double) {
-        guard var record = records[id] else { return }
-        var drawn = record.drawn
-        drawn.scale *= record.visualScale
-        record.motion.snap(drawn, at: time)
-        record.current = record.motion.sample(at: time)
-        record.visualScale = 1
-        record.visualShape = nil
-        record.visualOffset = .zero
-        records[id] = record
-        active.insert(id)
-    }
-
     /// Whether `record` draws anything now.
     func isDrawn(_ record: MapFaceRecord) -> Bool {
         !record.isHidden && isOnTheMap(record)
@@ -748,7 +663,7 @@ struct MapFacesModel {
         // The corner rides in the flags' high bits (#2648): a circle's are 0.
         // At the face's drawn short side (#2949): the shaders, the author
         // mark and the halo read it there.
-        let side = now.scale * record.visualScale * Double(size) * MapFaceAspect.shortShare(of: now.aspect)
+        let side = now.scale * Double(size) * MapFaceAspect.shortShare(of: now.aspect)
         flags |= MapFaceInstance.Flags.cornerBits(corners.corner(now.corner, side: side))
         let rim = Float(now.dot) * dotRimWidth + Float(1 - now.dot) * rimWidth
         // Only a top face animates its sheet: one that left the three stands
@@ -761,8 +676,8 @@ struct MapFacesModel {
         }
         return MapFaceInstance(
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
-            offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale * record.visualScale), size: size,
-            alpha: Float(now.opacity * record.visualAlpha), dot: Float(now.dot), cell: record.cell,
+            offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale), size: size,
+            alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell,
             // A text post's tile wears no mark (#2952): its words say what it is.
             badge: record.tile != nil && record.tier == .topFirst ? MapFaceInstance.noCell : record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,
@@ -796,8 +711,8 @@ struct MapFacesModel {
               isDrawn(record) || (includingHidden && isOnTheMap(record)),
               let anchor = placing(record.anchor) else { return nil }
         let now = record.drawn
-        let outline = outline(of: now, visualScale: record.visualScale)
-        let scale = anchor.scale * record.visualScale
+        let outline = outline(of: now)
+        let scale = anchor.scale
         return MapFaceSlot(
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
             radius: outline.radius * scale, isDot: now.dot >= 0.5, tier: tier,
@@ -811,14 +726,12 @@ struct MapFacesModel {
     /// its corner — a rounded square's turning to the dot's circle as it
     /// fades to one (#2648) — and its aspect (#2785). A circle's corner is
     /// its radius; a rectangle's is measured on its short side, whose tile
-    /// it wears. The corner is the one its size draws (#2949): `visualScale`
-    /// is what the scrub draws over the springs (#2931); the outline stays
-    /// at the springs' size, the caller scales it.
-    func outline(of sample: MapFaceMotion.Sample, visualScale: Double = 1) -> MapFaceOutline {
+    /// it wears. The corner is the one its size draws (#2949).
+    func outline(of sample: MapFaceMotion.Sample) -> MapFaceOutline {
         let radius = sample.scale * largestDiameter / 2
         let short = radius * MapFaceAspect.shortShare(of: sample.aspect)
         guard sample.corner != 1 else { return MapFaceOutline(radius: radius, corner: short, aspect: sample.aspect) }
-        let corner = placement.cornerRule.corner(sample.corner, side: 2 * short * visualScale)
+        let corner = placement.cornerRule.corner(sample.corner, side: 2 * short)
         return MapFaceOutline(
             radius: radius, corner: short * (corner * (1 - sample.dot) + sample.dot), aspect: sample.aspect
         )

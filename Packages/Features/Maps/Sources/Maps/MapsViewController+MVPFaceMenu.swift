@@ -28,13 +28,6 @@ extension MapsViewController {
         press.delegate = delegate
         mvp.faceMenuPress = delegate
         mapbox.mapView.addGestureRecognizer(press)
-        // The snapped navigator's press-and-move (#2803) waits for this one
-        // to fail: a still press on a face is the menu's, a press that moves
-        // stays the navigator's.
-        for other in mapbox.mapView.gestureRecognizers ?? [] where other !== press
-            && other is UILongPressGestureRecognizer && other.delegate === mapbox.snappedGestureDelegate {
-            other.require(toFail: press)
-        }
         let anchor = MapFaceMenuAnchor()
         view.insertSubview(anchor, belowSubview: barsStack)
         mvp.faceMenuAnchor = anchor
@@ -60,11 +53,9 @@ extension MapsViewController {
         presentFaceMenu(id)
     }
 
-    /// The menu of face `id`, beside it where it is drawn now. Nothing while
-    /// a step's glide carries the faces: the face would slide from under
-    /// the finger and the menu.
+    /// The menu of face `id`, beside it where it is drawn now.
     func presentFaceMenu(_ id: String) {
-        guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil, !mapbox.snappedIsFlying,
+        guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil,
               let annotation = mapbox.store.entry(id)?.marker as? MapAnnotation,
               let face = mapbox.faceFrame(of: id)?.frame, let anchor = mvp.faceMenuAnchor else { return }
         // The face's tap lets go: the lift that ends this press opens nothing.

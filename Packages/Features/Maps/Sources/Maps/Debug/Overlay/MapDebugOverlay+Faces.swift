@@ -9,8 +9,8 @@ import UIKit
 // layout as it lands, against the last.
 
 extension MapDebugOverlay {
-    /// A face the last pass took off the map, where it stood (a ghost).
-    struct Ghost {
+    /// A face the last pass took off the map, where it stood (a departure).
+    struct Departure {
         let id: String
         let anchor: MapFaceAnchor
         let offset: CGVector
@@ -26,13 +26,13 @@ extension MapDebugOverlay {
         changes = found
         churn = counted
         // Where each face that leaves stands now, before the springs take it.
-        ghosts = []
+        departures = []
         if let frame = faces.lastFrame {
             for change in found where change.kind == .left {
                 guard let record = faces.model.records[change.id],
                       let slot = faces.model.slot(of: change.id, placing: { frame.placed($0) }),
                       let anchor = frame.screenPoint(record.anchor) else { continue }
-                ghosts.append(Ghost(
+                departures.append(Departure(
                     id: change.id, anchor: record.anchor,
                     offset: CGVector(dx: slot.centre.x - anchor.x, dy: slot.centre.y - anchor.y),
                     radius: CGFloat(slot.radius), reason: change.reason.text
@@ -41,7 +41,6 @@ extension MapDebugOverlay {
         }
         let faceCount = layout.entries.count { $0.tier.isFace }
         hub.record(.pass, "#\(passes) churn \(counted.text); \(faceCount) faces, \(layout.entries.count - faceCount) dots")
-        reachDirty = true
         if hub.isOn(.changes), !found.isEmpty {
             MapDebugOverlayView.showThenFade(view.changes, hold: 0.5, fade: 1)
         }
@@ -52,7 +51,7 @@ extension MapDebugOverlay {
     // MARK: - Face changes
 
     /// Each face the last pass changed, outlined by what happened to it,
-    /// with its tiers and the reason; a ghost where each face that left
+    /// with its tiers and the reason; a dashed ring where each face that left
     /// stood.
     func buildChanges() -> MapDebugDrawing {
         var drawing = MapDebugDrawing()
@@ -65,12 +64,12 @@ extension MapDebugOverlay {
             let tiers = "\(MapDebugFaceChanges.name(change.from))→\(MapDebugFaceChanges.name(change.to))"
             drawing.label("\(tiers) \(change.reason.text)", at: CGPoint(x: box.midX, y: box.maxY), color, below: true)
         }
-        for ghost in ghosts {
-            guard let anchor = frame.screenPoint(ghost.anchor) else { continue }
-            let centre = CGPoint(x: anchor.x + ghost.offset.dx, y: anchor.y + ghost.offset.dy)
-            drawing.circle(centre, max(ghost.radius, 3), MapDebugPalette.left, width: 1.5, dash: [3, 2],
+        for departure in departures {
+            guard let anchor = frame.screenPoint(departure.anchor) else { continue }
+            let centre = CGPoint(x: anchor.x + departure.offset.dx, y: anchor.y + departure.offset.dy)
+            drawing.circle(centre, max(departure.radius, 3), MapDebugPalette.left, width: 1.5, dash: [3, 2],
                            fill: MapDebugPalette.left.withAlphaComponent(0.25))
-            drawing.label("left: \(ghost.reason)", at: CGPoint(x: centre.x, y: centre.y + ghost.radius), MapDebugPalette.left,
+            drawing.label("left: \(departure.reason)", at: CGPoint(x: centre.x, y: centre.y + departure.radius), MapDebugPalette.left,
                           below: true)
         }
         return drawing

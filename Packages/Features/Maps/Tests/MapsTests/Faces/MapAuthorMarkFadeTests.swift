@@ -6,18 +6,12 @@ import Testing
 /// The author mark across the heard look's changes. #2952 (the owner's
 /// device check 2026-12-15: "the avatar badge blinks at the end of the
 /// annotation's resize animation") faded it out of the heard look; #2995
-/// (2026-12-17, the heard pill gone) keeps it on the heard face. Whatever
-/// drives the change (the finger, the springs) and whenever the halo's flag
-/// moves (the step's release, the drop's landing), the mark stays whole on
-/// every frame: never a frame where it pops.
+/// (2026-12-17, the heard pill gone) keeps it on the heard face. Whenever
+/// the halo's flag moves, the mark stays whole on every frame: never a frame
+/// where it pops.
 struct MapAuthorMarkFadeTests {
     enum Kind: String, CaseIterable, CustomTestStringConvertible {
         case media, text
-        var testDescription: String { rawValue }
-    }
-
-    enum Driver: String, CaseIterable, CustomTestStringConvertible {
-        case swipe, springs
         var testDescription: String { rawValue }
     }
 
@@ -59,38 +53,16 @@ struct MapAuthorMarkFadeTests {
         return Double(mark.alpha / face.alpha)
     }
 
-    /// `a` changes from `from` to `to` as the scene drives it, the halo's
-    /// flag moving where the scene moves it; the mark's opacity each frame.
-    /// - swipe: the finger morphs it toward its size and shape after the
-    ///   step (the scrub's visual layers), the halo staying on the heard face
-    ///   till the release; released, the springs go on from what it draws.
-    /// - springs: the step at once (a tap, a flick, the rotor), the halo's
-    ///   drop landing on the face it heads for a while later.
-    func samples(_ kind: Kind, from: PlacementTier, to: PlacementTier, by driver: Driver) throws -> [Double] {
+    /// `a` changes from `from` to `to` on its springs, as the scene drives
+    /// it, the halo's flag moving where the scene moves it — the halo landing
+    /// on the face it heads for a while later; the mark's opacity each frame.
+    func samples(_ kind: Kind, from: PlacementTier, to: PlacementTier) -> [Double] {
         var model = model(kind, tier: from)
         let heardAtFirst = from == .topFirst
         if heardAtFirst { model.setHalo("a") }
         var samples = [markOpacity(model)]
         var now = 5.0
-        if driver == .swipe {
-            let record = try #require(model.records["a"])
-            let base = record.current.scale * model.largestDiameter
-            let final = model.diameter(of: record, at: to)
-            let own = MapFaceVisualShape(aspect: record.current.aspect, corner: record.current.corner)
-            var after = record
-            after.tier = to
-            let goal = model.goal(of: after)
-            let finalShape = MapFaceVisualShape(aspect: goal.aspect, corner: goal.corner)
-            for index in 1...30 {
-                let weight = Double(index) / 30
-                model.setVisualScale((base + (final - base) * weight) / base, of: "a")
-                model.setVisualShape(MapFaceVisualShape.mix(own, finalShape, weight: weight), of: "a")
-                samples.append(markOpacity(model))
-            }
-            now += 0.5
-            model.bakeVisual(of: "a", at: now)
-        }
-        // The step: the halo leaves the face it was on at once; the face it
+        // The change: the halo leaves the face it was on at once; the face it
         // heads for wears it once the drop lands (`MapFacesScene.setHaloFace`).
         if heardAtFirst { model.setHalo(nil) }
         model.apply(layout(to), at: now)
@@ -112,19 +84,19 @@ struct MapAuthorMarkFadeTests {
     /// #2995 (the owner, 2026-12-17): with the heard pill gone, a known
     /// author's mark stays on the heard face and on a grown text tile —
     /// #2952's fade is reversed. Leaving the heard look, the mark is whole on
-    /// every frame, whatever drives the change: never a dip, never a pop.
-    @Test(arguments: Kind.allCases, Driver.allCases)
-    func aFaceLeavingTheHeardLookKeepsItsMarkWhole(kind: Kind, driver: Driver) throws {
-        let samples = try samples(kind, from: .topFirst, to: .topSecond, by: driver)
+    /// every frame: never a dip, never a pop.
+    @Test(arguments: Kind.allCases)
+    func aFaceLeavingTheHeardLookKeepsItsMarkWhole(kind: Kind) {
+        let samples = samples(kind, from: .topFirst, to: .topSecond)
         #expect(samples.allSatisfy { abs($0 - 1) < 0.01 }, "whole throughout: \(samples)")
         #expect(largestStep(samples) <= Self.largestStep, "\(samples)")
     }
 
     /// Growing into the heard look, the mark stays whole too (#2995): the
     /// heard face wears its author's mark, at the drop's landing and after.
-    @Test(arguments: Kind.allCases, Driver.allCases)
-    func aFaceGrowingIntoTheHeardLookKeepsItsMarkWhole(kind: Kind, driver: Driver) throws {
-        let samples = try samples(kind, from: .topSecond, to: .topFirst, by: driver)
+    @Test(arguments: Kind.allCases)
+    func aFaceGrowingIntoTheHeardLookKeepsItsMarkWhole(kind: Kind) {
+        let samples = samples(kind, from: .topSecond, to: .topFirst)
         #expect(samples.allSatisfy { abs($0 - 1) < 0.01 }, "whole throughout: \(samples)")
         #expect(largestStep(samples) <= Self.largestStep, "\(samples)")
     }

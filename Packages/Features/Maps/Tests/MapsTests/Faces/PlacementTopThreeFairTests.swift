@@ -172,7 +172,7 @@ struct MapFingerWatchTests {
         let watch = MapFingerWatch { lifts.count += 1 }
         #expect(MapFingerWatch.mayPick(movers: 0, fingers: watch.fingers))
         watch.fingersLanded(1)
-        #expect(!MapFingerWatch.mayPick(movers: 0, fingers: watch.fingers), "a scrub's finger let the three change")
+        #expect(!MapFingerWatch.mayPick(movers: 0, fingers: watch.fingers), "a finger held still let the three change")
         watch.fingersLanded(1)
         watch.fingersLifted(1)
         #expect(watch.isDown && lifts.count == 0, "one of two fingers lifted")

@@ -233,14 +233,8 @@ extension AppContainer {
         MapFaceCornerPanel.entry
     }
 
-    /// The debug dashboard's "Map: focus spot" (#2942): where the heard post
-    /// sits, 42, 50 or 55 % of the map's height, switched live.
-    func makeMapFocusSpotDebugEntry() -> DebugDashboard.Entry {
-        MapFocusSpotPanel.entry()
-    }
-
-    /// The debug dashboard's "Map: teaching" (#2940): the ghost thumb's and
-    /// the edge zoom hint's "shown once" marks, and their reset.
+    /// The debug dashboard's "Map: teaching" (#2940): the edge zoom hint's
+    /// "shown once" marks, and their reset.
     func makeMapTeachingDebugEntry() -> DebugDashboard.Entry {
         MapTeachingPanel.entry()
     }

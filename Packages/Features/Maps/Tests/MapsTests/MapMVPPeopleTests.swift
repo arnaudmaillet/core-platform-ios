@@ -64,8 +64,7 @@ struct MapFaceAuthorMarkTests {
         text.setAuthor(7, for: "a")
         let tile = PlacementShape.Tile(aspect: 2.8, side: 140, corner: MapFaceShape.squareCorner)
         _ = text.setTile(tile, for: "a", at: 5)
-        text.setVisualShape(MapFaceVisualShape(aspect: 2.8, corner: MapFaceShape.squareCorner), of: "a")
-        #expect(text.instances().count == 2, "the grown tile wears it")
+        #expect(text.instances().count == 2, "the tile wears it")
     }
 
     /// A circle's corner is at 45° on its outline; a rounded square's

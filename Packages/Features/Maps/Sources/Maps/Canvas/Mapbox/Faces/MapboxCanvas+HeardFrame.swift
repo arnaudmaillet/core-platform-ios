@@ -9,7 +9,7 @@ extension MapboxCanvas {
     }
 
     /// Face `id`'s drawn frame in the map view and its corner, as it is
-    /// drawn now — a swipe's growth and morph included (#2931): what the
+    /// drawn now — its growth and morph included (#2931): what the
     /// face menu opens beside (#2995). Nil for a dot, a face not drawn, or
     /// while the last frame drew another camera.
     func faceFrame(of id: String) -> (frame: CGRect, corner: CGFloat)? {

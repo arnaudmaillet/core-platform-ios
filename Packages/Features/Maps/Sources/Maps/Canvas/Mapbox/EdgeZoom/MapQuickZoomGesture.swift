@@ -68,9 +68,8 @@ enum MapQuickZoomRule {
 ///
 /// ⚠️ IT DELAYS NOTHING: no gesture waits for it to fail, and it never holds
 /// a touch back from the view. Its claim on a second touch is read by the
-/// others (`claims`): the snapped swipe and long press refuse that touch —
-/// a step or a scrub always starts from a first touch — and so does the
-/// edge zoom.
+/// others (`claims`): the edge zoom refuses that touch, and the map's pan
+/// waits for this one to fail (`installFreeNav`).
 final class MapQuickZoomRecognizer: UIGestureRecognizer {
     /// Whether a tap there (in the recogniser's view) may lead to a quick
     /// zoom: the map's ground, not a face (the face opens at the tap).
@@ -147,7 +146,7 @@ final class MapQuickZoomRecognizer: UIGestureRecognizer {
             return
         }
         guard isSecondTouch else {
-            // A first touch that slides is a step's or a pan's.
+            // A first touch that slides is a pan's.
             if slid > MapQuickZoomRule.tapSlop { fail() }
             return
         }

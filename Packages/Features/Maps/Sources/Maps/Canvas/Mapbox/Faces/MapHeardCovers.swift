@@ -10,7 +10,7 @@ import MediaCore
 /// the three — loads its post's cover (the pin's URL: the feed's poster of
 /// the same post) at `bucket`, and the scene draws it through the live
 /// picture's path (`MapFacesLive.setStill`) till the clip's first frame
-/// takes over. The other two, and the posts a step may land on next, are
+/// takes over. The other two, and the posts that may be heard next, are
 /// fetched ahead at the same size, so the next heard face is sharp at once.
 @MainActor
 final class MapHeardCovers {

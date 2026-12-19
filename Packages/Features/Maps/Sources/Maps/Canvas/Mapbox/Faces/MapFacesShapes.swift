@@ -116,7 +116,7 @@ enum MapFaceShape: Sendable, Equatable, Hashable, CaseIterable {
 /// Read from the face's DRAWN short side wherever a corner is drawn or
 /// placed — the instances (shaders, author mark), the slots (halo, taps,
 /// hero), the placement's boxes — so the corner follows every resize
-/// continuously: a scrub, a step, the top three, a zoom, the flower. A
+/// continuously: the heard face's growth, the top three, a zoom, the flower. A
 /// circle stays a circle: the rule is linear in the corner, from the tile's
 /// (`squareCorner`) to the circle's 1, so a face morphing to a dot keeps
 /// its morph. Pure.

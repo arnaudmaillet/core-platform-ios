@@ -8,11 +8,11 @@ import UIKit
 extension MapboxCanvas {
     /// A visit opens: the posts `heard` in the last two visits stay out of
     /// the three while others are in view, the heard post first, for the
-    /// whole visit; the focus a step left goes; the three are picked again
+    /// whole visit; the focus the last visit left goes; the three are picked again
     /// at rest — the opening's one change.
     func openVisit(heard: [PostID: Date]) {
         visitHeard = heard
-        snappedNav.forgetFocus()
+        focusNav.forgetFocus()
         guard MapFingerWatch.mayPick(movers: movers, fingers: fingerWatch.fingers) else { return }
         scheduleTopThreePick()
     }

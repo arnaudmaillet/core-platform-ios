@@ -13,7 +13,7 @@ import Testing
 /// circle, a rounded square, the heard media's 4:5) where it is drawn; no two
 /// overlap, two petals of one flower keep 6 pt, and nothing covers a
 /// flower's dot — from scratch at every zoom the flowers show at, and through
-/// a selection stepping round the flowers, as the snapped map steps. The
+/// a selection moving round the flowers, as the heard face does. The
 /// focus grows to its full size and pushes the faces in its way aside (the
 /// owner's device 2026-12-13, "la loupe qui pousse", `PlacementLens`): the
 /// only overlap allowed is a face's last resort, under the focus.
@@ -168,9 +168,9 @@ struct PlacementFlowerOverlapTests {
         #expect(found.isEmpty, "allowance \(allowance): \(found.count) overlaps: \(found.prefix(12))")
     }
 
-    /// Stepping the selection round the flowers — a petal, an anchor, a
-    /// single face, a post hidden past a flower's ten, none — as the snapped
-    /// map does: no face ever overlaps another but under the focus, and
+    /// Moving the selection round the flowers — a petal, an anchor, a
+    /// single face, a post hidden past a flower's ten, none — as the heard
+    /// face does: no face ever overlaps another but under the focus, and
     /// #2829 holds — no face drops, and every petal of a flower the focus is
     /// not in was laid where it rested (the lens may push it aside).
     @Test(arguments: [1.0, 0.35])

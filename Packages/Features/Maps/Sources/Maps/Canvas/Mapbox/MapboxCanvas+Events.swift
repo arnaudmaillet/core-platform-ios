@@ -59,7 +59,7 @@ extension MapboxCanvas {
             self?.countryLayer.onTouchDown?()
             // Any touch stops the MVP's automatic move at once (#2923).
             self?.stopCalmMove()
-            // A touch catching the free map's glide frees it (DEBUG).
+            // A touch catching the glide frees the map.
             self?.freeNavTouchedDown()
         }
         mapView.addGestureRecognizer(touchDown)
@@ -197,11 +197,10 @@ extension MapboxCanvas {
     /// The app's move holds the faces' layout (#2863, `PlacementFreeze`)
     /// when it keeps the zoom, the bearing and the pitch: the faces slide
     /// with the map, none comes or goes. Any other — or one that may not
-    /// hold (`holdsFaces`: a reach, a free pan's inertia) — lays them as the
-    /// camera goes.
+    /// hold (`holdsFaces`) — lays them as the camera goes.
     ///
     /// The calm camera (#2923, `calmMove`): an `automatic` animated move —
-    /// every one but the viewer's own (a free pan's inertia, a rebound) —
+    /// every one but the viewer's own —
     /// takes one of three shapes by distance, at most a second, north and
     /// the tilt kept.
     func move(to target: CameraOptions, motion: MapCameraMotion, holdsFaces: Bool = true, automatic: Bool = true) {
@@ -296,7 +295,7 @@ extension MapboxCanvas {
         #if DEBUG
         debugOverlay?.latchReset("the camera moved")
         #endif
-        snappedNav.mapMoved()
+        focusNav.mapMoved()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
         guard !instantRestPending else { return }
         delegate?.canvasWillMove(self)
@@ -345,7 +344,7 @@ extension MapboxCanvas {
         // At rest: the faces' last pass runs at the exact camera (#2628).
         faces.setNeedsFrame()
         scheduleTopThreePick()
-        snappedNav.mapRested()
+        focusNav.mapRested()
         freeNavRested()
         delegate?.canvasDidRest(self)
         accessibility.setNeedsRebuild()
@@ -411,10 +410,9 @@ extension MapboxCanvas: GestureManagerDelegate {
             countryLayer.onMapGesture?()
             // The viewer moves the map: the faces are laid again (#2863).
             faces.releaseLayout()
-            // Two fingers (the pan needs two with snapped navigation) or a
-            // pinch: always free (#2803).
+            // A pan, a pinch or a rotation: free, no face heard on the move.
             freeNavGestureBegan()
-            snappedNav.zoomGestureBegan()
+            focusNav.viewerMoved()
             usageCause = .finger
             beginMoving()
             // A pinch or a pan stops the edge zoom's glide (#2668).

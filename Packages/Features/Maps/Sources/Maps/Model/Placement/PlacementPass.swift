@@ -95,7 +95,7 @@ struct PlacementPass {
         config = settings
         candidates = snapshot.index.candidates
         var tops: [Int: PlacementTier] = [:]
-        // The face a focused satellite stood round keeps no top size (#2822);
+        // The face a focused petal stood round keeps no top size (#2822);
         // the others keep their ranks.
         let demoted = snapshot.spread?.demoted(topIDs: snapshot.topIDs)
         for (rank, id) in snapshot.topIDs.enumerated() where id != demoted {

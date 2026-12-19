@@ -58,7 +58,7 @@ protocol MapEdgeZoomHost: AnyObject {
 ///   Q6).
 /// - **The hint**: one glow along the right edge, once ever, after the
 ///   viewer's third pinch (#2940): that is when a one-thumb zoom is worth
-///   knowing — not at the first run, before the step was even tried.
+///   knowing — not at the first run.
 @MainActor
 final class MapEdgeZoomController: NSObject {
     weak var host: (any MapEdgeZoomHost)?
@@ -473,9 +473,9 @@ final class MapEdgeZoomAccessibilityView: UIView {
     override func accessibilityDecrement() { step(-1) }
 }
 
-/// The edge zoom's hint (#2668): once per install. Since #2940 it waits for
-/// the viewer's third pinch to zoom — the first run teaches the step alone.
-/// Its record and the pinches' count are plain preferences.
+/// The edge zoom's hint (#2668): once per install, after the viewer's third
+/// pinch to zoom (#2940) — taught by playing, never at the first run. Its
+/// record and the pinches' count are plain preferences.
 enum MapEdgeZoomHint {
     static let key = "maps.edgeZoom.hintShown"
     /// The pinches counted so far, up to `pinchesBefore`.
@@ -500,5 +500,11 @@ enum MapEdgeZoomHint {
         guard !defaults.bool(forKey: key) else { return false }
         defaults.set(true, forKey: key)
         return true
+    }
+
+    /// The hint owed again, the pinches counted from none (the debug
+    /// dashboard, to try it again).
+    static func reset(defaults: UserDefaults) {
+        for key in [key, pinchesKey] { defaults.removeObject(forKey: key) }
     }
 }

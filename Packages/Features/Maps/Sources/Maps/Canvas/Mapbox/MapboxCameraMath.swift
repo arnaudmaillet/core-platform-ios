@@ -96,4 +96,18 @@ enum MapboxCameraMath {
         guard zoom.isFinite else { return zoomRange.lowerBound }
         return min(max(zoom, zoomRange.lowerBound), zoomRange.upperBound)
     }
+
+    /// `target` moved by whole turns the short way round from `start`.
+    /// ⚠️ A CAMERA EASE RUNS THE RAW LONGITUDE: from -170° to 120° it crossed
+    /// the Atlantic, not the Pacific (the owner 2026-12-09). A half turn
+    /// exactly has two ways: east if `eastOnTie`, else west.
+    static func shortWay(to target: Double, from start: Double, eastOnTie: Bool) -> Double {
+        var value = target
+        while value - start > 180 { value -= 360 }
+        while value - start < -180 { value += 360 }
+        guard abs(abs(value - start) - 180) <= 1e-6 else { return value }
+        if eastOnTie, value < start { value += 360 }
+        if !eastOnTie, value > start { value -= 360 }
+        return value
+    }
 }

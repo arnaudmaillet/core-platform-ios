@@ -95,7 +95,7 @@ struct MapFaceSpringConfig: Equatable {
 }
 
 /// A moment in which every face retargeted springs at a response of its own
-/// (DEBUG `-map-free-nav`'s un-hearing, the owner 2026-12-17: the heard face
+/// (free navigation's un-hearing, the owner 2026-12-17: the heard face
 /// back to its plain size and place at once, not at the faces' 0.4 s). Its
 /// opacity and dot-ness keep their fade. Past `until`, the springs' own.
 struct MapFaceQuickSprings: Equatable {
