@@ -44,7 +44,6 @@ extension LaunchArgument {
     static let quickComposerOpen = LaunchArgument("-quick-composer-open")
     static let richMedia = LaunchArgument("-rich-media")
     static let saveElsewhere = LaunchArgument("-save-elsewhere")
-    static let scrimInstagram = LaunchArgument("-scrim-instagram")
     static let scrimWhitePage = LaunchArgument("-scrim-white-page")
     static let scrubLog = LaunchArgument("-scrub-log")
     static let scrubTolerance = LaunchArgument("-scrub-tolerance")

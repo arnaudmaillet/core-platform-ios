@@ -206,14 +206,11 @@ struct SnapMediaAreaTests {
         let band = try #require(chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first)
         band.layoutIfNeeded()
         #expect(band.showsMirror && !band.mirror.isHidden)
-        // Under the line, the scrim's darkness there: no step at the line.
-        let atLine = band.scrimAlphaAtLine()
-        #expect(atLine > 0 && abs((band.stopAlphas.first ?? -1) - atLine) < 0.001,
-                "the reflection's first row is not as dark as the picture's last: \(band.stopAlphas), scrim \(atLine)")
-        // Never lighter than the veil the owner saw under the glyphs.
-        let whole = Int((SnapBarGround.veilLead / SnapBarGround.stopSpacing).rounded(.up))
-        #expect(band.stopAlphas.dropFirst(whole).allSatisfy { $0 >= SnapBarGround.mirrorVeil - 0.001 },
-                "the veil is lighter than \(SnapBarGround.mirrorVeil) under the glyphs: \(band.stopAlphas)")
+        // Under the line, Instagram's veil (#3012, validated on device): the
+        // gradient above the line stands in for the scrim.
+        #expect(abs((band.stopAlphas.first ?? -1) - SnapInstagramScrim.veilAlpha(under: 0)) < 0.001)
+        #expect(band.instagramScrim?.isHidden == false && chrome.scrimClip.isHidden,
+                "the page's own scrim still draws over a picture that stops at the line")
         let strip = chrome.mediaPageBar.frame
         // A white clip, row by row from 40 pt above the line to the bottom.
         let white = Self.whiteClipProfile(chrome: chrome, band: band, from: strip.maxY - 40)
@@ -222,9 +219,9 @@ struct SnapMediaAreaTests {
         let above = try #require(white.last { $0.y < strip.maxY })
         let under = try #require(white.first { $0.y >= strip.maxY })
         #expect(above.light - under.light < 0.01, "a step at the line: \(above) over \(under)")
-        // And on down as Instagram's: the line's light, less `mirrorFalloff` a point.
+        // And on down as Instagram's: the line's light, less its falloff a point.
         let bottom = try #require(white.last)
-        let falloff = 1 - SnapBarGround.mirrorFalloff * (bottom.y - under.y)
+        let falloff = 1 - SnapInstagramScrim.falloff * (bottom.y - under.y)
         #expect(abs(bottom.light - under.light * falloff) < 0.01,
                 "the bar does not darken on as Instagram's: \(under) → \(bottom)")
         let reflected = picture.convert(picture.bounds, to: chrome)
@@ -260,8 +257,7 @@ struct SnapMediaAreaTests {
         #expect(reduced.1.allSatisfy { $0 == 1 }, "not black under Reduce Transparency: \(reduced.1)")
     }
 
-    #if DEBUG
-    /// `-scrim-instagram` (#3012, DEBUG): Instagram's measured gradient, from
+    /// The media page's bottom gradient (#3012): Instagram's measured one, from
     /// the line: one curve, never lighter going down, no step at the line, its
     /// fall under the line Instagram's — and the ramp's band, darker than the
     /// picture, fitted under it row by row, so the slope above the line is the
@@ -287,7 +283,6 @@ struct SnapMediaAreaTests {
             #expect(abs(mirror - Curve.light(above: -under)) < 0.002, "the veil is off \(under) pt under the line")
         }
     }
-    #endif
 
     // MARK: - The flight
 
@@ -340,7 +335,7 @@ struct SnapMediaAreaTests {
     private static func whiteClipProfile(
         chrome: SnapChromeView, band: SnapBarGround.GroundView, from top: CGFloat
     ) -> [(y: CGFloat, light: CGFloat)] {
-        let scrimTop = chrome.scrimView.convert(chrome.scrimView.bounds, to: chrome).minY
+        let line = chrome.mediaPageBar.frame.maxY
         let ramp = band.ramp.convert(band.ramp.bounds, to: chrome)
         let darkening = MediaBackdrop.darkening
         func interpolate(_ stops: [(at: CGFloat, value: CGFloat)], _ x: CGFloat) -> CGFloat {
@@ -359,8 +354,9 @@ struct SnapMediaAreaTests {
                 return (y, (1 - darkening) * (1 - interpolate(veil, y - band.frame.minY)))
             }
             let blur = y < ramp.minY ? 0 : interpolate(fade, (y - ramp.minY) / ramp.height)
-            let scrim = SnapPageScrim.scrimAlpha(at: y - scrimTop)
-            return (y, (1 - scrim) * (1 - darkening * blur))
+            // The gradient above the line, which stands in for the scrim there.
+            let overlay = SnapInstagramScrim.overlayAlpha(above: line - y, ramp: true)
+            return (y, (1 - overlay) * (1 - darkening * blur))
         }
     }
 
