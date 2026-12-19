@@ -107,6 +107,14 @@ final class SnapChromeActionColumn {
         }
     }
 
+    /// The actions on the author line, the caption and the sound one row of
+    /// 40 pt (#3044, `SnapChromeView.setActionsBesideFollow`).
+    var actionsBesideFollow = false
+    /// The sound station's 40 pt square on the caption's centre (#3044),
+    /// and the chrome's own size and line it stands in for.
+    var besideFollowSound: [NSLayoutConstraint] = []
+    var stationOwnConstraints: [NSLayoutConstraint] = []
+
     private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (actionsInFooter && host.hasMedia) }
 
     private func applyLikePillVisibility() {
@@ -355,9 +363,13 @@ final class SnapChromeActionColumn {
         line.isHidden = true
         line.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(line)
+        let beforeColumn = line.trailingAnchor.constraint(
+            lessThanOrEqualTo: host.soundStation.leadingAnchor, constant: -Spacing.md
+        )
+        authorLineEnds = (beforeColumn, line.trailingAnchor.constraint(equalTo: host.soundStation.trailingAnchor))
         NSLayoutConstraint.activate([
             line.leadingAnchor.constraint(equalTo: host.captionLabel.leadingAnchor),
-            line.trailingAnchor.constraint(lessThanOrEqualTo: host.soundStation.leadingAnchor, constant: -Spacing.md),
+            beforeColumn,
             line.bottomAnchor.constraint(equalTo: host.captionLabel.topAnchor, constant: -Spacing.sm),
         ])
         builtAuthorLine = line
@@ -365,6 +377,21 @@ final class SnapChromeActionColumn {
     }
 
     private var builtAuthorLine: SnapAuthorLineView?
+    /// The line's end: short of the sound column, or — the actions on it
+    /// (#3044) — on the column's outer edge, ♥ there.
+    private var authorLineEnds: (beforeColumn: NSLayoutConstraint, columnEdge: NSLayoutConstraint)?
+
+    /// The page's four actions beside Follow (#3044), or back off the line
+    /// (nil): the line runs to the column's outer edge while it holds them.
+    func setActionsBesideFollow(_ group: SnapFooterActionGroup?) {
+        let line = authorLine
+        line.setActions(group)
+        guard let ends = authorLineEnds else { return }
+        // Off before on: the two never stand together.
+        let (on, off) = group == nil ? (ends.beforeColumn, ends.columnEdge) : (ends.columnEdge, ends.beforeColumn)
+        off.isActive = false
+        on.isActive = true
+    }
     /// The default layout's stations: ☆ on Share's, Share on the sound's
     /// (#2651).
     private lazy var pairStations = SnapColumnPairStations(in: host, sound: host.soundStation, pill: host.boostStation)

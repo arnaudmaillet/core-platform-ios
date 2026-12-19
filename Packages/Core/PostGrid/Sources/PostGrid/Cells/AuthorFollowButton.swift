@@ -45,6 +45,11 @@ import UIKit
 /// (`SoundRecordGlass`): `.regular`, no tint, the page's own style — with the
 /// words in the brand primary, instead of the prominent fill (#2409,
 /// reversed for that page). See `glass`.
+///
+/// FOLDED TO ITS GLYPH (#3044, `setFolded`): where the line beside it is too
+/// short for the name, Follow is a round button with the person-plus glyph
+/// (`AppSymbol.signup`, Unfollow's mirror), on the same glass and in the
+/// same ink, and VoiceOver still says "Follow".
 public final class AuthorFollowButton: AppButton {
     /// How long "✓ Following" stays before the button folds (#2409's
     /// confirmation, the same here).
@@ -81,6 +86,15 @@ public final class AuthorFollowButton: AppButton {
     /// A sibling under the title, never its container: inside a glass's
     /// content the words would be drawn vibrant, not in the primary.
     private var glass: UIVisualEffectView?
+    /// Whether Follow and Follow back show the glyph alone (`setFolded`).
+    public private(set) var isFolded = false
+    /// The round face's width, its height (`setFolded`): 999, over the
+    /// lowered resistance of a folded button.
+    private lazy var roundWidth: NSLayoutConstraint = {
+        let width = widthAnchor.constraint(equalTo: heightAnchor)
+        width.priority = UILayoutPriority(999)
+        return width
+    }()
 
     /// - Parameters:
     ///   - size: `.row` for a band, `.compact` for a line of words.
@@ -166,8 +180,9 @@ public final class AuthorFollowButton: AppButton {
         cancelFold()
         applyMenu()
         applyAccessibility()
+        roundWidth.isActive = isFolded && (offer == .follow || offer == .followBack)
         if offer.showsButton {
-            let content = AppButton.Content.title(Self.title(for: offer, wording: wording))
+            let content = face(for: offer)
             let selected = offer == .requested
             if isHidden {
                 setContent(content, selected: selected, animated: false)
@@ -264,6 +279,40 @@ public final class AuthorFollowButton: AppButton {
         }
         accessibilityHint = offer == .requested ? "Offers to cancel your follow request." : nil
     }
+
+    /// Folds Follow and Follow back into the round person-plus button
+    /// (#3044), or unfolds them back into their word, at once: the host
+    /// decides it per layout pass, from its measured widths. Requested keeps
+    /// its word.
+    public func setFolded(_ folded: Bool) {
+        guard folded != isFolded else { return }
+        isFolded = folded
+        // The round face is as wide as it is tall: the word's resistance
+        // gives way to it.
+        setContentCompressionResistancePriority(folded ? .defaultHigh : .required, for: .horizontal)
+        applyFace()
+    }
+
+    /// The face for `offer`: its word, or — folded, for Follow and Follow
+    /// back — the glyph alone, the over-media fill face (#2777).
+    private func face(for offer: AuthorFollowOffer) -> AppButton.Content {
+        guard isFolded, offer == .follow || offer == .followBack else {
+            return .title(Self.title(for: offer, wording: wording))
+        }
+        return .symbol(AppSymbol.signup.name(role: .overMedia))
+    }
+
+    /// Redraws the face for the fold, at once.
+    private func applyFace() {
+        let round = isFolded && (offer == .follow || offer == .followBack)
+        roundWidth.isActive = round
+        guard offer.showsButton, !isConfirming else { return }
+        setContent(face(for: offer), selected: offer == .requested, animated: false)
+        invalidateIntrinsicContentSize()
+    }
+
+    /// Whether the round face shows. Tests.
+    public var showsRoundFace: Bool { roundWidth.isActive && !isHidden }
 
     /// The words for an offer that draws a button, as `wording` says them.
     static func title(for offer: AuthorFollowOffer, wording: AuthorFollowOffer.Wording = .offer) -> String {

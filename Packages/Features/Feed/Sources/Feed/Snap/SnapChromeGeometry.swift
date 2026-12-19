@@ -89,8 +89,10 @@ enum SnapChromeGeometry {
 
     /// Two caption lines, rounded up to `scale`'s pixels. Font-derived: it
     /// follows Dynamic Type.
-    static func captionBlockHeight(scale: CGFloat) -> CGFloat {
-        let twoLines: CGFloat = 2 * UIFont.appFont(forTextStyle: SnapCaptionComposer.CaptionRegister.textStyle).lineHeight
+    /// `tall`: the actions beside Follow (#3044), lines of
+    /// `CaptionRegister.tallLineHeight`.
+    static func captionBlockHeight(scale: CGFloat, tall: Bool = false) -> CGFloat {
+        let twoLines: CGFloat = 2 * SnapCaptionComposer.CaptionRegister.lineHeight(tall: tall)
         return (twoLines * scale).rounded(.up) / scale
     }
 

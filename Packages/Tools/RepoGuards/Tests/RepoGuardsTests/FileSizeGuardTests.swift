@@ -55,7 +55,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Feed/Sources/Feed/PostDetail/CommentStream.swift": 2273,
         "Packages/Features/Feed/Sources/Feed/PostDetail/PostDetailViewController.swift": 1104,
         "Packages/Features/Feed/Sources/Feed/PostDetail/PostDetailViewModel.swift": 1388,
-        "Packages/Features/Feed/Sources/Feed/Snap/SnapChromeView.swift": 1176,
+        "Packages/Features/Feed/Sources/Feed/Snap/SnapChromeView.swift": 1174,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentTickerView.swift": 1302,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentsSheet.swift": 2212,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapFeedCell.swift": 1482,
