@@ -27,7 +27,6 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     private let dataset: MockSocialDataset
     /// Posts pinned to a shared VENUE coordinate — see `venueAssignments`.
     private let venues: [String: Venue]
-    private let antipodePositions: [String: (lat: Double, lng: Double)]
     /// Whether a deterministic THIRD of the non-venue corpus is re-anchored
     /// across `hierarchyAnchors` — the European seed the semantic-cluster
     /// surface stands on. INJECTED by the composition root, not read from
@@ -89,7 +88,6 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         self.likeCount = likeCount
         self.countryOf = countryOf
         self.venues = Self.venueAssignments(for: dataset.posts)
-        self.antipodePositions = Self.antipodePositions(in: dataset.posts)
     }
 
     // MARK: - Venues
@@ -465,32 +463,11 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         }
     }
 
-    /// `-maps-mock-antipodes`: the map holds TWO posts only, one in Paris and
-    /// one on its exact antipode (the Pacific south-east of New Zealand, past
-    /// the date line) — the snapped navigation's farthest reach (#2803). Both
-    /// stand open: France is the mock's home country, the sea is nobody's.
-    /// Two photo posts, so both faces wear a picture.
-    static let antipodes: Bool = LaunchArgument.mapsMockAntipodes.isPassed()
-
-    private static func antipodePositions(
-        in posts: [MockSocialDataset.PostRecord]
-    ) -> [String: (lat: Double, lng: Double)] {
-        guard antipodes else { return [:] }
-        let photos = posts.filter { post in
-            post.media.map { !MockMediaFixtures.isVideoURL($0.url) } ?? false
-        }
-        let paris = (lat: 48.8566, lng: 2.3522)
-        let points = [paris, (lat: -paris.lat, lng: paris.lng - 180)]
-        return Dictionary(uniqueKeysWithValues: zip(photos.prefix(2).map(\.postID), points).map { ($0, $1) })
-    }
-
     /// Where a post stands: its own seeded location (the world seed), a
     /// venue's shared address, or its scatter point — served, as the backend
     /// will serve it (core-platform-backend#1007, #2930), at neighbourhood
-    /// precision: its cell's centre, never the point itself. The antipodes'
-    /// two posts (a navigation fixture) keep their exact points.
+    /// precision: its cell's centre, never the point itself.
     private func position(of post: MockSocialDataset.PostRecord, at index: Int) -> (lat: Double, lng: Double) {
-        if Self.antipodes, let point = antipodePositions[post.postID] { return point }
         let exact: (lat: Double, lng: Double)
         if let location = post.location {
             exact = (location.latitude, location.longitude)
@@ -635,7 +612,6 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
             // A venue's members share ONE coordinate exactly, so they cluster
             // at every zoom; a world post stands where it was published;
             // everything else keeps its own scattered point.
-            if Self.antipodes, antipodePositions[post.postID] == nil { return nil }
             let (lat, lng) = position(of: post, at: index)
             guard Self.contains(viewport: viewport, lat: lat, lng: lng),
                   matches(filter: filter, post: post), post.publishedAtMS >= since ?? .min
@@ -694,7 +670,7 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     /// post carries no place yet. A person's filter leaves them out, but the
     /// author's own (`profile:<id>`).
     func authoredPins(in viewport: GeoDiscovery_V1_Viewport, filter: String?) -> [GeoDiscovery_V1_RadarPin] {
-        guard let postStore, !Self.antipodes else { return [] }
+        guard let postStore else { return [] }
         return postStore.publishedRecords.compactMap { record -> GeoDiscovery_V1_RadarPin? in
             // At neighbourhood precision (#2930), whatever the request sent.
             guard record.media == nil, let exact = record.location else { return nil }
