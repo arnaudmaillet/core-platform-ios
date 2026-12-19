@@ -90,6 +90,19 @@ struct ThreadRowRunTests {
         #expect(!head.row.isHidden)
     }
 
+    /// A message sent inside a run: its delivery plays on the hidden name
+    /// line, so none of it draws — the hour bounced in over the words
+    /// (filmed by the owner, 2026-12-19) — and the run's head draws it again.
+    @Test func aMessageSentInsideARunDrawsNoneOfItsDelivery() {
+        let (inside, window) = cell(body: "Hdhdb", run: .last)
+        defer { window.isHidden = true }
+        inside.row.setDelivery(.sending, time: "5:18 PM")
+        inside.row.playDelivered(revealing: "5:18 PM", carryingSpinner: false)
+        #expect(!inside.row.drawsDeliveryIndicators)
+        inside.setRun(.first)
+        #expect(inside.row.drawsDeliveryIndicators)
+    }
+
     /// A recycled row goes back to a row of its own: a text page's liftable
     /// comments share this cell, and comments are never grouped.
     @Test func aRecycledRowIsAloneAgain() {

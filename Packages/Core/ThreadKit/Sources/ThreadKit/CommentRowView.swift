@@ -745,8 +745,8 @@ public final class CommentRowView: UIView {
     /// a freshly dequeued row has no frame of its own yet. Nil lays out the row.
     public weak var layoutHost: UIView?
 
-    private let sendingSpinner = AppLoaderView(size: .medium)
-    private let failedMark = UIImageView(image: AppSymbol.warningCircle.image(role: .mark))
+    let sendingSpinner = AppLoaderView(size: .medium)
+    let failedMark = UIImageView(image: AppSymbol.warningCircle.image(role: .mark))
 
     /// The spinner is drawn at the time's size, not a control's (#725).
     public static let spinnerScale = CGAffineTransform(scaleX: 0.6, y: 0.6)
@@ -988,7 +988,7 @@ public final class CommentRowView: UIView {
     }
 
     /// The time while it bounces in, drawn over its own place in the line.
-    private let timeReveal = UILabel()
+    let timeReveal = UILabel()
     private var timeRevealLeading: NSLayoutConstraint?
 
     /// ⚠️ THE LINE KEEPS ITS FULL WIDTH WHILE THE TIME IS AWAY (#753). With
