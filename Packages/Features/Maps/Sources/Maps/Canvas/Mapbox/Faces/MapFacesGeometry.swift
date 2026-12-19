@@ -47,6 +47,13 @@ struct MapFaceInstance: Equatable {
     /// in their square cells (`MapFacePicture.draw`, `MapFacesSheets`): the
     /// shader fills the face's rectangle from them (`MapFaceAspect.fill`).
     var content: Float = 1
+    /// Its round badge's cut, in points (#3046, `MapFacesModel.markDiameter`):
+    /// the badge's diameter, the speaker's seat's on the heard face. 0: none.
+    var mark: Float = 0
+    /// How much of the badge's picture shows in the cut, 0…1
+    /// (`MapFacesModel.markShare(of:)`): the rest is the mark's ground, under
+    /// the heard face's speaker.
+    var markShare: Float = 1
 
     static let noCell: UInt32 = 0xFFFF_FFFF
 
@@ -68,9 +75,6 @@ struct MapFaceInstance: Equatable {
         /// The heard face's halo (#2769, the owner's pick): a soft glow in
         /// the signature gradient round its outline, pulsing slowly.
         static let halo: UInt32 = 32
-        /// Its rim runs round its mark's cut, the map in the cut (#2792,
-        /// `MapFaceRim.rimFollowsCut`): an avatar's.
-        static let cutRim: UInt32 = 64
         /// A text post's bubble (#2925): its icon on the faces'
         /// ground, a hairline round it, where it floated bare (#2756).
         static let bubble: UInt32 = 128

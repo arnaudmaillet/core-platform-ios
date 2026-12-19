@@ -247,7 +247,23 @@ extension PlacementPass {
         let radius = config.largeDiameter * scale / 2
         let shape = candidates[slot].shape
         return PlacementSpread.Outline(
-            halfWidth: radius, halfHeight: radius, corner: shape.isCircle ? radius : sizedCorner(shape, shortHalf: radius)
+            halfWidth: radius, halfHeight: radius,
+            corner: shape.isCircle ? radius : sizedCorner(shape, shortHalf: radius),
+            skirt: badgeSkirt(slot: slot, tier: PlacementSpread.petalTier, radius: radius, halfHeight: radius)
+        )
+    }
+
+    /// `slot`'s round badge at `tier`, drawn at `radius` (its square's half
+    /// side) and `halfHeight` (#3046, `PlacementShape.markDiameter`): what
+    /// its footprint counts below it. Nil: none.
+    private func badgeSkirt(
+        slot: Int, tier: PlacementTier, radius: Double, halfHeight: Double
+    ) -> PlacementCollisionGrid.Skirt? {
+        let unscaled = scale > 0 ? radius / scale : radius
+        let diameter = candidates[slot].shape.at(tier).markDiameter(at: tier, faceDiameter: 2 * unscaled) * scale
+        guard diameter > 0 else { return nil }
+        return PlacementCollisionGrid.Skirt(
+            dy: MapFaceMark.centreOffset(halfHeight: halfHeight, diameter: diameter), radius: diameter / 2
         )
     }
 
@@ -266,7 +282,8 @@ extension PlacementPass {
         let short = min(half.width, half.height)
         return PlacementSpread.Outline(
             halfWidth: half.width, halfHeight: half.height,
-            corner: !shape.isCircle && tier.isFace ? sizedCorner(shape, shortHalf: short) : short
+            corner: !shape.isCircle && tier.isFace ? sizedCorner(shape, shortHalf: short) : short,
+            skirt: badgeSkirt(slot: slot, tier: tier, radius: radius, halfHeight: half.height)
         )
     }
 
@@ -283,7 +300,7 @@ extension PlacementPass {
         let radius = outline.halfWidth
         footprints[slot] = grid.insert(
             x: spot.x, y: spot.y, radius: radius,
-            corner: outline.corner < radius - 1e-9 ? outline.corner : nil, halves: nil
+            corner: outline.corner < radius - 1e-9 ? outline.corner : nil, halves: nil, skirt: outline.skirt
         )
         entries.append(PlacementEntry(
             id: candidates[slot].id, tier: PlacementSpread.petalTier,
@@ -339,7 +356,8 @@ extension PlacementPass {
     /// (#2863) — true on the flat map — and clear of the chrome (#2921).
     private func onGlobe(_ outline: PlacementSpread.Outline, at centre: CGVector) -> Bool {
         let point = CGPoint(x: centre.dx, y: centre.dy)
-        return (disc?.contains(outline, at: point) ?? true) && PlacementProjection.clears(keepOut, outline, at: point)
+        return (disc?.contains(outline, at: point) ?? true)
+            && PlacementProjection.clears(keepOut, outline, at: point, skirt: outline.skirt)
     }
 
     /// Whether `outline` at `centre` clears every marker in `grid` (a touch
@@ -350,7 +368,7 @@ extension PlacementPass {
         let shape = footprintShape(outline)
         return grid.isFree(
             x: centre.dx, y: centre.dy, radius: shape.radius, corner: shape.corner, halves: shape.halves,
-            clearance: PlacementSpread.touch
+            clearance: PlacementSpread.touch, skirt: outline.skirt
         )
     }
 
@@ -362,7 +380,8 @@ extension PlacementPass {
     ) -> Int {
         let shape = footprintShape(outline)
         return grid.insert(
-            x: centre.dx, y: centre.dy, radius: shape.radius, corner: shape.corner, halves: shape.halves
+            x: centre.dx, y: centre.dy, radius: shape.radius, corner: shape.corner, halves: shape.halves,
+            skirt: outline.skirt
         )
     }
 

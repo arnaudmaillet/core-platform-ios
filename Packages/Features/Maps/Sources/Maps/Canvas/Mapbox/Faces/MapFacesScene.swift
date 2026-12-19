@@ -2,6 +2,7 @@ import CoreLocation
 @preconcurrency import MapboxMaps
 import MediaCore
 import UIKit
+import VoiceKitUI
 
 /// What the faces scene asks of its canvas.
 @MainActor
@@ -89,7 +90,9 @@ final class MapFacesScene {
     // Pictures.
     private var pictures: [String: MapFacePicture] = [:]
     private var pictureVersions: [String: Int] = [:]
-    private var badges: [String: MapFaceBadge] = [:]
+    /// Each face's kind's badge (#2756); with its author (`authors`), its
+    /// ONE round badge's picture (#3046, `MapFacesScene+Authors`).
+    var badges: [String: MapFaceBadge] = [:]
     /// Each face's shape (#2648), from its marker's post: the store hands a
     /// marker here (`setPicture`) before it adds its feature (`add`).
     private var shapes: [String: MapFaceShape] = [:]
@@ -103,6 +106,14 @@ final class MapFacesScene {
     private var keyAspects: [String: MapFaceAspect] = [:]
     /// The faces' authors (#2925, `MapFacesScene+Authors`).
     var authors = MapFaceAuthorsState()
+    /// Whether voice posts are drawn (#3045): the switch every surface reads
+    /// (`VoicePostDisplay.areDrawn`), never a flag of the map's own.
+    var showsVoice = VoicePostDisplay.areDrawn
+    /// The seats' opening or Reduce Motion's cross-fade still moves (#3046).
+    private var marksMoving = false
+    /// Whether face `id`'s post has a sound (#3046): its heard face's
+    /// speaker seats in its cut. The canvas's answer.
+    var soundOf: ((String) -> Bool)?
     private var atlasEpoch = 0
     private(set) var frameCount = 0
 
@@ -249,7 +260,8 @@ final class MapFacesScene {
             ? MapFacePicture.bubble(card: card)
             : MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
         model.setBubble(isBubble, for: entry.id)
-        badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, kind: $0.kind, hasVoice: $0.hasVoice) }
+        badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, pin: $0, showsVoice: showsVoice) }
+        refreshBadge(entry.id)
         if let pin, pin.hasPreviewSheet, let sheetID = pin.previewSheetID {
             sheetSources[entry.id] = (sheetID, pin.iconPhase)
         } else {
@@ -358,11 +370,6 @@ final class MapFacesScene {
         model.setSheet(code, rate: rate, for: id)
     }
 
-    /// `id` wears its author's avatar from `cell` (#2925); `noCell`: none.
-    func setAuthorFlag(_ cell: UInt32, for id: String) {
-        model.setAuthor(cell, for: id)
-    }
-
     // MARK: - The frame
 
     /// One drawn frame (inside the custom layer's `render`, main thread):
@@ -388,6 +395,7 @@ final class MapFacesScene {
         // The heard face grows away from the screen's edge (#2811).
         model.setEdgeShift(heardEdgeShift(frame), at: now)
         model.step(at: now)
+        marksMoving = model.stepMarks(at: now)
         stepHalo(at: now)
         stepHeardPicture(at: now)
         stepTextTile(at: now)
@@ -445,7 +453,7 @@ final class MapFacesScene {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
             || haloHandoff != nil || haloQuietFade != nil
             || haloFade.isMoving(shown: haloIsShown)
-            || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading
+            || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading || marksMoving
     }
 
     /// The pace frames are asked for at: every display frame while
@@ -757,16 +765,7 @@ extension MapFacesScene {
                 show(key, cell: cell, for: id)
             }
         }
-        if record.badge == MapFaceInstance.noCell, let badge = badges[id] {
-            if atlas.existingCell(for: badge.key) == nil {
-                let image = badge.picture().map(SendableImage.init)
-                _ = atlas.cell(for: badge.key, frame: frameCount) { image?.image }
-            }
-            if let cell = atlas.existingCell(for: badge.key), atlas.ready.contains(cell) {
-                model.setBadge(UInt32(cell), for: id)
-            }
-        }
-        requestAuthor(id)
+        requestBadge(id)
     }
 
     /// `id` shows the picture under `key`, at the shape its cell is drawn
@@ -776,9 +775,7 @@ extension MapFacesScene {
         // A bubble is never bare (#2925).
         let bare = (pictures[id]?.isBare ?? false) && model.records[id]?.isBubble != true
         let reshaped = model.setPicture(
-            cell: UInt32(cell), isBare: bare,
-            rimFollowsCut: pictures[id]?.rimFollowsCut ?? false, aspect: keyAspects[key] ?? .square,
-            for: id, at: CACurrentMediaTime()
+            cell: UInt32(cell), isBare: bare, aspect: keyAspects[key] ?? .square, for: id, at: CACurrentMediaTime()
         )
         if let old = shownKeys[id], old != key {
             owners[old] = nil
@@ -800,10 +797,8 @@ extension MapFacesScene {
             guard let key = renderer.atlas.key(of: cell) else { continue }
             if let id = owners[key], wantedKeys[id] == key {
                 show(key, cell: cell, for: id)
-            } else if key.hasPrefix("badge:") {
-                for (id, badge) in badges where badge.key == key { model.setBadge(UInt32(cell), for: id) }
-            } else if key.hasPrefix(MapFaceAuthorMark.keyPrefix) {
-                authorCellLanded(key)
+            } else {
+                badgeCellLanded(key)
             }
         }
     }
@@ -849,10 +844,8 @@ extension MapFacesScene {
                 model.setPicture(cell: MapFaceInstance.noCell, for: id, at: CACurrentMediaTime())
             }
             if wantedKeys[id] == key { wantedKeys[id] = nil }
-        } else if key.hasPrefix(MapFaceAuthorMark.keyPrefix) {
-            authorEvicted(key)
         } else {
-            for (id, badge) in badges where badge.key == key { model.setBadge(MapFaceInstance.noCell, for: id) }
+            badgeEvicted(key)
         }
     }
 
@@ -868,7 +861,6 @@ extension MapFacesScene {
         for id in model.records.keys {
             model.setPicture(cell: MapFaceInstance.noCell, for: id, at: now)
             model.setBadge(MapFaceInstance.noCell, for: id)
-            model.setAuthor(MapFaceInstance.noCell, for: id)
         }
         shownKeys.removeAll()
         wantedKeys.removeAll()

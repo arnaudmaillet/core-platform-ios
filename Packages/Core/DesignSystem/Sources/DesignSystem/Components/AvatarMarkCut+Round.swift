@@ -1,0 +1,132 @@
+import UIKit
+
+// The round mark (#3046, the map's faces): ONE perfectly round badge,
+// centred at the face's bottom and shifted OUTWARD — most of it hangs below
+// the face, so the cut takes only a shallow arc of the face's content. The
+// face is cut round it as round the oval: the gap, the rounded tips, no point
+// anywhere. Its size is the caller's (a share of its face, in points); its
+// gap, tips and offset are shares of its diameter, here and nowhere else.
+//
+// ```
+//        ╭──────────╮
+//       │   face     │
+//        ╲ ╭╮    ╭╮ ╱    ← the tips: round arcs, tangent to both
+//         ╰╯╭────╮╰╯       the outline and the cut
+//           │ mk │       ← the mark: its centre a quarter of its
+//           ╰────╯         diameter below the face's bottom
+// ```
+
+extension AvatarMarkCut {
+    /// A mark in a face's radii (its radius 1, its centre the origin, y
+    /// down): its centre on the vertical axis, its half-width and
+    /// half-height, and the gap the face keeps round it.
+    public struct Mark: Equatable, Sendable {
+        public let centreY: Double
+        public let radiusX: Double
+        public let radiusY: Double
+        public let gap: Double
+
+        /// Its diameter, in radii: a round mark's.
+        public var diameter: Double { 2 * radiusX }
+    }
+
+    /// How far the round mark's centre sits below its face's bottom edge,
+    /// over the mark's diameter: a quarter (the owner's starting value,
+    /// tuned on device). About 70 % or more of the mark lies outside the
+    /// face. The same on a circle, a rounded tile (#2673) and a face at its
+    /// media's shape (#2785).
+    public static let roundOutward: CGFloat = 0.25
+
+    /// The round mark's gap and tip rounding, over its diameter: the oval's
+    /// at its width (16 pt: a 1.5 pt gap, 3 pt tips), so a round mark of
+    /// the reference face's oval's width keeps the reference numbers.
+    public static let roundGapShare: CGFloat = gap / markSize.width
+    public static let roundTipShare: CGFloat = tipRadius / markSize.width
+
+    /// The oval (#2756) on a face whose bottom is `halfHeight` below its
+    /// centre: resting on that bottom, the reference gap.
+    public static func ovalMark(halfHeight: Double = 1) -> Mark {
+        Mark(centreY: markCentreY(halfHeight: halfHeight), radiusX: unit.markRadiusX, radiusY: unit.markRadiusY,
+             gap: unit.gap)
+    }
+
+    /// The round mark `diameter` radii wide on a face whose bottom is
+    /// `halfHeight` below its centre: centred, shifted outward by
+    /// `roundOutward` of its diameter, its gap its share.
+    public static func roundMark(diameter: Double, halfHeight: Double = 1) -> Mark {
+        Mark(centreY: halfHeight + Double(roundOutward) * diameter, radiusX: diameter / 2, radiusY: diameter / 2,
+             gap: Double(roundGapShare) * diameter)
+    }
+
+    /// The round mark's tip rounding, in radii, on a face drawn
+    /// `radiusPixels` wide: its share of the mark, never under
+    /// `minimumTipPixels`.
+    public static func roundTipRounding(diameter: Double, radiusPixels: Double) -> Double {
+        max(Double(roundTipShare) * diameter, Double(minimumTipPixels) / max(radiusPixels, 1e-4))
+    }
+
+    /// How far a round mark `diameter` points wide reaches below its face's
+    /// bottom edge, in points: its centre's offset and its radius — the room
+    /// it takes under its face.
+    public static func roundOverhang(diameter: CGFloat) -> CGFloat {
+        diameter * (roundOutward + 0.5)
+    }
+
+    /// The face of `exponent` (2 a circle; `side` its square's side, at
+    /// `halfWidth` × `halfHeight` radii, #2785) less a round mark
+    /// `markDiameter` points wide, with tips of `tipRadius` points (nil: its
+    /// share): the UIKit twin of `cutDistance(…mark:)`, in the face's box
+    /// (its top-left the origin). Built from the outline, the two tips' arcs
+    /// and the cut's circle; the distance agrees with it.
+    public static func roundCutPath(
+        side: CGFloat, markDiameter: CGFloat, exponent: Double = 2, halfWidth: Double = 1, halfHeight: Double = 1,
+        tipRadius: CGFloat? = nil
+    ) -> UIBezierPath {
+        let radius = Double(side / 2)
+        let diameter = Double(markDiameter) / radius
+        let mark = roundMark(diameter: diameter, halfHeight: halfHeight)
+        let rounding = tipRadius.map { Double($0) / radius } ?? Double(roundTipShare) * diameter
+        let tip = tip(exponent: exponent, radius: rounding, halfWidth: halfWidth, halfHeight: halfHeight, mark: mark)
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: (x + halfWidth) * radius, y: (y + halfHeight) * radius)
+        }
+        let cut = mark.radiusX + mark.gap
+        let path = UIBezierPath()
+        // The outline over the top, from the right tip round to the left one.
+        let steps = 240
+        let from = tip.outlineAngle, to = -Double.pi - tip.outlineAngle
+        for step in 0...steps {
+            let angle = from + (to - from) * Double(step) / Double(steps)
+            let b = outlinePoint(angle: angle, exponent: exponent, halfWidth: halfWidth, halfHeight: halfHeight)
+            if step == 0 { path.move(to: point(b.x, b.y)) } else { path.addLine(to: point(b.x, b.y)) }
+        }
+        // The left tip: from the outline to the cut, round its centre.
+        let left = (x: -tip.centreX, y: tip.centreY)
+        let leftOutline = atan2(tip.toOutlineY, -tip.toOutlineX)
+        let leftCut = atan2(tip.toCutY, -tip.toCutX)
+        addArc(to: path, centre: point(left.x, left.y), radius: rounding * radius, from: leftOutline, to: leftCut)
+        // The cut's top, from the left tip to the right one.
+        let cutLeft = atan2(left.y + rounding * tip.toCutY - mark.centreY, left.x - rounding * tip.toCutX)
+        let cutRight = atan2(tip.centreY + rounding * tip.toCutY - mark.centreY, tip.centreX + rounding * tip.toCutX)
+        for step in 1...steps {
+            let angle = cutLeft + (cutRight - cutLeft) * Double(step) / Double(steps)
+            path.addLine(to: point(cut * cos(angle), mark.centreY + cut * sin(angle)))
+        }
+        // The right tip: from the cut back to the outline.
+        addArc(
+            to: path, centre: point(tip.centreX, tip.centreY), radius: rounding * radius,
+            from: atan2(tip.toCutY, tip.toCutX), to: atan2(tip.toOutlineY, tip.toOutlineX)
+        )
+        path.close()
+        return path
+    }
+
+    /// The short arc round `centre` from angle `from` to `to`.
+    private static func addArc(to path: UIBezierPath, centre: CGPoint, radius: Double, from: Double, to: Double) {
+        let delta = remainder(to - from, 2 * .pi)
+        path.addArc(
+            withCenter: centre, radius: CGFloat(radius), startAngle: CGFloat(from), endAngle: CGFloat(from + delta),
+            clockwise: delta > 0
+        )
+    }
+}

@@ -16,18 +16,24 @@ extension MapsViewController {
         for marker in displayed.values {
             guard let annotation = marker as? MapAnnotation, annotation.pin.isText else { continue }
             let post = authors.author(of: annotation.pin.postID)
-            mapbox.setTextTile(post.flatMap { textTileSource(of: $0) }, for: marker)
+            mapbox.setTextTile(post.flatMap { post in
+                Self.textTileSource(of: post, pin: annotation.pin, showsVoice: VoicePostDisplay.areDrawn) {
+                    voicePanelPicture($0)
+                }
+            }, for: marker)
         }
     }
 
-    /// What `post`'s tile shows: its words, and its voice's panel when voice
-    /// posts are drawn (`VoicePostDisplay.areDrawn`); nil with neither.
-    private func textTileSource(of post: MapPostAuthor) -> MapTextTileSource? {
-        let voice = VoicePostDisplay.areDrawn ? post.voice : nil
+    /// What `post`'s tile shows: its words, and its voice's panel when its
+    /// pin wears the voice's mark — the question every marker asks (#3045,
+    /// `MapPin.wearsVoiceMark(showsVoice:)`, voice posts drawn or not); nil
+    /// with neither. `panel` draws the voice's panel. Pure but for it.
+    static func textTileSource(
+        of post: MapPostAuthor, pin: MapPin, showsVoice: Bool, panel: (PostVoice) -> CGImage?
+    ) -> MapTextTileSource? {
+        let voice = pin.wearsVoiceMark(showsVoice: showsVoice) ? post.voice ?? pin.voice : nil
         guard voice != nil || !MapTextTile.paragraphs(of: post.caption).isEmpty else { return nil }
-        return MapTextTileSource(
-            text: Self.tileWords(post.caption), hasVoice: voice != nil, panel: voice.flatMap { voicePanelPicture($0) }
-        )
+        return MapTextTileSource(text: tileWords(post.caption), hasVoice: voice != nil, panel: voice.flatMap(panel))
     }
 
     /// A caption as the tile writes it: each house emote's `:code:` as the

@@ -2,41 +2,37 @@ import CoreGraphics
 import Testing
 @testable import Maps
 
-/// Where the speaker sits on the heard face (#2929): inside it, on its
-/// bottom-trailing corner, clear of its edge — a round face's arc too.
+/// Where the speaker sits on the heard face (#3046): in its round badge's
+/// cut, centred below the face, at the seat's size — capped — fading in as
+/// the badge's picture fades out; none on a soundless face.
 @MainActor
 struct MapSoundToggleTests {
-    /// The disc stays inside the face's outline, `margin` from its edge.
-    private static func insideRoundedRect(_ centre: CGPoint, frame: CGRect, corner: CGFloat) -> Bool {
-        let radius = MapSoundToggle.disc / 2 + MapSoundToggle.margin - 0.001
-        let straight = min(centre.x - frame.minX, frame.maxX - centre.x, centre.y - frame.minY, frame.maxY - centre.y)
-        // In a corner's square, the edge is its arc: the distance from the
-        // arc's centre counts too.
-        let cx = min(max(centre.x, frame.minX + corner), frame.maxX - corner)
-        let cy = min(max(centre.y, frame.minY + corner), frame.maxY - corner)
-        let dx = centre.x - cx, dy = centre.y - cy
-        guard dx != 0, dy != 0 else { return straight >= radius }
-        return min(corner - (dx * dx + dy * dy).squareRoot(), straight) >= radius
+    /// The heard face, 134 pt, its seat at full growth.
+    private static let heard = MapFaceSlot(
+        id: "a", centre: CGPoint(x: 200, y: 300), radius: 67, isDot: false, tier: .topFirst,
+        markDiameter: MapFaceMark.seatCap / 67
+    )
+
+    @Test func theSpeakerSitsInTheCutCentredBelowTheFace() throws {
+        let badge = try #require(Self.heard.badge)
+        #expect(badge.centre.x == 200)
+        #expect(abs(Double(badge.centre.y) - (300 + 67 + MapFaceMark.seatCap * 0.25)) < 1e-9)
+        #expect(abs(badge.radius * 2 - MapFaceMark.seatCap) < 1e-9, "the seat isn't capped")
     }
 
-    @Test func aRoundFaceWearsItInItsArc() {
-        let frame = CGRect(x: 100, y: 200, width: 120, height: 120)
-        let centre = MapSoundToggle.centre(in: frame, corner: 60)
-        #expect(centre.x > frame.midX && centre.y > frame.midY, "bottom-trailing")
-        #expect(abs((centre.x - frame.midX) - (centre.y - frame.midY)) < 0.001, "on the diagonal")
-        #expect(Self.insideRoundedRect(centre, frame: frame, corner: 60))
+    @Test func itShowsOnlyInASeatBigEnoughAndFadedIn() {
+        #expect(MapSoundToggle.shows(MapSoundSeat(centre: .zero, diameter: 29, share: 1)))
+        #expect(!MapSoundToggle.shows(MapSoundSeat(centre: .zero, diameter: 29, share: 0)), "the badge still shows")
+        #expect(!MapSoundToggle.shows(MapSoundSeat(centre: .zero, diameter: 8, share: 1)), "a closing seat")
     }
 
-    @Test func aSquareFaceWearsItInItsCorner() {
-        let frame = CGRect(x: 0, y: 0, width: 134, height: 168)
-        let centre = MapSoundToggle.centre(in: frame, corner: 12)
-        #expect(centre == CGPoint(x: 134 - 6 - 14, y: 168 - 6 - 14))
-        #expect(Self.insideRoundedRect(centre, frame: frame, corner: 12))
-    }
-
-    @Test func aRoundedMediaFaceKeepsItClearOfItsEdge() {
-        let frame = CGRect(x: 10, y: 10, width: 134, height: 168)
-        let centre = MapSoundToggle.centre(in: frame, corner: 30)
-        #expect(Self.insideRoundedRect(centre, frame: frame, corner: 30))
+    /// The disc takes the seat's size, its glyph its share; the target stays
+    /// 44 pt.
+    @Test func theViewTakesTheSeatsSizeAndKeepsItsTarget() {
+        let view = MapSoundToggleView()
+        view.setSeat(diameter: 29, share: 0.5)
+        view.layoutIfNeeded()
+        #expect(view.seatDiameter == 29 && view.bounds.size == CGSize(width: 44, height: 44))
+        #expect(abs(view.button.alpha - 0.5) < 0.001)
     }
 }

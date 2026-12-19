@@ -197,6 +197,9 @@ struct PlacementSpread: Sendable {
         let halfWidth: Double
         let halfHeight: Double
         let corner: Double
+        /// Its round badge, hanging below it (#3046): its footprint counts
+        /// it. Nil: none.
+        var skirt: PlacementCollisionGrid.Skirt?
 
         /// A circle of `radius`.
         static func circle(_ radius: Double) -> Outline {

@@ -9,39 +9,40 @@ import UIKit
 /// ```
 ///   ╭──────────────╮
 ///   │  heard face  │
-///   │          (🔇)│  ← 28 pt disc, the face's bottom-trailing corner
-///   ╰──────────────╯
+///    ╲    ╭──╮    ╱
+///     ╰──╯(🔇)╰──╯   ← in the face's round badge's cut (#3046), centred
+///         ╰──╯          below its bottom, capped at `MapFaceMark.seatCap`
 /// ```
 ///
-/// - **Where**: on the halo's face, while a face is heard (playing or held).
-/// - **Follows the face** frame by frame (`frame`, the canvas's answer):
+/// - **Where**: on the heard face, while a face is heard (playing or held),
+///   in the seat its badge's cut makes (`MapSoundSeat`); none on a face
+///   whose post has no sound.
+/// - **Follows the face** frame by frame (`seat`, the canvas's answer):
 ///   the faces are drawn in Metal, so the speaker is a view over them, moved
-///   on the display's clock while it shows.
+///   on the display's clock while it shows — fading in as the face's badge
+///   fades out in the same cut, by what the face draws.
 /// - **The choice's changes** — a tap, a volume key, quiet hours — redraw
 ///   the glyph and reach the face heard (`onChange`).
 @MainActor
 final class MapSoundToggle {
-    /// The heard face's drawn frame in the map view and its corner, or nil
-    /// (none heard, off the screen, the last frame stale).
-    typealias FaceFrame = () -> (frame: CGRect, corner: CGFloat)?
+    /// The heard face's seat in the map view, or nil (none heard, no seat,
+    /// off the screen, the last frame stale).
+    typealias Seat = () -> MapSoundSeat?
 
     let view = MapSoundToggleView()
     private let choice: SoundChoice
-    private let faceFrame: FaceFrame
+    private let seat: Seat
     private let onChange: (Bool) -> Void
     private var observation: StoreObservation?
     private var link: CADisplayLink?
     private var isWanted = false
 
-    /// The disc's side, and its margin inside the face.
-    static let disc: CGFloat = 28
-    static let margin: CGFloat = 6
-    /// A face smaller than this wears no speaker: it would cover it.
-    static let smallestFace: CGFloat = 56
+    /// A seat smaller than this shows no speaker: its glyph would not read.
+    static let smallestSeat: CGFloat = 12
 
-    init(choice: SoundChoice, faceFrame: @escaping FaceFrame, onChange: @escaping (Bool) -> Void) {
+    init(choice: SoundChoice, seat: @escaping Seat, onChange: @escaping (Bool) -> Void) {
         self.choice = choice
-        self.faceFrame = faceFrame
+        self.seat = seat
         self.onChange = onChange
         view.setMuted(choice.isMuted)
         view.alpha = 0
@@ -87,30 +88,22 @@ final class MapSoundToggle {
         link = nil
     }
 
-    /// One frame: the speaker on the face where it is drawn now. A stale
-    /// frame keeps it where it was; no face, or one too small, hides it.
+    /// One frame: the speaker in its seat where it is drawn now, at the
+    /// seat's size and share. No seat (a soundless face, a dot, a stale
+    /// frame), or one too small, hides it.
     fileprivate func follow() {
         guard isWanted else { return stopFollowing() }
-        guard let face = faceFrame() else { return }
-        let fits = min(face.frame.width, face.frame.height) >= Self.smallestFace
-        view.isHidden = !fits
-        guard fits else { return }
-        view.center = Self.centre(in: face.frame, corner: face.corner)
+        let seat = seat()
+        let shows = seat.map(Self.shows) ?? false
+        view.isHidden = !shows
+        guard shows, let seat else { return }
+        view.center = seat.centre
+        view.setSeat(diameter: seat.diameter, share: seat.share)
     }
 
-    /// The disc's centre inside `frame`, a rounded rectangle of `corner`:
-    /// on the bottom-trailing corner's diagonal, `margin` in from its edge —
-    /// in the corner's arc for a round face, in the corner for a square one.
-    /// Pure.
-    static func centre(in frame: CGRect, corner: CGFloat) -> CGPoint {
-        let half = disc / 2
-        let corner = min(max(corner, 0), min(frame.width, frame.height) / 2)
-        let reach = corner - margin - half
-        guard reach > 0 else {
-            return CGPoint(x: frame.maxX - margin - half, y: frame.maxY - margin - half)
-        }
-        let diagonal = reach * CGFloat(0.5).squareRoot()
-        return CGPoint(x: frame.maxX - corner + diagonal, y: frame.maxY - corner + diagonal)
+    /// Whether `seat` shows a speaker: big enough, faded in at all. Pure.
+    static func shows(_ seat: MapSoundSeat) -> Bool {
+        seat.diameter >= smallestSeat && seat.share > 0.01
     }
 
 }
@@ -125,20 +118,33 @@ private final class MapSoundToggleTick: NSObject {
     }
 }
 
-/// The speaker's look: a dark disc over the media, a white glyph — a mark
+/// The heard face's speaker's seat in the map view (#3046): its round
+/// badge's cut, centred below the face, its diameter, and how far the speaker
+/// has faded in there, 0…1 (the badge's picture fading out as much).
+struct MapSoundSeat: Equatable {
+    let centre: CGPoint
+    let diameter: CGFloat
+    let share: CGFloat
+}
+
+/// The speaker's look: the badge's disc — the mark's grey ground, opaque
+/// (`AvatarMarkCut.markColor`), in the face's cut — a white glyph — a mark
 /// over media is filled (#2777) — and a 44-point target round it.
 final class MapSoundToggleView: UIView {
     /// The touch target's side.
     static let target: CGFloat = 44
+    /// The glyph's size over the seat's diameter: 12 pt in 28.
+    static let glyphShare: CGFloat = 12 / 28
 
     let button = AppIconButton(style: .glyph, content: .symbol(MapSoundToggleView.symbol(muted: false)))
     private let disc = UIView()
+    /// The seat's diameter now.
+    private(set) var seatDiameter: CGFloat = 28
 
     override init(frame: CGRect) {
         super.init(frame: CGRect(x: 0, y: 0, width: Self.target, height: Self.target))
-        disc.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        disc.backgroundColor = AvatarMarkCut.markColor
         disc.isUserInteractionEnabled = false
-        disc.layer.cornerRadius = MapSoundToggle.disc / 2
         disc.layer.cornerCurve = .circular
         addSubview(disc)
         button.inkColor = .white
@@ -154,9 +160,22 @@ final class MapSoundToggleView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let side = MapSoundToggle.disc
+        let side = seatDiameter
         disc.frame = CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
+        disc.layer.cornerRadius = side / 2
         button.frame = bounds
+    }
+
+    /// The seat it sits in: its disc as wide, its glyph at its share, both
+    /// faded in by `share` — the badge's picture fading out under it.
+    func setSeat(diameter: CGFloat, share: CGFloat) {
+        let alpha = min(max(share, 0), 1)
+        disc.alpha = alpha
+        button.alpha = alpha
+        guard abs(diameter - seatDiameter) >= 0.25 else { return }
+        seatDiameter = diameter
+        button.symbolPointSize = (diameter * Self.glyphShare).rounded()
+        setNeedsLayout()
     }
 
     /// The glyph and the words for `muted`.
