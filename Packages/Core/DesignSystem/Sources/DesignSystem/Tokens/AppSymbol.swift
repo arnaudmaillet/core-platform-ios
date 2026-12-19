@@ -220,7 +220,8 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// send button.
     case sendMessage = "core.send.message"
     case sendMessageFill = "core.send.message.fill"
-    /// Emotes and stickers (`face.smiling`).
+    /// Emotes and stickers (`face.smiling`): the owner's sticker, redrawn
+    /// 2026-12-19 (#3034): oval eyes, the folded corner filled in both faces.
     case emote = "core.emote"
     case emoteFill = "core.emote.fill"
     /// Create (`plus`): a new post, the create menu.

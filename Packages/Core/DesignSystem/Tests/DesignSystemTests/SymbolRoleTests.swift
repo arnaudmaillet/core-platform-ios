@@ -29,15 +29,16 @@ struct SymbolRoleTests {
         #expect(AppSymbol.bell.shape(role: .control, isOn: false) == .bell)
     }
 
-    /// The owner's exception to the control's outline (#2894): the emote is
-    /// filled at rest too, whichever half is named; every other control keeps
-    /// its outline.
-    @Test func theEmoteIsFilledAsAControlToo() {
-        #expect(AppSymbol.emote.shape(role: .control) == .emoteFill)
-        #expect(AppSymbol.emoteFill.shape(role: .control) == .emoteFill)
+    /// The emote is a control like any other (#3034, the owner 2026-12-19,
+    /// reversing #2894's "always filled"): its buttons and tabs draw the
+    /// outline at rest, whichever half is named, and the fill only when on.
+    /// No glyph is filled at rest as a control any more.
+    @Test func theEmotesControlFaceIsTheOutline() {
+        #expect(AppSymbol.emote.shape(role: .control) == .emote)
+        #expect(AppSymbol.emoteFill.shape(role: .control) == .emote)
+        #expect(AppSymbol.emote.name(role: .control) == "core.emote")
         #expect(AppSymbol.emote.shape(role: .control, isOn: true) == .emoteFill)
-        #expect(AppSymbol.emote.name(role: .control) == "core.emote.fill")
-        for symbol in AppSymbol.allCases where symbol.outline != .emote && symbol.outline != symbol.filled {
+        for symbol in AppSymbol.allCases {
             #expect(symbol.shape(role: .control) == symbol.outline, "\(symbol)")
         }
     }
