@@ -118,7 +118,7 @@ struct AuthorBandContextLineTests {
         band.setFollowOffer(.followBack, animated: false)
         #expect(band.debugFollowButton.content.title == "Follow")
         #expect(band.debugFollowButton.aspect == .rowAction, "the band's Follow lost its tinted look")
-        #expect(!band.debugFollowButton.wearsDarkGlass)
+        #expect(!band.debugFollowButton.wearsGlass)
     }
 
     /// A bare band names nobody, so it says nothing of them.

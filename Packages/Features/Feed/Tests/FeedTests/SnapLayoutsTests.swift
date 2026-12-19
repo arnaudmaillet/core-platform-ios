@@ -647,7 +647,7 @@ struct SnapLayoutsTests {
         #expect(line.nameLabel.name == "Tessa Lima")
         #expect(line.followButton.offer == offer)
         #expect(!line.followButton.isHidden, "no Follow on the author line")
-        #expect(line.followButton.wearsDarkGlass, "Follow is not on the page's dark glass (#3035)")
+        #expect(line.followButton.wearsGlass, "Follow is not on the page's glass (#3035)")
         let lineFrame = line.convert(line.bounds, to: chrome)
         let caption = chrome.captionLabel.convert(chrome.captionLabel.bounds, to: chrome)
         #expect(lineFrame.maxY <= caption.minY + 0.5, "the line is not above the caption: \(lineFrame) \(caption)")
