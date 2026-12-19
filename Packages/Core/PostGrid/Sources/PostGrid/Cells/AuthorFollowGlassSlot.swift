@@ -16,7 +16,8 @@ import UIKit
 /// gave it back, so the name truncated or grew while the glass morphed, and
 /// the button rode it. In a slot of the word's width the line keeps one
 /// layout through every state: UIKit morphs the glass inside the slot, and
-/// nothing beside it moves.
+/// nothing beside it moves. Folded (#3044) the slot is the glyph's: a
+/// layout decision of the host's (`setFolded`), not a state change.
 public final class AuthorFollowGlassSlot: UIView {
     /// The Follow itself.
     public let button: AuthorFollowGlassButton
@@ -46,8 +47,9 @@ public final class AuthorFollowGlassSlot: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The width the line keeps for the button: its word's.
-    var reservedWidth: CGFloat { wordWidth }
+    /// The width the line keeps for the button: its word's, or the round
+    /// glyph's when folded (#3044).
+    var reservedWidth: CGFloat { button.isFolded ? roundWidth : wordWidth }
 
     /// The word at the current text size, as the button draws it.
     private var wordWidth: CGFloat {
@@ -58,6 +60,12 @@ public final class AuthorFollowGlassSlot: UIView {
 
     /// A round glyph's glass: as wide as the line makes it tall.
     private var roundWidth: CGFloat { max(button.bounds.height, AuthorFollowGlassButton.roundSide) }
+
+    /// Folds Follow into its glyph (#3044), the slot narrowing to it.
+    public func setFolded(_ folded: Bool) {
+        button.setFolded(folded)
+        width.constant = reservedWidth
+    }
 
     /// The button's 44 pt touch reaches past the slot's 34 pt height.
     override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

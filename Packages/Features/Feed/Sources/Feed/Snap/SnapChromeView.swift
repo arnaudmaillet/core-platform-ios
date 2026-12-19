@@ -144,7 +144,7 @@ final class SnapChromeView: UIView {
     /// The caption block's two-line floor on a media page (#2252): the label
     /// is never shorter than two caption lines, whatever it holds. Off on a
     /// text page, whose chrome draws no caption.
-    private var captionBlockFloor: NSLayoutConstraint?
+    private(set) var captionBlockFloor: NSLayoutConstraint?
     /// Top margins beyond this are transition churn (safe-area insets
     /// re-propagating into a cell mid-flight), not a settled state — a real
     /// settled top (status bar + transparent nav bar) stays well under it
@@ -190,8 +190,6 @@ final class SnapChromeView: UIView {
     var onBoostUndoRequested: (() -> Void)?
 
     private var representedID: PostID?
-
-
 
     /// THE STREAM UNDER THE BAND (the owner, 2026-10-16; the experiment
     /// `-snap-stream-under-band` of #1244, kept): the streaming comments
@@ -443,7 +441,6 @@ final class SnapChromeView: UIView {
         pageBarCenter.isActive = true
         // Its trailing edge: the column's outer edge, see `installSoundBubble`
         // (#2291).
-
 
         // The shortcut rail owns the trailing column, layered OVER the
         // band: its bottom rides down to the ticker's BOTTOM edge, so the
@@ -842,9 +839,9 @@ final class SnapChromeView: UIView {
     /// The caption block's height on a media page (#2252): two caption lines,
     /// rounded up to this screen's pixels — the height the label takes for
     /// two lines, so the floor never stretches a real two-line block.
-    private var captionBlockHeight: CGFloat {
+    var captionBlockHeight: CGFloat {
         let scale: CGFloat = traitCollection.displayScale > 0 ? traitCollection.displayScale : 3
-        return SnapChromeGeometry.captionBlockHeight(scale: scale)
+        return SnapChromeGeometry.captionBlockHeight(scale: scale, tall: actionColumn.actionsBesideFollow)
     }
 
     /// Tracks the settled top margin into the rail's cell-relative top.
@@ -973,16 +970,17 @@ final class SnapChromeView: UIView {
         didSet { if hasMedia != oldValue { applySeat() } }
     }
 
-    private func renderCaption() {
+    func renderCaption() {
         lastRenderedCaptionWidth = captionLabel.bounds.width
         captionLabel.attributedText = caption.map {
-            SnapCaptionComposer.composedCaption($0, timestamp: timestampText, width: captionLabel.bounds.width)
+            SnapCaptionComposer.composedCaption(
+                $0, timestamp: timestampText, width: captionLabel.bounds.width, tall: actionColumn.actionsBesideFollow
+            )
         }
     }
 
     /// See `SnapChromeCommentSurfaces.updateCommentStreams` (live cells only).
     func updateCommentStreams(_ streams: FeedViewModel.CommentStreams) { commentSurfaces.updateCommentStreams(streams) }
-
 
     private var hasLaidOut = false
 

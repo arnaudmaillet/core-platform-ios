@@ -36,6 +36,19 @@ enum SnapCaptionComposer {
             #endif
             return UIColor(white: 0.75, alpha: 1)
         }()
+
+        /// Beside Follow (#3044): every line ~20 pt, so two lines make the
+        /// sound bubble's 40 (`SnapChromeView.setActionsBesideFollow`).
+        static let tallLineHeight: CGFloat = 20
+
+        /// The locked line height: the font's, or — `tall`, the actions
+        /// beside Follow (#3044) — `tallLineHeight`, following Dynamic Type,
+        /// never under the font's own.
+        static func lineHeight(tall: Bool) -> CGFloat {
+            let font = UIFont.appFont(forTextStyle: textStyle)
+            guard tall else { return font.lineHeight }
+            return max(font.lineHeight, UIFontMetrics(forTextStyle: textStyle).scaledValue(for: tallLineHeight))
+        }
     }
 
     /// The bucket the caption's emotes are drawn at on a `scale` screen,
@@ -58,7 +71,7 @@ enum SnapCaptionComposer {
     /// label has no `shadowPath` and costs an offscreen pass every scrolled
     /// frame.
     private static func captionAttributes(
-        secondary: Bool
+        secondary: Bool, lineHeight: CGFloat = CaptionRegister.lineHeight(tall: false)
     ) -> [NSAttributedString.Key: Any] {
         [
             .font: UIFont.appFont(forTextStyle: secondary ? .footnote : CaptionRegister.textStyle),
@@ -68,7 +81,7 @@ enum SnapCaptionComposer {
             // identical on every run — so a line ending on the smaller
             // footnote timestamp is still a full body line: the block is
             // exactly one or two body lines tall.
-            .paragraphStyle: captionParagraphStyle,
+            .paragraphStyle: captionParagraphStyle(lineHeight: lineHeight),
         ]
     }
 
@@ -90,8 +103,7 @@ enum SnapCaptionComposer {
     /// one line for any width), and `composedCaption` already fits the text
     /// to two lines by construction, so the label needs no truncation of its
     /// own.
-    private static var captionParagraphStyle: NSParagraphStyle {
-        let bodyLineHeight = UIFont.appFont(forTextStyle: CaptionRegister.textStyle).lineHeight
+    private static func captionParagraphStyle(lineHeight bodyLineHeight: CGFloat) -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = bodyLineHeight
         paragraph.maximumLineHeight = bodyLineHeight
@@ -103,7 +115,7 @@ enum SnapCaptionComposer {
     /// yardstick. A pure measurement (no label state), so `composedCaption`
     /// can probe candidate renderings before committing one.
     static func captionLineCount(
-        _ string: NSAttributedString, width: CGFloat
+        _ string: NSAttributedString, width: CGFloat, lineHeight: CGFloat = CaptionRegister.lineHeight(tall: false)
     ) -> Int {
         guard width > 0, string.length > 0 else { return 0 }
         // No `.usesFontLeading`: the caption's paragraph style already locks
@@ -115,7 +127,6 @@ enum SnapCaptionComposer {
             options: [.usesLineFragmentOrigin],
             context: nil
         ).height
-        let lineHeight = UIFont.appFont(forTextStyle: CaptionRegister.textStyle).lineHeight
         return max(1, Int((height / lineHeight).rounded()))
     }
 
@@ -150,9 +161,19 @@ enum SnapCaptionComposer {
     /// is already the one emoji glyph it draws as, so every measurement below
     /// sees the final line, and Case C's bisection — which counts graphemes —
     /// can never cut an emote in half.
+    ///
+    /// `tall`: the actions beside Follow (#3044), every line
+    /// `CaptionRegister.tallLineHeight`.
     static func composedCaption(
-        _ caption: String, timestamp: String?, width: CGFloat
+        _ caption: String, timestamp: String?, width: CGFloat, tall: Bool = false
     ) -> NSAttributedString {
+        let line = CaptionRegister.lineHeight(tall: tall)
+        func captionAttributes(secondary: Bool) -> [NSAttributedString.Key: Any] {
+            Self.captionAttributes(secondary: secondary, lineHeight: line)
+        }
+        func captionLineCount(_ string: NSAttributedString, width: CGFloat) -> Int {
+            Self.captionLineCount(string, width: width, lineHeight: line)
+        }
         let marked = NSMutableAttributedString(
             attributedString: EmoteText.attributedString(caption, attributes: captionAttributes(secondary: false))
         )
