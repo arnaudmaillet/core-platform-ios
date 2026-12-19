@@ -2,6 +2,7 @@ import CoreLocation
 @preconcurrency import MapboxMaps
 import MediaCore
 import UIKit
+import VoiceKitUI
 
 /// What the faces scene asks of its canvas.
 @MainActor
@@ -103,6 +104,9 @@ final class MapFacesScene {
     private var keyAspects: [String: MapFaceAspect] = [:]
     /// The faces' authors (#2925, `MapFacesScene+Authors`).
     var authors = MapFaceAuthorsState()
+    /// Whether voice posts are drawn (#3045): the switch every surface reads
+    /// (`VoicePostDisplay.areDrawn`), never a flag of the map's own.
+    var showsVoice = VoicePostDisplay.areDrawn
     private var atlasEpoch = 0
     private(set) var frameCount = 0
 
@@ -249,7 +253,7 @@ final class MapFacesScene {
             ? MapFacePicture.bubble(card: card)
             : MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
         model.setBubble(isBubble, for: entry.id)
-        badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, kind: $0.kind, hasVoice: $0.hasVoice) }
+        badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, pin: $0, showsVoice: showsVoice) }
         if let pin, pin.hasPreviewSheet, let sheetID = pin.previewSheetID {
             sheetSources[entry.id] = (sheetID, pin.iconPhase)
         } else {
