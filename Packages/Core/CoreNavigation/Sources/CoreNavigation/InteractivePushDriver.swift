@@ -250,6 +250,8 @@ public final class SystemPushAnimator: NSObject, UIViewControllerAnimatedTransit
 
     /// Told when the transition completed (true) or was cancelled.
     var onEnd: ((Bool) -> Void)?
+    /// The device's corner radius behind a view. Injectable for tests.
+    var bezelRadius: @MainActor (UIView) -> CGFloat = { ScreenGeometry.cornerRadius(behind: $0) }
 
     public func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
         Self.duration
@@ -268,12 +270,33 @@ public final class SystemPushAnimator: NSObject, UIViewControllerAnimatedTransit
         }
         to.frame = transitionContext.finalFrame(for: toController)
         container.addSubview(to)
+        // ⚠️ THE SCREEN'S OWN CORNERS ON THE WAY IN (the owner, on device,
+        // 2026-12-19: the profile came in square-cornered, and left rounded
+        // on the way back, `InteractiveSlideDismissal`). The incoming screen
+        // is clipped to the device's bezel radius for the slide — invisible
+        // once it rests behind the bezel — and handed back as it was found.
+        let resting = (
+            radius: to.layer.cornerRadius, corners: to.layer.maskedCorners,
+            masks: to.layer.masksToBounds, curve: to.layer.cornerCurve
+        )
+        let radius = bezelRadius(to)
+        if radius > 0 {
+            to.layer.cornerCurve = .continuous
+            to.layer.cornerRadius = radius
+            to.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+            to.layer.masksToBounds = true
+        }
+        // Its shadow from a sibling: a clipped layer clips its own shadow.
+        let shadow = UIView(frame: to.frame)
+        shadow.isUserInteractionEnabled = false
+        shadow.layer.shadowColor = UIColor.black.cgColor
+        shadow.layer.shadowOpacity = 0.2
+        shadow.layer.shadowRadius = 8
+        shadow.layer.shadowOffset = CGSize(width: -2, height: 0)
+        shadow.layer.shadowPath = UIBezierPath(roundedRect: shadow.bounds, cornerRadius: radius).cgPath
+        container.insertSubview(shadow, belowSubview: to)
         to.transform = CGAffineTransform(translationX: width, y: 0)
-        to.layer.shadowColor = UIColor.black.cgColor
-        to.layer.shadowOpacity = 0.2
-        to.layer.shadowRadius = 8
-        to.layer.shadowOffset = CGSize(width: -2, height: 0)
-        to.layer.shadowPath = UIBezierPath(rect: to.bounds).cgPath
+        shadow.transform = to.transform
         let dim = UIView(frame: from.bounds)
         dim.backgroundColor = .black
         dim.alpha = 0
@@ -285,14 +308,21 @@ public final class SystemPushAnimator: NSObject, UIViewControllerAnimatedTransit
             options: transitionContext.isInteractive ? [.curveLinear] : [.curveEaseInOut]
         ) {
             to.transform = .identity
+            shadow.transform = .identity
             from.transform = CGAffineTransform(translationX: -width * Self.parallax, y: 0)
             dim.alpha = Self.dimming
         } completion: { [weak self] _ in
             dim.removeFromSuperview()
+            shadow.removeFromSuperview()
             from.transform = .identity
             to.transform = .identity
-            to.layer.shadowOpacity = 0
-            to.layer.shadowPath = nil
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            to.layer.cornerRadius = resting.radius
+            to.layer.maskedCorners = resting.corners
+            to.layer.masksToBounds = resting.masks
+            to.layer.cornerCurve = resting.curve
+            CATransaction.commit()
             let completed = !transitionContext.transitionWasCancelled
             if !completed { to.removeFromSuperview() }
             transitionContext.completeTransition(completed)

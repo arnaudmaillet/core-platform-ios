@@ -78,6 +78,30 @@ struct SlidePopCornerRestoreTests {
         }
     }
 
+    // MARK: - The push's way in (#3042)
+
+    /// ⚠️ THE PUSHED SCREEN COMES IN WITH THE SCREEN'S CORNERS (the owner, on
+    /// device, 2026-12-19: the profile slid in square-cornered and left
+    /// rounded). Rounded to the bezel for the slide, its own corners back at
+    /// the end; its shadow from a sibling, which goes with the leg.
+    @Test func aPushedScreenSlidesInWithTheScreensCornersAndGetsItsOwnBack() async throws {
+        try await hosting { rig in
+            let context = rig.context()
+            let resting = LayerCornerStyle(capturing: rig.landing.view.layer)
+            let animator = SystemPushAnimator()
+            animator.bezelRadius = { _ in 44 }
+            animator.animateTransition(using: context)
+            let layer = rig.landing.view.layer
+            #expect(layer.cornerRadius == 44 && layer.masksToBounds && layer.cornerCurve == .continuous,
+                    "the pushed screen came in square-cornered")
+            #expect(layer.shadowOpacity == 0, "a shadow on a clipped layer is cut off")
+            try await settle { context.completed != nil }
+            #expect(LayerCornerStyle(capturing: rig.landing.view.layer) == resting,
+                    "the pushed screen kept the slide's rounding")
+            #expect(rig.container.subviews.count <= 2, "the shadow's view outlived the leg")
+        }
+    }
+
     // MARK: - Harness
 
     /// A visible window per test, taken down before the test returns.
