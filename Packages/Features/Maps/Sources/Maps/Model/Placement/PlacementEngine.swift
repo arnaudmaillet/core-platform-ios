@@ -39,22 +39,14 @@ struct PlacementLayout: Sendable, Equatable {
     var flowers: [String: [String]] = [:]
     /// Where each marker the lens moved was laid (#2863, `PlacementLens`):
     /// its offset before the focus pushed it, or before the focus itself
-    /// stepped off its dot. The snapped steps read these, so a push never
-    /// changes their order. Empty: nothing moved.
+    /// stepped off its dot. The pick of the post nearest the focus spot
+    /// reads these, so a push never changes it. Empty: nothing moved.
     var undisplaced: [String: CGVector] = [:]
-    /// How far the lens moved each satellite into its crown round the
-    /// heard face (#2982, `PlacementSatellites.Grid`): from where it was
-    /// laid, its true point, to where it is drawn. Absent: it stands there.
-    var crownShifts: [String: CGVector] = [:]
-    /// The satellites drawn farther than
-    /// `PlacementConfig.satelliteTetherShift` from their true point (#2982):
-    /// it shows, a dot and a faint tether to the face — the flowers'
-    /// (`MapFlowerShadows`). A flower's petal keeps its flower's own.
+    /// The heard face drawn farther than `PlacementConfig.tetherShift` from
+    /// its true point (#2996, `PlacementHeardDrift`): it shows, a dot and a
+    /// faint tether to the face — the flowers' (`MapFlowerShadows`). A
+    /// flower's petal keeps its flower's own.
     var tethers: Set<String> = []
-    /// What the lens made of the heard face's crown (#2982, r22): the
-    /// satellites seated on their axes, and those left out. The steps'
-    /// targets and the debug overlay read it.
-    var crown = PlacementSatellites.Outcome()
 
     init(entries: [PlacementEntry], region: MapRect, considered: Int, groups: [String: [String]] = [:]) {
         self.entries = entries
@@ -84,11 +76,6 @@ struct PlacementSnapshot: Sendable {
     /// The hidden posts spread around their faces (#2822): the map's always
     /// (`MapFacesScene`). Nil: none, for the engine's own tests.
     let spread: PlacementSpread?
-    /// The heard face that stays where it stood (#2982): the lens grows the
-    /// focus there and moves the others. Nil: none, or not the focus.
-    var pin: PlacementPin?
-    /// The heard face's satellites (#2982): grown round it by the lens.
-    var satellites: PlacementSatellites?
 
     init(
         index: PlacementIndex, region: MapRect, projection: PlacementProjection, topIDs: [String] = [],
@@ -105,27 +92,10 @@ struct PlacementSnapshot: Sendable {
 
     /// The same pass with another top three and last layout.
     func with(topIDs: [String], previous: PlacementLayout?) -> PlacementSnapshot {
-        var snapshot = PlacementSnapshot(
+        PlacementSnapshot(
             index: index, region: region, projection: projection, topIDs: topIDs, previous: previous, config: config,
             spread: spread
         )
-        snapshot.pin = pin
-        snapshot.satellites = satellites
-        return snapshot
-    }
-
-    /// Where the focus stays (#2982, `PlacementPin`): its offset when the
-    /// pin is the focus's.
-    var pinnedFocus: CGVector? {
-        guard let pin, pin.id == topIDs.first else { return nil }
-        return pin.offset
-    }
-
-    /// The crown the lens seats (#2982): the focus's satellites' ways,
-    /// none otherwise.
-    var satelliteWays: [PlacementSatellites.Way] {
-        guard let satellites, satellites.heard == topIDs.first else { return [] }
-        return satellites.ways
     }
 
     /// The same pass without the spread: what the neighbours rest on.
@@ -241,7 +211,7 @@ enum PlacementEngine {
         // #2863), and settle once every other marker stands: no face ever
         // overlaps another (the owner's device 2026-12-13).
         let reserved = reservedFlowers(snapshot, pass: &pass, slots: slots, points: points, scales: scales)
-        // A top that stood as a satellite stays where it stood: the spread
+        // A top that stood as a petal stays where it stood: the spread
         // places it, not its true point (#2822).
         let held = Set((snapshot.spread?.held(topIDs: snapshot.topIDs) ?? []).compactMap(snapshot.index.slot(of:)))
         let skipped = held.union(reserved?.slots ?? [])
@@ -249,7 +219,7 @@ enum PlacementEngine {
             pass.place(slot: slots[index], at: points[index], scale: scales[index])
         }
         let frozen = reserved.map { pass.settleHeld($0) }
-        // A frozen satellite owns no group: what is hidden goes to the faces.
+        // A held petal owns no group: what is hidden goes to the faces.
         let members = frozen?.members ?? []
         let grouped = slots.indices.filter { !members.contains(snapshot.index.candidates[slots[$0]].id) }
         let groups = hiddenGroups(
@@ -292,16 +262,12 @@ enum PlacementEngine {
     /// its full size, the markers round it pushed aside while it is focused.
     /// A post-pass: the pass, its memory and the resting layout never see
     /// it. As is when the flowers are shut or nothing is focused — unless
-    /// the focus is pinned where it stood (#2982): it stays, the others move
-    /// — or has satellites (#2982): they grow round it — or drifts toward
-    /// the centre (`-map-free-nav`, `PlacementHeardDrift`).
+    /// the focus drifts toward the free map's centre (`PlacementHeardDrift`).
     private static func lensed(
         _ layout: PlacementLayout, _ snapshot: PlacementSnapshot, slots: [Int], points: [CGPoint], scales: [Double]
     ) -> PlacementLayout {
-        let pinned = snapshot.pinnedFocus
-        let crown = snapshot.satelliteWays
         let drifts = snapshot.config.heardDrift != nil
-        guard let spread = snapshot.spread, spread.isOpen || pinned != nil || !crown.isEmpty || drifts,
+        guard let spread = snapshot.spread, spread.isOpen || drifts,
               let focus = snapshot.topIDs.first else { return layout }
         var places: [String: PlacementLens.Place] = [:]
         for index in slots.indices {
@@ -310,7 +276,7 @@ enum PlacementEngine {
                 point: points[index], scale: scales[index], shape: candidate.shape
             )
         }
-        let margin = Double(MapSnappedNavTuning.standard.faceMargin)
+        let margin = Double(MapFocusTuning.standard.faceMargin)
         let spacing = snapshot.config.spacing
         // The flowers shut, the pass's own spacing, as the held layout's.
         let rules = spread.isOpen
@@ -319,8 +285,7 @@ enum PlacementEngine {
             ) : PlacementLens.Rules(gap: spacing, spacing: spacing, edgeMargin: margin)
         return PlacementLens.apply(
             layout, focus: focus, places: places, config: snapshot.config, freeArea: spread.freeArea,
-            disc: snapshot.projection.disc, pinned: pinned, satellites: snapshot.satellites,
-            chrome: snapshot.projection.keepOut, rules: rules
+            disc: snapshot.projection.disc, rules: rules
         )
     }
 

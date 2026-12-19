@@ -10,14 +10,14 @@ import UIKit
 // chrome): leftward within its first 8 pt is the tab switch; a start in its
 // bezel half that stays within 20° of vertical for 12 pt is the edge zoom
 // (#2941). The left edge does nothing: the map is the first tab. Elsewhere
-// one finger still steps between posts (#2803) and two still pan.
+// one finger still pans.
 
 extension MapboxCanvas {
     /// Sets the exit up, once (the map's screen). Every other
     /// gesture of the map waits for it to fail, which it does at the
     /// touch-down outside the strip, so none is delayed there; in the strip
     /// a vertical start fails it within 8 pt. Once it has begun the map is
-    /// held: no step, no pan, till the lift.
+    /// held: no pan till the lift.
     func installTabExit(_ pull: any PagerEndPullTarget) {
         let recognizer = TabSwitchEdgeRecognizer(end: .trailing)
         recognizer.pullTarget = pull

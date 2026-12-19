@@ -518,7 +518,6 @@ final class MapsViewController: UIViewController {
         // The heard face plays again, from where its page left it (#2769).
         isHeardSuspended = false
         refreshHeardFace()
-        teachingAppeared()
         // Back from a reader opened from the map (#2926): its
         // count first (#2935).
         usageReaderClosed()
@@ -604,7 +603,6 @@ final class MapsViewController: UIViewController {
         // (#2769) — sound out, player back to the pool.
         isHeardSuspended = true
         refreshHeardFace()
-        teachingDisappeared()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -706,8 +704,8 @@ final class MapsViewController: UIViewController {
             camera: { [canvas] in canvas.camera },
             // Its diffs lay out at once, mid-flight too (#2712; every diff
             // does since #2758).
-            // A filter lays the faces again (#2863): the layout a step held
-            // is not the map's any more.
+            // A filter lays the faces again (#2863): the layout a camera move
+            // held is not the map's any more.
             applyFilter: { [weak self] filter, posts in
                 self?.canvas.releaseHeldLayout()
                 self?.viewModel.filterChanged(filter, showing: posts)
@@ -773,7 +771,6 @@ final class MapsViewController: UIViewController {
         installSeams()
         installFaceMenu()
         installUsage()
-        installTeaching()
     }
 
     // MARK: - The picture the viewer is leaving

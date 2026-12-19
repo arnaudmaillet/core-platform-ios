@@ -16,7 +16,7 @@ struct MapDebugOverlayTests {
         var log = MapDebugEventLog(capacity: 3)
         let start = Date(timeIntervalSince1970: 1_000)
         for index in 1...5 {
-            log.append(MapDebugEvent(time: start.addingTimeInterval(Double(index)), kind: .step, text: "e\(index)"))
+            log.append(MapDebugEvent(time: start.addingTimeInterval(Double(index)), kind: .mode, text: "e\(index)"))
         }
         #expect(log.events.map(\.text) == ["e3", "e4", "e5"])
         #expect(log.last(2).map(\.text) == ["e4", "e5"])
@@ -29,13 +29,13 @@ struct MapDebugOverlayTests {
     @Test func theLogExportsOneEventALine() {
         var log = MapDebugEventLog(capacity: 10)
         let start = Date(timeIntervalSince1970: 1_000)
-        log.append(MapDebugEvent(time: start, kind: .camera, text: "begins: step · pan 0.33 s"))
+        log.append(MapDebugEvent(time: start, kind: .camera, text: "begins: finger"))
         log.append(MapDebugEvent(time: start.addingTimeInterval(1.25), kind: .pass, text: "#1 churn 2"))
         let utc = TimeZone(identifier: "UTC") ?? .current
         let lines = log.export(at: start.addingTimeInterval(60), timeZone: utc).split(separator: "\n").map(String.init)
         #expect(lines.count == 5)
         #expect(lines[0] == "# Map debug log (#2981), exported 1970-01-01T00:17:40Z")
-        #expect(lines[3] == "00:16:40.000\t0.000\tcamera\tbegins: step · pan 0.33 s")
+        #expect(lines[3] == "00:16:40.000\t0.000\tcamera\tbegins: finger")
         #expect(lines[4] == "00:16:41.250\t1.250\tpass\t#1 churn 2")
     }
 
@@ -43,10 +43,10 @@ struct MapDebugOverlayTests {
     @Test func theHubRecordsOnlyWithTheLogOn() {
         let defaults = Self.defaults()
         let hub = MapDebugOverlayHub(arguments: [], defaults: defaults)
-        hub.record(.step, "unseen")
+        hub.record(.mode, "unseen")
         #expect(hub.log.events.isEmpty)
         hub.set(.log, on: true)
-        hub.record(.step, "seen")
+        hub.record(.mode, "seen")
         #expect(hub.log.events.map(\.text) == ["seen"])
     }
 
@@ -56,8 +56,8 @@ struct MapDebugOverlayTests {
     /// launch; without it, the dashboard's choice, kept across launches.
     @Test func theSwitchesComeFromTheArgumentElseTheDashboard() {
         let defaults = Self.defaults()
-        #expect(MapDebugOverlaySwitches.parse("reach,trace,bogus") ==
-                MapDebugOverlaySwitches(layers: [.reach, .trace], freeze: false))
+        #expect(MapDebugOverlaySwitches.parse("groups,top,bogus") ==
+                MapDebugOverlaySwitches(layers: [.groups, .top], freeze: false))
         #expect(MapDebugOverlaySwitches.parse("all,freeze").layers == Set(MapDebugLayer.allCases))
         #expect(MapDebugOverlaySwitches.parse("all,freeze").freeze)
         let hub = MapDebugOverlayHub(arguments: [], defaults: defaults)
@@ -95,18 +95,6 @@ struct MapDebugOverlayTests {
         var holdsPasses: Bool { hub.switches.freeze }
         func layoutWillApply(_ layout: PlacementLayout) {}
         func frameDrawn() {}
-    }
-
-    // MARK: - The release's rule
-
-    /// The trace states the rule the release applies (#2982): a face aimed,
-    /// the 120 pt reach crossed or projected 0.2 s past it with the speed;
-    /// none aimed, a plain step's 40 pt or 250 pt/s.
-    @Test func theTraceStatesTheReleasesRealRule() {
-        #expect(MapDebugOverlay.stepRule(aimed: true, distance: 100, speed: 100)
-            == "a face aimed: a step at ≥120 pt projected 0.2 s, now 120 pt")
-        #expect(MapDebugOverlay.stepRule(aimed: false, distance: 10, speed: 0)
-            == "no face aimed: a step at ≥40 pt or ≥250 pt/s")
     }
 
     // MARK: - Helpers

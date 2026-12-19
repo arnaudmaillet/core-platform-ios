@@ -12,12 +12,8 @@ struct MapUsageTally: Codable, Equatable, Sendable {
     var unrequestedTilts = 0
     var unrequestedRotations = 0
     var fights = 0
-    var steps = 0
-    var scrubs = 0
-    var shortScrubs = 0
     var doubleTaps = 0
     var undoneDoubleTaps = 0
-    var rebounds = 0
     var edgeZoomGrabs = 0
     var cancelledEdgeZooms = 0
     var heard = 0
@@ -54,12 +50,8 @@ struct MapUsageTally: Codable, Equatable, Sendable {
         unrequestedTilts += other.unrequestedTilts
         unrequestedRotations += other.unrequestedRotations
         fights += other.fights
-        steps += other.steps
-        scrubs += other.scrubs
-        shortScrubs += other.shortScrubs
         doubleTaps += other.doubleTaps
         undoneDoubleTaps += other.undoneDoubleTaps
-        rebounds += other.rebounds
         edgeZoomGrabs += other.edgeZoomGrabs
         cancelledEdgeZooms += other.cancelledEdgeZooms
         heard += other.heard
@@ -90,8 +82,8 @@ enum MapUsageEnding: String, Codable, Sendable, CaseIterable {
     case atSeam
     /// At a person's last post (#2934): the row's stories, their ring emptied.
     case atPersonsLastPost
-    /// Mid-flick: a step, a scrub, a rebound or a finger's move within
-    /// `MapUsageFold.midFlickWindow` of the end.
+    /// Mid-flick: a finger's move within `MapUsageFold.midFlickWindow` of
+    /// the end.
     case midFlick
     /// None of these.
     case other
@@ -215,16 +207,6 @@ struct MapUsageFold {
         case .doubleTapped(let zoom):
             delta.doubleTaps = 1
             pendingDoubleTaps.append((now, zoom))
-        case .stepped:
-            delta.steps = 1
-            last = (.flick, now)
-        case .scrubReleased(let short):
-            delta.scrubs = 1
-            delta.shortScrubs = short ? 1 : 0
-            last = (.flick, now)
-        case .rebounded:
-            delta.rebounds = 1
-            last = (.flick, now)
         case .edgeZoomGrabbed(let seconds):
             delta.edgeZoomGrabs = 1
             delta.cancelledEdgeZooms = seconds < Self.edgeZoomCancel ? 1 : 0

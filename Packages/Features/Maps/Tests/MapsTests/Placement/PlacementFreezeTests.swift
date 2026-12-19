@@ -4,8 +4,8 @@ import Testing
 @testable import Maps
 
 /// The layout held while the app moves the camera (#2863, the owner's device
-/// 2026-12-13: every snapped step's glide laid the faces again, so faces came
-/// and went and the others shifted): the same faces on the same spots on the
+/// 2026-12-13: every camera move of the app's laid the faces again, so faces
+/// came and went and the others shifted): the same faces on the same spots on the
 /// map, sliding with it, none larger but the focus; the focus through the
 /// lens; the hold lifted only at rest, or by the viewer's own gesture.
 @MainActor

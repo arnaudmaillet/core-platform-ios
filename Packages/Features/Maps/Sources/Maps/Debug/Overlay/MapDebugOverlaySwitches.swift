@@ -1,6 +1,6 @@
 // ⚠️ THE WHOLE FILE: DEBUG only — the map's debug overlay (#2981) is a tool
-// to see why the navigation and the faces do what they do, never part of
-// the shipped app.
+// to see why the focus and the faces do what they do, never part of the
+// shipped app.
 #if DEBUG
 import Foundation
 import LaunchArguments
@@ -8,10 +8,6 @@ import LaunchArguments
 /// One of the overlay's layers (#2981, the owner's list of 2026-12-16), each
 /// on or off on its own.
 enum MapDebugLayer: String, CaseIterable, Sendable {
-    /// Every post a swipe can reach from the focused one, by direction.
-    case reach
-    /// The finger's path, its speed, the thresholds, the live target.
-    case trace
     /// What each placement pass did to each face.
     case changes
     /// The posts a face hides, the flowers and each face's room.
@@ -25,8 +21,6 @@ enum MapDebugLayer: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .reach: "Swipe reach"
-        case .trace: "Gesture trace"
         case .changes: "Face changes"
         case .groups: "Groups"
         case .top: "Top three and halo"
@@ -37,9 +31,7 @@ enum MapDebugLayer: String, CaseIterable, Sendable {
 
     var detail: String {
         switch self {
-        case .reach: "Each direction's pick (arrow, score), every reachable post and its share of the turn, the way back"
-        case .trace: "Path, speed, the 18/40/120 pt rings, the live target and its runner-up, the release's decision"
-        case .changes: "Grew green, shrank orange, appeared blue, left a red ghost; tier and reason"
+        case .changes: "Grew green, shrank orange, appeared blue, left a red dashed ring; tier and reason"
         case .groups: "Hidden posts (+n), the flowers' tethers, each face's reserved room"
         case .top: "Likes × age fade × centre factor, the three, the halo, the latch: held or why it reset"
         case .status: "Zoom, pitch, the last move's cause, the focus spot's line, the last pass's churn"
@@ -153,8 +145,8 @@ public final class MapDebugOverlayHub {
 
 extension LaunchArgument {
     /// `-map-debug-overlay <layers>`: in DEBUG, the map's debug overlay
-    /// (#2981) with those layers this launch — `reach,trace,changes,groups,
-    /// top,status,log`, `all`, and `freeze` to hold the placement's passes —
+    /// (#2981) with those layers this launch — `changes,groups,top,status,
+    /// log`, `all`, and `freeze` to hold the placement's passes —
     /// for captures; the dashboard's "Map: debug overlay" otherwise.
     static let mapDebugOverlay = LaunchArgument("-map-debug-overlay")
 }

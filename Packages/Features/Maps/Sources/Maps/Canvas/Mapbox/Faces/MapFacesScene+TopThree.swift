@@ -38,8 +38,6 @@ extension MapFacesScene {
     func setTopThree(_ ids: [String]) -> Bool {
         guard ids != topIDs else { return false }
         topIDs = ids
-        // A pin holds for its face only while it is heard (#2982).
-        if focusPin?.id != ids.first { focusPin = nil }
         refreshSheets()
         setHaloFace(ids.first)
         // A text post's words, drawn before its bubble grows (#2952).
@@ -50,7 +48,7 @@ extension MapFacesScene {
 
     /// The heard face's move off the screen's edge this frame (#2811): the
     /// first of the three, a media at its large size, kept
-    /// `MapSnappedNavTuning.faceMargin` inside the free map.
+    /// `MapFocusTuning.faceMargin` inside the free map.
     func heardEdgeShift(_ frame: MapFacesFrame) -> (id: String, shift: CGVector)? {
         guard let free = freeArea, let id = topIDs.first,
               let record = model.records[id], record.tier == .topFirst, record.shape == .square || record.tile != nil,
@@ -62,72 +60,24 @@ extension MapFacesScene {
         let centre = CGPoint(x: point.x + record.offset.dx, y: point.y + record.offset.dy)
         return MapFacesModel.edgeShift(
             centre: centre, halves: CGSize(width: halves.width, height: halves.height), free: free,
-            margin: MapSnappedNavTuning.standard.faceMargin
+            margin: MapFocusTuning.standard.faceMargin
         ).map { (id, $0) }
     }
 
-    /// The post faces drawn now, where the last frame lays them (#2803):
-    /// what a step may land on — placed as faces, with their picture, open,
+    /// The post faces drawn now, where the last frame lays them: what the
+    /// focus may land on — placed as faces, with their picture, open,
     /// staying. A face hiding a group (#2794) is one.
-    func drawnFaces() -> [MapSnappedPick.Candidate] {
+    func drawnFaces() -> [MapFocusPick.Candidate] {
         guard let frame = lastFrame, let layout = lastLayout else { return [] }
         return layout.entries.compactMap { entry in
             guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
                   record.hasPicture, let anchor = frame.screenPoint(record.anchor) else { return nil }
-            // Where the pass laid it, not where the focus pushed it (#2863,
-            // `PlacementLens`): the camera centres a step's post there.
+            // Where the pass laid it, not where the heard face pushed it
+            // (#2863, `PlacementLens`): the nearest is measured there.
             let offset = layout.undisplaced[entry.id] ?? entry.offset
-            var candidate = MapSnappedPick.Candidate(
+            return MapFocusPick.Candidate(
                 id: entry.id, centre: CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
             )
-            // And as it is drawn now (#2982): what the swipe's corridor
-            // meets — the taps' slot (`MapFaceSlot`), the lens's push
-            // included. A swipe reads them once, as it starts, and holds
-            // them still till it lifts (`MapSnappedNavigator.aimCandidates`).
-            if let slot = model.slot(of: entry.id, includingHidden: true, placing: { frame.placed($0) }) {
-                let halves = slot.halves
-                candidate.drawn = MapSnappedPick.Frame(
-                    centre: slot.centre, halves: CGSize(width: halves.width, height: halves.height),
-                    corner: CGFloat(slot.corner)
-                )
-            }
-            return candidate
-        }
-    }
-
-    /// The faces as the last pass laid them, before the lens (#2982,
-    /// `laidLayout`): what the satellites are frozen from. A face the
-    /// crown's keep-out dropped to a dot, or whose picture has not landed
-    /// yet, counts — `drawnFaces` leaves both out, and a crown frozen from
-    /// them starved itself (r19). Each at its laid place, at its drawn size
-    /// when drawn.
-    func laidFaces() -> [MapSnappedPick.Candidate] {
-        guard let frame = lastFrame, let laid = laidLayout else { return [] }
-        var drawn: [String: MapSnappedPick.Frame] = [:]
-        for face in drawnFaces() { drawn[face.id] = face.drawn }
-        return laid.entries.compactMap { entry in
-            guard entry.tier.isFace, let record = model.records[entry.id], !record.isLeaving, !record.isLocked,
-                  let anchor = frame.screenPoint(record.anchor) else { return nil }
-            let centre = CGPoint(x: anchor.x + entry.offset.dx, y: anchor.y + entry.offset.dy)
-            var candidate = MapSnappedPick.Candidate(id: entry.id, centre: centre)
-            candidate.drawn = drawn[entry.id].map { face in
-                MapSnappedPick.Frame(centre: centre, halves: face.halves, corner: face.corner)
-            }
-            return candidate
-        }
-    }
-
-    /// The faces the map holds but does not draw because they are off the
-    /// screen, where the last frame's projection puts them (#2803): where a
-    /// step goes when nothing on screen lies that way.
-    func offscreenFaces() -> [MapSnappedPick.Candidate] {
-        guard let frame = lastFrame else { return [] }
-        let drawn = Set(lastLayout?.entries.map(\.id) ?? [])
-        let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
-        return model.records.compactMap { id, record in
-            guard !drawn.contains(id), !record.isLeaving, !record.isLocked,
-                  let point = frame.screenPoint(record.anchor), !screen.contains(point) else { return nil }
-            return MapSnappedPick.Candidate(id: id, centre: point)
         }
     }
 

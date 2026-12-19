@@ -14,8 +14,8 @@ import UIKit.UIGestureRecognizerSubclass
 /// start in the strip is always the edge's.
 ///
 /// ⚠️ THE ZOOM STARTS ONLY FROM THE BEZEL (#2941): within `startWidth` of the
-/// screen's edge. A right thumb's flick to step starts a little inside it; a
-/// zoom there was the wrong gesture, with a camera move nobody meant.
+/// screen's edge. A right thumb's pan starts a little inside it; a zoom there
+/// was the wrong gesture, with a camera move nobody meant.
 struct MapEdgeZoomStrips: Equatable {
     static let width: CGFloat = PagedScreenDismissalPolicy.edgeZone
     /// How close to the screen's edge a touch lands to start a zoom: the
@@ -48,8 +48,8 @@ struct MapEdgeZoomStrips: Equatable {
 /// The grab's first points decide it (#2668, made strict by #2941): the zoom
 /// begins once the thumb has travelled `decisionDistance` from where it
 /// landed within `maxAngle` of vertical all the way; the moment it has gone
-/// further sideways than that cone allows, it is the map's (a step, a scrub,
-/// a pan) or the tab exit's. Under that, a lift is a tap: it reaches the
+/// further sideways than that cone allows, it is the map's (a pan) or the
+/// tab exit's. Under that, a lift is a tap: it reaches the
 /// face or the bar item under it. Pure, for tests.
 struct MapEdgeZoomStart: Equatable {
     enum Verdict: Equatable {

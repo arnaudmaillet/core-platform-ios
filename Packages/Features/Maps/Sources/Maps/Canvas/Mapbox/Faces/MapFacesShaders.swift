@@ -516,8 +516,7 @@ enum MapFacesShaders {
     // `MapHaloHandoffUniforms` is its Swift twin. Points, y down.
     struct HandoffUniforms {
         float4 bounds; float4 head; float4 tail; float4 from; float4 to; float4 view; float4 cuts; float4 outlines;
-        float4 aspects; float4 wave; float4 axis; float4 near; float4 far; float4 melts; float4 joint;
-        float4 link;
+        float4 aspects; float4 wave;
     };
 
     // The mark's cut of the faces it leaves and joins (#2792): their tips,
@@ -601,114 +600,6 @@ enum MapFacesShaders {
         return dot(p, float2(a, b)) - r1;
     }
 
-    // The neck's half-width `x` from its waist on a flank of radius `r`
-    // (`neckSide`): past the circle's side, its top.
-    static float neckWidth(float x, float w, float r) {
-        if (r <= 0.0) { return w; }
-        float run = min(abs(x), r);
-        return w + r - sqrt(r * r - run * run);
-    }
-
-    // The flank's slope `x` from the waist on a circle of radius `r`: how
-    // much wider it grows per point away from the waist.
-    static float neckSlope(float x, float r) {
-        if (r <= 0.0) { return 0.0; }
-        float run = min(abs(x), r * 0.999);
-        return run / sqrt(r * r - run * run);
-    }
-
-    // One flank of the aim's halo bridge's neck (#2982, r28): the piece of
-    // it from `from` to `to` along the axis (`x`, points from the waist;
-    // `t` across it), under the side of a circle of radius `r` resting on
-    // the waist (half-width `w`) — concave, a liquid bridge's, flat at the
-    // waist — or, at `r` 0, straight. Its exact distance: to the arc where
-    // the nearest point of the circle lies on it, else to the arc's ends;
-    // past either end, to its cross-section there — no seam anywhere (the
-    // glow reads the field ~12 pt out).
-    static float neckSide(float x, float t, float w, float r, float from, float to) {
-        float wFrom = neckWidth(from, w, r), wTo = neckWidth(to, w, r);
-        if (x < from) { return length(float2(from - x, max(t - wFrom, 0.0))); }
-        if (x > to) { return length(float2(x - to, max(t - wTo, 0.0))); }
-        if (r <= 0.0) { return t - w; }
-        float2 v = float2(x, t - w - r);
-        float lv = max(length(v), 1e-4);
-        float2 n = v * (r / lv);
-        if (n.y <= 0.0 && n.x >= from && n.x <= to) { return r - lv; }
-        return min(length(float2(x - to, t - wTo)), length(float2(x - from, t - wFrom)));
-    }
-
-    // A neck end's ROUND BACK, `behind` points behind the end (away from
-    // the neck): the disc tangent to the flank there — its half-width `r`,
-    // its slope `m` (how much wider it grows per point toward the end) —
-    // centred on the axis `r·m` behind it, less what lies in front: flank
-    // and back meet with no corner (C1), so where an end overhangs a
-    // corner it is a round shoulder, never a point.
-    static float neckBack(float behind, float t, float r, float m) {
-        return max(length(float2(behind - r * m, t)) - r * sqrt(1.0 + m * m), -behind);
-    }
-
-    // THE AIM'S HALO BRIDGE'S NECK (#2982, `MapHaloBridge.Neck`; r28, the
-    // owner's device 2026-12-17: r27's two cones « pas une forme
-    // organique/courbée »): on the axis between the two outlines' nearest
-    // points (`axis`, the gap `far.z`), a waist (`near.z`, half-width
-    // `near.w`) and two concave flanks out to each face (`neckSide`, circles
-    // of radius `near.y`, `far.y` resting on the waist). It ends on each
-    // outline (`near.x`, `far.x` — or at the travelling drop's head), each
-    // end rounded behind (`neckBack`). Not yet joined (`far.w` 0), its tip
-    // round past the waist.
-    static float bridgeNeck(float2 p, constant HandoffUniforms &h) {
-        float w = h.near.w;
-        float2 rel = p - h.axis.xy;
-        float s = dot(rel, h.axis.zw);
-        float t = abs(dot(rel, float2(-h.axis.w, h.axis.z)));
-        float x = s - h.near.z;
-        float start = h.near.x - h.near.z;
-        bool joined = h.far.w > 0.0;
-        float d = 1e4;
-        float backW = w, backM = 0.0;
-        if (start < 0.0) {
-            // From its end on the heard face (or the head) to the waist.
-            d = neckSide(-x, t, w, h.near.y, 0.0, -start);
-            backW = neckWidth(start, w, h.near.y);
-            backM = neckSlope(start, h.near.y);
-        }
-        if (joined) {
-            float from = max(start, 0.0), to = h.far.x - h.near.z;
-            d = min(d, neckSide(x, t, w, h.far.y, from, to));
-            if (start >= 0.0) {
-                backW = neckWidth(start, w, h.far.y);
-                backM = -neckSlope(start, h.far.y);
-            }
-            d = min(d, neckBack(s - h.far.x, t, neckWidth(to, w, h.far.y), neckSlope(to, h.far.y)));
-        } else {
-            // Its round tip, its centre the waist.
-            d = min(d, max(length(float2(x, t)) - w, h.near.x - s));
-            if (start >= 0.0) {
-                backW = sqrt(max(w * w - start * start, 0.0));
-                backM = -start / max(backW, 1e-3);
-            }
-        }
-        return min(d, neckBack(h.near.x - s, t, backW, backM));
-    }
-
-    // The bridge's glow: its neck melted into the halo's shape `d` (by
-    // `melts.x`) and, joined, into the target's (`joint`, by `melts.y`) —
-    // never the two faces into each other — the target's outline glowing
-    // with it round its root, fading from `melts.z` to `melts.w` off it.
-    static float bridgeGlow(float2 p, float d, constant HandoffUniforms &h) {
-        float neck = bridgeNeck(p, h);
-        float heard = handoffUnion(d, neck, h.melts.x);
-        float glow = handoffGlow(heard, h.view.w);
-        if (h.far.w > 0.0 && h.joint.z > 0.5) {
-            float target = handoffShape(p, h.joint.xy, h.joint.z, h.joint.w, h.link.x);
-            float both = min(heard, handoffUnion(neck, target, h.melts.y));
-            float2 root = h.axis.xy + h.axis.zw * h.far.z;
-            float near = 1.0 - smoothstep(h.melts.z, h.melts.w, length(p - root));
-            glow = mix(glow, handoffGlow(both, h.view.w), near * clamp(h.far.w, 0.0, 1.0));
-        }
-        return glow;
-    }
-
     // How much of the face the halo leaves covers `p`, 0…1 (#2951): its
     // picture's edge where the face visibly ends — less its mark's cut, plus
     // the mark, when it cuts — antialiased over a pixel.
@@ -776,10 +667,6 @@ enum MapFacesShaders {
             : handoffShape(p, h.to.xy, h.to.z, h.to.w, h.aspects.y);
         d = handoffUnion(handoffUnion(d, dFrom, h.head.w), dTo, h.head.w);
         float glow = handoffGlow(d, h.view.w);
-        // The aim's halo bridge (#2982), shown by `link.w`.
-        if (h.near.w > 0.0) {
-            glow = mix(glow, bridgeGlow(p, d, h), clamp(h.link.w, 0.0, 1.0));
-        }
         glow *= h.view.z; // dimmer midway, bright at either face
         // ⚠️ NEVER OVER THE FACE IT LEAVES (#2951, the owner's device
         // 2026-12-15: the leaving face turned into an opaque violet-to-cyan

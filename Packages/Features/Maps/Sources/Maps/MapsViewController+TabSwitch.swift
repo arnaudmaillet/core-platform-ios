@@ -3,8 +3,7 @@ import DesignSystem
 import UIKit
 
 // Its swipes (#2842, design doc 0018 § Step 2's tables). The map's interior
-// is the canvas's — Mapbox's pan, pinch and rotation, the snapped steps, the
-// edge zoom — so every interior slot is blocked, and the tab beside is
+// is the canvas's — Mapbox's pan, pinch and rotation, the edge zoom — so every interior slot is blocked, and the tab beside is
 // reached from the right edge's strip alone (the owner's decision 1: the
 // one declared exception of the grammar, at the app's one width, 28 pt).
 // The shell says which tab stands there, and whether the switch is

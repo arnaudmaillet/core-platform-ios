@@ -76,9 +76,6 @@ struct PlacementSpread: Sendable {
     /// The least gap between a petal's nearest edge and the dot's edge, in
     /// points: every shadow shows.
     var dotClearance = 16.0
-    /// A petal's size other than the anchor's, in points. Nil: the large
-    /// tier's, a face's default size.
-    var satelliteDiameter: Double?
     /// What the last shown layout spread (`Memory`): the next pass keeps it.
     var memory = Memory.empty
     /// Where on the screen a petal may stand: the free map, off the bars,
@@ -94,7 +91,7 @@ struct PlacementSpread: Sendable {
 
     /// The tier a petal other than the anchor is filed at: a face, counted
     /// in the faces' cap. Its size is its outline's (`PlacementEntry.diameter`).
-    static let satelliteTier = PlacementTier.small
+    static let petalTier = PlacementTier.small
 
     /// The clearance the grid asks of a petal, in points: the packing keeps
     /// its own gaps; this only refuses a touch.

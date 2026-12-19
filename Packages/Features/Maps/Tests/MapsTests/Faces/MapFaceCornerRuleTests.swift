@@ -102,20 +102,6 @@ struct MapFaceCornerRuleTests {
         #expect(MapHaloShape(slot).corner == min(max(slot.corner / short, 0), 1), "the halo stays concentric")
     }
 
-    /// A scrub grows the face (#2931): its corner follows the drawn size,
-    /// a little at a time — never a jump at the end of the resize.
-    @Test func aScrubbedFaceTakesItsCornerWithItsSize() throws {
-        var model = model()
-        var last = try slot(model)
-        for step in 1...40 {
-            model.setVisualScale(1 - Double(step) * 0.015, of: "a")
-            let now = try slot(model)
-            #expect(now.corner < last.corner, "it shrinks with the face")
-            #expect(last.corner - now.corner < 1, "in small steps: \(last.corner) → \(now.corner)")
-            last = now
-        }
-    }
-
     /// The hit area is the drawn tile's: a point in the corner the old,
     /// rounder box left out is the face's now.
     @Test func theHitAreaFollowsTheCorner() throws {

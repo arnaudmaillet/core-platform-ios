@@ -185,8 +185,8 @@ struct MapTextTile: Sendable, Equatable, Hashable {
     }
 }
 
-/// The tile's text as it grows out of the bubble (#2952): the scrub's morph
-/// (#2931) is the face's size and shape; the words only come in over the last
+/// The tile's text as it grows out of the bubble (#2952): the face's springs
+/// morph its size and shape; the words only come in over the last
 /// part of it, so letters never stretch, and go first as it shrinks back.
 /// The bubble's icon keeps its size on the face's short side and fades out
 /// as the face widens. Pure: the shader's `textTile` branch is its twin.
@@ -197,8 +197,8 @@ enum MapTextTileFade {
     static let iconTo = 1.8
 
     /// How far `aspect` (the face's width over its height now) has gone
-    /// from the bubble (1) to the tile (`ratio`): 0…1, through its log —
-    /// as the scrub mixes it (`MapFaceVisualShape.mix`).
+    /// from the bubble (1) to the tile (`ratio`): 0…1, through its log, so
+    /// 4:5 and 5:4 are as far from the square.
     static func growth(aspect: Double, ratio: Double) -> Double {
         guard ratio > 1.0001, aspect > 0 else { return aspect >= ratio ? 1 : 0 }
         return min(max(log(aspect) / log(ratio), 0), 1)

@@ -47,11 +47,9 @@ enum DebugDashboardWiring {
         if let usage = container.makeMapUsageDebugEntry() { entries.append(usage) }
         // The map faces' corner by size (#2949), until the owner picks k.
         entries.append(container.makeMapFaceCornerDebugEntry())
-        // The focus spot's trial (#2942).
-        entries.append(container.makeMapFocusSpotDebugEntry())
         // The map's first-run teaching, to try again (#2940).
         entries.append(container.makeMapTeachingDebugEntry())
-        // The map's debug overlay: gestures, navigation and faces (#2981).
+        // The map's debug overlay: the heard focus and the faces (#2981).
         entries.append(container.makeMapDebugOverlayEntry())
         entries.append(DebugDashboard.logsEntry)
         DebugDashboard.entries = entries

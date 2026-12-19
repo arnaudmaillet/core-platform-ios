@@ -132,8 +132,7 @@ struct MapTextTilePixels: Sendable {
 /// binds its picture (`MapFaceRecord.textSlot`, two slots since #2982 r26:
 /// the heard tile and the face growing toward its own, each with its
 /// words). A few pictures are kept, by key, so the next heard tile's is
-/// drawn AHEAD (a scrub aiming at it, the step's new
-/// focus) while the shown one keeps its words. Filled on the main thread
+/// drawn AHEAD (the next heard face) while the shown one keeps its words. Filled on the main thread
 /// inside the custom layer's `render`, from pixels drawn off it or, when the
 /// growth would start without them, on it (`MapFacesScene+TextTile`).
 final class MapTextTileTexture: @unchecked Sendable {

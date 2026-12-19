@@ -1,17 +1,15 @@
 @preconcurrency import MapboxMaps
 import UIKit
 
-// `-map-free-nav` (DEBUG, the owner 2026-12-17): the map navigated freely, to
-// compare with snapped navigation (#2803). One finger pans with Mapbox's own
-// pan, its inertia included, as two fingers do on the snapped map: no swipe,
-// so no scrub, no step, no aim cue; and no satellites (`freezeSatellites`),
-// so no crown and no keep-out round the heard face. Every move of the
-// viewer's frees the map (`gestureManager(_:didBegin:)`, the double tap's
-// and the edge zoom's too), and while it is free no face is heard: the heard
-// one springs back to its true point at its plain size, its halo, tether and
-// sound out (`MapFacesScene.placedTops`). `MapFreeNav.restDelay` after the
-// rest the halo hops to the post nearest the focus spot, the camera staying
-// put, and it grows again — #2923's "free for a moment", for good.
+// Free navigation (#2996, the owner 2026-12-17; the map's only navigation
+// since #3037, Debug and Release): one finger pans with Mapbox's own pan,
+// its inertia included. Every move of the viewer's frees the map
+// (`gestureManager(_:didBegin:)`, the double tap's and the edge zoom's too),
+// and while it is free no face is heard: the heard one springs back to its
+// true point at its plain size, its halo, tether and sound out
+// (`MapFacesScene.placedTops`). `MapFreeNav.restDelay` after the rest the
+// halo comes back to the post nearest the focus spot, the camera staying
+// put, and it grows again (#2923's "free for a moment").
 //
 // ⚠️ AT ONCE BOTH WAYS (the owner's device check 2026-12-17: "the latency is
 // horrible"; his recording: the face shrank ~0.4 s after the map moved, and
@@ -19,7 +17,7 @@ import UIKit
 // the frame the map is freed, on quick springs (`MapFacesScene+FreeNav`).
 // Stopping: the rest no longer waits for Mapbox's inertia to end — the map
 // is at rest once it LOOKS still (`MapFreeNavGlide`: the glide is stopped
-// there), never for tiles or the map's idle; the hop then waits 0.12 s.
+// there), never for tiles or the map's idle; the hop then waits 0.05 s.
 // `MAPFACES freeNav` lines time each edge.
 //
 // ⚠️ HEARD AT THE LIFT (the owner's device check 2026-12-17: "still a delay
@@ -30,17 +28,17 @@ import UIKit
 // while the map glides (`faces.freeArea` the free map as it will stand at
 // rest). At rest, a post clearly nearer (`correctionMargin`) takes over. A
 // finger landing on the glide (a catch) frees the map again; while it stays
-// down nothing is heard, and its lift is the rest. In free navigation the
-// focus spot is the free map's centre, marked by a reticle (`MapFacesScene
-// .reticle`, under the faces).
+// down nothing is heard, and its lift is the rest. The focus spot is the
+// free map's centre, marked by a reticle (`MapFacesScene.reticle`, under
+// the faces).
 
-/// The free map's tunables (DEBUG `-map-free-nav`).
+/// Free navigation's tunables.
 enum MapFreeNav {
     /// How long the map rests before the post nearest the focus spot is
     /// heard again (the owner 2026-12-17: 0.4 s, 0.12 s, then "still a
-    /// delay": a pan let go with no glide is still at once; the snapped map
-    /// keeps `MapSnappedNavTuning.restDelay`). A move before it cancels it.
-    /// A pan let go with a glide does not wait: heard at the lift.
+    /// delay": a pan let go with no glide is still at once). A move before
+    /// it cancels it. A pan let go with a glide does not wait: heard at the
+    /// lift.
     static let restDelay: TimeInterval = 0.05
     /// The pan's glide decays ×this a millisecond (`panDecelerationFactor`):
     /// about half Mapbox's (UIKit's normal scroll, 0.998), so the map lands
@@ -65,11 +63,10 @@ enum MapFreeNav {
 }
 
 extension MapboxCanvas {
-    /// Sets the free map's gestures up, once, in place of the navigator's
-    /// swipe and long press (`installSnappedNav`). The pan keeps Mapbox's
-    /// one finger; the double tap stays (#2924). The halo hops back after
-    /// `MapFreeNav.restDelay`, to the post nearest the focus spot, a zoom
-    /// or not.
+    /// Sets free navigation up, once (`init`, after the edge zoom). The pan
+    /// keeps Mapbox's one finger; the double tap stays (#2924). The halo
+    /// comes back after `MapFreeNav.restDelay`, to the post nearest the
+    /// focus spot, a zoom or not.
     func installFreeNav() {
         // A double tap's second touch is the quick zoom's (#2941): the pan
         // waits for it to fail, which a first touch does once slid 10 pt
@@ -78,10 +75,6 @@ extension MapboxCanvas {
             mapView.gestures.panGestureRecognizer.require(toFail: quick)
         }
         installDoubleTapZoom()
-        let navigator = snappedNav
-        navigator.tuning.restDelay = MapFreeNav.restDelay
-        navigator.tuning.stillRestDelay = MapFreeNav.restDelay
-        navigator.tuning.zoomHopsToLargest = false
         mapView.gestures.options.panDecelerationFactor = MapFreeNav.glideDeceleration
         refreshFreeNavReticle()
         // Every camera change: the move's first, the glide's speed.
@@ -92,14 +85,13 @@ extension MapboxCanvas {
 
     /// A gesture of the viewer's begins: a glide it interrupts is over.
     func freeNavGestureBegan() {
-        guard MapFlags.freeNav else { return }
         freeNavGlideOver()
     }
 
     /// A gesture of the viewer's ends: the pan's inertia, if it runs, is
     /// watched, and the post it will stop nearest is heard now.
     func freeNavGestureEnded(_ type: GestureType, willAnimate: Bool) {
-        guard MapFlags.freeNav, type == .pan, willAnimate else { return }
+        guard type == .pan, willAnimate else { return }
         freeNavGlide.glideBegan()
         hearAtLift()
     }
@@ -108,42 +100,40 @@ extension MapboxCanvas {
     /// Mapbox's catch stops the glide): a glide it catches frees the map —
     /// the face heard at the lift goes neutral again.
     func freeNavTouchedDown() {
-        guard MapFlags.freeNav, freeNavGlide.isGliding, movers > 0 else { return }
+        guard freeNavGlide.isGliding, movers > 0 else { return }
         freeNavGlideOver()
-        snappedNav.zoomGestureBegan()
+        focusNav.viewerMoved()
     }
 
     /// The last finger lifted (`lastFingerLifted`, the map at rest): a free
     /// map held under it rests now.
     func freeNavFingerLifted() {
-        guard MapFlags.freeNav, snappedIsFree else { return }
-        snappedNav.mapRested()
+        guard focusIsFree else { return }
+        focusNav.mapRested()
     }
 
     /// The camera rests (`endMoving`, after the navigator's rest): the stop,
     /// if not seen already; a free map under a finger waits for its lift;
     /// the lift's pick checked.
     func freeNavRested() {
-        guard MapFlags.freeNav else { return }
         if freeNavGlide.moveNoted, !freeNavGlide.stillNoted {
             MapFreeNavLog.still(freeNavGlide.isGliding ? "the glide's own end" : "at rest")
         }
         let lift = freeNavGlide.lift
         freeNavGlide.rested()
         faces.freeArea = topThreeViewport
-        if snappedIsFree, fingerWatch.isDown {
+        if focusIsFree, fingerWatch.isDown {
             // Caught, or held still: nothing grows under the finger.
-            snappedNav.mapMoved()
+            focusNav.mapMoved()
         } else if let id = lift?.id {
             correctLiftPick(id)
         }
     }
 
-    /// The reticle at the focus spot (DEBUG `-map-free-nav`): the free map's
-    /// centre, as the chrome stands now.
+    /// The reticle at the focus spot: the free map's centre, as the chrome
+    /// stands now.
     func refreshFreeNavReticle() {
-        guard MapFlags.freeNav else { return }
-        faces.setReticle(snappedFocusSpot)
+        faces.setReticle(focusSpot)
     }
 
     /// The pan let go and glides: the post nearest the focus spot where the
@@ -161,7 +151,7 @@ extension MapboxCanvas {
         let point = map.point(for: centre)
         // The heard face drifts toward the free map's centre as it will be.
         faces.freeArea = topThreeViewport.offsetBy(dx: -glide.dx, dy: -glide.dy)
-        let id = snappedNav.hopBackAtLift(glide: glide)
+        let id = focusNav.hopBackAtLift(glide: glide)
         freeNavGlide.heardAtLift(id, glide: glide, centre: centre, point: point)
         MapFreeNavLog.liftProjected(id, glide: glide)
     }
@@ -169,18 +159,18 @@ extension MapboxCanvas {
     /// At rest after a lift's pick: another post clearly nearer the focus
     /// spot (`MapFreeNav.correctionMargin`) is heard instead.
     private func correctLiftPick(_ id: String) {
-        guard !snappedIsFree, snappedNav.focusID == id else { return }
-        let spot = snappedFocusSpot
-        let candidates = snappedCandidates()
+        guard !focusIsFree, focusNav.focusID == id else { return }
+        let spot = focusSpot
+        let candidates = focusCandidates()
         func distance(_ id: String) -> CGFloat? {
             candidates.first { $0.id == id }.map { hypot($0.centre.x - spot.x, $0.centre.y - spot.y) }
         }
-        guard let nearest = MapSnappedPick.nearest(to: spot, among: candidates, within: snappedComfortZone),
+        guard let nearest = MapFocusPick.nearest(to: spot, among: candidates, within: focusComfortZone),
               nearest != id, let better = distance(nearest) else { return }
         let gain = (distance(id) ?? .infinity) - better
         guard gain > MapFreeNav.correctionMargin else { return }
         MapFreeNavLog.corrected(from: id, to: nearest, gain: gain)
-        snappedNav.refocusAtRest(nearest)
+        focusNav.refocusAtRest(nearest)
     }
 
     /// The glide is over or caught: the faces laid for the map as it is.
@@ -189,11 +179,10 @@ extension MapboxCanvas {
         freeNavGlide.glideEnded()
     }
 
-    /// Every camera change on the free map: the move's first, and the
-    /// glide's speed.
+    /// Every camera change: the move's first, and the glide's speed.
     private func freeNavCameraChanged(_ state: CameraState) {
         guard movers > 0 else { return }
-        if !freeNavGlide.moveNoted, snappedIsFree {
+        if !freeNavGlide.moveNoted, focusIsFree {
             freeNavGlide.moveNoted = true
             MapFreeNavLog.move()
         }

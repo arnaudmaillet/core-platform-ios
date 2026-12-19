@@ -41,29 +41,23 @@ extension MapboxCanvas {
 
     #if DEBUG
     /// `-map-heard-text [delay]` (#2952): `delay` s after the map loads (8
-    /// by default), the map steps to the text post nearest the focus — its
-    /// tile for the captures, where no touch can be injected. With
-    /// `-map-heard-text-scrub`, the step is scrubbed first: the bubble
-    /// grows into the tile with a slide held over `seconds`, then commits.
+    /// by default), the text post nearest the focus spot is heard — its
+    /// tile for the captures, where no touch can be injected.
     /// `-map-heard-text-pick short|truncated|marked`: the nearest short
     /// post, the nearest whose last line is cut with "…", or the nearest
-    /// wearing its author's mark (someone the viewer knows). With
-    /// `-map-heard-text-leave <seconds>`, 2 s after its tile shows the map
-    /// scrubs away from it to the nearest other face over `seconds`, then
-    /// commits: the heard tile shrinks back with the finger (its mark's
-    /// return, #2952). `shown` gets the face once its tile shows.
+    /// wearing its author's mark (someone the viewer knows). `shown` gets
+    /// the face once its tile shows.
     func startHeardTextIfAsked(
         isText: @escaping @MainActor (String) -> Bool, shown: @escaping @MainActor (String) -> Void
     ) {
         guard LaunchArgument.mapHeardText.isPassed() else { return }
         let delay = LaunchArgument.mapHeardText.doubleValue() ?? 8
-        let scrub = LaunchArgument.mapHeardTextScrub.doubleValue()
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard let self else { return }
-            let spot = snappedFocusSpot
+            let spot = focusSpot
             let pick = LaunchArgument.mapHeardTextPick.value()
-            let texts = snappedCandidates().filter { candidate in
+            let texts = focusCandidates().filter { candidate in
                 guard isText(candidate.id), candidate.id != faces.topIDs.first,
                       let tile = faces.textTiles.tiles[candidate.id] else { return false }
                 switch pick {
@@ -76,37 +70,15 @@ extension MapboxCanvas {
             guard let target = texts.min(by: { Self.distance($0.centre, spot) < Self.distance($1.centre, spot) }) else {
                 return print("MAPFACES heard-text none")
             }
-            print("MAPFACES heard-text target=\(target.id) scrub=\(scrub ?? 0)")
-            if let scrub, scrub > 0 { await scrubHeardText(to: target.id, over: scrub) }
-            snappedNav.focusByRotor(target.id)
+            print("MAPFACES heard-text target=\(target.id)")
+            focusNav.hear(target.id)
             try? await Task.sleep(for: .seconds(2))
             let tile = faces.textTiles.tiles[target.id]
             let size = tile.map { String(format: "%.0fx%.0f", $0.width, $0.height) } ?? "-"
             print("MAPFACES heard-text shown=\(faces.topIDs.first ?? "-") tile=\(size) lines=\(tile?.lines.count ?? 0)"
                 + " truncated=\(tile?.isTruncated ?? false) short=\(tile?.isShort ?? false)")
             shown(target.id)
-            guard let leave = LaunchArgument.mapHeardTextLeave.doubleValue(), leave > 0 else { return }
-            try? await Task.sleep(for: .seconds(2))
-            let next = snappedCandidates().filter { $0.id != target.id }
-                .min { Self.distance($0.centre, spot) < Self.distance($1.centre, spot) }
-            guard let next else { return print("MAPFACES heard-text leave none") }
-            print("MAPFACES heard-text leave=\(next.id) from=\(target.id)")
-            await scrubHeardText(to: next.id, over: leave)
-            snappedNav.focusByRotor(next.id)
         }
-    }
-
-    /// The step toward `id` scrubbed with a slide held over `seconds`, then
-    /// committed, as a finger would.
-    private func scrubHeardText(to id: String, over seconds: Double) async {
-        let steps = 24
-        for step in 0...steps {
-            faces.setScrub(target: id, onScreen: true, progress: Double(step) / Double(steps))
-            print("MAPFACES heard-text scrub=\(step)/\(steps)")
-            try? await Task.sleep(for: .seconds(seconds / Double(steps)))
-        }
-        try? await Task.sleep(for: .seconds(1))
-        faces.endScrub(commits: true)
     }
 
     private static func distance(_ lhs: CGPoint, _ rhs: CGPoint) -> CGFloat {
@@ -116,19 +88,13 @@ extension MapboxCanvas {
 }
 
 extension LaunchArgument {
-    /// `-map-heard-text [delay]` (#2952, DEBUG): the map steps to the text
-    /// post nearest the focus, for captures.
+    /// `-map-heard-text [delay]` (#2952, DEBUG): the text post nearest the
+    /// focus spot is heard, for captures.
     static let mapHeardText = LaunchArgument("-map-heard-text")
-    /// With `-map-heard-text`: `<seconds>`, the step is scrubbed over that
-    /// long first.
-    static let mapHeardTextScrub = LaunchArgument("-map-heard-text-scrub")
     /// With `-map-heard-text`: `short`, `truncated` or `marked`, which text
     /// post.
     static let mapHeardTextPick = LaunchArgument("-map-heard-text-pick")
     /// With `-map-heard-text`: `<seconds>` after the tile shows, it is opened
     /// as a tap opens it (the hero); `-maps-demo-grab` closes it.
     static let mapHeardTextOpen = LaunchArgument("-map-heard-text-open")
-    /// With `-map-heard-text`: `<seconds>` — 2 s after the tile shows, the
-    /// map scrubs away from it over that long and steps on.
-    static let mapHeardTextLeave = LaunchArgument("-map-heard-text-leave")
 }

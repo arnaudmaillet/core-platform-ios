@@ -6,8 +6,8 @@ import UIKit
 
 // The one-handed quick zoom (#2941): a double tap held, then slid — up zooms
 // in, down out, about the double tap's point, on the edge zoom's scale and
-// ruler; a double tap that lifts still zooms one level; it never steps or
-// scrubs. And the edge zoom's accidental starts, counted (#2935).
+// ruler; a double tap that lifts still zooms one level. And the edge zoom's
+// accidental starts, counted (#2935).
 
 /// The map, as the thumb zooms see it.
 @MainActor
@@ -59,7 +59,7 @@ struct MapQuickZoomRuleTests {
     }
 
     /// The second touch lands soon after, near the tap; else it is a first
-    /// touch of its own — a step, a scrub, a pan.
+    /// touch of its own — a pan.
     @Test func theSecondTouchLandsSoonAndNearTheTap() {
         #expect(MapQuickZoomRule.isSecondTouch(at: CGPoint(x: 210, y: 420), time: 10.2, after: Self.tap))
         #expect(!MapQuickZoomRule.isSecondTouch(at: CGPoint(x: 210, y: 420), time: 10.5, after: Self.tap), "too late")
@@ -78,21 +78,8 @@ struct MapQuickZoomRuleTests {
         #expect(MapGroundDoubleTapRecognizer.quickPress == MapQuickZoomRule.holdToBegin)
     }
 
-    /// ⚠️ IT NEVER STEPS OR SCRUBS (#2931): the snapped swipe and long press
-    /// refuse a double tap's second touch.
-    @MainActor
-    @Test func theSnappedSwipeAndPressRefuseTheSecondTouch() {
-        let delegate = MapSnappedGestureDelegate()
-        let swipe = UIPanGestureRecognizer()
-        var claims = false
-        delegate.quickZoomClaims = { claims }
-        #expect(delegate.gestureRecognizerShouldBegin(swipe), "a first touch steps")
-        claims = true
-        #expect(!delegate.gestureRecognizerShouldBegin(swipe), "a double tap's second touch never does")
-    }
-
     /// With no tap kept, the recogniser claims no touch: the edge zoom and
-    /// the swipe see a first touch.
+    /// the pan see a first touch.
     @MainActor
     @Test func withNoTapKeptNothingIsClaimed() {
         let quick = MapQuickZoomRecognizer(target: nil, action: nil)
