@@ -7,6 +7,7 @@ import CoreModels
 /// |---|---|
 /// | `.mutual` (friends) | the two people + "Friends" |
 /// | `.followedBy` (they follow the viewer, not back) | "Follows you" |
+/// | `.requested` (the viewer asked a private account) | "Requested" |
 /// | anything else, or not known yet | "@handle" |
 ///
 /// ```
@@ -28,6 +29,10 @@ public enum AuthorContextLine: Equatable, Sendable {
     case friends
     /// They follow the viewer, who doesn't follow back.
     case followsYou
+    /// The viewer asked to follow a private account: the request pending.
+    /// Said here, under the name, where the Follow has gone (the owner,
+    /// 2026-12-19); withdrawn from the profile.
+    case requested
     /// Everyone else, and a relation not known yet: the author's handle.
     case handle
 
@@ -37,7 +42,8 @@ public enum AuthorContextLine: Equatable, Sendable {
         self = switch relation {
         case .mutual: .friends
         case .followedBy: .followsYou
-        case .notFollowing, .following, .requested, .viewer, .blocked, nil: .handle
+        case .requested: .requested
+        case .notFollowing, .following, .viewer, .blocked, nil: .handle
         }
     }
 
@@ -51,6 +57,7 @@ public enum AuthorContextLine: Equatable, Sendable {
         switch self {
         case .friends: "Friends"
         case .followsYou: "Follows you"
+        case .requested: "Requested"
         case .handle: handle.isEmpty ? nil : "@" + handle
         }
     }
@@ -61,6 +68,7 @@ public enum AuthorContextLine: Equatable, Sendable {
         switch self {
         case .friends: "friend"
         case .followsYou: "follows you"
+        case .requested: "follow requested"
         case .handle: words(handle: handle)
         }
     }

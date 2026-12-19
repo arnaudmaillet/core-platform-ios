@@ -633,7 +633,6 @@ struct SnapLayoutsTests {
     @Test(arguments: [
         (FollowRelation.notFollowing, AuthorFollowOffer.follow),
         (.followedBy, .followBack),
-        (.requested, .requested),
     ])
     func theAuthorLineOffersFollow(_ relation: FollowRelation, _ offer: AuthorFollowOffer) throws {
         let feed = Self.screen().feed
@@ -655,6 +654,19 @@ struct SnapLayoutsTests {
         #expect(line.avatarView.bounds.width == SnapAuthorLineView.Metrics.faceSide)
         #expect(chrome.actionColumn.layoutInteractionRoots.contains(line), "the line takes no taps")
         #expect(!line.subviews.contains { $0 is SnapAuthorIdentityView }, "the line wears a pill")
+    }
+
+    /// A request pending: no Follow, and the line under the name says
+    /// "Requested" (the owner, 2026-12-19: one state for the button).
+    @Test func aRequestedAuthorsLineSaysRequestedAndShowsNoFollow() {
+        let feed = Self.screen().feed
+        feed.followStore.setRelation(.requested, for: ProfileID("tessa"))
+        let chrome = Self.chrome(.authorOnTop)
+        feed.bindAuthorLine(of: chrome, to: Self.model())
+        chrome.layoutIfNeeded()
+        let line = chrome.actionColumn.authorLine
+        #expect(line.followButton.isHidden, "a Requested button on the author line")
+        #expect(line.contextLine.text == "Requested", "the line does not say Requested")
     }
 
     /// Followed, or the viewer's own post: no button; the face and the name

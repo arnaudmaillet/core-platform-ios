@@ -53,26 +53,21 @@ struct AuthorFollowGlassButtonTests {
         #expect(button.face == .word("Follow"))
     }
 
-    /// Requested is the profile-clock glyph alone, a round glass; a tap opens
-    /// Cancel Request. VoiceOver still says "Requested".
-    @Test func requestedIsTheClockGlyphWithItsMenu() throws {
+    /// ONE STATE (the owner, 2026-12-19): a request to a private account
+    /// hides the button as a follow does — no glyph, no menu; the line under
+    /// the name says "Requested" and the profile withdraws it.
+    @Test func aRequestHidesTheButtonAsAFollowDoes() {
         let button = AuthorFollowGlassButton(wording: .follow)
         let (window, _) = Self.hosted(button)
         defer { window.isHidden = true }
+        button.show(.follow, animated: false)
+        #expect(!button.isHidden)
         button.show(.requested, animated: false)
-        button.superview?.layoutIfNeeded()
-        #expect(button.face == .glyph(.profileClock))
-        #expect(button.configuration?.attributedTitle == nil, "Requested in words")
-        // In its ink: a template glyph is drawn white on the glass.
-        #expect(button.configuration?.image?.renderingMode == .alwaysOriginal)
-        #expect(abs(button.bounds.height - 34) < 0.5, "the glyph's glass shrank to the glyph")
-        #expect(abs(button.bounds.width - button.bounds.height) < 0.5, "the glyph's glass is not round")
-        #expect(button.showsMenuAsPrimaryAction)
-        let cancel = try #require(button.menu?.children.first as? UIAction)
-        #expect(cancel.title == "Cancel Request")
-        #expect(cancel.attributes.contains(.destructive))
-        #expect(button.accessibilityLabel == "Requested")
-        #expect(button.accessibilityHint == "Offers to cancel your follow request.")
+        #expect(button.isHidden, "a Requested state stayed on the line")
+        #expect(button.menu == nil && !button.showsMenuAsPrimaryAction, "a menu on a button that has gone")
+        #expect(AuthorFollowGlassButton.face(for: .requested, wording: .follow) == nil)
+        button.show(.follow, animated: false)
+        #expect(!button.isHidden && button.face == .word("Follow"), "a withdrawn request did not bring Follow back")
     }
 
     /// A follow that needs no request, on screen: no confirmation — the
@@ -106,28 +101,8 @@ struct AuthorFollowGlassButtonTests {
         #expect(button.isHidden)
     }
 
-    /// A request cancelled from the menu: the button turns back into Follow
-    /// only once the menu is home in it (the owner, on device, 2026-12-19:
-    /// the two morphs at once threw the glass over the name).
-    @Test func aCancelledRequestWaitsForTheMenuToCloseBeforeItMorphs() {
-        let button = AuthorFollowGlassButton(wording: .follow)
-        let (window, _) = Self.hosted(button)
-        defer { window.isHidden = true }
-        button.show(.requested, animated: false)
-        button.debugMenuWillClose()
-        button.show(.follow, animated: true)
-        #expect(button.offer == .requested, "the button morphed while the menu closed")
-        #expect(button.face == .glyph(.profileClock))
-        button.debugMenuDidClose()
-        #expect(button.offer == .follow)
-        #expect(button.face.word == "Follow")
-        #expect(!button.isMenuClosing)
-    }
-
-    /// In its slot, the line never moves for the button (the owner, on
-    /// device, 2026-12-19: back from Requested the word stood over the name
-    /// and slid home): Follow → Requested → Follow keeps the name's frame
-    /// and the slot's; only the glass changes inside the slot.
+    /// In its slot, the line never moves for the button while it shows,
+    /// and the slot goes with it.
     @Test func inItsSlotTheLineNeverMovesForTheButton() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
         window.isHidden = false
@@ -144,18 +119,13 @@ struct AuthorFollowGlassButtonTests {
         slot.button.show(.follow, animated: false)
         stack.layoutIfNeeded()
         #expect(!slot.isHidden, "the slot did not come with its button")
-        let line = (name.frame, slot.frame)
-        let word = slot.button.frame.width
+        #expect(slot.button.frame.minX == 0 && slot.button.frame.width <= slot.frame.width)
         slot.button.show(.requested, animated: false)
-        stack.layoutIfNeeded()
-        #expect(name.frame == line.0 && slot.frame == line.1, "the line moved for the glyph")
-        #expect(slot.button.frame.width < word, "the round glass took the word's width")
-        #expect(slot.button.frame.minX == 0, "the glass left the slot's leading edge")
-        slot.button.show(.follow, animated: false)
-        stack.layoutIfNeeded()
-        #expect(name.frame == line.0 && slot.frame == line.1, "the line moved for the word")
-        slot.button.show(.following, animated: false)
         #expect(slot.isHidden, "the slot stayed on the line without its button")
+        slot.button.show(.follow, animated: false)
+        #expect(!slot.isHidden)
+        slot.button.show(.following, animated: false)
+        #expect(slot.isHidden)
     }
 
     // MARK: - Hermetic

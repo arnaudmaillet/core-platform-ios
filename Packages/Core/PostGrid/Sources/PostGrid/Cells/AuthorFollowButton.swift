@@ -108,7 +108,7 @@ public final class AuthorFollowButton: AppButton {
         confirmation.cancel()
         applyMenu()
         applyAccessibility()
-        if offer.showsButton {
+        if offer.showsButton(wording: wording) {
             let content = AppButton.Content.title(Self.title(for: offer, wording: wording))
             let selected = offer == .requested
             if isHidden {
@@ -166,7 +166,7 @@ public final class AuthorFollowButton: AppButton {
     /// Requested: a tap opens the menu that cancels the request, the menu
     /// itself the button's action, so no frame shows the press alone.
     private func applyMenu() {
-        guard offer == .requested else {
+        guard offer == .requested, offer.showsButton(wording: wording) else {
             showsMenuAsPrimaryAction = false
             menu = nil
             return

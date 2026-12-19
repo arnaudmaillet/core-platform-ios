@@ -6,7 +6,8 @@ import UIKit
 ///
 /// ```
 ///   (◉) Noah Brandt  ( Follow )     Follow, Follow back: the one word
-///   (◉) Ava Moreau   ( 👤🕒 )       Requested: the glyph; a tap offers Cancel Request
+///   (◉) Ava Moreau                  Requested: no button, the line says it
+///       Requested
 ///   (◉) Noah Brandt                 followed from it: gone at once
 ///       👥 Friends
 /// ```
@@ -42,19 +43,19 @@ import UIKit
 /// the screen's dismiss; a lift outside cancels the tap, as UIKit's
 /// controls do.
 ///
-/// ONLY "FOLLOW" IS A WORD (the owner, 2026-12-19: « au lieu du "requested"
-/// en toutes lettres, peut-être plutôt utiliser l'icône de profile-horloge
-/// […] utiliser que le label pour le mot "follow" »): Requested is
-/// `AppSymbol.profileClock`, alone in a round glass, in its over-media fill
-/// face (#2777). VoiceOver still says "Requested" (`AuthorFollowOffer+Button`).
+/// ONE STATE (the owner, on device, 2026-12-19, after the glyph and its
+/// menu kept throwing the glass over the name: « on va juste mettre le
+/// bouton follow et le faire disparaître (plus d'état) et on va mettre le
+/// label requested en dessous du username »): Follow, or nothing. A request
+/// to a private account hides it, as a follow does, and the line under the
+/// name says "Requested" (`AuthorContextLine.requested`); the request is
+/// withdrawn from the profile. The button only ever comes and goes.
 ///
 /// - **The ink**: the primary's text on a dark ground (`ink`,
 ///   `Palette.brandTextOnDark`, `FF80AF`) on the platform's own glass, no
 ///   tint (the owner, 2026-12-19: the darkened glass read « trop foncé »).
 /// - **The rules are the shared ones**: the offer's words and VoiceOver
-///   (`AuthorFollowOffer+Button`) and Requested's menu
-///   (`AuthorFollowOffer.cancelRequestMenu`), as the lists'
-///   `AuthorFollowButton`.
+///   (`AuthorFollowOffer+Button`), as the lists' `AuthorFollowButton`.
 /// - **Its height is the host's** (the author line pins it); its touch
 ///   reaches 44 pt; its trailing edge is the line's to keep.
 /// - The glass is made once in a window: off one, it is a plain button with
@@ -95,8 +96,6 @@ public final class AuthorFollowGlassButton: UIButton {
     public private(set) var face: Face
     /// Told on a tap on Follow or Follow back: the host follows.
     public var onFollow: (() -> Void)?
-    /// Told when the viewer confirms cancelling a request from the menu.
-    public var onCancelRequest: (() -> Void)?
     /// Who the button follows, for VoiceOver ("Follow Ava Moreau").
     public var personName: String? { didSet { applyAccessibility() } }
     /// How the host words Follow back: "Follow" where the line under the
@@ -107,10 +106,6 @@ public final class AuthorFollowGlassButton: UIButton {
     /// Whether its glass is dematerializing where it stands, before the
     /// button leaves the line (`hide`).
     public private(set) var isLeaving = false
-    /// Whether the Cancel Request menu is closing back into the button.
-    public private(set) var isMenuClosing = false
-    /// The offer that came while the menu closed, drawn once it has.
-    private var pendingOffer: (offer: AuthorFollowOffer, animated: Bool)?
 
     /// A glyph's glass is round: as wide as the host makes it tall. Under
     /// required, over a glyph's lowered hugging.
@@ -165,20 +160,9 @@ public final class AuthorFollowGlassButton: UIButton {
     /// Draws `offer`: animated by UIKit when the change is seen on screen,
     /// at once otherwise (a page filled afresh, a reuse).
     public func show(_ offer: AuthorFollowOffer, animated: Bool) {
-        // ⚠️ NEVER WHILE THE MENU CLOSES (the owner, on device, 2026-12-19:
-        // after Cancel Request the glass came back elsewhere, over the name,
-        // and jumped to its place). UIKit morphs the menu back into the
-        // button as it closes; a new configuration in that very moment was a
-        // second morph from wherever the first one stood. The change waits
-        // for the menu to be home (`contextMenuInteraction(_:willEndFor:)`).
-        guard !isMenuClosing else {
-            pendingOffer = (offer, animated)
-            return
-        }
         guard offer != self.offer else { return }
         self.offer = offer
         let seen = animated && window != nil
-        applyMenu()
         applyAccessibility()
         if let face = Self.face(for: offer, wording: wording) {
             present(face, animated: seen)
@@ -194,8 +178,8 @@ public final class AuthorFollowGlassButton: UIButton {
     public static func face(for offer: AuthorFollowOffer, wording: AuthorFollowOffer.Wording) -> Face? {
         switch offer {
         case .follow, .followBack: .word(offer.buttonTitle(wording) ?? "Follow")
-        case .requested: .glyph(.profileClock)
-        case .following, .none: nil
+        // Requested is the line's word now (the owner, 2026-12-19).
+        case .requested, .following, .none: nil
         }
     }
 
@@ -323,10 +307,7 @@ public final class AuthorFollowGlassButton: UIButton {
                 changes()
                 root?.layoutIfNeeded()
             },
-            completion: { [weak self] _ in
-                self?.realign()
-                completion?()
-            }
+            completion: { _ in completion?() }
         )
     }
 
@@ -347,76 +328,13 @@ public final class AuthorFollowGlassButton: UIButton {
         wearsGlass = glass
     }
 
-    // MARK: - Taps, menu, VoiceOver
-
-    override public func contextMenuInteraction(
-        _ interaction: UIContextMenuInteraction,
-        willEndFor configuration: UIContextMenuConfiguration,
-        animator: (any UIContextMenuInteractionAnimating)?
-    ) {
-        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-        guard let animator else { return }
-        menuWillClose()
-        animator.addCompletion { [weak self] in self?.menuDidClose() }
-    }
-
-    private func menuWillClose() {
-        isMenuClosing = true
-    }
-
-    /// The menu home: what came meanwhile is drawn now, by UIKit's own morph.
-    ///
-    /// ⚠️ ONE TURN LATER, AND PUT BACK WHERE THE LINE SAYS (the owner, on
-    /// device, 2026-12-19: back from Cancel Request the whole button stood
-    /// ~15 pt left, over the name, for a second, then jumped home — while
-    /// the layout log had it in its place). UIKit hands the button back
-    /// from its menu at the centre it had when the menu opened — the round
-    /// glass's, 17 pt in — and nothing laid it out again until the next pass.
-    /// So the change waits for UIKit to be done with it, and the slot puts
-    /// it back where the layout has it.
-    private func menuDidClose() {
-        isMenuClosing = false
-        DispatchQueue.main.async { [weak self] in self?.applyPending() }
-    }
-
-    private func applyPending() {
-        realign()
-        guard !isMenuClosing, let pending = pendingOffer else { return }
-        pendingOffer = nil
-        show(pending.offer, animated: pending.animated)
-    }
-
-    /// The button back on the frame its line lays out for it.
-    private func realign() {
-        let host = (superview as? AuthorFollowGlassSlot) ?? superview
-        host?.setNeedsLayout()
-        host?.layoutIfNeeded()
-    }
-
-    #if DEBUG
-    /// The menu closing, and closed. Tests.
-    public func debugMenuWillClose() { menuWillClose() }
-    public func debugMenuDidClose() {
-        isMenuClosing = false
-        applyPending()
-    }
-    #endif
+    // MARK: - Taps, VoiceOver
 
     private func tapped() {
         switch offer {
         case .follow, .followBack: onFollow?()
         case .requested, .none, .following: break
         }
-    }
-
-    private func applyMenu() {
-        guard offer == .requested else {
-            showsMenuAsPrimaryAction = false
-            menu = nil
-            return
-        }
-        menu = AuthorFollowOffer.cancelRequestMenu { [weak self] in self?.onCancelRequest?() }
-        showsMenuAsPrimaryAction = true
     }
 
     private func applyAccessibility() {

@@ -80,9 +80,5 @@ extension SnapFeedViewController: SnapLayoutBarsHost {
             guard let self, let line else { return }
             followStore.follow(author, handle: handle, name: name, from: line)
         }
-        line.followButton.onCancelRequest = { [weak self, weak line] in
-            guard let self, let line else { return }
-            followStore.cancelRequest(to: author, handle: handle, from: line)
-        }
     }
 }

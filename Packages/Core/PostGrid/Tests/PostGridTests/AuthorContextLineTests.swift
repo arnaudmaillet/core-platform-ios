@@ -21,7 +21,7 @@ struct AuthorContextLineTests {
         (.followedBy, .followsYou),
         (.notFollowing, .handle),
         (.following, .handle),
-        (.requested, .handle),
+        (.requested, .requested),
         (.viewer, .handle),
         (.blocked, .handle),
         (nil, .handle),
@@ -38,6 +38,13 @@ struct AuthorContextLineTests {
         #expect(AuthorContextLine.handle.words(handle: "rita.moreno") == "@rita.moreno")
         #expect(!AuthorContextLine.handle.showsFriendsGlyph)
         #expect(AuthorContextLine.handle.words(handle: "") == nil, "an orphaned @ for a post with no handle")
+        // A request pending: the line says it, where the Follow has gone (2026-12-19).
+        #expect(AuthorContextLine.requested.words(handle: "ava") == "Requested")
+        #expect(AuthorContextLine.requested.spoken(handle: "ava") == "follow requested")
+        #expect(!AuthorContextLine.requested.showsFriendsGlyph)
+        #expect(!AuthorFollowOffer.requested.showsButton(wording: .follow), "a Requested button where the line says it")
+        #expect(AuthorFollowOffer.requested.showsButton(wording: .offer), "the caption row lost its Requested")
+        #expect(AuthorFollowOffer.follow.showsButton(wording: .follow) && AuthorFollowOffer.followBack.showsButton(wording: .follow))
     }
 
     /// With an age after it, as the band draws it (#3036); without one, as
