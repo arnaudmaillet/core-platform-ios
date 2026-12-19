@@ -499,19 +499,32 @@ struct ConversationThreadViewControllerTests {
         #expect(driver.sent == ["On my way"])
     }
 
-    /// A tap on a message answers it while the keyboard is down. (With the
-    /// keyboard up the same tap only retires it — `retireKeyboardOr`. That half
-    /// needs a real first responder, which the package test host, having no
-    /// window scene, cannot give; it is verified on the simulator.)
-    @Test func aRowTapWithTheKeyboardDownAnswersTheMessage() throws {
+    /// ⚠️ A SWIPE ANSWERS A MESSAGE, NOT A TAP (#3043): the row's reply is
+    /// wired and armed by the swipe (or the menu, or VoiceOver), and a tap
+    /// on the body no longer begins at all — the stream's own tap takes it
+    /// and puts the keys away.
+    @Test func aMessageIsAnsweredBySwipeNotByTap() throws {
         let (screen, driver, _, _) = makeScreen()
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
         let cell = try #require(stream.cellForItem(at: IndexPath(item: 0, section: 0)) as? ThreadRowCell)
-        let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
-        #expect(!bar.isEditingDraft)
 
-        cell.row.onReplyTap?()
+        #expect(cell.row.canReply, "a delivered message in a full thread cannot be answered")
+        #expect(cell.row.onRetry == nil, "a tap would do something on a delivered message")
+        let tap = try #require(cell.row.gestureRecognizers?.first {
+            $0 is UITapGestureRecognizer && $0.delegate === cell.row
+        })
+        #expect(!cell.row.gestureRecognizerShouldBegin(tap), "a tap on the body still begins: it would arm a reply")
+        cell.row.onReply?()
         #expect(driver.replies == ["m1"])
+        #expect(cell.row.accessibilityCustomActions?.map(\.name) == ["Reply"], "no VoiceOver Reply")
+    }
+
+    /// "Reply" stays in the message menu, the same action as the comment
+    /// menu's; a message on its way or failed has none (#3043).
+    @Test func theMessageMenuIsHeadedByReply() throws {
+        let (screen, _, _, _) = makeScreen()
+        let titles = screen.debugMenuTitles(for: "m1")
+        #expect(titles.first == "Reply", "Reply does not head the message menu: \(titles)")
     }
 
     /// A conversation has nothing to like: no stake bubble over the pin. The

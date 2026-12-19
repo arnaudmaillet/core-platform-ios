@@ -110,6 +110,15 @@ public final class SwipeStageArbiter: NSObject, UIGestureRecognizerDelegate {
             x: pan.location(in: view).x - pan.translation(in: view).x,
             y: pan.location(in: view).y - pan.translation(in: view).y
         )
+        // ⚠️ CONTENT THAT OWNS ITS DRAG FIRST (decision 0018, level 2): a
+        // comment's or a message's reply swipe (#3043) claims a leftward drag
+        // from the interior, and the screen's stages never see it.
+        if let slot = SwipeSlot.classify(
+            origin: origin, velocity: velocity, bounds: view.bounds,
+            layoutDirection: view.effectiveUserInterfaceLayoutDirection
+        ), SwipeContent.isClaimed(at: origin, slot: slot, in: view) {
+            return false
+        }
         let direction = Self.direction(ofVelocityX: velocity.x, in: view)
         pending = host.swipeStage(for: direction, at: origin)
         return pending != nil

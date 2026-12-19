@@ -15,7 +15,7 @@ public extension SwipeContent {
     static func probe(
         at point: CGPoint, slot: SwipeSlot, in space: UIView, claimer: (any SwipeContentClaiming)? = nil
     ) -> SwipeContent {
-        if claimer?.claimsSwipe(slot, at: point, in: space) == true { return .owns }
+        if isClaimed(at: point, slot: slot, in: space, claimer: claimer) { return .owns }
         guard let hit = space.hitTest(point, with: nil) else { return .none }
         let drag = Self.drag(for: slot)
         switch DragContentWalk.hold(under: hit, within: space, velocity: drag.velocity, axis: drag.axis) {
@@ -23,6 +23,33 @@ public extension SwipeContent {
         case .scrolls: return .scrolls
         case nil: return isDraggedControl(hit, within: space) ? .owns : .none
         }
+    }
+
+    /// Whether content claims a drag in `slot` starting at `point` (in
+    /// `space`'s coordinates): the screen's claimer, then — from the view
+    /// under the finger up to `space` — a view, or a recogniser on one, that
+    /// declares the claim (`SwipeContentClaiming`): a comment's reply swipe
+    /// (#3043). A claimed drag is the content's: the screen's stages and its
+    /// container never see it.
+    @MainActor
+    static func isClaimed(
+        at point: CGPoint, slot: SwipeSlot, in space: UIView, claimer: (any SwipeContentClaiming)? = nil
+    ) -> Bool {
+        if claimer?.claimsSwipe(slot, at: point, in: space) == true { return true }
+        var node = space.hitTest(point, with: nil)
+        while let current = node, current !== space {
+            if let claiming = current as? SwipeContentClaiming, claiming.claimsSwipe(slot, at: point, in: space) {
+                return true
+            }
+            for recognizer in current.gestureRecognizers ?? [] where recognizer.isEnabled {
+                if let claiming = recognizer as? SwipeContentClaiming,
+                   claiming.claimsSwipe(slot, at: point, in: space) {
+                    return true
+                }
+            }
+            node = current.superview
+        }
+        return false
     }
 
     /// Whether `view`, or an ancestor below `space`, is a system control a
