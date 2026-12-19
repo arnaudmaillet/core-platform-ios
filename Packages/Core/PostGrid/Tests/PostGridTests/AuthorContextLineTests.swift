@@ -163,7 +163,7 @@ struct AuthorContextLineTests {
         #expect(button.wearsGlass)
         #expect(button.currentGround == nil, "a fill drawn over the glass")
         #expect(button.inkColor == AuthorFollowButton.glassInk)
-        #expect(AuthorFollowButton.glassInk == Palette.tint, "the words are not the primary")
+        #expect(AuthorFollowButton.glassInk == Palette.brandTextOnDark, "the words are not the primary's text on dark")
         #expect(!AuthorFollowButton(size: .row).wearsGlass, "the band's Follow lost its tinted ground")
         button.show(.requested, animated: false)
         #expect(button.content.title == "Requested")

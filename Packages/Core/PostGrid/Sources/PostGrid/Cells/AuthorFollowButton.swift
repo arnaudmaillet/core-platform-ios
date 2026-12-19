@@ -43,7 +43,7 @@ import UIKit
 /// OVER MEDIA (#3035, `overMedia(size:wording:)`): plain native Liquid
 /// Glass — the glass of the sound's record on the same page
 /// (`SoundRecordGlass`): `.regular`, no tint, the page's own style — with the
-/// words in the brand primary, instead of the prominent fill (#2409,
+/// words in the primary's text on dark, instead of the prominent fill (#2409,
 /// reversed for that page). See `glass`.
 public final class AuthorFollowButton: AppButton {
     /// How long "✓ Following" stays before the button folds (#2409's
@@ -64,14 +64,17 @@ public final class AuthorFollowButton: AppButton {
     /// where the line under the name says "Follows you".
     public let wording: AuthorFollowOffer.Wording
 
-    /// THE WORDS ON THE GLASS: the brand primary (`FF4A8D`, the same in
-    /// both appearances).
+    /// THE WORDS ON THE GLASS: the primary as text on a dark ground
+    /// (`Palette.brandTextOnDark`, `FF80AF`), lighter than the primary
+    /// itself, which read too deep on the glass over a dark picture (the
+    /// owner, on device, 2026-12-19: « un rose un peu plus clair pour que
+    /// ça soit plus lisible »).
     ///
     /// ⚠️ THE GLASS IS NOT DARKENED (the owner, on device, 2026-12-19): a
     /// black tint (0.6) for the primary's contrast over white pictures read
     /// as a dark plate, far darker than the record's glass beside it. The
     /// bubble is the platform's own glass, as the record's.
-    public static let glassInk = Palette.tint
+    public static let glassInk = Palette.brandTextOnDark
 
     private var fold: LoadingTimer?
     /// What runs as the button settles (`atFold`): the host's line changing

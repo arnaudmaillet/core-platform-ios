@@ -131,6 +131,7 @@ struct PaletteTests {
         let theme = BrandTheme.current
         let roles: [(String, UIColor, BrandTheme.Shade)] = [
             ("tint", Palette.tint, theme.primary), ("brandText", Palette.brandText, theme.primaryText),
+            ("brandTextOnDark", Palette.brandTextOnDark, theme.primaryTextOnDark),
             ("primaryFill", Palette.primaryFill, theme.primaryFill),
             ("onPrimary", Palette.onPrimary, theme.onPrimary),
             ("primaryFillPressed", Palette.primaryFillPressed, theme.primaryPressed),
