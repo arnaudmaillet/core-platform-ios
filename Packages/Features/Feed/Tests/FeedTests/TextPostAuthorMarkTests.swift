@@ -163,25 +163,27 @@ struct TextPostAuthorMarkTests {
 
     // MARK: - The lists' author band
 
-    /// A list card's band, bound through the lists' binding: the mark
-    /// drawn as known, the answer landing on a card in no window.
+    /// A list card's band, bound through the lists' binding: the line under
+    /// the name drawn as known, the answer landing on a card in no window
+    /// (#3036: "Friends" under the name, no mark after it).
     @Test func theListsBandDrawsTheBindingsMark() async {
         let graph = MarkGraph(answers: [ava: .mutual])
         let marks = PostAuthorMarks(writer: graph, reader: graph, entities: EntityStore(), viewer: { [viewer] in viewer })
         let cell = Self.listCell(author: ava)
         marks.bind(cell, to: ava)
-        await Self.settle { cell.authorRelationMark == .friends }
-        #expect(cell.authorRelationMark == .friends)
-        #expect(cell.debugAuthorNameLabel.debugShowsGlyph)
+        await Self.settle { cell.authorContextLine == .friends }
+        #expect(cell.authorContextLine == .friends)
+        #expect(cell.debugAuthorContextLine.debugShowsGlyph)
+        #expect(!cell.debugAuthorNameLabel.debugShowsGlyph, "the band's name kept its mark")
     }
 
-    /// The viewer's own post wears nothing on its band.
+    /// The viewer's own post says the handle on its band.
     @Test func theViewersOwnBandWearsNothing() {
         let graph = MarkGraph(answers: [:])
         let marks = PostAuthorMarks(writer: graph, reader: graph, entities: EntityStore(), viewer: { [viewer] in viewer })
         let cell = Self.listCell(author: viewer)
         marks.bind(cell, to: viewer)
-        #expect(cell.authorRelationMark == .none)
+        #expect(cell.authorContextLine == .handle)
     }
 
     /// The band's Follow (#2419) follows through the shared follow: the
@@ -200,17 +202,18 @@ struct TextPostAuthorMarkTests {
         marks.bind(caption, to: ava)
         await Self.settle { cell.authorFollowOffer == .followBack }
         #expect(cell.authorFollowOffer == .followBack)
-        #expect(cell.authorRelationMark == .none, "a follower not followed back wore a mark")
+        #expect(cell.authorContextLine == .followsYou, "a follower's band does not say Follows you")
+        #expect(cell.debugAuthorFollowButton.content.title == "Follow", "the band's Follow says Follow back")
         #expect(!cell.debugAuthorFollowButton.isHidden)
 
         cell.onAuthorFollowTapped = { [ava] in
             marks.follow(ava, handle: "ava", name: "Ava Moreau", from: cell)
         }
         cell.debugAuthorFollowButton.debugTap()
-        #expect(cell.authorRelationMark == .friends, "the optimistic flip missed the band")
+        #expect(cell.authorContextLine == .friends, "the optimistic flip missed the band")
         #expect(cell.authorFollowOffer == .following)
         #expect(twin.authorFollowOffer == .following, "the same author's other row did not update")
-        #expect(twin.authorRelationMark == .friends)
+        #expect(twin.authorContextLine == .friends)
         #expect(caption.authorMark == .friends, "a follow on the band missed the caption row")
         await Self.settle { graph.follows == [ava] }
         #expect(graph.follows == [ava])
@@ -288,8 +291,11 @@ struct TextPostAuthorMarkTests {
         )
         marks.bind(caption, to: ava)
         marks.bind(band, to: ava)
-        await Self.settle { captionName.debugShowsGlyph && bandName.debugShowsGlyph }
-        #expect(captionName.debugShowsGlyph && bandName.debugShowsGlyph, "a friend's answer missed an author name")
+        // The band says it under the name (#3036), the caption row after it.
+        let bandLine = band.debugAuthorContextLine
+        await Self.settle { captionName.debugShowsGlyph && bandLine.debugShowsGlyph }
+        #expect(captionName.debugShowsGlyph && bandLine.debugShowsGlyph, "a friend's answer missed an author name")
+        #expect(!bandName.debugShowsGlyph, "the band's name kept its mark")
     }
 }
 

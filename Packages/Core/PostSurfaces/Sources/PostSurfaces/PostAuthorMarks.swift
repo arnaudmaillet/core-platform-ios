@@ -72,6 +72,12 @@ final public class PostAuthorMarks {
         store.mark(for: author)
     }
 
+    /// The line under `author`'s name as known now (#3036) — for a still
+    /// copy of a bound band (a preview, a stand-in).
+    public func contextLine(for author: ProfileID?) -> AuthorContextLine {
+        store.contextLine(for: author)
+    }
+
     /// Follow (#2419): follows `author` — the member gate first (a guest's
     /// sign-in prompt), then the store's optimistic follow and the follow
     /// haptic; a refusal puts Follow back and says so from the screen

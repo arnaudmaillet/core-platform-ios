@@ -10,13 +10,15 @@ import UIKit
 ///   identity                                   bare
 ///   ┌───────────────────────────────────┐      ┌───────────────────────────┐
 ///   │ (◯) Name                      ••• │      │                       ••• │
-///   │     @handle · 2h                  │      └───────────────────────────┘
+///   │     Follows you · 2h              │      └───────────────────────────┘
 ///   └───────────────────────────────────┘
 /// ```
 ///
-/// **Identity** is the disc, the display name over the handle, and the date
-/// on the handle's line — one line that says who and when, so the row below
-/// the caption is free for what the viewer can DO. **Bare** is what a card
+/// **Identity** is the disc, the display name over who the author is to the
+/// viewer — "👥 Friends", "Follows you" or "@handle", #3035's mapping
+/// (`AuthorContextLine`, #3036) — and the date after it: one line that says
+/// who and when, so the row below the caption is free for what the viewer
+/// can DO. **Bare** is what a card
 /// wears where the identity would only repeat the screen: a profile's own
 /// posts, already under that person's name. The overflow is what remains, on
 /// a line the height of a pill — and when there is no overflow either (the
@@ -25,8 +27,9 @@ import UIKit
 ///
 /// The trailing end is the "..." and, just left of it, the author's Follow
 /// (#2419) while the viewer doesn't follow them: `(◯) Name … (Follow) •••`.
-/// A friend's name carries the two people (#2603), information only;
-/// following is this button's. Repost
+/// It says "Follow" for a follower too (#3036): the line says "Follows you".
+/// The name wears no friends mark: the line under it says "Friends".
+/// Following is this button's. Repost
 /// and save used to sit beside the "..." in a capsule, which gave every card
 /// two clusters of controls — one at the top competing with the name, one at
 /// the bottom with the counts. They are in the row's closing line now, with
@@ -201,12 +204,14 @@ public final class PostAuthorBandView: UIView, TimeTicking {
     /// rests on its still (#1358, #1424). Whole: the friends mark is the
     /// name's (#2603). The whole face is the identity control's.
     private let face = AvatarView(diameter: PostAuthorBandView.avatarDiameter, size: .avatar)
-    /// The name, and the friends mark after it (#2300, #2603).
+    /// The name, plain: the line under it says the relation (#3036).
     private let nameLabel = FriendsNameLabel()
-    private let handleLabel = UILabel()
+    /// Who the author is to the viewer, then the age (#3036).
+    private let contextLineView = AuthorContextLineView()
     private let menuButton = PostActionPillView.makeGlyphControl(systemName: menuSymbol, label: "More actions")
-    /// The author's Follow, just left of the "..." (#2419).
-    private let followButton = AuthorFollowButton()
+    /// The author's Follow, just left of the "..." (#2419): "Follow" for a
+    /// follower, since the line says "Follows you" (#3036).
+    private let followButton = AuthorFollowButton(wording: .follow)
     /// The trailing controls: Follow, then the "...". A stack, so a control
     /// that comes or goes closes its gap, and the name takes the room back.
     private let trailingControls = UIStackView()
@@ -233,12 +238,13 @@ public final class PostAuthorBandView: UIView, TimeTicking {
         nameLabel.textColor = .label
         nameLabel.lineBreakMode = .byTruncatingTail
 
-        handleLabel.font = .appFont(forTextStyle: .footnote)
-        handleLabel.adjustsFontForContentSizeCategory = true
-        handleLabel.textColor = .secondaryLabel
-        handleLabel.lineBreakMode = .byTruncatingTail
+        contextLineView.font = .appFont(forTextStyle: .footnote)
+        contextLineView.textColor = .secondaryLabel
+        // One element for VoiceOver: "Noah Brandt, follows you, 3 days ago".
+        nameLabel.isAccessibilityElement = false
+        identityControl.isAccessibilityElement = true
 
-        let identity = UIStackView(arrangedSubviews: [nameLabel, handleLabel])
+        let identity = UIStackView(arrangedSubviews: [nameLabel, contextLineView])
         identity.axis = .vertical
         identity.alignment = .leading
         identity.spacing = 1
@@ -266,7 +272,7 @@ public final class PostAuthorBandView: UIView, TimeTicking {
         face.isUserInteractionEnabled = false
         identity.isUserInteractionEnabled = false
         nameLabel.isUserInteractionEnabled = false
-        handleLabel.isUserInteractionEnabled = false
+        contextLineView.isUserInteractionEnabled = false
 
         // The menu IS the button's action — no touch-up handler, so there is no
         // frame in which the control is pressed and nothing has appeared.
@@ -293,7 +299,7 @@ public final class PostAuthorBandView: UIView, TimeTicking {
         // both, the labels' default 750 wins some layouts and the button is
         // clipped.
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        handleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        contextLineView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         identityControl.addSubview(face)
         identityControl.addSubview(identity)
@@ -352,19 +358,25 @@ public final class PostAuthorBandView: UIView, TimeTicking {
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    // MARK: - The friends mark (#2300, #2603)
+    // MARK: - The line under the name (#3036)
 
-    /// The mark after the name: the author's relation, as the host's binding
-    /// draws it. `.none` for a bare band, the viewer's own post, a blocked
-    /// author, anyone but a friend, or a host with no follow.
-    public var relationMark: PersonRelationMark { nameLabel.mark }
+    /// What the line under the name says: the author's relation, as the
+    /// host's binding draws it. The handle for a bare band, the viewer's own
+    /// post, a relation not known yet, or a host with no follow.
+    public var contextLine: AuthorContextLine { contextLineView.line }
 
-    /// Draws `mark` after the name: faded when `animated` and on screen
-    /// (#2419), at once otherwise. A bare band draws no name, and no mark.
-    public func setRelationMark(_ mark: PersonRelationMark, animated: Bool) {
-        let shown = model?.showsIdentity == true ? mark : .none
-        model = model?.withRelationMark(shown)
-        nameLabel.setMark(shown, animated: animated)
+    /// Says `line` under the name: cross-faded when `animated` and on screen
+    /// (#2419's rule), at once otherwise — and, when Follow back was just
+    /// tapped, as "✓ Following" folds ("Follows you" becomes "Friends" in
+    /// that beat). A bare band says nothing.
+    public func setContextLine(_ line: AuthorContextLine, animated: Bool) {
+        let shown = model?.showsIdentity == true ? line : .handle
+        model = model?.withContextLine(shown)
+        followButton.atFold { [weak self] in
+            guard let self else { return }
+            contextLineView.setLine(shown, animated: animated)
+            applyAccessibility()
+        }
     }
 
     // MARK: - Follow (#2419)
@@ -393,8 +405,12 @@ public final class PostAuthorBandView: UIView, TimeTicking {
     var debugNameIsTruncated: Bool {
         nameLabel.intrinsicContentSize.width > nameLabel.bounds.width + 0.5
     }
-    /// The name's label, with its mark. Tests.
+    /// The name's label. Tests.
     var debugNameLabel: FriendsNameLabel { nameLabel }
+    /// The line under the name. Tests.
+    var debugContextLine: AuthorContextLineView { contextLineView }
+    /// What VoiceOver reads for the identity. Tests.
+    var debugSpokenIdentity: String? { identityControl.accessibilityLabel }
     /// Whether anything is drawn on the face — a badge, a mask: never
     /// (#2603). Tests.
     var debugFaceIsMarked: Bool { face.layer.mask != nil }
@@ -419,18 +435,16 @@ public final class PostAuthorBandView: UIView, TimeTicking {
         syncShape()
 
         nameLabel.text = model.name
-        renderHandleLine()
+        contextLineView.configure(line: showsIdentity ? model.contextLine : .handle, handle: model.handle, age: model.age)
+        applyAccessibility()
         face.setMonogram(model.monogram)
         // Decoded at the avatar's bucket, not at 1200 px (#894); a post card's
         // author is large enough to play an animated avatar when the rounds
         // pick it (#1358, #1424). The same face again (a re-dated stand-in
         // with no pipeline) keeps the picture it has.
         face.setPicture(showsIdentity ? model.avatarURL : nil, pipeline: imagePipeline)
-        // The mark the model carries (#2300) — a prop copying the row's
-        // reading wears the row's; a row from a post alone, none until its
-        // host binds it.
-        nameLabel.setMark(showsIdentity ? model.relationMark : .none, animated: false)
-        // The Follow the model carries (#2419), as the mark.
+        // The Follow the model carries (#2419), as the line: a prop copying
+        // the row's reading draws the row's.
         followButton.personName = model.name
         followButton.show(showsIdentity ? model.followOffer : .none, animated: false)
     }
@@ -448,7 +462,7 @@ public final class PostAuthorBandView: UIView, TimeTicking {
         guard let model else { return }
         self.model = model.withAge(age)
         MinuteClock.shared.unfollow(self)
-        renderHandleLine()
+        renderAge()
     }
 
     /// The minute clock's tick (#3028): the age read again, the line redrawn
@@ -458,20 +472,25 @@ public final class PostAuthorBandView: UIView, TimeTicking {
         let aged = model.aged(at: now)
         guard aged != model else { return }
         self.model = aged
-        renderHandleLine()
+        renderAge()
     }
 
-    /// "@handle · 2h": who and when on one quiet line. A post with no handle
-    /// keeps the date alone there rather than an orphaned dot.
-    private func renderHandleLine() {
+    /// The age after the line, and nothing else.
+    private func renderAge() {
         guard let model else { return }
-        handleLabel.text = [model.handle.isEmpty ? nil : "@" + model.handle, model.age]
-            .compactMap { $0 }
-            .joined(separator: " · ")
-        // VoiceOver hears the age whole ("2 hours ago"), not "2h" (#3028).
-        handleLabel.accessibilityLabel = model.publishedAt.map { date in
-            [model.handle.isEmpty ? nil : "@" + model.handle, TimeText.spoken(date, as: .age)].compactMap { $0 }.joined(separator: ", ")
+        contextLineView.setAge(model.age)
+        applyAccessibility()
+    }
+
+    /// "Noah Brandt, follows you, 3 days ago": the identity as one element,
+    /// the age heard whole, not "3d" (#3028).
+    private func applyAccessibility() {
+        guard let model, model.showsIdentity else {
+            identityControl.accessibilityLabel = nil
+            return
         }
+        let spokenAge = model.publishedAt.map { TimeText.spoken($0, as: .age) }
+        identityControl.accessibilityLabel = contextLineView.spokenIdentity(name: model.name ?? "", spokenAge: spokenAge)
     }
 
     /// Whether the band is drawing the author's picture (rather than their
