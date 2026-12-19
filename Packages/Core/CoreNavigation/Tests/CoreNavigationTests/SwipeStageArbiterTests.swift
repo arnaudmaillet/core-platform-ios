@@ -34,10 +34,8 @@ struct SwipeStageArbiterTests {
         var stage: SwipeStage?
         weak var nav: UINavigationController?
         var ends: [Bool] = []
-        var willBegin = 0
         func swipeStage(for direction: SwipeDirection, at origin: CGPoint) -> SwipeStage? { stage }
         var swipeNavigationController: UINavigationController? { nav }
-        func swipePushWillBegin() { willBegin += 1 }
         func swipePushDidEnd(committed: Bool) { ends.append(committed) }
     }
 
@@ -79,7 +77,7 @@ struct SwipeStageArbiterTests {
         arbiter.debugPick(host.stage)
         arbiter.begin(width: 402)
         #expect(arbiter.isPushing)
-        #expect(host.willBegin == 1)
+        #expect(LeavingScreenLock.isHeld(on: stack.root), "the screen left is not locked under the push (#3042)")
         #expect(stack.nav.viewControllers.last === destination, "not pushed onto the screen's own stack")
         let hub = try #require(NavigationDelegateHub.existing(on: stack.nav))
         #expect(stack.nav.delegate === hub)

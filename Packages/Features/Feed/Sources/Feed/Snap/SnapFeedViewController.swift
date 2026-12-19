@@ -2643,8 +2643,6 @@ extension SnapFeedViewController: ZoomTransitionDestination {
 
     func swipePushDidEnd(committed: Bool) { sideListSession.swipePushDidEnd(committed: committed) }
 
-    func swipePushWillBegin() { sideListSession.swipePushWillBegin() }
-
     func sideListCandidates() async -> [FeedEntry] { await sideListSession.sideListCandidates() }
 
     var isSideListSessionActive: Bool { sideListSession.isSideListSessionActive }

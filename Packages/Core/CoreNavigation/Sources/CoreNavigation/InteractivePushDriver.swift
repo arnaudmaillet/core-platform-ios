@@ -18,6 +18,13 @@ import UIKit
 /// (and the hub steps out of the slot once it is idle); the lease is weak,
 /// so a driver that dies first is pruned at the hub's next `didShow`.
 ///
+/// ⚠️ **THE SCREEN LEFT IS LOCKED FOR THE PUSH, AND GIVEN BACK ON THE SAME
+/// PATHS** (#3042, `LeavingScreenLock`): from `begin`, its gestures in flight
+/// are cancelled and it takes no touch, a second finger included, until the
+/// push commits or springs back. The lock goes with the lease: the animator's
+/// end, a `didShow` with no animator, UIKit's own end of the transition (an
+/// interruption), and the driver gone mid-drag (the token ends with it).
+///
 /// Generic: it pushes any view controller. The profile (#1525) is its first
 /// client.
 @MainActor
@@ -39,6 +46,8 @@ public final class InteractivePushDriver: NSObject, UINavigationControllerDelega
     private var animatorVended = false
     /// Told once the push ended: true when it committed.
     public var onFinish: ((Bool) -> Void)?
+    /// The screen left, locked while the push runs (#3042).
+    private var leavingLock: LeavingScreenLock.Token?
 
     override public init() {
         super.init()
@@ -48,9 +57,23 @@ public final class InteractivePushDriver: NSObject, UINavigationControllerDelega
     /// Starts pushing `viewController` onto `navigationController`, at zero
     /// progress. False (nothing started) while a push or another transition
     /// runs.
+    ///
+    /// - Parameters:
+    ///   - leaving: the screen left, locked for the push (#3042); the stack's
+    ///     top when nil.
+    ///   - sparing: the recognisers driving the push, which the lock leaves
+    ///     running.
     @discardableResult
-    public func begin(pushing viewController: UIViewController, on navigationController: UINavigationController) -> Bool {
+    public func begin(
+        pushing viewController: UIViewController,
+        on navigationController: UINavigationController,
+        leaving: UIViewController? = nil,
+        sparing: [UIGestureRecognizer] = []
+    ) -> Bool {
         guard !isPushing, navigationController.transitionCoordinator == nil else { return false }
+        if let screen = leaving ?? navigationController.topViewController {
+            leavingLock = LeavingScreenLock.hold(screen, sparing: sparing)
+        }
         self.navigationController = navigationController
         pushed = viewController
         isPushing = true
@@ -65,6 +88,11 @@ public final class InteractivePushDriver: NSObject, UINavigationControllerDelega
             self?.finish(committed: completed)
         }
         navigationController.pushViewController(viewController, animated: true)
+        // UIKit's own end of the transition, whatever ends it: an
+        // interruption our animator never hears still gives the screen back.
+        navigationController.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.releaseLeavingLock()
+        }
         return true
     }
 
@@ -105,13 +133,22 @@ public final class InteractivePushDriver: NSObject, UINavigationControllerDelega
     var debugInteraction: PushInteraction { interaction }
     /// As if UIKit never asked for the animator. Tests.
     func debugForgetAnimatorVended() { animatorVended = false }
+    /// The lock on the screen left, while the push runs. Tests.
+    var debugLeavingLock: LeavingScreenLock.Token? { leavingLock }
     #endif
 
     private func finish(committed: Bool) {
+        releaseLeavingLock()
         guard isPushing else { return }
         isPushing = false
         pushed = nil
         onFinish?(committed)
+    }
+
+    /// Gives the screen left its gestures and touches back. Idempotent.
+    private func releaseLeavingLock() {
+        leavingLock?.release()
+        leavingLock = nil
     }
 
     // MARK: - UINavigationControllerDelegate
