@@ -181,8 +181,9 @@ struct RowActionsTests {
         #expect(nameLabel.bounds.width < nameLabel.intrinsicContentSize.width)
     }
 
-    /// The date lives on the handle's line — "@handle · now" — and nowhere
-    /// else on the card: the closing line is controls only.
+    /// The date lives on the line under the name — "@handle · now", its age
+    /// in a label of its own so it is never cut (#3036) — and nowhere else
+    /// on the card: the closing line is controls only.
     @Test func theDateSitsOnTheHandlesLine() throws {
         let cell = row()
         let age = TimeText.string(Date(timeIntervalSince1970: 0), as: .age)
@@ -193,7 +194,8 @@ struct RowActionsTests {
         let visible = labels(cell.contentView).filter { !$0.isHidden && $0.superviewChainIsVisible }
         let dated = visible.filter { $0.text?.contains(age) == true }
         #expect(dated.count == 1)
-        #expect(dated.first?.text == "@sofia · \(age)")
+        #expect(dated.first?.text == AuthorContextLine.ageSeparator + age)
+        #expect(cell.debugAuthorContextLine.text == "@sofia · \(age)")
         #expect(cell.renderedAgeText == age)
     }
 

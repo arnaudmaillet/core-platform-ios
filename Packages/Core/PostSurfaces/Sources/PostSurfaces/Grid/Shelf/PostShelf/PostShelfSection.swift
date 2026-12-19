@@ -1106,13 +1106,13 @@ final public class PostShelfSection: UIView {
         let pipeline = imagePipeline
         let pool = videoPool
         let comments = post.kind == .text ? topComments?(post.id) ?? [] : []
-        // The band in small wears the card's relation mark (#2300).
-        let authorMark = textCardCell(for: post.id)?.authorRelationMark
-            ?? authorMarks?.mark(for: post.authorID) ?? .none
+        // The band in small says the card's line (#3036).
+        let authorContext = textCardCell(for: post.id)?.authorContextLine
+            ?? authorMarks?.contextLine(for: post.authorID) ?? .handle
         return {
             PostPreviewViewController(
                 post: post, imagePipeline: pipeline, width: width, videoPlayback: pool, comments: comments,
-                authorMark: authorMark
+                authorContext: authorContext
             )
         }
     }
