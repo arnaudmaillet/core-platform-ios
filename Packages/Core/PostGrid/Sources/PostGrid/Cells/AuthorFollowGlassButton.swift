@@ -323,7 +323,10 @@ public final class AuthorFollowGlassButton: UIButton {
                 changes()
                 root?.layoutIfNeeded()
             },
-            completion: { _ in completion?() }
+            completion: { [weak self] _ in
+                self?.realign()
+                completion?()
+            }
         )
     }
 
@@ -362,17 +365,41 @@ public final class AuthorFollowGlassButton: UIButton {
     }
 
     /// The menu home: what came meanwhile is drawn now, by UIKit's own morph.
+    ///
+    /// ⚠️ ONE TURN LATER, AND PUT BACK WHERE THE LINE SAYS (the owner, on
+    /// device, 2026-12-19: back from Cancel Request the whole button stood
+    /// ~15 pt left, over the name, for a second, then jumped home — while
+    /// the layout log had it in its place). UIKit hands the button back
+    /// from its menu at the centre it had when the menu opened — the round
+    /// glass's, 17 pt in — and nothing laid it out again until the next pass.
+    /// So the change waits for UIKit to be done with it, and the slot puts
+    /// it back where the layout has it.
     private func menuDidClose() {
         isMenuClosing = false
-        guard let pending = pendingOffer else { return }
+        DispatchQueue.main.async { [weak self] in self?.applyPending() }
+    }
+
+    private func applyPending() {
+        realign()
+        guard !isMenuClosing, let pending = pendingOffer else { return }
         pendingOffer = nil
         show(pending.offer, animated: pending.animated)
+    }
+
+    /// The button back on the frame its line lays out for it.
+    private func realign() {
+        let host = (superview as? AuthorFollowGlassSlot) ?? superview
+        host?.setNeedsLayout()
+        host?.layoutIfNeeded()
     }
 
     #if DEBUG
     /// The menu closing, and closed. Tests.
     public func debugMenuWillClose() { menuWillClose() }
-    public func debugMenuDidClose() { menuDidClose() }
+    public func debugMenuDidClose() {
+        isMenuClosing = false
+        applyPending()
+    }
     #endif
 
     private func tapped() {
