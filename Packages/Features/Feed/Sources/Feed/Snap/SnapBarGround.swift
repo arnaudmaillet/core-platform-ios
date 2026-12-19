@@ -198,6 +198,7 @@ enum SnapBarGround {
             layer.addSublayer(gradient)
             mirror.picture.onPresenceChange = { [weak self] in self?.setNeedsLayout() }
             mirror.picture.upright = ramp.picture
+            mirror.ramp = ramp
             #if DEBUG
             if LaunchArgument.scrimWhitePage.isPassed() { paintsWhiteClip() }
             #endif
@@ -332,10 +333,99 @@ extension SnapBarGround {
     /// its picture and its band, so the reflection lines up with both.
     final class MirrorView: UIView {
         let picture = Picture()
+        /// The ramp above the strip, which draws the same pages upright.
+        weak var ramp: RampView?
 
         /// The height of the picture area above the band.
         var pictureAreaHeight: CGFloat = 0 {
             didSet { if pictureAreaHeight != oldValue { setNeedsLayout() } }
+        }
+
+        /// ⚠️ A COLLECTION'S MIRROR MOVES WITH ITS PAGES (#3012, the owner's
+        /// device check: « le fond du blur se met à jour que lorsque le média
+        /// est bien en place »). Each page's picture, blurred, stands in its
+        /// own slot, side by side as the pages are, and the strip follows the
+        /// carousel's scroll (`setScrollPosition`) on the same frame — so the
+        /// reflection under the line slides with the picture over it. The
+        /// page in front of the viewer is `picture` (live for a playing
+        /// clip); the others are stills (`neighbours`).
+        private(set) var slots = PageSlots()
+        private(set) var neighbours: [Int: UIImageView] = [:]
+        /// The blurred stills, by page, kept while their source picture is
+        /// the same: a page's cover lands once, the strip is set often.
+        private var blurred: [Int: (source: ObjectIdentifier, image: UIImage)] = [:]
+        /// The pictures pages the viewer has left were showing, already
+        /// blurred (`hold`): they win over the covers until the post changes.
+        private var held: [Int: UIImage] = [:]
+        /// The first page's cover, to tell a new post from the same one.
+        private var firstCover: ObjectIdentifier?
+
+        /// Page `page` keeps `picture` (the mirror's own, blurred) while it is
+        /// beside the one in front of the viewer.
+        func hold(_ picture: UIImage, onPage page: Int) {
+            held[page] = picture
+        }
+
+        /// A collection's pages: their pictures (nil: none yet, or fitted on
+        /// black), the one in front of the viewer, and the distance between
+        /// two pages. No pages: a single picture, the mirror as before.
+        func setPages(_ covers: [UIImage?], current: Int, stride: CGFloat) {
+            let first = covers.first.flatMap { $0.map(ObjectIdentifier.init) }
+            if covers.count != slots.count || first != firstCover {
+                held.removeAll()
+                firstCover = first
+            }
+            var stills: [Int: UIImage] = [:]
+            for (page, cover) in covers.enumerated() where page != current {
+                if let kept = held[page] { stills[page] = kept; continue }
+                guard let cover else { blurred[page] = nil; continue }
+                let id = ObjectIdentifier(cover)
+                if let kept = blurred[page], kept.source == id { stills[page] = kept.image; continue }
+                guard let image = MediaBackdrop.blurred(cover) else { continue }
+                blurred[page] = (id, image)
+                stills[page] = image
+            }
+            blurred = blurred.filter { $0.key < covers.count && $0.key != current }
+            slots.count = covers.count
+            slots.current = current
+            slots.stride = stride
+            Self.sync(&neighbours, to: stills, in: self, flipped: true)
+            ramp?.setPages(stills, slots: slots)
+            setNeedsLayout()
+        }
+
+        /// Where the carousel is between its pages, as a fraction (its
+        /// `onScrollPosition`): the strip moves to it at once.
+        func setScrollPosition(_ position: CGFloat) {
+            guard slots.position != position else { return }
+            slots.position = position
+            ramp?.setScrollPosition(position)
+            // Laid out now, in the scroll's own turn: the strip and the pages
+            // over it move in the same commit.
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
+
+        /// Keeps one image view per page that has a still, under the current
+        /// page's picture.
+        static func sync(_ views: inout [Int: UIImageView], to stills: [Int: UIImage], in host: UIView,
+                         flipped: Bool) {
+            for (page, view) in views where stills[page] == nil {
+                view.removeFromSuperview()
+                views[page] = nil
+            }
+            for (page, image) in stills {
+                let view = views[page] ?? {
+                    let view = UIImageView()
+                    view.contentMode = .scaleAspectFill
+                    view.clipsToBounds = true
+                    if flipped { view.transform = CGAffineTransform(scaleX: 1, y: -1) }
+                    host.insertSubview(view, at: 0)
+                    views[page] = view
+                    return view
+                }()
+                view.image = image
+            }
         }
 
         override init(frame: CGRect) {
@@ -358,7 +448,11 @@ extension SnapBarGround {
             // picture area [0, h] above the band, reflected about the band's
             // top, is [0, h] in the band's own coordinates.
             picture.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: pictureAreaHeight)
-            picture.center = CGPoint(x: bounds.midX, y: pictureAreaHeight / 2)
+            picture.center = CGPoint(x: bounds.midX + slots.offset(of: slots.current), y: pictureAreaHeight / 2)
+            for (page, view) in neighbours {
+                view.bounds = picture.bounds
+                view.center = CGPoint(x: bounds.midX + slots.offset(of: page), y: pictureAreaHeight / 2)
+            }
         }
 
         /// The mirror's image view, telling the band when it gains or loses
@@ -388,6 +482,22 @@ extension SnapBarGround {
         }
     }
 
+    /// Where each page of a collection stands beside the one in front of the
+    /// viewer, for the mirror and the ramp (#3012): page `i` is
+    /// `(i − position) × stride` from the page's own place. One page (or none,
+    /// a single picture): everything at zero, the mirror as it always was.
+    struct PageSlots: Equatable {
+        var count = 0
+        var current = 0
+        var stride: CGFloat = 0
+        var position: CGFloat = 0
+
+        func offset(of page: Int) -> CGFloat {
+            guard count > 1 else { return 0 }
+            return (CGFloat(page) - position) * stride
+        }
+    }
+
     /// The picture's blur coming in over its last `rampHeight` points above
     /// the strip (#3012): the mirror's picture, UPRIGHT this time, over the
     /// picture area as the card draws it, seen through a fade from nothing to
@@ -402,6 +512,24 @@ extension SnapBarGround {
         /// The blurred picture, upright, the size of the picture area.
         let picture = UIImageView()
         private let fade = CAGradientLayer()
+        /// A collection's other pages, upright, beside it (`MirrorView`).
+        private(set) var neighbours: [Int: UIImageView] = [:]
+        private var slots = PageSlots()
+
+        /// The mirror's pages, upright: the blur above the line slides with
+        /// the pages as the reflection under it does.
+        func setPages(_ stills: [Int: UIImage], slots: PageSlots) {
+            self.slots = slots
+            MirrorView.sync(&neighbours, to: stills, in: self, flipped: false)
+            setNeedsLayout()
+        }
+
+        func setScrollPosition(_ position: CGFloat) {
+            guard slots.position != position else { return }
+            slots.position = position
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
 
         /// The height of the picture area, from the page's top to the strip's
         /// bottom: where the ramp's picture lines up with the card's.
@@ -435,7 +563,11 @@ extension SnapBarGround {
         override func layoutSubviews() {
             super.layoutSubviews()
             // The picture area [0, h] of the page, in the ramp's own space.
-            picture.frame = CGRect(x: 0, y: -frame.minY, width: bounds.width, height: pictureAreaHeight)
+            picture.frame = CGRect(x: slots.offset(of: slots.current), y: -frame.minY,
+                                   width: bounds.width, height: pictureAreaHeight)
+            for (page, view) in neighbours {
+                view.frame = picture.frame.offsetBy(dx: slots.offset(of: page) - slots.offset(of: slots.current), dy: 0)
+            }
             let stops = Self.fadeStops
             CATransaction.begin()
             CATransaction.setDisableActions(true)

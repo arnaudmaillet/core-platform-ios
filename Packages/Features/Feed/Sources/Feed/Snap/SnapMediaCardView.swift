@@ -131,8 +131,8 @@ final class SnapMediaCardView: UIView {
     /// A clip's band, behind it or as the bar's mirror (#3012); a collection's: `collectionClipFeedsMirror`.
     func updateLiveBackdrop() {
         let shows = framing == .fitBlurred || (framing == .fill && liveBackdrop.mirror != nil)
-        let feeds = showsCollection ? collectionClipFeedsMirror : shows
-        liveBackdrop.setActive(wantsLiveBackdrop && feeds && !renderView.isHidden)
+        liveBackdrop.setActive(wantsLiveBackdrop && feedsLiveBand(single: shows) && !renderView.isHidden)
+        syncBarMirrorPages()
     }
 
     /// The picture's shape as far as anything can tell right now: what is
@@ -1133,7 +1133,7 @@ final class SnapMediaCardView: UIView {
             self?.refreshCollectionMirror(pageChanged: true)
             self?.onPageChanged?(page)
         }
-        view.onScrollPosition = { [weak self] position in self?.onScrollPosition?(position) }
+        view.onScrollPosition = { [weak self] position in self?.carouselScrolled(to: position) }
         // A page's cover drawn, or failed: the loader over it comes down, and
         // a failure shows its way out.
         view.onPageCover = { [weak self] _ in
@@ -1149,7 +1149,7 @@ final class SnapMediaCardView: UIView {
         return view
     }
 
-    private var carousel: MediaCarouselView?
+    private(set) var carousel: MediaCarouselView?
 
     func setPoster(_ image: UIImage?) {
         renderView.setPoster(image)

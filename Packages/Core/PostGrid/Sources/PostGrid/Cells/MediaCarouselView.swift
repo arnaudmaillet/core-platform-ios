@@ -875,7 +875,7 @@ public final class MediaCarouselView: UIView, UIScrollViewDelegate, UIGestureRec
     // MARK: - Layout
 
     /// The stride between two page origins: the page plus its gutter.
-    private var stride: CGFloat { pageWidth + gutter }
+    var stride: CGFloat { pageWidth + gutter }
     /// A card's item (`cardPageWidth`), or the whole box on a page.
     private var pageWidth: CGFloat {
         switch style {
