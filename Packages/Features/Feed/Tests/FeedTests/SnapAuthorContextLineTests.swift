@@ -53,7 +53,7 @@ struct SnapAuthorContextLineTests {
     /// The line as words: what a picture of it would show, in order.
     private static func snapshot(_ line: SnapAuthorLineView) -> String {
         let glyph = line.contextLine.debugShowsGlyph ? "👥 " : ""
-        let follow = line.followButton.isHidden ? "" : "  ( \(line.followButton.content.title ?? "") )"
+        let follow = line.followButton.isHidden ? "" : "  ( \(line.followButton.face.word ?? "") )"
         return "(◉) \(line.nameLabel.name)\(follow) / \(glyph)\(line.contextLine.text ?? "")"
     }
 
@@ -85,7 +85,7 @@ struct SnapAuthorContextLineTests {
             let follow = Self.frame(of: line.followButton, in: line)
             #expect(abs(follow.midY - face.midY) < 0.5, "Follow is not on the face's centre")
             #expect(follow.minX >= max(name.maxX, context.maxX), "a line runs under Follow")
-            #expect(line.followButton.wearsGlass)
+            #expect(line.followButton.face == .word("Follow"), "Follow over media is not the one word")
         }
     }
 
@@ -106,7 +106,7 @@ struct SnapAuthorContextLineTests {
             handle: "maximilian.alexander.von.hohenzollern", relation: .notFollowing
         )
         let button = line.followButton
-        #expect(button.bounds.width >= button.fittingSize(for: button.content).width - 0.5, "Follow was cut")
+        #expect(button.bounds.width >= button.intrinsicContentSize.width - 0.5, "Follow was cut")
         #expect(line.contextLine.debugWordsAreTruncated, "the handle did not give way")
         let follow = Self.frame(of: button, in: line)
         #expect(Self.frame(of: line.nameLabel, in: line).maxX <= follow.minX)
@@ -131,8 +131,9 @@ struct SnapAuthorContextLineTests {
     // MARK: - Through the binding
 
     /// A relation landing late turns "@handle" into "Follows you"; following
-    /// back turns it into "Friends" as "✓ Following" folds, not before.
-    @Test func aFollowBackTurnsTheLineAtTheFold() {
+    /// back hides Follow at once — no confirmation over media (the owner,
+    /// 2026-12-19) — and turns the line into "Friends" in the same beat.
+    @Test func aFollowBackHidesFollowAndTurnsTheLineAtOnce() {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
         window.isHidden = false
         defer { window.isHidden = true }
@@ -144,25 +145,56 @@ struct SnapAuthorContextLineTests {
         line.setAuthor(Self.model(name: "Noah Brandt", handle: "noah"), pipeline: nil)
         line.frame = CGRect(x: 16, y: 40, width: Self.width, height: 40)
         window.addSubview(line)
-        let clock = ManualLoadingClock()
-        line.followButton.loadClock = clock.clock
         marks.bind(line, to: noah, offersFollow: true)
         line.layoutIfNeeded()
         #expect(line.contextLine.text == "@noah", "the handle is not the line while the relation loads")
 
         marks.store.setRelation(.followedBy, for: noah)
         #expect(line.contextLine.text == "Follows you")
-        #expect(line.followButton.content.title == "Follow", "the line's Follow says Follow back")
+        #expect(line.followButton.face == .word("Follow"), "the line's Follow says Follow back")
+        #expect(line.followButton.wearsGlass, "Follow is not on UIKit's glass in a window")
         line.layoutIfNeeded()
 
         marks.store.setRelation(.mutual, for: noah)
-        #expect(line.followButton.isConfirming, "no \"✓ Following\" on screen")
-        #expect(line.contextLine.text == "Follows you", "Friends landed before the fold")
-        clock.advance(AuthorFollowButton.confirmationDuration + 0.1)
-        #expect(line.followButton.isHidden, "Follow never folded")
-        #expect(line.contextLine.text == "Friends", "Follows you never became Friends")
+        #expect(line.followButton.isHidden, "Follow showed a confirmation instead of going")
+        #expect(line.contextLine.text == "Friends", "Follows you did not become Friends with the button")
         #expect(line.contextLine.debugShowsGlyph)
         #expect(line.contextLine.superview?.accessibilityLabel == "Noah Brandt, friend")
+    }
+}
+
+extension SnapAuthorContextLineTests {
+    /// HERMETIC (the owner, 2026-12-19): a drag begun on Follow is never the
+    /// pager's nor the screen's dismiss — both wait for the button's claim,
+    /// which fails only as the finger lifts — while a drag begun beside it,
+    /// on the name, never meets the claim.
+    @Test func aDragOnFollowIsHermeticAndBesideItIsNot() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let screen = UIView(frame: window.bounds)
+        let dismiss = UIPanGestureRecognizer()
+        screen.addGestureRecognizer(dismiss)
+        let pager = UIScrollView(frame: screen.bounds)
+        pager.contentSize = CGSize(width: screen.bounds.width, height: screen.bounds.height * 3)
+        screen.addSubview(pager)
+        window.addSubview(screen)
+        let line = Self.line(name: "Rita Moreno", handle: "rita.moreno", relation: .notFollowing)
+        line.frame.origin = CGPoint(x: 16, y: 200)
+        pager.addSubview(line)
+        line.layoutIfNeeded()
+        let button = line.followButton
+        let claim = try #require(button.gestureRecognizers?.compactMap { $0 as? TouchClaimRecognizer }.first)
+        #expect(claim.shouldBeRequiredToFail(by: pager.panGestureRecognizer), "a drag on Follow pages the feed")
+        #expect(claim.shouldBeRequiredToFail(by: dismiss), "a drag on Follow starts the dismiss")
+        // On the button, its touch is the button's; on the name beside it,
+        // the touch never reaches the claim: the pager and the dismiss take it.
+        let onButton = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: pager)
+        #expect(pager.hitTest(onButton, with: nil) === button)
+        let onName = line.nameLabel.convert(CGPoint(x: 10, y: line.nameLabel.bounds.midY), to: pager)
+        let beside = try #require(pager.hitTest(onName, with: nil))
+        #expect(!beside.isDescendant(of: button), "the name's touch lands on Follow")
+        #expect(!(beside.gestureRecognizers ?? []).contains { $0 is TouchClaimRecognizer }, "the name claims its drags")
     }
 }
 

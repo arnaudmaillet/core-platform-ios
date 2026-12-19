@@ -7,7 +7,7 @@ import UIKit
 
 /// LAYOUT 1'S AUTHOR LINE (#2651, revised by the owner 2026-12-01 and
 /// 2026-12-19, #3035): the author directly above the caption — the face, the
-/// name over who they are to the viewer, then Follow on dark glass.
+/// name over who they are to the viewer, then Follow on UIKit's glass.
 ///
 /// ```
 ///   (◉) Noah Brandt   ( Follow )      Follows you: Follow, never "Follow back"
@@ -22,13 +22,13 @@ import UIKit
 /// - **The name over one context line** (`AuthorContextLine`, the mapping
 ///   the lists' band shares, #3036), the two centred on the face. The name
 ///   wears no friends mark here: the line under it says it.
-/// - **Follow is the shared one** (`AuthorFollowButton.overMedia`): #2419's
-///   confirmation and fold, on dark Liquid Glass with its words in the
-///   primary (#3035, reversing #2409's fill on this page), worded "Follow"
-///   for a follower since the line says "Follows you".
+/// - **Follow is UIKit's glass button** (`AuthorFollowGlassButton`, the
+///   owner 2026-12-19): the word "Follow" alone — for a follower too, since
+///   the line says "Follows you" — Requested as its glyph, no confirmation
+///   (a follow hides it at once), a hermetic touch, UIKit's motion.
 /// - **Changes cross-fade** (#2419's rule): a relation landing late fades
 ///   "@handle" into "Follows you" or "Friends"; following back turns
-///   "Follows you" into "Friends" as the button folds (`atFold`).
+///   "Follows you" into "Friends" as the button goes (`atFold`).
 /// - **One element for VoiceOver**: "Noah Brandt, follows you".
 /// - **Its sizes are in one place** (`Metrics`), for the owner to tune.
 /// - **One answer for all** (`AuthorContextDrawing`): the screen binds the
@@ -54,10 +54,9 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         static let lineGap: CGFloat = 0
         /// The largest text size the two lines follow.
         static let maximumTextSize: UIContentSizeCategory = .accessibilityMedium
-        /// Follow: 34 pt tall, its words the row action's (the app's
-        /// subheadline, 14 pt) — the shared button's sizes have no 13 pt.
+        /// Follow: 34 pt tall, its word the row action's size (the app's
+        /// subheadline), semibold.
         static let followHeight: CGFloat = 34
-        static let followSize: AppButton.Size = .row
         /// Face → name, and name → Follow.
         static let faceGap: CGFloat = Spacing.sm
         static let followGap: CGFloat = Spacing.md
@@ -68,7 +67,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     let nameLabel = FriendsNameLabel()
     /// Who the author is to the viewer (#3035).
     let contextLine = AuthorContextLineView()
-    let followButton = AuthorFollowButton.overMedia(size: Metrics.followSize, wording: .follow)
+    let followButton = AuthorFollowGlassButton(wording: .follow)
     /// A tap on the face or the name.
     var onAuthorTapped: (() -> Void)?
 
@@ -169,7 +168,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     }
 
     /// The line, in the button's beat: a follow back's "Friends" lands as
-    /// "✓ Following" folds, anything else at once.
+    /// the button goes — at once over media (`atFold`).
     func drawAuthorContext(_ line: AuthorContextLine, animated: Bool) {
         followButton.atFold { [weak self] in
             guard let self else { return }

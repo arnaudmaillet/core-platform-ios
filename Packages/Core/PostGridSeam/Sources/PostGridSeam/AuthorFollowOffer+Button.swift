@@ -1,8 +1,9 @@
 import Foundation
 
 /// What every Follow button draws for an offer, and when it confirms: one
-/// rule for a list row's button (`AuthorFollowButton`, #2419) and the
-/// full-screen page's bar item (#2409), so the two never word or time it
+/// rule for a list row's button (`AuthorFollowButton`, #2419), the media
+/// page's glass one (`AuthorFollowGlassButton`, #3035) and the full-screen
+/// page's bar item (#2409), so they never word, time or speak it
 /// differently.
 extension AuthorFollowOffer {
     /// How long "✓ Following" stays before the button folds away.
@@ -39,5 +40,24 @@ extension AuthorFollowOffer {
     /// button's own invitation. A private account's Requested replaces it.
     public func confirmsFollow(from old: AuthorFollowOffer) -> Bool {
         self == .following && (old == .follow || old == .followBack)
+    }
+
+    /// What VoiceOver says for the button drawing this offer, whatever it
+    /// shows — a word or a glyph alone (#3035): "Follow Ava Moreau",
+    /// "Follow Ava Moreau back" where the host words it so, "Requested",
+    /// "Following" while a list's confirmation shows.
+    public func accessibilityLabel(personName: String?, wording: Wording) -> String {
+        let name = personName.map { " " + $0 } ?? ""
+        return switch self {
+        case .follow: "Follow" + name
+        case .followBack: "Follow" + name + (wording == .offer ? " back" : "")
+        case .requested: "Requested"
+        case .following, .none: "Following"
+        }
+    }
+
+    /// What VoiceOver adds: Requested's tap offers to cancel the request.
+    public var accessibilityHint: String? {
+        self == .requested ? "Offers to cancel your follow request." : nil
     }
 }

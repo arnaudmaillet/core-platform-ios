@@ -40,11 +40,12 @@ import UIKit
 /// (`wording: .follow`) — the media page's author line and a list row's
 /// band; a text page's caption row keeps "Follow back" (`.offer`).
 ///
-/// OVER MEDIA (#3035, `overMedia(size:wording:)`): plain native Liquid
-/// Glass — the glass of the sound's record on the same page
-/// (`SoundRecordGlass`): `.regular`, no tint, the page's own style — with the
-/// words in the primary's text on dark, instead of the prominent fill (#2409,
-/// reversed for that page). See `glass`.
+/// OVER MEDIA IS ANOTHER BUTTON (#3035, the owner on device, 2026-12-19):
+/// the media page's author line wears UIKit's own glass button
+/// (`AuthorFollowGlassButton`), never this one, and it shows no "✓
+/// Following": it goes at once. The two share the offer's words and
+/// VoiceOver (`AuthorFollowOffer+Button`) and the request's menu
+/// (`AuthorFollowOffer.cancelRequestMenu`).
 public final class AuthorFollowButton: AppButton {
     /// How long "✓ Following" stays before the button folds (#2409's
     /// confirmation, the same here).
@@ -53,7 +54,7 @@ public final class AuthorFollowButton: AppButton {
     /// The offer drawn now.
     public private(set) var offer: AuthorFollowOffer = .none
     /// Whether "✓ Following" is on show, waiting for its fold.
-    public private(set) var isConfirming = false
+    public var isConfirming: Bool { confirmation.isConfirming }
     /// Told on a tap on Follow or Follow back: the host follows.
     public var onFollow: (() -> Void)?
     /// Told when the viewer confirms cancelling a request from the menu.
@@ -64,26 +65,8 @@ public final class AuthorFollowButton: AppButton {
     /// where the line under the name says "Follows you".
     public let wording: AuthorFollowOffer.Wording
 
-    /// THE WORDS ON THE GLASS: the primary as text on a dark ground
-    /// (`Palette.brandTextOnDark`, `FF80AF`), lighter than the primary
-    /// itself, which read too deep on the glass over a dark picture (the
-    /// owner, on device, 2026-12-19: « un rose un peu plus clair pour que
-    /// ça soit plus lisible »).
-    ///
-    /// ⚠️ THE GLASS IS NOT DARKENED (the owner, on device, 2026-12-19): a
-    /// black tint (0.6) for the primary's contrast over white pictures read
-    /// as a dark plate, far darker than the record's glass beside it. The
-    /// bubble is the platform's own glass, as the record's.
-    public static let glassInk = Palette.brandTextOnDark
-
-    private var fold: LoadingTimer?
-    /// What runs as the button settles (`atFold`): the host's line changing
-    /// in the fold's beat.
-    private var afterFold: (@MainActor () -> Void)?
-    /// The glass behind the words (`overMedia`), on the ground's rect.
-    /// A sibling under the title, never its container: inside a glass's
-    /// content the words would be drawn vibrant, not in the primary.
-    private var glass: UIVisualEffectView?
+    /// The confirmation's beat, shared with the glass button.
+    private let confirmation = AuthorFollowConfirmation()
 
     /// - Parameters:
     ///   - size: `.row` for a band, `.compact` for a line of words.
@@ -105,56 +88,12 @@ public final class AuthorFollowButton: AppButton {
         addAction(UIAction { [weak self] _ in self?.tapped() }, for: .primaryActionTriggered)
     }
 
-    /// The Follow over media (#3035): on native Liquid Glass, its words in the
-    /// primary. Built as a material pill, so its morph and its load take
-    /// the veil (`layer.render` draws no glass); the glass is the ground,
-    /// so no ground is drawn over it (`currentGround`).
-    public static func overMedia(size: AppButton.Size, wording: AuthorFollowOffer.Wording) -> AuthorFollowButton {
-        let button = AuthorFollowButton(size: size, aspect: .pill(.material), wording: wording)
-        let glass = UIVisualEffectView(effect: nil)
-        glass.isUserInteractionEnabled = false
-        glass.isAccessibilityElement = false
-        glass.cornerConfiguration = .capsule()
-        button.insertSubview(glass, at: 0)
-        button.glass = glass
-        button.inkColor = glassInk
-        return button
-    }
-
-    /// Whether the button stands on glass (`overMedia`).
-    public var wearsGlass: Bool { glass != nil }
-
-    /// No ground over the glass: the glass is it.
-    override public var currentGround: Ground? {
-        glass == nil ? super.currentGround : nil
-    }
-
-    override public func layoutSubviews() {
-        super.layoutSubviews()
-        guard let glass else { return }
-        glass.frame = groundRect
-        sendSubviewToBack(glass)
-    }
-
-    /// The glass, once in a window: a glass made off screen contacts the
-    /// render server and stalls headless CI simulators.
-    override public func didMoveToWindow() {
-        super.didMoveToWindow()
-        guard let glass, window != nil, glass.effect == nil else { return }
-        // No tint, no style of its own: the record's glass (`SoundRecordGlass`).
-        glass.effect = UIGlassEffect(style: .regular)
-    }
-
     /// Runs `work` as the button settles: now, or — while "✓ Following" is
     /// on show — as the button folds, so a host's line changes in the same
     /// beat (#3035: "Follows you" becomes "Friends" as the button folds). A
     /// later call replaces an earlier one still waiting.
     public func atFold(_ work: @escaping @MainActor () -> Void) {
-        guard isConfirming else {
-            afterFold = nil
-            return work()
-        }
-        afterFold = work
+        confirmation.atFold(work)
     }
 
     /// Draws `offer`: animated when the change is seen on screen, at once
@@ -166,7 +105,7 @@ public final class AuthorFollowButton: AppButton {
         let seen = animated && window != nil
         // A confirmation under way gives way to whatever comes next: a
         // private account's "Requested", an unfollow, a reuse.
-        cancelFold()
+        confirmation.cancel()
         applyMenu()
         applyAccessibility()
         if offer.showsButton {
@@ -183,14 +122,10 @@ public final class AuthorFollowButton: AppButton {
         // Followed from the button's own invitation, on screen: say so, then
         // fold (#2419, as #2409's).
         if offer.confirmsFollow(from: old), seen, !isHidden {
-            isConfirming = true
             setContent(AppButton.Content(title: "Following", symbol: AppSymbol.check.rawValue), selected: true, animated: true)
-            fold = loadClock.schedule(Self.confirmationDuration) { [weak self] in
+            confirmation.begin(on: loadClock) { [weak self] seen in
                 guard let self else { return }
-                fold = nil
-                isConfirming = false
-                foldAway(animated: window != nil)
-                runAfterFold()
+                foldAway(animated: seen && window != nil)
             }
             return
         }
@@ -221,20 +156,6 @@ public final class AuthorFollowButton: AppButton {
         AppearMotion.disappear(ghost, reducesMotion: reduced, completion: { _ in ghost.removeFromSuperview() })
     }
 
-    /// A confirmation given way: what waited for its fold runs now.
-    private func cancelFold() {
-        fold?.cancel()
-        fold = nil
-        isConfirming = false
-        runAfterFold()
-    }
-
-    private func runAfterFold() {
-        let work = afterFold
-        afterFold = nil
-        work?()
-    }
-
     private func tapped() {
         switch offer {
         case .follow, .followBack: onFollow?()
@@ -250,22 +171,13 @@ public final class AuthorFollowButton: AppButton {
             menu = nil
             return
         }
-        let cancel = UIAction(title: "Cancel Request", image: AppSymbol.closeMark.image(role: .control), attributes: .destructive) {
-            [weak self] _ in self?.onCancelRequest?()
-        }
-        menu = UIMenu(children: [cancel])
+        menu = AuthorFollowOffer.cancelRequestMenu { [weak self] in self?.onCancelRequest?() }
         showsMenuAsPrimaryAction = true
     }
 
     private func applyAccessibility() {
-        let name = personName.map { " " + $0 } ?? ""
-        accessibilityLabel = switch offer {
-        case .follow: "Follow" + name
-        case .followBack: "Follow" + name + (wording == .offer ? " back" : "")
-        case .requested: "Requested"
-        case .following, .none: "Following"
-        }
-        accessibilityHint = offer == .requested ? "Offers to cancel your follow request." : nil
+        accessibilityLabel = offer.accessibilityLabel(personName: personName, wording: wording)
+        accessibilityHint = offer.accessibilityHint
     }
 
     /// The words for an offer that draws a button, as `wording` says them.
@@ -276,12 +188,7 @@ public final class AuthorFollowButton: AppButton {
     #if DEBUG
     /// The confirmation's fold, run now. Tests.
     public func debugFold() {
-        guard let fold else { return }
-        fold.cancel()
-        self.fold = nil
-        isConfirming = false
-        foldAway(animated: false)
-        runAfterFold()
+        confirmation.foldNow()
     }
     #endif
 }
