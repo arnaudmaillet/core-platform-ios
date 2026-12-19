@@ -14,12 +14,24 @@ extension CommentRowView {
         showsRunHeader = shown
         avatarView.isHidden = !shown
         headerRow?.isHidden = !shown
+        // ⚠️ NOTHING OF THE DELIVERY WITHOUT THE NAME LINE: the spinner, the
+        // red mark and the time's bounce-in are the row's own views, pinned
+        // to the line, not inside it. Hidden, the line kept its last frame,
+        // and a message sent inside a run bounced its hour in over its words
+        // (filmed by the owner, 2026-12-19). An empty mask hides them whatever
+        // their animations do with alpha and transform.
+        for view in [sendingSpinner, failedMark, timeReveal] as [UIView] {
+            view.mask = shown ? nil : UIView()
+        }
         refreshTypeDrivenGeometry()
         setNeedsLayout()
     }
 
     /// Whether the face and the name line show. Tests.
     public var drawsRunHeader: Bool { showsRunHeader }
+
+    /// Whether the delivery's spinner, mark and time reveal can draw. Tests.
+    public var drawsDeliveryIndicators: Bool { timeReveal.mask == nil && sendingSpinner.mask == nil }
 
     /// Whether anything shows under the header: words, an attachment, an
     /// accessory. A run's row with none (a photo, a voice, a shared post on
