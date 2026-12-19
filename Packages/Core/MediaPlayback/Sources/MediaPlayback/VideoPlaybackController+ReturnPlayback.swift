@@ -177,18 +177,17 @@ extension VideoPlaybackController {
         returnParkTokens[key] = nil
         let item = makeItem(for: resolved, priority: .next)
         item.preferredPeakBitRate = peakBitRate
-        let player = idlePlayers.popLast() ?? AVPlayer()
+        let player = idlePlayers.popLast() ?? AVQueuePlayer()
         itemCreations += 1
-        installLoop(for: player, item: item)
         settle(nil, on: item, of: player)
         player.replaceCurrentItem(with: item)
+        installLoop(for: player, item: item)
         let parkedAt = CMTime(seconds: seconds.isFinite ? max(seconds, 0) : 0, preferredTimescale: 600)
         if parkedAt.seconds > 0 {
             player.seek(to: parkedAt, toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
         }
         renderer(for: player)?.setItem(item)
         player.isMuted = true
-        player.actionAtItemEnd = .none
         var holder: VideoRenderView?
         if VideoRenderFlags.usesSampleBufferLayer {
             let view = VideoRenderView()

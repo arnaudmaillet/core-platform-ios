@@ -100,6 +100,19 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
         !DebugFlags.isOn("-still-video-backdrop")
 
     private weak var target: UIImageView?
+    /// ⚠️ ONE BAND, TWO FRAMINGS (#3012): the media page's bar stands on a
+    /// mirror of the picture — this band's picture, flipped under the strip
+    /// and cropped to the bar (`SnapBarGround`). The same image goes to both
+    /// views at the same moment; each frames it its own way. The band runs
+    /// while EITHER shows, so a filling clip, whose band is hidden, still feeds
+    /// its mirror.
+    public weak var mirror: UIImageView? {
+        didSet { mirror?.image = target?.image }
+    }
+    /// The key of the cross-fade the band and its mirror get when the picture
+    /// changes between a still and the live band: a view that copies the
+    /// mirror's picture copies that fade too.
+    public static let transitionKey = "liveBackdrop"
     /// Whether the band may follow the surface's frames — see the protocol.
     public weak var source: (any LiveBackdropFrameSource)?
 
@@ -153,6 +166,7 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
         still = image
         guard !isShowingLive else { return }
         target?.image = image
+        mirror?.image = image
     }
 
     /// Whether the band may run. Turning it off keeps the live frame on
@@ -204,9 +218,20 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
     // MARK: - VideoFrameCompanion
 
     public var wantsFramesAhead: Bool {
-        guard isRunning, let target, target.window != nil, !target.isHidden,
+        guard isRunning, Self.isShown(target) || Self.isShown(mirror),
               source?.isShowingLiveFrames == true
         else { return false }
+        return true
+    }
+
+    /// In a window and hidden by nothing up to it.
+    private static func isShown(_ view: UIView?) -> Bool {
+        guard let view, view.window != nil else { return false }
+        var next: UIView? = view
+        while let current = next {
+            if current.isHidden || current.alpha < 0.01 { return false }
+            next = current.superview
+        }
         return true
     }
 
@@ -280,6 +305,7 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             target.image = image
+            mirror?.image = image
             CATransaction.commit()
             // ⚠️ AND OUT NOW, not at the end of the run-loop turn. The frame
             // this band belongs to was enqueued a moment ago and reaches the
@@ -294,8 +320,10 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
         let transition = CATransition()
         transition.type = .fade
         transition.duration = fade
-        target.layer.add(transition, forKey: "liveBackdrop")
+        target.layer.add(transition, forKey: Self.transitionKey)
         target.image = image
+        mirror?.layer.add(transition, forKey: Self.transitionKey)
+        mirror?.image = image
     }
 
     #if DEBUG

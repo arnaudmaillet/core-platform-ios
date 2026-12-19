@@ -5,15 +5,15 @@ import UIKit
 
 /// The full-screen media page's PICTURE AREA (#2748, the owner 2026-12-05;
 /// the default since 2026-12-06, #2747's thread): the picture runs from the screen's top to the page
-/// strip's line, the top of the bottom bar, and the bar stands on black — as
-/// TikTok and Reels lay a clip out.
+/// strip's line, the top of the bottom bar, and the bar stands on the
+/// picture's blurred mirror (#3012, as Instagram's Reels; black until #3012).
 ///
 /// ```
 ///   ┌──────────┐
 ///   │ picture  │  the area: the screen's top (under the status bar and ‹)
 ///   │          │  down to the strip's BOTTOM edge; framed in it
 ///   │══════════│  ← the page strip (#2252), drawn ON the picture
-///   │[💬][😂👍]│  ← the bottom bar on solid black (`SnapBarGround`)
+///   │[💬][😂👍]│  ← the bottom bar on the picture's mirror (`SnapBarGround`)
 ///   └──────────┘
 /// ```
 ///

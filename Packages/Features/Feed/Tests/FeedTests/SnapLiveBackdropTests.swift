@@ -1,4 +1,6 @@
+import CoreModels
 import MediaCore
+import MediaCoreFixtures
 import MediaPlayback
 import PostGrid
 import Testing
@@ -46,6 +48,41 @@ struct SnapLiveBackdropTests {
         #expect(card.framing == .fill)
         card.setLiveBackdropActive(true)
         #expect(!card.debugLiveBackdrop.isRunning)
+    }
+
+    /// ⚠️ A FILLING CLIP'S BAND IS THE BAR'S MIRROR (#3012): with a mirror to
+    /// feed, the watched clip's band plays — the poster's blur first, then the
+    /// clip's frames — while the band behind the picture stays hidden.
+    @Test func aFillingClipPlaysItsBandForTheBarsMirror() {
+        let card = SnapMediaCardView()
+        card.debugLiveBackdrop.isSuppressedBySystem = { false }
+        card.configure(kind: .video)
+        card.setDeclaredAspect(CGSize(width: 9, height: 16))
+        card.setPoster(Self.image(CGSize(width: 90, height: 160)))
+        let mirror = UIImageView()
+        card.setBarMirror(mirror)
+        #expect(card.framing == .fill)
+        #expect(mirror.image != nil, "the mirror has no picture before the clip plays")
+        #expect(card.backdropImage == nil, "a filling clip drew a band behind its picture")
+        card.setLiveBackdropActive(true)
+        #expect(card.debugLiveBackdrop.isRunning)
+        card.setLiveBackdropActive(false)
+    }
+
+    /// A photo's mirror is its photo, blurred; a picture fitted on black
+    /// bands reflects the black, and the bar stands on black.
+    @Test func aPhotosMirrorIsTheBlurredPhotoAndBlackBandsReflectNothing() {
+        let card = SnapMediaCardView()
+        let mirror = UIImageView()
+        card.setBarMirror(mirror)
+        card.configure(kind: .image)
+        card.setImage(Self.image(CGSize(width: 90, height: 160)))
+        #expect(card.framing == .fill)
+        #expect(mirror.image != nil, "a filling photo has no mirror")
+        card.configure(kind: .image)
+        card.setImage(Self.image(CGSize(width: 160, height: 90)))
+        #expect(card.framing == .fitBlack)
+        #expect(mirror.image == nil, "black bands reflected a picture")
     }
 
     /// Reduce Motion or Low Power: the still, whatever the cell says.
@@ -104,6 +141,48 @@ struct SnapLiveBackdropTests {
         #expect(card.debugLiveBackdrop.isRunning)
         #expect(!card.debugLiveBackdrop.wantsFramesAhead, "a card outside a window asked for frames")
         card.setLiveBackdropActive(false)
+    }
+
+    /// ⚠️ A COLLECTION'S PLAYING CLIP FEEDS ITS MIRROR LIVE (#3012): kept on
+    /// the page's still, the bar under a clip page read the frame the viewer
+    /// arrived on, far brighter than the clip once it played on (filmed by
+    /// the owner, 2026-12-19). A photo page keeps its still.
+    @Test func aCollectionsWatchedClipPageFeedsTheBarsMirrorLive() {
+        let mirror = UIImageView()
+        let clipFirst = Self.collection(firstPageIsClip: true, mirror: mirror)
+        clipFirst.setLiveBackdropActive(true)
+        #expect(clipFirst.renderView === clipFirst.currentPageSurface, "the watched page does not host the card's surface")
+        #expect(clipFirst.collectionClipFeedsMirror)
+        #expect(clipFirst.debugLiveBackdrop.isRunning)
+        clipFirst.setLiveBackdropActive(false)
+        // ⚠️ A clip page is reflected by its decoded frame, never its
+        // thumbnail (lighter than the clip, filmed 2026-12-19): before its
+        // first frame there is nothing to reflect.
+        #expect(clipFirst.collectionMirrorStill == nil, "a clip page reflected its thumbnail")
+        #expect(clipFirst.collectionPageCovers.first.map { $0 == nil } == true)
+
+        let photoFirst = Self.collection(firstPageIsClip: false, mirror: mirror)
+        photoFirst.setLiveBackdropActive(true)
+        #expect(!photoFirst.collectionClipFeedsMirror)
+        #expect(!photoFirst.debugLiveBackdrop.isRunning)
+    }
+
+    /// A collection, its first page hosting the watched surface, its bar's
+    /// mirror attached. The caller holds the mirror: the band holds it weakly,
+    /// as the bar's ground owns it in the app.
+    private static func collection(firstPageIsClip: Bool, mirror: UIImageView) -> SnapMediaCardView {
+        let card = SnapMediaCardView()
+        card.debugLiveBackdrop.isSuppressedBySystem = { false }
+        card.configure(kind: firstPageIsClip ? .video : .image)
+        let clip = URL(string: "mock://video/clip-0")
+        let pages = [
+            GalleryPost.MediaPage(thumbnailURL: URL(string: "mock://thumb-0"), videoURL: firstPageIsClip ? clip : nil),
+            GalleryPost.MediaPage(thumbnailURL: URL(string: "mock://thumb-1"), videoURL: nil),
+        ]
+        card.showCollection(pages, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
+        card.setBarMirror(mirror)
+        card.hostRenderViewOnCurrentPage()
+        return card
     }
 
     private static func fittedClip(suppressed: Bool = false) -> SnapMediaCardView {
