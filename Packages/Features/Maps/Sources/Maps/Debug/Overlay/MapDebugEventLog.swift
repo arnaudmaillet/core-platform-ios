@@ -2,20 +2,11 @@
 #if DEBUG
 import Foundation
 
-/// One thing the map did, with when (#2981): a step, a rewind, a pass, a
-/// pick, a camera move…
+/// One thing the map did, with when (#2981): the map freed, a post heard,
+/// a pass, a pick, a camera move…
 struct MapDebugEvent: Equatable, Sendable {
     enum Kind: String, Sendable {
-        /// A step: new, back or forward on the trail, a reach, the rotor.
-        case step
-        /// A swipe released short: the faces rewound.
-        case rewind
-        /// A swipe that did nothing, and why.
-        case cancel
-        /// Nothing that way within reach: the map asks farther; or nothing
-        /// at all: the rebound.
-        case reach
-        /// The map went free, or snapped again.
+        /// The map went free, or a post is heard again.
         case mode
         /// A placement pass landed: its churn.
         case pass

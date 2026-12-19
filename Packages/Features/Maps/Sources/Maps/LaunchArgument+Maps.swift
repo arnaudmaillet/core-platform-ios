@@ -10,15 +10,6 @@ extension LaunchArgument {
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")
-    /// `-map-focus-spot 42|50|55 [seconds]`: in DEBUG, the heard post sits
-    /// at that share of the free map's height this launch (#2942), and
-    /// glides there that long after launch, for captures; the dashboard's
-    /// "Map: focus spot" changes it live.
-    static let mapFocusSpot = LaunchArgument("-map-focus-spot")
-    /// `-map-ghost <seconds>[,caption]`: in DEBUG, the ghost thumb (#2940)
-    /// plays that long after the map is made, owed or not — or, with
-    /// `caption`, the Reduce Motion caption — for captures.
-    static let mapGhost = LaunchArgument("-map-ghost")
     /// `-map-heard-menu <seconds>`: in DEBUG, the heard face's menu (#2928,
     /// #2995) opens that long after the map loads, its frames logged — the
     /// captures of #2942's clearance check, where no long press can be held.
@@ -28,16 +19,6 @@ extension LaunchArgument {
     /// `standard,default,dusk,contrast`, or a Studio URL first. A missing or
     /// unknown word keeps the shipped one.
     static let mapStyle = LaunchArgument("-map-style")
-    /// `-map-swipe-hold <dx>,<dy>[,<seconds>]`: a one-finger swipe of
-    /// (dx, dy) points held on the focused face 10 s after launch — the
-    /// scrub's faces (#2931) — lifted after `seconds` if given, for the
-    /// simulator's captures, where no touch can be held.
-    static let mapSwipeHold = LaunchArgument("-map-swipe-hold")
-    /// `-map-swipe-path <pause>:<x>,<y>,<s>;…/…`: scripted one-finger
-    /// swipes, the first 10 s after launch — each after its pause, through
-    /// its points (a translation reached in `s` seconds), then lifted
-    /// (#2948's captures: a turn mid-slide, a touch while a step lands).
-    static let mapSwipePath = LaunchArgument("-map-swipe-path")
     /// `-mapbox-theme monochrome`: the Mapbox base in Standard's monochrome
     /// theme instead of faded, for the owner's comparison (#2612).
     static let mapboxTheme = LaunchArgument("-mapbox-theme")
@@ -67,7 +48,6 @@ extension LaunchArgument {
     static let mapsLogGate = LaunchArgument("-maps-log-gate")
     static let mapsLogSheets = LaunchArgument("-maps-log-sheets")
     static let mapsLongTitles = LaunchArgument("-maps-long-titles")
-    static let mapsMockAntipodes = LaunchArgument("-maps-mock-antipodes")
     static let mapsNavDrag = LaunchArgument("-maps-nav-drag")
     static let mapsNavSweep = LaunchArgument("-maps-nav-sweep")
     static let mapsOfferCountry = LaunchArgument("-maps-offer-country")

@@ -18,8 +18,7 @@ struct MapUsageNumbers: Equatable {
     var minutes: Double { tally.sessionSeconds / 60 }
 
     /// Seconds a minute of camera motion the finger didn't drive: cuts and
-    /// the app's own moves (target ≤ 3). A step's glide is the viewer's own
-    /// flick: the finger's.
+    /// the app's own moves (target ≤ 3).
     var notFingerPerMinute: Double? {
         guard minutes > 0 else { return nil }
         let seconds = tally.seconds(.cut) + tally.seconds(.app)
@@ -114,10 +113,7 @@ struct MapUsageNumbers: Equatable {
             ("Sessions", "\(tally.sessions)"),
             ("Camera seconds", causes),
             ("Fights (touch ≤ 1 s of an app move)", "\(tally.fights)"),
-            ("Steps", "\(tally.steps)"),
-            ("Scrubs released short", "\(tally.shortScrubs) of \(tally.scrubs)"),
             ("Double taps undone ≤ 10 s", "\(tally.undoneDoubleTaps) of \(tally.doubleTaps)"),
-            ("Rebounds (an empty map)", "\(tally.rebounds)"),
             ("Edge zooms cancelled ≤ 300 ms", "\(tally.cancelledEdgeZooms) of \(tally.edgeZoomGrabs)"),
             ("Posts heard", "\(tally.heard) · \(Self.decimal(tally.heardSeconds)) s"),
             ("Seams crossed", "\(tally.seams)"),

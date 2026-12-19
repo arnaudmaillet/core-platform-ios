@@ -69,11 +69,6 @@ public enum DebugFlags {
              detail: "A small button on the map switches the base map's look live: Mapbox's styles, Standard's "
                 + "themes and lights, our palette's steps, a Studio URL; a label names the choice (#2932)",
              appliesAtLaunch: false),
-        Flag(argument: "-map-free-nav", title: "Map: free navigation",
-             detail: "One finger pans the map freely: no swipe steps, no satellites round the heard face; no face "
-                + "is heard while it moves (at once); at the finger's lift the post the glide will stop nearest "
-                + "the centre is heard and grows, the camera staying put; a reticle marks the centre",
-             appliesAtLaunch: true),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",

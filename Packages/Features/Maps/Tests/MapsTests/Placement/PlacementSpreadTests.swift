@@ -626,9 +626,9 @@ struct PlacementSpreadTests {
             .mapValues(\.point), "every face back on its laid spot")
     }
 
-    /// Snapped stepping (#2829): whichever drawn face a step lands on stays
-    /// drawn, and so does every other.
-    @Test func everyStepsTargetStaysDrawn() throws {
+    /// The heard face moving from face to face (#2829): whichever drawn face
+    /// is heard stays drawn, and so does every other.
+    @Test func everyHeardFaceStaysDrawn() throws {
         let candidates = Self.parisAndLyon()
         let resting = Self.layout(candidates, spread: PlacementSpread(allowance: 1))
         let faces = resting.entries.map(\.id)

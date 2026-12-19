@@ -1,8 +1,8 @@
 import CoreGraphics
 import QuartzCore
 
-/// The heard face's picture across a step (#2950, the owner's device
-/// 2026-12-15: at each step the leaving face dropped from its live frame to
+/// The heard face's picture as another is heard (#2950, the owner's device
+/// 2026-12-15: at each change the leaving face dropped from its live frame to
 /// its cover and the arriving one showed its cover, then jumped to the live
 /// video — a flash at both ends). A cover is one frame of the clip, often
 /// far from the one playing: the swap read as the picture changing, not as

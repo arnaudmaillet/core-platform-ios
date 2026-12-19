@@ -53,7 +53,7 @@ struct MapUsageTests {
         let defaults = try freshDefaults()
         let recorder = makeRecorder(consent: ConsentSwitch(false), clock: Clock(), defaults: defaults)
         await startSession(recorder)
-        recorder.record(.stepped, dimensions: Self.adult)
+        recorder.record(.doubleTapped(zoom: 14), dimensions: Self.adult)
         recorder.record(.heard(post: "post-1", seconds: 12), dimensions: Self.adult)
         recorder.record(.sessionEnded, dimensions: Self.adult)
         #expect(recorder.consentState == .refused)
@@ -66,9 +66,9 @@ struct MapUsageTests {
         let consent = ConsentSwitch(true)
         let recorder = makeRecorder(consent: consent, clock: Clock(), defaults: defaults)
         await startSession(recorder)
-        recorder.record(.stepped, dimensions: Self.adult)
+        recorder.record(.doubleTapped(zoom: 14), dimensions: Self.adult)
         recorder.record(.sessionEnded, dimensions: Self.adult)
-        #expect(recorder.numbers.tally.steps == 1)
+        #expect(recorder.numbers.tally.doubleTaps == 1)
         // Withdrawn in Settings: the next session finds it off, and what was
         // kept goes too.
         consent.given = false
@@ -123,18 +123,23 @@ struct MapUsageTests {
     @Test func everyDimensionAddsUpToOneMap() async throws {
         let recorder = makeRecorder(consent: ConsentSwitch(true), clock: Clock(), defaults: try freshDefaults())
         await startSession(recorder)
-        recorder.record(.stepped, dimensions: Self.adult)
-        recorder.record(.stepped, dimensions: Self.adult)
+        recorder.record(.doubleTapped(zoom: 14), dimensions: Self.adult)
+        recorder.record(.doubleTapped(zoom: 14), dimensions: Self.adult)
         var dark = Self.adult
         dark.dark = true
-        recorder.record(.stepped, dimensions: dark)
-        recorder.record(.rebounded, dimensions: dark)
-        #expect(recorder.numbers.tally.steps == 3)
-        #expect(recorder.numbers.tally.rebounds == 1)
+        recorder.record(.doubleTapped(zoom: 14), dimensions: dark)
+        recorder.record(.fight, dimensions: dark)
+        #expect(recorder.numbers.tally.doubleTaps == 3)
+        #expect(recorder.numbers.tally.fights == 1)
         #expect(recorder.archive.tallies.count == 2)
     }
 
     // MARK: - The fold
+
+    /// A pan of the viewer's: a flick, as the session's end reads it.
+    static let pan = MapUsageEvent.cameraMoved(
+        cause: .finger, seconds: 1, zoom: 14, unrequestedTilt: false, unrequestedRotation: false
+    )
 
     func record(_ event: MapUsageEvent, at seconds: TimeInterval, _ dimensions: MapUsageDimensions = adult)
         -> MapUsageRecord {
@@ -175,7 +180,7 @@ struct MapUsageTests {
         for (time, event) in [
             (0, MapUsageEvent.sessionStarted), (5, .readerClosed(posts: 2, lastFull: true)),
             (10, .heard(post: "a", seconds: 4)), (11, .sessionEnded),
-            (20, .sessionStarted), (21, .stepped), (22, .sessionEnded),
+            (20, .sessionStarted), (21, Self.pan), (22, .sessionEnded),
             (30, .sessionStarted), (31, .rowTapped(ringed: true)), (40, .readerClosed(posts: 3, lastFull: false)),
             (40, .storyEnded(fullWatch: true)), (41, .sessionEnded),
         ] as [(TimeInterval, MapUsageEvent)] {
@@ -196,7 +201,7 @@ struct MapUsageTests {
         // long one no longer turns a flick's end into a full watch, nor a
         // person's last post (the pre-check's session) into one.
         for (time, event) in [
-            (0, MapUsageEvent.sessionStarted), (20, .stepped), (21, .heard(post: "a", seconds: 20)),
+            (0, MapUsageEvent.sessionStarted), (20, Self.pan), (21, .heard(post: "a", seconds: 20)),
             (21, .sessionEnded),
             (30, .sessionStarted), (31, .rowTapped(ringed: true)), (40, .readerClosed(posts: 2, lastFull: false)),
             (40, .storyEnded(fullWatch: true)), (90, .heard(post: "b", seconds: 80)), (90, .sessionEnded),
@@ -355,12 +360,12 @@ struct MapUsageTests {
         func onCurve(_ zoom: Double) -> MapUsageCameraWatch.Camera {
             MapUsageCameraWatch.Camera(pitch: MapZoomTilt.pitch(atZoom: zoom), bearing: 0, zoom: zoom)
         }
-        // A pinch, a step and the app's move that change the zoom: the pitch
+        // A pinch, a cut and the app's move that change the zoom: the pitch
         // follows the curve (Mapbox reads 45° back a hundredth off).
         var street = onCurve(17)
         street.pitch -= 0.008
         let moves: [(MapUsageEvent.CameraCause, MapUsageCameraWatch.Camera)] = [
-            (.finger, onCurve(15)), (.step, onCurve(12)), (.app, street),
+            (.finger, onCurve(15)), (.cut, onCurve(12)), (.app, street),
         ]
         for (cause, to) in moves {
             _ = watch.began(cause, at: 0, camera: onCurve(14))

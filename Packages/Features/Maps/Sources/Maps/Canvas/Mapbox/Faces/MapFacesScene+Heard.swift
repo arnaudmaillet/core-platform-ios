@@ -4,9 +4,8 @@ import QuartzCore
 // The halo and the heard face on the faces (#2769). The largest of the top
 // three, whatever its post, wears a halo that breathes once and turns slowly
 // (the owner's picks, 2026-12-07: over equaliser bars and a ring; then on
-// every kind of post, apart from the sound; #2922); when the viewer steps to
-// another face the halo travels to it (`MapHaloHandoff`), any other change
-// cross-fades in place. When that face has a sound, it
+// every kind of post, apart from the sound; #2922); when another face is
+// heard, the halo cross-fades in place. When that face has a sound, it
 // is the heard face too: its clip's live picture takes its sheet's place
 // once a frame is decoded, so the swap shows no jump. The map draws at the
 // clip's rate meanwhile, at the halo's breath's with a halo alone, and back
@@ -61,8 +60,8 @@ extension MapFacesScene {
         renderer.live.share = heardPicture.share(at: now)
     }
 
-    /// Whether a change of the halo's face sends the drop of light: the
-    /// viewer's own step only (#2922), never under Reduce Motion — the halos
+    /// Whether a change of the halo's face sends the drop of light: one
+    /// asked for only (`haloTravelsNext`, #2922), never under Reduce Motion — the halos
     /// cross-fade there (#2951). Pure.
     nonisolated static func haloTravels(viewerStepped: Bool, reducesMotion: Bool) -> Bool {
         viewerStepped && !reducesMotion
@@ -80,8 +79,8 @@ extension MapFacesScene {
         heardHalo.reset()
         renderer.haloLevel = heardHalo.level
         heardHaloStep = 0
-        // One meaning for the light (#2922): the drop of light answers the
-        // viewer's own step only; any other change cross-fades in place —
+        // One meaning for the light (#2922): a change cross-fades in place,
+        // unless the drop of light was asked for (`haloTravelsNext`) —
         // and every change under Reduce Motion (#2951): the halos cross-fade.
         let travels = Self.haloTravels(viewerStepped: haloTravelsNext, reducesMotion: model.reduceMotion)
         haloTravelsNext = false
@@ -276,7 +275,7 @@ extension MapFacesScene {
     }
 
     /// The halo out (it fades, `haloFade`) while the map is free, back on its
-    /// face once snapped (#2803).
+    /// face once a post is heard again (`MapFocusNavigator`).
     func setHaloSuppressed(_ suppressed: Bool) {
         guard suppressed != haloSuppressed else { return }
         haloSuppressed = suppressed

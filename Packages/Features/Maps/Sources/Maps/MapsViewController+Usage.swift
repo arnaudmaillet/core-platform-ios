@@ -61,8 +61,6 @@ extension MapsViewController {
         usage.isSessionOpen = true
         // Back after a while: a new visit (#2938).
         beginVisitIfAway()
-        // A new visit, a new trail of steps (#2924).
-        (canvas as? MapboxCanvas)?.snappedNav.startTrail()
         usageRecord(.sessionStarted)
         // The faces at a visit's opening, once a visit (#2938): a tab's or
         // a glance's return shows the same map, and counted it as repeated.

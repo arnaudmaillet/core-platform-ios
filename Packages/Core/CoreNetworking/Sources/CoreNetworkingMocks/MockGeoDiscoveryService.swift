@@ -27,7 +27,6 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     let dataset: MockSocialDataset
     /// Posts pinned to a shared VENUE coordinate — see `venueAssignments`.
     private let venues: [String: Venue]
-    private let antipodePositions: [String: (lat: Double, lng: Double)]
     /// Whether a deterministic THIRD of the non-venue corpus is re-anchored
     /// across `hierarchyAnchors` — the European seed the semantic-cluster
     /// surface stands on. INJECTED by the composition root, not read from
@@ -102,14 +101,11 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         self.countryOf = countryOf
         let venues = Self.venueAssignments(for: dataset.posts)
         self.venues = venues
-        let antipodePositions = Self.antipodePositions(in: dataset.posts)
-        self.antipodePositions = antipodePositions
         self.crowd = MockPlaceCrowd.posts(in: dataset)
-        // The two antipodes are a navigation fixture: exact, whatever is forced.
         self.levels = MockPostMapLevels.levels(
             of: dataset, roles: Set(venues.keys),
             travels: { spreadsHierarchy && Self.travels($0) }
-        ).merging(antipodePositions.mapValues { _ in .precise }) { _, exact in exact }
+        )
     }
 
     // MARK: - Venues
@@ -485,32 +481,12 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         }
     }
 
-    /// `-maps-mock-antipodes`: the map holds TWO posts only, one in Paris and
-    /// one on its exact antipode (the Pacific south-east of New Zealand, past
-    /// the date line) — the snapped navigation's farthest reach (#2803). Both
-    /// stand open: France is the mock's home country, the sea is nobody's.
-    /// Two photo posts, so both faces wear a picture.
-    static let antipodes: Bool = LaunchArgument.mapsMockAntipodes.isPassed()
-
-    private static func antipodePositions(
-        in posts: [MockSocialDataset.PostRecord]
-    ) -> [String: (lat: Double, lng: Double)] {
-        guard antipodes else { return [:] }
-        let photos = posts.filter { post in
-            post.media.map { !MockMediaFixtures.isVideoURL($0.url) } ?? false
-        }
-        let paris = (lat: 48.8566, lng: 2.3522)
-        let points = [paris, (lat: -paris.lat, lng: paris.lng - 180)]
-        return Dictionary(uniqueKeysWithValues: zip(photos.prefix(2).map(\.postID), points).map { ($0, $1) })
-    }
-
     /// Where a post was made: its own seeded location (the world seed), a
     /// venue's shared address, or its scatter point.
     ///
     /// ⚠️ THE EXACT POINT, WHICH NO ANSWER CARRIES: what is served is
     /// `shown(_:at:to:)`, at the post's level (#3101).
     func position(of post: MockSocialDataset.PostRecord, at index: Int) -> (lat: Double, lng: Double) {
-        if Self.antipodes, let point = antipodePositions[post.postID] { return point }
         if let location = post.location { return (location.latitude, location.longitude) }
         return venues[post.postID].map { ($0.lat, $0.lng) } ?? coordinate(forIndex: index, postID: post.postID)
     }
@@ -654,7 +630,6 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
             // at every zoom; a world post stands where it was published;
             // everything else keeps its own scattered point — each at its
             // author's level, and only at that level's scale (#3101).
-            if Self.antipodes, antipodePositions[post.postID] == nil { return nil }
             guard matches(filter: filter, post: post), post.publishedAtMS >= since ?? .min,
                   let point = shown(post, at: index, to: readers), Self.shows(point, in: viewport)
             else { return nil }

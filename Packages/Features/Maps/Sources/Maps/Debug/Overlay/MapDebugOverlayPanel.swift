@@ -56,7 +56,7 @@ public enum MapDebugOverlayPanel {
             DebugSection(title: "Inspect", footer: "Held passes run again when the freeze lifts.", rows: [.toggle(freeze)]),
             DebugSection(
                 title: "Event log",
-                footer: "Recorded while the Event log layer is on: steps, rewinds, cancels, passes and their churn, "
+                footer: "Recorded while the Event log layer is on: the map freed, a post heard, passes and their churn, "
                     + "picks, the latch, camera moves. The file's times are the device's clock, to match a recording.",
                 rows: [
                     .info("Events kept", "\(count) of \(hub.log.capacity)"),

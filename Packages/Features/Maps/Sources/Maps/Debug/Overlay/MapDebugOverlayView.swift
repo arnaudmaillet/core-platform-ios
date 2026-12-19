@@ -190,21 +190,19 @@ final class MapDebugCanvasView: UIView {
     }
 }
 
-/// The overlay over the faces (#2981): never touched, three views — what
-/// stands (reach, groups, the three, the status, the log), what a pass did
-/// (fades after it), and the gesture (fades after its release). It draws
-/// when the map's state changes and while the map or its faces move; at
-/// rest it asks for nothing.
+/// The overlay over the faces (#2981): never touched, two views — what
+/// stands (groups, the three, the status, the log) and what a pass did
+/// (fades after it). It draws when the map's state changes and while the
+/// map or its faces move; at rest it asks for nothing.
 final class MapDebugOverlayView: UIView {
     let base = MapDebugCanvasView()
     let changes = MapDebugCanvasView()
-    let trace = MapDebugCanvasView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         backgroundColor = .clear
-        for view in [base, changes, trace] {
+        for view in [base, changes] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -216,10 +214,8 @@ final class MapDebugOverlayView: UIView {
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
 
-    /// Draw again — everything, or only the gesture's view.
-    func redraw(onlyTrace: Bool = false) {
-        trace.setNeedsDisplay()
-        guard !onlyTrace else { return }
+    /// Draw again.
+    func redraw() {
         base.setNeedsDisplay()
         changes.setNeedsDisplay()
     }
@@ -235,12 +231,6 @@ final class MapDebugOverlayView: UIView {
         animation.keyTimes = [0, NSNumber(value: hold / total), 1]
         animation.duration = total
         view.layer.add(animation, forKey: "fade")
-    }
-
-    /// `view` at full opacity, for as long as it lasts.
-    static func show(_ view: UIView) {
-        view.layer.removeAnimation(forKey: "fade")
-        view.layer.opacity = 1
     }
 }
 #endif

@@ -5,7 +5,7 @@ import UIKit
 // the tap, as Apple's and Google's maps do — no mode, no wave, no frame.
 
 extension MapboxCanvas {
-    /// Adds the double tap (`installSnappedNav`). It begins only on the
+    /// Adds the double tap (`installFreeNav`). It begins only on the
     /// map's ground: a tap on a face opens its post at once, as ever — the
     /// faces' tap never waits for this one.
     func installDoubleTapZoom() {
@@ -30,9 +30,9 @@ extension MapboxCanvas {
         let zoom = MapboxCameraMath.clamp(Double(map.cameraState.zoom) + Self.doubleTapZoom)
         onUsage?(.doubleTapped(zoom: Double(map.cameraState.zoom)))
         usageCause = .finger
-        // `-map-free-nav` (DEBUG): the viewer's zoom frees the map, as a
-        // pinch does — no face heard on the move.
-        if MapFlags.freeNav { snappedNav.zoomGestureBegan() }
+        // The viewer's zoom frees the map, as a pinch does — no face heard
+        // on the move.
+        focusNav.viewerMoved()
         move(
             to: CameraOptions(anchor: point, zoom: CGFloat(zoom)),
             motion: .ease(duration: Self.doubleTapZoomDuration, curve: .easeOut), automatic: false

@@ -99,9 +99,12 @@ struct MapHaloHandoffTests {
         #expect(took > 0.4 && took < 1, "it took \(took) s")
         // Along the way from a to b, it never runs past b.
         let way = CGVector(dx: 150, dy: 120), length = hypot(150.0, 120.0)
-        let farthest = moments.map {
-            (($0.handoff.position.x - 100) * way.dx + ($0.handoff.position.y - 300) * way.dy) / length
-        }.max() ?? 0
+        let runs: [Double] = moments.map { moment in
+            let place = moment.handoff.position
+            let along: Double = (place.x - 100) * way.dx + (place.y - 300) * way.dy
+            return along / length
+        }
+        let farthest = runs.max() ?? 0
         #expect(farthest <= length + 0.5, "it ran \(farthest - length) pt past the new face")
         let last = try #require(moments.dropLast().last?.handoff)
         #expect(abs(last.radius - 30) < 1 && last.brightness > 0.95 && last.level < 0.05)
@@ -308,14 +311,12 @@ struct MapHaloHandoffTests {
     // MARK: - The shader
 
     /// Its pipeline builds from the faces' library, and its numbers are the
-    /// MSL struct's sixteen `float4`s (the mark's cut's two since #2792, the
-    /// faces' shapes since #2785, the wave since #2952, the aim's halo
-    /// bridge's six since #2982's hourglass).
+    /// MSL struct's ten `float4`s (the mark's cut's two since #2792, the
+    /// faces' shapes since #2785, the wave since #2952).
     @Test func itsPipelineBuilds() throws {
-        #expect(MemoryLayout<MapHaloHandoffUniforms>.stride == 256)
-        let fields = "float4 cuts; float4 outlines;\n    float4 aspects; float4 wave;"
-        let bridge = " float4 axis; float4 near; float4 far; float4 melts; float4 joint;\n    float4 link;\n};"
-        #expect(MapFacesShaders.source.contains(fields + bridge))
+        #expect(MemoryLayout<MapHaloHandoffUniforms>.stride == 160)
+        let fields = "float4 cuts; float4 outlines;\n    float4 aspects; float4 wave;\n};"
+        #expect(MapFacesShaders.source.contains(fields))
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         let library = try device.makeLibrary(source: MapFacesShaders.source, options: nil)
         #expect(library.makeFunction(name: MapFacesShaders.handoffVertexName) != nil)

@@ -9,8 +9,7 @@ import Foundation
 /// - **The sizes**: ⚠️ ONE SINCE #2982 (the owner 2026-12-16: the top three
 ///   are no longer a size). The pick still ranks three — its first is the
 ///   heard face, placed first at the first top tier — but the map lays the
-///   second and the third as any face (`MapFacesScene.placedTops`): bigger
-///   means a satellite, a face a step reaches (`PlacementSatellites`). The
+///   second and the third as any face (`MapFacesScene.placedTops`). The
 ///   ranks' sizes below stay for the pick's count and the engine's tests.
 /// - **The pick** reads the resting layout (no boost): the faces placed in
 ///   the free map (the map less the chrome, #2766), never a dot, by a SCORE

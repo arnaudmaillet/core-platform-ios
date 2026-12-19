@@ -20,7 +20,7 @@ extension PlacementSpread {
         let clearance: Double
         /// The dot's radius.
         let dot: Double
-        /// A default petal's size (the satellite's radius): it sets how far
+        /// A default petal's size (its radius): it sets how far
         /// out a petal may stand (`reach`).
         let petalSize: Double
 

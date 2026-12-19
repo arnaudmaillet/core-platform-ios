@@ -76,7 +76,7 @@ extension MockGeoDiscoveryService {
     func authoredPins(
         in viewport: GeoDiscovery_V1_Viewport, filter: String?, readers: [String]
     ) -> [GeoDiscovery_V1_RadarPin] {
-        guard let postStore, !Self.antipodes else { return [] }
+        guard let postStore else { return [] }
         return postStore.publishedRecords.compactMap { record -> GeoDiscovery_V1_RadarPin? in
             guard let point = shown(record, to: readers), Self.shows(point, in: viewport) else { return nil }
             if let filter, filter != "all", filter != "profile:\(record.profileID)" { return nil }

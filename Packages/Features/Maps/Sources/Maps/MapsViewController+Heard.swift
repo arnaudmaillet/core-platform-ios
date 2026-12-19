@@ -15,10 +15,10 @@ extension MapsViewController {
         // The largest of the three is the best post with a sound.
         mapbox.postHasSound = { [weak self] postID in self?.heardSound(postID) != nil }
         mapbox.onTopThreeChange = { [weak self, weak mapbox] in
-            // Snapped navigation (#2803): free stops the sound at once; a
-            // focus waits its dwell, so a run of fast steps starts no sound
-            // but the last one's.
-            if let navigator = mapbox?.snappedNav, !navigator.mode.isFree {
+            // The map freed stops the sound at once; a post heard waits its
+            // dwell, so a run of quick changes starts no sound but the last
+            // one's.
+            if let navigator = mapbox?.focusNav, !navigator.mode.isFree {
                 navigator.afterDwell { self?.refreshHeardFace() }
             } else {
                 self?.refreshHeardFace()
@@ -42,20 +42,6 @@ extension MapsViewController {
         heardFace.followCovers(window: { [weak self] in self?.viewIfLoaded?.window }) { [weak self] in
             self?.refreshHeardFace()
         }
-        // Snapped navigation's reach (#2803) asks the feature for the posts
-        // farther that way, then for its landing's. Open countries' only: a
-        // locked country's face is a teaser no step lands on (the owner
-        // 2026-12-09: the halo went back to the post playing).
-        mapbox.onSnappedFlight = { [weak self] region in self?.queryFlightLanding(region) }
-        mapbox.snappedProbe = { [weak self] viewport in
-            guard let self else { return [] }
-            return await viewModel.probe(viewport).filter { self.isInUnlockedCountry($0) }.map { pin in
-                MapSnappedReach.Post(
-                    id: pin.postID.rawValue,
-                    point: MapSnappedReach.Point(latitude: pin.latitude, longitude: pin.longitude)
-                )
-            }
-        }
     }
 
     /// The speaker on the heard face (#2929): its choice's changes reach the
@@ -71,12 +57,12 @@ extension MapsViewController {
     }
 
     /// Whether the heard face may play now: the screen on top and uncovered,
-    /// the map seen, the app active, no voice holding the floor — and not a
-    /// moment's free move (two fingers, a long press).
+    /// the map seen, the app active, no voice holding the floor — and the
+    /// map not free (a move of the viewer's under way).
     var heardFaceMayPlay: Bool {
         guard let mapbox = canvas as? MapboxCanvas, isViewLoaded, view.window != nil, !isHeardSuspended,
               presentedViewController == nil, offerSheet == nil, !heardFace.voiceHoldsFloor,
-              !mapbox.snappedIsFree else { return false }
+              !mapbox.focusIsFree else { return false }
         if let navigationController, navigationController.topViewController !== self { return false }
         return mapbox.heardFaceMayPlay
     }

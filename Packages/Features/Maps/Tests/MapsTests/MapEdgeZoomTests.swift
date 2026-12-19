@@ -260,7 +260,7 @@ struct MapEdgeZoomDetentsTests {
 
 struct MapEdgeZoomGestureTests {
     /// #2941: the first 12 pt stay within 20° of vertical all the way, or
-    /// the touch is the map's (a step, a scrub, a pan).
+    /// the touch is the map's (a pan).
     @Test func aStartStraightUpOrDownBeginsAndADiagonalOneFails() {
         let start = MapEdgeZoomStart(origin: CGPoint(x: 395, y: 400))
         #expect(start.verdict(at: CGPoint(x: 395, y: 388)) == .begin, "straight up")

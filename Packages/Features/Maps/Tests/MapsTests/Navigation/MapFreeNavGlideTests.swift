@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// The free map's glide (#2996, DEBUG `-map-free-nav`): where a pan let go
+/// Free navigation's glide (#2996): where a pan let go
 /// at a velocity stops, worked out as Mapbox's own inertia runs it, so the
 /// post that will rest nearest the focus point is heard at the lift.
 struct MapFreeNavGlideTests {

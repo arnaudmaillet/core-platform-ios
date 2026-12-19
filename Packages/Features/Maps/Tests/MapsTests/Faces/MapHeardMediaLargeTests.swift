@@ -136,45 +136,15 @@ struct MapHeardMediaLargeTests {
         #expect(config.radius(of: .topFirst, media: false) == 44)
     }
 
-    /// The owner's recording (2026-12-10): stepping in Paris got stuck on the
-    /// large face — a step reached a post it covers and was sent back to it.
-    /// A post hidden by the heard face itself is the focus; one hidden by any
-    /// other face goes to its hider, as before.
+    /// The owner's recording (2026-12-10): the focus got stuck on the large
+    /// face — a post it covers was sent back to it. A post hidden by the
+    /// heard face itself is the focus; one hidden by any other face goes to
+    /// its hider.
     @Test func aPostTheHeardFaceHidesTakesTheFocus() {
-        #expect(MapSnappedFocus.shown("h", drawn: ["big"], hider: "big", first: "big") == "h")
-        #expect(MapSnappedFocus.shown("h", drawn: ["big", "other"], hider: "other", first: "big") == "other")
-        #expect(MapSnappedFocus.shown("h", drawn: ["h"], hider: nil, first: "big") == "h")
-        #expect(MapSnappedFocus.shown("h", drawn: [], hider: nil, first: "big") == nil)
-    }
-
-    /// The heard face keeps its crown's room off the free map's edge (#2982,
-    /// r25, the owner 2026-12-17; the margin of the owner's recording,
-    /// 2026-12-10, within it): a satellite ring round it (#2995: no pill
-    /// over it), else the step recentres.
-    @Test func theHeardFaceKeepsItsCrownsRoomOffTheEdge() {
-        let free = CGRect(x: 0, y: 100, width: 402, height: 600)
-        let spot = CGPoint(x: 201, y: 400)
-        let face = CGSize(width: 67, height: 84)
-        let tuning = MapSnappedNavTuning.standard
-        let ring = tuning.crownRingRoom
-        #expect(ring == 66)
-        // In the 20 % zone (from x 80.4), the face and its margin inside, but
-        // no room for the W satellites: it recentres.
-        let tight = CGPoint(x: 100, y: 400)
-        #expect(tight.x > free.width * 0.2 && tight.x - face.width > tuning.faceMargin && tight.x - face.width < ring)
-        #expect(MapSnappedCamera.centre(target: tight, spot: spot, free: free, viewCentre: spot, face: face) != nil)
-        // In the zone (from y 220), the face inside, but no room for the N
-        // satellites over it (r24: `edge`): it recentres.
-        let high = CGPoint(x: 201, y: 240)
-        #expect(high.y - face.height - free.minY > tuning.faceMargin)
-        #expect(high.y - face.height - ring < free.minY)
-        #expect(MapSnappedCamera.centre(target: high, spot: spot, free: free, viewCentre: spot, face: face) != nil)
-        // With the crown's room: it stays.
-        let roomy = CGPoint(x: face.width + ring + 2, y: 400)
-        #expect(MapSnappedCamera.centre(target: roomy, spot: spot, free: free, viewCentre: spot, face: face) == nil)
-        #expect(MapSnappedCamera.crownRoom(at: roomy, face: face) == CGRect(
-            x: 2, y: 400 - 84 - 66, width: 2 * (67 + 66), height: 2 * (84 + 66)
-        ))
+        #expect(MapFocusShown.shown("h", drawn: ["big"], hider: "big", first: "big") == "h")
+        #expect(MapFocusShown.shown("h", drawn: ["big", "other"], hider: "other", first: "big") == "other")
+        #expect(MapFocusShown.shown("h", drawn: ["h"], hider: nil, first: "big") == "h")
+        #expect(MapFocusShown.shown("h", drawn: [], hider: nil, first: "big") == nil)
     }
 
     /// A heard face chosen at rest (after a zoom out) against the edge: the
@@ -183,16 +153,21 @@ struct MapHeardMediaLargeTests {
     @Test func aFaceChosenAtRestIsNudgedOffTheEdge() throws {
         let free = CGRect(x: 0, y: 100, width: 402, height: 600)
         let face = CGSize(width: 67, height: 84)
-        let shift = try #require(MapSnappedCamera.nudge(
-            target: CGPoint(x: 60, y: 150), face: face, free: free, margin: 16
+        let shift = try #require(MapFacesModel.edgeShift(
+            centre: CGPoint(x: 60, y: 150), halves: face, free: free, margin: 16
         ))
-        #expect(shift.dx == 60 - (67 + 16) && shift.dy == 150 - (100 + 84 + 16), "just enough, left and up")
-        #expect(MapSnappedCamera.nudge(target: CGPoint(x: 201, y: 400), face: face, free: free, margin: 16) == nil)
-        #expect(MapSnappedCamera.nudge(target: CGPoint(x: 60, y: 150), face: .zero, free: free, margin: 16) == nil)
-        let right = try #require(MapSnappedCamera.nudge(
-            target: CGPoint(x: 395, y: 400), face: face, free: free, margin: 16
+        #expect(shift.dx == (67 + 16) - 60 && shift.dy == (100 + 84 + 16) - 150, "just enough, right and down")
+        #expect(MapFacesModel.edgeShift(centre: CGPoint(x: 201, y: 400), halves: face, free: free, margin: 16) == nil)
+        #expect(MapFacesModel.edgeShift(centre: CGPoint(x: 60, y: 150), halves: .zero, free: free, margin: 16) == nil)
+        let right = try #require(MapFacesModel.edgeShift(
+            centre: CGPoint(x: 395, y: 400), halves: face, free: free, margin: 16
         ))
-        #expect(right.dx == 395 - (402 - 67 - 16) && right.dy == 0)
+        #expect(right.dx == (402 - 67 - 16) - 395 && right.dy == 0)
+        // Too large to fit across: centred on that axis.
+        let wide = try #require(MapFacesModel.edgeShift(
+            centre: CGPoint(x: 100, y: 400), halves: CGSize(width: 300, height: 84), free: free, margin: 16
+        ))
+        #expect(wide.dx == 201 - 100 && wide.dy == 0)
     }
 
     /// Option 1 (the owner, 2026-12-10: no second movement after a zoom out):
@@ -216,22 +191,6 @@ struct MapHeardMediaLargeTests {
         model.setEdgeShift(("other", CGVector(dx: 40, dy: 0)), at: 15)
         model.step(at: 20)
         #expect(abs(try frame(model).midX - before.midX) < 0.01, "another face's shift moves nothing here")
-    }
-
-    /// The comfort zone keeps the heard face wholly inside the free map.
-    @Test func theComfortZoneKeepsTheLargerFaceInside() {
-        let free = CGRect(x: 0, y: 0, width: 402, height: 300)
-        let spot = CGPoint(x: 201, y: 150)
-        // Inside the 20% zone, its crown's grid round a point (#2994: the
-        // least middle key, ±33 pt, and a cell round it, 99 pt) inside the
-        // free map; a 134 × 168 face there would take its grid past the
-        // free map's bottom edge.
-        let target = CGPoint(x: 201, y: 195)
-        #expect(MapSnappedCamera.centre(target: target, spot: spot, free: free, viewCentre: spot) == nil)
-        let moved = MapSnappedCamera.centre(
-            target: target, spot: spot, free: free, viewCentre: spot, face: CGSize(width: 67, height: 84)
-        )
-        #expect(moved == CGPoint(x: 201, y: 195))
     }
 }
 
