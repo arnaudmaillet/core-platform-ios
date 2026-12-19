@@ -9,8 +9,11 @@ import UIKit
 ///   blurred), and for the clip on the watched page its live frames, the
 ///   same refresh as the picture. A fitted picture's band is the blur around
 ///   it, so its mirror reflects that; black bands reflect nothing.
-/// - A collection: the page in front of the viewer, still, changed with the
-///   page.
+/// - A collection: the page in front of the viewer, changed with the page —
+///   and LIVE on a clip page being watched, as a single clip's (#3012).
+///   Still, it was the frame the page showed when the viewer arrived, or its
+///   thumbnail: far brighter than the clip once it played on, until the
+///   viewer left the page and came back (filmed by the owner, 2026-12-19).
 extension SnapMediaCardView {
     /// Feeds `mirror` (the bar's mirror picture) from this card's band; nil
     /// detaches it.
@@ -27,10 +30,22 @@ extension SnapMediaCardView {
         return MediaBackdrop.blurred(picture)
     }
 
+    /// Whether a collection's mirror follows the clip on the page in front of
+    /// the viewer: that page is a clip, hosted on the watched surface
+    /// (`hostRenderViewOnCurrentPage`), and the bar has a mirror to feed.
+    var collectionClipFeedsMirror: Bool {
+        showsCollection && liveBackdrop.mirror != nil && currentFraming != .fitBlack
+            && videoURL(onPage: currentPage) != nil && renderView === currentPageSurface
+    }
+
     /// A collection's page changed, or its cover arrived: its mirror follows.
-    func refreshCollectionMirror() {
+    /// A new page puts its own still back first: the band's live frame is the
+    /// page the viewer left.
+    func refreshCollectionMirror(pageChanged: Bool = false) {
         guard showsCollection else { return }
+        if pageChanged { liveBackdrop.returnToStill() }
         liveBackdrop.setStill(collectionMirrorStill)
+        updateLiveBackdrop()
     }
 
     #if DEBUG
