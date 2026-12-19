@@ -51,6 +51,10 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
 @MainActor
 final class SnapLayoutBars {
     private unowned let host: any SnapLayoutBarsHost
+    /// #3044: a media page's actions beside Follow, the strip the emotes
+    /// alone (`SnapPageLayout.actionsBesideFollowFromFlags`). Set before the
+    /// pages are configured (tests).
+    var actionsBesideFollow = SnapPageLayout.actionsBesideFollowFromFlags()
 
     init(host: any SnapLayoutBarsHost) {
         self.host = host

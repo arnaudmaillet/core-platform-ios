@@ -1,3 +1,4 @@
+import CoreModels
 import DesignSystem
 import MediaCore
 import MediaUI
@@ -35,6 +36,17 @@ import UIKit
 ///   line to the page's author (`AuthorMarkBinding`), and the line and the
 ///   button never disagree.
 /// - A tap on the face or the name opens the profile (#2145), the host's.
+/// - **The actions beside Follow** (#3044, `-media-actions-beside-follow`):
+///   the bottom bar's `[↗ ☆ 💬 ♥]` stand at the line's trailing end
+///   (`setActions`), centred on the face, ♥ under the right thumb. They keep
+///   their width, Follow comes next and the name truncates; under the
+///   name's floor Follow folds to its round person-plus button
+///   (`SnapAuthorLineFit`, decided per layout pass).
+///
+/// ```
+///   (◉) Bruno Co…  ( Follow )  ↗    ☆   💬   ♥
+///       Follows y…             716  40  2   309
+/// ```
 final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawing {
     /// THE LINE'S SIZES, in one place (the owner, 2026-12-01: "a little
     /// bigger" than #2651's first line, 32 / 14 / 30 / 12 pt). The face sets
@@ -61,6 +73,8 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         /// Face → name, and name → Follow.
         static let faceGap: CGFloat = Spacing.sm
         static let followGap: CGFloat = Spacing.md
+        /// Follow (or the name) → the actions (#3044).
+        static let actionsGap: CGFloat = Spacing.md
     }
 
     let avatarView = AvatarView(diameter: Metrics.faceSide, size: .avatar)
@@ -74,6 +88,16 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
 
     /// The two lines, one element for VoiceOver and one target for a tap.
     private let identity = UIStackView()
+    /// The face, the two lines and Follow.
+    private let stack = UIStackView()
+    /// The post's actions at the trailing end (#3044), nil off the flag.
+    private(set) var actions: SnapFooterActionGroup?
+    /// What the actions' presence switches: the stack's end before them, the
+    /// group's own place.
+    private var actionConstraints: [NSLayoutConstraint] = []
+    /// Follow's word width at a text size, measured while it shows the word:
+    /// what the fold weighs once it shows the glyph.
+    private var followWordWidth: (category: UIContentSizeCategory, width: CGFloat)?
 
     init() {
         super.init(frame: .zero)
@@ -107,7 +131,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         identity.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         contextLine.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let stack = UIStackView(arrangedSubviews: [avatarView, identity, followButton])
+        for view in [avatarView, identity, followButton] { stack.addArrangedSubview(view) }
         stack.axis = .horizontal
         stack.alignment = .center
         stack.spacing = Metrics.faceGap
@@ -137,6 +161,71 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    // MARK: - The actions beside Follow (#3044)
+
+    /// Stands `group` — the page's four actions — at the line's trailing end,
+    /// in the line's sizes (`Metrics.authorLine`), or takes them away (nil).
+    /// The group stays the page footer's: its taps, counts and states are
+    /// bound there (`SnapPageFooter`).
+    func setActions(_ group: SnapFooterActionGroup?) {
+        guard group !== actions else { return }
+        NSLayoutConstraint.deactivate(actionConstraints)
+        actionConstraints = []
+        if let old = actions, old.superview === self { old.removeFromSuperview() }
+        actions = group
+        followButton.setFolded(false)
+        defer { applyAccessibility() }
+        guard let group else { return }
+        group.metrics = .authorLine
+        group.translatesAutoresizingMaskIntoConstraints = false
+        group.setContentCompressionResistancePriority(.required, for: .horizontal)
+        group.setContentHuggingPriority(.required, for: .horizontal)
+        addSubview(group)
+        actionConstraints = [
+            group.trailingAnchor.constraint(equalTo: trailingAnchor),
+            // Centred on the face; the 44 pt targets reach past the line.
+            group.centerYAnchor.constraint(equalTo: avatarView.centerYAnchor),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: group.leadingAnchor, constant: -Metrics.actionsGap),
+        ]
+        NSLayoutConstraint.activate(actionConstraints)
+        setNeedsLayout()
+    }
+
+    /// The fold, per layout pass (`SnapAuthorLineFit`): measured widths in,
+    /// Follow's face out. A change asks for one more pass.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let actions else { return }
+        let fit = SnapAuthorLineFit.resolve(fitInput(width: bounds.width, actions: actions.intrinsicContentSize.width))
+        let round = fit.follow == .round
+        guard round != followButton.isFolded else { return }
+        followButton.setFolded(round)
+        setNeedsLayout()
+    }
+
+    /// The line's widths as they stand, for `width`.
+    private func fitInput(width: CGFloat, actions: CGFloat) -> SnapAuthorLineFit.Input {
+        let category = traitCollection.preferredContentSizeCategory
+        if !followButton.isFolded, !followButton.isHidden {
+            followWordWidth = (category, followButton.intrinsicContentSize.width)
+        }
+        let word = followWordWidth?.category == category ? followWordWidth?.width : nil
+        let name = max(nameLabel.intrinsicContentSize.width, contextLine.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width)
+        return SnapAuthorLineFit.Input(
+            width: width, face: Metrics.faceSide, faceGap: Metrics.faceGap, name: name,
+            followWord: followButton.isHidden ? nil : word ?? followButton.intrinsicContentSize.width,
+            followRound: Metrics.followHeight, followGap: Metrics.followGap,
+            actions: actions, actionsGap: Metrics.actionsGap
+        )
+    }
+
+    /// The actions' targets reach past the line's height.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if super.point(inside: point, with: event) { return true }
+        guard let actions, !actions.isHidden else { return false }
+        return actions.point(inside: convert(point, to: actions), with: event)
+    }
+
     /// Draws `model`'s author: the face (the initials, the picture over
     /// them), the name and, until the relation is known, the handle under
     /// it. The line's relation and Follow come from the binding.
@@ -147,15 +236,18 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         applyAccessibility()
         avatarView.setMonogram(MonogramAvatarView.monogram(name: model.authorName, handle: model.authorHandle ?? ""))
         avatarView.setPicture(model.avatarURL, pipeline: pipeline)
+        if actions != nil { setNeedsLayout() }
     }
 
     @objc private func authorTapped() {
         onAuthorTapped?()
     }
 
-    /// "Noah Brandt, follows you": the name and the line, one element.
+    /// "Noah Brandt, follows you": the name and the line, one element —
+    /// then Follow and, beside it (#3044), ↗ ☆ 💬 ♥.
     private func applyAccessibility() {
         identity.accessibilityLabel = contextLine.spokenIdentity(name: nameLabel.name, spokenAge: nil)
+        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.actionElements }
     }
 
     // MARK: - AuthorFollowDrawing, AuthorContextDrawing
@@ -166,6 +258,8 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
 
     func drawAuthorFollow(_ offer: AuthorFollowOffer, animated: Bool) {
         followButton.show(offer, animated: animated)
+        // Follow came or went: the fold is weighed again (#3044).
+        if actions != nil { setNeedsLayout() }
     }
 
     /// The line, in the button's beat: a follow back's "Friends" lands as

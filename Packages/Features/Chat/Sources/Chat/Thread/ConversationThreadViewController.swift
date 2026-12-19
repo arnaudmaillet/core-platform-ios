@@ -803,24 +803,21 @@ final class ConversationThreadViewController: UIViewController {
         )
     }
 
-    /// The peer pill's item, made once: the run rebuilt for the bell keeps
-    /// it.
+    /// The peer pill's item, made once: the bar's LEADING item after ‹
+    /// (#3041), in its own capsule, never fused with the back button's.
     private lazy var peerPillItem = BarItems.container(id: "conversation.peer-pill", view: peerPill)
 
-    /// `[‹] … [pill] [pin · bell]` (#2677, the owner 2026-12-02: the
-    /// footer's items came up, its ⋯ went — the pill opens the profile or the
-    /// group's info, where Leave is). `rightBarButtonItems` run from the
-    /// trailing edge, so the bell comes first. The pin and the bell share ONE
-    /// platter (#2344: neighbouring items, which the bar joins by itself) and
-    /// the separator keeps the pill its own. The pin always (disabled on a
-    /// draft), the bell once there is a conversation to mute: the platter
-    /// grows or shrinks for it by the bar's own animation (`placeBarItems`).
-    /// A preview wears the pill alone.
+    /// `[‹] [pill] … [pin · bell]` (#3041, the owner 2026-12-19: who leads,
+    /// after ‹, as in Messages, WhatsApp and Instagram; #2677 put the pill
+    /// trailing). This is the trailing run, which `rightBarButtonItems` run
+    /// from the edge, so the bell comes first: the pin and the bell share ONE
+    /// platter (#2344). The pin always (disabled on a draft), the bell once
+    /// there is a conversation to mute: the platter grows or shrinks for it by
+    /// the bar's own animation (`placeBarItems`). A preview wears the pill
+    /// alone.
     private func barItems() -> [UIBarButtonItem] {
-        guard mode == .full else { return [peerPillItem] }
-        var items: [UIBarButtonItem] = muted != nil ? [muteItem] : []
-        items += [pinItem, BarItems.separator(), peerPillItem]
-        return items
+        guard mode == .full else { return [] }
+        return (muted != nil ? [muteItem] : []) + [pinItem]
     }
 
     /// The run again — the bell come or gone. Rebuilt and handed to the bar,
@@ -905,19 +902,21 @@ final class ConversationThreadViewController: UIViewController {
         navigationItem.scrollEdgeAppearance = appearance
         navigationItem.compactAppearance = appearance
         // ⚠️ NO TITLE SHOWN IN THE CENTRE (#750, the owner's call 2026-10-09,
-        // over #738): the correspondent is the pill, at the bar's trailing
-        // end with the pin and the bell (#2677); the day bubble went.
+        // over #738): the correspondent is the pill, an ITEM leading after ‹
+        // (#3041), the system back button kept; the day bubble went.
         navigationItem.titleView = nil
         navigationItem.title = nil
+        navigationItem.leftItemsSupplementBackButton = true
+        navigationItem.leftBarButtonItems = [peerPillItem]
 
-        peerPill.setRelationMark(.none)
+        peerPill.setContextLine(.handle)
         peerPill.setOverMedia(false)
         // A person beside content (#2145, #2594): a tap pushes the peer's
         // profile, as the header's other ways to it do. A group, or a peer
         // still resolving, takes none (the pill shows no author then).
         peerPill.onAuthorTapped = { [weak self] _ in self?.driver.didTapIdentity() }
-        // The pill, the pin and the bell (#2677); a preview, the pill alone.
-        // No points badge on a conversation (#738).
+        // The pin and the bell (#2677); a preview, none. No points badge on
+        // a conversation (#738).
         navigationItem.rightBarButtonItems = barItems()
     }
 
@@ -1059,7 +1058,9 @@ final class ConversationThreadViewController: UIViewController {
 
     /// The top bar's trailing run, leading to trailing: `[pill, ·, pin,
     /// bell]`. Tests.
-    var debugBarItems: [UIBarButtonItem] { (navigationItem.rightBarButtonItems ?? []).reversed() }
+    var debugBarItems: [UIBarButtonItem] {
+        (navigationItem.leftBarButtonItems ?? []) + (navigationItem.rightBarButtonItems ?? []).reversed()
+    }
 
     /// What a tap on the bell does. Tests.
     func debugTapBell() {
@@ -1560,8 +1561,9 @@ final class ConversationThreadViewController: UIViewController {
         }
         // Named for VoiceOver, not drawn: no title in the bar.
         view.accessibilityLabel = person.name.isEmpty ? nil : "Conversation with \(person.name)"
-        // The @handle under the name once known (#752), as a vertical post's
-        // author pill wears it.
+        // Under the name, who they are to the viewer (#3041): a group's
+        // subtitle gives the line back to the person.
+        if peerPill.contextLine == nil { peerPill.setContextLine(AuthorContextLine(relation: peerRelation)) }
         let meta = person.handle.map { "@\($0)" } ?? ""
         // Only a change on a pill on screen and settled moves: what arrives
         // while the push brings it in is drawn as it is (`setPerson`).
@@ -1596,7 +1598,8 @@ final class ConversationThreadViewController: UIViewController {
         }
         view.accessibilityLabel = "Group conversation, \(newGroup.name)"
         let settled = view.window != nil && transitionCoordinator == nil
-        peerPill.setRelationMark(.none)
+        // A group's subtitle under its name: plain words, no person's line.
+        peerPill.setContextLine(nil)
         // ⚠️ NEVER THE GROUP'S INITIALS ON A PERSON'S FACE (#2233): a
         // nameless group is named after its members, so "Sofía Reyes and Tom
         // Okafor" drew "SR" — read as Sofía's avatar. The group's picture
@@ -2163,18 +2166,18 @@ final class ConversationThreadViewController: UIViewController {
 
     // MARK: - Bars
 
-    /// The peer pill's share of the top bar (#2677): what the margins, the
-    /// back button and — on the full thread — the pin and the bell's platter
-    /// leave (the pin alone before there is a conversation to mute), at this
-    /// text size (#1679). A long name truncates in the pill; nothing folds
-    /// into UIKit's `•••`. Applied before the bar first lays the run out
-    /// (see `viewWillAppear`).
+    /// The peer pill's share of the top bar (#2677, #3041): what the margins,
+    /// the back button and — on the full thread — the pin and the bell's
+    /// trailing platter leave (the pin alone before there is a conversation
+    /// to mute), at this text size (#1679). A long name truncates in the
+    /// pill; nothing folds into UIKit's `•••`. Applied before the bar first
+    /// lays the run out (see `viewWillAppear`).
     private func fitTrailingRun() {
         let bar = navigationController?.navigationBar.bounds.width ?? view.bounds.width
         guard bar > 0 else { return }
         let glyphs = mode == .full ? (muted == nil ? 1 : 2) : 0
         let icon = SnapBarPillWidths.toolbarIcon(for: traitCollection)
-        peerPill.setWidthBudget(bar - SnapBarPillWidths.navBarReserve(glyphs: glyphs, icon: icon))
+        peerPill.setWidthBudget(bar - SnapBarPillWidths.navBarLeadingReserve(glyphs: glyphs, icon: icon))
     }
 
     // MARK: - Misc
@@ -2295,17 +2298,12 @@ extension ConversationThreadViewController: UICollectionViewDelegate {
 }
 
 extension ConversationThreadViewController {
+    #if DEBUG
     /// The correspondent pill's lines that show, top to bottom (#752). Tests.
-    var debugPeerPillLines: [String] {
-        func labels(in view: UIView) -> [UILabel] {
-            if view is MonogramAvatarView { return [] } // the face's initials
-            return (view as? UILabel).map { [$0] } ?? view.subviews.flatMap { labels(in: $0) }
-        }
-        return labels(in: peerPill)
-            .filter { !$0.isHidden && !($0.text ?? "").isEmpty }
-            .sorted { $0.convert($0.bounds, to: peerPill).minY < $1.convert($1.bounds, to: peerPill).minY }
-            .compactMap(\.text)
-    }
+    var debugPeerPillLines: [String] { peerPill.debugShownLines }
+    /// What VoiceOver reads on the pill (#3041). Tests.
+    var debugPeerPillLabel: String? { peerPill.debugAccessibilityLabel }
+    #endif
 }
 
 // MARK: - The correspondent's relation (#752)
@@ -2335,7 +2333,7 @@ extension ConversationThreadViewController {
     private func startFromKnownRelation(of id: ProfileID?) {
         let known = id.flatMap { entities?.relation(to: $0) }
         peerRelation = known
-        peerPill.setRelationMark(mark(for: known), animated: false)
+        peerPill.setContextLine(AuthorContextLine(relation: known), animated: false)
         peerObservation?.cancel()
         peerObservation = id.flatMap { id in
             entities?.observeProfile(id) { [weak self] _ in self?.knownRelationDidChange(for: id) }
@@ -2344,7 +2342,7 @@ extension ConversationThreadViewController {
 
     /// The store's relation for the correspondent moved — a follow, a
     /// request, an unfollow made elsewhere, or a viewer change. The pill's
-    /// mark is passive (#2419): the thread follows nobody itself.
+    /// line is passive (#2419): the thread follows nobody itself.
     private func knownRelationDidChange(for id: ProfileID) {
         guard peer.id == id, let entities else { return }
         let known = entities.relation(to: id)
@@ -2353,22 +2351,16 @@ extension ConversationThreadViewController {
         setPeerRelation(known)
     }
 
-    /// The name's mark fades and nothing else moves (#925, #2603), as on a
-    /// post. A value that LANDED (a read answering, a new peer) waits out a
-    /// push or pop under way (#889).
+    /// The line under the name cross-fades (#925, #3041), as on a post. A
+    /// value that LANDED (a read answering, a new peer) waits out a push or
+    /// pop under way (#889).
     private func setPeerRelation(_ relation: FollowRelation?) {
         peerRelation = relation
         drawLandedRelation()
         fitTrailingRun()
     }
 
-    /// The peer's mark (#2603): friends only; nothing while the relation is
-    /// not known, and nothing where no read comes (a group, no graph).
-    private func mark(for relation: FollowRelation?) -> PersonRelationMark {
-        relation.map { PersonRelationMark($0) } ?? .none
-    }
-
-    /// Draws `peerRelation` after the pill's name — once the push or pop under
+    /// Draws `peerRelation` under the pill's name — once the push or pop under
     /// way has landed (#889): the transition is UIKit's alone (owner,
     /// 2026-10-11), and a change drawn inside it is a change nobody sees.
     /// Off screen, or with no transition, at once.
@@ -2381,20 +2373,24 @@ extension ConversationThreadViewController {
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.landedRelationScheduled = false
-                    self.peerPill.setRelationMark(
-                        self.mark(for: self.peerRelation), animated: self.view.window != nil
-                    )
+                    self.drawPeerLine()
                 }
             }
             if scheduled { return }
             // The coordinator took nothing: never leave the flag stuck.
             landedRelationScheduled = false
         }
-        peerPill.setRelationMark(mark(for: peerRelation), animated: view.window != nil)
+        drawPeerLine()
     }
 
-    /// The pill's friends mark. Tests.
-    var debugPeerRelationMark: PersonRelationMark { peerPill.relationMark }
+    /// The person's line, never on a group's pill: its subtitle is no person's.
+    private func drawPeerLine() {
+        guard group == nil else { return }
+        peerPill.setContextLine(AuthorContextLine(relation: peerRelation), animated: view.window != nil)
+    }
+
+    /// The line under the pill's name (#3041). Tests.
+    var debugPeerContextLine: AuthorContextLine? { peerPill.contextLine }
     #if DEBUG
     /// The name a message's row is signed with (#2214). Tests.
     func debugAuthorName(of messageID: String) -> String? {

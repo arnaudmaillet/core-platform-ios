@@ -39,6 +39,15 @@ import UIKit
 /// - **The page strip runs edge to edge** on these pages; it narrows back to
 ///   the content's insets, and the footer fades, as the side list opens
 ///   (`SnapFooterReveal`).
+/// - **Beside Follow** (#3044, `-media-actions-beside-follow`): the icons
+///   leave for the author line (`SnapAuthorLineView.setActions`), the same
+///   group with its bindings, and the strip is the emotes alone, edge to
+///   edge from the caption's leading edge, no separator, no fold.
+///
+/// ```
+///   🔥    🏆    ⚡    👍   ⭐   😆   👏 →     beside Follow: emotes only
+///   75.7K 36.5K 8.5K 792  51  12   9
+/// ```
 @MainActor
 enum SnapPageFooter {
     /// The footer on `chrome` (a live cell's or the flight's replica), made
@@ -50,9 +59,11 @@ enum SnapPageFooter {
     ///   - onEmote: a reaction emote's tap.
     ///   - onCommentsTap: 💬's tap: the comments sheet at its resting height.
     ///   - shareCount: the post's share count when the server sends one.
+    ///   - actionsBesideFollow: the icons on the author line (#3044).
     static func apply(
         to chrome: SnapChromeView, shows: Bool, model: FeedItemDisplayModel, likeCount: Int64?,
-        onEmote: @escaping (Emote) -> Void, onCommentsTap: @escaping () -> Void = {}, shareCount: Int64? = nil
+        onEmote: @escaping (Emote) -> Void, onCommentsTap: @escaping () -> Void = {}, shareCount: Int64? = nil,
+        actionsBesideFollow: Bool = false
     ) {
         let existing = installed(in: chrome)
         guard shows || existing != nil else { return }
@@ -62,6 +73,7 @@ enum SnapPageFooter {
         footer.setFullWidthStrip(shows, in: chrome)
         // The bar's ♥, ☆ and ↗ (#2779): the column keeps the sound alone.
         chrome.actionColumn.actionsInFooter = shows
+        footer.setActionsBesideFollow(shows && actionsBesideFollow, column: chrome.actionColumn)
         guard shows else { return }
         let post = model.id
         let count: (Emote) -> Int = { emote in FakeEmoteCounts.count(for: emote, on: post) }
@@ -155,6 +167,8 @@ final class SnapPageFooterView: UIView {
     let actionGroup = SnapFooterActionGroup()
     /// The page's caption, whose leading edge the icons stand on.
     private weak var caption: UIView?
+    /// Whether the icons stand on the author line (#3044).
+    private(set) var actionsBesideFollow = false
     /// The post it shows.
     private(set) var postID: PostID?
 
@@ -171,6 +185,30 @@ final class SnapPageFooterView: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Moves the icons onto the author line, beside Follow (#3044), or back
+    /// into this footer: the same group, its taps and counts bound here.
+    /// The strip loses its notches and its separator's fade while they are
+    /// away.
+    func setActionsBesideFollow(_ beside: Bool, column: SnapChromeActionColumn) {
+        guard beside != actionsBesideFollow else { return }
+        actionsBesideFollow = beside
+        actionGroup.setFold(forOffset: 0)
+        if beside {
+            column.setActionsBesideFollow(actionGroup)
+        } else {
+            column.setActionsBesideFollow(nil)
+            actionGroup.metrics = .bar
+            actionGroup.translatesAutoresizingMaskIntoConstraints = true
+            addSubview(actionGroup)
+        }
+        emoteStrip.notches = beside ? [] : SnapFooterActionGroup.notches
+        // VoiceOver: the icons are read on the author line, beside Follow.
+        var elements: [NSObject] = beside ? [] : actionGroup.actionElements
+        elements.append(emoteStrip)
+        accessibilityElements = elements
+        setNeedsLayout()
+    }
 
     /// The like's and the save's states, drawn by the ♥ and the ☆ (#2779).
     func setStaked(_ staked: Bool) {
@@ -301,6 +339,12 @@ final class SnapPageFooterView: UIView {
     /// fixed after the last one shown, the emotes hidden left of it — every
     /// frame the strip moves, so the two keep in lockstep.
     func layoutActions() {
+        // Beside Follow (#3044): the emotes alone, from the caption's edge.
+        guard !actionsBesideFollow else {
+            emoteStrip.leadingInset = leading
+            emoteStrip.setLeadingFade(edge: nil)
+            return
+        }
         if actionGroup.frame != bounds { actionGroup.frame = bounds }
         actionGroup.leading = leading
         actionGroup.centerY = rowCenterY

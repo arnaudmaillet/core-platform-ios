@@ -92,15 +92,28 @@ public struct SnapBarPillWidths: Equatable {
         28 + 10 + 13 + CGFloat(max(0, lone)) * (icon + 10 + 13) + 48 + 28 + slack
     }
 
-    /// Everything in a NAVIGATION bar but a trailing person pill (#2677, a
-    /// conversation's `[‹] … [pill] [pin · bell]`): the margins, the back
-    /// button's bubble, the glass round the pill, and — for `glyphs` stock
-    /// items in one platter after it — the 13pt gap and the platter (the
-    /// glyphs and 31 of its own, as the toolbar's `[☆ ⇄]` measured); the
-    /// slack. Zero glyphs: a preview's bar, the pill alone.
-    public static func navBarReserve(glyphs: Int, icon: CGFloat) -> CGFloat {
-        let platter = glyphs > 0 ? 13 + CGFloat(glyphs) * icon + 31 : 0
-        return 2 * navBarMargin + backButtonWidth + navItemPadding + navItemPadding + platter + slack
+    /// THE LEADING PILL'S BAR (#3041), measured on iOS 27 (the 440 pt
+    /// simulator, `-header-audit-current -header-bar-tree`, a DM): the
+    /// margins 20 each side; the back button's bubble 44, then 12 to the
+    /// pill's glass; the trailing [pin · bell] platter 101 for two glyphs
+    /// (the `2 × icon + 31` below gives 107, kept as the bigger figure).
+    static let leadingBarMargin: CGFloat = 20
+    static let leadingBackBubble: CGFloat = 44
+    static let backItemGap: CGFloat = 12
+    /// The least room between the leading item's glass and the trailing
+    /// platter: the 13pt gap UIKit keeps between two platters.
+    static let platterGap: CGFloat = 13
+
+    /// Everything in a NAVIGATION bar but a LEADING person pill (#3041, a
+    /// conversation's `[‹] [pill] … [pin · bell]`): the margins, the back
+    /// button's bubble and the gap after it, the glass round the pill, and —
+    /// for `glyphs` stock items in one trailing platter — the gap before it
+    /// and the platter (the glyphs and 31 of its own, as the toolbar's
+    /// `[☆ ⇄]` measured); the slack. Zero glyphs: a preview's bar, the pill
+    /// alone. (#2677's trailing pill paid the same items in another order.)
+    public static func navBarLeadingReserve(glyphs: Int, icon: CGFloat) -> CGFloat {
+        let platter = glyphs > 0 ? platterGap + CGFloat(glyphs) * icon + 31 : 0
+        return 2 * leadingBarMargin + leadingBackBubble + backItemGap + navItemPadding + platter + slack
     }
 
     /// A stock glyph item's width at `traits`' text size.

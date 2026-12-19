@@ -1,3 +1,4 @@
+import CoreModels
 import DesignSystem
 import UIKit
 
@@ -10,8 +11,9 @@ import UIKit
 ///   👥 Friends            Follows you · 3d          @rita.moreno · 5h
 /// ```
 ///
-/// One view for both hosts — the media page's author line and the lists'
-/// author band — so the line is drawn one way:
+/// One view for every host — the media page's author line, the lists'
+/// author band and the app's person pill (`PersonPill`, #3041) — so the
+/// line is drawn one way:
 /// - **The glyph** is the friends mark (`AppSymbol.friends` as a mark),
 ///   drawn from the line's own font, in its ink, before the words.
 /// - **The age is never cut**: the words give way first and truncate at
@@ -115,6 +117,17 @@ public final class AuthorContextLineView: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// The line has no size of its own, its words have: their horizontal
+    /// resistance is the line's, so a host ranks the line against its
+    /// neighbours (the person pill's name gives way first, #3041). The age
+    /// and the glyph stay required.
+    override public func setContentCompressionResistancePriority(
+        _ priority: UILayoutPriority, for axis: NSLayoutConstraint.Axis
+    ) {
+        super.setContentCompressionResistancePriority(priority, for: axis)
+        if axis == .horizontal { wordsLabel.setContentCompressionResistancePriority(priority, for: axis) }
+    }
 
     /// Draws `line` for `handle`, with `age` after it, at once — a row
     /// filled afresh, a reuse.
