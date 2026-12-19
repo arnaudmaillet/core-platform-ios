@@ -42,7 +42,7 @@ let package = Package(
         .testTarget(name: "MediaCoreTests", dependencies: ["MediaCore", "MediaCoreFixtures", "CacheKit"]),
         .testTarget(
             name: "MediaUITests",
-            dependencies: ["MediaUI", "MediaCore", "MediaCoreFixtures", "DesignSystem", "CacheKit"]
+            dependencies: ["MediaUI", "MediaCore", "MediaCoreFixtures", "CoreModels", "DesignSystem", "CacheKit"]
         )
     ]
 )

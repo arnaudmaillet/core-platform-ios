@@ -11,7 +11,7 @@ import LaunchArguments
 /// flies beneath the real, static bar.
 ///
 /// THE DRAWING IS THE APP'S ONE PERSON PILL (`PersonPill`, MediaCore, #1277):
-/// the face, the two lines, the friends mark after a friend's name (#2603).
+/// the face, the name, and under it who the person is to the viewer (#3041).
 /// What this view adds is the FEED's: who is shown (a post's author, a
 /// conversation's correspondent), the changes inside one person (blurred in
 /// place, `BarItemContentTransition`), and the bar remeasures a width change
@@ -23,8 +23,9 @@ import LaunchArguments
 /// new person re-negotiates the item's size through the blur
 /// (`BarItemRemeasure`).
 ///
-/// THE RELATION IS THE FRIENDS MARK AFTER THE NAME (#2603): a relation that
-/// loads or changes fades the two people in or out, the name giving way —
+/// THE RELATION IS THE LINE UNDER THE NAME (#3041, #3035's rule): "👥
+/// Friends", "Follows you" or "@handle" (`AuthorContextLine`), the name
+/// wearing no mark. A relation that loads or changes cross-fades the line —
 /// never the pill's blur.
 final public class SnapAuthorIdentityView: UIView {
 
@@ -180,7 +181,6 @@ final public class SnapAuthorIdentityView: UIView {
         // The bar is transparent over arbitrary media; shadows keep the
         // identity legible without a background (`setOverMedia`).
         pill.setOverMedia(true)
-        pill.setRelationMark(relationMark, animated: false)
         pill.pin(to: self)
         // The tap is the HOST's, not the pill's: a swap fades the pill to
         // nothing at its midpoint, and a faded view takes no touch. The
@@ -225,14 +225,18 @@ final public class SnapAuthorIdentityView: UIView {
         let meta = secondLine ?? model.handleText
         renderedModel = model
         authorID = model.authorID
+        let handle = String(model.handleText.dropFirst())
         guard !sameFace else {
-            guard pill.handle != meta else { return }
+            guard pill.handle != meta || personHandle != handle else { return }
+            personHandle = handle
             contentTransition.perform(animated: animated) {
                 self.pill.setHandle(meta)
                 self.pill.scrollsSecondLine = secondLine != nil
+                self.drawContextLine(animated: false)
             }
             return
         }
+        personHandle = handle
         var faceURL = model.avatarURL
         #if DEBUG
         if LaunchArgument.pillNoFace.isPassed() { faceURL = nil }
@@ -240,6 +244,7 @@ final public class SnapAuthorIdentityView: UIView {
         contentTransition.perform(animated: animated) {
             self.pill.setName(model.authorName, handle: meta)
             self.pill.scrollsSecondLine = secondLine != nil
+            self.drawContextLine(animated: false)
             self.pill.avatar.setMonogram(MonogramAvatarView.monogram(
                 name: model.authorName, handle: String(model.handleText.dropFirst())
             ))
@@ -335,13 +340,15 @@ final public class SnapAuthorIdentityView: UIView {
         authorID = id
         let urlChanged = avatarURL != personAvatarURL
         personAvatarURL = avatarURL
+        personHandle = Self.handle(fromMeta: meta)
         defer { BarItemRemeasure.run(self, duration: moves ? 0.22 : nil) }
 
         let draw = {
             self.pill.setName(name, handle: meta)
+            self.drawContextLine(animated: false)
             if personChanged { self.pill.avatar.setPicture(nil, pipeline: nil) }
             self.pill.avatar.setMonogram(MonogramAvatarView.monogram(
-                name: name, handle: Self.handle(fromMeta: meta)
+                name: name, handle: self.personHandle
             ))
             if groupChanged { self.pill.setGroupAvatar(group, pipeline: pipeline) }
         }
@@ -397,30 +404,49 @@ final public class SnapAuthorIdentityView: UIView {
     /// The face `setPerson` last asked for — the arrival guard for its fetch.
     private var personAvatarURL: URL?
 
-    /// What the name's mark says (#2603): friends with the author (the snap
-    /// feed) or the correspondent (a conversation, #752); none for anyone
-    /// else, the viewer themself, or while it is not known.
+    /// Who the person is to the viewer, the line under their name (#3041,
+    /// #3035's rule): the author (the post page, the text composer's viewer
+    /// themself → "@handle") or the correspondent (a conversation, #752).
+    /// Nil for a pill that stands for no person — a group, a channel — whose
+    /// subtitle is plain words. `.handle` until a relation is known.
     ///
-    /// ⚠️ A CHANGE ON SCREEN IS THE MARK'S OWN FADE (#2419) — a relation
-    /// read landing late, an unfollow: `animated`, on screen, the two people
-    /// fade in or out and the name re-truncates; the pill is never blurred
-    /// for it (#889), and the bar item is never resized.
+    /// ⚠️ A CHANGE ON SCREEN IS THE LINE'S OWN CROSS-FADE (#2419) — a relation
+    /// read landing late, a follow back: `animated`, on screen, the line
+    /// fades from "@handle" to "Follows you" or "👥 Friends"; the pill is
+    /// never blurred for it (#889), and the glass glides to the line's width
+    /// when it changes.
     ///
     /// A swap of the pill's WHOLE content already under way (a new author
-    /// blurring in) takes the mark with it instead: set in the same turn as
-    /// a new author, the mark lands in that one swap.
-    public func setRelationMark(_ mark: PersonRelationMark, animated: Bool = false) {
-        guard mark != relationMark else { return }
-        relationMark = mark
+    /// blurring in) takes the line with it instead: set in the same turn as
+    /// a new author, the line lands in that one swap.
+    public func setContextLine(_ line: AuthorContextLine?, animated: Bool = false) {
+        guard line != contextLine else { return }
+        contextLine = line
         // `afterSwap` runs the change at once, unless the pill's content is
         // being swapped: then at that swap's midpoint, under its blur, where
         // a fade would play unseen — so only a change made NOW animates.
         var now = true
         contentTransition.afterSwap { [weak self] in
             guard let self else { return }
-            self.pill.setRelationMark(self.relationMark, animated: now && animated && self.window != nil)
+            let moves = now && animated && self.window != nil
+            let width = self.pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
+            self.drawContextLine(animated: moves)
+            let changed = self.pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width != width
+            if changed, self.superview != nil { BarItemRemeasure.run(self, duration: moves ? 0.2 : nil) }
         }
         now = false
+    }
+
+    /// The line asked for now (#3041).
+    public private(set) var contextLine: AuthorContextLine? = .handle
+
+    /// The person's handle, without its "@": the line's "@handle".
+    private var personHandle = ""
+
+    /// The pill's second line: the sound (#2409) or a group's words where
+    /// they stand, else the person's line.
+    private func drawContextLine(animated: Bool) {
+        pill.setContextLine(secondLine == nil ? contextLine : nil, handle: personHandle, animated: animated)
     }
 
     /// Whether the WHOLE pill is being redrawn through a transition — the
@@ -431,10 +457,8 @@ final public class SnapAuthorIdentityView: UIView {
     /// The person cross-fades under way (`setPerson`).
     private var personFades = 0
 
-    /// The mark asked for now (#2603: friends only).
-    public private(set) var relationMark: PersonRelationMark = .none
 
-    /// The SHADOW, and the friends mark's cyan over media — the colours are
+    /// The SHADOW over media — the colours are
     /// semantic and resolve from the bar's theme (`SnapChromeTheme`, applied
     /// to the navigation bar). A text page's own ground makes it unnecessary.
     public func setOverMedia(_ overMedia: Bool) { pill.setOverMedia(overMedia) }
@@ -455,10 +479,14 @@ extension SnapAuthorIdentityView {
     /// The picture on the disc now; nil while the initials show.
     var debugFaceImage: UIImage? { pill.avatar.shownPicture }
     /// The lines the pill shows, top to bottom, and the name's font.
-    var debugShownLines: [String] { pill.debugShownLines }
+    public var debugShownLines: [String] { pill.debugShownLines }
+    /// The person's line, as VoiceOver reads the pill (#3041). Tests.
+    public var debugAccessibilityLabel: String? { pill.accessibilityLabel }
+    /// The person's line view (#3041). Tests.
+    public var debugContextLine: AuthorContextLineView { pill.debugContextLine }
     var debugNameFont: UIFont { pill.debugNameFont }
     var debugHandleFont: UIFont { pill.debugHandleFont }
-    /// The name's label, with its mark (#2603).
+    /// The name's label: no mark since #3041.
     public var debugNameLabel: FriendsNameLabel { pill.debugNameLabel }
 
     /// `-pill-probe`: what the pill's disc actually is at this instant — its

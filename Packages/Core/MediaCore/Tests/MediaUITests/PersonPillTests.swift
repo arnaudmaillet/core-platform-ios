@@ -1,3 +1,4 @@
+import CoreModels
 import DesignSystem
 import Testing
 import UIKit
@@ -5,7 +6,8 @@ import UIKit
 @testable import MediaUI
 
 /// THE APP'S ONE PERSON PILL (#1277): the post toolbar, the conversation, the
-/// composer and the profile bar all draw it.
+/// composer and the profile bar all draw it — the name over who the person
+/// is to the viewer (#3041).
 @MainActor
 struct PersonPillTests {
     private static func laidOut(_ pill: PersonPill) -> PersonPill {
@@ -25,92 +27,84 @@ struct PersonPillTests {
         return window
     }
 
-    // MARK: - #2603: the friends mark after the name
+    // MARK: - #3041: who the person is, under the name
 
     /// No face wears a mark (#2603): no badge, no cutout, no ring, whatever
-    /// the relation, and the face neither moves nor resizes.
-    @Test(arguments: [PersonRelationMark.none, .friends])
-    func theFaceIsWholeWhateverTheRelation(_ relation: PersonRelationMark) {
+    /// the line, and the face neither moves nor resizes.
+    @Test(arguments: [AuthorContextLine.handle, .friends, .followsYou])
+    func theFaceIsWholeWhateverTheRelation(_ line: AuthorContextLine) {
         let pill = Self.laidOut(PersonPill())
         let before = pill.debugGeometry.face
-        pill.setRelationMark(relation, animated: false)
+        pill.setContextLine(line, handle: "ada", animated: false)
         pill.layoutIfNeeded()
-        #expect(!pill.drawsAnythingOnTheFace, "something on the face for \(relation)")
+        #expect(!pill.drawsAnythingOnTheFace, "something on the face for \(line)")
         #expect(pill.debugGeometry.face == before, "the face moved")
     }
 
-    /// A friend's name carries the two people, 4 pt after it, on its line;
-    /// anyone else's carries nothing.
-    @Test func aFriendsNameCarriesTheGlyphAndNoOneElsesDoes() throws {
+    /// #3035's line in the second line's place: "👥 Friends", "Follows
+    /// you", "@handle" — and the name wears no mark (#3041). Nil gives the
+    /// place back to the plain words (a group's subtitle).
+    @Test(arguments: [
+        (AuthorContextLine.friends, "Friends"),
+        (.followsYou, "Follows you"),
+        (.handle, "@ada"),
+    ])
+    func thePersonsLineStandsUnderTheName(_ line: AuthorContextLine, _ words: String) {
         let pill = Self.laidOut(PersonPill())
-        #expect(!pill.debugNameLabel.debugShowsGlyph)
-        pill.setRelationMark(.friends, animated: false)
-        pill.frame.size = pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        pill.setContextLine(line, handle: "ada", animated: false)
         pill.layoutIfNeeded()
-        let label = pill.debugNameLabel
-        #expect(label.debugShowsGlyph)
-        let glyph = label.debugGlyphFrame
-        #expect(glyph.minX >= label.debugNameRect.maxX + FriendsNameLabel.gap - 0.5, "the glyph is not after the name")
-        #expect(glyph.maxX <= label.bounds.maxX + 0.5, "the glyph is cut: \(glyph) in \(label.bounds)")
-        pill.setRelationMark(.none, animated: false)
-        pill.layoutIfNeeded()
-        #expect(!pill.debugNameLabel.debugShowsGlyph)
+        #expect(pill.debugShownLines == ["Ada Lovelace", words])
+        #expect(!pill.debugNameLabel.debugShowsGlyph, "the name wears a mark")
+        #expect(pill.debugContextLine.debugShowsGlyph == (line == .friends))
+        pill.setContextLine(nil, handle: "ada", animated: false)
+        #expect(pill.debugShownLines == ["Ada Lovelace", "@ada"], "the words did not come back")
     }
 
-    /// The glyph never truncates: a 60-character name at the largest text
-    /// size gives way at its tail, under the pill's cap, the glyph whole.
-    @Test func aLongNameTruncatesAndTheGlyphStaysWhole() {
+    /// The name gives way first: a 60-character name at the largest text
+    /// size truncates at its tail under the pill's cap, the line whole.
+    @Test func aLongNameTruncatesBeforeTheLine() {
         let pill = PersonPill(ceiling: 220)
         pill.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
         pill.setName(String(repeating: "Alexandra Martin ", count: 4).prefix(60).description, handle: "@alexandra")
-        pill.setRelationMark(.friends, animated: false)
+        pill.setContextLine(.followsYou, handle: "alexandra", animated: false)
         pill.frame.size = pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         pill.layoutIfNeeded()
-        let label = pill.debugNameLabel
-        #expect(label.debugNameIsTruncated, "a 60-character name fit a 220 pt pill")
-        let glyph = label.debugGlyphFrame
-        let image = label.debugGlyphImage?.size ?? .zero
-        #expect(abs(glyph.width - image.width) < 0.5 && abs(glyph.height - image.height) < 0.5, "the glyph was squeezed")
-        #expect(glyph.maxX <= label.bounds.maxX + 0.5 && glyph.minX >= label.debugNameRect.maxX, "the glyph was cut")
+        #expect(pill.debugNameLabel.debugNameIsTruncated, "a 60-character name fit a 220 pt pill")
+        #expect(!pill.debugContextLine.debugWordsAreTruncated, "the line gave way before the name")
+        #expect(pill.bounds.width <= 220 + 0.5)
     }
 
-    /// The mark fades in when the relation lands on a shown pill, and out
-    /// when it goes; a pill filled afresh draws at once.
-    @Test func theMarkFadesOnScreenAndDrawsAtOnceOtherwise() {
+    /// The relation landing on a shown pill cross-fades the line; a pill
+    /// filled afresh, or off screen, draws it at once.
+    @Test func theLineCrossFadesOnScreenAndDrawsAtOnceOtherwise() {
         let pill = Self.laidOut(PersonPill())
-        pill.setRelationMark(.friends, animated: true)
-        #expect(!pill.debugNameLabel.debugIsFading, "a pill off screen faded")
-        #expect(pill.debugNameLabel.debugGlyphAlpha == 1)
-        pill.setRelationMark(.none, animated: false)
+        pill.setContextLine(.handle, handle: "ada", animated: false)
+        pill.setContextLine(.friends, handle: "ada", animated: true)
+        #expect(!pill.debugContextLine.debugIsCrossFading, "a pill off screen faded")
+        pill.setContextLine(.handle, handle: "ada", animated: false)
         let window = Self.hosted(pill)
         defer { pill.removeFromSuperview(); window.isHidden = true }
-        pill.setRelationMark(.friends, animated: true)
-        #expect(pill.debugNameLabel.debugIsFading, "the arrival was a cut")
-        pill.setRelationMark(.none, animated: true)
-        #expect(pill.debugNameLabel.debugIsFading, "the departure was a cut")
-        pill.setRelationMark(.friends, animated: false)
-        #expect(!pill.debugNameLabel.debugIsFading && pill.debugNameLabel.debugGlyphAlpha == 1)
+        pill.setContextLine(.followsYou, handle: "ada", animated: true)
+        #expect(pill.debugContextLine.debugIsCrossFading, "the arrival was a cut")
+        pill.setContextLine(.friends, handle: "ada", animated: false)
+        #expect(!pill.debugContextLine.debugIsCrossFading)
+        // Another person's handle is a new line, drawn at once.
+        pill.setContextLine(.followsYou, handle: "ben", animated: true)
+        #expect(!pill.debugContextLine.debugIsCrossFading, "a new person's line faded")
     }
 
-    /// Over media or a plain ground, the mark wears the name's own ink at
-    /// `markOpacity` (#2656): the pill never inks it.
-    @Test(arguments: [true, false])
-    func theMarkWearsTheNamesInk(overMedia: Bool) {
-        let pill = Self.laidOut(PersonPill())
-        pill.setOverMedia(overMedia)
-        let label = pill.debugNameLabel
-        let name = label.textColor.resolvedColor(with: label.traitCollection)
-        #expect(label.debugGlyphInk == name.withAlphaComponent(name.cgColor.alpha * FriendsNameLabel.markOpacity))
-    }
-
-    /// The mark is information, never a control: no action for VoiceOver;
-    /// the pill reads ", friend" after a friend's name, and nothing for
-    /// anyone else.
-    @Test func theMarkIsReadAfterTheName() {
+    /// The line is information, never a control: no action for VoiceOver;
+    /// the pill reads the name, then "friend", "follows you" or the handle
+    /// (`AuthorContextLine.spoken`).
+    @Test func theLineIsReadAfterTheName() {
         let pill = Self.laidOut(PersonPill())
         #expect(pill.accessibilityLabel == "Ada Lovelace, @ada")
-        pill.setRelationMark(.friends, animated: false)
-        #expect(pill.accessibilityLabel == "Ada Lovelace, friend, @ada")
+        pill.setContextLine(.friends, handle: "ada", animated: false)
+        #expect(pill.accessibilityLabel == "Ada Lovelace, friend")
+        pill.setContextLine(.followsYou, handle: "ada", animated: false)
+        #expect(pill.accessibilityLabel == "Ada Lovelace, follows you")
+        pill.setContextLine(.handle, handle: "ada", animated: false)
+        #expect(pill.accessibilityLabel == "Ada Lovelace, @ada")
         #expect(pill.accessibilityCustomActions?.isEmpty ?? true)
     }
 
