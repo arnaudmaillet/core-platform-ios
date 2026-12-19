@@ -1,3 +1,4 @@
+import MediaPlayback
 import PostGrid
 import UIKit
 
@@ -25,9 +26,27 @@ extension SnapMediaCardView {
 
     /// A collection's mirror: the current page's picture, blurred. Nil on a
     /// page fitted on black, or before the page has a picture.
+    ///
+    /// ⚠️ A CLIP PAGE IS REFLECTED BY ITS DECODED FRAME ONLY, never by its
+    /// thumbnail (#3012, the owner's device check, 2026-12-19: the bar under a
+    /// dark clip flashed light). A clip's cover is a thumbnail — often
+    /// cropped, without the clip's own black bands — so it read far lighter
+    /// than the clip on screen. Before its first frame, the bar stays black.
     var collectionMirrorStill: UIImage? {
-        guard showsCollection, currentFraming != .fitBlack, let picture = renderedStill else { return nil }
-        return MediaBackdrop.blurred(picture)
+        guard showsCollection, currentFraming != .fitBlack else { return nil }
+        guard videoURL(onPage: currentPage) != nil else { return renderedCover.flatMap(MediaBackdrop.blurred) }
+        return decodedFrame(onPage: currentPage).flatMap(MediaBackdrop.blurred)
+    }
+
+    /// The current page's cover.
+    private var renderedCover: UIImage? { carousel?.renderedCover(onPage: currentPage) }
+
+    /// The frame a clip page's surface is showing, nil before its first one
+    /// (its poster is the thumbnail, see `collectionMirrorStill`).
+    func decodedFrame(onPage page: Int) -> UIImage? {
+        guard let surface = carousel?.hostedSurface(onPage: page) as? VideoRenderView,
+              surface.currentFrameBuffer != nil else { return nil }
+        return surface.currentStill
     }
 
     /// Whether a collection's mirror follows the clip on the page in front of
@@ -47,8 +66,9 @@ extension SnapMediaCardView {
             // The page left keeps, beside the new one, the very picture its
             // mirror was showing — its live frame for a clip — so the strip
             // reads as the pages do (#3012).
-            if let strip = barMirrorView, let shown = strip.picture.image {
-                strip.hold(shown, onPage: strip.slots.current)
+            if let strip = barMirrorView {
+                if let shown = strip.picture.image { strip.hold(shown, onPage: strip.slots.current) }
+                holdNeighbourFrames(in: strip)
             }
             liveBackdrop.returnToStill()
         }
@@ -78,9 +98,11 @@ extension SnapMediaCardView {
         strip.setPages(collectionPageCovers, current: currentPage, stride: carousel.pageStride)
     }
 
-    /// Each page's cover, nil for a page fitted on black, which reflects
-    /// nothing. A page the viewer has left keeps the frame it was showing
-    /// instead (`refreshCollectionMirror`, `MirrorView.hold`).
+    /// Each photo page's cover; nil for a page fitted on black, which
+    /// reflects nothing, and for a CLIP page, whose cover is a thumbnail
+    /// lighter than the clip (`collectionMirrorStill`). A clip page beside the
+    /// current one is reflected by the frame it shows, held when the page
+    /// changes (`refreshCollectionMirror`, `MirrorView.hold`).
     ///
     /// ⚠️ COVERS, NEVER A SURFACE'S `currentStill` HERE: this runs on every
     /// live-band update, and a surface's still is a fresh picture made from
@@ -88,7 +110,19 @@ extension SnapMediaCardView {
     var collectionPageCovers: [UIImage?] {
         guard let carousel else { return [] }
         return (0..<carousel.pageCount).map { page in
-            carousel.framing(onPage: page) == .fitBlack ? nil : carousel.renderedCover(onPage: page)
+            guard carousel.framing(onPage: page) != .fitBlack, carousel.videoURL(onPage: page) == nil else { return nil }
+            return carousel.renderedCover(onPage: page)
+        }
+    }
+
+    /// The clip pages either side of the current one keep, in the mirror's
+    /// strip, the frame their surface shows now — once per page change, the
+    /// only moment it is worth decoding a still for them.
+    private func holdNeighbourFrames(in strip: SnapBarGround.MirrorView) {
+        for page in [currentPage - 1, currentPage + 1] where videoURL(onPage: page) != nil {
+            guard carousel?.framing(onPage: page) != .fitBlack,
+                  let frame = decodedFrame(onPage: page).flatMap(MediaBackdrop.blurred) else { continue }
+            strip.hold(frame, onPage: page)
         }
     }
 
