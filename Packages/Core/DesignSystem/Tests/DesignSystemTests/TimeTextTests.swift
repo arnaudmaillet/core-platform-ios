@@ -130,7 +130,12 @@ struct TimeTextTests {
         let fr12 = TimeContext(locale: Locale(identifier: "fr_FR@hours=h12"), timeZone: Self.utc)
         #expect(TimeText.string(Self.now, as: .clock, in: us24) == "17:06")
         #expect(plain(TimeText.string(Self.now, as: .clock, in: gb12)).lowercased() == "5:06 pm")
-        #expect(plain(TimeText.string(Self.now, as: .clock, in: fr12)).lowercased() == "5:06 pm")
+        // ⚠️ THE 12-HOUR FORM, NOT ITS MARKER: French writes the afternoon
+        // "PM" on one OS's locale data and "ap.m." on another's (CI's Xcode 26
+        // runtime, 2026-12-19) — the hour cycle is what the setting decides.
+        let french = plain(TimeText.string(Self.now, as: .clock, in: fr12))
+        #expect(french.hasPrefix("5:06"), "\(french) is not on a 12-hour clock")
+        #expect(!french.contains("17"))
     }
 
     // MARK: - day
