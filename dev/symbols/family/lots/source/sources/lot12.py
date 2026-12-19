@@ -19,7 +19,17 @@ def identification():
     trou = (25.5, 32)
     return cc + g(disque(*trou, 2.5)), masque(pp.replace('#000', '#fff'), g(disque(*trou, 2.6)))
 
-PISTES = {'identification': identification}
+# ---------- microphone : capsule, berceau en arc, pied seul (piste C) ----------
+def capsule(x0, y0, x1, y1):
+    r = (x1 - x0) / 2
+    return 'M%s %sV%sA%s %s 0 0 1 %s %sV%sA%s %s 0 0 1 %s %sZ' % (
+        f(x0), f(y1 - r), f(y0 + r), f(r), f(r), f(x1), f(y0 + r), f(y1 - r), f(r), f(r), f(x0), f(y1 - r))
+def microphone():
+    cap = capsule(23, 11, 41, 36)
+    bas = 'M15 30A17 17 0 0 0 49 30M32 47V53'          # berceau r 17 centré en (32 ; 30), pied
+    return st(cap) + st(bas), fill(cap) + st(bas)
+
+PISTES = {'identification': identification, 'microphone': microphone}
 RO_PLEIN = {'identification': 1.0}
 
 def construire(nm):
