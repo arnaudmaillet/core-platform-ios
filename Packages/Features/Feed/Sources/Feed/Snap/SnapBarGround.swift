@@ -55,9 +55,10 @@ import UIKit
 /// the line, 0.61 at the bottom). Ours stopped at the line, and the veil
 /// over the mirror eased back to 0.25: over white, the bar read 153 of 255
 /// from 25 pt under the line where the picture's last row read 60 (the
-/// simulator, a page with its comment band). So the veil
-/// starts at the scrim's darkness at the line and keeps darkening as
-/// Instagram's does (`mirrorFalloff`), never lighter than `mirrorVeil`.
+/// simulator, a page with its comment band). So the whole gradient, the
+/// overlay above the line (standing in for the scrim) and the veil under it,
+/// is Instagram's measured curve (`SnapInstagramScrim`), validated by the
+/// owner on device (2026-12-19).
 @MainActor
 enum SnapBarGround {
     /// The darkness the eye reads under the bar, over a white picture: the
@@ -65,22 +66,6 @@ enum SnapBarGround {
     static let target: CGFloat = 0.70
     /// The band's stops, in points: every row this far apart.
     static let stopSpacing: CGFloat = 8
-    /// The least the veil over the mirror ever is, `veilLead` under the line:
-    /// with the band's own darkening (`MediaBackdrop.darkening`, 0.2) the
-    /// mirror reads at least ~40 % darker than the picture, as the owner saw
-    /// it under the glyphs. The scrim is darker than this at the line on
-    /// every page laid out so far, so the floor holds only if it is not.
-    static let mirrorVeil: CGFloat = 0.25
-    /// How far under the line the floor takes to come in, eased: from the
-    /// scrim's darkness, never lighter.
-    static let veilLead: CGFloat = 24
-    /// The share of the light left at the line that the veil takes away per
-    /// point under it: Instagram's composite over a white clip, fitted from
-    /// its line to the screen's bottom (0.82 → 0.61 of white over 88 pt,
-    /// a straight line: 0.28 % of the line's light per point). The
-    /// reflection's first row is as dark as the picture's last, and the bar
-    /// darkens on down to the screen's edge, never lighter.
-    static let mirrorFalloff: CGFloat = 0.0028
     /// How far above the strip's line the picture starts to blur.
     static let rampHeight: CGFloat = 20
     /// The blurred picture's opacity over the sharp one, by points above the
@@ -136,9 +121,7 @@ enum SnapBarGround {
         ground.isUserInteractionEnabled = false
         ground.translatesAutoresizingMaskIntoConstraints = false
         chrome.insertSubview(ground, aboveSubview: chrome.scrimClip)
-        #if DEBUG
-        if SnapInstagramScrim.isOn { ground.installInstagramScrim(in: chrome) }
-        #endif
+        ground.installGradient(in: chrome)
         let ramp = ground.ramp
         ramp.translatesAutoresizingMaskIntoConstraints = false
         chrome.insertSubview(ramp, belowSubview: chrome.scrimClip)
@@ -164,11 +147,9 @@ enum SnapBarGround {
         /// The page's caption: the scrim starts `SnapPageScrim.scrimLead`
         /// above its top (`SnapChromeView`'s scrim constraint).
         private weak var caption: UIView?
-        /// The scrim itself, whose darkness at the line the mirror starts from.
+        /// The scrim itself, which the gradient above the line stands in for
+        /// (`syncInstagramScrim`).
         private weak var scrim: UIView?
-        /// The scrim moving (a comment surface shown or gone): the mirror's
-        /// first rows follow its darkness.
-        private var scrimObservation: NSKeyValueObservation?
         /// The picture's mirror, under the gradient.
         let mirror = MirrorView()
         /// The picture's blur coming in above the strip: a sibling under the
@@ -183,15 +164,6 @@ enum SnapBarGround {
             self.caption = caption
             self.scrim = scrim
             super.init(frame: .zero)
-            // ⚠️ `@Sendable` and a hop when off the main thread (see
-            // `VideoRenderView`'s readiness observation for the trap).
-            scrimObservation = scrim.layer.observe(\.position) { @Sendable [weak self] _, _ in
-                guard Thread.isMainThread else {
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.setNeedsLayout() } }
-                    return
-                }
-                MainActor.assumeIsolated { self?.setNeedsLayout() }
-            }
             accessibilityIdentifier = "feed.snap.bar-ground"
             clipsToBounds = true
             addSubview(mirror)
@@ -210,19 +182,16 @@ enum SnapBarGround {
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-        #if DEBUG
-        /// `-scrim-instagram`'s overlay, standing in for the scrim.
+        /// The gradient above the line (`SnapInstagramScrim`), standing in
+        /// for the scrim where the picture stops at the line.
         fileprivate(set) var instagramScrim: SnapInstagramScrimView?
-        #endif
 
         /// The ramp is the band's: hidden and faded with it (the side list's
         /// reveal fades the band, `SnapFooterReveal`).
         override var isHidden: Bool {
             didSet {
                 ramp.isHidden = isHidden || !showsMirror
-                #if DEBUG
                 syncInstagramScrim()
-                #endif
             }
         }
 
@@ -261,21 +230,6 @@ enum SnapBarGround {
             return SnapPageScrim.scrimAlpha(at: frame.minY + y - scrimTop)
         }
 
-        /// The scrim's darkness at the band's top, read off the SCRIM: its top
-        /// follows the comment band or the subtitles when they show
-        /// (`SnapChromeCommentSurfaces`), not only the caption — 0.3 by the
-        /// caption where the line stood under 0.7 on a page with comments
-        /// (measured on the simulator). Its clip is laid out first, the trap
-        /// `scrimAlpha(atBandY:)` names.
-        func scrimAlphaAtLine() -> CGFloat {
-            guard let scrim, !scrim.isHidden, let clip = scrim.superview, clip.superview === superview else {
-                return scrimAlpha(atBandY: 0)
-            }
-            clip.layoutIfNeeded()
-            let top = clip.convert(scrim.frame, to: superview).minY
-            return SnapPageScrim.scrimAlpha(at: frame.minY - top)
-        }
-
         /// Whether the picture's mirror shows under the band: the picture
         /// stops at the strip, the card has given it a picture, and the viewer
         /// has not asked for less transparency.
@@ -287,24 +241,14 @@ enum SnapBarGround {
         func bandAlpha(atBandY y: CGFloat) -> CGFloat {
             guard solid else { return SnapBarGround.bandAlpha(overScrim: scrimAlpha(atBandY: y)) }
             guard showsMirror else { return 1 }
-            #if DEBUG
-            if instagramScrim != nil { return SnapInstagramScrim.veilAlpha(under: y) }
-            #endif
-            // The light the scrim leaves at the line, falling on as Instagram's.
-            let leftAtLine = 1 - scrimAlphaAtLine()
-            let falloff = max(0, 1 - SnapBarGround.mirrorFalloff * y)
-            let progress = min(1, max(0, y / SnapBarGround.veilLead))
-            let eased = progress * progress * (3 - 2 * progress)
-            return max(1 - leftAtLine * falloff, SnapBarGround.mirrorVeil * eased)
+            return SnapInstagramScrim.veilAlpha(under: y)
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
             mirror.isHidden = !showsMirror
             ramp.isHidden = isHidden || !showsMirror
-            #if DEBUG
             syncInstagramScrim()
-            #endif
             ramp.pictureAreaHeight = frame.minY
             // The picture area is everything above the band: the chrome is the
             // page, and the band's top is the strip's bottom.
@@ -588,11 +532,10 @@ extension SnapBarGround {
     }
 }
 
-#if DEBUG
 extension SnapBarGround.GroundView {
-    /// `-scrim-instagram`: the overlay above the line, over the scrim's clip
-    /// and under the band (`SnapInstagramScrim`).
-    fileprivate func installInstagramScrim(in chrome: SnapChromeView) {
+    /// The gradient above the line, over the scrim's clip and under the band
+    /// (`SnapInstagramScrim`).
+    fileprivate func installGradient(in chrome: SnapChromeView) {
         let overlay = SnapInstagramScrimView()
         overlay.translatesAutoresizingMaskIntoConstraints = false
         chrome.insertSubview(overlay, belowSubview: self)
@@ -614,6 +557,10 @@ extension SnapBarGround.GroundView {
         scrim?.superview?.isHidden = replaces
         overlay.update(ramp: !ramp.isHidden)
     }
+}
+
+#if DEBUG
+extension SnapBarGround.GroundView {
 
     /// `-scrim-white-page` (#2175): the mirror and the ramp show a white
     /// clip's band — white under the band's darkening (`MediaBackdrop`, 0.2)

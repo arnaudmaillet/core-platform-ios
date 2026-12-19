@@ -1,13 +1,13 @@
-#if DEBUG
-import LaunchArguments
 import UIKit
 
-/// `-scrim-instagram` (#3012, DEBUG): the whole bottom gradient of a media
-/// page — the scrim above the progress line, comment band or not, and the
-/// veil over the bar's mirror under it — replaced by Instagram's, as
-/// measured over a white clip (the owner's screenshot), so the owner can set
-/// it beside ours (`SnapPageScrim`, `SnapBarGround`) on the device from one
-/// build. Measured from the line, wherever the line stands:
+/// THE MEDIA PAGE'S BOTTOM GRADIENT (#3012): wherever the picture stops at
+/// the progress line, the scrim above the line (comment band or not) and the
+/// veil over the bar's mirror under it are Instagram's, as measured over a
+/// white clip (the owner's screenshot). It was a DEBUG comparison
+/// (`-scrim-instagram`) beside ours; the owner validated it on device
+/// (2026-12-19, « pour #3012 c'est bon ») and it is the only one now — our
+/// own curve (the scrim's darkness carried on under the line, a 0.25 floor)
+/// is gone. Measured from the line, wherever the line stands:
 ///
 /// ```
 ///   flat                  ≥ 177 pt above the line (~270 pt above the bottom)
@@ -28,8 +28,6 @@ import UIKit
 /// the line's as Instagram's does.
 @MainActor
 enum SnapInstagramScrim {
-    /// Whether the page draws Instagram's gradient instead of ours.
-    static let isOn = LaunchArgument.scrimInstagram.isPassed()
     /// Instagram's light over white, by points above the line, top down.
     static let knots: [(above: CGFloat, light: CGFloat)] = [(177, 1), (107, 0.97), (47, 0.90), (0, 0.82)]
     /// The share of the line's light lost per point under it.
@@ -119,4 +117,3 @@ final class SnapInstagramScrimView: UIView {
         CATransaction.commit()
     }
 }
-#endif
