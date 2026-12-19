@@ -1,5 +1,5 @@
 import CoreModels
-import Foundation
+import UIKit
 
 /// The full-screen feed's flight flags (#2387): the eight transition-scoped
 /// facts a flight raises on the screen — a zoom present, a text reveal, a
@@ -57,6 +57,11 @@ struct SnapFlightPhase {
     /// mid-flight (cold tap) can still fill in the replica's labels; the card
     /// owns the view itself.
     weak var flightChrome: SnapChromeView?
+    /// The flying card's own still (`zoomPageFraming(sourcePicture:)`): the
+    /// tile's cover. The replica's bar stands on its blurred mirror while the
+    /// page has none of its own yet (#3012) — black for the whole flight
+    /// otherwise (filmed by the owner from a map face, 2026-12-19).
+    var sourcePicture: UIImage?
     /// The live arrival a present's card carries (#2926,
     /// `zoomArrivalLiveMediaSurface`): the page's player, held for the flight.
     var heroArrival: HeroLiveArrival?

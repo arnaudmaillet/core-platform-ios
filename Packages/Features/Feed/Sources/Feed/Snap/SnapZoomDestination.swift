@@ -102,9 +102,8 @@ final class SnapZoomDestination {
     /// How the active page frames its picture (`SnapMediaAspect`) — what a
     /// hero must fly for the page to be its own composition at both ends.
     ///
-    /// Nil for a page that FILLS (9:16, 2:3 and taller), for a text page and
-    /// for a post with no shape anyone can name, and each nil flies the
-    /// page-sized hero this screen always had.
+    /// Nil for a page that FILLS (9:16, 2:3 and taller), a text page or a post
+    /// of no shape anyone can name: each flies the page-sized hero.
     ///
     /// ⚠️ THE CURRENT PAGE'S PICTURE, AS DRAWN, whenever the page can say: a
     /// collection's pages need not agree about their shape, and a dismissal
@@ -112,10 +111,11 @@ final class SnapZoomDestination {
     /// own backdrop are handed over as they are, so the flight's window and the
     /// page are the same pixels at the hand-over. Before the page has a
     /// picture (a cold open), the model's DECLARED shape decides, and the
-    /// flying card's own still — the tile's cover, the same picture — makes
-    /// the backdrop until the page renders its own. Its SHAPE is never used:
-    /// see the note where the declared shape is read.
+    /// flying card's own still — the tile's cover — makes the backdrop (and
+    /// the bar's mirror, #3012) until the page renders its own. Its SHAPE is
+    /// never used: see the note where the declared shape is read.
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming? {
+        host.flight.sourcePicture = sourcePicture
         let index = host.lifecycle.activeIndex ?? host.settledPageIndex
         let held = host.orderedIDs.indices.contains(index) ? host.modelsByID[host.orderedIDs[index]] : nil
         guard let model = held else {

@@ -128,11 +128,11 @@ final class SnapMediaCardView: UIView {
         updateLiveBackdrop()
     }
 
-    /// A single clip whose band shows, behind it or as the bar's mirror (#3012):
-    /// a collection's pages draw their own bands, and keep them still.
+    /// A clip's band, behind it or as the bar's mirror (#3012); a collection's: `collectionClipFeedsMirror`.
     func updateLiveBackdrop() {
         let shows = framing == .fitBlurred || (framing == .fill && liveBackdrop.mirror != nil)
-        liveBackdrop.setActive(wantsLiveBackdrop && shows && !showsCollection && !renderView.isHidden)
+        let feeds = showsCollection ? collectionClipFeedsMirror : shows
+        liveBackdrop.setActive(wantsLiveBackdrop && feeds && !renderView.isHidden)
     }
 
     /// The picture's shape as far as anything can tell right now: what is
@@ -208,7 +208,7 @@ final class SnapMediaCardView: UIView {
         // `renderView`, so stamping the card's single-picture answer on it here
         // would fight the page that hosts it.
         guard !showsCollection else {
-            liveBackdrop.returnToStill()
+            if !collectionClipFeedsMirror { liveBackdrop.returnToStill() } // a playing page's mirror goes on (#3012)
             liveBackdrop.setStill(collectionMirrorStill)
             backdropView.isHidden = true
             updateLiveBackdrop()
@@ -1130,7 +1130,7 @@ final class SnapMediaCardView: UIView {
         view.onPageChanged = { [weak self] page in
             // The failure mark and the bar's mirror belong to the page in front of the viewer.
             self?.refreshFailureView()
-            self?.refreshCollectionMirror()
+            self?.refreshCollectionMirror(pageChanged: true)
             self?.onPageChanged?(page)
         }
         view.onScrollPosition = { [weak self] position in self?.onScrollPosition?(position) }
@@ -1237,6 +1237,6 @@ final class SnapMediaCardView: UIView {
 /// layer that has left — and holding that surface's frames a refresh early.
 extension SnapMediaCardView: LiveBackdropFrameSource {
     var isShowingLiveFrames: Bool {
-        renderView.superview === self && renderView.isShowingLiveFrames
+        renderView.isDescendant(of: self) && renderView.isShowingLiveFrames // a collection's page hosts it
     }
 }

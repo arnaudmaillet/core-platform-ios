@@ -1,4 +1,5 @@
 import CoreModels
+import PostGrid
 import PostSurfaces
 import UIKit
 
@@ -20,9 +21,10 @@ extension SnapFeedViewController {
         SnapBarGround.apply(to: chrome, shows: footerShows, solid: mediaAboveBar)
         if chrome.shortcutRail.isFlightReplica, mediaAboveBar {
             // A flight's replica flies the page's mirror as it stands, a still
-            // that the page's own takes over from at the landing.
+            // that the page's own takes over from at the landing — or, before
+            // the page has a picture (a cold open), the flying card's own.
             let page = activeSnapCell.map { SnapBarGround.mirrorPicture(in: $0.chrome).image } ?? nil
-            SnapBarGround.mirrorPicture(in: chrome).image = page
+            SnapBarGround.mirrorPicture(in: chrome).image = page ?? flight.sourcePicture.flatMap(MediaBackdrop.blurred)
         }
         let id = model.id
         SnapPageFooter.apply(
