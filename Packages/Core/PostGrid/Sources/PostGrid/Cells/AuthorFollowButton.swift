@@ -40,10 +40,11 @@ import UIKit
 /// (`wording: .follow`) — the media page's author line and a list row's
 /// band; a text page's caption row keeps "Follow back" (`.offer`).
 ///
-/// OVER MEDIA (#3035, `overMedia(size:wording:)`): dark Liquid Glass — the
-/// glass of the page's back button, in the dark style the chrome over media
-/// is pinned to (#3008) — with the words in the brand primary, instead of
-/// the prominent fill (#2409, reversed for that page). See `darkGlass`.
+/// OVER MEDIA (#3035, `overMedia(size:wording:)`): plain native Liquid
+/// Glass — the glass of the sound's record on the same page
+/// (`SoundRecordGlass`): `.regular`, no tint, the page's own style — with the
+/// words in the brand primary, instead of the prominent fill (#2409,
+/// reversed for that page). See `glass`.
 public final class AuthorFollowButton: AppButton {
     /// How long "✓ Following" stays before the button folds (#2409's
     /// confirmation, the same here).
@@ -63,27 +64,23 @@ public final class AuthorFollowButton: AppButton {
     /// where the line under the name says "Follows you".
     public let wording: AuthorFollowOffer.Wording
 
-    /// THE WORDS ON THE DARK GLASS: the brand primary (`FF4A8D`, the same in
-    /// both appearances), never changed for contrast — the glass is
-    /// darkened instead (`darkGlassShade`).
-    public static let darkGlassInk = Palette.tint
-    /// ⚠️ THE GLASS IS DARKENED, NEVER THE PRIMARY (#3035): over a white
-    /// picture (under the page's scrim) the dark glass turned a mid grey
-    /// and the primary's words on it read 1.9:1 at the composer's 0.3 wash.
-    /// Measured on the simulator, 2026-12-19, primary on the glass's ground:
-    /// 0.6 → 3.6:1 over white, 5.8:1 over black (the owner's 3:1 floor for
-    /// a semibold label, #2592); 0.75 → 4.9:1 and 6.0:1, the glass near
-    /// black.
-    public static let darkGlassShade = UIColor(white: 0, alpha: 0.6)
+    /// THE WORDS ON THE GLASS: the brand primary (`FF4A8D`, the same in
+    /// both appearances).
+    ///
+    /// ⚠️ THE GLASS IS NOT DARKENED (the owner, on device, 2026-12-19): a
+    /// black tint (0.6) for the primary's contrast over white pictures read
+    /// as a dark plate, far darker than the record's glass beside it. The
+    /// bubble is the platform's own glass, as the record's.
+    public static let glassInk = Palette.tint
 
     private var fold: LoadingTimer?
     /// What runs as the button settles (`atFold`): the host's line changing
     /// in the fold's beat.
     private var afterFold: (@MainActor () -> Void)?
-    /// The dark glass behind the words (`overMedia`), on the ground's rect.
+    /// The glass behind the words (`overMedia`), on the ground's rect.
     /// A sibling under the title, never its container: inside a glass's
     /// content the words would be drawn vibrant, not in the primary.
-    private var darkGlass: UIVisualEffectView?
+    private var glass: UIVisualEffectView?
 
     /// - Parameters:
     ///   - size: `.row` for a band, `.compact` for a line of words.
@@ -105,7 +102,7 @@ public final class AuthorFollowButton: AppButton {
         addAction(UIAction { [weak self] _ in self?.tapped() }, for: .primaryActionTriggered)
     }
 
-    /// The Follow over media (#3035): on dark Liquid Glass, its words in the
+    /// The Follow over media (#3035): on native Liquid Glass, its words in the
     /// primary. Built as a material pill, so its morph and its load take
     /// the veil (`layer.render` draws no glass); the glass is the ground,
     /// so no ground is drawn over it (`currentGround`).
@@ -114,39 +111,35 @@ public final class AuthorFollowButton: AppButton {
         let glass = UIVisualEffectView(effect: nil)
         glass.isUserInteractionEnabled = false
         glass.isAccessibilityElement = false
-        // The back button's glass over media: the dark style the chrome is
-        // pinned to there, whatever the device's appearance.
-        glass.overrideUserInterfaceStyle = .dark
         glass.cornerConfiguration = .capsule()
         button.insertSubview(glass, at: 0)
-        button.darkGlass = glass
-        button.inkColor = darkGlassInk
+        button.glass = glass
+        button.inkColor = glassInk
         return button
     }
 
-    /// Whether the button stands on dark glass (`overMedia`).
-    public var wearsDarkGlass: Bool { darkGlass != nil }
+    /// Whether the button stands on glass (`overMedia`).
+    public var wearsGlass: Bool { glass != nil }
 
     /// No ground over the glass: the glass is it.
     override public var currentGround: Ground? {
-        darkGlass == nil ? super.currentGround : nil
+        glass == nil ? super.currentGround : nil
     }
 
     override public func layoutSubviews() {
         super.layoutSubviews()
-        guard let darkGlass else { return }
-        darkGlass.frame = groundRect
-        sendSubviewToBack(darkGlass)
+        guard let glass else { return }
+        glass.frame = groundRect
+        sendSubviewToBack(glass)
     }
 
     /// The glass, once in a window: a glass made off screen contacts the
     /// render server and stalls headless CI simulators.
     override public func didMoveToWindow() {
         super.didMoveToWindow()
-        guard let darkGlass, window != nil, darkGlass.effect == nil else { return }
-        let glass = UIGlassEffect(style: .regular)
-        glass.tintColor = Self.darkGlassShade
-        darkGlass.effect = glass
+        guard let glass, window != nil, glass.effect == nil else { return }
+        // No tint, no style of its own: the record's glass (`SoundRecordGlass`).
+        glass.effect = UIGlassEffect(style: .regular)
     }
 
     /// Runs `work` as the button settles: now, or — while "✓ Following" is

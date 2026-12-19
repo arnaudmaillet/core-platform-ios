@@ -7,7 +7,7 @@ import UIKit
 /// THE LINE UNDER AN AUTHOR'S NAME (#3035): one mapping from where the
 /// viewer stands with the author to one line — "👥 Friends", "Follows you",
 /// "@handle" — shared by the media page's author line and the lists' band
-/// (#3036); and the Follow beside it, worded per host, on dark glass over
+/// (#3036); and the Follow beside it, worded per host, on glass over
 /// media.
 @MainActor
 struct AuthorContextLineTests {
@@ -160,11 +160,11 @@ struct AuthorContextLineTests {
     /// Dark glass, its words in the primary, no ground of its own over it.
     @Test func overMediaFollowStandsOnDarkGlassInThePrimary() {
         let button = AuthorFollowButton.overMedia(size: .row, wording: .follow)
-        #expect(button.wearsDarkGlass)
+        #expect(button.wearsGlass)
         #expect(button.currentGround == nil, "a fill drawn over the glass")
-        #expect(button.inkColor == AuthorFollowButton.darkGlassInk)
-        #expect(AuthorFollowButton.darkGlassInk == Palette.tint, "the words are not the primary")
-        #expect(!AuthorFollowButton(size: .row).wearsDarkGlass, "the band's Follow lost its tinted ground")
+        #expect(button.inkColor == AuthorFollowButton.glassInk)
+        #expect(AuthorFollowButton.glassInk == Palette.tint, "the words are not the primary")
+        #expect(!AuthorFollowButton(size: .row).wearsGlass, "the band's Follow lost its tinted ground")
         button.show(.requested, animated: false)
         #expect(button.content.title == "Requested")
         #expect(button.isSelected)
@@ -184,8 +184,11 @@ struct AuthorContextLineTests {
         window.addSubview(button)
         button.frame = CGRect(x: 20, y: 20, width: 90, height: 34)
         button.layoutIfNeeded()
-        #expect(glass.effect is UIGlassEffect)
-        #expect(glass.overrideUserInterfaceStyle == .dark)
+        let effect = try #require(glass.effect as? UIGlassEffect)
+        // Plain native glass, the sound record's (owner, 2026-12-19: the
+        // dark, tinted one read "trop foncé").
+        #expect(effect.tintColor == nil)
+        #expect(glass.overrideUserInterfaceStyle == .unspecified)
         #expect(button.subviews.first === glass, "the glass is not under the words")
         #expect(glass.frame == button.groundRect)
     }

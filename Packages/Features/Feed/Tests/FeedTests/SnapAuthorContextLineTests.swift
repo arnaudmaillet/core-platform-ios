@@ -10,7 +10,7 @@ import UIKit
 
 /// THE MEDIA PAGE'S AUTHOR LINE (#3035, the owner 2026-12-19): the name over
 /// one line that says who the author is to the viewer, the two centred on
-/// the face, and Follow on dark glass — never "Follow back".
+/// the face, and Follow on glass — never "Follow back".
 ///
 /// ```
 ///   (◉) Noah Brandt   ( Follow )
@@ -85,7 +85,7 @@ struct SnapAuthorContextLineTests {
             let follow = Self.frame(of: line.followButton, in: line)
             #expect(abs(follow.midY - face.midY) < 0.5, "Follow is not on the face's centre")
             #expect(follow.minX >= max(name.maxX, context.maxX), "a line runs under Follow")
-            #expect(line.followButton.wearsDarkGlass)
+            #expect(line.followButton.wearsGlass)
         }
     }
 
