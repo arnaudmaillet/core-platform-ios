@@ -102,26 +102,6 @@ struct MapTextTileGrowthTests {
         #expect(abs((frames.last?.aspect ?? 0) - 1) < 0.005)
     }
 
-    /// The scrub's morph committed (#2931): the springs go on from what the
-    /// face draws — a tile at 2.5:1 stays 2.5:1, never cut to 2:1.
-    @Test func aCommittedScrubGoesOnFromTheShapeItDrew() throws {
-        let tile = try Self.tile()
-        var model = Self.model(tile, tier: .large)
-        model.setVisualShape(MapFaceVisualShape(aspect: 2.5, corner: 0.5), of: "t")
-        let drawn = try Self.size(model)
-        model.bakeVisual(of: "t", at: 5)
-        let baked = try Self.size(model)
-        model.apply(Self.layout(.topFirst), at: 5)
-        #expect(abs(baked.aspect - drawn.aspect) < 1e-6, "\(drawn.aspect) → \(baked.aspect)")
-        let frames = try Self.frames(&model, from: 5)
-        var previous = baked
-        for (index, now) in frames.enumerated() {
-            #expect(abs(now.aspect - previous.aspect) < 0.2, "frame \(index): \(previous.aspect) → \(now.aspect)")
-            previous = now
-        }
-        #expect(abs(previous.aspect - tile.ratio) < 0.005)
-    }
-
     /// An aspect never swings past either end of its way (#2785's guard,
     /// kept), whatever the way: to a 3.2:1 tile and back to a 4:5 face.
     @Test func anAspectNeverSwingsPastEitherEndOfItsWay() {
@@ -167,7 +147,7 @@ struct MapTextTileTextureTests {
         let texture = MapTextTileTexture()
         texture.store(Self.pixels("shown"))
         #expect(texture.bind("shown", device: device) != nil)
-        // The next heard tile's picture, drawn ahead (a scrub aims at it):
+        // The next heard tile's picture, drawn ahead:
         // the shown tile keeps its words meanwhile.
         texture.store(Self.pixels("next", side: 8))
         #expect(texture.bind("shown", device: device) != nil, "the shown tile keeps its words")

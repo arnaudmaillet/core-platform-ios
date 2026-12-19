@@ -22,8 +22,9 @@ import UIKit
 /// - **The zoom tilt** (`MapboxCanvas+ZoomTilt`, #2668): the pitch follows
 ///   the zoom (`MapZoomTilt`), the 3D buildings with it; the faces stay
 ///   upright through the tilted camera.
-/// - **Snapped navigation** (`MapboxCanvas+Snapped`, #2803): one finger
-///   steps between posts, two fingers pan.
+/// - **Free navigation** (`MapboxCanvas+FreeNav`, `MapboxCanvas+Focus`,
+///   #2996, #3037): one finger pans; the post nearest the free map's centre,
+///   under a reticle, is heard.
 /// - **The featured post** (`MapboxCanvas+Featured`): over the symbol layer
 ///   only, the one view, handed over from its layer marker in the spike's
 ///   order. The packed faces show none: the top three stand in its place.
@@ -63,7 +64,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
 
     /// The camera moves under way: gestures and animations. At rest at zero.
     var movers = 0
-    /// The free pan's glide (DEBUG `-map-free-nav`).
+    /// The free pan's glide (`MapboxCanvas+FreeNav`).
     var freeNavGlide = MapFreeNavGlide()
     var instantRestPending = false
     /// A camera asked for before the view had a size, applied at its first
@@ -117,27 +118,16 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var edgeZoomBottomChrome: (() -> CGFloat?)?
     /// The tilt that follows the zoom (#2668, `MapboxCanvas+ZoomTilt`).
     private(set) lazy var zoomTilt = MapZoomTiltDriver(camera: self)
-    /// Snapped navigation between posts (#2803, `MapboxCanvas+Snapped`).
-    private(set) lazy var snappedNav = MapSnappedNavigator(host: self)
-    /// The snapped gestures' delegate (#2803): they recognise alongside the
-    /// map's.
-    let snappedGestureDelegate = MapSnappedGestureDelegate()
+    /// The heard focus (#2996, `MapboxCanvas+Focus`): which post is heard,
+    /// and when.
+    private(set) lazy var focusNav = MapFocusNavigator(host: self)
     /// The ground's double tap's delegate (#2924): it zooms in.
     let doubleTapDelegate = MapGroundDoubleTapDelegate()
     /// The quick zoom's delegate (#2941): on the ground only.
     let quickZoomDelegate = MapQuickZoomDelegate()
-    /// The off-screen target's thumbnail at the stage's edge (#2931).
-    var aimThumb: MapAimEdgeThumb?
-    /// The map teaches by playing it (#2940, `MapboxCanvas+Teaching`): the
-    /// ghost thumb, and the zoom a pinch of the viewer's started at.
-    let teacher = MapGhostTeacher()
+    /// The zoom a pinch of the viewer's started at: the edge zoom's hint
+    /// comes after the third that zoomed (`MapEdgeZoomHint.pinched`).
     var pinchStartZoom: Double?
-    /// The posts in a region, asked aside (`MapsViewModel.probe`): where a
-    /// snapped reach looks farther (#2803). Nil: no reach, a rebound.
-    var snappedProbe: ((MapViewport) async -> [MapSnappedReach.Post])?
-    /// A step's move to a post begins, to the region it lands on: the
-    /// feature asks for that region's posts at once, and none on the way.
-    var onSnappedFlight: ((MapRegion) -> Void)?
     /// The screen's chrome the map keeps clear of (#2921,
     /// `refreshCalmChrome`); nil: none.
     var calmChrome: (() -> MapCalmChrome)?
@@ -148,15 +138,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var usageWatch = MapUsageCameraWatch()
     var usageCause: MapUsageEvent.CameraCause?
     var onUsage: ((MapUsageEvent) -> Void)?
-    /// The heard face's crown's one settle (#2982, r23).
-    let crownSettle = MapCrownSettle()
     #if DEBUG
-    /// The last crown outcome logged (#2982, r22): logged again on change.
-    var crownLogged = ""
     /// The debug style picker (#2932): shown with the dashboard's switch.
     var stylePicker: MapStylePicker?
-    /// The focus spot's trial (#2942): the dashboard's choice, followed live.
-    var focusSpotFollower: MapFocusSpotFollower?
     /// The debug overlay (#2981): what the gestures and the faces do.
     var debugOverlay: MapDebugOverlay?
     #endif
@@ -203,10 +187,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
         observeMap()
         installZoomTilt()
         installEdgeZoom()
-        installSnappedNav()
-        installTeaching()
+        installFreeNav()
         #if DEBUG
-        installFocusSpotTrial()
         debugOverlay = MapDebugOverlay(canvas: self, hub: .shared)
         stylePicker = picker
         picker.attach(to: self)

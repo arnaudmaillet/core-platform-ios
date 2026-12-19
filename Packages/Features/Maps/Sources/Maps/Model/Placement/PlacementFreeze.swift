@@ -2,14 +2,14 @@ import CoreGraphics
 import Foundation
 
 /// The faces' layout held while the APP moves the camera (#2863, the owner's
-/// device 2026-12-13, the quick fix he approved: stepping through the posts,
-/// every step's glide laid the faces again — the top three leaned to the new
-/// centre (#2766), the screen's edges moved — so faces came and went and the
-/// others shifted at every step).
+/// device 2026-12-13, the quick fix he approved: every camera move of the
+/// app's laid the faces again — the top three leaned to the new centre
+/// (#2766), the screen's edges moved — so faces came and went and the others
+/// shifted at every move).
 ///
-/// From an app's move (a snapped step's glide, a rebound, any camera move at
-/// the same zoom, bearing and pitch) until the viewer moves the map
-/// themselves, the faces drawn are the ones laid when the hold began:
+/// From an app's move (any camera move at the same zoom, bearing and pitch)
+/// until the viewer moves the map themselves, the faces drawn are the ones
+/// laid when the hold began:
 ///
 /// - **The same faces, the same spots.** An entry's offset is in screen
 ///   points from its anchor's projection, and none of these moves changes the
@@ -23,8 +23,7 @@ import Foundation
 /// - **The focus**, the first of the three, still grows through the pushing
 ///   lens (`PlacementLens`): display only, on the held layout, as the pass
 ///   would draw it (the flowers' rules when they are open, the pass's
-///   spacing otherwise) — and its satellites with it (#2982,
-///   `PlacementSatellites`).
+///   spacing otherwise).
 ///
 /// **It lifts** (`decide`) when the viewer pans, pinches, turns or zooms the
 /// map (the canvas lifts it at the gesture's start), and, only with the
@@ -119,7 +118,7 @@ struct PlacementFreeze: Sendable, Equatable {
         layout.spreadMemory = laid.spreadMemory
         layout.flowers = laid.flowers
         guard let focus = snapshot.topIDs.first else { return layout }
-        let margin = Double(MapSnappedNavTuning.standard.faceMargin)
+        let margin = Double(MapFocusTuning.standard.faceMargin)
         // The flowers' rules while they are open, as the pass's lens; the
         // pass's own spacing otherwise, so a focus it laid at its top size
         // pushes nothing.
@@ -129,12 +128,9 @@ struct PlacementFreeze: Sendable, Equatable {
                 gap: $0.petalGap, spacing: config.spacing, dotClearance: $0.dotClearance, edgeMargin: margin
             )
         } ?? PlacementLens.Rules(gap: config.spacing, spacing: config.spacing, edgeMargin: margin)
-        // A focus pinned where it stood stays there (#2982, `PlacementPin`).
         return PlacementLens.apply(
             layout, focus: focus, places: Self.places(of: layout, snapshot), config: config,
-            freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc,
-            pinned: snapshot.pinnedFocus, satellites: snapshot.satellites, chrome: snapshot.projection.keepOut,
-            rules: rules
+            freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc, rules: rules
         )
     }
 

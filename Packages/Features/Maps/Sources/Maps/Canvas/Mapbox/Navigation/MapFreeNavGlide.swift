@@ -3,9 +3,9 @@ import CoreLocation
 import Foundation
 import QuartzCore
 
-/// The free pan's glide, watched camera change by camera change (DEBUG
-/// `-map-free-nav`, the owner's device check 2026-12-17: the face grew again
-/// ~1.8 s after the map visibly stopped). Mapbox's inertia ends when ITS
+/// The free pan's glide, watched camera change by camera change (the
+/// owner's device check 2026-12-17: the face grew again ~1.8 s after the map
+/// visibly stopped). Mapbox's inertia ends when ITS
 /// velocity falls under 35 pt/s on each axis (`GestureDecelerationCamera
 /// Animator`, its velocity the finger's, decaying ×0.998 a millisecond), and
 /// the rest waited for it while the map crawled unseen (his recording: still
@@ -109,8 +109,8 @@ extension MapFreeNavGlide {
     /// How far Mapbox's pan inertia carries the map on the screen after a
     /// release at `velocity` (points a second), its velocity decaying
     /// ×`factor` a millisecond (`panDecelerationFactor`), one step a frame
-    /// of `frame` seconds (DEBUG `-map-free-nav`, the owner 2026-12-17: heard
-    /// at the lift, on the post the glide will stop on).
+    /// of `frame` seconds (the owner 2026-12-17: heard at the lift, on the
+    /// post the glide will stop on).
     ///
     /// Mapbox's `GestureDecelerationCameraAnimator`, frame k (from 0): the
     /// map moves `v·q^k·dt`, then the velocity decays to `v·q^(k+1)`, with
@@ -129,8 +129,8 @@ extension MapFreeNavGlide {
     }
 }
 
-/// The free map's timeline in the console (DEBUG `-map-free-nav`): one line
-/// at each edge, with `CACurrentMediaTime()` and the delay since the edge
+/// Free navigation's timeline in the console (DEBUG builds): one line at
+/// each edge, with `CACurrentMediaTime()` and the delay since the edge
 /// before, so a device capture reads the latency.
 @MainActor
 enum MapFreeNavLog {

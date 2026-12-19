@@ -3,10 +3,10 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// The heard face's drift toward the free map's centre (#2996, DEBUG
-/// `-map-free-nav`): half the way there, at most half its heard size, never
-/// past the centre, inside the free map as far as that cap allows; none
-/// with the flag off.
+/// The heard face's drift toward the free map's centre (#2996, the map's
+/// since #3037): half the way there, at most half its heard size, never past
+/// the centre, inside the free map as far as that cap allows; none in the
+/// engine's own config.
 struct PlacementHeardDriftTests {
     private static let drift = PlacementHeardDrift.standard
     /// A tall free map, its centre at (500, 1000).
@@ -91,19 +91,16 @@ struct PlacementHeardDriftTests {
         }
     }
 
-    /// The flag off, nothing drifts: no config but the free map's own has
-    /// a drift.
-    @Test func onlyTheFreeMapsConfigDrifts() {
+    /// The map's config drifts; the engine's own does not.
+    @Test func theMapsConfigDrifts() {
         #expect(PlacementConfig.default.heardDrift == nil)
-        #expect(PlacementConfig.map.heardDrift == nil)
-        #expect(PlacementConfig.map.drifting(false).heardDrift == nil)
-        #expect(PlacementConfig.map.drifting(true).heardDrift == .standard)
+        #expect(PlacementConfig.map.heardDrift == .standard)
         #expect(PlacementHeardDrift.standard.cap == 0.5 && PlacementHeardDrift.standard.pull == 0.5)
     }
 
     /// Through the lens: drifting, the heard face moves toward the free
-    /// map's centre and, past 12 pt, its true point shows on a tether; the
-    /// flag off, it grows where it stands, untethered.
+    /// map's centre and, past 12 pt, its true point shows on a tether; with
+    /// no drift, it grows where it stands, untethered.
     @Test func theLensDriftsTheHeardFaceAndTethersItsTruePoint() throws {
         func lensed(_ config: PlacementConfig) throws -> PlacementEntry {
             let entries = [PlacementEntry(id: "f", tier: .topFirst, offset: .zero, diameter: 48)]
@@ -117,11 +114,13 @@ struct PlacementHeardDriftTests {
             return try #require(lensed.entries.first { $0.id == "f" })
         }
         let still = try lensed(.default)
-        #expect(still.offset == .zero, "the flag off: \(still.offset)")
-        let drifted = try lensed(PlacementConfig.default.drifting(true))
+        #expect(still.offset == .zero, "no drift: \(still.offset)")
+        var drifting = PlacementConfig.default
+        drifting.heardDrift = .standard
+        let drifted = try lensed(drifting)
         let offset = drifted.offset
         // Toward (500, 500): (400, 300), so 4 across for 3 down.
         #expect(abs(Double(offset.dx * 3 - offset.dy * 4)) < 1e-6 && offset.dx > 0, "toward the centre: \(offset)")
-        #expect(hypot(offset.dx, offset.dy) > PlacementConfig.default.satelliteTetherShift, "\(offset)")
+        #expect(hypot(offset.dx, offset.dy) > PlacementConfig.default.tetherShift, "\(offset)")
     }
 }

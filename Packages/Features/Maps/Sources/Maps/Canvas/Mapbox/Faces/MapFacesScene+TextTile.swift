@@ -6,9 +6,8 @@ import UIKit
 // A heard text post's tile on the faces (#2952): every text post whose words
 // are known carries its tile (`MapTextTile`) as its shape at the first top
 // tier — the face the map focuses — so the placement makes room for it as
-// for the heard media, the scrub morphs the bubble into it with the finger
-// and the halo, the taps, VoiceOver and the hero read its outline as any
-// face's. The words are one texture (`MapTextTileTexture`), the face grown
+// for the heard media, the face's springs morph the bubble into it, and the
+// halo, the taps, VoiceOver and the hero read its outline as any face's. The words are one texture (`MapTextTileTexture`), the face grown
 // furthest toward its tile wearing them, faded in over the end of its
 // growth (`MapTextTileFade`).
 
@@ -43,16 +42,12 @@ struct MapFacesTextTiles {
     var rules = MapTextTile.Rules.shipped
 
     /// ⚠️ TWO FACES WEAR THEIR WORDS AT ONCE (#2982, r26, the owner's device
-    /// recording 2026-12-17: the heard wide tile drawn as a plain white
-    /// rounded rect, no text, while the finger aimed at a small text
-    /// satellite — that one showing its words). One slot held the words of
-    /// the face grown furthest toward its tile; since #2982 the heard face
-    /// keeps its tile while a target grows (nothing else moves), so the
-    /// aimed text target morphs to its tile's ratio too — both fully grown,
-    /// the tie went to whichever the dictionary listed first, and the other
-    /// tile stood empty; a commit's crossing (the old heard face shrinking,
-    /// the new one growing, both past the words' threshold) emptied one too.
-    /// Now the two faces grown furthest each wear their own.
+    /// recording 2026-12-17: one heard tile drawn as a plain white rounded
+    /// rect, no text). One slot held the words of the face grown furthest
+    /// toward its tile: when the heard face changes (the old one shrinking,
+    /// the new one growing, both past the words' threshold), the tie went to
+    /// whichever the dictionary listed first, and the other tile stood
+    /// empty. The two faces grown furthest each wear their own.
     static let slots = 2
 
     /// The faces that wear their words, from each face's growth toward its
@@ -160,7 +155,7 @@ extension MapFacesScene {
     }
 
     /// `id`'s words drawn ahead, off the main thread (#2952): it is about to
-    /// grow into its tile — the step's new focus, the face a scrub aims at.
+    /// grow into its tile — the next heard face.
     func prepareTextTile(_ id: String) {
         guard let tile = textTiles.tiles[id] else { return }
         let key = textTileKey(id, tile)

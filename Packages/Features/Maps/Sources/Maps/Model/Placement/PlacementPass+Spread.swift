@@ -240,7 +240,7 @@ extension PlacementPass {
         }
     }
 
-    /// A petal's outline at its default size (the satellite's): its shape's
+    /// A petal's outline at its default size (the large face's): its shape's
     /// corner for a media post; the focus at its top size.
     private func petalOutline(slot: Int, focused: Bool) -> PlacementSpread.Outline {
         if focused { return outline(slot: slot, tier: .topFirst) }
@@ -277,7 +277,7 @@ extension PlacementPass {
         return config.cornerRule.cornerPoints(shape.corner, shortHalf: shortHalf / scale) * scale
     }
 
-    /// Files a petal at `spot`: the satellites' tier, at its outline's size
+    /// Files a petal at `spot`: the petals' tier, at its outline's size
     /// (`PlacementEntry.diameter`, back at scale 1).
     private mutating func commitPetal(slot: Int, at spot: CGPoint, anchor: CGPoint, outline: PlacementSpread.Outline) {
         let radius = outline.halfWidth
@@ -286,7 +286,7 @@ extension PlacementPass {
             corner: outline.corner < radius - 1e-9 ? outline.corner : nil, halves: nil
         )
         entries.append(PlacementEntry(
-            id: candidates[slot].id, tier: PlacementSpread.satelliteTier,
+            id: candidates[slot].id, tier: PlacementSpread.petalTier,
             offset: CGVector(dx: spot.x - anchor.x, dy: spot.y - anchor.y), diameter: 2 * radius / max(scale, 1e-6)
         ))
         faces += 1

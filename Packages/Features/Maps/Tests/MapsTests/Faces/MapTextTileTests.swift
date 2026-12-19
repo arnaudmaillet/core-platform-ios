@@ -163,11 +163,7 @@ struct MapTextTileFadeTests {
         #expect(MapTextTileFade.growth(aspect: 1, ratio: ratio) == 0)
         #expect(MapTextTileFade.growth(aspect: ratio, ratio: ratio) == 1)
         #expect(abs(MapTextTileFade.growth(aspect: ratio.squareRoot(), ratio: ratio) - 0.5) < 1e-12)
-        // The scrub mixes the aspect through its log: the growth is the slide's.
-        let mixed = MapFaceVisualShape.mix(
-            MapFaceVisualShape(aspect: 1, corner: 1), MapFaceVisualShape(aspect: ratio, corner: 0.8), weight: 0.3
-        )
-        #expect(abs(MapTextTileFade.growth(aspect: mixed.aspect, ratio: ratio) - 0.3) < 1e-12)
+        #expect(abs(MapTextTileFade.growth(aspect: exp(0.3 * log(ratio)), ratio: ratio) - 0.3) < 1e-12)
     }
 
     @Test func theWordsComeInPastSixtyPercentAndGoFirst() {

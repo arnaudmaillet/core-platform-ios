@@ -5,9 +5,7 @@ import UIKit
 /// "Montmartre", "→ Lyon", "→ Montmartre · 600 m" — for about 1.2 s, then it
 /// fades. It takes no touch (a tap goes through to the post or the map
 /// under it), counts nothing, and VoiceOver hears it as an announcement.
-/// Under Reduce Motion it only fades. The map's ghost thumb says its lesson
-/// on it under Reduce Motion (#2940): "Slide to the next post", for longer,
-/// unannounced.
+/// Under Reduce Motion it only fades.
 final class MapSeamTitleView: UIView {
     /// How long a title stays.
     static let showing: TimeInterval = 1.2
@@ -63,10 +61,9 @@ final class MapSeamTitleView: UIView {
         ])
     }
 
-    /// Shows `title` for `showing` seconds (nil: `Self.showing`), then fades
-    /// it; a newer title replaces it. VoiceOver hears it if it `announces`.
-    func show(_ title: String, for showing: TimeInterval? = nil, announces: Bool = true) {
-        let showing = showing ?? Self.showing
+    /// Shows `title` for `Self.showing` seconds, then fades it; a newer
+    /// title replaces it. VoiceOver hears it.
+    func show(_ title: String) {
         shown += 1
         let token = shown
         label.text = title
@@ -80,11 +77,11 @@ final class MapSeamTitleView: UIView {
         } completion: { _ in
             // A newer title owns the view now.
             guard token == self.shown else { return }
-            UIView.animate(withDuration: Self.fade, delay: showing, options: [.curveEaseIn]) {
+            UIView.animate(withDuration: Self.fade, delay: Self.showing, options: [.curveEaseIn]) {
                 self.alpha = 0
             }
         }
-        if announces { UIAccessibility.post(notification: .announcement, argument: Self.spoken(title)) }
+        UIAccessibility.post(notification: .announcement, argument: Self.spoken(title))
         #if DEBUG
         print("MAPMVP seam \(title)")
         #endif

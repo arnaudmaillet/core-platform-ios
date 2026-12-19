@@ -17,13 +17,13 @@ protocol MapFacesDebugTap: AnyObject {
     func frameDrawn()
 }
 
-/// The map's debug overlay (#2981, epic #2920): why a swipe lands where it
-/// does and what each placement pass does to the faces, drawn over them.
+/// The map's debug overlay (#2981, epic #2920): which post is heard and
+/// why, and what each placement pass does to the faces, drawn over them.
 ///
-/// ⚠️ IT CHANGES NO BEHAVIOUR. It reads: the navigator's own pick and
-/// ranking (`MapSnappedNavigator.debugPick`, `debugRanking`), the layouts as
-/// they land, the top three's own scores, the camera. It is told, never
-/// asked: the navigator, the scene and the canvas call it when it is on —
+/// ⚠️ IT CHANGES NO BEHAVIOUR. It reads: the focus spot and the comfort
+/// zone, the layouts as they land, the top three's own scores, the camera.
+/// It is told, never asked: the focus, the scene and the canvas call it
+/// when it is on —
 /// off, none of them holds it — and it answers nothing back but the freeze,
 /// which is its purpose. It draws when the map's state changes and on the
 /// faces' own frames while the map or a face moves; at rest it asks for no
@@ -37,23 +37,14 @@ final class MapDebugOverlay: MapFacesDebugTap {
     // The frame: the camera, the freeze.
     var frozenSince: CFTimeInterval?
     var cameraLine = "—"
-    var lastStepMove: MapStepMove?
     private var moveStarted: CFTimeInterval?
     /// The marks follow the moving map at most this often: 30 Hz.
     static let frameInterval: CFTimeInterval = 1.0 / 30
     var drawnAt: CFTimeInterval = 0
     var trailing = false
-    // The swipe reach and the gesture (`MapDebugOverlay+Navigation`).
-    var trace = Trace()
-    /// The reach, worked out again after a change, and at most every
-    /// `reachInterval` while the map moves.
-    var reach: (arrows: [MapDebugReach.Arrow], reached: [MapDebugReach.Reached], scores: [Int: String])?
-    var reachDirty = true
-    var reachAt: CFTimeInterval = 0
-    static let reachInterval: CFTimeInterval = 0.1
     // The face changes and the groups (`MapDebugOverlay+Faces`).
     var changes: [MapDebugFaceChanges.Change] = []
-    var ghosts: [Ghost] = []
+    var departures: [Departure] = []
     var churn = MapDebugFaceChanges.Churn()
     var passes = 0
     // The top three (`MapDebugOverlay+TopThree`).
@@ -67,9 +58,7 @@ final class MapDebugOverlay: MapFacesDebugTap {
         self.hub = hub
         view.base.build = { [weak self] in self?.buildBase() ?? MapDebugDrawing() }
         view.changes.build = { [weak self] in self?.buildChanges() ?? MapDebugDrawing() }
-        view.trace.build = { [weak self] in self?.buildTrace() ?? MapDebugDrawing() }
         view.changes.layer.opacity = 0
-        view.trace.layer.opacity = 0
         hub.follow(self) { [weak self] in self?.switchesChanged() }
         switchesChanged()
     }
@@ -77,11 +66,11 @@ final class MapDebugOverlay: MapFacesDebugTap {
     var isOn: Bool { hub.switches.isOn }
 
     /// The switches changed: the overlay joins the map or leaves it, and
-    /// the navigator and the scene hold it only while it is on.
+    /// the focus and the scene hold it only while it is on.
     func switchesChanged() {
         guard let canvas else { return }
         let on = isOn
-        canvas.snappedNav.debugObserver = on ? self : nil
+        canvas.focusNav.debugObserver = on ? self : nil
         canvas.faces.debugTap = on ? self : nil
         if on, view.superview == nil {
             view.frame = canvas.container.bounds
@@ -94,7 +83,6 @@ final class MapDebugOverlay: MapFacesDebugTap {
         frozenSince = hub.switches.freeze ? frozenSince ?? CACurrentMediaTime() : nil
         // The freeze lifted: the pass it held runs at the next frame.
         if wasFrozen, !hub.switches.freeze { canvas.faces.setNeedsFrame() }
-        reachDirty = true
         view.redraw()
     }
 
@@ -121,20 +109,7 @@ final class MapDebugOverlay: MapFacesDebugTap {
             return
         }
         drawnAt = now
-        if now - reachAt >= Self.reachInterval { reachDirty = true }
         view.redraw()
-    }
-
-    /// A step's camera move, in words.
-    static func describe(_ move: MapStepMove?) -> String {
-        switch move {
-        case nil: "glide"
-        case .stay: "stay"
-        case .pan(let duration): String(format: "pan %.2f s", duration)
-        case .bell(let levels, let duration): String(format: "bell %.1f lv %.2f s", levels, duration)
-        case .cut: "cut"
-        case .turn(let duration, _): String(format: "turn %.2f s", duration)
-        }
     }
 
     // MARK: - The camera
@@ -144,10 +119,9 @@ final class MapDebugOverlay: MapFacesDebugTap {
     func cameraMoveBegan(cause: MapUsageEvent.CameraCause?, fresh: Bool) {
         guard isOn, fresh || cause != nil else { return }
         let named = cause?.rawValue ?? "app"
-        let detail = cause == .step || cause == .cut ? " · \(Self.describe(lastStepMove))" : ""
-        cameraLine = named + detail
+        cameraLine = named
         if fresh { moveStarted = CACurrentMediaTime() }
-        hub.record(.camera, "begins: \(named)\(detail)")
+        hub.record(.camera, "begins: \(named)")
         view.redraw()
     }
 
@@ -157,7 +131,6 @@ final class MapDebugOverlay: MapFacesDebugTap {
         let seconds = moveStarted.map { CACurrentMediaTime() - $0 } ?? 0
         moveStarted = nil
         hub.record(.camera, String(format: "rests after %.2f s at zoom %.2f", seconds, Double(canvas.map.cameraState.zoom)))
-        reachDirty = true
         view.redraw()
     }
 

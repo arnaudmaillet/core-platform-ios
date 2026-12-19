@@ -15,12 +15,7 @@ public enum MapUsageEvent: Codable, Equatable, Sendable {
         /// The viewer's fingers: a pan, a pinch, a rotation, the edge zoom,
         /// a double tap — and a free pan's inertia.
         case finger
-        /// A step between posts (#2803, #2924): the glide, the reach, the
-        /// rebound — the viewer's flick, so the finger's in the review's
-        /// numbers (`MapUsageNumbers.notFingerPerMinute`).
-        case step
-        /// A cut: the calm camera's dip (#2923), for a far reach or any far
-        /// automatic move.
+        /// A cut: the calm camera's dip (#2923), for any far automatic move.
         case cut
         /// Every other move the app started: a selection's flight, a place,
         /// the stories' landing (#2934).
@@ -42,13 +37,6 @@ public enum MapUsageEvent: Codable, Equatable, Sendable {
     case fight
     /// A double tap on the ground zoomed in (#2924), from `zoom`.
     case doubleTapped(zoom: Double)
-    /// A step between posts.
-    case stepped
-    /// A scrubbed step released (#2931): `short`, it rewound.
-    case scrubReleased(short: Bool)
-    /// The step's rebound: the small wordless rubber band of an empty map —
-    /// no other post at all (#2923, revision 2).
-    case rebounded
     /// An edge-zoom grab (#2668) ended, `seconds` after it began.
     case edgeZoomGrabbed(seconds: Double)
     /// A post was heard on the map for `seconds` (#2769): the time the map

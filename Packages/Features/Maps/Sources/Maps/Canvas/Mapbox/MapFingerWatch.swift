@@ -1,10 +1,9 @@
 import UIKit
 
 /// Whether a finger is on the map (#2939): the top three never change by
-/// themselves while one is — a scrub (#2931), a pan, a pinch, a press. The
-/// camera's movers miss the scrub: the swipe moves the faces, not the camera,
-/// and markers arriving then would have picked the three again under the
-/// finger.
+/// themselves while one is — a pan, a pinch, a press. The camera's movers
+/// miss a finger held still: markers arriving then would have picked the
+/// three again under the finger.
 ///
 /// Recognises nothing and takes nothing: it watches the touches, alongside
 /// every other gesture and never prevented by one, until the last finger

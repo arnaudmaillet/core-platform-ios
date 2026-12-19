@@ -468,27 +468,6 @@ struct MapHaloHandoffUniforms: Equatable {
     /// a wide face's long side, its width over its height (1 a disc,
     /// `MapHaloShape.waveStretch`).
     var wave = SIMD4<Float>(1, 0, 0, 0)
-    /// The aim's halo bridge (#2982, `MapHaloBridge.Neck`; r28's liquid
-    /// neck): xy where the axis starts, on the heard face's edge (the two
-    /// outlines' nearest points), zw its unit way toward the target (points).
-    var axis = SIMD4<Float>()
-    /// x where the neck ends inside the heard face (or at the travelling
-    /// drop's head), y its near flank's radius (0: straight), z the waist's
-    /// place on the axis, w its half-width (0: no bridge) (points).
-    var near = SIMD4<Float>()
-    /// x where it ends inside the target, y its far flank's radius (points);
-    /// z the gap; w how far it has joined the target (0: its round tip).
-    var far = SIMD4<Float>()
-    /// How far it melts (points): x into the halo's shape, y into the
-    /// target's; z, w round the target's root, from where the target's
-    /// outline glows with it to where that has faded (points).
-    var melts = SIMD4<Float>()
-    /// The aimed target's shape the bridge joins: xy its centre, z its
-    /// radius (points; under 0.5, none), w its corner (radii).
-    var joint = SIMD4<Float>()
-    /// x the target's width over its height; w how much of the bridge shows
-    /// (0…1).
-    var link = SIMD4<Float>(1, 0, 0, 0)
 
     /// Until the frame says (`MapFacesScene.stepHandoff` sets it).
     static let defaultPixelsPerPoint = 3.0
@@ -534,19 +513,8 @@ struct MapHaloHandoffUniforms: Equatable {
     static func resting(
         on face: MapHaloShape, level: Float, brightness: Float, viewSize: CGSize
     ) -> MapHaloHandoffUniforms {
-        growing(on: face, inset: 0, growth: 1, level: level, brightness: brightness, viewSize: viewSize)
-    }
-
-    /// The halo on `face` as the aimed target's quiet pre-halo (#2906,
-    /// #2982 r24, `MapPreHalo`): its shape `inset` points inside the face's
-    /// visible edge at `growth` 0 — the landed drop's head not there at all
-    /// — and the halo at rest at 1 (`resting`, to the bit).
-    static func growing(
-        on face: MapHaloShape, inset: Double, growth: Double, level: Float, brightness: Float, viewSize: CGSize
-    ) -> MapHaloHandoffUniforms {
         let pad = face.reach * (1 + MapHaloHandoff.bloom) + Double(MapFaceHalo.fullReach) + 2
         let gone = Float(MapHaloHandoff.gone)
-        let grown = min(max(growth, 0), 1)
         var uniforms = MapHaloHandoffUniforms(
             bounds: SIMD4(
                 Float(face.centre.x - pad), Float(face.centre.y - pad),
@@ -554,14 +522,13 @@ struct MapHaloHandoffUniforms: Equatable {
             ),
             // The drop as it landed: its head on the face, at the largest disc
             // the face holds (#2785), melted in by the face's reach — no tail.
-            // Growing, the head grows from its centre with the shape.
             head: SIMD4(
-                Float(face.centre.x), Float(face.centre.y), Float(face.inscribedRadius * grown),
-                Float(MapHaloHandoff.melt * face.meltRadius * grown)
+                Float(face.centre.x), Float(face.centre.y), Float(face.inscribedRadius),
+                Float(MapHaloHandoff.melt * face.meltRadius)
             ),
-            tail: SIMD4(-1, 0, 0, Float(face.inscribedRadius * grown * MapHaloHandoff.tailTip)),
+            tail: SIMD4(-1, 0, 0, Float(face.inscribedRadius * MapHaloHandoff.tailTip)),
             from: SIMD4(Float(face.centre.x), Float(face.centre.y), gone, 1),
-            to: face.shape(at: face.visibleRadius - inset * (1 - grown)),
+            to: face.shape(at: face.visibleRadius),
             view: SIMD4(Float(viewSize.width), Float(viewSize.height), brightness, level),
             leaving: MapHaloShape(centre: face.centre, outlineRadius: 0, visibleRadius: 0, corner: 1, cuts: false),
             joining: face
@@ -664,8 +631,7 @@ extension MapHaloShape {
         edgeField(pixelsPerPoint: pixelsPerPoint)(point)
     }
 
-    /// `edgeDistance` as a function of the point, its badge's tip found once
-    /// (the halo bridge's neck reads it many times a frame, #2982).
+    /// `edgeDistance` as a function of the point, its badge's tip found once.
     func edgeField(pixelsPerPoint: Double) -> (CGPoint) -> Double {
         let centre = self.centre, visible = visibleRadius, corner = self.corner
         // The shader's `faceHalf`: its rectangle at its square's area.

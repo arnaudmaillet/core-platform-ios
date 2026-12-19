@@ -41,8 +41,8 @@ enum MapCalmCamera {
     static let longest: TimeInterval = 1
 
     /// The shape of a move `screens` screen widths away (at the zoom now)
-    /// from `fromZoom` to `toZoom`; `asked`, the ease the caller wanted (a
-    /// step's glide keeps it within `panDurations`). Under Reduce Motion,
+    /// from `fromZoom` to `toZoom`; `asked`, the ease the caller wanted
+    /// (kept within `panDurations`). Under Reduce Motion,
     /// the dip instead of the arc.
     static func shape(
         screens: Double, fromZoom: Double, toZoom: Double, asked: TimeInterval?, reducesMotion: Bool
@@ -74,8 +74,8 @@ enum MapCalmCamera {
     }
 
     /// The cause the usage measure gives a move of `shape` (#2935): the dip
-    /// is a cut, whoever asked for it (#2923's far reach, a far automatic
-    /// move); the others keep their caller's.
+    /// is a cut, whoever asked for it (a far automatic move); the others
+    /// keep their caller's.
     static func usageCause(of shape: Shape) -> MapUsageEvent.CameraCause? {
         shape == .dip ? .cut : nil
     }
@@ -142,7 +142,7 @@ extension MapboxCanvas {
     private func arc(to target: CameraOptions, outZoom: Double, duration: TimeInterval) {
         let state = map.cameraState
         let end = target.center ?? state.center
-        let longitude = MapSnappedReach.shortWay(
+        let longitude = MapboxCameraMath.shortWay(
             to: end.longitude, from: state.center.longitude, eastOnTie: end.longitude >= state.center.longitude
         )
         let middle = CLLocationCoordinate2D(
@@ -166,7 +166,7 @@ extension MapboxCanvas {
 
     /// The map layer dips for `dipOut` (the chrome never does), the
     /// destination appears a little wide and settles in `dipSettle`: a far
-    /// automatic move, and a step's cut (#2923, revision 2).
+    /// automatic move (#2923, revision 2).
     func dip(to target: CameraOptions) {
         let token = calmMoveToken
         mapView.camera.cancelAnimations()

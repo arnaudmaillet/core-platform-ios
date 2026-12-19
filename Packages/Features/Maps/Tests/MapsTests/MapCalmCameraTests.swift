@@ -52,18 +52,18 @@ struct MapCalmCameraTests {
 
     // MARK: The hop back
 
-    /// No camera move after a free move: the halo hops to the nearest post
-    /// in the comfort zone, a farther one left where it is.
+    /// No camera move after a free move: the halo comes back to the nearest
+    /// post in the comfort zone, a farther one left where it is.
     @Test func theHaloHopsToTheNearestPostInTheComfortZone() {
         let comfort = CGRect(x: 100, y: 100, width: 200, height: 300)
         let candidates = [
-            MapSnappedPick.Candidate(id: "edge", centre: CGPoint(x: 90, y: 240)),
-            MapSnappedPick.Candidate(id: "inside", centre: CGPoint(x: 200, y: 360)),
+            MapFocusPick.Candidate(id: "edge", centre: CGPoint(x: 90, y: 240)),
+            MapFocusPick.Candidate(id: "inside", centre: CGPoint(x: 200, y: 360)),
         ]
         let spot = CGPoint(x: 110, y: 240)
-        #expect(MapSnappedPick.nearest(to: spot, among: candidates) == "edge")
-        #expect(MapSnappedPick.nearest(to: spot, among: candidates, within: comfort) == "inside")
+        #expect(MapFocusPick.nearest(to: spot, among: candidates) == "edge")
+        #expect(MapFocusPick.nearest(to: spot, among: candidates, within: comfort) == "inside")
         // None inside: the nearest anywhere.
-        #expect(MapSnappedPick.nearest(to: spot, among: [candidates[0]], within: comfort) == "edge")
+        #expect(MapFocusPick.nearest(to: spot, among: [candidates[0]], within: comfort) == "edge")
     }
 }

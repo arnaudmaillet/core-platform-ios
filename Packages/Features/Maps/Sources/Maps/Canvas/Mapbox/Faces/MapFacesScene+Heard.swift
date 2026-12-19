@@ -264,7 +264,7 @@ extension MapFacesScene {
     }
 
     /// The halo out (it fades, `haloFade`) while the map is free, back on its
-    /// face once snapped (#2803).
+    /// face once a post is heard again (`MapFocusNavigator`).
     func setHaloSuppressed(_ suppressed: Bool) {
         guard suppressed != haloSuppressed else { return }
         haloSuppressed = suppressed

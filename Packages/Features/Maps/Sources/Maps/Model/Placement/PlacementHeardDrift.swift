@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// The heard face drifts toward the free map's centre as it grows (DEBUG
-/// `-map-free-nav` only, the owner 2026-12-17): near an edge or the chrome,
+/// The heard face drifts toward the free map's centre as it grows (#2996,
+/// the owner 2026-12-17): near an edge or the chrome,
 /// it no longer spills off the screen or under the top bar or the row. Only
 /// the face moves, never the camera.
 ///
@@ -11,14 +11,13 @@ import Foundation
 ///   most: a face already near the centre barely moves, and none ever
 ///   passes it.
 /// - Then it keeps `margin` inside the free map, as far as the cap allows.
-/// - The lens holds it there as a pinned focus (`PlacementLens.apply`): the
-///   other faces lay out round it, and the faces' springs carry it there and
-///   back, as they carry its growth. Past `PlacementConfig
-///   .satelliteTetherShift` its true point shows, a dot and a discreet
-///   tether — the satellites' (`PlacementLayout.tethers`).
+/// - The lens holds it there (`PlacementLens.apply`): the other faces lay
+///   out round it, and the faces' springs carry it there and back, as they
+///   carry its growth. Past `PlacementConfig.tetherShift` its true point
+///   shows, a dot and a discreet tether (`PlacementLayout.tethers`).
 ///
-/// Pure: the snapped map (the flag off) has none (`PlacementConfig
-/// .heardDrift` nil).
+/// Pure: the map's config has it (`PlacementConfig.map`); the engine's own
+/// tests run without (`PlacementConfig.heardDrift` nil).
 struct PlacementHeardDrift: Sendable, Equatable {
     /// The farthest the heard face drifts, a share of its heard size (its
     /// larger side): about half (the owner 2026-12-17).
@@ -67,15 +66,5 @@ struct PlacementHeardDrift: Sendable, Equatable {
             x: axis(centre.x, Double(area.minX) + width, Double(area.maxX) - width),
             y: axis(centre.y, Double(area.minY) + height, Double(area.maxY) - height)
         )
-    }
-}
-
-extension PlacementConfig {
-    /// This config with the heard face's drift toward the free map's centre
-    /// when `drifts` (`-map-free-nav`), none otherwise.
-    func drifting(_ drifts: Bool) -> PlacementConfig {
-        var config = self
-        config.heardDrift = drifts ? .standard : nil
-        return config
     }
 }

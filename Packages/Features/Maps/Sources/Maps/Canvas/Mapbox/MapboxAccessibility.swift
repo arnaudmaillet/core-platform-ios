@@ -12,7 +12,8 @@ import UIKit
 ///   running, or `-maps-a11y-dump`. Nobody else asks. When they stop, the
 ///   map view's own default comes back.
 /// - **Activating one is the tap**: a marker's goes through `selectMarker`
-///   (the layer's tap), packed dots zoom to them.
+///   (the layer's tap), packed dots zoom to them. Every visible face is one,
+///   so moving through the posts is VoiceOver's own swipe.
 /// - **No empty country is read** (#2729): the map draws nothing for one.
 /// - ⚠️ **A MAP VIEW HANDED ITS OWN `accessibilityElements` HIDES EVERY
 ///   SUBVIEW IT DOES NOT LIST**: the Mapbox logo, the (i) and the compass
@@ -104,31 +105,7 @@ final class MapboxAccessibility {
             elements += [ornaments.logoView, ornaments.attributionButton, ornaments.compassView]
         }
         mapView.accessibilityElements = elements
-        mapView.accessibilityCustomRotors = [postsRotor(built, in: canvas)]
         if dumps { dump(mapView) }
-    }
-
-    /// Snapped navigation's rotor (#2803): "Posts" steps through the posts
-    /// by distance from the focused one; each step focuses the post, glides
-    /// to it and says where it is.
-    private func postsRotor(_ built: [(MapboxAccessibilitySpec.Item, Any)], in canvas: MapboxCanvas)
-        -> UIAccessibilityCustomRotor {
-        let markers: [(id: String, label: String, element: NSObject)] = built.compactMap { item, element in
-            guard case .marker(let id) = item.target, let element = element as? NSObject else { return nil }
-            return (id, item.label, element)
-        }
-        return UIAccessibilityCustomRotor(name: "Posts") { [weak canvas] predicate in
-            guard let canvas else { return nil }
-            let order = canvas.snappedRotorOrder(markers.map(\.id))
-            let current = markers.first { $0.element === predicate.currentItem.targetElement }?.id
-                ?? canvas.snappedNav.focusedID
-            let index = current.flatMap { order.firstIndex(of: $0) }
-            let next = predicate.searchDirection == .next ? (index ?? -1) + 1 : (index ?? order.count) - 1
-            guard order.indices.contains(next),
-                  let marker = markers.first(where: { $0.id == order[next] }) else { return nil }
-            canvas.snappedRotorStep(to: marker.id, label: marker.label)
-            return UIAccessibilityCustomRotorItemResult(targetElement: marker.element, targetRange: nil)
-        }
     }
 
     private func element(for item: MapboxAccessibilitySpec.Item, in canvas: MapboxCanvas) -> Any? {

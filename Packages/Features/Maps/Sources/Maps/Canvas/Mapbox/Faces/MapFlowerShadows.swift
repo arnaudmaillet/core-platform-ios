@@ -20,7 +20,7 @@ struct MapFlowerInstance: Equatable {
 
     static let field: Float = 0
     static let dot: Float = 1
-    /// The free map's reticle (DEBUG `-map-free-nav`, `MapFreeNavReticle`).
+    /// The reticle at the focus spot (`MapFreeNavReticle`).
     static let reticle: Float = 2
 }
 
@@ -62,9 +62,8 @@ enum MapFlowerShadows {
     /// petal's nearest edge, rising as `t` to this power — clear at the dot,
     /// a third of its darkest half way, darkest at the petal.
     static let gradientCurve = 1.6
-    /// A satellite's tether's darkness, a share of a petal's (#2982, the
-    /// owner 2026-12-16: a discreet tether from the face in its crown to its
-    /// true point — long ones across the map are common).
+    /// A tether's darkness, a share of a petal's (the owner 2026-12-16: a
+    /// discreet tether from the drifted heard face to its true point).
     static let tetherStrength = 0.35
 
     /// A shadow's darkness along it, 0…1 of `shadowOpacity`: 0 at the dot
@@ -76,7 +75,7 @@ enum MapFlowerShadows {
 
     /// A flower as the frame draws it: its anchor, its dot on the screen,
     /// the scale there (a tilted camera's distance), and its petals drawn
-    /// now; its shadows' share of their darkness (1; a satellite's tether,
+    /// now; its shadows' share of their darkness (1; a tether,
     /// `tetherStrength`).
     struct Flower {
         let anchor: String
@@ -241,7 +240,7 @@ enum MapFlowerShaders {
         return o;
     }
 
-    // The free map's reticle (`MapFreeNavReticle`): a dot and a thin ring,
+    // The reticle (`MapFreeNavReticle`): a dot and a thin ring,
     // white, over their own soft shadow a little lower; x the ring's radius,
     // y its half width, w the dot's radius; colour.w the opacity.
     static float4 reticleColour(FlowerOut in) {
@@ -359,7 +358,7 @@ enum MapFlowerShaders {
         // The dot reads "around here" (#2930): posts stand at neighbourhood
         // precision, so nothing marks an exact point — a soft white area,
         // no crisp edge, no hairline, over a wide faint shadow that keeps it
-        // on the light map, the satellite and the globe alike.
+        // on the light map, the satellite imagery and the globe alike.
         float alpha = in.colour.w;
         float r = in.extra.w;
         float dist = length(in.pt - in.shape.xy);
@@ -376,8 +375,8 @@ enum MapFlowerShaders {
 extension MapFacesScene {
     /// The frame's flower pass (#2863): the last layout's flowers, and those
     /// it dropped while their petals glide home, from where their faces
-    /// stand now — and its satellites' tethers (#2982), each a flower of one
-    /// petal on its own true point, fainter. Remembers the dots drawn, for
+    /// stand now — and the drifted heard face's tether (#2996), a flower of
+    /// one petal on its own true point, fainter. Remembers the dots drawn, for
     /// the taps.
     func flowerPass(_ frame: MapFacesFrame) -> MapFlowerPass {
         var flowers: [MapFlowerShadows.Flower] = []
@@ -421,10 +420,10 @@ extension MapFacesScene {
         #endif
     }
 
-    /// `layout`'s flowers and its satellites' tethers (#2982): each tether a
-    /// flower of one petal, the satellite, on its own true point, keyed
-    /// apart (`tetheredID`) so it closes as a flower does — its face gliding
-    /// home, its shadow shortening to nothing, its dot fading.
+    /// `layout`'s flowers and its tethers (#2996): each tether a flower of
+    /// one petal, the drifted heard face, on its own true point, keyed apart
+    /// (`tetheredID`) so it closes as a flower does — its face gliding home,
+    /// its shadow shortening to nothing, its dot fading.
     static func drawnFlowers(_ layout: PlacementLayout?) -> [String: [String]] {
         guard let layout else { return [:] }
         var drawn = layout.flowers
@@ -432,7 +431,7 @@ extension MapFacesScene {
         return drawn
     }
 
-    /// The satellite a tether's key stands for; nil for a flower's.
+    /// The face a tether's key stands for; nil for a flower's.
     static func tetheredID(_ key: String) -> String? {
         key.hasPrefix(tetherPrefix) ? String(key.dropFirst(tetherPrefix.count)) : nil
     }

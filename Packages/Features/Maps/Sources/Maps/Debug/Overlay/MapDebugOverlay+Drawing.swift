@@ -32,13 +32,12 @@ extension MapDebugOverlay {
         return CGRect(x: slot.centre.x - width, y: slot.centre.y - height, width: width * 2, height: height * 2)
     }
 
-    // MARK: - The base: reach, groups, the three, status, log
+    // MARK: - The base: groups, the three, status, log
 
     func buildBase() -> MapDebugDrawing {
         var drawing = MapDebugDrawing()
         guard let canvas, isOn else { return drawing }
         if hub.isOn(.groups) { drawGroups(&drawing, canvas) }
-        if hub.isOn(.reach) { drawReach(&drawing, canvas) }
         if hub.isOn(.top) { drawTopThree(&drawing, canvas) }
         var lines: [(text: String, color: UIColor)] = []
         if hub.isOn(.status) { lines += statusLines(&drawing, canvas) }
@@ -67,20 +66,17 @@ extension MapDebugOverlay {
     /// comfort zone.
     private func statusLines(_ drawing: inout MapDebugDrawing, _ canvas: MapboxCanvas) -> [(text: String, color: UIColor)] {
         let state = canvas.map.cameraState
-        let navigator = canvas.snappedNav
+        let navigator = canvas.focusNav
         let free = canvas.topThreeViewport
-        let spot = canvas.snappedFocusSpot
+        let spot = canvas.focusSpot
         drawing.line(CGPoint(x: free.minX, y: spot.y), CGPoint(x: free.maxX, y: spot.y), MapDebugPalette.focus, width: 1,
                      dash: [8, 4])
         drawing.circle(spot, 5, MapDebugPalette.focus, width: 1.5)
-        if let comfort = canvas.snappedComfortZone {
+        if let comfort = canvas.focusComfortZone {
             drawing.rect(comfort, MapDebugPalette.focus.withAlphaComponent(0.5), width: 1, dash: [2, 4])
         }
-        // The spot as the pick reads it (the free map's centre with -map-free-nav).
-        let share = Double((spot.y - free.minY) / max(free.height, 1))
-        drawing.label(String(format: "focus spot %.0f %%", share * 100),
-                      at: CGPoint(x: free.maxX - 50, y: spot.y), MapDebugPalette.focus, below: true)
-        let mode = navigator.mode.isFree ? "free" : (navigator.isFlying ? "flying" : "snapped")
+        drawing.label("focus spot", at: CGPoint(x: free.maxX - 50, y: spot.y), MapDebugPalette.focus, below: true)
+        let mode = navigator.mode.isFree ? "free" : "heard"
         return [
             (String(format: "zoom %.2f  pitch %.0f°  %@  focus %@", Double(state.zoom), Double(state.pitch), mode,
                     navigator.focusedID ?? "-"), MapDebugPalette.text),
