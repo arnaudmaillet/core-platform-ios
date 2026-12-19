@@ -26,12 +26,16 @@ extension SnapFeedViewController {
             let page = activeSnapCell.map { SnapBarGround.mirrorPicture(in: $0.chrome).image } ?? nil
             SnapBarGround.mirrorPicture(in: chrome).image = page ?? flight.sourcePicture.flatMap(MediaBackdrop.blurred)
         }
+        // #3044: the actions beside Follow, the caption and the sound one row.
+        let besideFollow = footerShows && layoutBars.actionsBesideFollow
+        chrome.setActionsBesideFollow(besideFollow)
         let id = model.id
         SnapPageFooter.apply(
             to: chrome, shows: footerShows, model: model, likeCount: viewModel.visibleLikeCount(for: model),
             onEmote: { [weak self] emote in self?.layoutBars.react(with: emote, to: id) },
             // 💬 (#2779): the sheet at rest, its own field.
-            onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id) }
+            onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id) },
+            actionsBesideFollow: besideFollow
         )
         // A page configured with the side list open takes its pose.
         SnapFooterReveal.apply(sideList?.progress ?? 0, to: chrome)

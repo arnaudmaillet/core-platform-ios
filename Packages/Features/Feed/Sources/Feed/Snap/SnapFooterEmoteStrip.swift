@@ -69,8 +69,9 @@ final class SnapFooterEmoteStrip: UIScrollView, UIScrollViewDelegate, Horizontal
     private(set) var countsPost: PostID?
     private var countSource: ((Emote) -> Int)?
     /// Where it may rest inside the bar's fold (#2779): the icons' notches
-    /// (`SnapFooterActionGroup.notches`). Past the last, free.
-    var notches: [CGFloat] { SnapFooterActionGroup.notches }
+    /// (`SnapFooterActionGroup.notches`). Past the last, free. None once
+    /// the icons stand beside Follow (#3044): the strip scrolls freely.
+    var notches: [CGFloat] = SnapFooterActionGroup.notches
     /// How many notches the offset is at or past: a tick when it changes
     /// under the finger.
     private var notchesPassed = 0

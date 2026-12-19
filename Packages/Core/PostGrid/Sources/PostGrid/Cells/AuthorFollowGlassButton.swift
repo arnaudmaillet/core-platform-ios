@@ -60,6 +60,11 @@ import UIKit
 ///   reaches 44 pt; its trailing edge is the line's to keep.
 /// - The glass is made once in a window: off one, it is a plain button with
 ///   the same content (a glass made off screen stalls headless CI).
+///
+/// FOLDED TO ITS GLYPH (#3044, `setFolded`): where the line beside it is too
+/// short for the name, Follow is the person-plus glyph alone
+/// (`AppSymbol.signup`, Unfollow's mirror) in the same round glass and ink,
+/// and VoiceOver still says "Follow". Requested is a glyph already.
 public final class AuthorFollowGlassButton: UIButton {
     /// THE INK ON THE GLASS: the primary as text on a dark ground, lighter
     /// than the primary itself, which read too deep on the glass over a
@@ -106,6 +111,9 @@ public final class AuthorFollowGlassButton: UIButton {
     /// Whether its glass is dematerializing where it stands, before the
     /// button leaves the line (`hide`).
     public private(set) var isLeaving = false
+    /// Whether Follow and Follow back show the person-plus glyph alone
+    /// (`setFolded`, #3044).
+    public private(set) var isFolded = false
 
     /// A glyph's glass is round: as wide as the host makes it tall. Under
     /// required, over a glyph's lowered hugging.
@@ -164,7 +172,7 @@ public final class AuthorFollowGlassButton: UIButton {
         self.offer = offer
         let seen = animated && window != nil
         applyAccessibility()
-        if let face = Self.face(for: offer, wording: wording) {
+        if let face = Self.face(for: offer, wording: wording, folded: isFolded) {
             present(face, animated: seen)
             return
         }
@@ -174,10 +182,13 @@ public final class AuthorFollowGlassButton: UIButton {
         hide(animated: seen)
     }
 
-    /// The face an offer shows at rest; nil when it shows no button.
-    public static func face(for offer: AuthorFollowOffer, wording: AuthorFollowOffer.Wording) -> Face? {
+    /// The face an offer shows at rest — `folded`, Follow's glyph (#3044);
+    /// nil when it shows no button.
+    public static func face(
+        for offer: AuthorFollowOffer, wording: AuthorFollowOffer.Wording, folded: Bool = false
+    ) -> Face? {
         switch offer {
-        case .follow, .followBack: .word(offer.buttonTitle(wording) ?? "Follow")
+        case .follow, .followBack: folded ? .glyph(.signup) : .word(offer.buttonTitle(wording) ?? "Follow")
         // Requested is the line's word now (the owner, 2026-12-19).
         case .requested, .following, .none: nil
         }
@@ -215,6 +226,22 @@ public final class AuthorFollowGlassButton: UIButton {
         }
         return configuration
     }
+
+    /// Folds Follow and Follow back into the person-plus glyph (#3044), or
+    /// unfolds them back into their word, at once: the host decides it per
+    /// layout pass, from its measured widths. Requested keeps its glyph.
+    public func setFolded(_ folded: Bool) {
+        guard folded != isFolded else { return }
+        isFolded = folded
+        guard !isHidden, let face = Self.face(for: offer, wording: wording, folded: folded) else { return }
+        UIView.performWithoutAnimation {
+            setFace(face)
+            apply(face, glass: wearsGlass)
+        }
+    }
+
+    /// Whether a round glyph shows. Tests.
+    public var showsRoundFace: Bool { !isHidden && face.word == nil }
 
     // MARK: - States, UIKit's motion
 
