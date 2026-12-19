@@ -409,9 +409,14 @@ struct ConversationThreadSendAndMuteTests {
         let row = try #require(cell("Message p1", in: screen))
         #expect(row.delivery == .failed)
         #expect(row.row.alpha == 1)
-        row.row.onReplyTap?()
+        row.row.onRetry?()
         #expect(driver.retried == ["p1"])
         #expect(driver.replies.isEmpty, "a failed message was answered instead of retried")
+        // No reply of any kind on a failed message (#3043): no swipe, no
+        // menu item, no VoiceOver action.
+        #expect(!row.row.canReply)
+        #expect(row.row.accessibilityCustomActions == nil)
+        #expect(!screen.debugMenuTitles(for: "p1").contains("Reply"))
     }
 
     // MARK: - No flicker (#725)
