@@ -284,18 +284,13 @@ package final class SecuritySettingsViewController: UIViewController {
     private static func sessionPlaceholder(_ index: Int) -> UIListContentConfiguration {
         var content = UIListContentConfiguration.subtitleCell()
         content.text = index.isMultiple(of: 2) ? "iPhone" : "Web browser"
-        content.secondaryText = index.isMultiple(of: 2) ? "iOS 27.0 · This device" : "Signed in 3 days ago"
+        content.secondaryText = index.isMultiple(of: 2)
+            ? "iOS 27.0 · This device" : "Signed in " + TimeText.string(Date(timeIntervalSinceNow: -3 * 86_400), as: .spokenAge)
         content.image = AppSymbol.smartphone.image(role: .control)
         return content
     }
 
     // MARK: - Rows
-
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter
-    }()
 
     /// "iOS 27.0 · This device", "Web browser · Signed in 3 days ago".
     package static func sessionSubtitle(_ session: AccountSession, now: Date = Date()) -> String {
@@ -304,7 +299,7 @@ package final class SecuritySettingsViewController: UIViewController {
         if session.isCurrent {
             parts.append("This device")
         } else if let signedInAt = session.signedInAt {
-            parts.append("Signed in \(relativeFormatter.localizedString(for: signedInAt, relativeTo: now))")
+            parts.append("Signed in \(TimeText.string(signedInAt, as: .spokenAge, now: now))")
         }
         return parts.joined(separator: " · ")
     }

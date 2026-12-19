@@ -38,7 +38,7 @@ final class ConversationRowView: UIView {
     private var spokenDetails: [String] = []
     /// The last message's emotes animate (`EmoteLabel` marks plain `text`).
     private let previewLabel = EmoteLabel()
-    private let timeLabel = UILabel()
+    private let timeLabel = TimeLabel()
     private let mutedIcon = UIImageView(image: AppSymbol.bellSlash.image(role: .mark))
     private let pinnedIcon = UIImageView(image: AppSymbol.bookmark.image(role: .mark))
     /// The unread count, under the time at the row's trailing edge (#2049).
@@ -123,7 +123,7 @@ final class ConversationRowView: UIView {
         }
         sharedPostTile.configure(model.sharedPostThumb, pipeline: imagePipeline)
         textClearsTile?.isActive = !sharedPostTile.isHidden
-        timeLabel.text = model.timeText
+        timeLabel.show(model.lastActivityAt, as: .age)
         mutedIcon.isHidden = !model.isMuted
         applyUnreadStyle(model.isUnread)
         // Unread rows play first in the Messages list's sequence
@@ -148,7 +148,7 @@ final class ConversationRowView: UIView {
             Self.unreadWords(model),
             model.isPinned ? "Pinned" : nil,
             model.isMuted ? "Muted" : nil,
-            model.timeText,
+            model.spokenTimeText,
             model.previewLine
         ]
         spokenDetails = states.compactMap(\.self).filter { !$0.isEmpty }

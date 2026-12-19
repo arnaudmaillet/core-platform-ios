@@ -1,5 +1,6 @@
 import CoreModels
 import CoreStorage
+import DesignSystem
 import MediaCore
 import MediaCoreFixtures
 import Testing
@@ -220,6 +221,18 @@ struct ConversationThreadMediaTests {
         screen.view.layoutIfNeeded()
         #expect(screen.debugMenuTitles(for: "v1") == ["Reply", "Delete"])
         #expect(screen.debugMenuTitles(for: "p1").contains("Copy"), "the photo's menu changed")
+    }
+
+    /// The long press is headed by the message's full date and time
+    /// (#3028): the row shows the hour alone, the day pill the day.
+    @Test func aMessagesMenuIsHeadedByItsFullDateAndTime() {
+        let photo = ConversationThreadMedia(kind: .image, url: URL(string: "mock://asset/p1"), aspectRatio: 1)
+        let message = Self.message("p1", media: photo, mine: false)
+        let (screen, _, window) = screen(messages: [message])
+        defer { window.isHidden = true }
+        screen.view.layoutIfNeeded()
+        #expect(screen.debugMenuHeading(for: "p1") == TimeText.string(message.sentAt, as: .fullDateTime))
+        #expect(screen.debugMenuTitles(for: "p1").contains("Copy"), "the actions stay")
     }
 
     private static func allLabels(in view: UIView) -> [UILabel] {

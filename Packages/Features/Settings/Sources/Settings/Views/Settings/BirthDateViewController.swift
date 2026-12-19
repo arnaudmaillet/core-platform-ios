@@ -114,7 +114,7 @@ package final class BirthDateViewController: UIViewController {
 
     private func confirm() {
         guard BirthDatePolicy.check(chosen, today: today()) == .ok, hasChosen, !isSaving else { return }
-        let formatted = DateFormatter.localizedString(from: picker.date, dateStyle: .long, timeStyle: .none)
+        let formatted = TimeText.string(picker.date, as: .longDate)
         let alert = UIAlertController(
             title: "Save \(formatted)?",
             message: "You can't change it yourself afterwards.",

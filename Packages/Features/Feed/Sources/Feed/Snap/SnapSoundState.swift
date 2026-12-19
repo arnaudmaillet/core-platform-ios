@@ -108,11 +108,9 @@ struct SnapSoundState {
         return [title, sound.artist].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// "@handle" off the meta line ("@handle · 3m"), the author's name
-    /// otherwise.
+    /// The author's handle without its "@", the author's name otherwise.
     static func handle(of model: FeedItemDisplayModel) -> String {
-        let first = model.metaText.components(separatedBy: " · ").first ?? ""
-        return first.hasPrefix("@") ? String(first.dropFirst()) : model.authorName
+        model.handleText.isEmpty ? model.authorName : String(model.handleText.dropFirst())
     }
 
     /// The cover that is the SOUND's — its artwork, a note for a song that has

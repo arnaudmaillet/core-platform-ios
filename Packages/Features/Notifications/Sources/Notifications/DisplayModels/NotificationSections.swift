@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import Foundation
 
 /// One section of the notifications list.
@@ -51,7 +52,7 @@ public struct NotificationSection: Equatable, Sendable {
     public var title: String {
         switch kind {
         case .new: "New"
-        case .yesterday: "Yesterday"
+        case .yesterday: TimeText.yesterday
         case .lastWeek: "Last week"
         case .lastMonth: "Last month"
         case .lastYear: "Last year"

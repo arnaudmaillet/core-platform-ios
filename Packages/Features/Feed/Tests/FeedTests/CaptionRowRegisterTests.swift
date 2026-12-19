@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import PostGrid
 import Testing
 import UIKit
@@ -25,9 +26,7 @@ struct CaptionRowRegisterTests {
     private static let now = Date(timeIntervalSince1970: 1_770_000_000 + 12 * 7 * 86_400)
 
     private static var cardSpelling: String {
-        PostMetadata.compactAge(
-            ofMillis: Int64(published.timeIntervalSince1970 * 1000), now: now
-        )
+        TimeText.string(published, as: .age, now: now)
     }
 
     /// The HYDRATED row — what the page shows once its entry has landed.
@@ -69,8 +68,6 @@ struct CaptionRowRegisterTests {
         // weeks. Comparing the literal text would pin the clock instead of the
         // formatter, which is how this repo has failed CI before.
         #expect(!seeded.timestampText.contains("week"))
-        #expect(seeded.timestampText == PostMetadata.compactAge(
-            ofMillis: Int64(Self.published.timeIntervalSince1970 * 1000)
-        ))
+        #expect(seeded.timestampText == TimeText.string(Self.published, as: .age))
     }
 }

@@ -361,13 +361,6 @@ final class ConversationThreadViewController: UIViewController {
     private(set) var pendingFlashID: String?
     private var lastPreviewSize: CGSize = .zero
 
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
     init(
         driver: any ConversationThreadDriving,
         mode: ConversationThreadMode,
@@ -548,10 +541,10 @@ final class ConversationThreadViewController: UIViewController {
         if transitionCoordinator != nil { UIView.performWithoutAnimation(layOut) } else { layOut() }
     }
 
-    /// What "now" is for the day titles — the clock, unless a test fixes it.
+    /// The clock the day titles read and follow: the app's, unless a test fixes it.
     /// ⚠️ A run crossing midnight read the clock twice, the seed's day and the
     /// title's on either side of it: "October 8" where "Yesterday" was due.
-    var dayClock: () -> Date = Date.init
+    var dayClock: MinuteClock = .shared
 
     // MARK: - Setup
 
@@ -674,7 +667,7 @@ final class ConversationThreadViewController: UIViewController {
             guard let self,
                   case .day(let day) = self.dataSource.sectionIdentifier(for: indexPath.section)
             else { return }
-            header.configure(title: DayTitleFormatter.title(for: day, now: dayClock()))
+            header.configure(day: day, clock: dayClock)
         }
         dataSource = UICollectionViewDiffableDataSource<Section, Item>(
             collectionView: collectionView
@@ -1430,7 +1423,7 @@ final class ConversationThreadViewController: UIViewController {
                 authorName: name,
                 // A text of the viewer's on its way, or failed, has no time
                 // yet: the spinner or the mark stands in its place (#725).
-                metaText: isAwaitingDelivery(message) ? "" : Self.timeFormatter.string(from: message.sentAt),
+                metaText: isAwaitingDelivery(message) ? "" : TimeText.string(message.sentAt, as: .clock),
                 body: body,
                 avatarURL: name == "Member" ? nil : writer.avatarURL
             ),
@@ -1469,7 +1462,7 @@ final class ConversationThreadViewController: UIViewController {
         cell.loaderDelay = sendingLoaderDelay
         cell.setDelivery(
             Self.deliveryBesideName(of: message),
-            time: Self.timeFormatter.string(from: message.sentAt)
+            time: TimeText.string(message.sentAt, as: .clock)
         )
         if message.isMine, message.media == nil, message.delivery == .failed {
             cell.row.onReplyTap = { [weak self] in self?.driver.retry(messageID) }
@@ -1478,7 +1471,7 @@ final class ConversationThreadViewController: UIViewController {
             arrivalStarts[messageID] = mediaTime()
             cell.playArrival()
         } else if deliveredIDs.remove(messageID) != nil {
-            cell.playDelivered(revealing: Self.timeFormatter.string(from: message.sentAt))
+            cell.playDelivered(revealing: TimeText.string(message.sentAt, as: .clock))
         }
         configureVoice(cell.voiceView, for: message)
         cell.tucksVoice = voice || (message.sharedPost != nil && body.isEmpty)  // a lone shared post too (#2742)
@@ -1523,7 +1516,7 @@ final class ConversationThreadViewController: UIViewController {
             let row = pending.remove(at: index)
             guard let path = dataSource.indexPath(for: .message(row.id)),
                   let cell = collectionView.cellForItem(at: path) as? ThreadRowCell else { continue }
-            cell.playDelivered(revealing: Self.timeFormatter.string(from: message.sentAt), carryingSpinner: false)
+            cell.playDelivered(revealing: TimeText.string(message.sentAt, as: .clock), carryingSpinner: false)
             deliveredEarly.insert(message.id)
             played = true
         }
@@ -1794,6 +1787,8 @@ final class ConversationThreadViewController: UIViewController {
     private func menu(at indexPath: IndexPath) -> UIMenu? {
         guard case .message(let id) = dataSource.itemIdentifier(for: indexPath),
               let message = messagesByID[id] else { return nil }
+        // Headed by the full date and time (#3028): the row shows the hour alone.
+        let heading = TimeText.string(message.sentAt, as: .fullDateTime)
         let reply = UIAction(title: "Reply", image: AppSymbol.replyArrow.image(role: .control)) {
             [weak self] _ in self?.driver.beginReply(to: id)
         }
@@ -1811,17 +1806,18 @@ final class ConversationThreadViewController: UIViewController {
             [weak self] _ in self?.confirmDelete(id)
         }
         let canPost = group?.canPost != false
-        if let post = message.sharedPost { return sharedPostMenu(post, reply: reply, delete: delete, canPost: canPost) }
+        if let post = message.sharedPost {
+            return sharedPostMenu(post, heading: heading, reply: reply, delete: delete, canPost: canPost)
+        }
         // A channel's reader reads (#2215): no Reply, and nothing of theirs to delete.
         if group?.canPost == false {
-            return message.media?.kind == .voice ? nil : UIMenu(children: [copy, select, forward])
+            return message.media?.kind == .voice ? nil : UIMenu(title: heading, children: [copy, select, forward])
         }
         // A voice message has no text to copy or select, and forwarding it
         // waits for a later issue (#2103): Reply and Delete.
-        if message.media?.kind == .voice {
-            return UIMenu(children: [reply, UIMenu(options: .displayInline, children: [delete])])
-        }
-        return UIMenu(children: [reply, copy, select, forward, UIMenu(options: .displayInline, children: [delete])])
+        let deletion = UIMenu(options: .displayInline, children: [delete])
+        if message.media?.kind == .voice { return UIMenu(title: heading, children: [reply, deletion]) }
+        return UIMenu(title: heading, children: [reply, copy, select, forward, deletion])
     }
 
     private func selectText(of messageID: String) {
@@ -2446,6 +2442,9 @@ extension ConversationThreadViewController {
         }
         return menu.children.flatMap(titles)
     }
+
+    /// The long-press menu's heading for a message: its full date. Tests.
+    func debugMenuHeading(for id: String) -> String? { dataSource.indexPath(for: .message(id)).flatMap { menu(at: $0)?.title } }
     #endif
 }
 

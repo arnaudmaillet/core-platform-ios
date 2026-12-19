@@ -1,10 +1,11 @@
 import UIKit
 
 /// The floating day chip pinned atop each day of a stream — "Today",
-/// "Yesterday", "July 14" — as a collection view's section header.
+/// "Yesterday", "Monday", "14 July" — as a collection view's section header.
 ///
 /// The chat transcript's day chip, shared so a conversation and a text post's
-/// comments can both carry it; the words come from `DayTitleFormatter`. Pin it
+/// comments can both carry it; the words are `TimeText`'s day role, kept
+/// alive by `MinuteClock` ("Today" turns into "Yesterday" at midnight). Pin it
 /// with `NSCollectionLayoutBoundarySupplementaryItem.pinToVisibleBounds` so the
 /// current day stays on screen while its rows scroll under it.
 ///
@@ -14,7 +15,7 @@ public final class DayPillHeaderView: UICollectionReusableView {
     public static let elementKind = "day-pill-header"
 
     private let chip = UIVisualEffectView(effect: nil)
-    private let label = UILabel()
+    private let label = TimeLabel()
     private var chipBottom: NSLayoutConstraint!
 
     /// The space above the chip, from the band's top.
@@ -62,9 +63,19 @@ public final class DayPillHeaderView: UICollectionReusableView {
         chip.layer.cornerRadius = chip.bounds.height / 2
     }
 
+    /// The chip names `day` (`TimeRole.day`) and follows `clock`.
+    public func configure(day: Date, clock: MinuteClock = .shared) {
+        label.show(day, as: .day, clock: clock)
+    }
+
+    /// The chip says `title`, a fixed word that is no day's.
     public func configure(title: String) {
+        label.show(nil, as: .day)
         label.text = title
     }
+
+    /// What the chip says. Tests.
+    public var title: String? { label.text }
 
     /// The space under the chip, for a host whose rows sit differently
     /// (#2238); `bottomGap` unless set.

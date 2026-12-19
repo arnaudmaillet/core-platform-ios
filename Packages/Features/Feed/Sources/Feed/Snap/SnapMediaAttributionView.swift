@@ -24,7 +24,7 @@ import UIKit
 ///   something else blurs the old content out and the new in, inside the
 ///   item (`BarItemContentTransition`) — the identity pill's mechanism. The
 ///   glass platter never morphs.
-final class SnapMediaAttributionView: UIView {
+final class SnapMediaAttributionView: UIView, TimeTicking {
     /// The bar-bubble invariant: every bubble on the feed's bars — back
     /// button, identity pill wrapper, and all three toolbar bubbles — renders
     /// 36pt tall (the bar item wrapper's own height on iOS 26), so the system
@@ -243,15 +243,38 @@ final class SnapMediaAttributionView: UIView {
         case note
     }
 
-    /// The second line `sound` puts under `model`'s name.
-    private static func line(for model: FeedItemDisplayModel, sound: SoundCredit) -> String {
+    /// The second line `sound` puts under `model`'s name, read at `now`.
+    private static func line(for model: FeedItemDisplayModel, sound: SoundCredit, now: Date = Date()) -> String {
         switch sound {
         case .sound(let line): line
         case .none: "No audio"
         // Derived attribution until the BFF carries track metadata; non-audio
-        // posts fall back to the handle/time meta line.
-        case .unresolved: model.audioText ?? model.metaText
+        // posts fall back to the handle/time meta line, its age alive (#3028).
+        case .unresolved: model.audioText ?? model.metaText(now: now)
         }
+    }
+
+    /// Whether the second line carries the post's age: the meta line.
+    private static func showsAge(_ model: FeedItemDisplayModel, sound: SoundCredit) -> Bool {
+        if case .unresolved = sound { return model.audioText == nil && model.publishedAt != nil }
+        return false
+    }
+
+    /// The pill as VoiceOver reads it: the age spoken whole ("3 minutes ago").
+    private static func spokenLabel(for model: FeedItemDisplayModel, sound: SoundCredit, now: Date) -> String {
+        let line = showsAge(model, sound: sound) ? model.spokenMetaText(now: now) : line(for: model, sound: sound, now: now)
+        return "\(model.authorName), \(line)"
+    }
+
+    /// The minute clock's tick (#3028): the meta line's age read again, the
+    /// line redrawn only when its words changed.
+    func timeDidTick(now: Date) {
+        guard let model = renderedModel, Self.showsAge(model, sound: renderedSound) else { return }
+        let line = Self.line(for: model, sound: renderedSound, now: now)
+        guard line != trackLabel.text else { return }
+        trackLabel.text = line
+        accessibilityLabel = Self.spokenLabel(for: model, sound: renderedSound, now: now)
+        shownContentKey = Self.contentKey(for: model, sound: renderedSound, cover: renderedCover)
     }
 
     /// The picture the round cover draws, nil for the note.
@@ -315,7 +338,10 @@ final class SnapMediaAttributionView: UIView {
         renderedCover = cover
         shownContentKey = Self.contentKey(for: model, sound: sound, cover: cover)
         renderedSoundLine = soundLine
-        let line = Self.line(for: model, sound: sound)
+        let now = MinuteClock.shared.now
+        let line = Self.line(for: model, sound: sound, now: now)
+        let spoken = Self.spokenLabel(for: model, sound: sound, now: now)
+        if Self.showsAge(model, sound: sound) { MinuteClock.shared.follow(self) } else { MinuteClock.shared.unfollow(self) }
         postID = model.id
         let url = Self.coverURL(for: model, cover: cover)
         let id = model.id
@@ -327,7 +353,7 @@ final class SnapMediaAttributionView: UIView {
             if isNewPost { self.resetSpin() }
             self.titleLabel.text = model.authorName
             self.trackLabel.text = line
-            self.accessibilityLabel = "\(model.authorName), \(line)"
+            self.accessibilityLabel = spoken
             self.accessibilityHint = soundLine == nil ? nil : "Opens the sound"
             // The cover through the slot, at the swap (#1772): one in memory
             // is drawn in this pass — the blur's new still pictures it — and a

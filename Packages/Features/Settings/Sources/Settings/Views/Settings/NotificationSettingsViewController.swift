@@ -196,25 +196,15 @@ package final class NotificationSettingsViewController: UIViewController {
 
     // MARK: - Copy
 
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
     /// Today: a time. Another day — the Notifications toolbar pauses for 24 h
     /// or a week (#1575) — the day too. Years ahead: the toolbar's "until I
     /// turn it back on", sent as a far deadline until backend #971 names one.
-    package static func pauseFooter(until: Date?, now: Date, calendar: Calendar = .current) -> String {
+    package static func pauseFooter(until: Date?, now: Date, in context: TimeContext = .current) -> String {
         guard let until else { return "Stops every push for a while, up to 8 hours." }
         if until.timeIntervalSince(now) >= 10 * 365 * 24 * 3_600 {
             return "Paused until you turn it back on."
         }
-        if calendar.isDate(until, inSameDayAs: now) {
-            return "Paused until \(timeFormatter.string(from: until))."
-        }
-        return "Paused until \(until.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))."
+        return "Paused \(TimeText.phrase(.until, until, now: now, in: context))."
     }
 
     package static func header(_ section: Section) -> String? {
@@ -263,7 +253,7 @@ package final class NotificationSettingsViewController: UIViewController {
         components.hour = minutes / 60
         components.minute = minutes % 60
         let date = Calendar.current.date(from: components) ?? Date()
-        return timeFormatter.string(from: date)
+        return TimeText.string(date, as: .clock)
     }
 
     // MARK: - List

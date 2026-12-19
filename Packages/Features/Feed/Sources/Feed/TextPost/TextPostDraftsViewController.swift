@@ -16,17 +16,11 @@ final class TextPostDraftsViewController: UIViewController {
     private let emptyState = EmptyStateView()
     private let observers = NotificationTokens()
 
-    private static let ageFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter
-    }()
-
     /// "Saved 2 hours ago", and the voice's length when the draft has one
     /// (#2209), in a voice post's seconds (#2294): "Voice 12″ · Saved 2 hours
     /// ago".
     static func secondLine(for draft: PostDraft, saved: Date, now: Date = Date()) -> String {
-        let age = "Saved " + ageFormatter.localizedString(for: saved, relativeTo: now)
+        let age = TimeText.phrase(.saved, saved, now: now)
         guard let voice = draft.voice else { return age }
         let length = VoiceView.timerText(voice.duration, style: VoiceView.TimerStyle(role: .post(author: nil)))
         return "Voice \(length) \u{00B7} \(age)"

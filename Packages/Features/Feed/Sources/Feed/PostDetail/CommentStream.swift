@@ -1172,7 +1172,7 @@ final class CommentStream: NSObject {
             guard let self,
                   case .day(let day) = self.streamDataSource.sectionIdentifier(for: indexPath.section)
             else { return }
-            pill.configure(title: DayTitleFormatter.title(for: day))
+            pill.configure(day: day)
             // The day's pill arrives with the rows it heads.
             self.revealLoadedRow(pill)
         }

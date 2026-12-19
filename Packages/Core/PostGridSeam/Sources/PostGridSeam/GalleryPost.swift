@@ -105,6 +105,8 @@ public struct GalleryPost: Equatable, Sendable {
 
     public let caption: String
     public let publishedAtMS: Int64
+    /// `publishedAtMS` as an instant: what a time role formats.
+    public var publishedAt: Date { Date(timeIntervalSince1970: TimeInterval(publishedAtMS) / 1000) }
     /// counter.v1 projections; nil when the read-model had no value (the
     /// cells hide the counter rather than asserting a zero).
     /// The post's author, when the projection that built this carried it.

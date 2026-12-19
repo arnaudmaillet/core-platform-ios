@@ -122,13 +122,6 @@ package final class YourReportsViewController: UIViewController {
         }
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }()
-
     package static func title(of report: FiledReport) -> String {
         switch report.subject {
         case .post: "Post"
@@ -140,7 +133,7 @@ package final class YourReportsViewController: UIViewController {
 
     /// "Hate speech · 3 Oct 2026".
     package static func detail(of report: FiledReport) -> String {
-        [report.category, report.reportedAt.map { dateFormatter.string(from: $0) }]
+        [report.category, report.reportedAt.map { TimeText.string($0, as: .date) }]
             .compactMap { $0 }
             .joined(separator: " · ")
     }

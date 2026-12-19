@@ -2,6 +2,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import DesignSystem
 import Foundation
 import Testing
 import UserNotifications
@@ -121,9 +122,8 @@ struct NotificationPreferencesTests {
     /// The Notifications toolbar's longer pauses (#1575) read here too.
     @Test func theFooterReadsAnyPause() {
         let now = Date(timeIntervalSince1970: 1_000_000)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        let footer = { (until: Date?) in NotificationSettingsViewController.pauseFooter(until: until, now: now, calendar: calendar) }
+        let context = TimeContext(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!)
+        let footer = { (until: Date?) in NotificationSettingsViewController.pauseFooter(until: until, now: now, in: context) }
         #expect(footer(nil).hasPrefix("Stops every push"))
         #expect(footer(Date(timeIntervalSince1970: 253_402_300_799)) == "Paused until you turn it back on.")
         let tomorrow = now.addingTimeInterval(24 * 3_600)

@@ -1364,17 +1364,18 @@ struct MessageRequestCellTests {
     private func model(
         preview: String,
         title: String = "Ava Moreau",
-        hasActivity: Bool = true
+        hasActivity: Bool = true,
+        activityAt: Date = Date(timeIntervalSince1970: 0)
     ) -> ConversationDisplayModel {
         ConversationDisplayModel(
             conversation: Conversation(
                 id: ConversationID("c1"),
                 title: title,
                 lastMessage: preview,
-                lastActivityAt: hasActivity ? Date(timeIntervalSince1970: 0) : nil,
+                lastActivityAt: hasActivity ? activityAt : nil,
                 otherMemberIDs: [ProfileID("peer-1")]
             ),
-            now: Date(timeIntervalSince1970: 3600)
+            now: activityAt.addingTimeInterval(3600)
         )
     }
 
@@ -1393,14 +1394,19 @@ struct MessageRequestCellTests {
 
     /// The timestamp reads as part of the name phrase ("Ava Moreau · 1h"), so
     /// it carries its own separator.
+    /// The age is the minute clock's (#3028), read against now.
     @Test func theTimestampCarriesItsSeparator() {
-        #expect(MessageRequestCell.timestampText(for: model(preview: "hi")) == "· 1h")
+        let cell = MessageRequestCell(style: .default, reuseIdentifier: nil)
+        cell.configure(with: model(preview: "hi", activityAt: Date().addingTimeInterval(-3600)))
+        #expect(cell.debugTimeText == "· 1h")
     }
 
     /// With no activity there is no timestamp — and therefore no orphaned
     /// separator dangling after the name.
     @Test func aConversationWithNoActivityHasNoTimestampAtAll() {
-        #expect(MessageRequestCell.timestampText(for: model(preview: "hi", hasActivity: false)) == nil)
+        let cell = MessageRequestCell(style: .default, reuseIdentifier: nil)
+        cell.configure(with: model(preview: "hi", hasActivity: false))
+        #expect(cell.debugTimeText == nil)
     }
 }
 

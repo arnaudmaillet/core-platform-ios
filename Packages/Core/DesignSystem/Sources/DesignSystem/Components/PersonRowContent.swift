@@ -56,6 +56,9 @@ public struct PersonRowContent: Equatable, Sendable {
     /// A word after the name, in the handle's size and colour: "Me" on the
     /// viewer's own row in someone else's list, drawn "(Me)". Nil for none.
     public let nameNote: String?
+    /// An age drawn after the handle, "@ava · 3m" (a join request's): the
+    /// `age` role, kept alive by the minute clock and spoken whole (#3028).
+    public let handleAge: Date?
 
     public init(
         displayName: String,
@@ -64,8 +67,10 @@ public struct PersonRowContent: Equatable, Sendable {
         isVerified: Bool = false,
         subject: Subject = .person,
         context: ProfileRowContext = .none,
-        nameNote: String? = nil
+        nameNote: String? = nil,
+        handleAge: Date? = nil
     ) {
+        self.handleAge = handleAge
         self.displayName = displayName
         self.handle = handle
         self.monogram = monogram

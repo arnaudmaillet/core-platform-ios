@@ -11,7 +11,14 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
     public let id: ConversationID
     public let title: String
     public let preview: String
+    /// The last activity's age (`TimeRole.age`): "5m", a numeric date past
+    /// a week. Empty with no activity.
     public let timeText: String
+    /// What VoiceOver says for it: "5 minutes ago".
+    public let spokenTimeText: String
+    /// When the conversation last moved: what the row's time follows on the
+    /// minute clock.
+    public let lastActivityAt: Date?
     public let monogram: String
     /// The other member, when there is exactly one — what an avatar is fetched
     /// for. `nil` for a group, which keeps its initials.
@@ -95,7 +102,9 @@ public struct ConversationDisplayModel: Equatable, Sendable, Identifiable {
         preview = shared.map { _ in Self.sharedPostLine(isMine: conversation.lastMessageIsMine) }
             ?? (isChannel ? Self.firstLine(of: conversation.lastMessage) : conversation.lastMessage)
         sharedPostThumb = shared.flatMap(Self.thumb)
-        timeText = conversation.lastActivityAt.map { RelativeAgeFormatter.short(from: $0, to: now) } ?? ""
+        lastActivityAt = conversation.lastActivityAt
+        timeText = conversation.lastActivityAt.map { TimeText.string($0, as: .age, now: now) } ?? ""
+        spokenTimeText = conversation.lastActivityAt.map { TimeText.spoken($0, as: .age, now: now) } ?? ""
         monogram = MonogramAvatarView.monogram(name: conversation.title, handle: "")
         // A group with an identity is never "the peer" (#2214), even with one
         // other member left: its face is its photo or its members'.

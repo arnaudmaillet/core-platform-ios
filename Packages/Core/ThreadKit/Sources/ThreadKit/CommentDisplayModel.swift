@@ -13,6 +13,10 @@ public struct CommentDisplayModel: Equatable, Sendable, Identifiable {
     /// stubs). Empty while the viewer's comment is on its way (`delivery`):
     /// the spinner or the failed mark stands in its place.
     public internal(set) var metaText: String
+    /// What `metaText` counts from when it is an age (a comment): the row
+    /// keeps it alive on the minute clock (#3028). Nil for a message's clock
+    /// and for a row still on its way.
+    public internal(set) var metaAge: Date?
     /// Empty for a voice alone (#2309): the row hides its body label then.
     public let body: String
     /// The comment's attachment (#2309), drawn by kind in the row's slot:
@@ -70,6 +74,7 @@ public struct CommentDisplayModel: Equatable, Sendable, Identifiable {
         var model = self
         model.delivery = delivery
         model.metaText = ""
+        model.metaAge = nil
         return model
     }
 
@@ -86,7 +91,8 @@ public struct CommentDisplayModel: Equatable, Sendable, Identifiable {
         monogram = MonogramAvatarView.monogram(name: entry.authorName, handle: "")
         avatarURL = entry.authorAvatarURL
         avatarFrameID = entry.authorAvatarFrameID
-        metaText = RelativeAgeFormatter.short(from: entry.createdAt, to: now)
+        metaText = TimeText.string(entry.createdAt, as: .age, now: now)
+        metaAge = entry.createdAt
         createdAt = entry.createdAt
         isHeld = entry.isHeld
         self.canReview = entry.isHeld && canReview

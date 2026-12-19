@@ -35,7 +35,7 @@ extension ConversationThreadViewController {
     /// A shared post's menu: Reply and Delete as any message's (none for a
     /// channel's reader), Forward and Copy Link while the post can be read.
     /// No Copy or Select Text: there is no text to take.
-    func sharedPostMenu(_ post: SharedPost, reply: UIAction, delete: UIAction, canPost: Bool) -> UIMenu {
+    func sharedPostMenu(_ post: SharedPost, heading: String, reply: UIAction, delete: UIAction, canPost: Bool) -> UIMenu {
         var actions: [UIMenuElement] = canPost ? [reply] : []
         if let preview = post.preview {
             if driver.postSharing != nil {
@@ -48,7 +48,7 @@ extension ConversationThreadViewController {
             })
         }
         if canPost { actions.append(UIMenu(options: .displayInline, children: [delete])) }
-        return UIMenu(children: actions)
+        return UIMenu(title: heading, children: actions)
     }
 
     /// Where Copy Link puts the link. Tests swap it: `UIPasteboard.general`

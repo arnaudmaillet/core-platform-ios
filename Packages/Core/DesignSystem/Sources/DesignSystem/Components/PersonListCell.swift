@@ -18,7 +18,7 @@ import UIKit
 /// and a flag — rather than any feature's display model, which is what let it
 /// move at all: the old signature took a type carrying a `ProfileID`, and
 /// DesignSystem depends on nothing.
-public final class PersonListCell: UICollectionViewListCell {
+public final class PersonListCell: UICollectionViewListCell, TimeTicking {
     /// Created once per cell and handed back to the accessory on every
     /// configure — accessories replace their custom view wholesale, and
     /// allocating a fresh disc per reuse would churn a view per scrolled row.
@@ -119,6 +119,8 @@ public final class PersonListCell: UICollectionViewListCell {
     /// margins, and its self-sizing all become this cell's job.
     private let nameLabel = UILabel()
     private let handleLabel = UILabel()
+    /// The row shown: what the minute clock's tick reads its age from.
+    private var shownContent: PersonRowContent?
     private let separatorLabel = UILabel()
     private let contextLabel = UILabel()
     private lazy var subtitleRow = SteadyStackView(
@@ -314,11 +316,13 @@ public final class PersonListCell: UICollectionViewListCell {
         }
 
         nameLabel.attributedText = Self.nameText(for: model)
-        handleLabel.text = model.handle
+        shownContent = model
+        if model.handleAge == nil { MinuteClock.shared.unfollow(self) } else { MinuteClock.shared.follow(self) }
+        handleLabel.text = Self.handleLine(model, now: MinuteClock.shared.now)
         // Hidden, not empty: a stack view skips a hidden arranged subview
         // entirely, so a handle-less row collapses to one line and a
         // context-less row shows no stray bullet.
-        handleLabel.isHidden = model.handle.isEmpty
+        handleLabel.isHidden = handleLabel.text?.isEmpty != false
         contextLabel.text = model.context.label
         contextLabel.isHidden = model.context.label == nil
         // The bullet only earns its place between two things.
@@ -354,10 +358,7 @@ public final class PersonListCell: UICollectionViewListCell {
         // The disc, and the one trailing slot.
         accessories = [avatarHost.leadingAccessory] + (trailingAccessory(for: trailing).map { [$0] } ?? [])
 
-        accessibilityLabel = [model.displayName, model.nameNote, model.handle, model.context.label]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: ", ")
+        accessibilityLabel = Self.spokenLabel(model, now: MinuteClock.shared.now)
         // The button is small: the row carries it as a custom action too, so
         // a VoiceOver user does not have to find it (#2854).
         accessibilityCustomActions = trailing.tapAction.map { tap in
@@ -456,6 +457,35 @@ public final class PersonListCell: UICollectionViewListCell {
         }
         return name
     }
+
+    // MARK: - The handle's age (#3028)
+
+    /// The handle, then its age when the row has one: "@ava · 3m".
+    static func handleLine(_ model: PersonRowContent, now: Date) -> String {
+        guard let age = model.handleAge else { return model.handle }
+        let words = TimeText.string(age, as: .age, now: now)
+        return model.handle.isEmpty ? words : "\(model.handle) · \(words)"
+    }
+
+    /// The row as VoiceOver reads it, the age spoken whole ("3 minutes ago").
+    static func spokenLabel(_ model: PersonRowContent, now: Date) -> String {
+        let age = model.handleAge.map { TimeText.spoken($0, as: .age, now: now) }
+        return [model.displayName, model.nameNote, model.handle, age, model.context.label]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    /// The minute clock's tick: a row with an age reads it again, redrawn
+    /// only when its words changed.
+    public func timeDidTick(now: Date) {
+        guard let model = shownContent, model.handleAge != nil else { return }
+        let line = Self.handleLine(model, now: now)
+        guard line != handleLabel.text else { return }
+        handleLabel.text = line
+        accessibilityLabel = Self.spokenLabel(model, now: now)
+    }
+
 }
 
 /// A stack view whose layout pass never animates the frames it hands out —
