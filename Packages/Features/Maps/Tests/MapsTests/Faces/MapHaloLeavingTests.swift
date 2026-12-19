@@ -28,7 +28,7 @@ struct MapHaloLeavingTests {
         ) -> MapFaceSlot {
             MapFaceSlot(
                 id: "a", centre: from, radius: 30, isDot: false, tier: .topFirst, corner: corner, isBare: bare,
-                isMarked: marked, rimFollowsCut: followsCut, aspect: aspect
+                markDiameter: marked || followsCut ? 0.6 : 0, aspect: aspect
             )
         }
         return [
@@ -53,7 +53,7 @@ struct MapHaloLeavingTests {
         }
         if slot.isMarked {
             let box = MapFaceAspect.halves(radius: 1, ratio: slot.aspect)
-            let markY = AvatarMarkCut.unit.markCentreY + box.height - 1
+            let markY = box.height + Double(AvatarMarkCut.roundOutward) * slot.markDiameter
             points.append(SIMD2(Float(slot.centre.x), Float(slot.centre.y + markY * slot.radius)))
         }
         return points

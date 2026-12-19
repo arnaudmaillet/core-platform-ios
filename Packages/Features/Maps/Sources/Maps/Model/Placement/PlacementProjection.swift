@@ -51,11 +51,16 @@ struct PlacementProjection: Sendable {
     /// Whether `outline` at `point` overlaps none of `frames`: its bounding
     /// box against each (a face's corner near a frame's corner counts, as
     /// the chrome's own margins are rounded too). Pure.
-    static func clears(_ frames: [CGRect], _ outline: PlacementSpread.Outline, at point: CGPoint) -> Bool {
+    static func clears(
+        _ frames: [CGRect], _ outline: PlacementSpread.Outline, at point: CGPoint,
+        skirt: PlacementCollisionGrid.Skirt? = nil
+    ) -> Bool {
         guard !frames.isEmpty else { return true }
+        // Its badge hangs below it (#3046): the chrome keeps clear of it too.
+        let below = max(outline.halfHeight, skirt.map { $0.dy + $0.radius } ?? 0)
         let box = CGRect(
             x: Double(point.x) - outline.halfWidth, y: Double(point.y) - outline.halfHeight,
-            width: 2 * outline.halfWidth, height: 2 * outline.halfHeight
+            width: 2 * outline.halfWidth, height: outline.halfHeight + below
         )
         return !frames.contains { $0.intersects(box) }
     }

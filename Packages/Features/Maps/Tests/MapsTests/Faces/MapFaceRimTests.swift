@@ -66,24 +66,25 @@ struct MapFaceRimTests {
     @Test func theRestingHaloStartsAtTheVisibleEdge() {
         let screen = CGSize(width: 400, height: 800)
         let bare = MapFaceSlot(id: "a", centre: CGPoint(x: 80, y: 90), radius: 30, isDot: false, tier: .large,
-                               isBare: true, isMarked: true)
+                               isBare: true, markDiameter: 0.6)
         let resting = MapHaloHandoffUniforms.resting(on: MapHaloShape(bare), level: 0, brightness: 1, viewSize: screen)
         #expect(resting.to == SIMD4(80, 90, Float(30 - MapFaceRim.width), 1))
-        #expect(resting.cuts.y == 1 && resting.cuts.x == 0)
+        #expect(resting.cuts.y == 0.6 && resting.cuts.x == 0)
         let cover = MapFaceSlot(id: "b", centre: .zero, radius: 30, isDot: false, tier: .large)
         let rimmed = MapHaloHandoffUniforms.resting(on: MapHaloShape(cover), level: 0, brightness: 1, viewSize: screen)
         #expect(rimmed.to.z == 30 && rimmed.cuts.y == 0)
         #expect(!MapFacesShaders.source.contains("heardHalo("), "the faces draw a second halo")
     }
 
-    /// Only a bare badged face cuts its halo: a rimmed one's rim closes the
-    /// cut, an unbadged one has none, a dot is a circle.
-    @Test func onlyABareBadgedFaceCutsItsHalo() {
+    /// Every badged face cuts its halo (#3046: every rim runs round the
+    /// badge's cut); an unbadged one has none, a dot is a circle.
+    @Test func everyBadgedFaceCutsItsHalo() {
         func slot(bare: Bool, marked: Bool, dot: Bool = false) -> MapFaceSlot {
-            MapFaceSlot(id: "a", centre: .zero, radius: 30, isDot: dot, tier: .large, isBare: bare, isMarked: marked)
+            MapFaceSlot(id: "a", centre: .zero, radius: 30, isDot: dot, tier: .large, isBare: bare,
+                        markDiameter: marked ? 0.6 : 0)
         }
-        #expect(slot(bare: true, marked: true).cutsHalo)
-        #expect(!slot(bare: false, marked: true).cutsHalo && !slot(bare: true, marked: false).cutsHalo)
+        #expect(slot(bare: true, marked: true).cutsHalo && slot(bare: false, marked: true).cutsHalo)
+        #expect(!slot(bare: true, marked: false).cutsHalo)
         #expect(!slot(bare: true, marked: true, dot: true).cutsHalo)
     }
 
@@ -95,14 +96,14 @@ struct MapFaceRimTests {
         let cover = MapFaceSlot(id: "a", centre: CGPoint(x: 100, y: 300), radius: 30, isDot: false, tier: .topFirst)
         let icon = MapFaceSlot(
             id: "b", centre: CGPoint(x: 250, y: 420), radius: 24, isDot: false, tier: .topSecond,
-            isBare: true, isMarked: true
+            isBare: true, markDiameter: 0.75
         )
         let screen = CGSize(width: 400, height: 800)
         let handoff = try #require(MapHaloHandoff.begin(
             from: ("a", cover), to: ("b", icon), level: 0.6, reduceMotion: false, viewSize: screen, now: 10
         ))
         let first = handoff.uniforms(at: 10, viewSize: screen)
-        #expect(first.cuts.x == 0 && first.cuts.y == 1 && first.cuts.z == MapFaceRim.width)
+        #expect(first.cuts.x == 0 && first.cuts.y == 0.75 && first.cuts.z == MapFaceRim.width)
         #expect(first.outlines == SIMD4(30, 30, 24, Float(24 - MapFaceRim.width)))
         let source = MapFacesShaders.source
         #expect(source.contains("handoffCutShape(p, h.to.xy, h.outlines.z, h.cuts.z"), "the joined face's cut")
@@ -110,21 +111,17 @@ struct MapFaceRimTests {
         #expect(source.contains("d = min(head, max(d, -disc));"), "the drop's head never takes the cut shape")
     }
 
-    /// The avatar's rim runs ROUND its badge's cut (the owner, 2026-12-08:
-    /// it englobes the avatar only): the picture's flag, the slot's halo, the
-    /// shader's cut-following rim. A cover keeps its closed outline.
-    @Test func anAvatarsRimRunsRoundItsBadge() throws {
-        #expect(MapFaceRim.Kind.allCases.filter(MapFaceRim.rimFollowsCut) == [.avatar])
-        let image = try #require(MapFacePicture.square(side: 4) { _, _ in })
-        #expect(MapFacePicture(content: .avatar(image)).rimFollowsCut)
-        #expect(!MapFacePicture(content: .cover(image, preview: nil)).rimFollowsCut)
-        let avatar = MapFaceSlot(
-            id: "a", centre: .zero, radius: 30, isDot: false, tier: .large, isMarked: true, rimFollowsCut: true
-        )
-        #expect(avatar.cutsHalo && avatar.visibleRadius == 30)
+    /// Every rim runs ROUND its badge's cut (#3046, the owner's rule for
+    /// the avatar, 2026-12-08: it englobes the picture only): the badge hangs
+    /// below the face, and a rim closed over the cut would pass behind it —
+    /// a badge laid over the face. The slot's halo and the shader's rim
+    /// follow the cut on a cover as on an avatar.
+    @Test func everyRimRunsRoundItsBadge() throws {
+        let cover = MapFaceSlot(id: "a", centre: .zero, radius: 30, isDot: false, tier: .large, markDiameter: 0.6)
+        #expect(cover.cutsHalo && cover.visibleRadius == 30)
         let source = MapFacesShaders.source
-        #expect(source.contains("(in.flags & \(MapFaceInstance.Flags.cutRim)u)"), "the shader ignores the flag")
-        #expect(source.contains("coverage(dCut - in.rimPx) * aDisc"), "the rim closes over the cut")
+        #expect(!source.contains("(in.flags & 64u)"), "a flag still closes some rims over the cut")
+        #expect(source.contains("(marked ? coverage(dCut - in.rimPx) * aDisc : aDisc)"), "the rim closes over the cut")
         #expect(source.contains("return d + (outlineR - rim) - r;"), "the halo lands off the rim round the cut")
     }
 }

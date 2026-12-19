@@ -451,10 +451,11 @@ struct MapHaloHandoffUniforms: Equatable {
     /// xy: the view's size in points; z: how bright it is (0…1); w: the
     /// halo's pulse now (`MapFaceHalo.level`).
     var view = SIMD4<Float>()
-    /// The mark's cut (#2792): x whether the face it leaves is shaped by it,
-    /// y the face it joins (1 or 0, `MapFaceSlot.cutsHalo`); z the rim's
-    /// width (points), w the screen's pixels per point — the cut's tips are
-    /// measured as the faces' shader measures them.
+    /// The badge's cut (#2792, #3046): x the round badge's diameter of the
+    /// face it leaves, in its radii, y the face it joins' (0: not shaped by
+    /// one, `MapFaceSlot.cutsHalo`); z the rim's width (points), w the
+    /// screen's pixels per point — the cut's tips are measured as the faces'
+    /// shader measures them.
     var cuts = SIMD4<Float>()
     /// The faces' sizes the cut is drawn at (points): x the outline of the
     /// face it leaves, y where it visibly ends; z, w the face it joins'.
@@ -495,7 +496,10 @@ struct MapHaloHandoffUniforms: Equatable {
     ) {
         self.init(
             bounds: bounds, head: head, tail: tail, from: fromShape, to: toShape, view: view,
-            cuts: SIMD4(left.cuts ? 1 : 0, joined.cuts ? 1 : 0, MapFaceRim.width, Float(Self.defaultPixelsPerPoint)),
+            cuts: SIMD4(
+                Float(left.markDiameter), Float(joined.markDiameter), MapFaceRim.width,
+                Float(Self.defaultPixelsPerPoint)
+            ),
             outlines: SIMD4(
                 Float(left.outlineRadius), Float(left.visibleRadius),
                 Float(joined.outlineRadius), Float(joined.visibleRadius)
@@ -530,7 +534,7 @@ struct MapHaloHandoffUniforms: Equatable {
             from: SIMD4(Float(face.centre.x), Float(face.centre.y), gone, 1),
             to: face.shape(at: face.visibleRadius),
             view: SIMD4(Float(viewSize.width), Float(viewSize.height), brightness, level),
-            leaving: MapHaloShape(centre: face.centre, outlineRadius: 0, visibleRadius: 0, corner: 1, cuts: false),
+            leaving: MapHaloShape(centre: face.centre, outlineRadius: 0, visibleRadius: 0, corner: 1),
             joining: face
         )
         uniforms.wave.x = Float(face.waveStretch)
@@ -552,21 +556,25 @@ struct MapHaloShape: Equatable {
     let visibleRadius: Double
     /// Its corner in radii, as the outline reads it: 1 the circle.
     let corner: Double
-    /// Whether it is its disc LESS its mark's cut (`MapFaceSlot.cutsHalo`).
-    let cuts: Bool
+    /// Its round badge's diameter in its radii when it is its disc LESS the
+    /// badge's cut (`MapFaceSlot.cutsHalo`, #3046); 0: not.
+    let markDiameter: Double
+
+    /// Whether it is its disc LESS its badge's cut.
+    var cuts: Bool { markDiameter > 0 }
     /// Its width over its height (#2785): a top face at its media's shape,
     /// its radii its square's. 1 a square or a circle.
     let aspect: Double
 
     init(
-        centre: CGPoint, outlineRadius: Double, visibleRadius: Double, corner: Double, cuts: Bool,
+        centre: CGPoint, outlineRadius: Double, visibleRadius: Double, corner: Double, markDiameter: Double = 0,
         aspect: Double = 1
     ) {
         self.centre = centre
         self.outlineRadius = outlineRadius
         self.visibleRadius = visibleRadius
         self.corner = corner
-        self.cuts = cuts
+        self.markDiameter = markDiameter
         self.aspect = aspect
     }
 
@@ -576,7 +584,8 @@ struct MapHaloShape: Equatable {
         let short = slot.inscribed(slot.radius)
         self.init(
             centre: slot.centre, outlineRadius: slot.radius, visibleRadius: slot.visibleRadius,
-            corner: short > 0 ? min(max(slot.corner / short, 0), 1) : 1, cuts: slot.cutsHalo, aspect: slot.aspect
+            corner: short > 0 ? min(max(slot.corner / short, 0), 1) : 1,
+            markDiameter: slot.cutsHalo ? slot.markDiameter : 0, aspect: slot.aspect
         )
     }
 
@@ -648,15 +657,16 @@ extension MapHaloShape {
         }
         let outline = max(outlineRadius, 0.01), shift = outlineRadius - Double(MapFaceRim.width) - visible
         let exponent = MapFaceShape.exponent(corner: corner)
+        let mark = AvatarMarkCut.roundMark(diameter: markDiameter, halfHeight: halfHeight)
         let tip = AvatarMarkCut.tip(
             exponent: exponent,
-            radius: max(AvatarMarkCut.unit.tip, Double(AvatarMarkCut.minimumTipPixels) / (outline * pixelsPerPoint)),
-            inset: Double(MapFaceRim.width) / outline, halfWidth: halfWidth, halfHeight: halfHeight
+            radius: AvatarMarkCut.roundTipRounding(diameter: markDiameter, radiusPixels: outline * pixelsPerPoint),
+            inset: Double(MapFaceRim.width) / outline, halfWidth: halfWidth, halfHeight: halfHeight, mark: mark
         )
         return { point in
             let cut = AvatarMarkCut.cutDistance(
                 x: Double(point.x - centre.x) / outline, y: Double(point.y - centre.y) / outline, exponent: exponent,
-                tip: tip, halfWidth: halfWidth, halfHeight: halfHeight
+                tip: tip, halfWidth: halfWidth, halfHeight: halfHeight, mark: mark
             )
             return cut * outline + shift
         }

@@ -186,6 +186,13 @@ final class MapboxCanvas: NSObject, MapCanvas {
         // the faces always draw the three (#2645).
         faces.previewCatalog = previewCatalog
         faces.renderer.sheets.isEnabled = true
+        // The heard face's speaker seats in its badge's cut when its post
+        // sounds (#3046).
+        faces.soundOf = { [weak self] id in
+            guard let self, let hasSound = postHasSound,
+                  let pin = (store.entry(id)?.marker as? MapAnnotation)?.pin else { return false }
+            return hasSound(pin.postID)
+        }
         container.addSubview(mapView)
         mapView.frame = container.bounds
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]

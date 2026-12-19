@@ -17,6 +17,13 @@ struct PlacementShape: Sendable, Equatable, Hashable {
     /// size at the FIRST top tier — the face the map focuses — and this
     /// shape (its bubble's circle) everywhere else. Nil: none.
     var tile: Tile?
+    /// It wears a round badge (#3046, `MapFaceMark`) that hangs below it, at
+    /// every face tier but the first top one, where it grows into the heard
+    /// look and the badge goes.
+    var isBadged = false
+    /// At the first top tier, the heard face's speaker seats in its cut
+    /// (#3046), hanging below it the same way.
+    var seats = false
 
     /// A tile at the first top tier: its width over its height, the side of
     /// the square of its area (its own size, not the tier's), its corner.
@@ -32,8 +39,22 @@ struct PlacementShape: Sendable, Equatable, Hashable {
     /// own shape at every other.
     func at(_ tier: PlacementTier) -> PlacementShape {
         guard let tile else { return self }
-        guard tier == .topFirst else { return PlacementShape(corner: corner, aspect: aspect) }
-        return PlacementShape(corner: tile.corner, aspect: tile.aspect)
+        guard tier == .topFirst else {
+            return PlacementShape(corner: corner, aspect: aspect, isBadged: isBadged, seats: seats)
+        }
+        return PlacementShape(corner: tile.corner, aspect: tile.aspect, isBadged: isBadged, seats: seats)
+    }
+
+    /// The round badge's diameter that hangs below it at `tier`, drawn
+    /// `faceDiameter` points wide (its square's side, at scale 1), in points
+    /// (#3046): the badge's at a face tier, the speaker's seat's at the first
+    /// top one — `MapFaceMark.cutDiameter` at rest. 0: none.
+    func markDiameter(at tier: PlacementTier, faceDiameter: Double) -> Double {
+        guard tier.isFace else { return 0 }
+        let heard = tier == .topFirst
+        return MapFaceMark.cutDiameter(
+            faceDiameter: faceDiameter, badged: isBadged, seats: seats, growth: heard ? 1 : 0, open: 1
+        )
     }
 
     /// Its own size at `tier`, as a diameter: its tile's at the first top

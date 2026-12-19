@@ -95,8 +95,7 @@ struct MapHeroRimTests {
         let source = MapFacesShaders.source
         #expect(source.contains("if ((f.flags & 1u) != 0u || alpha <= 0.002 || radiusPt <= 0.05) {"))
         #expect(!source.contains("haloOnly"), "the face still draws a halo of its own")
-        let face = MapHaloShape(centre: CGPoint(x: 50, y: 60), outlineRadius: 30, visibleRadius: 30, corner: 1,
-                                cuts: false)
+        let face = MapHaloShape(centre: CGPoint(x: 50, y: 60), outlineRadius: 30, visibleRadius: 30, corner: 1)
         let resting = MapHaloHandoffUniforms.resting(
             on: face, level: 0.4, brightness: 0.25, viewSize: CGSize(width: 400, height: 800)
         )
