@@ -56,6 +56,17 @@ struct SnapBarMirrorStripTests {
         #expect(mirror.neighbours[0]?.image !== shown, "a new post kept the last one's frame")
     }
 
+    /// A page beside the current one keeps the bar's mirror on while the
+    /// current page has nothing to reflect yet (a clip before its first
+    /// frame): its own slot stays dark, the bar never turns all black.
+    @Test func aNeighbourKeepsTheMirrorOnWhileTheCurrentPageHasNoPicture() {
+        let mirror = mirror()
+        mirror.picture.image = nil
+        #expect(!mirror.hasPicture)
+        mirror.setPages([Self.image(.blue), nil], current: 1, stride: Self.width)
+        #expect(mirror.hasPicture)
+    }
+
     @Test func aSinglePictureHasNoNeighbours() {
         let mirror = mirror()
         mirror.setPages([Self.image(.blue), Self.image(.red)], current: 0, stride: Self.width)

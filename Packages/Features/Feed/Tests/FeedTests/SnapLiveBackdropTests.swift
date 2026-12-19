@@ -155,6 +155,11 @@ struct SnapLiveBackdropTests {
         #expect(clipFirst.collectionClipFeedsMirror)
         #expect(clipFirst.debugLiveBackdrop.isRunning)
         clipFirst.setLiveBackdropActive(false)
+        // ⚠️ A clip page is reflected by its decoded frame, never its
+        // thumbnail (lighter than the clip, filmed 2026-12-19): before its
+        // first frame there is nothing to reflect.
+        #expect(clipFirst.collectionMirrorStill == nil, "a clip page reflected its thumbnail")
+        #expect(clipFirst.collectionPageCovers.first.map { $0 == nil } == true)
 
         let photoFirst = Self.collection(firstPageIsClip: false, mirror: mirror)
         photoFirst.setLiveBackdropActive(true)

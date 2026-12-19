@@ -280,7 +280,7 @@ enum SnapBarGround {
         /// stops at the strip, the card has given it a picture, and the viewer
         /// has not asked for less transparency.
         var showsMirror: Bool {
-            solid && mirror.picture.image != nil && !SnapBarGround.reducesTransparency()
+            solid && mirror.hasPicture && !SnapBarGround.reducesTransparency()
         }
 
         /// The band's own alpha `y` points below its top.
@@ -389,10 +389,19 @@ extension SnapBarGround {
             slots.count = covers.count
             slots.current = current
             slots.stride = stride
+            let had = hasPicture
             Self.sync(&neighbours, to: stills, in: self, flipped: true)
             ramp?.setPages(stills, slots: slots)
             setNeedsLayout()
+            // The band's veil and black depend on whether anything reflects.
+            if hasPicture != had { superview?.setNeedsLayout() }
         }
+
+        /// Whether anything reflects: the current page's picture, or a page
+        /// beside it — a clip page whose first frame has not come yet leaves
+        /// its own slot dark, never the whole bar black while the page next
+        /// to it is still on screen.
+        var hasPicture: Bool { picture.image != nil || !neighbours.isEmpty }
 
         /// Where the carousel is between its pages, as a fraction (its
         /// `onScrollPosition`): the strip moves to it at once.
