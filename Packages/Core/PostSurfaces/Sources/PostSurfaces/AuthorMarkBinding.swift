@@ -28,6 +28,16 @@ public protocol AuthorFollowDrawing: AuthorMarkDrawing {
     func drawAuthorFollow(_ offer: AuthorFollowOffer, animated: Bool)
 }
 
+/// Something that says who the author is to the viewer on a line under
+/// their name (#3035, #3036): the media page's author line and a list
+/// row's band. Told after the mark and the Follow, from the same answer, so
+/// a line that changes with the Follow's fold can wait for it
+/// (`AuthorFollowButton.atFold`).
+@MainActor
+public protocol AuthorContextDrawing: AuthorMarkDrawing {
+    func drawAuthorContext(_ line: AuthorContextLine, animated: Bool)
+}
+
 /// ONE RELATION BINDING FOR EVERY AUTHOR NAME (#1972, the owner 2026-10-31;
 /// renamed from `AuthorBadgeBinding` when the face's badge became the mark
 /// after the name, #2603): the page's author on Shots showed no mark on its
@@ -67,6 +77,7 @@ final public class AuthorMarkBinding {
             bound[ObjectIdentifier(pill)] = nil
             pill.drawAuthorMark(.none, animated: false)
             (pill as? any AuthorFollowDrawing)?.drawAuthorFollow(.none, animated: false)
+            (pill as? any AuthorContextDrawing)?.drawAuthorContext(.handle, animated: false)
             return
         }
         let entry = Bound(pill: pill, author: author, offersFollow: offersFollow)
@@ -122,12 +133,15 @@ final public class AuthorMarkBinding {
         return bound.values.compactMap { $0.author == author ? $0.pill : nil }
     }
 
-    /// Draws `entry`'s mark, and its Follow where it offers one, as known now.
+    /// Draws `entry`'s mark, its Follow where it offers one, then the line
+    /// under its name where it draws one, as known now.
     private func draw(_ entry: Bound, animated: Bool) {
         guard let pill = entry.pill else { return }
         pill.drawAuthorMark(store.mark(for: entry.author), animated: animated)
-        guard let follows = pill as? any AuthorFollowDrawing else { return }
-        follows.drawAuthorFollow(entry.offersFollow ? store.followOffer(for: entry.author) : .none, animated: animated)
+        if let follows = pill as? any AuthorFollowDrawing {
+            follows.drawAuthorFollow(entry.offersFollow ? store.followOffer(for: entry.author) : .none, animated: animated)
+        }
+        (pill as? any AuthorContextDrawing)?.drawAuthorContext(store.contextLine(for: entry.author), animated: animated)
     }
 
     /// Forgets the pills that went away.

@@ -104,6 +104,18 @@ final public class SnapAuthorFollowStore {
         return known.map { PersonRelationMark($0) } ?? .none
     }
 
+    /// The line under `author`'s name (#3035, #3036): "Friends" for a
+    /// friend, "Follows you" for a follower not followed back, the handle
+    /// for anyone else — the viewer's own posts, a relation not known yet,
+    /// no follow seam. Unknown says the handle, never a guess: the relation
+    /// cross-fades in when the answer lands.
+    public func contextLine(for author: ProfileID?) -> AuthorContextLine {
+        guard writer != nil, let author, author != viewer() else { return .handle }
+        let known = relation(for: author)
+        if reported[author] == nil { reported[author] = .some(known) }
+        return AuthorContextLine(relation: known)
+    }
+
     /// What a Follow button offers for `author` (#2419): Follow, Follow back,
     /// Requested, or nothing (the viewer's own posts, someone blocked, a
     /// relation not known yet, no follow seam). Followed reads `.following`,
