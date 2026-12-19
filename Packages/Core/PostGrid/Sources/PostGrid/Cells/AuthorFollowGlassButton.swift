@@ -68,6 +68,13 @@ public final class AuthorFollowGlassButton: UIButton {
 
     /// How long a change of state takes: UIKit's spring, no bounce.
     static let motionDuration: TimeInterval = 0.35
+    /// A round glyph's side, when the host has not laid the button out yet.
+    static let roundSide: CGFloat = 34
+
+    /// Its slot on the line (`AuthorFollowGlassSlot`) comes and goes with it.
+    override public var isHidden: Bool {
+        didSet { (superview as? AuthorFollowGlassSlot)?.isHidden = isHidden }
+    }
 
     /// What the button shows: the word, or a glyph alone in a round glass.
     public enum Face: Equatable, Sendable {
@@ -307,7 +314,8 @@ public final class AuthorFollowGlassButton: UIButton {
     /// configuration change in — with the line laid out in it only when the
     /// button's own size changes (`layout`).
     private func animate(layout: Bool, changes: @escaping () -> Void, completion: (() -> Void)? = nil) {
-        let root = layout ? stackLayoutRoot : nil
+        // In its slot the line never moves: only the slot lays the glass out.
+        let root = layout ? (superview as? AuthorFollowGlassSlot) ?? stackLayoutRoot : nil
         UIView.animate(
             springDuration: Self.motionDuration, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],

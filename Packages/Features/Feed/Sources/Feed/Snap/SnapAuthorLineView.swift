@@ -67,7 +67,10 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     let nameLabel = FriendsNameLabel()
     /// Who the author is to the viewer (#3035).
     let contextLine = AuthorContextLineView()
-    let followButton = AuthorFollowGlassButton(wording: .follow)
+    /// Follow, in a slot of its word's width: the line never moves for it
+    /// (`AuthorFollowGlassSlot`).
+    let followSlot = AuthorFollowGlassSlot(wording: .follow)
+    var followButton: AuthorFollowGlassButton { followSlot.button }
     /// A tap on the face or the name.
     var onAuthorTapped: (() -> Void)?
 
@@ -106,7 +109,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         identity.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         contextLine.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let stack = UIStackView(arrangedSubviews: [avatarView, identity, followButton])
+        let stack = UIStackView(arrangedSubviews: [avatarView, identity, followSlot])
         stack.axis = .horizontal
         stack.alignment = .center
         stack.spacing = Metrics.faceGap

@@ -124,6 +124,40 @@ struct AuthorFollowGlassButtonTests {
         #expect(!button.isMenuClosing)
     }
 
+    /// In its slot, the line never moves for the button (the owner, on
+    /// device, 2026-12-19: back from Requested the word stood over the name
+    /// and slid home): Follow → Requested → Follow keeps the name's frame
+    /// and the slot's; only the glass changes inside the slot.
+    @Test func inItsSlotTheLineNeverMovesForTheButton() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let name = UILabel()
+        name.text = "Pavel Novák"
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let slot = AuthorFollowGlassSlot(wording: .follow)
+        let stack = UIStackView(arrangedSubviews: [name, slot])
+        stack.spacing = 12
+        stack.frame = CGRect(x: 0, y: 0, width: 220, height: 34)
+        window.addSubview(stack)
+        slot.button.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        slot.button.show(.follow, animated: false)
+        stack.layoutIfNeeded()
+        #expect(!slot.isHidden, "the slot did not come with its button")
+        let line = (name.frame, slot.frame)
+        let word = slot.button.frame.width
+        slot.button.show(.requested, animated: false)
+        stack.layoutIfNeeded()
+        #expect(name.frame == line.0 && slot.frame == line.1, "the line moved for the glyph")
+        #expect(slot.button.frame.width < word, "the round glass took the word's width")
+        #expect(slot.button.frame.minX == 0, "the glass left the slot's leading edge")
+        slot.button.show(.follow, animated: false)
+        stack.layoutIfNeeded()
+        #expect(name.frame == line.0 && slot.frame == line.1, "the line moved for the word")
+        slot.button.show(.following, animated: false)
+        #expect(slot.isHidden, "the slot stayed on the line without its button")
+    }
+
     // MARK: - Hermetic
 
     /// A touch begun on the button is its own: every drag above it — a
