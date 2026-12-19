@@ -9,10 +9,26 @@ extension AuthorFollowOffer {
     public static let confirmationDuration: TimeInterval = 1
 
     /// The words on the button; nil when the offer draws none.
-    public var buttonTitle: String? {
+    public var buttonTitle: String? { buttonTitle(.offer) }
+
+    /// HOW A HOST WORDS ITS FOLLOW (#3035, #3036): chosen per host, never for
+    /// everyone. A host whose line under the name says "Follows you"
+    /// (`AuthorContextLine`) says "Follow" on its button; one with no such
+    /// line (a text page's caption row) keeps "Follow back".
+    public enum Wording: Equatable, Sendable {
+        /// The offer's own words: "Follow back" for someone who follows the
+        /// viewer.
+        case offer
+        /// "Follow" for Follow back too: the line under the name says it.
+        case follow
+    }
+
+    /// The words on the button as `wording` says them; nil when the offer
+    /// draws none.
+    public func buttonTitle(_ wording: Wording) -> String? {
         switch self {
         case .follow: "Follow"
-        case .followBack: "Follow back"
+        case .followBack: wording == .offer ? "Follow back" : "Follow"
         case .requested: "Requested"
         case .following, .none: nil
         }
