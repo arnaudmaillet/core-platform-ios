@@ -17,12 +17,16 @@ struct MapFaceRecord {
     /// Its picture goes bare: an icon on the blurred map, no rim
     /// (`MapFacePicture.isBare`, #2756).
     var isBare = false
-    /// Its rim runs round its mark's cut (`MapFaceRim.rimFollowsCut`, #2792).
-    var rimFollowsCut = false
-    /// Its author's avatar on the GPU (#2925,
-    /// `MapFaceAuthorMark`): `noCell`, no mark. A text post's icon in a
-    /// bubble rather than bare.
-    var authorCell: UInt32 = MapFaceInstance.noCell
+    /// It wears a badge (#3046, `MapFaceBadgeArt`: its author, its kind or
+    /// both), its cell on the GPU (`badge`) or on its way: the placement
+    /// counts the badge in its footprint from then.
+    var isBadged = false
+    /// The heard face's speaker seats in its cut (#3046): the first of the
+    /// three, its post with a sound.
+    var seats = false
+    /// The cut's values that follow time, not the face (`MapFaceMarkEase`).
+    var markEase = MapFaceMarkEase()
+    /// A text post's icon in a bubble rather than bare (#2925).
     var isBubble = false
     /// A text post's tile (#2952, `MapTextTile`): its shape and size at the
     /// first top tier — the face the map focuses — where its bubble grows
@@ -70,6 +74,8 @@ struct MapFaceRecord {
     var placementShape: PlacementShape {
         var shape = self.shape.outline(aspect: aspect)
         shape.tile = tile
+        shape.isBadged = isBadged
+        shape.seats = seats
         return shape
     }
     /// What it draws now: its springs' sample.
@@ -92,17 +98,16 @@ struct MapFaceSlot: Equatable {
     let corner: Double
     /// Whether it floats bare, no rim (`MapFaceRim`, #2792).
     let isBare: Bool
-    /// Whether it wears a badge, the mark's cut in its shape (#2756).
-    let isMarked: Bool
-    /// Whether its rim runs round the mark's cut (`MapFaceRim.rimFollowsCut`).
-    let rimFollowsCut: Bool
+    /// Its round badge's diameter, in its radii (#3046): the cut in its
+    /// shape, the badge hanging below it. 0: none.
+    let markDiameter: Double
     /// Its width over its height (#2785): a top face at its media's shape,
     /// at its square's area (`radius` is its square's); 1 everywhere else.
     let aspect: Double
 
     init(
         id: String, centre: CGPoint, radius: Double, isDot: Bool, tier: PlacementTier, corner: Double? = nil,
-        isBare: Bool = false, isMarked: Bool = false, rimFollowsCut: Bool = false, aspect: Double = 1
+        isBare: Bool = false, markDiameter: Double = 0, aspect: Double = 1
     ) {
         self.id = id
         self.centre = centre
@@ -111,8 +116,7 @@ struct MapFaceSlot: Equatable {
         self.tier = tier
         self.corner = corner ?? radius
         self.isBare = isBare
-        self.isMarked = isMarked
-        self.rimFollowsCut = rimFollowsCut
+        self.markDiameter = markDiameter
         self.aspect = aspect
     }
 
@@ -137,12 +141,25 @@ struct MapFaceSlot: Equatable {
         aspect == 1 ? radius : radius * max(aspect, 1 / aspect).squareRoot()
     }
 
-    /// Whether its visible shape is its disc LESS the mark's cut (#2792): a
-    /// badged face that is bare, or whose rim runs round the cut. Its halo
-    /// follows the cut's arc — and so must the drop's shape there, from the
-    /// first frame, or the cut snaps in when it lands (the owner on the
+    /// Whether it wears a badge, the round mark's cut in its shape (#3046).
+    var isMarked: Bool { markDiameter > 0 }
+
+    /// Whether its visible shape is its disc LESS the mark's cut (#2792):
+    /// every badged face, its rim round the cut (#3046, `MapFaceRim`). Its
+    /// halo follows the cut's arc — and so must the drop's shape there, from
+    /// the first frame, or the cut snaps in when it lands (the owner on the
     /// device, 2026-12-08).
-    var cutsHalo: Bool { isMarked && !isDot && (isBare || rimFollowsCut) }
+    var cutsHalo: Bool { isMarked && !isDot }
+
+    /// Its badge's centre and radius, in points (#3046): centred below its
+    /// bottom edge by `AvatarMarkCut.roundOutward` of its diameter. Nil:
+    /// none, or a dot.
+    var badge: (centre: CGPoint, radius: Double)? {
+        guard isMarked, !isDot else { return nil }
+        let diameter = markDiameter * radius
+        let below = MapFaceMark.centreOffset(halfHeight: halves.height, diameter: diameter)
+        return (CGPoint(x: centre.x, y: centre.y + CGFloat(below)), diameter / 2)
+    }
 
     /// Where its picture or disc visibly ends, in points (#2792): its outline
     /// when it wears a rim, a rim's width inside it when it floats bare — the
@@ -163,8 +180,12 @@ struct MapFaceSlot: Equatable {
     }
 
     /// Whether its outline holds `point`: its disc, its rounded square
-    /// (#2648) or its rounded rectangle (#2785).
+    /// (#2648) or its rounded rectangle (#2785) — or its badge, which hangs
+    /// below it (#3046): a tap follows the drawn shape.
     func contains(_ point: CGPoint) -> Bool {
+        if let badge, Double(hypot(point.x - badge.centre.x, point.y - badge.centre.y)) <= badge.radius {
+            return true
+        }
         guard !isCircle else { return Double(hypot(centre.x - point.x, centre.y - point.y)) <= radius }
         let half = halves
         return PlacementShape.roundedBoxDistance(
@@ -290,14 +311,12 @@ struct MapFacesModel {
     /// placement's index then needs the new footprint.
     @discardableResult
     mutating func setPicture(
-        cell: UInt32, isBare: Bool = false, rimFollowsCut: Bool = false, aspect: MapFaceAspect = .square,
-        for id: String, at time: Double
+        cell: UInt32, isBare: Bool = false, aspect: MapFaceAspect = .square, for id: String, at time: Double
     ) -> Bool {
         guard let record = records[id], record.cell != cell || record.isBare != isBare
-            || record.rimFollowsCut != rimFollowsCut || record.aspect != aspect else { return false }
+            || record.aspect != aspect else { return false }
         records[id]?.cell = cell
         records[id]?.isBare = isBare
-        records[id]?.rimFollowsCut = rimFollowsCut
         records[id]?.aspect = aspect
         retarget(id, at: time)
         return record.aspect != aspect
@@ -320,13 +339,63 @@ struct MapFacesModel {
         return true
     }
 
+    /// `id`'s badge's cell on the GPU (#3046, `MapFaceBadgeArt`): its
+    /// author's avatar, its kind's glyph, or both. `noCell`: none yet.
     mutating func setBadge(_ cell: UInt32, for id: String) {
         records[id]?.badge = cell
     }
 
-    /// `id`'s author mark (#2925): its avatar's cell (`noCell`: none).
-    mutating func setAuthor(_ cell: UInt32, for id: String) {
-        records[id]?.authorCell = cell
+    /// `id` wears a badge (`MapFaceBadgeArt`) or none. True when it changed:
+    /// the placement's footprint follows.
+    @discardableResult
+    mutating func setBadged(_ badged: Bool, for id: String) -> Bool {
+        guard let record = records[id], record.isBadged != badged else { return false }
+        records[id]?.isBadged = badged
+        return true
+    }
+
+    /// The heard face's speaker seats in `id`'s cut (nil: none). The ids
+    /// whose seat changed: the placement's footprint follows.
+    @discardableResult
+    mutating func setSeat(_ id: String?) -> [String] {
+        var changed: [String] = []
+        for (other, record) in records where record.seats != (other == id) {
+            records[other]?.seats = other == id
+            changed.append(other)
+        }
+        return changed
+    }
+
+    /// Steps the seats' opening and Reduce Motion's cross-fade to `time`.
+    /// True while one still moves.
+    @discardableResult
+    mutating func stepMarks(at time: Double) -> Bool {
+        var moving = false
+        for (id, record) in records {
+            let seatTarget = record.seats ? 1.0 : 0.0
+            let growthTarget = heardGrowth(of: record)
+            let fades = reduceMotion && (record.markEase.growth != nil || growthTarget > 0)
+            guard record.markEase.open != seatTarget || fades else {
+                if record.markEase.time != nil { records[id]?.markEase.time = nil }
+                continue
+            }
+            var ease = record.markEase
+            let elapsed = ease.time.map { time - $0 } ?? 0
+            // Under Reduce Motion the size jumps: the seat with it.
+            ease.open = reduceMotion ? seatTarget : MapFaceMarkEase.approach(
+                ease.open, seatTarget, elapsed: elapsed, duration: MapFaceMarkEase.seatDuration
+            )
+            if fades {
+                let shown = MapFaceMarkEase.approach(
+                    ease.growth ?? 0, growthTarget, elapsed: elapsed, duration: MapFaceMarkEase.fadeDuration
+                )
+                ease.growth = shown == growthTarget && growthTarget == 0 ? nil : shown
+            }
+            ease.time = time
+            records[id]?.markEase = ease
+            moving = moving || ease.open != seatTarget || (ease.growth.map { $0 != growthTarget } ?? false)
+        }
+        return moving
     }
 
     /// `id`'s icon sits in a bubble (#2925) rather than bare.
@@ -618,14 +687,14 @@ struct MapFacesModel {
             guard let record = records[id] else { continue }
             let haloOnly = keepingHalo && record.isHidden && record.wearsHalo && isOnTheMap(record)
             guard isDrawn(record) || haloOnly else { continue }
-            let face = Self.instance(of: record, size: Float(largestDiameter), corners: placement.cornerRule)
-            out.append(face)
-            // Its author's mark, right after it (#2925); on the heard face
-            // too since its pill went (#2995): the mark names its author.
-            if record.tier?.isFace == true, !haloOnly,
-               let mark = MapFaceAuthorMark.instance(for: face, cell: record.authorCell) {
-                out.append(mark)
+            var face = Self.instance(of: record, size: Float(largestDiameter), corners: placement.cornerRule)
+            // Its ONE round badge, drawn with it (#3046): a face above covers
+            // a neighbour's badge as it covers the neighbour.
+            if record.tier?.isFace == true, !haloOnly {
+                face.mark = Float(markDiameter(of: record))
+                face.markShare = Float(markShare(of: record))
             }
+            out.append(face)
         }
         if split == order.count { aboveHalo = out.count }
         return (out, aboveHalo)
@@ -655,7 +724,6 @@ struct MapFacesModel {
         if record.isHighlighted { flags |= MapFaceInstance.Flags.highlight }
         if record.isLocked { flags |= MapFaceInstance.Flags.locked }
         if record.isBare { flags |= MapFaceInstance.Flags.bare }
-        if record.rimFollowsCut { flags |= MapFaceInstance.Flags.cutRim }
         if record.isBubble { flags |= MapFaceInstance.Flags.bubble }
         if let slot = record.textSlot {
             flags |= slot == 0 ? MapFaceInstance.Flags.textTile : MapFaceInstance.Flags.textTileSecond
@@ -678,8 +746,9 @@ struct MapFacesModel {
             mercHi: split.hi, mercLo: split.lo, ecef: SIMD4(Float(ecef.x), Float(ecef.y), Float(ecef.z), 0),
             offset: SIMD2(Float(now.dx), Float(now.dy)), scale: Float(now.scale), size: size,
             alpha: Float(now.opacity), dot: Float(now.dot), cell: record.cell,
-            // A text post's tile wears no mark (#2952): its words say what it is.
-            badge: record.tile != nil && record.tier == .topFirst ? MapFaceInstance.noCell : record.badge,
+            // A text post's tile loses its badge as it grows (#2952): its
+            // words say what it is (`markShare(of:)`).
+            badge: record.badge,
             flags: flags, rim: rim, sheet: animates ? record.sheet : MapFaceInstance.noCell,
             sheetRate: animates ? record.sheetRate : 0, aspect: Float(now.aspect), content: Float(record.aspect.ratio)
         )
@@ -717,7 +786,7 @@ struct MapFacesModel {
             id: id, centre: CGPoint(x: anchor.point.x + now.dx, y: anchor.point.y + now.dy),
             radius: outline.radius * scale, isDot: now.dot >= 0.5, tier: tier,
             corner: outline.corner * scale, isBare: record.isBare,
-            isMarked: record.badge != MapFaceInstance.noCell, rimFollowsCut: record.rimFollowsCut,
+            markDiameter: outline.radius > 0 ? markDiameter(of: record) / outline.radius : 0,
             aspect: outline.aspect
         )
     }

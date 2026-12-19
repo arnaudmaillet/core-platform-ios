@@ -1,11 +1,19 @@
 import CoreGraphics
 
 extension MapboxCanvas {
-    /// The heard face's drawn frame in the map view and its corner (#2929):
-    /// where its speaker sits (`MapSoundToggle`). Nil with no face heard, a
-    /// dot, or while the last frame drew another camera.
-    var heardFaceFrame: (frame: CGRect, corner: CGFloat)? {
-        faces.heardID.flatMap { faceFrame(of: $0) }
+    /// The heard face's speaker's seat (#3046, `MapSoundToggle`): its round
+    /// badge's cut as drawn now — centred below the face's bottom — and how
+    /// far the speaker has faded in there (1 − `markShare(of:)`). Nil with no
+    /// face heard, no seat, a dot, or while the last frame drew another
+    /// camera.
+    var heardSeat: MapSoundSeat? {
+        guard let id = faces.heardID, let frame = faces.freshFrame(map.cameraState),
+              let slot = faces.model.slot(of: id, placing: { frame.placed($0) }), let badge = slot.badge,
+              let record = faces.model.records[id], record.seats else { return nil }
+        return MapSoundSeat(
+            centre: badge.centre, diameter: CGFloat(badge.radius * 2),
+            share: CGFloat(1 - faces.model.markShare(of: record))
+        )
     }
 
     /// Face `id`'s drawn frame in the map view and its corner, as it is
