@@ -100,6 +100,10 @@ public final class AuthorFollowGlassButton: UIButton {
     /// Whether its glass is dematerializing where it stands, before the
     /// button leaves the line (`hide`).
     public private(set) var isLeaving = false
+    /// Whether the Cancel Request menu is closing back into the button.
+    public private(set) var isMenuClosing = false
+    /// The offer that came while the menu closed, drawn once it has.
+    private var pendingOffer: (offer: AuthorFollowOffer, animated: Bool)?
 
     /// A glyph's glass is round: as wide as the host makes it tall. Under
     /// required, over a glyph's lowered hugging.
@@ -154,6 +158,16 @@ public final class AuthorFollowGlassButton: UIButton {
     /// Draws `offer`: animated by UIKit when the change is seen on screen,
     /// at once otherwise (a page filled afresh, a reuse).
     public func show(_ offer: AuthorFollowOffer, animated: Bool) {
+        // ⚠️ NEVER WHILE THE MENU CLOSES (the owner, on device, 2026-12-19:
+        // after Cancel Request the glass came back elsewhere, over the name,
+        // and jumped to its place). UIKit morphs the menu back into the
+        // button as it closes; a new configuration in that very moment was a
+        // second morph from wherever the first one stood. The change waits
+        // for the menu to be home (`contextMenuInteraction(_:willEndFor:)`).
+        guard !isMenuClosing else {
+            pendingOffer = (offer, animated)
+            return
+        }
         guard offer != self.offer else { return }
         self.offer = offer
         let seen = animated && window != nil
@@ -323,6 +337,35 @@ public final class AuthorFollowGlassButton: UIButton {
     }
 
     // MARK: - Taps, menu, VoiceOver
+
+    override public func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        willEndFor configuration: UIContextMenuConfiguration,
+        animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        guard let animator else { return }
+        menuWillClose()
+        animator.addCompletion { [weak self] in self?.menuDidClose() }
+    }
+
+    private func menuWillClose() {
+        isMenuClosing = true
+    }
+
+    /// The menu home: what came meanwhile is drawn now, by UIKit's own morph.
+    private func menuDidClose() {
+        isMenuClosing = false
+        guard let pending = pendingOffer else { return }
+        pendingOffer = nil
+        show(pending.offer, animated: pending.animated)
+    }
+
+    #if DEBUG
+    /// The menu closing, and closed. Tests.
+    public func debugMenuWillClose() { menuWillClose() }
+    public func debugMenuDidClose() { menuDidClose() }
+    #endif
 
     private func tapped() {
         switch offer {

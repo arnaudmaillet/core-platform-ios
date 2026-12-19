@@ -106,6 +106,24 @@ struct AuthorFollowGlassButtonTests {
         #expect(button.isHidden)
     }
 
+    /// A request cancelled from the menu: the button turns back into Follow
+    /// only once the menu is home in it (the owner, on device, 2026-12-19:
+    /// the two morphs at once threw the glass over the name).
+    @Test func aCancelledRequestWaitsForTheMenuToCloseBeforeItMorphs() {
+        let button = AuthorFollowGlassButton(wording: .follow)
+        let (window, _) = Self.hosted(button)
+        defer { window.isHidden = true }
+        button.show(.requested, animated: false)
+        button.debugMenuWillClose()
+        button.show(.follow, animated: true)
+        #expect(button.offer == .requested, "the button morphed while the menu closed")
+        #expect(button.face == .glyph(.profileClock))
+        button.debugMenuDidClose()
+        #expect(button.offer == .follow)
+        #expect(button.face.word == "Follow")
+        #expect(!button.isMenuClosing)
+    }
+
     // MARK: - Hermetic
 
     /// A touch begun on the button is its own: every drag above it — a
