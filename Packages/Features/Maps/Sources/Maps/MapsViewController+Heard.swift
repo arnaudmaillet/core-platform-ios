@@ -51,7 +51,7 @@ extension MapsViewController {
         guard let soundChoice else { return nil }
         return MapSoundToggle(
             choice: soundChoice,
-            faceFrame: { [weak self] in (self?.canvas as? MapboxCanvas)?.heardFaceFrame },
+            seat: { [weak self] in (self?.canvas as? MapboxCanvas)?.heardSeat },
             onChange: { [weak self] _ in self?.heardFace.soundChoiceChanged() }
         )
     }

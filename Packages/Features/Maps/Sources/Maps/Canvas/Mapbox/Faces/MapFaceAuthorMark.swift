@@ -1,74 +1,16 @@
 import CoreGraphics
+import DesignSystem
 import Foundation
 
-/// The faces of people the viewer knows show their author (#2925): a small
-/// avatar on the face's bottom-leading corner, its rim
-/// the faces' rim — the face's own colour round it reads as the cut the
-/// shared avatar mark makes (#2756, #2792). ONE mark for a friend and for
-/// someone followed: no ring, no badge (VoiceOver and the menu tell them
-/// apart). A stranger's face, and the viewer's own, wear none and stay whole.
-/// At low zoom, where a face turns into a dot, the mark fades out with it.
-/// The heard face (the halo's) wears it too (#2995): its pill, which showed
-/// the same avatar (#2952 faded the mark out as a face grew into the heard
-/// look), went from the map, and the mark is what names its author.
-///
-/// Drawn as a face of its own: one more instance of the faces' pipeline,
-/// right after its face's, so a face drawn above covers a neighbour's mark
-/// as it covers the neighbour. Its picture is the author's avatar, one atlas
-/// cell per author (`key`), shared by every face of theirs.
-struct MapFaceAuthorMark: Equatable {
+/// The faces of people the viewer knows show their author (#2925): their
+/// avatar in the face's ONE round badge (#3046, `MapFaceBadgeArt`) — a
+/// friend and someone followed alike (VoiceOver and the menu tell them
+/// apart). A stranger's face, and the viewer's own, show none. Its picture is
+/// the author's avatar, one atlas cell per author (`key`), shared by every
+/// face of theirs.
+struct MapFaceAuthorMark: Hashable {
     /// The atlas key of the author's avatar: one per author.
     let key: String
-
-    /// The mark's diameter on a face of `faceDiameter` points: about 16–18
-    /// pt on the faces most of the map shows (the issue's), never under 12
-    /// on the smallest.
-    static func diameter(faceDiameter: Double) -> Double {
-        min(18, max(12, faceDiameter * 0.38))
-    }
-
-    /// The faces too small to carry one, in points: a 24-pt face would be
-    /// half avatar.
-    static let minimumFaceDiameter = 24.0
-
-
-    /// Where the mark's centre sits from its face's centre, in points (y
-    /// down): on the outline's bottom-leading corner — a circle's at 45°, a
-    /// rounded square's further out in its corner, a top face at its
-    /// media's shape (#2785) at its rectangle's. `radius` is the face's
-    /// (half its square's side), `corner` the corner its flags carry (1 the
-    /// circle), `aspect` its width over its height.
-    static func offset(radius: Double, corner: Double, aspect: Double) -> CGVector {
-        let n = MapFaceShape.exponent(corner: corner)
-        // The super-ellipse |x|^n + |y|^n = 1 meets the diagonal at 2^(-1/n).
-        let unit = pow(0.5, 1 / n)
-        let halves = aspect == 1 ? (width: 1.0, height: 1.0) : MapFaceAspect.halves(radius: 1, ratio: aspect)
-        let short = min(halves.width, halves.height)
-        let across = unit * short + (halves.width - short)
-        let down = unit * short + (halves.height - short)
-        return CGVector(dx: -across * radius, dy: down * radius)
-    }
-
-    /// The mark's instance for `face` (its record's instance), or nil when
-    /// the face is too small, not a face, or the mark gone.
-    static func instance(for face: MapFaceInstance, cell: UInt32) -> MapFaceInstance? {
-        guard cell != MapFaceInstance.noCell, face.dot < 0.999 else { return nil }
-        let faceDiameter = Double(face.scale * face.size)
-        guard faceDiameter >= minimumFaceDiameter, face.size > 0 else { return nil }
-        let corner = Double(MapFaceInstance.Flags.corner(of: face.flags))
-        let shift = offset(radius: faceDiameter / 2, corner: corner, aspect: Double(face.aspect))
-        let markDiameter = diameter(faceDiameter: faceDiameter)
-        let flags: UInt32 = face.flags & MapFaceInstance.Flags.hidden
-        return MapFaceInstance(
-            mercHi: face.mercHi, mercLo: face.mercLo, ecef: face.ecef,
-            offset: face.offset + SIMD2(Float(shift.dx), Float(shift.dy)),
-            scale: Float(markDiameter) / face.size, size: face.size,
-            // It goes as its face turns into a dot.
-            alpha: face.alpha * (1 - face.dot), dot: 0, cell: cell,
-            badge: MapFaceInstance.noCell,
-            flags: flags, rim: MapFaceRim.width
-        )
-    }
 
     /// The picture of an author with no avatar: their initial on the
     /// avatars' light grey ground (#2051). Any thread.
@@ -78,6 +20,110 @@ struct MapFaceAuthorMark: Equatable {
             context.fill(rect)
             MapFacePicture.write(initial, in: rect.insetBy(dx: rect.width * 0.1, dy: rect.height * 0.1),
                                  context: context)
+        }
+    }
+}
+
+/// The ONE round badge's size and seat on a face (#3046): perfectly round,
+/// centred at the face's bottom, shifted outward a quarter of its diameter
+/// (`AvatarMarkCut.roundOutward`), the face cut round it. The heard face's
+/// speaker (`MapSoundToggle`) seats in the same cut. Pure.
+enum MapFaceMark {
+    /// The badge's diameter on a face of `faceDiameter` points: 38 % of it,
+    /// between 12 and 18 pt.
+    static func diameter(faceDiameter: Double) -> Double {
+        min(18, max(12, faceDiameter * 0.38))
+    }
+
+    /// The faces too small to carry one, in points: a 24-pt face would be
+    /// half badge.
+    static let minimumFaceDiameter = 24.0
+
+    /// The speaker's seat on the heard face: 38 % of it, from 12 pt and
+    /// capped (a 134-pt heard face would otherwise get a 51-pt badge). Its
+    /// touch target is 44 pt (`MapSoundToggleView.target`).
+    static let seatCap = 29.0
+
+    static func seatDiameter(faceDiameter: Double) -> Double {
+        min(seatCap, max(12, faceDiameter * 0.38))
+    }
+
+    /// The cut's diameter, in points, on a face of `faceDiameter` (its
+    /// square's side) that wears a badge (`badged`) and, grown into the heard
+    /// look, a speaker's seat (`seats`, opened by `open`, 0…1): the badge's
+    /// at rest, the seat's at the heard size, `growth` (0…1, by what the face
+    /// draws: `MapFacesModel.heardGrowth(of:)`) between — the cut never
+    /// jumps. 0: none.
+    static func cutDiameter(
+        faceDiameter: Double, badged: Bool, seats: Bool, growth: Double, open: Double
+    ) -> Double {
+        guard faceDiameter >= minimumFaceDiameter else { return 0 }
+        let badge = badged ? diameter(faceDiameter: faceDiameter) : 0
+        let seat = seats ? seatDiameter(faceDiameter: faceDiameter) * open : 0
+        let grown = min(max(growth, 0), 1)
+        return badge * (1 - grown) + seat * grown
+    }
+
+    /// The badge's centre, from its face's centre (y down): centred, below
+    /// the face's bottom edge — `halfHeight` points under its centre — by
+    /// `AvatarMarkCut.roundOutward` of its `diameter`. The same on a circle,
+    /// a rounded tile and a face at its media's shape.
+    static func centreOffset(halfHeight: Double, diameter: Double) -> Double {
+        halfHeight + Double(AvatarMarkCut.roundOutward) * diameter
+    }
+}
+
+/// What a face's ONE badge shows (#3046): its author's avatar, its kind's
+/// glyph on the mark's grey ground, or the kind's glyph over the author's
+/// avatar darkened — never two badges. Each is one atlas cell (`key`).
+enum MapFaceBadgeArt: Equatable, Hashable {
+    case author(MapFaceAuthorMark)
+    case kind(MapFaceBadge)
+    case kindOverAuthor(MapFaceBadge, MapFaceAuthorMark)
+
+    /// The badge for a face of `kind` (nil: none) by `author` (nil: a
+    /// stranger's or the viewer's own); nil with neither: the face whole.
+    static func of(kind: MapFaceBadge?, author: MapFaceAuthorMark?) -> MapFaceBadgeArt? {
+        switch (kind, author) {
+        case (let kind?, let author?): .kindOverAuthor(kind, author)
+        case (let kind?, nil): .kind(kind)
+        case (nil, let author?): .author(author)
+        case (nil, nil): nil
+        }
+    }
+
+    var key: String {
+        switch self {
+        case .author(let author): author.key
+        case .kind(let kind): kind.key
+        case .kindOverAuthor(let kind, let author): kind.key + "|" + author.key
+        }
+    }
+
+    /// The author whose avatar it shows, if any.
+    var author: MapFaceAuthorMark? {
+        switch self {
+        case .author(let author), .kindOverAuthor(_, let author): author
+        case .kind: nil
+        }
+    }
+
+    /// The black veil over the author's avatar under a kind's glyph: about
+    /// half, so the white glyph reads at 3:1 or more on the lightest avatar
+    /// (white under it: #808080, 3.9:1).
+    static let veil = 0.5
+
+    /// The glyph over the avatar `avatar`, darkened by `veil`, square. Any
+    /// thread: `glyph` is drawn already (`MapFaceBadge.glyph`).
+    static func darkened(_ avatar: CGImage, glyph: CGImage?, side: Int = MapFacesAtlas.cell) -> CGImage? {
+        MapFacePicture.square(side: side) { context, rect in
+            context.draw(avatar, in: rect)
+            context.setFillColor(CGColor(gray: 0, alpha: veil))
+            context.fill(rect)
+            if let glyph {
+                let inset = rect.width * MapFaceBadge.glyphInset
+                context.draw(glyph, in: MapFacePicture.aspectFit(glyph, in: rect.insetBy(dx: inset, dy: inset)))
+            }
         }
     }
 }

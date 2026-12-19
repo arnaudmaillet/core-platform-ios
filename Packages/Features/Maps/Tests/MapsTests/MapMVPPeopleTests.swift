@@ -25,73 +25,69 @@ struct MapFaceAuthorMarkTests {
         return model
     }
 
-    /// A face with no author known: no author cell, no second instance.
-    @Test func aFaceWithNoAuthorDrawsOneInstanceAsBefore() {
+    /// A face with no badge: one instance, no cut.
+    @Test func aFaceWithNoBadgeDrawsOneWholeInstance() {
         let model = model()
         #expect(model.instances().count == 1)
+        #expect(model.instances().first?.mark == 0)
         #expect(((model.instances().first?.flags ?? 0) & MapFaceInstance.Flags.bubble) == 0)
     }
 
-    /// With its author's avatar on the GPU, the mark follows its face, on
-    /// its bottom-leading corner, at the mark's size, with the faces' rim and
-    /// no flag of its own: one mark for a friend and someone followed.
-    @Test func theMarkFollowsItsFaceOnItsBottomLeadingCorner() throws {
+    /// The badge is ONE round disc drawn WITH its face (#3046), not a second
+    /// instance on its bottom-leading corner: the face's instance carries its
+    /// picture's cell and its cut, 38 % of the face between 12 and 18 pt.
+    @Test func theBadgeIsDrawnWithItsFaceNotOnItsCorner() throws {
         var model = model()
-        model.setAuthor(7, for: "a")
+        model.setBadge(7, for: "a")
         let instances = model.instances()
-        #expect(instances.count == 2)
+        #expect(instances.count == 1, "a second instance: the old corner mark")
         let face = try #require(instances.first)
-        let mark = try #require(instances.last)
-        #expect(mark.cell == 7 && mark.badge == MapFaceInstance.noCell)
-        #expect(mark.flags == 0 && mark.rim == MapFaceRim.width)
-        // Bottom-leading: left of the face's centre and below it (y down).
-        #expect(mark.offset.x < face.offset.x && mark.offset.y > face.offset.y)
-        let diameter = Double(mark.scale * mark.size)
-        #expect(diameter >= 12 && diameter <= 18)
+        #expect(face.badge == 7 && face.markShare == 1)
+        #expect(face.mark == 18, "a 48-pt face's badge: \(face.mark)")
+        var medium = self.model(tier: .medium)
+        medium.setBadge(7, for: "a")
+        #expect(abs(Double(medium.instances().first?.mark ?? 0) - 32 * 0.38) < 1e-4)
     }
 
-    /// The heard face wears its mark (#2995): its pill, which showed the
-    /// same avatar, went from the map. Grown to the heard size, the halo on
-    /// it or a text bubble grown into its tile, the mark stays whole.
-    @Test func theHeardFaceWearsItsMark() throws {
-        var heard = model(tier: .topFirst)
-        heard.setAuthor(7, for: "a")
-        heard.setHalo("a")
-        let marked = heard.instances()
-        #expect(marked.count == 2)
-        #expect(abs(Double(marked[1].alpha) - Double(marked[0].alpha)) < 1e-6, "whole")
-        var text = model(tier: .topSecond)
-        text.setAuthor(7, for: "a")
-        let tile = PlacementShape.Tile(aspect: 2.8, side: 140, corner: MapFaceShape.squareCorner)
-        _ = text.setTile(tile, for: "a", at: 5)
-        #expect(text.instances().count == 2, "the tile wears it")
+    /// The size rule: 38 %, 12–18 pt, none under 24 pt; the heard face's
+    /// seat capped at 29 pt (a 134-pt heard face would get 51), its target
+    /// 44 pt.
+    @Test func theBadgeAndTheSeatFollowTheirFacesSize() {
+        #expect(MapFaceMark.diameter(faceDiameter: 24) == 12 && MapFaceMark.diameter(faceDiameter: 100) == 18)
+        #expect(MapFaceMark.cutDiameter(faceDiameter: 22, badged: true, seats: true, growth: 0, open: 1) == 0)
+        #expect(MapFaceMark.seatDiameter(faceDiameter: 134) == MapFaceMark.seatCap)
+        #expect(MapFaceMark.seatCap >= 28 && MapFaceMark.seatCap <= 30)
+        #expect(abs(MapFaceMark.seatDiameter(faceDiameter: 60) - 22.8) < 1e-9)
+        #expect(MapFaceMark.cutDiameter(faceDiameter: 134, badged: true, seats: true, growth: 1, open: 1) == 29)
+        #expect(MapFaceMark.cutDiameter(faceDiameter: 134, badged: true, seats: false, growth: 1, open: 1) == 0)
+        #expect(MapSoundToggleView.target == 44)
     }
 
-    /// A circle's corner is at 45° on its outline; a rounded square's
-    /// further out, inside its square.
-    @Test func theCornerIsOnTheOutline() {
-        let circle = MapFaceAuthorMark.offset(radius: 24, corner: 1, aspect: 1)
-        #expect(abs(circle.dx + 24 / 2.squareRoot()) < 1e-9 && abs(circle.dy - 24 / 2.squareRoot()) < 1e-9)
-        let tile = MapFaceAuthorMark.offset(radius: 24, corner: MapFaceShape.squareCorner, aspect: 1)
-        #expect(-tile.dx > -circle.dx && -tile.dx < 24)
-        // A 4:5 top face: its bottom corner is lower than its side's.
-        let portrait = MapFaceAuthorMark.offset(radius: 40, corner: MapFaceShape.squareCorner, aspect: 0.8)
-        #expect(portrait.dy > -portrait.dx)
-    }
-
-    /// No mark on a dot, or on a face too small to carry one.
-    @Test func noMarkOnADotOrATinyFace() {
-        var dot = MapFaceInstance(
-            mercHi: .zero, mercLo: .zero, ecef: .zero, offset: .zero, scale: 1, size: 48, alpha: 1, dot: 1,
-            cell: 1, badge: MapFaceInstance.noCell, flags: 0, rim: 1.5
+    /// The offset: the badge's centre a quarter of its diameter below the
+    /// face's bottom edge — on a circle, a tile and a face at its media's
+    /// shape alike — and a tap on the badge opens its face.
+    @Test func theBadgeHangsAQuarterOfItsDiameterBelowTheFace() throws {
+        #expect(MapFaceMark.centreOffset(halfHeight: 24, diameter: 16) == 28)
+        let portrait = MapFaceSlot(
+            id: "a", centre: CGPoint(x: 100, y: 100), radius: 40, isDot: false, tier: .topSecond,
+            corner: 10, markDiameter: 0.45, aspect: 0.8
         )
-        #expect(MapFaceAuthorMark.instance(for: dot, cell: 3) == nil)
-        dot.dot = 0
-        dot.scale = 0.4
-        #expect(MapFaceAuthorMark.instance(for: dot, cell: 3) == nil)
-        dot.scale = 1
-        #expect(MapFaceAuthorMark.instance(for: dot, cell: 3) != nil)
-        #expect(MapFaceAuthorMark.instance(for: dot, cell: MapFaceInstance.noCell) == nil)
+        let badge = try #require(portrait.badge)
+        let bottom = 100 + portrait.halves.height
+        #expect(abs(Double(badge.centre.y) - (bottom + 18 * 0.25)) < 1e-9 && abs(badge.radius - 9) < 1e-9)
+        #expect(badge.centre.x == 100)
+        // A tap on the badge's lower half, outside the face, opens the face.
+        let below = CGPoint(x: 100, y: badge.centre.y + 6)
+        #expect(!MapFaceSlot(id: "a", centre: portrait.centre, radius: 40, isDot: false, tier: .topSecond,
+                             corner: 10, aspect: 0.8).contains(below))
+        #expect(MapFacesModel.hitTest(below, in: [portrait]) == "a")
+    }
+
+    /// No cut on a dot: the badge goes as its face turns into one.
+    @Test func noCutOnADot() throws {
+        var dot = model(tier: .dot)
+        dot.setBadge(7, for: "a")
+        #expect(dot.instances().first?.mark == 0)
     }
 
     /// A text post's icon sits in its bubble: the flag reaches the shader.

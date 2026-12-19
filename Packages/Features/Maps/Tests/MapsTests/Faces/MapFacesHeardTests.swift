@@ -54,7 +54,7 @@ struct MapFacesHeardTests {
     @Test func theFlagsLeaveTheCornerAlone() {
         #expect(MapFaceInstance.Flags.halo < 1 << MapFaceInstance.Flags.cornerShift)
         let known: [UInt32] = [
-            1, 2, 4, 8, MapFaceInstance.Flags.live, MapFaceInstance.Flags.halo, MapFaceInstance.Flags.cutRim,
+            1, 2, 4, 8, MapFaceInstance.Flags.live, MapFaceInstance.Flags.halo, MapFaceInstance.Flags.bubble,
         ]
         #expect(Set(known).count == known.count)
     }

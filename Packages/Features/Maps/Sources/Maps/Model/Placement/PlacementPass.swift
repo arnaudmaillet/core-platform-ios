@@ -260,7 +260,7 @@ struct PlacementPass {
         let position = CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
         guard let blocker = grid.blocker(
             x: position.x, y: position.y, radius: radius, corner: corner, halves: halves, clearance: 0,
-            crossGap: config.bubbleGap
+            crossGap: config.bubbleGap, skirt: skirt(slot: slot, tier: tier)
         ) else { return onGlobe(slot: slot, at: position, tier: tier) ? offset : nil }
         let awayX = position.x - blocker.x
         let awayY = position.y - blocker.y
@@ -345,7 +345,7 @@ struct PlacementPass {
         return onGlobe(slot: slot, at: centre, tier: tier) && grid.isFree(
             x: centre.x, y: centre.y, radius: scaledRadius(slot: slot, tier: tier),
             corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier), clearance: clearance,
-            crossGap: config.bubbleGap
+            crossGap: config.bubbleGap, skirt: skirt(slot: slot, tier: tier)
         )
     }
 
@@ -362,7 +362,21 @@ struct PlacementPass {
             corner: corner(slot: slot, tier: tier) ?? min(half.width, half.height)
         )
         return (disc?.contains(outline, at: centre) ?? true)
-            && PlacementProjection.clears(chrome, outline, at: centre)
+            && PlacementProjection.clears(chrome, outline, at: centre, skirt: skirt(slot: slot, tier: tier))
+    }
+
+    /// `slot`'s round badge at `tier`, hanging below it (#3046,
+    /// `PlacementShape.markDiameter`): what its footprint counts with its
+    /// outline. Nil: none.
+    func skirt(slot: Int, tier: PlacementTier) -> PlacementCollisionGrid.Skirt? {
+        let radius = scaledRadius(slot: slot, tier: tier)
+        let unscaled = scale > 0 ? radius / scale : radius
+        let diameter = candidates[slot].shape.at(tier).markDiameter(at: tier, faceDiameter: 2 * unscaled) * scale
+        guard diameter > 0 else { return nil }
+        let half = halves(slot: slot, tier: tier)?.height ?? radius
+        return PlacementCollisionGrid.Skirt(
+            dy: MapFaceMark.centreOffset(halfHeight: half, diameter: diameter), radius: diameter / 2
+        )
     }
 
     /// `slot`'s corner at `tier`, in points, when it is a rounded square
@@ -404,7 +418,8 @@ struct PlacementPass {
     mutating func commit(slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
         footprints[slot] = grid.insert(
             x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: scaledRadius(slot: slot, tier: tier),
-            corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier)
+            corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier),
+            skirt: skirt(slot: slot, tier: tier)
         )
         entries.append(PlacementEntry(id: candidates[slot].id, tier: tier, offset: offset))
         if tier.isFace { faces += 1 } else { dots += 1 }
