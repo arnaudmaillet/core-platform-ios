@@ -299,6 +299,7 @@ struct ConversationRowAttachmentsTests {
         defer { window.isHidden = true }
         #expect(screen.toolbarItems?.isEmpty ?? true)
         #expect(screen.debugBarItems.compactMap(\.identifier) == ["conversation.peer-pill"], "a preview wears the pill alone")
+        #expect(screen.navigationItem.leftBarButtonItems?.first?.identifier == "conversation.peer-pill", "a preview's pill does not lead")
         #expect(!Self.contains(CommentsInputBar.self, in: screen.view))
     }
 
@@ -378,21 +379,22 @@ struct ConversationRowAttachmentsTests {
         #expect(items.compactMap(\.identifier) == [
             "conversation.peer-pill", "conversation.pin", ConversationThreadViewController.bellID,
         ])
-        let pill = try #require(items.firstIndex { $0.identifier == "conversation.peer-pill" })
+        // The pill leads (#3041); the pin and the bell are the trailing run,
+        // neighbours in one platter, nothing between them.
+        #expect(screen.navigationItem.leftBarButtonItems?.compactMap(\.identifier) == ["conversation.peer-pill"])
+        #expect(screen.navigationItem.rightBarButtonItems?.compactMap(\.identifier) == [
+            ConversationThreadViewController.bellID, "conversation.pin",
+        ])
+        #expect(screen.navigationItem.rightBarButtonItems?.count == 2, "a separator is left in the trailing run")
         let pin = try #require(items.firstIndex { $0.identifier == "conversation.pin" })
         let bell = try #require(items.firstIndex { $0.identifier == ConversationThreadViewController.bellID })
-        // One separator — no identifier, no view — between the pill and the
-        // platter; none between the pin and the bell.
-        #expect(pin == pill + 2 && bell == pin + 1, "\(items.map { $0.identifier ?? "·" })")
-        let gap = items[pill + 1]
-        #expect(gap.identifier == nil && gap.customView == nil && gap.primaryAction == nil)
         #expect(items[pin].image == AppSymbol.bookmark.image())
         #expect(items[bell].image == AppSymbol.bell.image())
         #expect(items[pin].accessibilityLabel == "Pin conversation")
         #expect(items[bell].accessibilityLabel == "Notifications")
         #expect(screen.debugMuteItem === items[bell])
         #expect(screen.toolbarItems?.isEmpty ?? true, "the footer kept items")
-        #expect(screen.navigationItem.leftBarButtonItems?.isEmpty ?? true, "a day bubble in the bar")
+        #expect(screen.navigationItem.leftBarButtonItems?.count == 1, "a day bubble in the bar")
     }
 
     /// A draft conversation: the pin drawn, disabled; no bell until there is

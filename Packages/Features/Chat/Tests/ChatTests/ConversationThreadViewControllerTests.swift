@@ -710,17 +710,22 @@ struct ConversationThreadViewControllerTests {
         #expect(driver.sent == ["One", "Two"], "the next text was held back")
     }
 
-    /// The top bar: [‹] … [peer pill] [pin] (#2677) — no footer, no ⋯, no
-    /// day bubble, no emote strip (the composer's emote button is the way to
-    /// emotes).
-    @Test func thePeerPillLeadsTheTopBarsRun() throws {
+    /// The top bar: [‹] [peer pill] … [pin] (#3041, after #2677) — the pill
+    /// the one LEADING item, the back button kept beside it; the trailing
+    /// run the pin (and the bell) alone. No footer, no ⋯, no day bubble, no
+    /// emote strip (the composer's emote button is the way to emotes).
+    @Test func thePeerPillLeadsAfterTheBackButton() throws {
         let (screen, _, _, _) = makeScreen()
+        let leading = screen.navigationItem.leftBarButtonItems ?? []
+        #expect(leading.count == 1 && leading.first?.customView is SnapAuthorIdentityView, "the bar leads with \(leading)")
+        #expect(screen.navigationItem.leftItemsSupplementBackButton, "the pill took the back button's place")
+        let trailing = screen.navigationItem.rightBarButtonItems ?? []
+        #expect(!trailing.contains { $0.customView != nil }, "the pill is still in the trailing run")
+        #expect(trailing.allSatisfy { $0 === screen.debugPinItem || $0 === screen.debugMuteItem },
+                "the trailing run holds \(trailing.compactMap(\.identifier))")
         let items = screen.debugBarItems
-        #expect(items.first?.customView is SnapAuthorIdentityView)
-        #expect(items.last === screen.debugPinItem || items.last === screen.debugMuteItem, "the run ends \(items.compactMap(\.identifier))")
         #expect(!items.contains { $0.accessibilityLabel == "More actions" }, "⋯ is back")
         #expect(screen.toolbarItems?.isEmpty ?? true, "the footer holds \(screen.toolbarItems?.compactMap(\.identifier) ?? [])")
-        #expect(screen.navigationItem.leftBarButtonItems?.isEmpty ?? true)
     }
 
     @Test func aPeekHasNoComposerNoFooterAndNoMenu() throws {

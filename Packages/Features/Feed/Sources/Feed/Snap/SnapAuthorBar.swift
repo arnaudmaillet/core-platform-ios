@@ -116,7 +116,7 @@ final class SnapAuthorBar {
             guard let self else { return }
             host.viewModel.didTapAuthorPill(id, isViewer: host.followStore.relation(for: id) == .viewer)
         }
-        // The mark is passive (#2419, #2603).
+        // The line under the name is passive (#2419, #3041).
         #if DEBUG
         pill.onContentSettled = { [weak self, weak pill] in
             guard let self, let pill else { return }
@@ -137,13 +137,13 @@ final class SnapAuthorBar {
     ///
     /// - A NEW AUTHOR is a fresh pill in a fresh item under the author's
     ///   identifier, handed to the toolbar animated: UIKit's own item
-    ///   replacement. The pill is drawn — face, name AND friends mark (#925) —
-    ///   before it is handed over, so the new author and their relation land
-    ///   in that one swap.
+    ///   replacement. The pill is drawn — face, name AND the line under it
+    ///   (#925, #3041) — before it is handed over, so the new author and
+    ///   their relation land in that one swap.
     /// - The SAME AUTHOR (paging between their posts, or better data for
     ///   them) changes in place, with no transition: the pill's meta line is
-    ///   the handle alone, so usually nothing moves at all; a mark change is
-    ///   its fade alone.
+    ///   who they are to the viewer, so usually nothing moves at all; a
+    ///   relation change is the line's cross-fade alone.
     /// - ⚠️ NEVER DURING A PRESENTATION'S TRANSITION (`canAnimateBarItems`):
     ///   that transition owns the bar, and an item swap started under it lands
     ///   in its first frames. The author waits (`pendingAuthor`) and swaps
@@ -157,7 +157,7 @@ final class SnapAuthorBar {
     /// Internal, not private, so the item contract is testable without a
     /// populated feed.
     func showAuthor(_ model: FeedItemDisplayModel) {
-        let mark = host.followStore.mark(for: model.authorID)
+        let line = host.followStore.contextLine(for: model.authorID)
         // The bar's pill follows this author's answers from now on (#1972);
         // drawn below with the pill's own swap rules.
         defer { authorMarkBinding.bind(barAuthorMark, to: model.authorID) }
@@ -165,7 +165,7 @@ final class SnapAuthorBar {
         guard let shown, shown != model.authorID else {
             pendingAuthor = nil
             authorIdentityView.setAuthor(model, pipeline: host.imagePipeline, animated: false)
-            authorIdentityView.setRelationMark(mark, animated: host.canAnimateBarItems)
+            authorIdentityView.setContextLine(line, animated: host.canAnimateBarItems)
             return
         }
         guard host.view.window == nil || host.canAnimateBarItems else {
@@ -176,7 +176,7 @@ final class SnapAuthorBar {
         pendingAuthor = nil
         let pill = SnapAuthorIdentityView(arrives: true)
         wireAuthorIdentityView(pill)
-        pill.setRelationMark(mark)
+        pill.setContextLine(line)
         pill.setAuthor(model, pipeline: host.imagePipeline, animated: false)
         authorIdentityView = pill
         host.toolbarComposer.reinstallAuthorItem(animated: host.view.window != nil)
@@ -232,7 +232,7 @@ final class SnapAuthorBar {
             guard let self, self.host.view.window != nil else { return }
             self.host.toolbarComposer.reinstallAuthorItem()
             // A follow relation that arrived during the flight was left for
-            // this moment (`drawBarAuthorMark`): its fade plays now.
+            // this moment (`drawBarAuthorContext`): its fade plays now.
             self.authorMarkBinding.reapply(self.barAuthorMark)
             // An author the flight kept waiting swaps in now, natively (#1791).
             self.showPendingAuthor()
@@ -248,17 +248,17 @@ final class SnapAuthorBar {
     /// The bar's pill, as the binding sees it: whichever pill is shown now.
     private(set) lazy var barAuthorMark = BarAuthorMark(owner: self)
 
-    /// Re-draws the bar pill's friends mark — its fade, nothing else (#925,
-    /// #2603). During a presentation the landing install is armed and draws
-    /// it again — the mark changes once the screen has landed, where it can
-    /// be seen to change.
-    fileprivate func drawBarAuthorMark(_ mark: PersonRelationMark) {
+    /// Re-draws the line under the bar pill's name — its cross-fade, nothing
+    /// else (#925, #3041). During a presentation the landing install is
+    /// armed and draws it again — the line changes once the screen has
+    /// landed, where it can be seen to change.
+    fileprivate func drawBarAuthorContext(_ line: AuthorContextLine) {
         // Bound to the author being shown — one a transition keeps waiting
         // (`pendingAuthor`) is drawn when its pill swaps in.
         guard authorIdentityView.shownAuthor?.authorID == authorMarkBinding.author(of: barAuthorMark),
-              authorIdentityView.relationMark != mark else { return }
+              authorIdentityView.contextLine != line else { return }
         if authorPillAwaitsLandingInstall, host.flight.isAwaitingAnyFlight || host.transitionCoordinator != nil { return }
-        authorIdentityView.setRelationMark(mark, animated: host.canAnimateBarItems)
+        authorIdentityView.setContextLine(line, animated: host.canAnimateBarItems)
     }
 
     // MARK: - The pills' widths
@@ -412,17 +412,20 @@ final class SnapAuthorBar {
 }
 
 /// The bar's author pill as the author binding draws it (#1972): whichever
-/// pill is shown now, through the bar's own rules (`drawBarAuthorMark`).
+/// pill is shown now, through the bar's own rules (`drawBarAuthorContext`).
+/// Its name wears no mark: the line under it says who they are (#3041).
 @MainActor
-final class BarAuthorMark: AuthorMarkDrawing {
+final class BarAuthorMark: AuthorContextDrawing {
     private weak var owner: SnapAuthorBar?
 
     init(owner: SnapAuthorBar) {
         self.owner = owner
     }
 
-    func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
-        owner?.drawBarAuthorMark(mark)
+    func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) {}
+
+    func drawAuthorContext(_ line: AuthorContextLine, animated: Bool) {
+        owner?.drawBarAuthorContext(line)
     }
 
     var drawsAuthorMarkOnScreen: Bool { owner?.host.view.window != nil }
