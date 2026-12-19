@@ -56,6 +56,28 @@ struct SlidePopCornerRestoreTests {
         }
     }
 
+    // MARK: - The screen contract (#3042)
+
+    /// ⚠️ THE FEED BEING LEFT TAKES NO TOUCH WHILE IT SLIDES OUT (#3042's
+    /// audit): it stayed interactive for the whole leg, a second finger
+    /// scrolling it under the pop. A shield holds it, and goes on both
+    /// outcomes.
+    @Test(arguments: [false, true])
+    func aSlidingFeedTakesNoTouchUntilTheLegEnds(cancelled: Bool) async throws {
+        try await hosting { rig in
+            let context = rig.context()
+            context.wasCancelled = cancelled
+            let middle = CGPoint(x: rig.container.bounds.midX, y: rig.container.bounds.midY)
+            TimelineSlidePopAnimator(axis: .horizontal, bezelRadius: { _ in 44 }).animateTransition(using: context)
+
+            let during = rig.container.hitTest(middle, with: nil)
+            #expect(during is LeavingScreenShield, "a touch during the slide reached \(String(describing: during))")
+
+            try await settle { context.completed != nil }
+            #expect(!rig.container.subviews.contains { $0 is LeavingScreenShield }, "the shield outlived the leg")
+        }
+    }
+
     // MARK: - Harness
 
     /// A visible window per test, taken down before the test returns.

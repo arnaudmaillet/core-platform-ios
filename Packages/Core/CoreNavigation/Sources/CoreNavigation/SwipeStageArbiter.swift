@@ -43,14 +43,13 @@ public protocol SwipeStageHosting: AnyObject {
     func swipeStage(for direction: SwipeDirection, at origin: CGPoint) -> SwipeStage?
     /// The stack a `.push` goes onto.
     var swipeNavigationController: UINavigationController? { get }
-    /// A push stage is about to start: freeze what must not move under it.
-    func swipePushWillBegin()
     /// A push stage ended: committed (the screen is on the stack) or not.
+    ///
+    /// ⚠️ NOTHING TO UNFREEZE HERE: the screen was never the one to freeze
+    /// (#3042). The push locks the screen it leaves and gives it back itself
+    /// (`LeavingScreenLock`, through `InteractivePushDriver`); this is for
+    /// what a committed push changes behind it (the side list closing, #1525).
     func swipePushDidEnd(committed: Bool)
-}
-
-public extension SwipeStageHosting {
-    func swipePushWillBegin() {}
 }
 
 /// One pan for a screen's horizontal swipe chain (#1525): it asks the screen
@@ -84,10 +83,18 @@ public final class SwipeStageArbiter: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// Puts the pan on `view`, the screen's.
+    /// Puts the pan on `view`, the screen's, and the leaving lock's safety
+    /// net on the screen whose view it is (#3042), before it first appears.
     public func install(in view: UIView) {
         self.view = view
         view.addGestureRecognizer(pan)
+        if let screen = Self.screen(of: view) { LeavingScreenLock.installSafetyNet(on: screen) }
+    }
+
+    /// The controller whose view `view` is.
+    private static func screen(of view: UIView) -> UIViewController? {
+        guard let owner = view.next as? UIViewController, owner.viewIfLoaded === view else { return nil }
+        return owner
     }
 
     /// Whether a push is running.
@@ -108,8 +115,10 @@ public final class SwipeStageArbiter: NSObject, UIGestureRecognizerDelegate {
         return pending != nil
     }
 
-    /// Alongside everything else: the stages decline what they do not own
-    /// (`swipeStage`), and the screen freezes what must not move with them.
+    /// Alongside everything else until a stage begins: the stages decline
+    /// what they do not own (`swipeStage`), and a push, once it begins, locks
+    /// the screen it leaves — every other gesture in flight there is
+    /// cancelled, and no new touch reaches it (#3042, `LeavingScreenLock`).
     public func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
@@ -151,8 +160,8 @@ public final class SwipeStageArbiter: NSObject, UIGestureRecognizerDelegate {
             panel.panelDragDidBegin()
         case .push(let make):
             guard let navigation = host?.swipeNavigationController, let screen = make() else { return }
-            host?.swipePushWillBegin()
-            guard pushDriver.begin(pushing: screen, on: navigation) else {
+            let leaving = view.flatMap(Self.screen(of:))
+            guard pushDriver.begin(pushing: screen, on: navigation, leaving: leaving, sparing: [pan]) else {
                 host?.swipePushDidEnd(committed: false)
                 return
             }
