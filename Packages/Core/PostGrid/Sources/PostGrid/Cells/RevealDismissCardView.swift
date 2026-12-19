@@ -128,7 +128,7 @@ public final class RevealDismissCardView: UIView, RevealStandInShaping {
         ageText: String? = nil,
         height: CGFloat? = nil,
         captionLines: Int? = nil,
-        authorMark: PersonRelationMark = .none,
+        authorContext: AuthorContextLine = .handle,
         authorFollow: AuthorFollowOffer = .none
     ) {
         card = PostGridListRowCell(frame: CGRect(x: 0, y: 0, width: width, height: 200))
@@ -162,9 +162,9 @@ public final class RevealDismissCardView: UIView, RevealStandInShaping {
         // `PostGridListRowCell.renderedAgeText`: a compact age is a function of
         // the clock, and the row worked its own out when it was configured.
         if let ageText { card.overrideAgeText(ageText) }
-        // The ROW's friends mark (#2300, #2603), on the same terms: a mark
-        // that appears or changes in the landing frame is the pop.
-        card.setAuthorRelationMark(authorMark, animated: false)
+        // The ROW's line under the name (#3036), on the same terms: a line
+        // that changes in the landing frame is the pop.
+        card.setAuthorContextLine(authorContext, animated: false)
         // And its Follow (#2419): a button that appears or vanishes at the
         // landing is the same pop.
         card.setAuthorFollowOffer(authorFollow, animated: false)

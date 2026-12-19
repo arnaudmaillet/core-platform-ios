@@ -22,11 +22,12 @@ public struct PostAuthorBandModel: Equatable, Sendable {
     /// (#3028). Nil for a band re-dated to another's reading (`withAge`): a
     /// stand-in shows its row's words and never moves on its own.
     public let publishedAt: Date?
-    /// The friends mark after the name (#2300, #2603): the author's, as the
-    /// host's binding drew it — `.none` from a post alone. Carried on the
-    /// model so a reveal's prop, configured from the row's reading, wears
-    /// the row's mark and nothing pops in at the landing.
-    public private(set) var relationMark: PersonRelationMark = .none
+    /// The line under the name (#3036, #3035's mapping): "Friends",
+    /// "Follows you" or the handle, as the host's binding drew it — the
+    /// handle from a post alone. Carried on the model so a reveal's prop,
+    /// configured from the row's reading, says the row's line and nothing
+    /// changes at the landing.
+    public private(set) var contextLine: AuthorContextLine = .handle
     /// The Follow beside the "…" (#2419): what the host's binding offered,
     /// `.none` from a post alone. Carried for the same reason as the mark:
     /// the reveal's stand-in draws the button exactly as the row does.
@@ -66,7 +67,7 @@ public struct PostAuthorBandModel: Equatable, Sendable {
     /// the row's own reading rather than this instant's.
     public func withAge(_ age: String) -> PostAuthorBandModel {
         var model = PostAuthorBandModel(name: name, handle: handle, avatarURL: avatarURL, monogram: monogram, age: age)
-        model.relationMark = relationMark
+        model.contextLine = contextLine
         model.followOffer = followOffer
         return model
     }
@@ -80,16 +81,16 @@ public struct PostAuthorBandModel: Equatable, Sendable {
         var model = PostAuthorBandModel(
             name: name, handle: handle, avatarURL: avatarURL, monogram: monogram, age: words, publishedAt: publishedAt
         )
-        model.relationMark = relationMark
+        model.contextLine = contextLine
         model.followOffer = followOffer
         return model
     }
 
-    /// The same band wearing `mark` (#2300) — nothing for a bare band,
-    /// which draws no name.
-    public func withRelationMark(_ mark: PersonRelationMark) -> PostAuthorBandModel {
+    /// The same band saying `line` under its name (#3036) — the handle for
+    /// a bare band, which draws no name.
+    public func withContextLine(_ line: AuthorContextLine) -> PostAuthorBandModel {
         var model = self
-        model.relationMark = showsIdentity ? mark : .none
+        model.contextLine = showsIdentity ? line : .handle
         return model
     }
 

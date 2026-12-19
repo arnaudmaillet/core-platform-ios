@@ -61,7 +61,8 @@ struct AuthorBandFollowTests {
     /// requested, none at all for nothing or followed.
     @Test(arguments: [
         (AuthorFollowOffer.follow, "Follow", false),
-        (.followBack, "Follow back", false),
+        // The band's line says "Follows you": its Follow says Follow (#3036).
+        (.followBack, "Follow", false),
         (.requested, "Requested", true),
     ])
     func theBandShowsTheButtonForItsOffer(_ offer: AuthorFollowOffer, _ title: String, _ quiet: Bool) {
@@ -242,6 +243,6 @@ struct AuthorBandFollowTests {
         band.setFollowOffer(.follow, animated: false)
         #expect(band.debugFollowButton.accessibilityLabel == "Follow Ava Moreau")
         band.setFollowOffer(.followBack, animated: false)
-        #expect(band.debugFollowButton.accessibilityLabel == "Follow Ava Moreau back")
+        #expect(band.debugFollowButton.accessibilityLabel == "Follow Ava Moreau")
     }
 }

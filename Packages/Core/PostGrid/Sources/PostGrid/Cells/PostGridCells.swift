@@ -1012,12 +1012,12 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     private func bindAuthorBand(
         to post: GalleryPost, imagePipeline: ImagePipeline, showsIdentity: Bool
     ) {
-        // The same author again keeps the mark and Follow the host drew (#2300, #2419): a
+        // The same author again keeps the line and Follow the host drew (#3036, #2419): a
         // reconfigure is not a new person, and the binding draws a new one.
         let keeps = post.authorID != nil && post.authorID == bandAuthorID
         bandAuthorID = post.authorID
         let model = PostAuthorBandView.Model(post: post, showsIdentity: showsIdentity)
-            .withRelationMark(keeps ? authorBand.relationMark : .none)
+            .withContextLine(keeps ? authorBand.contextLine : .handle)
             .withFollowOffer(keeps ? authorBand.followOffer : .none)
         authorBand.configure(with: model, imagePipeline: imagePipeline)
         // A bare band says nothing about WHEN; the closing line does.
@@ -1099,10 +1099,10 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         // the previous post's author, and the identity would push their
         // profile.
         onAuthorTapped = nil
-        // The previous author's mark and Follow never ride a recycled row (#2300, #2419).
+        // The previous author's line and Follow never ride a recycled row (#3036, #2419).
         resetAuthorFollow()
         bandAuthorID = nil
-        authorBand.setRelationMark(.none, animated: false)
+        authorBand.setContextLine(.handle, animated: false)
         authorMenuActions = nil
         onMediaTapped = nil
         onCommentsTapped = nil

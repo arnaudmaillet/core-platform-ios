@@ -47,13 +47,14 @@ extension PostGridListRowCell {
         authorBand.setFollowOffer(offer, animated: animated)
     }
 
-    /// The friends mark after the band's name (#2300, #2603).
-    public var authorRelationMark: PersonRelationMark { authorBand.relationMark }
+    /// The line under the band's name (#3036).
+    public var authorContextLine: AuthorContextLine { authorBand.contextLine }
 
-    /// Draws the friends mark after the band's name (#2300, #2603): what the
-    /// host's binding answers for the post's author. A bare band draws none.
-    public func setAuthorRelationMark(_ mark: PersonRelationMark, animated: Bool) {
-        authorBand.setRelationMark(mark, animated: animated)
+    /// Says who the author is to the viewer under the band's name (#3036,
+    /// #3035's mapping): what the host's binding answers for the post's
+    /// author. A bare band says nothing.
+    public func setAuthorContextLine(_ line: AuthorContextLine, animated: Bool) {
+        authorBand.setContextLine(line, animated: animated)
     }
 
     /// The rows the band's "..." offers, asked for when it is pressed. Nil
@@ -75,8 +76,10 @@ extension PostGridListRowCell {
     #if DEBUG
     /// Whether the band's "..." is drawn.
     public var debugShowsAuthorMenu: Bool { authorBand.debugShowsMenu }
-    /// The band's name label, with its mark (#2603). Tests.
+    /// The band's name label, plain since #3036. Tests.
     public var debugAuthorNameLabel: FriendsNameLabel { authorBand.debugNameLabel }
+    /// The line under the band's name (#3036). Tests.
+    public var debugAuthorContextLine: AuthorContextLineView { authorBand.debugContextLine }
     /// Whether anything is drawn on the band's face: never (#2603). Tests.
     public var debugAuthorFaceIsMarked: Bool { authorBand.debugFaceIsMarked }
     /// The band's Follow (#2419). Tests.

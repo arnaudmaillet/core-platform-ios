@@ -181,10 +181,13 @@ extension CaptionBubbleCell: AuthorFollowDrawing {
 
 /// A list card's author band (#2300): the flat rows and a shelf's text card,
 /// bound by their host through `PostAuthorMarks`. The flat rows draw its
-/// Follow too (#2419); a shelf's card is told none.
-extension PostGridListRowCell: AuthorFollowDrawing {
-    public func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
-        setAuthorRelationMark(mark, animated: animated)
+/// Follow too (#2419); a shelf's card is told none. Its name wears no mark:
+/// the line under it says who the author is (#3036).
+extension PostGridListRowCell: AuthorFollowDrawing, AuthorContextDrawing {
+    public func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) {}
+
+    public func drawAuthorContext(_ line: AuthorContextLine, animated: Bool) {
+        setAuthorContextLine(line, animated: animated)
     }
 
     public func drawAuthorFollow(_ offer: AuthorFollowOffer, animated: Bool) {
