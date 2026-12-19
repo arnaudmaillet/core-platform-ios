@@ -7,8 +7,8 @@ import UIKit
 /// in the quick composer over a post (`QuickComposer`). #2783's second look
 /// (`Material.tray`: a plain field on a dark blurred tray) is gone: three
 /// screens read as three different inputs. Over a moving picture the quick
-/// composer keeps the glass legible with its dim and dark keys instead
-/// (`QuickComposer.dimAlpha`).
+/// composer keeps the glass legible with the media tint and dark keys
+/// alone: no veil darkens the page under it (#3040).
 ///
 /// There is no look to choose: a host declares what differs
 /// (`ComposerConfiguration`), never how the row is drawn — its GROUND
@@ -17,13 +17,26 @@ import UIKit
 /// field reads over a white frame (#2760's measure, `glassTint(for:)`).
 extension CommentsInputBar {
     /// The tint's strength over media: the lightest that keeps the draft at
-    /// 4.5:1 over a white frame under the 0.40 dim, in both looks, with the
-    /// placeholder's stronger ink (`placeholderInk(for:)`) at 3:1 (measured
-    /// in the simulator, 2026-12-13, `-quick-composer-white-frame`: 0, 0.2,
-    /// 0.3, 0.4, 0.45 and 0.5 tried — the draft in the dark look reads
-    /// 3.2:1 untinted, 4.7:1 at 0.2, 5.8:1 at 0.3; the tint alone never
-    /// brought the system's placeholder grey past 2.2:1).
-    static let mediaGlassTintAlpha: CGFloat = 0.3
+    /// 4.5:1 over a white frame, in both looks, with the placeholder's
+    /// stronger ink (`placeholderInk(for:)`) at 3:1 — the tint ALONE, no veil
+    /// under the composer since #3040 (it was 0.3 over #2913's 0.40 dim).
+    ///
+    /// Measured in the simulator, 2026-12-19, `-quick-composer-white-frame`
+    /// with `-quick-composer-tint-alpha` (WCAG ratio, draft / placeholder):
+    ///
+    /// | tint | dark look   | light look  |
+    /// |------|-------------|-------------|
+    /// | 0    | 1.97 / 1.63 | 20.5 / 8.50 |
+    /// | 0.2  | 3.07 / 2.28 | 21.0 / 8.59 |
+    /// | 0.3  | 3.95 / 2.76 | 21.0 / 8.59 |
+    /// | 0.35 | 4.42 / 3.07 | 21.0 / 8.59 |
+    /// | 0.38 | 4.81 / 3.23 | 21.0 / 8.59 |
+    /// | 0.4  | 5.10 / 3.39 | 21.0 / 8.59 |
+    /// | 0.5  | 6.69 / 4.25 | 21.0 / 8.59 |
+    ///
+    /// The dark look decides: its glass reads grey over white (184 untinted,
+    /// 114 at 0.38), still glass, not an opaque block.
+    static let mediaGlassTintAlpha: CGFloat = 0.38
 
     /// The glass's tint on `ground`: none on a page; over media, black in
     /// the dark look and white in the light one, at `mediaGlassTintAlpha`.

@@ -41,7 +41,7 @@ extension QuickComposer {
 /// - A tap on the bubble is the host's (`onBubbleTap`): the rail unfolds back
 ///   to this same place.
 /// - The row owns its capsules' touches, never the room left of a folded
-///   bubble (the post under the dim, whose touch closes the composer).
+///   bubble (the post under the composer, whose touch closes it).
 final class ComposerAccessoryRow: UIView {
     /// The row's height: the composer's line.
     @MainActor static var height: CGFloat { CommentsInputBar.Metrics.controlSize }

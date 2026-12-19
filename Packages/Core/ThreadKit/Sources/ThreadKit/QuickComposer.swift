@@ -4,14 +4,14 @@ import EmoteKit
 import UIKit
 
 /// A quick comment over the post (#2760): the app's composer
-/// (`CommentsInputBar`) docked on the keyboard, the post under a dim, no
+/// (`CommentsInputBar`) docked on the keyboard, the post left as it is, no
 /// sheet. ONE host for every surface that comments quickly — the media page
 /// and the text page now, the post lists' inline composer next (#2442); a
 /// second copy is not acceptable.
 ///
 /// ```
 ///   ┌───────────────────────────────┐
-///   │   post (dim)                  │  ← stays put, plays on; a tap here closes
+///   │   post (untouched)            │  ← stays put, plays on; a tap here closes
 ///   │(View comments 12)(👏 👑 👍 😆 →)│  ← the accessory row, in glass (#2913)
 ///   │[◉][Add a comment… · hold…][☺]│  ← the composer: the one look, every host
 ///   │▓▓▓▓▓▓▓▓▓ keyboard ▓▓▓▓▓▓▓▓▓▓▓│  ← dark keys over media
@@ -21,8 +21,14 @@ import UIKit
 /// - **One look** (#2913, the owner 2026-12-13): the conversation's row —
 ///   the avatar, the glass field, the emote capsule, the send in the field.
 ///   #2783's dark tray and plain field are gone; over a moving picture the
-///   dim is stronger and the keys stay dark, so the words still read over a
-///   white frame (`dimAlpha`, #2760's measure).
+///   glass takes its tint and the keys stay dark, so the words still read
+///   over a white frame (`CommentsInputBar.mediaGlassTintAlpha`, #2760's
+///   measure).
+/// - **No veil over the page** (#3040, the owner 2026-12-19: « retirer
+///   complètement ce voile foncé »): the keys come up and nothing darkens
+///   the page — same colours, same brightness, the clip playing on, on
+///   every host. #2913's 35–40 % dim is gone, and no lighter veil or
+///   gradient stands in for it: the host covers the window transparent.
 /// - **The accessory slot** (`accessory`): "View comments" and the reaction
 ///   rail, or the rail alone. A tap on the rail REACTS to the post (`onReact`,
 ///   reverses #2783's insert), the keys staying up. From the draft's second
@@ -30,7 +36,7 @@ import UIKit
 ///   a tap on it brings the rail back while the field drops to one line.
 ///
 /// - **One movement:** the bar stands on the window's keyboard guide, so it
-///   rides up with the keys on their own curve; the dim fades on their time.
+///   rides up with the keys on their own curve.
 /// - **The page holds still:** the host covers the window while it is up —
 ///   no page change, no side list, no back swipe reaches the page; a touch
 ///   outside the bar puts the keys away, and nothing else.
@@ -74,17 +80,10 @@ public final class QuickComposer {
     /// stay dark there (#2913). A text page's keys follow its appearance.
     public var standsOverMedia = true
 
-    /// The dim over the post (#2913: up from #2760's 0.32, the top of the
-    /// owner's 35–40 %): the clip still reads under it, and over a white
-    /// frame the glass, its placeholder, the rail and the send still read —
-    /// #2760's measure, against a white picture (dark glass, white ink:
-    /// about 3:1 at 0.38 in the simulator, 2026-12-13).
-    public static let dimAlpha: CGFloat = 0.40
     /// What a failed send says, over the field.
     public static let failureText = "Couldn't post your comment. Try again."
 
     let host = QuickComposerHost()
-    let dim = UIView()
     /// The accessory row over the field (#2913).
     private let accessoryRow = ComposerAccessoryRow()
     /// The row folded into its bubble, or peeking (#2913).
@@ -124,8 +123,6 @@ public final class QuickComposer {
     /// app's one keyboard; `debugKeys` and `debugKeysDidHide` drive it).
     init(followsSystemKeyboard: Bool) {
         self.followsSystemKeyboard = followsSystemKeyboard
-        dim.backgroundColor = .black
-        dim.isUserInteractionEnabled = false
         host.onTouchOutside = { [weak self] in self?.dismiss() }
         bar.tracksKeyboard = false
         bar.onSend = { [weak self] text in self?.submit(text) }
@@ -203,10 +200,6 @@ public final class QuickComposer {
         host.frame = window.bounds
         host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         window.addSubview(host)
-        dim.frame = host.bounds
-        dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        dim.alpha = 0
-        host.addSubview(dim)
         accessoryRow.translatesAutoresizingMaskIntoConstraints = false
         accessoryRow.showsViewComments = accessory == .viewCommentsAndRail
         accessoryRow.isHidden = accessory == .none
@@ -393,7 +386,6 @@ public final class QuickComposer {
         // Back from a way down cut short (the keys came back up).
         for part in trayParts { part.transform = .identity }
         UIView.animate(withDuration: duration, delay: 0, options: [curve, .beginFromCurrentState]) {
-            self.dim.alpha = Self.dimAlpha
             self.barTrailing?.constant = -self.margin
             self.host.layoutIfNeeded()
             guard let ghost = self.ghost else { return }
@@ -415,7 +407,6 @@ public final class QuickComposer {
         let top = min(accessoryRow.isHidden ? bar.frame.minY : accessoryRow.frame.minY, bar.frame.minY)
         let travel = ghost == nil ? max(0, host.bounds.height - top) : 0
         UIView.animate(withDuration: duration, delay: 0, options: [curve, .beginFromCurrentState]) {
-            self.dim.alpha = 0
             if travel > 0 {
                 let down = CGAffineTransform(translationX: 0, y: travel)
                 for part in self.trayParts { part.transform = down }
@@ -472,7 +463,8 @@ public final class QuickComposer {
             picture.autoresizingMask = [.flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
             ghost.addSubview(picture)
         }
-        host.insertSubview(ghost, aboveSubview: dim)
+        // Under the composer, which fades in over it.
+        host.insertSubview(ghost, at: 0)
         self.ghost = ghost
         sourceAlpha = source.alpha
         source.alpha = 0
@@ -504,7 +496,6 @@ public final class QuickComposer {
         bar.endEditing(true)
         bar.removeFromSuperview()
         accessoryRow.removeFromSuperview()
-        dim.removeFromSuperview()
         ghost?.removeFromSuperview()
         ghost = nil
         source?.alpha = sourceAlpha
@@ -535,8 +526,6 @@ public final class QuickComposer {
     public func debugTouchOutside() { host.onTouchOutside?() }
     /// What the host's hit test answers at `point`, in its space. Tests.
     func debugHitTest(_ point: CGPoint) -> UIView? { host.hitTest(point, with: nil) }
-    /// The dim's alpha now. Tests.
-    public var debugDimAlpha: CGFloat { dim.alpha }
     /// The window's view the composer stands in, while up. Tests.
     public var debugHost: UIView? { host.superview == nil ? nil : host }
     /// The source's ghost, while it rides. Tests.
