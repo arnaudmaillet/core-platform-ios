@@ -255,14 +255,18 @@ enum MapFaceBadge: Equatable, Hashable {
         }
     }
 
-    /// The badge for a marker dressed in `dress`, showing a post of `kind`.
-    static func of(dress: MapMarkerDress, kind: MapPin.Kind, hasVoice: Bool) -> MapFaceBadge? {
+    /// The badge for a marker dressed in `dress`, showing `pin`. The voice's
+    /// is the question every marker asks (#3045,
+    /// `MapPin.wearsVoiceMark(showsVoice:)`): with voice posts not drawn
+    /// (`VoicePostDisplay.areDrawn`, the scene's `showsVoice`), a text pin
+    /// whose caption speaks wears none — its post opens with no voice.
+    static func of(dress: MapMarkerDress, pin: MapPin, showsVoice: Bool) -> MapFaceBadge? {
         switch dress.badge {
         case .lock: return .lock
         case nil: break
         }
-        if kind == .video { return .video }
-        if hasVoice { return .voice }
+        if pin.kind == .video { return .video }
+        if pin.wearsVoiceMark(showsVoice: showsVoice) { return .voice }
         return nil
     }
 
