@@ -43,9 +43,60 @@ extension SnapMediaCardView {
     /// page the viewer left.
     func refreshCollectionMirror(pageChanged: Bool = false) {
         guard showsCollection else { return }
-        if pageChanged { liveBackdrop.returnToStill() }
+        if pageChanged {
+            // The page left keeps, beside the new one, the very picture its
+            // mirror was showing — its live frame for a clip — so the strip
+            // reads as the pages do (#3012).
+            if let strip = barMirrorView, let shown = strip.picture.image {
+                strip.hold(shown, onPage: strip.slots.current)
+            }
+            liveBackdrop.returnToStill()
+        }
         liveBackdrop.setStill(collectionMirrorStill)
         updateLiveBackdrop()
+    }
+
+    /// Whether the live band has a picture to feed: a single clip's band
+    /// that shows, or a collection's playing page (`collectionClipFeedsMirror`).
+    func feedsLiveBand(single shows: Bool) -> Bool {
+        showsCollection ? collectionClipFeedsMirror : shows
+    }
+
+    /// The bar's mirror the band feeds, the strip that holds a collection's
+    /// pages: the mirror's picture lives in it by construction
+    /// (`SnapBarGround.MirrorView.picture`).
+    var barMirrorView: SnapBarGround.MirrorView? {
+        liveBackdrop.mirror?.superview as? SnapBarGround.MirrorView
+    }
+
+    /// The mirror's strip of pages (#3012): every page of a collection beside
+    /// the one in front of the viewer, so the reflection slides with the
+    /// pages; none for a single picture.
+    func syncBarMirrorPages() {
+        guard let strip = barMirrorView else { return }
+        guard showsCollection, let carousel else { return strip.setPages([], current: 0, stride: 0) }
+        strip.setPages(collectionPageCovers, current: currentPage, stride: carousel.pageStride)
+    }
+
+    /// Each page's cover, nil for a page fitted on black, which reflects
+    /// nothing. A page the viewer has left keeps the frame it was showing
+    /// instead (`refreshCollectionMirror`, `MirrorView.hold`).
+    ///
+    /// ⚠️ COVERS, NEVER A SURFACE'S `currentStill` HERE: this runs on every
+    /// live-band update, and a surface's still is a fresh picture made from
+    /// its decoded frame each time it is asked.
+    var collectionPageCovers: [UIImage?] {
+        guard let carousel else { return [] }
+        return (0..<carousel.pageCount).map { page in
+            carousel.framing(onPage: page) == .fitBlack ? nil : carousel.renderedCover(onPage: page)
+        }
+    }
+
+    /// The carousel moved between its pages: the mirror's strip moves in the
+    /// same turn, then the page strip under the caption hears it.
+    func carouselScrolled(to position: CGFloat) {
+        barMirrorView?.setScrollPosition(position)
+        onScrollPosition?(position)
     }
 
     #if DEBUG
