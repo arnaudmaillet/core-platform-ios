@@ -33,7 +33,8 @@ extension SnapFeedViewController {
         SnapPageFooter.apply(
             to: chrome, shows: footerShows, model: model, likeCount: viewModel.visibleLikeCount(for: model),
             onEmote: { [weak self] emote in self?.layoutBars.react(with: emote, to: id) },
-            // 💬 (#2779): the sheet at rest, its own field.
+            // 💬 (#2779), and the comment field beside Follow (#3056): the
+            // quick composer over the post.
             onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id) },
             actionsBesideFollow: besideFollow
         )

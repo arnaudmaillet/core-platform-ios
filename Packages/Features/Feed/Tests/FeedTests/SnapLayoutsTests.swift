@@ -464,6 +464,20 @@ struct SnapLayoutsTests {
         #expect(SnapQuickComment.emotes(for: PostID("p1")).map(\.id) == footer.emoteStrip.emotes.map(\.id))
     }
 
+    /// Beside Follow (#3056), the comment field in the emotes' place opens
+    /// the same quick composer as 💬; off the flag, the page has no field.
+    @Test func theCommentFieldOpensTheQuickComposerBesideFollow() throws {
+        let feed = Self.screen().feed
+        feed.layoutBars.actionsBesideFollow = true
+        let (_, footer) = try Self.page(feed, Self.model(comments: 12))
+        let field = try #require(footer.commentField)
+        #expect(field.countText == "12" && footer.emoteStrip.isHidden)
+        field.debugTap()
+        #expect(feed.layoutBars.debugCommentOpenings == [PostID("p1")])
+        let (_, plain) = try Self.page(Self.screen().feed)
+        #expect(plain.commentField == nil && !plain.emoteStrip.isHidden)
+    }
+
     // MARK: - The emotes
 
     /// The wheel's reaction emotes, most counted first (stable: ties keep

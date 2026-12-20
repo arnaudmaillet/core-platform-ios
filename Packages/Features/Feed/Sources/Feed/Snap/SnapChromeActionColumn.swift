@@ -349,7 +349,7 @@ final class SnapChromeActionColumn {
         switch shownLayout {
         case .authorOnTop:
             [saveBubble, shareBubble, authorLine]
-                + (SnapPageFooter.installed(in: host).map { [$0.emoteStrip, $0.actionGroup] } ?? [])
+                + (SnapPageFooter.installed(in: host)?.interactionRoots ?? [])
         case .classic: []
         }
     }
@@ -381,7 +381,7 @@ final class SnapChromeActionColumn {
     /// (#3044) — on the column's outer edge, ♥ there.
     private var authorLineEnds: (beforeColumn: NSLayoutConstraint, columnEdge: NSLayoutConstraint)?
 
-    /// The page's four actions beside Follow (#3044), or back off the line
+    /// The page's actions beside Follow (#3044), or back off the line
     /// (nil): the line runs to the column's outer edge while it holds them.
     func setActionsBesideFollow(_ group: SnapFooterActionGroup?) {
         let line = authorLine

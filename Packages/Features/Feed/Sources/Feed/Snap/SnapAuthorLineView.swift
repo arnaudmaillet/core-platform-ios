@@ -37,15 +37,16 @@ import UIKit
 ///   button never disagree.
 /// - A tap on the face or the name opens the profile (#2145), the host's.
 /// - **The actions beside Follow** (#3044, `-media-actions-beside-follow`):
-///   the bottom bar's `[↗ ☆ 💬 ♥]` stand at the line's trailing end
+///   the bottom bar's `[↗ ☆ ♥]` (💬 is the page's comment field, #3056)
+///   stand at the line's trailing end
 ///   (`setActions`), centred on the face, ♥ under the right thumb. They keep
 ///   their width, Follow comes next and the name truncates; under the
 ///   name's floor Follow folds to its round person-plus button
 ///   (`SnapAuthorLineFit`, decided per layout pass).
 ///
 /// ```
-///   (◉) Bruno Co…  ( Follow )  ↗    ☆   💬   ♥
-///       Follows y…             716  40  2   309
+///   (◉) Bruno Co…  ( Follow )   ↗     ☆     ♥
+///       Follows y…              716   40    309
 /// ```
 final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawing {
     /// THE LINE'S SIZES, in one place (the owner, 2026-12-01: "a little
@@ -169,7 +170,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
 
     // MARK: - The actions beside Follow (#3044)
 
-    /// Stands `group` — the page's four actions — at the line's trailing end,
+    /// Stands `group` — the page's actions — at the line's trailing end,
     /// in the line's sizes (`Metrics.authorLine`), or takes them away (nil).
     /// The group stays the page footer's: its taps, counts and states are
     /// bound there (`SnapPageFooter`).
@@ -256,10 +257,10 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     }
 
     /// "Noah Brandt, follows you": the name and the line, one element —
-    /// then Follow and, beside it (#3044), ↗ ☆ 💬 ♥.
+    /// then Follow and, beside it (#3044), the actions shown: ↗ ☆ ♥.
     private func applyAccessibility() {
         identity.accessibilityLabel = contextLine.spokenIdentity(name: nameLabel.name, spokenAge: nil)
-        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.actionElements }
+        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.shownActionElements }
     }
 
     // MARK: - AuthorFollowDrawing, AuthorContextDrawing
