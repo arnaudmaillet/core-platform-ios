@@ -78,7 +78,7 @@ struct SnapActionsBesideFollowTests {
         }
         #expect(group.debugButton(.comments)?.isHidden == true, "💬 still on the author line")
         // The widest count is measured, every shape and digit.
-        #expect(SnapFooterActionGroup.worstCountWidth >= ceil(("88.8M" as NSString)
+        #expect(SnapFooterActionGroup.worstCountWidth >= ceil((CountFormatter.compactString(for: 888_888_888) as NSString)
             .size(withAttributes: [.font: SnapFooterEmoteStrip.countFont]).width))
     }
 

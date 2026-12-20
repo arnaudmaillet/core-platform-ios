@@ -103,7 +103,7 @@ final class SnapFooterActionGroup: UIView {
     }
 
     /// Between an icon and its count on the icon's line.
-    static let inlineCountGap: CGFloat = 4
+    static let inlineCountGap: CGFloat = 6
     /// The least between a count and the next icon (seen at the worst case,
     /// 2026-12-20: "8888.8M" touched the next star).
     static let inlineSlotGap: CGFloat = 10
