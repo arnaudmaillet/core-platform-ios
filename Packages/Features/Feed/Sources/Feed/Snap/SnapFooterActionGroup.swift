@@ -53,6 +53,12 @@ final class SnapFooterActionGroup: UIView {
         var glyphPointSize: CGFloat
         /// The bar's separator and fold (#2779); none beside Follow.
         var folds: Bool
+        /// The actions shown: all four in the bar; beside Follow ↗ ☆ ♥, no 💬
+        /// (the owner's trial, 2026-12-20).
+        var shown: [Action] = Action.allCases
+        /// Each count on its icon's line, to its right (beside Follow,
+        /// 2026-12-20), instead of under it.
+        var inlineCounts = false
         var pitch: CGFloat { iconSide + gap }
         /// Icon, gap and count.
         var blockHeight: CGFloat { iconSide + SnapFooterEmoteStrip.countGap + SnapFooterEmoteStrip.countHeight }
@@ -62,9 +68,12 @@ final class SnapFooterActionGroup: UIView {
 
         /// The bottom bar's (#2779).
         @MainActor static let bar = Metrics(iconSide: SnapFooterEmoteStrip.iconSide, gap: Spacing.xl, glyphPointSize: 21, folds: true)
-        /// Beside Follow (#3044): 24 pt icons; the slots share the group's
-        /// width equally (`slotPitch`), `gap` only its least.
-        static let authorLine = Metrics(iconSide: 24, gap: 14, glyphPointSize: 19, folds: false)
+        /// Beside Follow (#3044): ↗ ☆ ♥, 24 pt icons, each count on its icon's
+        /// line; the slots share the group's width equally, never under the
+        /// widest count's (`inlineSlot`).
+        static let authorLine = Metrics(
+            iconSide: 24, gap: 14, glyphPointSize: 19, folds: false, shown: [.share, .save, .like], inlineCounts: true
+        )
     }
 
     /// The smallest a tap's target is, each way (#3044: the slots beside
@@ -87,9 +96,40 @@ final class SnapFooterActionGroup: UIView {
     /// the bar, the bar frames it.
     override var intrinsicContentSize: CGSize {
         guard !metrics.folds else { return super.intrinsicContentSize }
-        // The host gives the width (half the line, #3044); the height is a
-        // target's.
-        return CGSize(width: UIView.noIntrinsicMetric, height: max(Self.minimumTarget, metrics.blockHeight))
+        // The host gives the width (half the line, #3044, at least
+        // `minimumWidth`); the height is a target's.
+        let block = metrics.inlineCounts ? metrics.iconSide : metrics.blockHeight
+        return CGSize(width: UIView.noIntrinsicMetric, height: max(Self.minimumTarget, block))
+    }
+
+    /// Between an icon and its count on the icon's line.
+    static let inlineCountGap: CGFloat = 4
+
+    /// ⚠️ THE WIDEST A COUNT CAN BE (the owner, 2026-12-20: « il faut que le
+    /// nombre qui prend le plus de largeur passe, pire des cas »): every
+    /// shape `CountFormatter.compactString` writes up to ten billion, with
+    /// every digit, measured in the count's font. Each slot keeps that room,
+    /// so no count is ever cut and no icon moves when a count grows.
+    static let worstCountWidth: CGFloat = {
+        let shapes = ["ddd", "d.dK", "dd.dK", "ddd.dK", "d.dM", "dd.dM", "ddd.dM", "dddd.dM"]
+        let font = SnapFooterEmoteStrip.countFont
+        let widths = shapes.flatMap { shape in
+            (0...9).map { digit in
+                let text = shape.replacingOccurrences(of: "d", with: String(digit)) as NSString
+                return ceil(text.size(withAttributes: [.font: font]).width)
+            }
+        }
+        return widths.max() ?? 0
+    }()
+
+    /// An inline slot's least width: the icon, the gap, the widest count.
+    static func inlineSlot(_ metrics: Metrics) -> CGFloat {
+        metrics.iconSide + inlineCountGap + worstCountWidth
+    }
+
+    /// The least the group may be given beside Follow: its shown slots.
+    var minimumWidth: CGFloat {
+        metrics.inlineCounts ? CGFloat(metrics.shown.count) * Self.inlineSlot(metrics) : 0
     }
 
     /// A slot's width: the bar's pitch, or beside Follow a quarter of the
@@ -268,6 +308,16 @@ final class SnapFooterActionGroup: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard !metrics.inlineCounts else { return layoutInline() }
+        for button in buttons.values where button.contentHorizontalAlignment != .center {
+            button.contentHorizontalAlignment = .center
+            button.configuration?.contentInsets = .zero
+        }
+        for (action, label) in countLabels {
+            label.textAlignment = .center
+            label.isHidden = false
+            buttons[action]?.isHidden = false
+        }
         let side = metrics.iconSide
         let pitch = slotPitch
         let block = metrics.blockHeight
@@ -315,9 +365,57 @@ final class SnapFooterActionGroup: UIView {
         updateAccessibility()
     }
 
-    /// An icon's centre at rest, in this group's sizes.
+    /// An icon's centre at rest, in this group's sizes (inline: its slot's).
     func restCentre(of action: Action) -> CGFloat {
-        slotOrigin + CGFloat(action.rawValue) * slotPitch + slotPitch / 2
+        if metrics.inlineCounts, let index = metrics.shown.firstIndex(of: action) {
+            return CGFloat(index) * inlinePitch + inlinePitch / 2
+        }
+        return slotOrigin + CGFloat(action.rawValue) * slotPitch + slotPitch / 2
+    }
+
+    /// An inline slot: the group's width shared by its shown actions, never
+    /// under the widest count's room.
+    private var inlinePitch: CGFloat {
+        max(bounds.width / CGFloat(max(metrics.shown.count, 1)), Self.inlineSlot(metrics))
+    }
+
+    /// Beside Follow: each shown action a slot of the group's width, its icon
+    /// then its count on one line, the pair where the widest count would
+    /// centre it — so the icons stand still whatever the counts say. The
+    /// whole slot is the target. An action not shown is hidden.
+    private func layoutInline() {
+        let pitch = inlinePitch
+        let content = Self.inlineSlot(metrics)
+        let side = metrics.iconSide
+        let height = max(Self.minimumTarget, side)
+        for action in Action.allCases {
+            guard let button = buttons[action], let label = countLabels[action] else { continue }
+            guard let index = metrics.shown.firstIndex(of: action) else {
+                button.isHidden = true
+                label.isHidden = true
+                continue
+            }
+            button.isHidden = false
+            label.isHidden = false
+            let slotX = CGFloat(index) * pitch
+            let lead = ((pitch - content) / 2).rounded()
+            button.transform = .identity
+            button.alpha = 1
+            button.isUserInteractionEnabled = true
+            button.frame = CGRect(x: slotX, y: (bounds.midY - height / 2).rounded(), width: pitch, height: height)
+            if button.contentHorizontalAlignment != .leading || button.configuration?.contentInsets.leading != lead {
+                button.contentHorizontalAlignment = .leading
+                button.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: lead, bottom: 0, trailing: 0)
+            }
+            label.textAlignment = .left
+            label.alpha = 1
+            label.frame = CGRect(
+                x: slotX + lead + side + Self.inlineCountGap, y: (bounds.midY - SnapFooterEmoteStrip.countHeight / 2).rounded(),
+                width: Self.worstCountWidth, height: SnapFooterEmoteStrip.countHeight
+            )
+        }
+        separator.isHidden = true
+        updateAccessibility()
     }
 
     /// An icon's centre at rest.
@@ -398,19 +496,22 @@ final class SnapFooterActionGroup: UIView {
         ActionElement(accessibilityContainer: self, action: action) { [weak self] in self?.tapped(action) }
     }
 
+    /// The elements of the actions shown (beside Follow, no 💬).
+    var shownActionElements: [ActionElement] { actionElements.filter { metrics.shown.contains($0.action) } }
+
     private func updateAccessibility() {
         for element in actionElements {
             let action = element.action
             element.accessibilityLabel = Self.label(for: action, liked: isLiked, saved: isSaved)
             element.accessibilityValue = counts[action].flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil }
-            let target = max(metrics.pitch, Self.minimumTarget)
+            let target = metrics.inlineCounts ? inlinePitch : max(metrics.pitch, Self.minimumTarget)
             element.accessibilityFrameInContainerSpace = CGRect(
                 x: restCentre(of: action) - target / 2,
                 y: (layoutCenterY - max(metrics.blockHeight, Self.minimumTarget) / 2).rounded(),
                 width: target, height: max(metrics.blockHeight, Self.minimumTarget)
             )
         }
-        accessibilityElements = actionElements
+        accessibilityElements = shownActionElements
     }
 
     static func label(for action: Action, liked: Bool, saved: Bool) -> String {
@@ -446,5 +547,7 @@ final class SnapFooterActionGroup: UIView {
     }
 
     func debugButton(_ action: Action) -> UIButton? { buttons[action] }
+    /// An action's count label. Tests.
+    func debugCountLabel(_ action: Action) -> UILabel? { countLabels[action] }
     #endif
 }
