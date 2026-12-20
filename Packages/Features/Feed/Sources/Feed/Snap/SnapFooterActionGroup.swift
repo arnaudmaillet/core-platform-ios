@@ -35,12 +35,14 @@ import UIKit
 /// - **The icons are controls on the black bar** (#2777, role 1): outline at
 ///   rest, filled when on — the like's pink, the saved gold.
 /// - **VoiceOver** reads ↗ ☆ 💬 ♥, as shown, folded or not, before the emotes.
-/// - **Beside Follow** (#3044, `-media-actions-beside-follow`): the same four
-///   on the author line, no separator and no fold, in the RIGHT HALF of the
-///   line, the slots sharing it equally (the owner, 2026-12-20: « réserver la
-///   moitié de l'écran en largeur et répartir équitablement les icônes »):
-///   24 pt icons (`Metrics.authorLine`), each slot a quarter of the group,
-///   never under a 44 pt target. The host gives the width
+/// - **Beside Follow** (#3044, `-media-actions-beside-follow`): ♥ ☆ ↗ on
+///   the author line (the owner, 2026-12-21: the heart first, by the
+///   name) — 💬 leaves it for the page's comment field (#3056) — no
+///   separator and no fold, in the RIGHT HALF of the screen, the slots
+///   sharing it equally (the owner, 2026-12-20: « réserver la moitié de
+///   l'écran en largeur et répartir équitablement les icônes »): 24 pt icons
+///   (`Metrics.authorLine`), each slot a third of the group, never under a
+///   44 pt target. The host gives the width
 ///   (`SnapAuthorLineView.Metrics.actionsShare`).
 final class SnapFooterActionGroup: UIView {
     /// The group's sizes: the bottom bar's (#2779) or the author line's
@@ -53,6 +55,9 @@ final class SnapFooterActionGroup: UIView {
         var glyphPointSize: CGFloat
         /// The bar's separator and fold (#2779); none beside Follow.
         var folds: Bool
+        /// The actions shown, in order: all four in the bar; ♥ ☆ ↗ beside
+        /// Follow (#3056). One not shown is hidden and VoiceOver skips it.
+        var shown: [Action] = Action.allCases
         var pitch: CGFloat { iconSide + gap }
         /// Icon, gap and count.
         var blockHeight: CGFloat { iconSide + SnapFooterEmoteStrip.countGap + SnapFooterEmoteStrip.countHeight }
@@ -62,9 +67,12 @@ final class SnapFooterActionGroup: UIView {
 
         /// The bottom bar's (#2779).
         @MainActor static let bar = Metrics(iconSide: SnapFooterEmoteStrip.iconSide, gap: Spacing.xl, glyphPointSize: 21, folds: true)
-        /// Beside Follow (#3044): 24 pt icons; the slots share the group's
-        /// width equally (`slotPitch`), `gap` only its least.
-        static let authorLine = Metrics(iconSide: 24, gap: 14, glyphPointSize: 19, folds: false)
+        /// Beside Follow (#3044): ♥ ☆ ↗ (#3056, the owner 2026-12-21), 24 pt icons; the slots
+        /// share the group's width equally (`slotPitch`), `gap` only its
+        /// least.
+        static let authorLine = Metrics(
+            iconSide: 24, gap: 14, glyphPointSize: 19, folds: false, shown: [.like, .save, .share]
+        )
     }
 
     /// The smallest a tap's target is, each way (#3044: the slots beside
@@ -83,7 +91,7 @@ final class SnapFooterActionGroup: UIView {
         }
     }
 
-    /// Beside Follow, the group is its four slots, as tall as a target; in
+    /// Beside Follow, the group is its slots, as tall as a target; in
     /// the bar, the bar frames it.
     override var intrinsicContentSize: CGSize {
         guard !metrics.folds else { return super.intrinsicContentSize }
@@ -92,11 +100,11 @@ final class SnapFooterActionGroup: UIView {
         return CGSize(width: UIView.noIntrinsicMetric, height: max(Self.minimumTarget, metrics.blockHeight))
     }
 
-    /// A slot's width: the bar's pitch, or beside Follow a quarter of the
-    /// group's width, never under the icons' own pitch.
+    /// A slot's width: the bar's pitch, or beside Follow the group's width
+    /// shared by the actions shown, never under the icons' own pitch.
     private var slotPitch: CGFloat {
         guard !metrics.folds, bounds.width > 0 else { return metrics.pitch }
-        return max(metrics.pitch, bounds.width / CGFloat(Action.allCases.count))
+        return max(metrics.pitch, bounds.width / CGFloat(max(metrics.shown.count, 1)))
     }
 
     enum Action: Int, CaseIterable {
@@ -274,7 +282,7 @@ final class SnapFooterActionGroup: UIView {
         let iconY = (layoutCenterY - block / 2).rounded()
         var x = slotOrigin
         var slots: [Action: CGFloat] = [:]
-        for action in Action.allCases {
+        for action in metrics.shown {
             slots[action] = x
             x += pitch * (1 - progress(of: action))
         }
@@ -282,6 +290,11 @@ final class SnapFooterActionGroup: UIView {
         let still = reducesMotion()
         for action in Action.allCases {
             guard let button = buttons[action], let label = countLabels[action] else { continue }
+            // Not shown (💬 beside Follow): hidden, no target.
+            let isShown = metrics.shown.contains(action)
+            button.isHidden = !isShown
+            label.isHidden = !isShown
+            guard isShown else { continue }
             let t = progress(of: action)
             let ownCentre = (slots[action] ?? 0) + pitch / 2
             // Reduce Motion: the icon fades where it stood at rest. Left of
@@ -315,9 +328,11 @@ final class SnapFooterActionGroup: UIView {
         updateAccessibility()
     }
 
-    /// An icon's centre at rest, in this group's sizes.
+    /// An icon's centre at rest, in this group's sizes: its place among the
+    /// actions shown.
     func restCentre(of action: Action) -> CGFloat {
-        slotOrigin + CGFloat(action.rawValue) * slotPitch + slotPitch / 2
+        let index = metrics.shown.firstIndex(of: action) ?? action.rawValue
+        return slotOrigin + CGFloat(index) * slotPitch + slotPitch / 2
     }
 
     /// An icon's centre at rest.
@@ -339,7 +354,9 @@ final class SnapFooterActionGroup: UIView {
     /// Beside Follow, a target reaches past the group's height.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         super.point(inside: point, with: event)
-            || (!metrics.folds && buttons.values.contains { $0.isUserInteractionEnabled && $0.frame.contains(point) })
+            || (!metrics.folds && buttons.values.contains {
+                $0.isUserInteractionEnabled && !$0.isHidden && $0.frame.contains(point)
+            })
     }
 
     // MARK: - Glyphs
@@ -393,7 +410,8 @@ final class SnapFooterActionGroup: UIView {
     // MARK: - Accessibility
 
     /// ↗ ☆ 💬 ♥, folded or not: a folded icon stays an element, read in
-    /// its place and activated as at rest.
+    /// its place and activated as at rest. Every action's, shown or not:
+    /// `shownActionElements` are the ones read.
     private(set) lazy var actionElements: [ActionElement] = Action.allCases.map { action in
         ActionElement(accessibilityContainer: self, action: action) { [weak self] in self?.tapped(action) }
     }
@@ -410,7 +428,12 @@ final class SnapFooterActionGroup: UIView {
                 width: target, height: max(metrics.blockHeight, Self.minimumTarget)
             )
         }
-        accessibilityElements = actionElements
+        accessibilityElements = shownActionElements
+    }
+
+    /// The elements of the actions shown, in order (beside Follow, no 💬).
+    var shownActionElements: [ActionElement] {
+        metrics.shown.compactMap { action in actionElements.first { $0.action == action } }
     }
 
     static func label(for action: Action, liked: Bool, saved: Bool) -> String {
@@ -442,7 +465,7 @@ final class SnapFooterActionGroup: UIView {
     #if DEBUG
     /// The icons drawn now, at rest-visible alpha. Tests.
     var debugVisibleActions: [Action] {
-        Action.allCases.filter { (buttons[$0]?.alpha ?? 0) > 0.5 }
+        Action.allCases.filter { buttons[$0].map { !$0.isHidden && $0.alpha > 0.5 } ?? false }
     }
 
     func debugButton(_ action: Action) -> UIButton? { buttons[action] }

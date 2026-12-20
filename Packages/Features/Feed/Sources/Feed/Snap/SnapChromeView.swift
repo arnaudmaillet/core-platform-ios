@@ -77,7 +77,7 @@ final class SnapChromeView: UIView {
 
     /// The strip's centre, re-stated when the bar under it or the text size
     /// changes (`applyPageBarPlacement`).
-    private var pageBarCenterConstraint: NSLayoutConstraint?
+    private(set) var pageBarCenterConstraint: NSLayoutConstraint?
 
 
     /// The vertical shortcut wheel on the trailing edge: quick-react
@@ -789,7 +789,7 @@ final class SnapChromeView: UIView {
 
     /// Re-centres the strip (#2252): the bar under it, the breath and the
     /// caption's font all move the gap it is centred in.
-    private func applyPageBarPlacement() {
+    func applyPageBarPlacement() {
         applySeat()
         let offset = currentPageBarCenterOffset
         guard let center = pageBarCenterConstraint, center.constant != offset else { return }

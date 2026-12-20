@@ -80,6 +80,13 @@ enum SnapAuthorLineFit {
         screenWidth - Spacing.lg - SnapActionColumn.trailingInset
     }
 
+    /// How much of that line the actions take (2026-12-21): from the
+    /// screen's middle, where their group starts (the screen's right half),
+    /// to the line's end.
+    static func actionsSpan(screenWidth: CGFloat) -> CGFloat {
+        screenWidth * SnapAuthorLineView.Metrics.actionsShare - SnapActionColumn.trailingInset
+    }
+
     static func resolve(_ input: Input) -> Result {
         // 1. The actions first, whole.
         let room = input.width - input.face - input.faceGap - input.actionsGap - input.actions

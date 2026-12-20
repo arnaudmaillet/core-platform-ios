@@ -37,15 +37,16 @@ import UIKit
 ///   button never disagree.
 /// - A tap on the face or the name opens the profile (#2145), the host's.
 /// - **The actions beside Follow** (#3044, `-media-actions-beside-follow`):
-///   the bottom bar's `[↗ ☆ 💬 ♥]` stand at the line's trailing end
-///   (`setActions`), centred on the face, ♥ under the right thumb. They keep
-///   their width, Follow comes next and the name truncates; under the
+///   ♥ ☆ ↗ (the owner, 2026-12-21; 💬 is the page's comment field, #3056)
+///   spread evenly over the screen's right half (`setActions`), centred on
+///   the face. They keep their width, Follow comes next and the name
+///   truncates; under the
 ///   name's floor Follow folds to its round person-plus button
 ///   (`SnapAuthorLineFit`, decided per layout pass).
 ///
 /// ```
-///   (◉) Bruno Co…  ( Follow )  ↗    ☆   💬   ♥
-///       Follows y…             716  40  2   309
+///   (◉) Bruno Co…  ( Follow )   ♥     ☆     ↗
+///       Follows y…              309   40    716
 /// ```
 final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawing {
     /// THE LINE'S SIZES, in one place (the owner, 2026-12-01: "a little
@@ -66,17 +67,20 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         static let lineGap: CGFloat = 0
         /// The largest text size the two lines follow.
         static let maximumTextSize: UIContentSizeCategory = .accessibilityMedium
-        /// Follow: 34 pt tall, its word the row action's size (the app's
+        /// Follow: as tall as the face (the owner, 2026-12-21: « la bulle
+        /// liquidglass de follow aussi grande que celle de l'avatar »; it was
+        /// 34), round when folded, its word the row action's size (the app's
         /// subheadline), semibold.
-        static let followHeight: CGFloat = 34
+        static let followHeight: CGFloat = faceSide
         /// Face → name, and name → Follow.
         static let faceGap: CGFloat = Spacing.sm
         static let followGap: CGFloat = Spacing.md
         /// Follow (or the name) → the actions (#3044).
         static let actionsGap: CGFloat = Spacing.md
-        /// The actions' share of the line (#3044, the owner 2026-12-20: « la
-        /// moitié de l'écran en largeur »): the right half, the author the
-        /// left one.
+        /// The actions' share of the SCREEN (#3044, the owner 2026-12-20: « la
+        /// moitié de l'écran en largeur »): the screen's right half, edge to
+        /// edge, the icons spread evenly and centred on it (the owner,
+        /// 2026-12-21: the line, inset at both ends, put them off its axis).
         static let actionsShare: CGFloat = 0.5
     }
 
@@ -169,7 +173,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
 
     // MARK: - The actions beside Follow (#3044)
 
-    /// Stands `group` — the page's four actions — at the line's trailing end,
+    /// Stands `group` — the page's actions — at the line's trailing end,
     /// in the line's sizes (`Metrics.authorLine`), or takes them away (nil).
     /// The group stays the page footer's: its taps, counts and states are
     /// bound there (`SnapPageFooter`).
@@ -187,9 +191,12 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         group.setContentCompressionResistancePriority(.required, for: .horizontal)
         group.setContentHuggingPriority(.required, for: .horizontal)
         addSubview(group)
+        // The screen's right half: the page the line stands on, edge to edge
+        // (the line itself is inset at both ends).
+        let page: UIView = superview ?? self
         actionConstraints = [
-            group.trailingAnchor.constraint(equalTo: trailingAnchor),
-            group.widthAnchor.constraint(equalTo: widthAnchor, multiplier: Metrics.actionsShare),
+            group.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+            group.widthAnchor.constraint(equalTo: page.widthAnchor, multiplier: Metrics.actionsShare),
             // Centred on the face; the 44 pt targets reach past the line.
             group.centerYAnchor.constraint(equalTo: avatarView.centerYAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: group.leadingAnchor, constant: -Metrics.actionsGap),
@@ -203,11 +210,18 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let actions else { return }
-        let fit = SnapAuthorLineFit.resolve(fitInput(width: bounds.width, actions: bounds.width * Metrics.actionsShare))
+        let fit = SnapAuthorLineFit.resolve(fitInput(width: bounds.width, actions: actionsSpan))
         let round = fit.follow == .round
         guard round != followButton.isFolded else { return }
         followSlot.setFolded(round)
         setNeedsLayout()
+    }
+
+    /// How much of the line the actions take: from their group's leading
+    /// edge (the screen's middle) to the line's end.
+    private var actionsSpan: CGFloat {
+        guard let actions, actions.bounds.width > 0 else { return bounds.width * Metrics.actionsShare }
+        return max(0, bounds.width - actions.frame.minX)
     }
 
     /// The line's widths as they stand, for `width`.
@@ -256,10 +270,10 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     }
 
     /// "Noah Brandt, follows you": the name and the line, one element —
-    /// then Follow and, beside it (#3044), ↗ ☆ 💬 ♥.
+    /// then Follow and, beside it (#3044), the actions shown: ♥ ☆ ↗.
     private func applyAccessibility() {
         identity.accessibilityLabel = contextLine.spokenIdentity(name: nameLabel.name, spokenAge: nil)
-        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.actionElements }
+        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.shownActionElements }
     }
 
     // MARK: - AuthorFollowDrawing, AuthorContextDrawing
