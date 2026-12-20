@@ -464,6 +464,25 @@ struct SnapLayoutsTests {
         #expect(SnapQuickComment.emotes(for: PostID("p1")).map(\.id) == footer.emoteStrip.emotes.map(\.id))
     }
 
+    /// Beside Follow (#3056), the comment row in the emotes' place: its field
+    /// opens the same quick composer as 💬, its comments item the comments
+    /// sheet, each its own; off the flag, the page has no row.
+    @Test func theCommentRowComposesAndOpensTheSheetBesideFollow() throws {
+        let feed = Self.screen().feed
+        feed.layoutBars.actionsBesideFollow = true
+        let (_, footer) = try Self.page(feed, Self.model(comments: 12))
+        let bar = try #require(footer.commentBar)
+        #expect(bar.countText == "12" && footer.emoteStrip.isHidden)
+        bar.field.debugTap()
+        #expect(feed.layoutBars.debugCommentOpenings == [PostID("p1")])
+        #expect(feed.layoutBars.debugSheetOpenings.isEmpty, "the field opened the sheet")
+        bar.commentsItem.debugTap()
+        #expect(feed.layoutBars.debugSheetOpenings == [PostID("p1")])
+        #expect(feed.layoutBars.debugCommentOpenings.count == 1, "the item opened the composer")
+        let (_, plain) = try Self.page(Self.screen().feed)
+        #expect(plain.commentBar == nil && !plain.emoteStrip.isHidden)
+    }
+
     // MARK: - The emotes
 
     /// The wheel's reaction emotes, most counted first (stable: ties keep

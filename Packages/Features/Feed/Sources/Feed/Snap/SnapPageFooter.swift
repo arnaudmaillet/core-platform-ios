@@ -41,12 +41,14 @@ import UIKit
 ///   too, as the footer fades (`SnapFooterReveal`).
 /// - **Beside Follow** (#3044, `-media-actions-beside-follow`): the icons
 ///   leave for the author line (`SnapAuthorLineView.setActions`), the same
-///   group with its bindings, and the strip is the emotes alone, edge to
-///   edge from the caption's leading edge, no separator, no fold.
+///   group with its bindings, ♥ ☆ ↗ without 💬 (#3056). The emote strip goes
+///   too: in its place, the comment row (`SnapFooterCommentBar`), two drops
+///   of glass — the field, whose tap is 💬's (the quick composer), and the
+///   comments item with the count, whose tap opens the comments sheet. No
+///   emote reaction on the page.
 ///
 /// ```
-///   🔥    🏆    ⚡    👍   ⭐   😆   👏 →     beside Follow: emotes only
-///   75.7K 36.5K 8.5K 792  51  12   9
+///   ( Add a comment…                ) ( 💬→ 2 )     beside Follow
 /// ```
 @MainActor
 enum SnapPageFooter {
@@ -57,13 +59,16 @@ enum SnapPageFooter {
     /// - Parameters:
     ///   - likeCount: the post's like count, the ♥'s.
     ///   - onEmote: a reaction emote's tap.
-    ///   - onCommentsTap: 💬's tap: the comments sheet at its resting height.
+    ///   - onCommentsTap: 💬's tap, and the comment field's beside Follow:
+    ///     the quick composer over the post.
+    ///   - onCommentsSheet: the comments item's tap beside Follow: the
+    ///     comments sheet.
     ///   - shareCount: the post's share count when the server sends one.
     ///   - actionsBesideFollow: the icons on the author line (#3044).
     static func apply(
         to chrome: SnapChromeView, shows: Bool, model: FeedItemDisplayModel, likeCount: Int64?,
         onEmote: @escaping (Emote) -> Void, onCommentsTap: @escaping () -> Void = {}, shareCount: Int64? = nil,
-        actionsBesideFollow: Bool = false
+        actionsBesideFollow: Bool = false, onCommentsSheet: @escaping () -> Void = {}
     ) {
         let existing = installed(in: chrome)
         guard shows || existing != nil else { return }
@@ -74,13 +79,21 @@ enum SnapPageFooter {
         // The bar's ♥, ☆ and ↗ (#2779): the column keeps the sound alone.
         chrome.actionColumn.actionsInFooter = shows
         footer.setActionsBesideFollow(shows && actionsBesideFollow, column: chrome.actionColumn)
+        footer.alignPageBar()
         guard shows else { return }
         let post = model.id
         let count: (Emote) -> Int = { emote in FakeEmoteCounts.count(for: emote, on: post) }
+        // Beside Follow, the comment row in the strip's place (#3056).
+        if let bar = footer.commentBar {
+            bar.onCompose = onCommentsTap
+            bar.onOpenComments = onCommentsSheet
+            bar.setCount(model.cardMetrics?.comments.map { Int(clamping: $0) })
+        }
         // Most counted first, ONCE per post: the replica and the landed page
         // order alike (the same model, the same count), and neither a tap's
-        // +1 nor a like landing later moves the emote it hit.
-        if footer.emoteStrip.countsPost != post {
+        // +1 nor a like landing later moves the emote it hit. Beside Follow,
+        // no emote shows: none is set.
+        if !footer.actionsBesideFollow, footer.emoteStrip.countsPost != post {
             // One heart (#2779): the ♥ icon is the like, the strip has no ❤️.
             let offered = SnapShortcutRailView.payload(for: post).filter { $0.id != SnapFooterEmoteStrip.heartID }
             footer.emoteStrip.setEmotes(SnapFooterEmoteStrip.ordered(offered, by: count))
@@ -165,6 +178,9 @@ final class SnapPageFooterView: UIView {
     let emoteStrip = SnapFooterEmoteStrip()
     /// `[↗ ☆ 💬 ♥] │`, in front of the strip (#2779).
     let actionGroup = SnapFooterActionGroup()
+    /// Beside Follow, the comment row in the strip's place (#3056): made the
+    /// first time the icons leave, nil until then.
+    private(set) var commentBar: SnapFooterCommentBar?
     /// The page's caption, whose leading edge the icons stand on.
     private weak var caption: UIView?
     /// Whether the icons stand on the author line (#3044).
@@ -188,8 +204,8 @@ final class SnapPageFooterView: UIView {
 
     /// Moves the icons onto the author line, beside Follow (#3044), or back
     /// into this footer: the same group, its taps and counts bound here.
-    /// The strip loses its notches and its separator's fade while they are
-    /// away.
+    /// While they are away, the comment row stands in the strip's place
+    /// (#3056) and the strip is hidden.
     func setActionsBesideFollow(_ beside: Bool, column: SnapChromeActionColumn) {
         guard beside != actionsBesideFollow else { return }
         actionsBesideFollow = beside
@@ -203,11 +219,32 @@ final class SnapPageFooterView: UIView {
             addSubview(actionGroup)
         }
         emoteStrip.notches = beside ? [] : SnapFooterActionGroup.notches
-        // VoiceOver: the icons are read on the author line, beside Follow.
-        var elements: [NSObject] = beside ? [] : actionGroup.actionElements
-        elements.append(emoteStrip)
-        accessibilityElements = elements
+        emoteStrip.isHidden = beside
+        let bar = beside ? installCommentBar() : commentBar
+        bar?.isHidden = !beside
+        // VoiceOver: the icons are read on the author line, beside Follow;
+        // the comment row alone here, the field then the comments.
+        if beside, let bar {
+            accessibilityElements = [bar.field, bar.commentsItem]
+        } else {
+            accessibilityElements = actionGroup.actionElements + [emoteStrip]
+        }
         setNeedsLayout()
+    }
+
+    /// The comment row, made once.
+    private func installCommentBar() -> SnapFooterCommentBar {
+        if let commentBar { return commentBar }
+        let bar = SnapFooterCommentBar()
+        addSubview(bar)
+        commentBar = bar
+        return bar
+    }
+
+    /// The views whose touches are the page's controls, not playback's
+    /// (`SnapChromeView.interactionRoots`).
+    var interactionRoots: [UIView] {
+        [emoteStrip, actionGroup] + (commentBar.map { [$0.field, $0.commentsItem] } ?? [])
     }
 
     /// The like's and the save's states, drawn by the ♥ and the ☆ (#2779).
@@ -219,9 +256,11 @@ final class SnapPageFooterView: UIView {
         actionGroup.setSaved(saved)
     }
 
-    /// The post's comment count once its comments loaded: the 💬's.
+    /// The post's comment count once its comments loaded: the 💬's, and
+    /// the comments item's.
     func setCommentCount(_ count: Int) {
         actionGroup.setCount(count, for: .comments)
+        commentBar?.setCount(count)
     }
 
     /// Another post: the icons unfolded, the strip at its start (the
@@ -316,6 +355,7 @@ final class SnapPageFooterView: UIView {
         // between two pan updates and the pull stopped at ~10 pt.
         if emoteStrip.frame != stripFrame { emoteStrip.frame = stripFrame }
         layoutActions()
+        alignPageBar()
         #if DEBUG
         applyDebugStripOffset()
         #endif
@@ -335,14 +375,37 @@ final class SnapPageFooterView: UIView {
     }
     #endif
 
+    /// Whether the page strip stands midway now (`alignPageBar`).
+    private var centresPageBar = false
+
+    /// Beside Follow (#3056, the owner 2026-12-21: « centrer verticalement
+    /// la barre de progression entre le input des commentaires du bas et le
+    /// caption du haut »): the page strip midway between the caption's
+    /// letters and the comment field's top; back on its own line otherwise.
+    func alignPageBar() {
+        guard let chrome = superview as? SnapChromeView else { return }
+        let centres = actionsBesideFollow && !isHidden && commentBar != nil
+        guard centres || centresPageBar else { return }
+        centresPageBar = centres
+        // The field's top above this view's bottom: the row's line, less half
+        // a drop (`SnapFooterCommentBar` centres its drops on the row).
+        let fieldTop = bounds.height - rowCenterY + SnapFooterCommentBar.Metrics.height / 2
+        chrome.centrePageBar(fieldTopFromBottom: centres ? fieldTop : nil)
+    }
+
     /// The icons as the strip's offset folds them (#2779), the separator
     /// fixed after the last one shown, the emotes hidden left of it — every
     /// frame the strip moves, so the two keep in lockstep.
     func layoutActions() {
-        // Beside Follow (#3044): the emotes alone, from the caption's edge.
+        // Beside Follow (#3056): the comment row, from the caption's edge to
+        // the author line's end, on the row's line.
         guard !actionsBesideFollow else {
-            emoteStrip.leadingInset = leading
-            emoteStrip.setLeadingFade(edge: nil)
+            let height = SnapFooterCommentBar.frameHeight
+            let frame = CGRect(
+                x: leading, y: (rowCenterY - height / 2).rounded(),
+                width: max(0, bounds.width - SnapActionColumn.trailingInset - leading), height: height
+            )
+            if let commentBar, commentBar.frame != frame { commentBar.frame = frame }
             return
         }
         if actionGroup.frame != bounds { actionGroup.frame = bounds }
