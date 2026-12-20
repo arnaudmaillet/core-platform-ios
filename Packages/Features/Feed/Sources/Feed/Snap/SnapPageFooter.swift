@@ -42,11 +42,13 @@ import UIKit
 /// - **Beside Follow** (#3044, `-media-actions-beside-follow`): the icons
 ///   leave for the author line (`SnapAuthorLineView.setActions`), the same
 ///   group with its bindings, ↗ ☆ ♥ without 💬 (#3056). The emote strip goes
-///   too: in its place, the resting comment field (`SnapFooterCommentField`),
-///   whose tap is 💬's — the quick composer. No emote reaction on the page.
+///   too: in its place, the comment row (`SnapFooterCommentBar`), two drops
+///   of glass — the field, whose tap is 💬's (the quick composer), and the
+///   comments item with the count, whose tap opens the comments sheet. No
+///   emote reaction on the page.
 ///
 /// ```
-///   ( 💬 Add a comment…                    2 )     beside Follow
+///   ( Add a comment…                ) ( 💬→ 2 )     beside Follow
 /// ```
 @MainActor
 enum SnapPageFooter {
@@ -59,12 +61,14 @@ enum SnapPageFooter {
     ///   - onEmote: a reaction emote's tap.
     ///   - onCommentsTap: 💬's tap, and the comment field's beside Follow:
     ///     the quick composer over the post.
+    ///   - onCommentsSheet: the comments item's tap beside Follow: the
+    ///     comments sheet.
     ///   - shareCount: the post's share count when the server sends one.
     ///   - actionsBesideFollow: the icons on the author line (#3044).
     static func apply(
         to chrome: SnapChromeView, shows: Bool, model: FeedItemDisplayModel, likeCount: Int64?,
         onEmote: @escaping (Emote) -> Void, onCommentsTap: @escaping () -> Void = {}, shareCount: Int64? = nil,
-        actionsBesideFollow: Bool = false
+        actionsBesideFollow: Bool = false, onCommentsSheet: @escaping () -> Void = {}
     ) {
         let existing = installed(in: chrome)
         guard shows || existing != nil else { return }
@@ -78,10 +82,11 @@ enum SnapPageFooter {
         guard shows else { return }
         let post = model.id
         let count: (Emote) -> Int = { emote in FakeEmoteCounts.count(for: emote, on: post) }
-        // Beside Follow, the field in the strip's place (#3056): 💬's tap.
-        if let field = footer.commentField {
-            field.onTap = onCommentsTap
-            field.setCount(model.cardMetrics?.comments.map { Int(clamping: $0) })
+        // Beside Follow, the comment row in the strip's place (#3056).
+        if let bar = footer.commentBar {
+            bar.onCompose = onCommentsTap
+            bar.onOpenComments = onCommentsSheet
+            bar.setCount(model.cardMetrics?.comments.map { Int(clamping: $0) })
         }
         // Most counted first, ONCE per post: the replica and the landed page
         // order alike (the same model, the same count), and neither a tap's
@@ -172,9 +177,9 @@ final class SnapPageFooterView: UIView {
     let emoteStrip = SnapFooterEmoteStrip()
     /// `[↗ ☆ 💬 ♥] │`, in front of the strip (#2779).
     let actionGroup = SnapFooterActionGroup()
-    /// Beside Follow, the resting comment field in the strip's place
-    /// (#3056): made the first time the icons leave, nil until then.
-    private(set) var commentField: SnapFooterCommentField?
+    /// Beside Follow, the comment row in the strip's place (#3056): made the
+    /// first time the icons leave, nil until then.
+    private(set) var commentBar: SnapFooterCommentBar?
     /// The page's caption, whose leading edge the icons stand on.
     private weak var caption: UIView?
     /// Whether the icons stand on the author line (#3044).
@@ -198,7 +203,7 @@ final class SnapPageFooterView: UIView {
 
     /// Moves the icons onto the author line, beside Follow (#3044), or back
     /// into this footer: the same group, its taps and counts bound here.
-    /// While they are away, the comment field stands in the strip's place
+    /// While they are away, the comment row stands in the strip's place
     /// (#3056) and the strip is hidden.
     func setActionsBesideFollow(_ beside: Bool, column: SnapChromeActionColumn) {
         guard beside != actionsBesideFollow else { return }
@@ -214,31 +219,31 @@ final class SnapPageFooterView: UIView {
         }
         emoteStrip.notches = beside ? [] : SnapFooterActionGroup.notches
         emoteStrip.isHidden = beside
-        let field = beside ? installCommentField() : commentField
-        field?.isHidden = !beside
+        let bar = beside ? installCommentBar() : commentBar
+        bar?.isHidden = !beside
         // VoiceOver: the icons are read on the author line, beside Follow;
-        // the field alone here.
-        if beside, let field {
-            accessibilityElements = [field]
+        // the comment row alone here, the field then the comments.
+        if beside, let bar {
+            accessibilityElements = [bar.field, bar.commentsItem]
         } else {
             accessibilityElements = actionGroup.actionElements + [emoteStrip]
         }
         setNeedsLayout()
     }
 
-    /// The comment field, made once.
-    private func installCommentField() -> SnapFooterCommentField {
-        if let commentField { return commentField }
-        let field = SnapFooterCommentField()
-        addSubview(field)
-        commentField = field
-        return field
+    /// The comment row, made once.
+    private func installCommentBar() -> SnapFooterCommentBar {
+        if let commentBar { return commentBar }
+        let bar = SnapFooterCommentBar()
+        addSubview(bar)
+        commentBar = bar
+        return bar
     }
 
     /// The views whose touches are the page's controls, not playback's
     /// (`SnapChromeView.interactionRoots`).
     var interactionRoots: [UIView] {
-        [emoteStrip, actionGroup] + (commentField.map { [$0] } ?? [])
+        [emoteStrip, actionGroup] + (commentBar.map { [$0.field, $0.commentsItem] } ?? [])
     }
 
     /// The like's and the save's states, drawn by the ♥ and the ☆ (#2779).
@@ -251,10 +256,10 @@ final class SnapPageFooterView: UIView {
     }
 
     /// The post's comment count once its comments loaded: the 💬's, and
-    /// the comment field's.
+    /// the comments item's.
     func setCommentCount(_ count: Int) {
         actionGroup.setCount(count, for: .comments)
-        commentField?.setCount(count)
+        commentBar?.setCount(count)
     }
 
     /// Another post: the icons unfolded, the strip at its start (the
@@ -372,15 +377,15 @@ final class SnapPageFooterView: UIView {
     /// fixed after the last one shown, the emotes hidden left of it — every
     /// frame the strip moves, so the two keep in lockstep.
     func layoutActions() {
-        // Beside Follow (#3056): the field, from the caption's edge to the
-        // author line's end, on the row's line.
+        // Beside Follow (#3056): the comment row, from the caption's edge to
+        // the author line's end, on the row's line.
         guard !actionsBesideFollow else {
-            let height = SnapFooterCommentField.Style.height
+            let height = SnapFooterCommentBar.frameHeight
             let frame = CGRect(
                 x: leading, y: (rowCenterY - height / 2).rounded(),
                 width: max(0, bounds.width - SnapActionColumn.trailingInset - leading), height: height
             )
-            if let commentField, commentField.frame != frame { commentField.frame = frame }
+            if let commentBar, commentBar.frame != frame { commentBar.frame = frame }
             return
         }
         if actionGroup.frame != bounds { actionGroup.frame = bounds }

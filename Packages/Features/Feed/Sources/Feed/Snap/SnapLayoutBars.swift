@@ -176,6 +176,15 @@ final class SnapLayoutBars {
         quickComment.open(for: id)
     }
 
+    /// The comments item beside Follow (#3056): the comments sheet at rest,
+    /// the top comment's path (`SnapCommentsCoordinator.presentComments`).
+    func openCommentsSheet(for id: PostID) {
+        #if DEBUG
+        debugSheetOpenings.append(id)
+        #endif
+        host.presentComments(for: id, composing: false)
+    }
+
     /// A tap in the emote strip: the emote posted to the post as a reaction
     /// (`FeedViewModel.react`).
     func react(with emote: Emote, to id: PostID) {
@@ -194,5 +203,9 @@ final class SnapLayoutBars {
 
     /// Every opening of the quick composer from the bar, in order. Tests.
     private(set) var debugCommentOpenings: [PostID] = []
+
+    /// Every opening of the comments sheet from the comment row, in order.
+    /// Tests.
+    private(set) var debugSheetOpenings: [PostID] = []
     #endif
 }

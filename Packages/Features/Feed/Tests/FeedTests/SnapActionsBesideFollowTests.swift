@@ -8,8 +8,8 @@ import UIKit
 @testable import Feed
 
 /// #3044 (behind `-media-actions-beside-follow`): ↗ ☆ ♥ on the author line
-/// after Follow (💬 left it, #3056), a resting comment field at the bottom in
-/// the emote strip's place, the caption and the sound bubble one 40 pt row.
+/// after Follow (💬 left it, #3056), a comment row of glass at the bottom in
+/// the emote strip's place — the field and the comments item —, the caption and the sound bubble one 40 pt row.
 /// Off the flag, the page is #2779's.
 @MainActor
 struct SnapActionsBesideFollowTests {
@@ -184,7 +184,7 @@ struct SnapActionsBesideFollowTests {
         #expect(footer.actionGroup.metrics == .bar)
         #expect(footer.actionGroup.debugVisibleActions == SnapFooterActionGroup.Action.allCases)
         #expect(!footer.emoteStrip.isHidden && !footer.emoteStrip.emotes.isEmpty, "the emotes left the bar")
-        #expect(footer.commentField == nil, "a comment field off the flag")
+        #expect(footer.commentBar == nil, "a comment row off the flag")
         #expect((footer.accessibilityElements ?? []).count == 5, "VoiceOver: ↗ ☆ 💬 ♥ then the strip")
         #expect(chrome.actionColumn.authorLine.actions == nil)
         #expect(footer.emoteStrip.notches == SnapFooterActionGroup.notches)
@@ -237,7 +237,7 @@ struct SnapActionsBesideFollowTests {
         #expect(footer.actionGroup.superview === footer)
         #expect(footer.actionGroup.metrics == .bar)
         #expect(footer.actionGroup.debugVisibleActions == SnapFooterActionGroup.Action.allCases)
-        #expect(!footer.emoteStrip.isHidden && footer.commentField?.isHidden != false)
+        #expect(!footer.emoteStrip.isHidden && footer.commentBar?.isHidden != false)
         #expect(chrome.actionColumn.authorLine.actions == nil)
         #expect(footer.emoteStrip.notches == SnapFooterActionGroup.notches)
         #expect(abs(chrome.debugSoundStationFrame.width - SnapActionColumn.bubbleSize) < 0.5)
@@ -305,67 +305,96 @@ struct SnapActionsBesideFollowTests {
         let labels = elements.dropFirst(2).compactMap { ($0 as? NSObject)?.accessibilityLabel }
         #expect(labels == ["Share", "Save", "Like"])
         #expect((group.accessibilityElements ?? []).count == 3, "the group reads a hidden 💬")
-        let footerElements = footer.accessibilityElements ?? []
-        #expect(footerElements.count == 1 && footerElements.first as? SnapFooterCommentField === footer.commentField,
-                "the footer reads more than its comment field")
+        #expect((footer.accessibilityElements ?? []).count == 2, "the footer reads more than its comment row")
     }
 
-    // MARK: - The comment field (#3056)
+    // MARK: - The comment row (#3056)
 
-    /// On, the bottom of the page is the comment field: no emote strip, one
-    /// line "Add a comment…" from the caption's edge to the author line's
-    /// end, centred on the bar's line, the post's count at its end.
+    /// On, the bottom of the page is the comment row: no emote strip; the
+    /// field "Add a comment…" (no count) and the comments item trailing,
+    /// together the span from the caption's edge to the author line's end,
+    /// centred on the bar's line; the item hugs its content, a 44 pt target
+    /// at least; both are the page's controls, not playback's.
     @Test(arguments: [375, 393, 440] as [CGFloat])
-    func onTheFlagACommentFieldReplacesTheEmoteStrip(_ width: CGFloat) throws {
+    func onTheFlagACommentRowReplacesTheEmoteStrip(_ width: CGFloat) throws {
         let (chrome, footer) = Self.page(besideFollow: true, width: width)
-        let field = try #require(footer.commentField)
-        #expect(field.superview === footer && !field.isHidden)
+        let bar = try #require(footer.commentBar)
+        #expect(bar.superview === footer && !bar.isHidden)
         #expect(footer.emoteStrip.isHidden, "the emote strip still shows")
         #expect(footer.emoteStrip.emotes.isEmpty, "emotes were set on the page")
-        #expect(field.countText == "2")
-        let frame = chrome.debugFrame(of: field)
-        #expect(abs(frame.minX - chrome.debugCaptionFrame.minX) < 0.5, "the field is off the caption's edge")
+        bar.layoutIfNeeded()
+        #expect(bar.field.text == "Add a comment…", "the field reads more than its words")
+        #expect(bar.countText == "2")
+        let field = chrome.debugFrame(of: bar.field)
+        let item = chrome.debugFrame(of: bar.commentsItem)
         let line = chrome.debugFrame(of: chrome.actionColumn.authorLine)
-        #expect(abs(frame.maxX - line.maxX) < 0.5, "the field does not end with the author line")
-        #expect(frame.height == SnapFooterCommentField.Style.height)
-        #expect(abs(field.frame.midY - footer.rowCenterY) <= 0.5, "off the bar's line")
-        #expect(footer.interactionRoots.contains { $0 === field }, "a tap on the field toggles playback")
-        #expect(chrome.interactionRoots.contains { $0 === field })
+        #expect(abs(field.minX - chrome.debugCaptionFrame.minX) < 0.5, "the field is off the caption's edge")
+        #expect(abs(item.maxX - line.maxX) < 0.5, "the item does not end with the author line")
+        #expect(abs(item.minX - field.maxX - SnapFooterCommentBar.Metrics.gap) < 0.5, "not one gap between the drops")
+        #expect(abs(field.width + SnapFooterCommentBar.Metrics.gap + item.width - (line.maxX - field.minX)) < 0.5)
+        #expect(field.height == SnapFooterCommentBar.Metrics.height && item.height == field.height)
+        #expect(item.width >= 44 && item.width < field.width, "the item does not hug its content: \(item)")
+        #expect(abs(field.midY - item.midY) < 0.5)
+        #expect(abs(chrome.debugFrame(of: bar).midY - chrome.debugFrame(of: footer).minY - footer.rowCenterY) <= 0.5,
+                "off the bar's line")
+        for drop in [bar.field, bar.commentsItem] {
+            #expect(footer.interactionRoots.contains { $0 === drop }, "a tap on a drop toggles playback")
+            #expect(chrome.interactionRoots.contains { $0 === drop })
+            // 44 pt tall to the touch, inside the row's frame.
+            #expect(drop.point(inside: CGPoint(x: drop.bounds.width - 2, y: -1.5), with: nil))
+        }
+        #expect(!bar.wearsGlass, "the glass was made off screen")
     }
 
-    /// The count: compact, none at 0; the comments loaded update it.
-    @Test func theFieldsCountIsCompactAndHiddenAtZero() throws {
+    /// The item's count: compact, none at 0 (the glyph alone, a 44 pt
+    /// circle); the comments loaded update it; the field shows none.
+    @Test func theCommentsItemsCountIsCompactAndHiddenAtZero() throws {
         let (_, footer) = Self.page(besideFollow: true, comments: 0)
-        let field = try #require(footer.commentField)
-        #expect(field.countText == nil && field.accessibilityValue == nil)
+        let bar = try #require(footer.commentBar)
+        #expect(bar.countText == nil && bar.commentsItem.accessibilityValue == nil)
+        #expect(bar.commentsItemWidth == 44)
         footer.setCommentCount(1_240)
-        #expect(field.countText == CountFormatter.compactString(for: 1_240))
-        #expect(field.accessibilityValue == "\(CountFormatter.compactString(for: 1_240)) comments")
+        let text = CountFormatter.compactString(for: 1_240)
+        #expect(bar.countText == text && bar.commentsItem.accessibilityValue == "\(text) comments")
+        #expect(bar.commentsItemWidth > 44)
         footer.setCommentCount(1)
-        #expect(field.countText == "1" && field.accessibilityValue == "1 comment")
+        #expect(bar.countText == "1" && bar.commentsItem.accessibilityValue == "1 comment")
+        #expect(bar.field.text == "Add a comment…" && bar.field.accessibilityValue == nil)
     }
 
-    /// A tap on the field — or VoiceOver's activation — is 💬's: the quick
-    /// composer's path, once per tap.
-    @Test func aTapOnTheFieldOpensTheQuickComposer() throws {
-        var openings = 0
-        let (_, footer) = Self.page(besideFollow: true, onCommentsTap: { openings += 1 })
-        let field = try #require(footer.commentField)
-        field.debugTap()
-        #expect(openings == 1)
-        _ = field.accessibilityActivate()
-        #expect(openings == 2)
+    /// The field's tap is the quick composer's, the item's the sheet's —
+    /// once each, never crossed; VoiceOver's activation does the same.
+    @Test func theFieldComposesAndTheItemOpensTheSheet() throws {
+        var composes = 0
+        var sheets = 0
+        let (_, footer) = Self.page(
+            besideFollow: true, onCommentsTap: { composes += 1 }, onCommentsSheet: { sheets += 1 }
+        )
+        let bar = try #require(footer.commentBar)
+        bar.field.debugTap()
+        #expect(composes == 1 && sheets == 0)
+        bar.commentsItem.debugTap()
+        #expect(composes == 1 && sheets == 1)
+        _ = bar.field.accessibilityActivate()
+        _ = bar.commentsItem.accessibilityActivate()
+        #expect(composes == 2 && sheets == 2)
     }
 
-    /// VoiceOver reads the field as a button, "Add a comment", the count as
-    /// its value.
-    @Test func voiceOverReadsTheFieldAsAButton() throws {
+    /// VoiceOver: "Add a comment" (button), then "Comments" (button, the
+    /// count as its value) — the footer's only elements, in that order.
+    @Test func voiceOverReadsTheFieldThenTheComments() throws {
         let (_, footer) = Self.page(besideFollow: true)
-        let field = try #require(footer.commentField)
-        #expect(field.isAccessibilityElement)
-        #expect(field.accessibilityTraits.contains(.button))
-        #expect(field.accessibilityLabel == "Add a comment")
-        #expect(field.accessibilityValue == "2 comments")
+        let bar = try #require(footer.commentBar)
+        let elements = footer.accessibilityElements ?? []
+        #expect(elements.count == 2)
+        #expect(elements.first as? SnapFooterGlassDrop === bar.field)
+        #expect(elements.last as? SnapFooterGlassDrop === bar.commentsItem)
+        for drop in [bar.field, bar.commentsItem] {
+            #expect(drop.isAccessibilityElement && drop.accessibilityTraits.contains(.button))
+        }
+        #expect(bar.field.accessibilityLabel == "Add a comment" && bar.field.accessibilityValue == nil)
+        #expect(bar.commentsItem.accessibilityLabel == "Comments")
+        #expect(bar.commentsItem.accessibilityValue == "2 comments")
     }
 
     /// The top comment above the author line still opens the comments (the
@@ -413,7 +442,7 @@ struct SnapActionsBesideFollowTests {
     /// screen applies it.
     private static func page(
         besideFollow: Bool, width: CGFloat = 393, name: String = "Bruno Costa", comments: Int64 = 2,
-        onCommentsTap: @escaping () -> Void = {}
+        onCommentsTap: @escaping () -> Void = {}, onCommentsSheet: @escaping () -> Void = {}
     ) -> (SnapChromeView, SnapPageFooterView) {
         let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: width, height: 852))
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
@@ -424,7 +453,7 @@ struct SnapActionsBesideFollowTests {
         chrome.setActionsBesideFollow(besideFollow)
         SnapPageFooter.apply(
             to: chrome, shows: true, model: model, likeCount: 309, onEmote: { _ in }, onCommentsTap: onCommentsTap,
-            actionsBesideFollow: besideFollow
+            actionsBesideFollow: besideFollow, onCommentsSheet: onCommentsSheet
         )
         chrome.layoutIfNeeded()
         let footer = SnapPageFooter.installed(in: chrome)!

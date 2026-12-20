@@ -36,7 +36,9 @@ extension SnapFeedViewController {
             // 💬 (#2779), and the comment field beside Follow (#3056): the
             // quick composer over the post.
             onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id) },
-            actionsBesideFollow: besideFollow
+            actionsBesideFollow: besideFollow,
+            // The comments item beside Follow (#3056): the sheet.
+            onCommentsSheet: { [weak self] in self?.layoutBars.openCommentsSheet(for: id) }
         )
         // A page configured with the side list open takes its pose.
         SnapFooterReveal.apply(sideList?.progress ?? 0, to: chrome)
