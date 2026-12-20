@@ -71,6 +71,8 @@ let filledShapes: Set<String> = ["core.bell"]
 /// weigh, so their ink is thinned all round as the pencils' is.
 let filledOutlines: Set<String> = ([
     "core.heart", "core.friends", "core.megaphone", "core.login", "core.logout", "core.signup",
+    // Unfollow: the owner's profile with a badge (`profils.py`, 2026-12-20), a filled outline too.
+    "core.unfollow",
     // Settings' sixteen (#2894, part C).
     "core.account", "core.key", "core.family", "core.wallet", "core.target", "core.shield.check", "core.eye",
     "core.activity", "core.playback", "core.display", "core.photo.comment", "core.globe", "core.storage",

@@ -26,14 +26,12 @@ def deconnexion():  # A : porte à gauche, la flèche sort à droite
     ns={'__file__':os.path.join(ICI,'deconnexion.py')}; exec(part('deconnexion.py','\nif __name__'),ns)
     c,p=ns['piste_a'](); cc,pp,_=ns['L']['fin'](c,p); H=ns['lisse'].H
     return H+cc+'</svg>', H+pp+'</svg>'
-def inscription():  # A : profil d'unfollow + plus
+def inscription():  # ancienne version (signe à droite), remplacée par profils.py le 2026-12-20 ; plus appelée
     ns={'__file__':os.path.join(ICI,'inscription.py')}; exec(part('inscription.py','\nif __name__'),ns)
     c,p=ns['piste_a'](); ns['L']['RO']=2.3; cc,pp,_=ns['L']['fin'](c,p,recentrer=False); H=ns['lisse'].H
     return H+cc+'</svg>', H+pp+'</svg>'
-def amis():  # A : deux profils égaux côte à côte
-    ns={'__file__':os.path.join(ICI,'amis.py')}; exec(part('amis.py','\nif __name__'),ns)
-    c,p,_=ns['construire']('amis-a'); H=ns['lisse'].H
-    return H+c+'</svg>', H+p+'</svg>'
+def amis():  # depuis le 2026-12-20 : même dessin que personnes (lot2.py) ; l'ancienne piste A reste dans amis.py
+    return lot2('personnes')
 def coeur():  # K2 : lobes larges, encoche vive, flancs courbés ; contour tracé le long d'une ligne médiane
     ns={'__file__':os.path.join(ICI,'coeur.py')}; exec(part('coeur.py','\nif __name__'),ns)
     c,p=ns['construire']('coeur-k2'); H=ns['lisse'].H
@@ -67,7 +65,7 @@ def lot2(nm):  # lot 2 de la correspondance SF : personnes et contacts (lot2.py,
         _L2.update({'__file__':os.path.join(ICI,'lot2.py')}); exec(part('lot2.py','\nif __name__'),_L2)
     c,p,_=_L2['construire'](nm); H=_L2['lisse'].H
     return H+c+'</svg>', H+p+'</svg>'
-LOT2=['profil-cercle','profil-valide','profil-question','profil-retire','profil-horloge','profil-bouclier','personnes',
+LOT2=['profil-cercle','personnes',   # profils à signe : voir PROFILS (profils.py)
       'main-levee','main-barree','pouce-bas','arobase','enveloppe','telephone','message-valide','sous-titres','repondre',
       'boite-reception','signaler']
 _L3={}
@@ -142,6 +140,13 @@ def lot11(nm):  # lot 11 de la correspondance SF : documents et données (lot11.
     return H+c+'</svg>', H+p+'</svg>'
 LOT11=['document','document-recherche','archive','telecharger-document','telecharger','exporter','graphique',
        'sante-coeur','transparence','mouvement','bug']
+_PF={}
+def profils(nm):  # profil + pastille, rééquilibré (profils.py, PISTES)
+    if not _PF:
+        _PF.update({'__file__':os.path.join(ICI,'profils.py')}); exec(part('profils.py','\nif __name__'),_PF)
+    c,p,_=_PF['construire'](nm); H=_PF['lisse'].H
+    return H+c+'</svg>', H+p+'</svg>'
+PROFILS=['inscription','unfollow','profil-valide','profil-retire','profil-question','profil-horloge','profil-bouclier']
 _L12={}
 def lot12(nm):  # lot 12 : compléments hors inventaire (lot12.py, PISTES)
     if not _L12:
@@ -149,7 +154,7 @@ def lot12(nm):  # lot 12 : compléments hors inventaire (lot12.py, PISTES)
     c,p,_=_L12['construire'](nm); H=_L12['lisse'].H
     return H+c+'</svg>', H+p+'</svg>'
 LOT12=['identification','commentaire-ouvrir','commentaire-lien','microphone']
-ICONES={'channel':channel,'coeur':coeur,'amis':amis,'inscription':inscription,'deconnexion':deconnexion,'connexion':connexion,'vide':vide,'punaise-c-fisheye':punaise,'cloche':cloche,'edition':edition,'nouveau-message-b-crayon':nouveau_message,'emote-sticker':sticker}
+ICONES={'channel':channel,'coeur':coeur,'amis':amis,'deconnexion':deconnexion,'connexion':connexion,'vide':vide,'punaise-c-fisheye':punaise,'cloche':cloche,'edition':edition,'nouveau-message-b-crayon':nouveau_message,'emote-sticker':sticker}
 ICONES.update({nm:(lambda nm=nm: reglages(nm)) for nm in REGLAGES})
 ICONES.update({nm:(lambda nm=nm: lot1(nm)) for nm in LOT1})
 ICONES.update({nm:(lambda nm=nm: lot2(nm)) for nm in LOT2})
@@ -163,6 +168,7 @@ ICONES.update({nm:(lambda nm=nm: lot9(nm)) for nm in LOT9})
 ICONES.update({nm:(lambda nm=nm: lot10(nm)) for nm in LOT10})
 ICONES.update({nm:(lambda nm=nm: lot11(nm)) for nm in LOT11})
 ICONES.update({nm:(lambda nm=nm: lot12(nm)) for nm in LOT12})
+ICONES.update({nm:(lambda nm=nm: profils(nm)) for nm in PROFILS})
 for nom,fn in ICONES.items():
     c,p=fn(); res=[]
     for suf,s in (('',c),('-plein',p)):

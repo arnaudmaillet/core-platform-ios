@@ -14,6 +14,7 @@ def coupe(d, w=5):  # trait blanc élargi de l'écart puis le trait : détourage
     return st(d, w + 2*GAP, '#fff') + st(d, w)
 
 # ---------- silhouette d'unfollow + signe à droite (même position qu'inscription / unfollow) ----------
+# (versions remplacées le 2026-12-20 par profils.py : profil décalé à droite + pastille ; gardées pour l'historique)
 SIL_C, SIL_P = A['profil_c'](), A['profil_p']()
 def signe(d, extra=''): return SIL_C + st(d) + extra, SIL_P + st(d) + extra
 def profil_valide(): return signe('M43.5 29.5L47.5 33.5L54 26')
