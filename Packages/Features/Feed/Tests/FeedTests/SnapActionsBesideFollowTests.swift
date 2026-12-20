@@ -15,8 +15,10 @@ struct SnapActionsBesideFollowTests {
     typealias Fit = SnapAuthorLineFit
     typealias Line = SnapAuthorLineView.Metrics
 
-    /// The four actions beside Follow: four ~34 pt slots.
-    private static var actions: CGFloat { 4 * SnapFooterActionGroup.Metrics.authorLine.pitch }
+    /// The four actions beside Follow: the line's right half (2026-12-20).
+    private static func actions(screen: CGFloat) -> CGFloat {
+        Fit.lineWidth(screenWidth: screen) * Line.actionsShare
+    }
 
     /// Follow's word, as the line measures it.
     private static var followWord: CGFloat {
@@ -29,7 +31,7 @@ struct SnapActionsBesideFollowTests {
         Fit.Input(
             width: Fit.lineWidth(screenWidth: screen), face: Line.faceSide, faceGap: Line.faceGap, name: name,
             followWord: follows ? followWord : nil, followRound: Line.followHeight, followGap: Line.followGap,
-            actions: actions, actionsGap: Line.actionsGap
+            actions: actions(screen: screen), actionsGap: Line.actionsGap
         )
     }
 
@@ -41,6 +43,25 @@ struct SnapActionsBesideFollowTests {
         case .round: input.followGap + input.followRound
         }
         return input.face + input.faceGap + result.nameWidth + follow + input.actionsGap + input.actions
+    }
+
+    // MARK: - Half the line, equal slots (2026-12-20)
+
+    /// The four actions share the line's right half equally: each icon at the
+    /// centre of its quarter, 24 pt, each target at least 44 pt.
+    @Test(arguments: [375, 440] as [CGFloat])
+    func theActionsShareTheRightHalfEqually(_ screen: CGFloat) {
+        let group = SnapFooterActionGroup()
+        group.metrics = .authorLine
+        let width = Fit.lineWidth(screenWidth: screen) * Line.actionsShare
+        group.frame = CGRect(x: 0, y: 0, width: width, height: 48)
+        group.layoutIfNeeded()
+        let quarter = width / 4
+        for action in SnapFooterActionGroup.Action.allCases {
+            let centre = group.restCentre(of: action)
+            #expect(abs(centre - (CGFloat(action.rawValue) * quarter + quarter / 2)) < 0.5, "\(action) off its quarter")
+        }
+        #expect(SnapFooterActionGroup.Metrics.authorLine.iconSide == 24)
     }
 
     // MARK: - The width priority (pure)
@@ -60,24 +81,24 @@ struct SnapActionsBesideFollowTests {
         }
     }
 
-    /// A long name: the round Follow on the narrowest phone, the word on the
-    /// widest; on every phone, the word only where it leaves the name its
-    /// floor.
+    /// A long name: with the actions on half the line, the round Follow on
+    /// every phone; the word only where it leaves the name its floor.
     @Test(arguments: [375, 393, 440] as [CGFloat])
     func aLongNameFoldsFollowOnANarrowPhone(_ screen: CGFloat) {
         let result = Fit.resolve(Self.input(screen: screen, name: 240))
-        if screen == 375 { #expect(result.follow == .round, "375 pt: \(result)") }
-        if screen == 440 { #expect(result.follow == .word, "440 pt: \(result)") }
+        #expect(result.follow == .round, "\(screen) pt: \(result)")
         #expect(result.follow != .none)
         #expect(result.truncatesName)
         #expect(result.nameWidth >= Fit.nameFloor || result.follow == .round, "the word left the name under its floor")
     }
 
-    /// A short name keeps the word on every phone.
+    /// A short name keeps the word where the left half has room for both;
+    /// on a 375 pt phone, with the actions on half the line, the word does
+    /// not fit beside even a short name, and Follow is round (2026-12-20).
     @Test(arguments: [375, 393, 440] as [CGFloat])
-    func aShortNameKeepsTheWord(_ screen: CGFloat) {
+    func aShortNameKeepsTheWordWhereItFits(_ screen: CGFloat) {
         let result = Fit.resolve(Self.input(screen: screen, name: 40))
-        #expect(result.follow == .word)
+        #expect(result.follow == (screen == 375 ? .round : .word), "\(screen) pt: \(result)")
         #expect(!result.truncatesName)
     }
 
@@ -225,8 +246,8 @@ struct SnapActionsBesideFollowTests {
         chrome.layoutIfNeeded()
         line.layoutIfNeeded()
         #expect(line.followButton.isFolded, "a long name kept the word on a 375 pt phone")
-        // The four actions stand whole: the group is its four slots.
-        #expect(abs((line.actions?.bounds.width ?? 0) - Self.actions) < 0.5)
+        // The four actions stand whole: the line's right half (2026-12-20).
+        #expect(abs((line.actions?.bounds.width ?? 0) - line.bounds.width * Line.actionsShare) < 0.5)
     }
 
     // MARK: - Targets and VoiceOver

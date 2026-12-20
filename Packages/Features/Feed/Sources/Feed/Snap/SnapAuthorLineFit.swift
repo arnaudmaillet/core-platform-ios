@@ -9,8 +9,9 @@ import ThreadKit
 ///   [face][name / context line …][Follow][↗ ☆ 💬 ♥]
 /// ```
 ///
-/// 1. the four actions keep their whole width — never truncated, never
-///    folded;
+/// 1. the four actions keep their whole width — the right half of the line
+///    (`SnapAuthorLineView.Metrics.actionsShare`, the owner 2026-12-20),
+///    never truncated, never folded;
 /// 2. Follow comes next;
 /// 3. the name and its context line take what is left, truncating at their
 ///    end.

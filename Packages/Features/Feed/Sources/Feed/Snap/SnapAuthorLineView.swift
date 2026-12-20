@@ -74,6 +74,10 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         static let followGap: CGFloat = Spacing.md
         /// Follow (or the name) → the actions (#3044).
         static let actionsGap: CGFloat = Spacing.md
+        /// The actions' share of the line (#3044, the owner 2026-12-20: « la
+        /// moitié de l'écran en largeur »): the right half, the author the
+        /// left one.
+        static let actionsShare: CGFloat = 0.5
     }
 
     let avatarView = AvatarView(diameter: Metrics.faceSide, size: .avatar)
@@ -185,6 +189,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         addSubview(group)
         actionConstraints = [
             group.trailingAnchor.constraint(equalTo: trailingAnchor),
+            group.widthAnchor.constraint(equalTo: widthAnchor, multiplier: Metrics.actionsShare),
             // Centred on the face; the 44 pt targets reach past the line.
             group.centerYAnchor.constraint(equalTo: avatarView.centerYAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: group.leadingAnchor, constant: -Metrics.actionsGap),
@@ -198,7 +203,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let actions else { return }
-        let fit = SnapAuthorLineFit.resolve(fitInput(width: bounds.width, actions: actions.intrinsicContentSize.width))
+        let fit = SnapAuthorLineFit.resolve(fitInput(width: bounds.width, actions: bounds.width * Metrics.actionsShare))
         let round = fit.follow == .round
         guard round != followButton.isFolded else { return }
         followSlot.setFolded(round)

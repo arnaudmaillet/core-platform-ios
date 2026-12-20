@@ -35,10 +35,13 @@ import UIKit
 /// - **The icons are controls on the black bar** (#2777, role 1): outline at
 ///   rest, filled when on — the like's pink, the saved gold.
 /// - **VoiceOver** reads ↗ ☆ 💬 ♥, as shown, folded or not, before the emotes.
-/// - **Beside Follow** (#3044, `-media-actions-beside-follow`): the same four,
-///   smaller (`Metrics.authorLine`: ~20 pt icons in ~34 pt slots, each a
-///   44 pt target), on the author line after Follow — no separator and no
-///   fold, its own size (`intrinsicContentSize`).
+/// - **Beside Follow** (#3044, `-media-actions-beside-follow`): the same four
+///   on the author line, no separator and no fold, in the RIGHT HALF of the
+///   line, the slots sharing it equally (the owner, 2026-12-20: « réserver la
+///   moitié de l'écran en largeur et répartir équitablement les icônes »):
+///   24 pt icons (`Metrics.authorLine`), each slot a quarter of the group,
+///   never under a 44 pt target. The host gives the width
+///   (`SnapAuthorLineView.Metrics.actionsShare`).
 final class SnapFooterActionGroup: UIView {
     /// The group's sizes: the bottom bar's (#2779) or the author line's
     /// (#3044).
@@ -59,8 +62,9 @@ final class SnapFooterActionGroup: UIView {
 
         /// The bottom bar's (#2779).
         @MainActor static let bar = Metrics(iconSide: SnapFooterEmoteStrip.iconSide, gap: Spacing.xl, glyphPointSize: 21, folds: true)
-        /// Beside Follow (#3044, the owner): ~20 pt icons, ~34 pt slots.
-        static let authorLine = Metrics(iconSide: 20, gap: 14, glyphPointSize: 16, folds: false)
+        /// Beside Follow (#3044): 24 pt icons; the slots share the group's
+        /// width equally (`slotPitch`), `gap` only its least.
+        static let authorLine = Metrics(iconSide: 24, gap: 14, glyphPointSize: 19, folds: false)
     }
 
     /// The smallest a tap's target is, each way (#3044: the slots beside
@@ -83,10 +87,16 @@ final class SnapFooterActionGroup: UIView {
     /// the bar, the bar frames it.
     override var intrinsicContentSize: CGSize {
         guard !metrics.folds else { return super.intrinsicContentSize }
-        return CGSize(
-            width: CGFloat(Action.allCases.count) * metrics.pitch,
-            height: max(Self.minimumTarget, metrics.blockHeight)
-        )
+        // The host gives the width (half the line, #3044); the height is a
+        // target's.
+        return CGSize(width: UIView.noIntrinsicMetric, height: max(Self.minimumTarget, metrics.blockHeight))
+    }
+
+    /// A slot's width: the bar's pitch, or beside Follow a quarter of the
+    /// group's width, never under the icons' own pitch.
+    private var slotPitch: CGFloat {
+        guard !metrics.folds, bounds.width > 0 else { return metrics.pitch }
+        return max(metrics.pitch, bounds.width / CGFloat(Action.allCases.count))
     }
 
     enum Action: Int, CaseIterable {
@@ -251,15 +261,18 @@ final class SnapFooterActionGroup: UIView {
     /// Where the first slot's icon starts and the row's centre line: the
     /// host's in the bar, the group's own beside Follow.
     private var layoutLeading: CGFloat { metrics.folds ? leading : metrics.gap / 2 }
+    /// Where the first slot starts: the bar's, or beside Follow the group's
+    /// leading edge.
+    private var slotOrigin: CGFloat { metrics.folds ? layoutLeading - metrics.gap / 2 : 0 }
     private var layoutCenterY: CGFloat { metrics.folds ? centerY : bounds.midY }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let side = metrics.iconSide
-        let pitch = metrics.pitch
+        let pitch = slotPitch
         let block = metrics.blockHeight
         let iconY = (layoutCenterY - block / 2).rounded()
-        var x = layoutLeading - metrics.gap / 2
+        var x = slotOrigin
         var slots: [Action: CGFloat] = [:]
         for action in Action.allCases {
             slots[action] = x
@@ -304,7 +317,7 @@ final class SnapFooterActionGroup: UIView {
 
     /// An icon's centre at rest, in this group's sizes.
     func restCentre(of action: Action) -> CGFloat {
-        layoutLeading - metrics.gap / 2 + CGFloat(action.rawValue) * metrics.pitch + metrics.pitch / 2
+        slotOrigin + CGFloat(action.rawValue) * slotPitch + slotPitch / 2
     }
 
     /// An icon's centre at rest.
