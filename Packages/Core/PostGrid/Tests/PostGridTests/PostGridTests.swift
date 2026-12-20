@@ -111,7 +111,7 @@ struct PostGridCountTests {
         #expect(PostGridCount.abbreviate(999) == "999")
         #expect(PostGridCount.abbreviate(1_000) == "1K")
         #expect(PostGridCount.abbreviate(1_234) == "1.2K")
-        #expect(PostGridCount.abbreviate(12_500) == "12.5K")
+        #expect(PostGridCount.abbreviate(12_500) == "12K")
         #expect(PostGridCount.abbreviate(1_500_000) == "1.5M")
     }
 }

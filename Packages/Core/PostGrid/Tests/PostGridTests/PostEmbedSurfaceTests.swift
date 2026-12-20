@@ -158,7 +158,7 @@ struct PostEmbedSurfaceTests {
         #expect(mark.debugNameText == "Harbour notes")
         #expect(mark.debugActionTitle == nil, "a mark has no button")
         #expect(!mark.isUserInteractionEnabled, "the mark takes the tile's tap")
-        #expect(tile.accessibilityLabel == "Channel Harbour notes, 12.4K subscribers")
+        #expect(tile.accessibilityLabel == "Channel Harbour notes, 12K subscribers")
 
         let plain = PostGridTileCell(frame: CGRect(x: 0, y: 0, width: 120, height: 160))
         plain.configure(with: post(), imagePipeline: pipeline, showsEmbed: false)
@@ -178,7 +178,7 @@ struct PostEmbedSurfaceTests {
         let card = try #require(row.debugEmbedCard)
         #expect(card.size == .full)
         #expect(row.debugShowsTitle && row.debugTitle == "Boats in at six", "the words above a full card went")
-        #expect(row.accessibilityLabel?.hasPrefix("Boats in at six, Channel Harbour notes, 12.4K subscribers") == true)
+        #expect(row.accessibilityLabel?.hasPrefix("Boats in at six, Channel Harbour notes, 12K subscribers") == true)
         #expect(row.accessibilityCustomActions?.contains { $0.name == "Join" } == true,
                 "VoiceOver can't reach the card's action in a one-element row")
 

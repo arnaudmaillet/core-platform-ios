@@ -489,7 +489,7 @@ struct ChannelsTests {
         }
         let owned = try #require(await standing(of: daily))
         #expect(owned.isChannel && owned.canPost)
-        #expect(owned.subtitle == "12.4K subscribers")
+        #expect(owned.subtitle == "12K subscribers")
         let followed = try #require(await standing(of: botanic))
         #expect(followed.readerStanding == .subscribed)
         #expect(followed.subtitle == "820 subscribers")
@@ -644,7 +644,7 @@ struct ChannelsTests {
         await settle { info.state.phase == .loaded }
         #expect(info.state.canEdit && info.state.canManageAdmins)
         #expect(info.state.visibility == .public)
-        #expect(info.state.subtitle == "12.4K subscribers")
+        #expect(info.state.subtitle == "12K subscribers")
         #expect(info.state.admins.first?.role == .owner)
 
         var changed = false
@@ -687,7 +687,7 @@ struct ChannelsTests {
     @Test func theSubscriberCountReadsCompact() {
         #expect(ChannelCopy.subscriberCount(1) == "1 subscriber")
         #expect(ChannelCopy.subscriberCount(820) == "820 subscribers")
-        #expect(ChannelCopy.subscriberCount(12_400) == "12.4K subscribers")
+        #expect(ChannelCopy.subscriberCount(12_400) == "12K subscribers")
         #expect(ChannelCopy.subscriberCount(0) == "0 subscribers")
     }
 

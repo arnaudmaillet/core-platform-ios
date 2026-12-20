@@ -60,7 +60,7 @@ struct ProfileDisplayModelTests {
         #expect(ProfileDisplayModel.abbreviate(999) == "999")
         #expect(ProfileDisplayModel.abbreviate(1_000) == "1K")
         #expect(ProfileDisplayModel.abbreviate(1_234) == "1.2K")
-        #expect(ProfileDisplayModel.abbreviate(12_500) == "12.5K")
+        #expect(ProfileDisplayModel.abbreviate(12_500) == "12K")
         #expect(ProfileDisplayModel.abbreviate(1_500_000) == "1.5M")
     }
 

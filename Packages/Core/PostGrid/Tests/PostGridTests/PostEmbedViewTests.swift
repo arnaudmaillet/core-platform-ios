@@ -109,7 +109,7 @@ struct PostEmbedViewTests {
     @Test func fullShowsEverything() {
         let view = card(channel(.none), size: .full)
         #expect(view.debugNameText == "Harbour notes")
-        #expect(view.debugCountText == "12.4K subscribers")
+        #expect(view.debugCountText == "12K subscribers")
         #expect(view.debugDescriptionText == "Boats in, boats out.")
         #expect(view.debugLastMessageText == "The ferry's late again")
         #expect(view.debugActionTitle == "Join")
@@ -120,7 +120,7 @@ struct PostEmbedViewTests {
     @Test func compactShowsPhotoNameCountAndTheAction() {
         let view = card(channel(.none), size: .compact)
         #expect(view.debugNameText == "Harbour notes")
-        #expect(view.debugCountText == "12.4K subscribers")
+        #expect(view.debugCountText == "12K subscribers")
         #expect(view.debugDescriptionText == nil)
         #expect(view.debugLastMessageText == nil)
         #expect(view.debugActionTitle == "Join")
@@ -145,7 +145,7 @@ struct PostEmbedViewTests {
     }
 
     @Test func voiceOverReadsTheChannelAndItsCount() {
-        #expect(card(channel(.none)).debugCardLabel == "Channel Harbour notes, 12.4K subscribers")
+        #expect(card(channel(.none)).debugCardLabel == "Channel Harbour notes, 12K subscribers")
         #expect(ChannelEmbedCopy.subscriberCount(1) == "1 subscriber")
         #expect(ChannelEmbedCopy.subscriberCount(820) == "820 subscribers")
     }
