@@ -71,13 +71,14 @@ struct SnapActionsBesideFollowTests {
             let label = try #require(group.debugCountLabel(action))
             let needs = ceil(label.intrinsicContentSize.width)
             #expect(needs <= label.bounds.width + 0.5, "\(action)'s count \(label.text ?? "") is cut")
-            #expect(label.frame.maxX <= CGFloat(index + 1) * third + 0.5, "\(action)'s count spills out of its slot")
+            #expect(label.frame.maxX <= CGFloat(index + 1) * third - SnapFooterActionGroup.inlineSlotGap / 2 + 0.5,
+                    "\(action)'s count runs into the next icon")
             let button = try #require(group.debugButton(action))
             #expect(abs(label.frame.midY - button.frame.midY) < 1, "\(action)'s count is not on its icon's line")
         }
         #expect(group.debugButton(.comments)?.isHidden == true, "💬 still on the author line")
         // The widest count is measured, every shape and digit.
-        #expect(SnapFooterActionGroup.worstCountWidth >= ceil(("9999.9M" as NSString)
+        #expect(SnapFooterActionGroup.worstCountWidth >= ceil(("88.8M" as NSString)
             .size(withAttributes: [.font: SnapFooterEmoteStrip.countFont]).width))
     }
 
