@@ -7,7 +7,7 @@ import ThreadKit
 import UIKit
 @testable import Feed
 
-/// #3044 (behind `-media-actions-beside-follow`): ↗ ☆ ♥ on the author line
+/// #3044 (behind `-media-actions-beside-follow`): ♥ ☆ ↗ on the author line
 /// after Follow (💬 left it, #3056), a comment row of glass at the bottom in
 /// the emote strip's place — the field and the comments item —, the caption and the sound bubble one 40 pt row.
 /// Off the flag, the page is #2779's.
@@ -16,9 +16,10 @@ struct SnapActionsBesideFollowTests {
     typealias Fit = SnapAuthorLineFit
     typealias Line = SnapAuthorLineView.Metrics
 
-    /// The actions beside Follow: the line's right half (2026-12-20).
+    /// The line the actions beside Follow take: from the screen's middle
+    /// to the line's end (2026-12-21).
     private static func actions(screen: CGFloat) -> CGFloat {
-        Fit.lineWidth(screenWidth: screen) * Line.actionsShare
+        Fit.actionsSpan(screenWidth: screen)
     }
 
     /// Follow's word, as the line measures it.
@@ -48,15 +49,15 @@ struct SnapActionsBesideFollowTests {
 
     // MARK: - Half the line, equal slots (2026-12-20)
 
-    /// ↗ ☆ ♥ share the line's right half equally (#3056: 💬 left the line):
-    /// each icon at the centre of its third, 24 pt, each target at least
-    /// 44 pt; 💬 is hidden and takes no touch.
+    /// ♥ ☆ ↗ (the owner, 2026-12-21) share the screen's right half equally
+    /// (#3056: 💬 left the line): each icon at the centre of its third,
+    /// 24 pt, each target at least 44 pt; 💬 is hidden and takes no touch.
     @Test(arguments: [375, 440] as [CGFloat])
     func theActionsShareTheRightHalfEqually(_ screen: CGFloat) throws {
         let group = SnapFooterActionGroup()
         group.metrics = .authorLine
-        #expect(group.metrics.shown == [.share, .save, .like])
-        let width = Fit.lineWidth(screenWidth: screen) * Line.actionsShare
+        #expect(group.metrics.shown == [.like, .save, .share])
+        let width = screen * Line.actionsShare
         group.frame = CGRect(x: 0, y: 0, width: width, height: 48)
         group.layoutIfNeeded()
         let third = width / 3
@@ -66,7 +67,7 @@ struct SnapActionsBesideFollowTests {
             let button = try #require(group.debugButton(action))
             #expect(abs(button.center.x - centre) < 0.5 && !button.isHidden)
         }
-        #expect(group.debugVisibleActions == [.share, .save, .like])
+        #expect(Set(group.debugVisibleActions) == [.like, .save, .share])
         let comments = try #require(group.debugButton(.comments))
         #expect(comments.isHidden, "💬 still on the author line")
         #expect(group.hitTest(CGPoint(x: width / 2, y: 24), with: nil) === group.debugButton(.save))
@@ -79,7 +80,7 @@ struct SnapActionsBesideFollowTests {
     @Test(arguments: [375, 440] as [CGFloat])
     func theWidestCountFitsUnderItsIcon(_ screen: CGFloat) {
         let shown = CGFloat(SnapFooterActionGroup.Metrics.authorLine.shown.count)
-        let quarter = Fit.lineWidth(screenWidth: screen) * Line.actionsShare / shown
+        let quarter = screen * Line.actionsShare / shown
         let font = SnapFooterEmoteStrip.countFont
         for digits in 1...12 {
             for digit in 1...9 {
@@ -205,9 +206,9 @@ struct SnapActionsBesideFollowTests {
         #expect(group.metrics == .authorLine)
         #expect(!footer.subviews.contains { $0 === group }, "an icon left in the bottom strip")
         #expect(footer.emoteStrip.notches.isEmpty, "the strip still folds")
-        // ♥ at the line's end, on the column's outer edge.
+        // The group on the screen's right half, past the line's end (2026-12-21).
         let lineFrame = chrome.debugFrame(of: line)
-        #expect(abs(chrome.debugFrame(of: group).maxX - lineFrame.maxX) < 0.5)
+        #expect(abs(chrome.debugFrame(of: group).maxX - chrome.bounds.maxX) < 0.5)
         #expect(abs(lineFrame.maxX - chrome.debugSoundStationFrame.maxX) < 0.5)
         #expect(abs(lineFrame.width - Fit.lineWidth(screenWidth: chrome.bounds.width)) < 0.5)
         // Centred on the face.
@@ -279,14 +280,14 @@ struct SnapActionsBesideFollowTests {
         chrome.layoutIfNeeded()
         line.layoutIfNeeded()
         #expect(line.followButton.isFolded, "a long name kept the word on a 375 pt phone")
-        // The actions stand whole: the line's right half (2026-12-20).
-        #expect(abs((line.actions?.bounds.width ?? 0) - line.bounds.width * Line.actionsShare) < 0.5)
+        // The actions stand whole: the screen's right half (2026-12-21).
+        #expect(abs((line.actions?.bounds.width ?? 0) - chrome.bounds.width * Line.actionsShare) < 0.5)
     }
 
     // MARK: - Targets and VoiceOver
 
     /// Every action's target is at least 44 pt each way, and VoiceOver reads
-    /// the author, Follow, then ↗ ☆ ♥ — no 💬 (#3056).
+    /// the author, Follow, then ♥ ☆ ↗ — no 💬 (#3056).
     @Test func targetsAre44AndVoiceOverReadsTheLineInOrder() throws {
         let (chrome, footer) = Self.page(besideFollow: true)
         let line = chrome.actionColumn.authorLine
@@ -303,7 +304,7 @@ struct SnapActionsBesideFollowTests {
         #expect(elements.count == 5)
         #expect(elements[1] as? AuthorFollowGlassButton === line.followButton)
         let labels = elements.dropFirst(2).compactMap { ($0 as? NSObject)?.accessibilityLabel }
-        #expect(labels == ["Share", "Save", "Like"])
+        #expect(labels == ["Like", "Save", "Share"])
         #expect((group.accessibilityElements ?? []).count == 3, "the group reads a hidden 💬")
         #expect((footer.accessibilityElements ?? []).count == 2, "the footer reads more than its comment row")
     }
@@ -436,6 +437,45 @@ struct SnapActionsBesideFollowTests {
             thumbnailURL: nil, audioText: nil, likeCount: 309,
             cardMetrics: PostCardMetrics(reactions: 3, comments: comments), authorHandle: "bruno"
         )
+    }
+
+    // MARK: - The owner's adjustments (2026-12-21)
+
+    /// The actions' group is the screen's right half, edge to edge: its
+    /// icons centred on the half's axis (three quarters of the screen),
+    /// whatever the line's insets; Follow's bubble is as tall as the face.
+    @Test(arguments: [375, 440] as [CGFloat])
+    func theActionsAreCentredOnTheScreensRightHalf(_ width: CGFloat) throws {
+        let (chrome, _) = Self.page(besideFollow: true, width: width)
+        let line = chrome.actionColumn.authorLine
+        line.drawAuthorFollow(.follow, animated: false)
+        chrome.layoutIfNeeded()
+        let group = try #require(line.actions)
+        let frame = chrome.debugFrame(of: group)
+        #expect(abs(frame.minX - width / 2) < 0.5 && abs(frame.maxX - width) < 0.5, "the group is \(frame)")
+        let centres = group.metrics.shown.map { group.convert(CGPoint(x: group.restCentre(of: $0), y: 0), to: chrome).x }
+        #expect(abs(centres[1] - width * 0.75) < 0.5, "the star is off the half's axis")
+        #expect(abs((centres[1] - centres[0]) - (centres[2] - centres[1])) < 0.5, "the icons are not evenly spread")
+        #expect(abs(line.followButton.bounds.height - Line.faceSide) < 0.5, "Follow is not the face's height")
+    }
+
+    /// The page strip stands midway between the caption's letters and the
+    /// comment field's top; off the flag it keeps its own line.
+    @Test(arguments: [375, 440] as [CGFloat])
+    func thePageStripIsMidwayBetweenTheCaptionAndTheField(_ width: CGFloat) throws {
+        let (chrome, footer) = Self.page(besideFollow: true, width: width)
+        chrome.layoutIfNeeded()
+        footer.layoutIfNeeded()
+        chrome.layoutIfNeeded()
+        let bar = try #require(footer.commentBar)
+        let strip = chrome.debugFrame(of: chrome.mediaPageBar)
+        let caption = chrome.debugFrame(of: chrome.captionLabel)
+        let letters = caption.maxY - SnapChromeGeometry.captionLetterDrop
+        let fieldTop = chrome.debugFrame(of: bar.field).minY
+        #expect(abs((strip.midY - letters) - (fieldTop - strip.midY)) <= 1, "strip \(strip.midY), letters \(letters), field \(fieldTop)")
+        let (plain, _) = Self.page(besideFollow: false, width: width)
+        let own = SnapChromeGeometry.pageBarCenterOffset(breathApplied: true)
+        #expect(abs(plain.debugFrame(of: plain.mediaPageBar).midY - (plain.layoutMarginsGuide.layoutFrame.maxY + own)) < 0.5)
     }
 
     /// A media page's chrome under #2651's layout, its footer applied as the

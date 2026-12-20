@@ -35,9 +35,10 @@ import UIKit
 /// - **The icons are controls on the black bar** (#2777, role 1): outline at
 ///   rest, filled when on — the like's pink, the saved gold.
 /// - **VoiceOver** reads ↗ ☆ 💬 ♥, as shown, folded or not, before the emotes.
-/// - **Beside Follow** (#3044, `-media-actions-beside-follow`): ↗ ☆ ♥ on
-///   the author line — 💬 leaves it for the page's comment field (#3056) —
-///   no separator and no fold, in the RIGHT HALF of the line, the slots
+/// - **Beside Follow** (#3044, `-media-actions-beside-follow`): ♥ ☆ ↗ on
+///   the author line (the owner, 2026-12-21: the heart first, by the
+///   name) — 💬 leaves it for the page's comment field (#3056) — no
+///   separator and no fold, in the RIGHT HALF of the screen, the slots
 ///   sharing it equally (the owner, 2026-12-20: « réserver la moitié de
 ///   l'écran en largeur et répartir équitablement les icônes »): 24 pt icons
 ///   (`Metrics.authorLine`), each slot a third of the group, never under a
@@ -54,7 +55,7 @@ final class SnapFooterActionGroup: UIView {
         var glyphPointSize: CGFloat
         /// The bar's separator and fold (#2779); none beside Follow.
         var folds: Bool
-        /// The actions shown, in order: all four in the bar; ↗ ☆ ♥ beside
+        /// The actions shown, in order: all four in the bar; ♥ ☆ ↗ beside
         /// Follow (#3056). One not shown is hidden and VoiceOver skips it.
         var shown: [Action] = Action.allCases
         var pitch: CGFloat { iconSide + gap }
@@ -66,11 +67,11 @@ final class SnapFooterActionGroup: UIView {
 
         /// The bottom bar's (#2779).
         @MainActor static let bar = Metrics(iconSide: SnapFooterEmoteStrip.iconSide, gap: Spacing.xl, glyphPointSize: 21, folds: true)
-        /// Beside Follow (#3044): ↗ ☆ ♥ (#3056), 24 pt icons; the slots
+        /// Beside Follow (#3044): ♥ ☆ ↗ (#3056, the owner 2026-12-21), 24 pt icons; the slots
         /// share the group's width equally (`slotPitch`), `gap` only its
         /// least.
         static let authorLine = Metrics(
-            iconSide: 24, gap: 14, glyphPointSize: 19, folds: false, shown: [.share, .save, .like]
+            iconSide: 24, gap: 14, glyphPointSize: 19, folds: false, shown: [.like, .save, .share]
         )
     }
 

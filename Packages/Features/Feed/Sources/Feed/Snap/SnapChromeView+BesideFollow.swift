@@ -35,6 +35,25 @@ extension SnapChromeView {
         renderCaption()
         setNeedsLayout()
     }
+
+    /// THE PAGE STRIP MIDWAY (#3056, the owner 2026-12-21): with the comment
+    /// row at the bottom, the strip's centre stands halfway between the
+    /// caption's letters (its last baseline, `captionLetterDrop`) and the
+    /// comment field's top, `fieldTopFromBottom` above this view's bottom;
+    /// nil puts it back on its own line (`applyPageBarPlacement`). The
+    /// caption and the field are placed from the margins, not from the
+    /// strip, so one pass settles it.
+    func centrePageBar(fieldTopFromBottom: CGFloat?) {
+        guard let fieldTopFromBottom else { return applyPageBarPlacement() }
+        guard let centre = pageBarCenterConstraint, bounds.height > 0 else { return }
+        let letters = captionLabel.convert(captionLabel.bounds, to: self).maxY - SnapChromeGeometry.captionLetterDrop
+        let fieldTop = bounds.maxY - fieldTopFromBottom
+        let scale = max(traitCollection.displayScale, 1)
+        let offset = ((((letters + fieldTop) / 2) - layoutMarginsGuide.layoutFrame.maxY) * scale).rounded() / scale
+        guard abs(centre.constant - offset) > 0.01 else { return }
+        centre.constant = offset
+        setNeedsLayout()
+    }
 }
 
 extension SnapChromeActionColumn {
@@ -66,4 +85,5 @@ extension SnapChromeActionColumn {
         }
         glassColumn.refresh(animated: false)
     }
+
 }

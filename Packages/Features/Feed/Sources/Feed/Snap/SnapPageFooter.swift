@@ -41,7 +41,7 @@ import UIKit
 ///   too, as the footer fades (`SnapFooterReveal`).
 /// - **Beside Follow** (#3044, `-media-actions-beside-follow`): the icons
 ///   leave for the author line (`SnapAuthorLineView.setActions`), the same
-///   group with its bindings, ↗ ☆ ♥ without 💬 (#3056). The emote strip goes
+///   group with its bindings, ♥ ☆ ↗ without 💬 (#3056). The emote strip goes
 ///   too: in its place, the comment row (`SnapFooterCommentBar`), two drops
 ///   of glass — the field, whose tap is 💬's (the quick composer), and the
 ///   comments item with the count, whose tap opens the comments sheet. No
@@ -79,6 +79,7 @@ enum SnapPageFooter {
         // The bar's ♥, ☆ and ↗ (#2779): the column keeps the sound alone.
         chrome.actionColumn.actionsInFooter = shows
         footer.setActionsBesideFollow(shows && actionsBesideFollow, column: chrome.actionColumn)
+        footer.alignPageBar()
         guard shows else { return }
         let post = model.id
         let count: (Emote) -> Int = { emote in FakeEmoteCounts.count(for: emote, on: post) }
@@ -354,6 +355,7 @@ final class SnapPageFooterView: UIView {
         // between two pan updates and the pull stopped at ~10 pt.
         if emoteStrip.frame != stripFrame { emoteStrip.frame = stripFrame }
         layoutActions()
+        alignPageBar()
         #if DEBUG
         applyDebugStripOffset()
         #endif
@@ -372,6 +374,24 @@ final class SnapPageFooterView: UIView {
         emoteStrip.contentOffset = CGPoint(x: min(CGFloat(offset), maximum), y: 0)
     }
     #endif
+
+    /// Whether the page strip stands midway now (`alignPageBar`).
+    private var centresPageBar = false
+
+    /// Beside Follow (#3056, the owner 2026-12-21: « centrer verticalement
+    /// la barre de progression entre le input des commentaires du bas et le
+    /// caption du haut »): the page strip midway between the caption's
+    /// letters and the comment field's top; back on its own line otherwise.
+    func alignPageBar() {
+        guard let chrome = superview as? SnapChromeView else { return }
+        let centres = actionsBesideFollow && !isHidden && commentBar != nil
+        guard centres || centresPageBar else { return }
+        centresPageBar = centres
+        // The field's top above this view's bottom: the row's line, less half
+        // a drop (`SnapFooterCommentBar` centres its drops on the row).
+        let fieldTop = bounds.height - rowCenterY + SnapFooterCommentBar.Metrics.height / 2
+        chrome.centrePageBar(fieldTopFromBottom: centres ? fieldTop : nil)
+    }
 
     /// The icons as the strip's offset folds them (#2779), the separator
     /// fixed after the last one shown, the emotes hidden left of it — every
