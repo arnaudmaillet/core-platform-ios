@@ -487,14 +487,22 @@ struct TemplateWriter {
     let previewDir: String
     let scale: CGFloat
     let box: CGRect
+    /// The drawing's x the glyph's advance is centred on (`centreX` in the
+    /// manifest, #3057), when not its ink box's middle: a glyph whose weight
+    /// the owner balanced on their canvas (the profiles with a badge, whose
+    /// badge reaches further right than the head) sits in a bubble or a
+    /// button by that balance, not by its box. The ink stays where it is; the
+    /// side margins grow on one side only.
+    var centreX: CGFloat? = nil
 
     static let capMid: CGFloat = -70.459 / 2 + 2.2
     static let columns: [(String, CGFloat)] = [("Ultralight-S", 559.711), ("Regular-S", 1449.84), ("Black-S", 2933.4)]
     static let sideMargin: CGFloat = 4
 
-    init(headPath: String, outDir: String, previewDir: String, scale: CGFloat, box: CGRect) {
+    init(headPath: String, outDir: String, previewDir: String, scale: CGFloat, box: CGRect, centreX: CGFloat? = nil) {
         head = try! String(contentsOfFile: headPath, encoding: .utf8)
         self.outDir = outDir; self.previewDir = previewDir; self.scale = scale; self.box = box
+        self.centreX = centreX
     }
 
     /// The transform from drawing px to the template's glyph coordinates.
@@ -514,9 +522,13 @@ struct TemplateWriter {
         let marginRE = try! NSRegularExpression(pattern: "<line id=\"(left|right)-margin-[^>]*/>\\n?")
         guides = marginRE.stringByReplacingMatches(in: guides, range: NSRange(guides.startIndex..., in: guides), withTemplate: "")
         var margins = "", symbols = ""
+        // Where the advance is centred, in the shifted glyph's units: its
+        // ink's middle, or the drawing's `centreX`.
+        let middle = centreX.map { ($0 - box.minX) * scale - minX } ?? width / 2
+        let half = max(middle, width - middle) + Self.sideMargin
         for (weight, centre) in Self.columns {
             let left = centre - width / 2
-            let l = left - Self.sideMargin, r = left + width + Self.sideMargin
+            let l = left + middle - half, r = left + middle + half
             margins += "  <line id=\"left-margin-\(weight)\" style=\"fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;\" x1=\"\(fmt(l))\" x2=\"\(fmt(l))\" y1=\"600.785\" y2=\"720.121\"/>\n"
             margins += "  <line id=\"right-margin-\(weight)\" style=\"fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;\" x1=\"\(fmt(r))\" x2=\"\(fmt(r))\" y1=\"600.785\" y2=\"720.121\"/>\n"
             symbols += "  <g id=\"\(weight)\" transform=\"matrix(1 0 0 1 \(fmt(left)) 696)\">\n"

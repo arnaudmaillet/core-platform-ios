@@ -240,7 +240,9 @@
       "files": [
         "unfollow.svg",
         "unfollow-plein.svg"
-      ]
+      ],
+      "centreX": 32,
+      "centreWhy": "the owner balanced its weight on the canvas's middle (profils.py, 2026-12-20); the badge reaches further right than the head, so the ink box's middle stands 2.6 to 3.1 units right of it (#3057)"
     },
     {
       "file": "pays-a-drapeau",
@@ -380,7 +382,9 @@
       "files": [
         "inscription.svg",
         "inscription-plein.svg"
-      ]
+      ],
+      "centreX": 32,
+      "centreWhy": "the owner balanced its weight on the canvas's middle (profils.py, 2026-12-20); the badge reaches further right than the head, so the ink box's middle stands 2.6 to 3.1 units right of it (#3057)"
     },
     {
       "file": "vide",
@@ -926,7 +930,9 @@
       "files": [
         "profil-valide.svg",
         "profil-valide-plein.svg"
-      ]
+      ],
+      "centreX": 32,
+      "centreWhy": "the owner balanced its weight on the canvas's middle (profils.py, 2026-12-20); the badge reaches further right than the head, so the ink box's middle stands 2.6 to 3.1 units right of it (#3057)"
     },
     {
       "file": "profil-question",
@@ -941,7 +947,9 @@
       "files": [
         "profil-question.svg",
         "profil-question-plein.svg"
-      ]
+      ],
+      "centreX": 32,
+      "centreWhy": "the owner balanced its weight on the canvas's middle (profils.py, 2026-12-20); the badge reaches further right than the head, so the ink box's middle stands 2.6 to 3.1 units right of it (#3057)"
     },
     {
       "file": "profil-retire",
@@ -956,7 +964,9 @@
       "files": [
         "profil-retire.svg",
         "profil-retire-plein.svg"
-      ]
+      ],
+      "centreX": 32,
+      "centreWhy": "the owner balanced its weight on the canvas's middle (profils.py, 2026-12-20); the badge reaches further right than the head, so the ink box's middle stands 2.6 to 3.1 units right of it (#3057)"
     },
     {
       "file": "profil-horloge",
@@ -971,7 +981,9 @@
       "files": [
         "profil-horloge.svg",
         "profil-horloge-plein.svg"
-      ]
+      ],
+      "centreX": 32,
+      "centreWhy": "the owner balanced its weight on the canvas's middle (profils.py, 2026-12-20); the badge reaches further right than the head, so the ink box's middle stands 2.6 to 3.1 units right of it (#3057)"
     },
     {
       "file": "profil-bouclier",
@@ -986,7 +998,9 @@
       "files": [
         "profil-bouclier.svg",
         "profil-bouclier-plein.svg"
-      ]
+      ],
+      "centreX": 32,
+      "centreWhy": "the owner balanced its weight on the canvas's middle (profils.py, 2026-12-20); the badge reaches further right than the head, so the ink box's middle stands 2.6 to 3.1 units right of it (#3057)"
     },
     {
       "file": "personnes",
