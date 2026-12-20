@@ -15,12 +15,9 @@ struct SnapActionsBesideFollowTests {
     typealias Fit = SnapAuthorLineFit
     typealias Line = SnapAuthorLineView.Metrics
 
-    /// The actions beside Follow: the line's right half, or the widest
-    /// counts' room when more (2026-12-20).
+    /// The four actions beside Follow: the line's right half (2026-12-20).
     private static func actions(screen: CGFloat) -> CGFloat {
-        let group = SnapFooterActionGroup()
-        group.metrics = .authorLine
-        return max(Fit.lineWidth(screenWidth: screen) * Line.actionsShare, group.minimumWidth)
+        Fit.lineWidth(screenWidth: screen) * Line.actionsShare
     }
 
     /// Follow's word, as the line measures it.
@@ -50,36 +47,38 @@ struct SnapActionsBesideFollowTests {
 
     // MARK: - Half the line, equal slots (2026-12-20)
 
-    /// ↗ ☆ ♥ share the group equally, no 💬 (the owner's trial, 2026-12-20);
-    /// each count on its icon's line, to its right, with the room of the
-    /// widest count the formatter writes — so a count never cuts, and an icon
-    /// never moves when its count grows.
+    /// The four actions share the line's right half equally: each icon at the
+    /// centre of its quarter, 24 pt, each target at least 44 pt.
     @Test(arguments: [375, 440] as [CGFloat])
-    func threeActionsCountsInlineWorstCaseFits(_ screen: CGFloat) throws {
+    func theActionsShareTheRightHalfEqually(_ screen: CGFloat) {
         let group = SnapFooterActionGroup()
         group.metrics = .authorLine
-        #expect(group.metrics.shown == [.share, .save, .like])
-        let width = Self.actions(screen: screen)
+        let width = Fit.lineWidth(screenWidth: screen) * Line.actionsShare
         group.frame = CGRect(x: 0, y: 0, width: width, height: 48)
-        group.setCount(9_999_999_999, for: .like)
-        group.setCount(888_888, for: .save)
-        group.setCount(7, for: .share)
         group.layoutIfNeeded()
-        let third = width / 3
-        for (index, action) in group.metrics.shown.enumerated() {
-            #expect(abs(group.restCentre(of: action) - (CGFloat(index) * third + third / 2)) < 0.5, "\(action) off its third")
-            let label = try #require(group.debugCountLabel(action))
-            let needs = ceil(label.intrinsicContentSize.width)
-            #expect(needs <= label.bounds.width + 0.5, "\(action)'s count \(label.text ?? "") is cut")
-            #expect(label.frame.maxX <= CGFloat(index + 1) * third - SnapFooterActionGroup.inlineSlotGap / 2 + 0.5,
-                    "\(action)'s count runs into the next icon")
-            let button = try #require(group.debugButton(action))
-            #expect(abs(label.frame.midY - button.frame.midY) < 1, "\(action)'s count is not on its icon's line")
+        let quarter = width / 4
+        for action in SnapFooterActionGroup.Action.allCases {
+            let centre = group.restCentre(of: action)
+            #expect(abs(centre - (CGFloat(action.rawValue) * quarter + quarter / 2)) < 0.5, "\(action) off its quarter")
         }
-        #expect(group.debugButton(.comments)?.isHidden == true, "💬 still on the author line")
-        // The widest count is measured, every shape and digit.
-        #expect(SnapFooterActionGroup.worstCountWidth >= ceil((CountFormatter.compactString(for: 888_888_888) as NSString)
-            .size(withAttributes: [.font: SnapFooterEmoteStrip.countFont]).width))
+        #expect(SnapFooterActionGroup.Metrics.authorLine.iconSide == 24)
+    }
+
+    /// The widest count the formatter can write ("888M": one decimal under
+    /// 10 of a unit, B for billions) fits under its icon, in its quarter, on
+    /// the narrowest phone — the owner, 2026-12-20: the worst case must pass.
+    @Test(arguments: [375, 440] as [CGFloat])
+    func theWidestCountFitsUnderItsIcon(_ screen: CGFloat) {
+        let quarter = Fit.lineWidth(screenWidth: screen) * Line.actionsShare / 4
+        let font = SnapFooterEmoteStrip.countFont
+        for digits in 1...12 {
+            for digit in 1...9 {
+                let value = Int(String(repeating: String(digit), count: digits))!
+                let text = CountFormatter.compactString(for: value)
+                let width = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+                #expect(width <= quarter, "\(screen) pt: \"\(text)\" is \(width) pt in a \(quarter) pt slot")
+            }
+        }
     }
 
     // MARK: - The width priority (pure)
@@ -110,16 +109,14 @@ struct SnapActionsBesideFollowTests {
         #expect(result.nameWidth >= Fit.nameFloor || result.follow == .round, "the word left the name under its floor")
     }
 
-    /// A short name: the word only where it leaves the name its floor, the
-    /// round Follow otherwise — the actions, at the widest counts' room
-    /// (2026-12-20), take what they need first.
+    /// A short name keeps the word where the left half has room for both;
+    /// on a 375 pt phone, with the actions on half the line, the word does
+    /// not fit beside even a short name, and Follow is round (2026-12-20).
     @Test(arguments: [375, 393, 440] as [CGFloat])
     func aShortNameKeepsTheWordWhereItFits(_ screen: CGFloat) {
-        let input = Self.input(screen: screen, name: 40)
-        let result = Fit.resolve(input)
-        #expect(result.follow != .none)
-        if result.follow == .word { #expect(!result.truncatesName, "\(screen) pt: \(result)") }
-        #expect(Self.used(input, result) <= input.width + 0.5)
+        let result = Fit.resolve(Self.input(screen: screen, name: 40))
+        #expect(result.follow == (screen == 375 ? .round : .word), "\(screen) pt: \(result)")
+        #expect(!result.truncatesName)
     }
 
     /// With no Follow (followed, the viewer's own post), the name takes the
@@ -266,9 +263,8 @@ struct SnapActionsBesideFollowTests {
         chrome.layoutIfNeeded()
         line.layoutIfNeeded()
         #expect(line.followButton.isFolded, "a long name kept the word on a 375 pt phone")
-        // The actions stand whole: half the line, or the widest counts' room.
-        let wanted = max(line.bounds.width * Line.actionsShare, line.actions?.minimumWidth ?? 0)
-        #expect(abs((line.actions?.bounds.width ?? 0) - wanted) < 0.5)
+        // The four actions stand whole: the line's right half (2026-12-20).
+        #expect(abs((line.actions?.bounds.width ?? 0) - line.bounds.width * Line.actionsShare) < 0.5)
     }
 
     // MARK: - Targets and VoiceOver
@@ -281,17 +277,17 @@ struct SnapActionsBesideFollowTests {
         line.drawAuthorFollow(.follow, animated: false)
         let group = try #require(line.actions)
         group.layoutIfNeeded()
-        for action in group.metrics.shown {
+        for action in SnapFooterActionGroup.Action.allCases {
             let button = try #require(group.debugButton(action))
             #expect(button.bounds.width >= 44 && button.bounds.height >= 44, "\(action)'s target is \(button.bounds.size)")
             // A tap on its centre is its own.
             #expect(group.hitTest(button.center, with: nil) === button)
         }
         let elements = line.accessibilityElements ?? []
-        #expect(elements.count == 5)
+        #expect(elements.count == 6)
         #expect(elements[1] as? AuthorFollowGlassButton === line.followButton)
         let labels = elements.dropFirst(2).compactMap { ($0 as? NSObject)?.accessibilityLabel }
-        #expect(labels == ["Share", "Save", "Like"])
+        #expect(labels == ["Share", "Save", "Comments", "Like"])
         #expect((footer.accessibilityElements ?? []).count == 1, "the strip reads more than the emotes")
     }
 
