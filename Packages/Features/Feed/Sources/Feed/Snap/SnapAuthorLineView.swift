@@ -189,7 +189,15 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         addSubview(group)
         actionConstraints = [
             group.trailingAnchor.constraint(equalTo: trailingAnchor),
-            group.widthAnchor.constraint(equalTo: widthAnchor, multiplier: Metrics.actionsShare),
+            // Half the line, and never less than the widest counts need (the
+            // owner, 2026-12-20): then the author's side gives way.
+            group.widthAnchor.constraint(greaterThanOrEqualTo: widthAnchor, multiplier: Metrics.actionsShare),
+            group.widthAnchor.constraint(greaterThanOrEqualToConstant: group.minimumWidth),
+            {
+                let half = group.widthAnchor.constraint(equalTo: widthAnchor, multiplier: Metrics.actionsShare)
+                half.priority = .defaultHigh
+                return half
+            }(),
             // Centred on the face; the 44 pt targets reach past the line.
             group.centerYAnchor.constraint(equalTo: avatarView.centerYAnchor),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: group.leadingAnchor, constant: -Metrics.actionsGap),
@@ -203,7 +211,8 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let actions else { return }
-        let fit = SnapAuthorLineFit.resolve(fitInput(width: bounds.width, actions: bounds.width * Metrics.actionsShare))
+        let width = max(bounds.width * Metrics.actionsShare, actions.minimumWidth)
+        let fit = SnapAuthorLineFit.resolve(fitInput(width: bounds.width, actions: width))
         let round = fit.follow == .round
         guard round != followButton.isFolded else { return }
         followSlot.setFolded(round)
@@ -259,7 +268,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     /// then Follow and, beside it (#3044), ↗ ☆ 💬 ♥.
     private func applyAccessibility() {
         identity.accessibilityLabel = contextLine.spokenIdentity(name: nameLabel.name, spokenAge: nil)
-        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.actionElements }
+        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.shownActionElements }
     }
 
     // MARK: - AuthorFollowDrawing, AuthorContextDrawing
