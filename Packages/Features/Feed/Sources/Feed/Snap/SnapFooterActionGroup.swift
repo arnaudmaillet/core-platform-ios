@@ -104,27 +104,38 @@ final class SnapFooterActionGroup: UIView {
 
     /// Between an icon and its count on the icon's line.
     static let inlineCountGap: CGFloat = 4
+    /// The least between a count and the next icon (seen at the worst case,
+    /// 2026-12-20: "8888.8M" touched the next star).
+    static let inlineSlotGap: CGFloat = 10
 
     /// ⚠️ THE WIDEST A COUNT CAN BE (the owner, 2026-12-20: « il faut que le
-    /// nombre qui prend le plus de largeur passe, pire des cas »): every
-    /// shape `CountFormatter.compactString` writes up to ten billion, with
-    /// every digit, measured in the count's font. Each slot keeps that room,
-    /// so no count is ever cut and no icon moves when a count grows.
+    /// nombre qui prend le plus de largeur passe, pire des cas »): what
+    /// `CountFormatter.compactString` itself writes for every length up to a
+    /// trillion, every digit repeated ("8.8K", "88.8M", "888B"…), measured in
+    /// the count's font. Each slot keeps that room, so no count is ever cut
+    /// and no icon moves when a count grows.
     static let worstCountWidth: CGFloat = {
-        let shapes = ["ddd", "d.dK", "dd.dK", "ddd.dK", "d.dM", "dd.dM", "ddd.dM", "dddd.dM"]
         let font = SnapFooterEmoteStrip.countFont
-        let widths = shapes.flatMap { shape in
-            (0...9).map { digit in
-                let text = shape.replacingOccurrences(of: "d", with: String(digit)) as NSString
-                return ceil(text.size(withAttributes: [.font: font]).width)
+        var widest: CGFloat = 0
+        for length in 1...12 {
+            for digit in 1...9 {
+                let value = Int64(String(repeating: String(digit), count: length)) ?? 0
+                let text = CountFormatter.compactString(for: value) as NSString
+                widest = max(widest, ceil(text.size(withAttributes: [.font: font]).width))
             }
         }
-        return widths.max() ?? 0
+        return widest
     }()
 
-    /// An inline slot's least width: the icon, the gap, the widest count.
-    static func inlineSlot(_ metrics: Metrics) -> CGFloat {
+    /// An inline slot's content: the icon, the gap, the widest count.
+    static func inlineContent(_ metrics: Metrics) -> CGFloat {
         metrics.iconSide + inlineCountGap + worstCountWidth
+    }
+
+    /// An inline slot's least width: its content and the room before the
+    /// next icon.
+    static func inlineSlot(_ metrics: Metrics) -> CGFloat {
+        inlineContent(metrics) + inlineSlotGap
     }
 
     /// The least the group may be given beside Follow: its shown slots.
@@ -385,7 +396,7 @@ final class SnapFooterActionGroup: UIView {
     /// whole slot is the target. An action not shown is hidden.
     private func layoutInline() {
         let pitch = inlinePitch
-        let content = Self.inlineSlot(metrics)
+        let content = Self.inlineContent(metrics)
         let side = metrics.iconSide
         let height = max(Self.minimumTarget, side)
         for action in Action.allCases {
