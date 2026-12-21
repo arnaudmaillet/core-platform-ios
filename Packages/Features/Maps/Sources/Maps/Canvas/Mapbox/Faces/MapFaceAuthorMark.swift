@@ -25,7 +25,7 @@ struct MapFaceAuthorMark: Hashable {
 }
 
 /// The ONE round badge's size and seat on a face (#3046): perfectly round,
-/// centred at the face's bottom, shifted outward a quarter of its diameter
+/// centred at the face's bottom, shifted outward a tenth of its diameter
 /// (`AvatarMarkCut.roundOutward`), the face cut round it. The heard face's
 /// speaker (`MapSoundToggle`) seats in the same cut. Pure.
 enum MapFaceMark {
