@@ -20,7 +20,7 @@ import Metal
 /// - **The last line ends in "…"** when the post says more: the tile's own
 ///   line, cut by `MapTextTile.truncatedTail` (`isTruncated`).
 /// - **Laid for the shader's sampling**: a face reads its picture across
-///   the middle 96 % (`0.5 ± 0.48`), so the picture is drawn that much
+///   the middle 96 % (`0.5 ± 0.48`, its words only), so the picture is drawn that much
 ///   larger, the face's own content in its middle.
 struct MapTextTileArt: Sendable, Equatable {
     /// The colours, in sRGB, resolved for the appearance on the main thread.

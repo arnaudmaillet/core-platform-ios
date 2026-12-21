@@ -1262,10 +1262,10 @@ public final class GridVideoPlaybackCoordinator {
     /// False while its layer is still acquiring — the window a landing card is
     /// held across.
     public func isSurfaceRendering(for id: PostID) -> Bool {
-        // `isRenderingVisibly`, not `isReadyForDisplay && !isHidden`: the reveal
-        // cross-fades, so those two go true while the surface is still
-        // transparent and a landing gated on them drops the flight card two
-        // frames early, showing the tile's cover through it.
+        // DRAWN and opaque (`isDrawingVisibly`, #3003), not merely handed a
+        // frame, nor `isReadyForDisplay && !isHidden`: the reveal cross-fades,
+        // and a fresh layer shows nothing for a pass after its frame is queued.
+        // A landing gated on either dropped the card over the tile's cover.
         guard let cell = loans[id], let view = cell.loadedVideoRenderView else { return false }
         return isShowingItsClip(view)
     }
@@ -1273,7 +1273,7 @@ public final class GridVideoPlaybackCoordinator {
     /// ⚠️ "HAS A FRAME" AND "IS SHOWING THE RIGHT ONE" ARE DIFFERENT QUESTIONS,
     /// and the landing hold wants the second.
     ///
-    /// `isRenderingVisibly` answers the first honestly: an
+    /// `isDrawingVisibly` answers the first honestly: an
     /// `AVSampleBufferDisplayLayer` goes on displaying the last frame enqueued
     /// into it, so a surface starved of dispatches — which every grid surface is
     /// while a full-screen post covers the grid, since the renderer skips
@@ -1287,7 +1287,7 @@ public final class GridVideoPlaybackCoordinator {
     /// of the hold's ceiling — trading a flash for a stall. So recency is
     /// required only while the clip is supposed to be moving.
     private func isShowingItsClip(_ view: VideoRenderView) -> Bool {
-        guard view.isRenderingVisibly else { return false }
+        guard view.isDrawingVisibly else { return false }
         guard pool.isAdvancing(in: view) else { return true }
         return CACurrentMediaTime() - view.lastFrameHostTime < Self.staleFrameWindow
     }

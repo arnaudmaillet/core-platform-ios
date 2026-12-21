@@ -465,7 +465,11 @@ extension MapsViewController: MapCanvasDelegate {
             source.pagePictureArrived(image)
         }
         let openedPost = postIDs.first
-        source.liveFaceDraws = { [weak self] in self?.heardFace.drawsLive(openedPost) ?? true }
+        // The face SHOWS its clip under the held card, not merely draws (#3003).
+        source.liveFaceDraws = { [weak self] in
+            guard let self, heardFace.drawsLive(openedPost) else { return self == nil }
+            return (canvas as? MapboxCanvas)?.faces.heardShowsLiveUnderCard() ?? true
+        }
         if heard != nil { source.faceArrival = faceArrival(opened: openedPost, leaving: feedVC) }
         // A *push*, not a modal: the feed joins this tab's stack, so the one
         // navigation bar cross-fades the map's items into the feed's back item

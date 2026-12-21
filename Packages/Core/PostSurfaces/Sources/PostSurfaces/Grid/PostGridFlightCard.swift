@@ -113,9 +113,10 @@ final public class PostGridFlightCard: UIView {
     /// adopt — the case that earns the transparent floor, and the only case
     /// `applyContentFloor` has to weigh the blend against.
     private var fliesHotLiveMedia = false
-    /// Whether a framed flight put this card in a page window — see
-    /// `zoomCardDidEnterPageWindow` and `applyContentFloor`.
+    /// Whether a framed flight put this card in a page window, and whether
+    /// the source still shows the post under it — see `applyContentFloor`.
     private var isInPageWindow = false
+    private var sourceShowsUnder = false
     /// The card's own surface, used when it has to mirror. Replaced by a
     /// donated one whenever the source can hand over the layer it is already
     /// rendering — see `adoptZoomLiveMediaView`.
@@ -744,14 +745,15 @@ final public class PostGridFlightCard: UIView {
     /// a foreign one — and the blend positively requires an opaque floor, since
     /// fading the page operand off a transparent card lands on a hole.
     ///
-    /// ⚠️ AND A FRAMED FLIGHT (the owner, 2026-10-16, on a device: the card's
-    /// words "jump" at take-off). Inside a page window the card is not over
-    /// the source but over the window's black ground: transparent, the
-    /// lagging pass drew a black card with the tile's words floating on it for
-    /// a frame or two before the picture came back. The cover is the tile's
-    /// own picture, the nearest thing to the frame the surface is late with.
+    /// ⚠️ AND A FRAMED FLIGHT (the owner, 2026-10-16: the card's words "jump"
+    /// at take-off): in a page window the card is over the window's black
+    /// ground, so it keeps the tile's cover — but only once the source is
+    /// hidden (#3003, 2026-12-18). Until the present's frame-0 gate, the window
+    /// is clear too and the source shows the post under both: the cover, then
+    /// the black, flashed under a fresh surface that had not composited yet.
     private func applyContentFloor() {
-        let isOpaque = departureCoverView.image != nil || !fliesHotLiveMedia || isInPageWindow
+        let isOpaque = departureCoverView.image != nil || !fliesHotLiveMedia
+            || (isInPageWindow && !sourceShowsUnder)
         imageView.isHidden = !isOpaque
         backgroundColor = isOpaque ? restingBackground : .clear
     }
@@ -810,11 +812,11 @@ extension PostGridFlightCard: ZoomFlightCard {
     public var zoomLiveMediaContentRect: CGRect? { videoRenderView.debugVideoRect }
 
     /// True when the card has no live media (the cover is the content and is
-    /// always drawing), or when the live surface it adopted is genuinely
-    /// visible and rendering. False is the interesting answer: it means the
-    /// cover underneath is what the viewer is looking at.
+    /// always drawing), or when its live surface is visible and has DRAWN, not
+    /// merely been primed (#3003, `isDrawingVisibly`). False is the interesting
+    /// answer: it means the cover underneath is what the viewer is looking at.
     public var zoomLiveMediaIsDrawing: Bool {
-        hasAdoptedLiveMedia ? videoRenderView.isRenderingVisibly : true
+        hasAdoptedLiveMedia ? videoRenderView.isDrawingVisibly : true
     }
 
     /// ⚠️ THE REQUIREMENT IS PRODUCTION, THE DETAIL IS NOT.
@@ -861,21 +863,11 @@ extension PostGridFlightCard: ZoomFlightCard {
         // surface IS that operand in motion and this cover is only its poster.
         insertSubview(view, aboveSubview: departureCoverView)
         hasAdoptedLiveMedia = true
-        // A card flying a surface that ALREADY HAS A FRAME must be
-        // transparent beneath it. The surface's content rides outside the
-        // CATransaction, so its first composite can lag its commit by a pass
-        // — and an opaque cover or floor under it turns that pass into a
-        // visible content blink: the stale cover drawn over the still-live
-        // source (video → cover → video). Transparent, the same pass shows
-        // the source THROUGH the card at the same rect — continuity instead
-        // of a flash. A COLD surface keeps the cover: there is no video
-        // anywhere yet, so the cover is the content, exactly as on a card
-        // with no live media at all.
-        //
-        // Latched rather than assigned, and re-derived rather than applied
-        // here: a departure picture may be handed in on either side of this
-        // call, and `applyContentFloor` is what decides between the two of
-        // them whichever order they arrive in.
+        // A surface that ALREADY HAS A FRAME earns the transparent floor
+        // (`applyContentFloor` says why); a COLD one keeps the cover, the only
+        // picture there is. Latched, and decided in `applyContentFloor`,
+        // whichever side of this call a departure picture, a page window or
+        // the source's hiding (#3003) arrives on.
         if view.hasFrame { fliesHotLiveMedia = true }
         applyContentFloor()
         // A FACE flying the page's video has its far end now, still or no
@@ -902,10 +894,13 @@ extension PostGridFlightCard: ZoomFlightCard {
         #endif
     }
 
-    /// The adopted surface had a frame when it was taken and has drawn
-    /// nothing since: the cover is the content again, under the empty surface.
     public func zoomCardDidEnterPageWindow() {
         isInPageWindow = true
+        applyContentFloor()
+    }
+
+    public func zoomSourceShowsUnderCard(_ shows: Bool) {
+        sourceShowsUnder = shows
         applyContentFloor()
     }
 

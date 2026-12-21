@@ -1,3 +1,4 @@
+import TestSupport
 import Testing
 import UIKit
 @testable import CoreNavigation
@@ -182,7 +183,104 @@ struct DismissDragCatchTests {
         }
     }
 
+    /// #3004: UIKit may stage a pop a pass after it was asked for, so a flick
+    /// whose pan began and ended in one pass is released BEFORE its flight is
+    /// staged. The release is held and flown once staged — not dropped, which
+    /// left a staged grab no finger would ever release: the page frozen in the
+    /// grab, every later grab refused.
+    @Test func aReleaseBeforeTheStagingStillFlies() async throws {
+        try await hosting(startsDeferred: true) { rig in
+            let view = rig.feed.view!
+            rig.driver.beginGrab()
+            rig.driver.releaseGrab(
+                translation: CGPoint(x: 24, y: 0), velocity: CGPoint(x: 2_500, y: 0), ended: true, in: view
+            )
+            #expect(rig.driver.isInteracting, "a release before the staging disarmed the grab")
+            rig.startDeferredPop()
+            // ⚠️ A RECORDED FACT, NOT THE RELEASE SHIELD. The shield stands only
+            // for the landing, and a look resumes through the cooperative pool:
+            // on a starved runner the main thread flew the whole landing and
+            // lifted the shield before the first look (CI, #3010; reproduced
+            // with the pool saturated: the first look at 8 s, the flight home).
+            #expect(await TestSupport.settle { rig.context.finishes > 0 },
+                    "the staged grab was never released: the page waits for a finger that has lifted")
+            #expect(await TestSupport.settle { rig.context.completed != nil })
+            #expect(rig.context.completed == true, "the flick did not fly home")
+            #expect(rig.context.finishes == 1, "the commit was reported \(rig.context.finishes) times")
+            #expect(!rig.context.wasCancelled)
+            #expect(rig.driver.debugReleaseShield == nil, "the release's shield outlived its landing")
+            #expect(!rig.driver.isInteracting, "the driver stayed armed: every later grab refused")
+        }
+    }
+
+    /// #3004: a released grab flies its whole landing even when what it
+    /// carries drops its animations mid-flight — the device's one-frame cut.
+    /// A property animator ends when the one animation holding its clock
+    /// stops, wherever UIKit put it (`HeroPacer`): here the clock is taken off
+    /// every view but the hero's pacer, and the page and the presenter drop
+    /// every animation they have, as a page's own views and glass do.
+    @Test func aLandingFliesWhenThePageDropsItsAnimations() async throws {
+        try await hosting { rig in
+            let view = rig.feed.view!
+            rig.driver.beginGrab()
+            rig.driver.updateDrag(translation: CGPoint(x: 300, y: 0), in: view)
+            let card = try #require(rig.driver.debugFlightCard)
+            let released = CACurrentMediaTime()
+            rig.driver.releaseGrab(translation: CGPoint(x: 300, y: 0), velocity: .zero, ended: true, in: view)
+            let clocks = Self.layers(in: rig.window.layer).filter { !Self.clockKeys(on: $0).isEmpty }
+            #expect(clocks.allSatisfy { $0.delegate is HeroPacer }, "the landing's clock is on a view the hero does not own")
+            Self.dropEveryAnimationButTheHeros(rig)
+            let arrived = try await Self.firstSeen(in: rig, since: released) {
+                (card.layer.presentation()?.bounds.width ?? .infinity) <= 121
+            }
+            #expect(rig.context.completed == true)
+            #expect(arrived > Self.cutWindow, "the card cut to its tile \(arrived) s after the release")
+        }
+    }
+
     // MARK: - Harness
+
+    /// A cut shows the card at its end a frame or two after the release; no
+    /// landing gets there in under a tenth of a second.
+    private static let cutWindow: CFTimeInterval = 0.1
+
+    /// How long after `since` `isAtTheEnd` first held on the PRESENTED card
+    /// (the model is at the end from the release on), watched until the
+    /// transition completes. Read against `cutWindow`: a starved main actor
+    /// only sees it later, never sooner.
+    private static func firstSeen(
+        in rig: CatchRig, since start: CFTimeInterval, _ isAtTheEnd: () -> Bool
+    ) async throws -> CFTimeInterval {
+        var seen: CFTimeInterval = .infinity
+        for _ in 0..<1_000 where rig.context.completed == nil {
+            if seen == .infinity, isAtTheEnd() { seen = CACurrentMediaTime() - start }
+            try await Task.sleep(nanoseconds: 4_000_000)
+        }
+        return min(seen, CACurrentMediaTime() - start)
+    }
+
+    /// Takes the clock off every view but the hero's pacer, and the page and
+    /// the presenter drop every animation, as a page's own views and glass do.
+    private static func dropEveryAnimationButTheHeros(_ rig: CatchRig) {
+        for layer in layers(in: rig.window.layer) where !(layer.delegate is HeroPacer) {
+            clockKeys(on: layer).forEach(layer.removeAnimation(forKey:))
+        }
+        layers(in: rig.feed.view.layer).forEach { $0.removeAllAnimations() }
+        layers(in: rig.presenter.view.layer).forEach { $0.removeAllAnimations() }
+    }
+
+    /// Every layer under `root`, `root` included.
+    private static func layers(in root: CALayer) -> [CALayer] {
+        [root] + (root.sublayers ?? []).flatMap { layers(in: $0) }
+    }
+
+    /// The keys of a property animator's clock on `layer`: UIKit's progress
+    /// animation (`uiFractionalProgress`).
+    private static func clockKeys(on layer: CALayer) -> [String] {
+        (layer.animationKeys() ?? []).filter {
+            (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "uiFractionalProgress"
+        }
+    }
 
     /// Animation keys on a layer other than the give's transform.
     private static func springKeys(on layer: CALayer) -> [String] {
@@ -195,8 +293,8 @@ struct DismissDragCatchTests {
         abs(a.x - b.x) < tolerance && abs(a.y - b.y) < tolerance
     }
 
-    private func hosting(_ body: (CatchRig) async throws -> Void) async rethrows {
-        let rig = CatchRig()
+    private func hosting(startsDeferred: Bool = false, _ body: (CatchRig) async throws -> Void) async rethrows {
+        let rig = CatchRig(startsDeferred: startsDeferred)
         defer { rig.takeDown() }
         try await body(rig)
     }
@@ -218,7 +316,9 @@ private final class CatchRig {
     let driver = ZoomDismissInteractionController()
     let context: CatchTransitionContext
 
-    init() {
+    /// `startsDeferred`: the pop is staged only by `startDeferredPop`, as UIKit
+    /// stages it in a later layout pass (#3004).
+    init(startsDeferred: Bool = false) {
         container = UIView(frame: window.bounds)
         window.addSubview(container)
         window.isHidden = false
@@ -229,9 +329,13 @@ private final class CatchRig {
         let staged = CatchTransitionContext(container: container, from: feed, to: presenter)
         context = staged
         driver.attach(to: feed.view, source: source, destination: feed) { [driver] in
-            driver.startInteractiveTransition(staged)
+            if !startsDeferred { driver.startInteractiveTransition(staged) }
         }
+        // The pop is on its way, not yet staged: the screen is off its stack.
+        if startsDeferred { driver.dismissalIsPending = { _ in true } }
     }
+
+    func startDeferredPop() { driver.startInteractiveTransition(context) }
 
     func takeDown() {
         window.subviews.forEach { $0.removeFromSuperview() }
@@ -259,13 +363,23 @@ private final class CatchCard: UIView, ZoomFlightCard {
 
 private final class CatchFeed: UIViewController, ZoomTransitionDestination {
     private(set) var lastState: ZoomDismissState?
+    /// The page the grab carries: it rides the card's curve, as a real page's
+    /// window does.
+    private let page = UIView()
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.addSubview(page)
+    }
     func zoomTargetFrame(in container: UICoordinateSpace) -> CGRect { .zero }
     func zoomFlightChrome() -> UIView? { nil }
     func setZoomContentHidden(_ hidden: Bool) {}
     func zoomTransitionDidEnd() {}
     var isReadyForInteractiveDismissal: Bool { true }
     func setContentScrollEnabled(_ enabled: Bool) {}
-    func setZoomDismissState(_ state: ZoomDismissState) { lastState = state }
+    func setZoomDismissState(_ state: ZoomDismissState) {
+        lastState = state
+        page.frame = state.card
+    }
 }
 
 /// Just enough of UIKit's transition context to run the grab: views, frames,
@@ -276,6 +390,9 @@ private final class CatchTransitionContext: NSObject, UIViewControllerContextTra
     private let to: UIViewController
     private(set) var wasCancelled = false
     private(set) var completed: Bool?
+    /// How many times a commit was reported (`finishInteractiveTransition`):
+    /// a release that flew stays recorded after its landing has come and gone.
+    private(set) var finishes = 0
 
     init(container: UIView, from: UIViewController, to: UIViewController) {
         containerView = container
@@ -288,7 +405,7 @@ private final class CatchTransitionContext: NSObject, UIViewControllerContextTra
     var transitionWasCancelled: Bool { wasCancelled }
     var presentationStyle: UIModalPresentationStyle { .none }
     func updateInteractiveTransition(_ percentComplete: CGFloat) {}
-    func finishInteractiveTransition() {}
+    func finishInteractiveTransition() { finishes += 1 }
     func cancelInteractiveTransition() { wasCancelled = true }
     func pauseInteractiveTransition() {}
     func completeTransition(_ didComplete: Bool) { completed = didComplete }

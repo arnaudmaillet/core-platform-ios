@@ -55,6 +55,25 @@ struct SnapLiveGrabTests {
         #expect(cell.debugStagesTakeTouches == false, "the held page takes the finger's touches")
     }
 
+    /// The grab is staged in the commit that first puts the flight's card on
+    /// screen, and that card's surface has been primed but has not drawn: the
+    /// page keeps its own picture until the flight's gate hands it over, or
+    /// the card's cover shows through for a frame (#3003, the owner's film).
+    @Test func thePageKeepsItsPictureUntilTheCardDrawsIt() {
+        let cell = makeCell()
+        cell.beginLiveGrab()
+        cell.setEngagedDismissal(ZoomDismissState(
+            progress: 0, card: Self.container, cornerRadius: 50, isSettling: false
+        ))
+        #expect(cell.mediaCard.alpha > 0.99, "the page's picture left at the grab: the card's cover showed")
+
+        cell.pageGrab.handMediaToCard()
+        #expect(cell.mediaCard.alpha < 0.01, "the picture is drawn twice once the card draws it")
+
+        cell.endEngagedDismissal()
+        #expect(cell.mediaCard.alpha > 0.99, "the page did not get its picture back")
+    }
+
     /// A commit fades the interface in the release spring; a cancel keeps it.
     @Test(arguments: [(CGFloat(1), CGFloat(0)), (0, 1)])
     func theReleaseDecidesTheFade(_ progress: CGFloat, _ alpha: CGFloat) {

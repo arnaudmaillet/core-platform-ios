@@ -112,6 +112,7 @@ struct ZoomExistentialDispatchTests {
         card.applyZoomRestingShadow(to: CALayer())
         card.fadeInAdoptedLiveMedia(over: 0.1)
         card.zoomLiveMediaDidStall()
+        card.zoomSourceShowsUnderCard(true)
         #expect(card.zoomPresentedContentBlend == 0.25)
         #expect(card.zoomRestingOutline == ZoomRestingOutline(exponent: 3))
         card.applyZoomOutline(nil, size: .zero)
@@ -119,7 +120,7 @@ struct ZoomExistentialDispatchTests {
         #expect(spy.calls == [
             "isDrawing", "debugState", "nativeSize", "surface", "cover", "contentRect",
             "adoptMirror", "adoptView", "hold", "tracksBounds", "blend", "landingLive", "prepare",
-            "applyShadow", "fadeIn", "stalled", "presentedBlend", "outline", "applyOutline",
+            "applyShadow", "fadeIn", "stalled", "sourceShowsUnder", "presentedBlend", "outline", "applyOutline",
         ])
     }
 }
@@ -227,6 +228,7 @@ private final class SpyCard: UIView, ZoomFlightCard {
     func applyZoomRestingShadow(to layer: CALayer) { calls.append("applyShadow") }
     func fadeInAdoptedLiveMedia(over duration: TimeInterval) { calls.append("fadeIn") }
     func zoomLiveMediaDidStall() { calls.append("stalled") }
+    func zoomSourceShowsUnderCard(_ shows: Bool) { calls.append("sourceShowsUnder") }
     var zoomPresentedContentBlend: CGFloat? { calls.append("presentedBlend"); return 0.25 }
     var zoomRestingOutline: ZoomRestingOutline? { calls.append("outline"); return ZoomRestingOutline(exponent: 3) }
     func applyZoomOutline(_ path: CGPath?, size: CGSize) { calls.append("applyOutline") }
