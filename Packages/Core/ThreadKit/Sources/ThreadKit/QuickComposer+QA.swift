@@ -4,7 +4,7 @@ import UIKit
 
 // The quick composer's capture hooks (#2913): the states a finger reaches —
 // a one-line draft, a long one folded into the bubble, the bubble tapped —
-// and a white picture under the dim, #2760's legibility measure. Taps and
+// and a white picture under the composer, #2760's legibility measure. Taps and
 // typing cannot be scripted on the simulator.
 extension QuickComposer {
     /// The long draft the demos fold on: three lines whatever the width.
@@ -20,13 +20,13 @@ extension QuickComposer {
             white.backgroundColor = .white
             white.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             white.isUserInteractionEnabled = false
-            host.insertSubview(white, belowSubview: dim)
+            host.insertSubview(white, at: 0)
         }
         guard let state = LaunchArgument.quickComposerDemo.value(in: arguments) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self, isPresented else { return }
             // A hardware keyboard raises no keys: the composer stands as if
-            // they had, so the dim and the look are the ones on a device.
+            // they had, so the look is the one on a device.
             if !isKeyboardUp { debugKeys(up: true) }
             switch state {
             case "line": bar.draftText = "So good"

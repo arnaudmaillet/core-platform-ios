@@ -13,8 +13,8 @@ extension LaunchArgument {
     /// once up, wears a one-line draft, a folded long one, or the bubble
     /// tapped over it — the states a finger reaches, for captures.
     static let quickComposerDemo = LaunchArgument("-quick-composer-demo")
-    /// `-quick-composer-white-frame` (#2913): a white picture under the dim,
-    /// #2760's legibility measure.
+    /// `-quick-composer-white-frame` (#2913): a white picture under the
+    /// composer, #2760's legibility measure (#3040: the glass tint's alone).
     static let quickComposerWhiteFrame = LaunchArgument("-quick-composer-white-frame")
     /// `-quick-composer-tint-alpha <a>` (#2913): the over-media glass tint's
     /// strength, for the legibility measure's candidates.

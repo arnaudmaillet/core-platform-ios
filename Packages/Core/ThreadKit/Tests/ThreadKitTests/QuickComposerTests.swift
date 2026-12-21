@@ -293,16 +293,27 @@ struct QuickComposerTests {
 
     /// The composer wears the one look over the post too (#2913): the
     /// avatar leads, the field is glass, the bar forces no appearance of its
-    /// own (the host's surface sets it); the dim is up to ~35–40 % and the
-    /// keys stay dark over media — a text page's follow it.
-    @Test func overMediaTheDimIsStrongerAndTheKeysDark() throws {
+    /// own (the host's surface sets it), the keys stay dark over media — a
+    /// text page's follow it. And NOTHING darkens the page while the keys
+    /// are up (#3040, the owner 2026-12-19: no veil, on any host): the host
+    /// is transparent and holds only the composer, its row and the field's
+    /// ghost.
+    @Test func noViewDarkensThePageWhileTheKeysAreUpAndTheKeysStayDarkOverMedia() throws {
         let window = Self.window()
         defer { window.isHidden = true }
-        #expect((0.35...0.40).contains(QuickComposer.dimAlpha))
+        let field = UIView(frame: CGRect(x: 16, y: 800, width: 180, height: 40))
+        window.addSubview(field)
         let media = Self.composer()
-        media.present(for: "p1", commentCount: 0, in: window)
+        media.present(for: "p1", commentCount: 0, in: window, from: field)
         media.debugKeys(up: true)
-        #expect(abs(media.debugDimAlpha - QuickComposer.dimAlpha) < 0.001)
+        let host = try #require(media.debugHost)
+        let ghost = try #require(media.debugGhost)
+        let allowed: [UIView] = [media.bar, media.debugAccessoryRow, ghost]
+        #expect(host.subviews.count == allowed.count && host.subviews.allSatisfy { view in
+            allowed.contains { $0 === view }
+        }, "a view other than the composer stands over the page: \(host.subviews)")
+        #expect(host.backgroundColor == nil || host.backgroundColor == .clear, "the host paints the page")
+        #expect(ghost.alpha < 0.01, "the field's ghost stays over the page with the keys up")
         #expect(media.bar.textView.keyboardAppearance == .dark)
         #expect(media.bar.debugLook == CommentsInputBar.debugOneLook, "\(media.bar.debugLook)")
         #expect(media.bar.debugShowsInputRow && media.bar.avatarBubble.alpha == 1, "no avatar over the post")
@@ -312,6 +323,11 @@ struct QuickComposerTests {
         page.accessory = .rail
         page.standsOverMedia = false
         page.present(for: "p2", commentCount: 0, in: window)
+        page.debugKeys(up: true)
+        let pageHost = try #require(page.debugHost)
+        #expect(pageHost.subviews.count == 2 && pageHost.subviews.allSatisfy {
+            $0 === page.bar || $0 === page.debugAccessoryRow
+        }, "a view other than the composer stands over the text page: \(pageHost.subviews)")
         #expect(page.bar.textView.keyboardAppearance == .default)
         #expect(page.bar.debugLook == CommentsInputBar.debugOneLook)
         page.dismiss()
