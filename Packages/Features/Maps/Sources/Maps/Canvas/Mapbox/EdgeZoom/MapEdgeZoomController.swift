@@ -17,15 +17,43 @@ protocol MapEdgeZoomHost: AnyObject {
     var edgeZoomBand: ClosedRange<CGFloat> { get }
     /// Whether a pinch, a pan or a rotation of the map's runs.
     var edgeZoomMapGestureUnderWay: Bool { get }
+    /// The heard face's true point on the map now, in the map's view
+    /// (#3066): the edge zoom zooms about it. Nil with no face heard.
+    var edgeZoomHeardAnchor: CGPoint? { get }
     /// Sets the camera's zoom about `anchor` (the quick zoom's double tap,
-    /// in the map's view); nil, about what the viewer looks at: the focused
-    /// post with the halo lit (#2808), else the centre of the visible map.
+    /// or the heard face's point, in the map's view); nil, about the centre
+    /// of the visible map.
     func edgeZoomApply(_ zoom: Double, about anchor: CGPoint?)
-    /// The map starts moving (calm motion, the faces: as for a pinch); about
-    /// `anchor` for the quick zoom, which frees the map as a pinch does.
-    func edgeZoomWillMove(about anchor: CGPoint?)
+    /// The map starts moving (calm motion, the faces: as for a pinch), about
+    /// `anchor` — the quick zoom's, which frees the map as a pinch does, or
+    /// the heard face's, which stays heard (`MapEdgeZoomAnchor.freesTheMap`).
+    func edgeZoomWillMove(about anchor: MapEdgeZoomAnchor?)
     /// The map is at rest again.
     func edgeZoomDidRest()
+}
+
+/// What a thumb zoom zooms about, in the map's view; none: the centre of
+/// the visible map.
+enum MapEdgeZoomAnchor: Equatable {
+    /// The quick zoom's double tap (#2941): the map freed, as after a pinch.
+    case tap(CGPoint)
+    /// The heard face's true point, read once at the edge zoom's grab
+    /// (#3066): it stays where it is on the screen, and stays heard.
+    case heard(CGPoint)
+
+    var point: CGPoint {
+        switch self {
+        case .tap(let point), .heard(let point): point
+        }
+    }
+
+    /// Whether the zoom frees the map, as a pinch does: the quick zoom's;
+    /// never the zoom about the heard face (#3066: it is what the viewer
+    /// zooms on — its halo, tether and sound go on).
+    var freesTheMap: Bool {
+        if case .heard = self { return false }
+        return true
+    }
 }
 
 /// The thumb zooms (#2668, part 1; the map's own since #2944; #2941): the
@@ -36,7 +64,10 @@ protocol MapEdgeZoomHost: AnyObject {
 /// - **The edge zoom** (`MapEdgeZoomRecognizer`): a start within 16 pt of
 ///   the right edge, its first 12 pt within 20° of vertical
 ///   (`MapEdgeZoomStrips`, `MapEdgeZoomStart`); the left edge never zooms
-///   (#2941). It zooms about the focused post (#2808).
+///   (#2941). It zooms about the heard face's true point, read once at the
+///   grab, the face staying heard (#3066, the owner's device check
+///   2026-12-21: « s'il y a une annotation regardée, zoomer sur sa zone »);
+///   with none heard, about the centre of the visible map.
 /// - **The quick zoom** (`MapQuickZoomRecognizer`, #2941): about the double
 ///   tap's point, the map free as after a pinch; Mapbox's own is off (it
 ///   zooms the other way).
@@ -69,9 +100,10 @@ final class MapEdgeZoomController: NSObject {
     private var grabStart: TimeInterval?
     let recognizer = MapEdgeZoomRecognizer(target: nil, action: nil)
     let quickRecognizer = MapQuickZoomRecognizer(target: nil, action: nil)
-    /// The point the quick zoom zooms about, in the map's view, from its
-    /// grab to its rest; nil for the edge zoom and VoiceOver's.
-    private(set) var anchor: CGPoint?
+    /// What the zoom zooms about, from its grab to its rest: the quick
+    /// zoom's tap, or the heard face the edge zoom grabbed on; nil, the
+    /// visible centre (VoiceOver's, or no face heard).
+    private(set) var anchor: MapEdgeZoomAnchor?
     let ruler: MapEdgeZoomRulerView
     let accessibilityElement = MapEdgeZoomAccessibilityView()
     private let reducesMotion: () -> Bool
@@ -203,11 +235,13 @@ final class MapEdgeZoomController: NSObject {
     // MARK: - The grab
 
     /// A grab with the thumb at height `y`: the ruler comes up on the right,
-    /// the zoom stays. `anchor` (the map's view): the quick zoom's double
-    /// tap, the point it zooms about; nil, the edge zoom's.
-    func begin(atY y: CGFloat, time: TimeInterval, about anchor: CGPoint? = nil) {
+    /// the zoom stays. `tap` (the map's view): the quick zoom's double tap,
+    /// the point it zooms about; nil, the edge zoom's, about the heard face
+    /// read now, once (#3066), else the visible centre.
+    func begin(atY y: CGFloat, time: TimeInterval, about tap: CGPoint? = nil) {
         guard let host else { return }
         stopGlide()
+        let anchor = tap.map(MapEdgeZoomAnchor.tap) ?? host.edgeZoomHeardAnchor.map(MapEdgeZoomAnchor.heard)
         // A glide of the other zoom still holds the map: it rests first.
         if self.anchor != anchor { releaseMoving() }
         self.anchor = anchor
@@ -220,7 +254,7 @@ final class MapEdgeZoomController: NSObject {
         thumbY = y
         velocity = 0
         lastSample = (time, zoom)
-        grabStart = anchor == nil ? time : nil
+        grabStart = tap == nil ? time : nil
         holdMoving()
         Haptics.prepare(.tick)
         ruler.show(tape: MapEdgeZoomTape(
@@ -266,7 +300,7 @@ final class MapEdgeZoomController: NSObject {
     /// limits, the haptics.
     private func show(_ zoom: Double, limits: ClosedRange<Double>) {
         shownZoom = zoom
-        host?.edgeZoomApply(min(max(zoom, limits.lowerBound), limits.upperBound), about: anchor)
+        host?.edgeZoomApply(min(max(zoom, limits.lowerBound), limits.upperBound), about: anchor?.point)
         ruler.update(zoom: zoom, thumbY: thumbY)
         for moment in detents?.moments(to: zoom) ?? [] {
             switch moment {
