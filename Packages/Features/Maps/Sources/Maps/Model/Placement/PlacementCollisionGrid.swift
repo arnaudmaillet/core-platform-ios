@@ -16,6 +16,14 @@ import Foundation
 /// (`PlacementShape.roundedBoxDistance`, halves and corners added) — a square
 /// is a square, never its circumscribed circle.
 struct PlacementCollisionGrid {
+    /// A face's round badge, hanging below it (#3046, `MapFaceMark`): a disc
+    /// `dy` points under the footprint's centre, of `radius`. A footprint
+    /// with one collides as the union of the two.
+    struct Skirt: Equatable {
+        let dy: Double
+        let radius: Double
+    }
+
     /// A placed circle, or rounded square, in screen points: a circle when
     /// its corner is its radius.
     struct Circle {
@@ -28,10 +36,12 @@ struct PlacementCollisionGrid {
         /// top three at its media's shape (#2785).
         let halfWidth: Double
         let halfHeight: Double
+        /// Its badge, if it wears one (#3046).
+        let skirt: Skirt?
 
         init(
             x: Double, y: Double, radius: Double, corner: Double? = nil, halfWidth: Double? = nil,
-            halfHeight: Double? = nil
+            halfHeight: Double? = nil, skirt: Skirt? = nil
         ) {
             self.x = x
             self.y = y
@@ -39,12 +49,16 @@ struct PlacementCollisionGrid {
             self.corner = corner ?? radius
             self.halfWidth = halfWidth ?? radius
             self.halfHeight = halfHeight ?? radius
+            self.skirt = skirt
         }
 
         var isCircle: Bool { corner == radius && halfWidth == radius && halfHeight == radius }
 
         /// How far its box reaches from its centre, either way.
         var reach: Double { max(halfWidth, halfHeight) }
+
+        /// How far it reaches below its centre: its box, or its badge.
+        var reachBelow: Double { max(halfHeight, skirt.map { $0.dy + $0.radius } ?? 0) }
     }
 
     /// One circle filed in one cell, chained to the cell's previous filing.
@@ -111,12 +125,15 @@ struct PlacementCollisionGrid {
     /// `halves`, a rounded rectangle (#2785: half its width and height, with
     /// a corner). `crossGap`: more clearance between a circle and a square
     /// (#2925, `PlacementConfig.bubbleGap`); 0, none.
+    /// `skirt`: the candidate's badge (#3046), which counts too.
     func isFree(
         x: Double, y: Double, radius: Double, corner: Double? = nil,
-        halves: (width: Double, height: Double)? = nil, clearance: Double, crossGap: Double = 0
+        halves: (width: Double, height: Double)? = nil, clearance: Double, crossGap: Double = 0,
+        skirt: Skirt? = nil
     ) -> Bool {
         blocker(
-            x: x, y: y, radius: radius, corner: corner, halves: halves, clearance: clearance, crossGap: crossGap
+            x: x, y: y, radius: radius, corner: corner, halves: halves, clearance: clearance, crossGap: crossGap,
+            skirt: skirt
         ) == nil
     }
 
@@ -125,11 +142,13 @@ struct PlacementCollisionGrid {
     /// it is free.
     func blocker(
         x: Double, y: Double, radius: Double, corner: Double? = nil,
-        halves: (width: Double, height: Double)? = nil, clearance: Double, crossGap: Double = 0
+        halves: (width: Double, height: Double)? = nil, clearance: Double, crossGap: Double = 0,
+        skirt: Skirt? = nil
     ) -> Circle? {
         let reach = radius + clearance
         let isCircle = corner == nil && halves == nil
-        let span = max(max(halves.map { max($0.width, $0.height) } ?? radius, radius) + clearance + crossGap, 0)
+        let own = max(halves.map { max($0.width, $0.height) } ?? radius, radius, skirt.map { $0.dy + $0.radius } ?? 0)
+        let span = max(own + clearance + crossGap, 0)
         let halfWidth = halves?.width ?? radius
         let halfHeight = halves?.height ?? radius
         let firstColumn = clampedCell((x - span - originX) / cell, limit: columns)
@@ -158,7 +177,10 @@ struct PlacementCollisionGrid {
                             circle, x: x, y: y, halfWidth: halfWidth, halfHeight: halfHeight,
                             corner: corner ?? radius, clearance: clearance + cross
                         )
-                    if hit { return circle }
+                    if hit || touchesSkirts(
+                        circle, x: x, y: y, halfWidth: halfWidth, halfHeight: halfHeight, corner: corner ?? radius,
+                        skirt: skirt, clearance: clearance
+                    ) { return circle }
                     filing = entry.next
                 }
                 column += 1
@@ -193,22 +215,54 @@ struct PlacementCollisionGrid {
         ) < clearance - Self.slack / 2
     }
 
+    /// Whether a badge — the placed one's, or the candidate's `skirt` —
+    /// comes closer than `clearance` to the other footprint or its badge
+    /// (#3046). No badge on either: false.
+    private func touchesSkirts(
+        _ placed: Circle, x: Double, y: Double, halfWidth: Double, halfHeight: Double, corner: Double,
+        skirt: Skirt?, clearance: Double
+    ) -> Bool {
+        guard placed.skirt != nil || skirt != nil else { return false }
+        func disc(_ cx: Double, _ cy: Double, _ r: Double, against bx: Double, _ by: Double, halfWidth: Double,
+                  halfHeight: Double, corner: Double) -> Bool {
+            PlacementShape.roundedBoxDistance(
+                dx: cx - bx, dy: cy - by, halfWidth: halfWidth + r, halfHeight: halfHeight + r, corner: corner + r
+            ) < clearance - Self.slack / 2
+        }
+        if let mine = skirt {
+            if disc(x, y + mine.dy, mine.radius, against: placed.x, placed.y, halfWidth: placed.halfWidth,
+                    halfHeight: placed.halfHeight, corner: placed.corner) { return true }
+            if let theirs = placed.skirt {
+                let dx = x - placed.x, dy = (y + mine.dy) - (placed.y + theirs.dy)
+                let least = mine.radius + theirs.radius + clearance
+                if least > 0, dx * dx + dy * dy < least * least - least * Self.slack { return true }
+            }
+        }
+        if let theirs = placed.skirt {
+            return disc(placed.x, placed.y + theirs.dy, theirs.radius, against: x, y, halfWidth: halfWidth,
+                        halfHeight: halfHeight, corner: corner)
+        }
+        return false
+    }
+
     /// Places a circle of `radius` at (`x`, `y`) — or a rounded square with
-    /// `corner` (#2648), or a rounded rectangle with `halves` (#2785).
-    /// Returns its index, for `retire`.
+    /// `corner` (#2648), or a rounded rectangle with `halves` (#2785), with
+    /// its badge `skirt` (#3046). Returns its index, for `retire`.
     @discardableResult
     mutating func insert(
-        x: Double, y: Double, radius: Double, corner: Double? = nil, halves: (width: Double, height: Double)? = nil
+        x: Double, y: Double, radius: Double, corner: Double? = nil, halves: (width: Double, height: Double)? = nil,
+        skirt: Skirt? = nil
     ) -> Int {
         let circle = Int32(circles.count)
         let placed = Circle(
-            x: x, y: y, radius: radius, corner: corner, halfWidth: halves?.width, halfHeight: halves?.height
+            x: x, y: y, radius: radius, corner: corner, halfWidth: halves?.width, halfHeight: halves?.height,
+            skirt: skirt
         )
         circles.append(placed)
-        let across = placed.halfWidth, down = placed.halfHeight
+        let across = placed.halfWidth, up = placed.halfHeight, down = placed.reachBelow
         let firstColumn = clampedCell((x - across - originX) / cell, limit: columns)
         let lastColumn = clampedCell((x + across - originX) / cell, limit: columns)
-        var row = clampedCell((y - down - originY) / cell, limit: rows)
+        var row = clampedCell((y - up - originY) / cell, limit: rows)
         let lastRow = clampedCell((y + down - originY) / cell, limit: rows)
         while row <= lastRow {
             var column = firstColumn

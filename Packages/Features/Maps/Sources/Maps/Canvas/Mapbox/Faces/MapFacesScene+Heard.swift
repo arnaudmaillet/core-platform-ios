@@ -28,6 +28,7 @@ extension MapFacesScene {
             freeze(leaving, on: still)
         }
         heardID = id
+        refreshSeat()
         heardPicture.heardChanged()
         renderer.live.setFrame(nil)
         refreshLiveOwner()

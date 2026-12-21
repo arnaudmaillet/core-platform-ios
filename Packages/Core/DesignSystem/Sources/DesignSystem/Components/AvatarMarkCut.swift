@@ -192,7 +192,13 @@ public enum AvatarMarkCut {
     /// square face; a taller or flatter one, #2785): the mark rests on the
     /// bottom edge, centred, at the same size.
     public static func markDistance(x: Double, y: Double, halfHeight: Double = 1) -> Double {
-        ellipseDistance(x: x, y: y - markCentreY(halfHeight: halfHeight), rx: unit.markRadiusX, ry: unit.markRadiusY)
+        markDistance(x: x, y: y, mark: ovalMark(halfHeight: halfHeight))
+    }
+
+    /// The signed distance to `mark`, at `(x, y)` in radii: the oval's or
+    /// the round mark's (#3046) — a circle, exactly.
+    public static func markDistance(x: Double, y: Double, mark: Mark) -> Double {
+        ellipseDistance(x: x, y: y - mark.centreY, rx: mark.radiusX, ry: mark.radiusY)
     }
 
     /// The mark's centre on a face whose bottom is `halfHeight` below its
@@ -246,6 +252,9 @@ public enum AvatarMarkCut {
         /// rim, in radii; 0 for the row's face): the tip rounds off the
         /// picture's edge, and the rim's colour fills the gap.
         public let inset: Double
+        /// The outline's angle where the arc touches it, from the face's
+        /// centre (y down): what a path walks the outline from.
+        public let outlineAngle: Double
     }
 
     /// The right tip of a face of `exponent` (2, a circle), rounded by
@@ -259,39 +268,57 @@ public enum AvatarMarkCut {
     public static func tip(
         exponent n: Double, radius: Double, inset: Double = 0, halfWidth: Double = 1, halfHeight: Double = 1
     ) -> Tip {
-        let short = min(halfWidth, halfHeight)
-        func boundary(_ angle: Double) -> (x: Double, y: Double, nx: Double, ny: Double) {
-            let cx = cos(angle), cy = sin(angle)
-            let g = pow(pow(abs(cx), n) + pow(abs(cy), n), 1 / n)
-            let bx = cx / g, by = cy / g
-            var gx = pow(abs(bx), n - 1), gy = pow(abs(by), n - 1)
-            if bx < 0 { gx = -gx }
-            if by < 0 { gy = -gy }
-            let length = max((gx * gx + gy * gy).squareRoot(), 1e-9)
-            return (short * bx + halfWidth - short, short * by + halfHeight - short, gx / length, gy / length)
-        }
+        tip(exponent: n, radius: radius, inset: inset, halfWidth: halfWidth, halfHeight: halfHeight,
+            mark: ovalMark(halfHeight: halfHeight))
+    }
+
+    /// The same round `mark` (the round mark's, #3046: its gap its own).
+    public static func tip(
+        exponent n: Double, radius: Double, inset: Double = 0, halfWidth: Double = 1, halfHeight: Double = 1,
+        mark: Mark
+    ) -> Tip {
         func centre(_ angle: Double) -> (x: Double, y: Double) {
-            let b = boundary(angle)
+            let b = outlinePoint(angle: angle, exponent: n, halfWidth: halfWidth, halfHeight: halfHeight)
             return (b.x - (inset + radius) * b.nx, b.y - (inset + radius) * b.ny)
         }
         var clear = 0.0, inside = Double.pi / 2
         for _ in 0..<32 {
             let middle = (clear + inside) / 2
             let c = centre(middle)
-            if markDistance(x: c.x, y: c.y, halfHeight: halfHeight) - unit.gap > radius {
+            if markDistance(x: c.x, y: c.y, mark: mark) - mark.gap > radius {
                 clear = middle
             } else {
                 inside = middle
             }
         }
-        let b = boundary(clear)
+        let b = outlinePoint(angle: clear, exponent: n, halfWidth: halfWidth, halfHeight: halfHeight)
         let c = centre(clear)
         // Towards the cut: down the mark's gradient, from the centre.
-        let mx = c.x / (unit.markRadiusX * unit.markRadiusX)
-        let my = (c.y - markCentreY(halfHeight: halfHeight)) / (unit.markRadiusY * unit.markRadiusY)
+        let mx = c.x / (mark.radiusX * mark.radiusX)
+        let my = (c.y - mark.centreY) / (mark.radiusY * mark.radiusY)
         let ml = max((mx * mx + my * my).squareRoot(), 1e-9)
         return Tip(centreX: c.x, centreY: c.y, toOutlineX: b.nx, toOutlineY: b.ny,
-                   toCutX: -mx / ml, toCutY: -my / ml, radius: radius, inset: inset)
+                   toCutX: -mx / ml, toCutY: -my / ml, radius: radius, inset: inset, outlineAngle: clear)
+    }
+
+    /// The point of a face's outline at `angle` (from its centre, y down)
+    /// and its outward normal: the super-ellipse of its short side, moved
+    /// out to its corners on a face `halfWidth` × `halfHeight` (#2785). Any
+    /// quadrant. The map shader's `outlinePoint`, for the bottom-right one.
+    static func outlinePoint(
+        angle: Double, exponent n: Double, halfWidth: Double, halfHeight: Double
+    ) -> (x: Double, y: Double, nx: Double, ny: Double) {
+        let short = min(halfWidth, halfHeight)
+        let cx = cos(angle), cy = sin(angle)
+        let g = pow(pow(abs(cx), n) + pow(abs(cy), n), 1 / n)
+        let bx = cx / g, by = cy / g
+        var gx = pow(abs(bx), n - 1), gy = pow(abs(by), n - 1)
+        if bx < 0 { gx = -gx }
+        if by < 0 { gy = -gy }
+        let length = max((gx * gx + gy * gy).squareRoot(), 1e-9)
+        let sx: Double = bx < 0 ? -1 : 1, sy: Double = by < 0 ? -1 : 1
+        return (short * bx + sx * (halfWidth - short), short * by + sy * (halfHeight - short),
+                gx / length, gy / length)
     }
 
     /// The signed distance to the face less the cut, at `(x, y)` in radii:
@@ -303,9 +330,18 @@ public enum AvatarMarkCut {
     public static func cutDistance(
         x: Double, y: Double, exponent: Double, tip: Tip, halfWidth: Double = 1, halfHeight: Double = 1
     ) -> Double {
+        cutDistance(x: x, y: y, exponent: exponent, tip: tip, halfWidth: halfWidth, halfHeight: halfHeight,
+                    mark: ovalMark(halfHeight: halfHeight))
+    }
+
+    /// The same round `mark` (#3046), its tip found for it.
+    public static func cutDistance(
+        x: Double, y: Double, exponent: Double, tip: Tip, halfWidth: Double = 1, halfHeight: Double = 1,
+        mark: Mark
+    ) -> Double {
         let face = faceOutline(x: x, y: y, exponent: exponent, halfWidth: halfWidth, halfHeight: halfHeight)
             + tip.inset
-        let plain = max(face, -(markDistance(x: x, y: y, halfHeight: halfHeight) - unit.gap))
+        let plain = max(face, -(markDistance(x: x, y: y, mark: mark) - mark.gap))
         let wx = abs(x) - tip.centreX, wy = y - tip.centreY
         let ux = tip.toOutlineX, uy = tip.toOutlineY, vx = tip.toCutX, vy = tip.toCutY
         let turn = ux * vy - uy * vx

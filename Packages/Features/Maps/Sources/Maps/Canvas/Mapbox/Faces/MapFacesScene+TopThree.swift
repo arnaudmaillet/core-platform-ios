@@ -40,6 +40,7 @@ extension MapFacesScene {
         topIDs = ids
         refreshSheets()
         setHaloFace(ids.first)
+        refreshSeat()
         // A text post's words, drawn before its bubble grows (#2952).
         if let first = ids.first { prepareTextTile(first) }
         setNeedsFrame()
