@@ -913,7 +913,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             of: velocity, from: flight.card.center, to: target
         )
         let bounce = commit && !landsOffScreen ? ZoomLandingBounce.landing(
-            source?.zoomLanding ?? .settles, reducesMotion: reducesMotion(), size: landing.size
+            source?.zoomLanding ?? .settles, reducesMotion: reducesMotion(), from: flight.card.frame, onto: landing
         ) : .settles
         #if DEBUG
         armReleaseProbe(card: flight.card)

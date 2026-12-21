@@ -91,6 +91,32 @@ struct ZoomStillMediaTests {
         #expect(abs(built.liveMediaSize.height * scale - fitted.height) < 0.5)
     }
 
+    /// #3063: a close from ANOTHER post than the one opened flies the
+    /// departing page's clip live over the face's own picture (#2926). The
+    /// two need not share an aspect: the face's picture lands at the face's
+    /// own aspect-fill, the departing clip at its own — laid out at the
+    /// clip's aspect, the face's picture landed cropped twice.
+    @Test(arguments: [CGSize(width: 1280, height: 720), CGSize(width: 1080, height: 1080)])
+    func aFacesPictureUnderADepartingClipLandsAtTheFacesOwnCrop(departing: CGSize) {
+        let card = card()
+        card.liveNativeSize = departing
+        let built = flight(card: card)
+        built.poseAtSource()
+        let still = drawnSize(of: card.stillSurface)
+        let faceFill = max(sourceFrame.width / native.width, sourceFrame.height / native.height)
+        let face = CGSize(width: native.width * faceFill, height: native.height * faceFill)
+        #expect(abs(still.width - face.width) < 0.5 && abs(still.height - face.height) < 0.5,
+                "the face's picture landed \(still) against the face's \(face)")
+        let live = drawnSize(of: card.liveSurface)
+        let clipFill = max(sourceFrame.width / departing.width, sourceFrame.height / departing.height)
+        #expect(abs(live.width - departing.width * clipFill) < 0.5)
+        #expect(abs(live.height - departing.height * clipFill) < 0.5)
+    }
+
+    private func drawnSize(of view: UIView) -> CGSize {
+        CGSize(width: view.bounds.width * view.transform.a, height: view.bounds.height * view.transform.d)
+    }
+
     /// A card with no still surface is left exactly as before: nothing
     /// prepared, nothing posed.
     @Test func aCardWithoutAStillSurfaceIsUntouched() {
@@ -129,6 +155,9 @@ private final class StillDestination: NSObject, ZoomTransitionDestination {
 
 private final class StillCard: UIView, ZoomFlightCard {
     let stillSurface = UIView()
+    /// A departing page's clip, live on the card when `liveNativeSize` is set.
+    let liveSurface = UIView()
+    var liveNativeSize: CGSize?
     var hasStill = true
     var stillNativeSize: CGSize?
     private(set) var preparedStillSizes: [CGSize] = []
@@ -136,6 +165,12 @@ private final class StillCard: UIView, ZoomFlightCard {
     var zoomRestingCornerRadius: CGFloat { 12 }
     var zoomRestingChrome: UIView? { nil }
     func setZoomCornerRadius(_ radius: CGFloat) {}
+
+    var zoomLiveMediaSurface: UIView? { liveNativeSize == nil ? nil : liveSurface }
+    var zoomLiveMediaNativeSize: CGSize? { liveNativeSize }
+    func prepareZoomLiveMediaForFlight(destinationSize: CGSize) {
+        liveSurface.bounds = CGRect(origin: .zero, size: destinationSize)
+    }
 
     var zoomStillMediaSurface: UIView? { hasStill ? stillSurface : nil }
     var zoomStillMediaNativeSize: CGSize? { hasStill ? stillNativeSize : nil }

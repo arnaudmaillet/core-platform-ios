@@ -227,11 +227,15 @@ struct DismissDragCatchTests {
             rig.source.onShown = { handedOverAt = Self.drawnScale(of: card) }
             let probe = FrameProbe { Self.drawnScale(of: card) }
             rig.driver.releaseGrab(translation: CGPoint(x: 300, y: 0), velocity: .zero, ended: true, in: view)
+            // And the dip the landing GAVE the render server, off its own
+            // keyframes: the travel flows into a later, shorter dip (#3063),
+            // of which a starved runner samples a frame or none.
+            let scheduled = Self.deepestScheduledScale(on: card.layer)
             #expect(await TestSupport.settle { rig.context.completed != nil })
             probe.stop()
             #expect(rig.context.completed == true)
-            #expect(probe.deepest < 1 - ZoomLandingBounce.heroDip / 2,
-                    "never dipped: \(probe.deepest) over \(probe.frames) frames")
+            #expect(min(probe.deepest, scheduled) < 1 - ZoomLandingBounce.heroDip / 2,
+                    "never dipped: \(probe.deepest) over \(probe.frames) frames, \(scheduled) scheduled")
             let (scaleX, scaleY) = try #require(handedOverAt, "the source was never shown again")
             #expect(abs(scaleX - 1) < 0.002 && abs(scaleY - 1) < 0.002, "handed over at \(scaleX) × \(scaleY)")
         }
@@ -365,6 +369,13 @@ struct DismissDragCatchTests {
     private static func drawnScale(of view: UIView) -> (CGFloat, CGFloat) {
         let transform = (view.layer.presentation() ?? view.layer).transform
         return (hypot(transform.m11, transform.m12), hypot(transform.m21, transform.m22))
+    }
+
+    /// The smallest scale a layer's running transform keyframes draw.
+    private static func deepestScheduledScale(on layer: CALayer) -> CGFloat {
+        let values = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CAKeyframeAnimation }
+            .filter { $0.keyPath == "transform" }.flatMap { $0.values ?? [] }
+        return values.compactMap { ($0 as? NSValue)?.caTransform3DValue }.map { hypot($0.m11, $0.m12) }.min() ?? 1
     }
 
     /// Animation keys on a layer other than the give's transform.

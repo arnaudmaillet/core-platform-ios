@@ -120,16 +120,50 @@ struct ZoomLandingBounce: Equatable, Sendable {
     /// bouncing landing now runs 1.5 times longer, its bounce rides the last
     /// quarter of the curve — the slow tail, so it slows with the landing —
     /// and dips 5 pt at least, whatever the face's size.
+    ///
+    /// ⚠️ AND THE TRAVEL ARRIVES NO FASTER THAN THE BOUNCE CARRIES IT ON
+    /// (#3063, the owner's device, 2026-12-21): `start` is where the card
+    /// leaves from, and the travel arrives late enough on the curve
+    /// (`carriedArrival`) — `bounceArrival` at the earliest.
     static func landing(
-        _ landing: HeroLanding, reducesMotion: Bool, size: CGSize = .zero,
+        _ landing: HeroLanding, reducesMotion: Bool, from start: CGRect = .null, onto end: CGRect = .zero,
         depth: CGFloat = ZoomLandingBounce.heroDip
     ) -> ZoomLandingBounce {
         guard landing == .bounces, !reducesMotion, depth > 0 else { return .settles }
         // The same dip TO THE EYE on every face: a share of a 48 pt face is
         // two points, unseen, where the big face dips seven.
-        let side = min(size.width, size.height)
+        let side = min(end.width, end.height)
         let felt = side > 0 ? max(depth, bounceMinPoints / side) : depth
-        return ZoomLandingBounce(depth: felt, travelShare: bounceArrival)
+        let carried = carriedArrival(from: start, onto: end, depth: min(felt, deepestDip))
+        return ZoomLandingBounce(depth: felt, travelShare: min(max(bounceArrival, carried), latestArrival))
+    }
+
+    /// The latest a bouncing travel may arrive: the bounce keeps a share.
+    static let latestArrival: CGFloat = 0.99
+
+    /// The progress at which a travel from `start` onto `end` must arrive so
+    /// that no edge of the card arrives faster than the bounce then carries it
+    /// on: the card flows into the dip instead of stopping in one frame. 0
+    /// without a start.
+    ///
+    /// ⚠️ THE TRAVEL IS LINEAR IN THE PROGRESS, so it arrives at the speed of
+    /// the hero's curve at `travelShare`, which at 0.75 is still quick (#3063,
+    /// the owner's 60 fps film: a heard face's close dropped ~50 pt of height
+    /// in the frame before it reached the face, then stopped — read as the
+    /// face appearing in one frame, a size and a crop too big). The dip's
+    /// edges leave the arrival at `depth × half × π/2 / bottomShare` per unit
+    /// of the bounce's span, an edge's travel at `travel / travelShare`: they
+    /// are equal at `ratio / (1 + ratio)`. Both ride the same curve, so equal
+    /// in progress is equal on the screen, whatever the hand's velocity.
+    static func carriedArrival(from start: CGRect, onto end: CGRect, depth: CGFloat) -> CGFloat {
+        guard !start.isNull, depth > 0, end.width > 0, end.height > 0 else { return 0 }
+        let leaving = depth * CGFloat.pi / 2 / bottomShare
+        let edges: [(travel: CGFloat, half: CGFloat)] = [
+            (abs(start.minX - end.minX), end.width / 2), (abs(start.maxX - end.maxX), end.width / 2),
+            (abs(start.minY - end.minY), end.height / 2), (abs(start.maxY - end.maxY), end.height / 2)
+        ]
+        let ratio = edges.map { $0.travel / ($0.half * leaving) }.max() ?? 0
+        return ratio / (1 + ratio)
     }
 
     /// The least a bouncing landing dips, in points.
@@ -140,8 +174,9 @@ struct ZoomLandingBounce: Equatable, Sendable {
         return 5
     }()
 
-    /// The progress a BOUNCING zoom landing's travel takes: the bounce rides
-    /// the rest, the curve's slow tail, so it slows with the landing.
+    /// The progress a BOUNCING zoom landing's travel takes at the earliest:
+    /// the bounce rides the rest, the curve's slow tail, so it slows with the
+    /// landing. A long travel arrives later (`carriedArrival`, #3063).
     static let bounceArrival: CGFloat = {
         #if DEBUG
         if let trial = LaunchArgument.heroBounceShare.doubleValue(), (0.5...0.95).contains(trial) { return CGFloat(trial) }

@@ -270,6 +270,8 @@ struct ZoomFlight {
     /// posed with the card from take-off; nil when the card took off live,
     /// on a dismissal, or for a card that reserves none.
     var reservedLiveMediaSurface: UIView?
+    /// The size the STILL is laid out at, at its own aspect (#3063); nil: `liveMediaSize`.
+    var stillMediaSize: CGSize?
 
     /// Whether the flight is a page window around the picture's card.
     var isFramed: Bool { card !== mediaCard }
@@ -465,8 +467,12 @@ struct ZoomFlight {
         if card.zoomLiveMediaSurface != nil || reserved != nil {
             card.prepareZoomLiveMediaForFlight(destinationSize: liveMediaSize)
         }
+        // ⚠️ THE STILL AT ITS OWN ASPECT (#3063): on a close from another post
+        // the live surface is the DEPARTING clip and the still the face's own
+        // picture, which laid out at the clip's aspect landed cropped twice.
+        let stillMediaSize = Self.liveMediaLayoutSize(native: card.zoomStillMediaNativeSize, page: fittedMedia.size)
         if card.zoomStillMediaSurface != nil {
-            card.prepareZoomStillMediaForFlight(destinationSize: liveMediaSize)
+            card.prepareZoomStillMediaForFlight(destinationSize: stillMediaSize)
         }
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
@@ -552,7 +558,7 @@ struct ZoomFlight {
             card: window ?? card, mediaCard: card, framing: window == nil ? nil : framing,
             chrome: chrome, shadow: shadow,
             sourceFrame: sourceFrame, pageFrame: pageFrame, mediaFrame: fittedMedia,
-            liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reserved
+            liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reserved, stillMediaSize: stillMediaSize
         )
     }
 
@@ -594,8 +600,8 @@ struct ZoomFlight {
         shadow.frame = CGRect(origin: landing.origin, size: shadow.frame.size)
         shadow.alpha = 1
         let center = CGPoint(x: landing.width / 2, y: landing.height / 2)
-        for surface in posedMediaSurfaces {
-            let scale = Self.liveMediaScale(covering: landing.size, surface: liveMediaSize)
+        for (surface, layout) in posedMediaSurfaces {
+            let scale = Self.liveMediaScale(covering: landing.size, surface: layout)
             surface.transform = CGAffineTransform(scaleX: scale, y: scale)
             surface.center = center
         }
@@ -627,11 +633,11 @@ struct ZoomFlight {
         mediaCard.zoomRestingChrome?.alpha = 0
         shadow.alpha = 0
         let center = CGPoint(x: pageFrame.width / 2, y: pageFrame.height / 2)
-        for surface in posedMediaSurfaces {
+        for (surface, layout) in posedMediaSurfaces {
             if isFramed {
                 // Covering the fitted rect, which has the clip's own shape —
                 // scale ~1, the surface's layout size — and centred in it.
-                let scale = Self.liveMediaScale(covering: media.size, surface: liveMediaSize)
+                let scale = Self.liveMediaScale(covering: media.size, surface: layout)
                 surface.transform = CGAffineTransform(scaleX: scale, y: scale)
                 surface.center = CGPoint(x: media.width / 2, y: media.height / 2)
             } else {
@@ -695,9 +701,9 @@ struct ZoomFlight {
         // a surface anchored at its top-left it puts the picture's CORNER at
         // the card's centre — filmed on the dismiss as a second, differently
         // cropped rectangle inset into the bottom-right quadrant.
-        for surface in posedMediaSurfaces {
+        for (surface, layout) in posedMediaSurfaces {
             if isFramed {
-                let fitScale = Self.liveMediaScale(covering: media.size, surface: liveMediaSize)
+                let fitScale = Self.liveMediaScale(covering: media.size, surface: layout)
                 surface.transform = CGAffineTransform(scaleX: fitScale, y: fitScale)
                 surface.center = CGPoint(x: media.width / 2, y: media.height / 2)
             } else {
@@ -805,7 +811,7 @@ struct ZoomFlight {
         // carrying live media returned here and never posed its CHROME for the
         // whole interpolation — the card's furniture frozen at its last value
         // while the card morphed under it.
-        for surface in posedMediaSurfaces {
+        for (surface, layout) in posedMediaSurfaces {
             // Interpolate the SCALE between the two endpoint scales, rather
             // than recomputing a cover scale from the interpolated size.
             //
@@ -827,8 +833,8 @@ struct ZoomFlight {
             // window: that is the rect the surface covers at `t == 0`.
             let startCover = framing.map { $0.pageEndMediaRect(inWindowOfSize: startSize).size } ?? startSize
             let startScale = Self.liveMediaScale(covering: isFramed ? startCover : startSize,
-                                                 surface: liveMediaSize)
-            let endScale = Self.liveMediaScale(covering: landing.size, surface: liveMediaSize)
+                                                 surface: layout)
+            let endScale = Self.liveMediaScale(covering: landing.size, surface: layout)
             let scale = startScale + (endScale - startScale) * t
             surface.transform = CGAffineTransform(scaleX: scale, y: scale)
             surface.center = center
@@ -841,19 +847,21 @@ struct ZoomFlight {
         }
     }
 
-    /// Every picture the poses move by transform: the live surface (unless
-    /// the card sizes it from its own bounds) and the still one (#539). The
-    /// two are the same clip at the same native aspect, so they take the same
-    /// pose and stay registered whichever is showing.
-    private var posedMediaSurfaces: [UIView] {
-        var surfaces: [UIView] = []
+    /// Every picture the poses move by transform, with the size it is laid
+    /// out at: the live surface (unless the card sizes it from its own
+    /// bounds) and the still one (#539), each at its own native aspect, so
+    /// each is its own aspect-fill at both ends — the same clip registered
+    /// whichever is showing, and a face's picture under a departing clip
+    /// (#3063) the face's crop.
+    private var posedMediaSurfaces: [(UIView, CGSize)] {
+        var surfaces: [(UIView, CGSize)] = []
         if !mediaCard.zoomLiveMediaTracksCardBounds,
            let live = mediaCard.zoomLiveMediaSurface ?? reservedLiveMediaSurface {
             // The reserved surface (#2033) is the live one before it has
             // anything to show — the same view once it has.
-            surfaces.append(live)
+            surfaces.append((live, liveMediaSize))
         }
-        if let still = mediaCard.zoomStillMediaSurface { surfaces.append(still) }
+        if let still = mediaCard.zoomStillMediaSurface { surfaces.append((still, stillMediaSize ?? liveMediaSize)) }
         return surfaces
     }
 

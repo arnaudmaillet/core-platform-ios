@@ -25,6 +25,11 @@ struct ZoomLandingBounceTests {
         let height: CGFloat
         let scaleX: CGFloat
         let scaleY: CGFloat
+        var center: CGPoint = .zero
+        /// The drawn edges: left, right, top, bottom.
+        var edges: [CGFloat] {
+            [center.x - width / 2, center.x + width / 2, center.y - height / 2, center.y + height / 2]
+        }
     }
 
     /// The landing from `page` onto `landing`, scrubbed: one sample per
@@ -60,7 +65,7 @@ struct ZoomLandingBounceTests {
             #expect(abs(hypot(shadow.transform.m11, shadow.transform.m12) - scaleX) < 0.0001)
             samples.append((progress, Drawn(
                 width: presented.bounds.width * scaleX, height: presented.bounds.height * scaleY,
-                scaleX: scaleX, scaleY: scaleY
+                scaleX: scaleX, scaleY: scaleY, center: presented.position
             )))
         }
         return samples
@@ -93,6 +98,53 @@ struct ZoomLandingBounceTests {
         let atArrival = try #require(samples.first { $0.progress >= bounce.travelShare })
         #expect(abs(atArrival.drawn.width / atArrival.drawn.scaleX - target.width) < 0.01)
         #expect(abs(atArrival.drawn.height / atArrival.drawn.scaleY - target.height) < 0.01)
+    }
+
+    /// #3063 (the owner's 60 fps film of a close onto the heard face): the
+    /// travel arrived at 0.75 of the curve still dropping ~50 pt of height a
+    /// frame, then stopped dead on the face — read as the face appearing in
+    /// one frame, the card a size and a crop too big just before. From a
+    /// page onto a face, the drivers' landing arrives late enough that no
+    /// edge arrives faster than the dip then carries it on: per step of the
+    /// progress (the curve's own speed is common to both sides), the step
+    /// into the dip keeps at least 0.8 of the step that arrived.
+    @Test(arguments: [
+        CGRect(x: 119, y: 435, width: 147, height: 183), CGRect(x: 300, y: 600, width: 48, height: 48),
+        CGRect(x: 20, y: 120, width: 60, height: 60)
+    ])
+    func aBouncingTravelFlowsIntoItsDipWithoutStopping(face: CGRect) throws {
+        let bounce = ZoomLandingBounce.landing(.bounces, reducesMotion: false, from: page, onto: face)
+        #expect(bounce.travelShare > ZoomLandingBounce.bounceArrival && bounce.depth > 0)
+        let samples = try landing(onto: face, bounce: bounce, steps: 1000)
+        let arrival = try #require(samples.firstIndex { $0.progress >= bounce.travelShare })
+        let into = samples[arrival - 1].drawn.edges, at = samples[arrival].drawn.edges
+        let after = samples[arrival + 1].drawn.edges
+        let arriving = (0..<4).map { abs(at[$0] - into[$0]) }
+        let edge = try #require(arriving.indices.max { arriving[$0] < arriving[$1] })
+        let carried = abs(after[edge] - at[edge])
+        #expect(carried >= 0.8 * arriving[edge], "edge \(edge): \(arriving[edge]) pt a step arriving, \(carried) after")
+        let last = try #require(samples.last)
+        #expect(abs(last.drawn.width - face.width) < 0.01 && abs(last.drawn.height - face.height) < 0.01)
+    }
+
+    /// The arrival the continuity asks (#3063), pure: a page onto the heard
+    /// face arrives at ~0.97 of the curve; a release that is nearly home
+    /// keeps `bounceArrival`; no start, `bounceArrival`; never past
+    /// `latestArrival`; a settling landing is untouched.
+    @Test func aLongTravelArrivesLateOnTheCurve() {
+        let heard = CGRect(x: 119, y: 435, width: 147, height: 183)
+        let late = ZoomLandingBounce.landing(.bounces, reducesMotion: false, from: page, onto: heard)
+        #expect((0.96...0.975).contains(late.travelShare), "arrives at \(late.travelShare)")
+        let near = heard.insetBy(dx: -2, dy: -2)
+        let home = ZoomLandingBounce.landing(.bounces, reducesMotion: false, from: near, onto: heard)
+        #expect(home.travelShare == ZoomLandingBounce.bounceArrival)
+        #expect(ZoomLandingBounce.landing(.bounces, reducesMotion: false, onto: heard).travelShare == 0.75)
+        let far = CGRect(x: 0, y: 0, width: 4000, height: 8000)
+        let dot = CGRect(x: 10, y: 10, width: 20, height: 20)
+        let tiny = ZoomLandingBounce.landing(.bounces, reducesMotion: false, from: far, onto: dot)
+        #expect(tiny.travelShare == ZoomLandingBounce.latestArrival)
+        #expect(ZoomLandingBounce.landing(.settles, reducesMotion: false, from: page, onto: heard) == .settles)
+        #expect(ZoomLandingBounce.landing(.bounces, reducesMotion: true, from: page, onto: heard) == .settles)
     }
 
     /// The zoom hero's landing without a bounce (#3005, #2934): its travel
@@ -155,13 +207,14 @@ struct ZoomLandingBounceTests {
         #expect(ZoomLandingBounce.bounceArrival == 0.75)
         #expect(ZoomLandingBounce.bounceMinPoints == 5)
         let face = CGSize(width: 48, height: 48)
-        let small = ZoomLandingBounce.landing(.bounces, reducesMotion: false, size: face)
+        let small = ZoomLandingBounce.landing(.bounces, reducesMotion: false, onto: CGRect(origin: .zero, size: face))
         #expect(abs(small.depth * face.width - 5) < 1e-9, "a 48 pt face dipped \(small.depth * face.width) pt")
         #expect(small.travelShare == 0.75 && small.durationScale == 1.5)
-        let heard = ZoomLandingBounce.landing(.bounces, reducesMotion: false, size: CGSize(width: 134, height: 168))
+        let big = CGRect(x: 0, y: 0, width: 134, height: 168)
+        let heard = ZoomLandingBounce.landing(.bounces, reducesMotion: false, onto: big)
         #expect(heard.depth == ZoomLandingBounce.heroDip, "a big face's dip is no longer its share")
         #expect(ZoomLandingBounce.settles.durationScale == 1)
-        #expect(ZoomLandingBounce.landing(.bounces, reducesMotion: true, size: face).durationScale == 1)
+        #expect(ZoomLandingBounce.landing(.bounces, reducesMotion: true, onto: .zero).durationScale == 1)
         let animator = HeroTiming.animator(durationScale: small.durationScale)
         #expect(abs(animator.duration - HeroTiming.duration * 1.5) < 1e-9)
     }
