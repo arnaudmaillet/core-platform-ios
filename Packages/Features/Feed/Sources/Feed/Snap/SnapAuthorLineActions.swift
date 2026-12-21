@@ -22,6 +22,9 @@ import UIKit
 /// - **The icons are controls** (#2777, role 1): outline at rest, filled when
 ///   on — the like's pink, the saved gold.
 /// - **VoiceOver** reads ♥ ☆ ↗, after the author and Follow.
+/// - **The ♥'s long press** is the reaction rail (#3077, `onLikeHold`): no
+///   stake menu since #3076; VoiceOver offers it as "React". The rail's ❤️
+///   is this ♥: its tap is this one's (`like()`).
 final class SnapAuthorLineActions: UIView {
     enum Action: Int, CaseIterable {
         case like, save, share
@@ -44,6 +47,21 @@ final class SnapAuthorLineActions: UIView {
     /// An icon's tap. The heart's long press opens no stake menu since
     /// #3076 (the like-points leave it, for now).
     var onAction: ((Action) -> Void)?
+    /// The heart's long press (#3077): the reaction rail, nil for none —
+    /// recognised after `AppControl.Metrics.holdDuration`, with `held`; it
+    /// takes the finger, so the lift is no like.
+    var onLikeHold: (() -> Void)? {
+        didSet {
+            likeHold.isEnabled = onLikeHold != nil
+            updateAccessibility()
+        }
+    }
+    private lazy var likeHold: UILongPressGestureRecognizer = {
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(likeHeld(_:)))
+        hold.minimumPressDuration = AppControl.Metrics.holdDuration
+        hold.isEnabled = false
+        return hold
+    }()
 
     private(set) var buttons: [Action: UIButton] = [:]
     private var countLabels: [Action: UILabel] = [:]
@@ -63,6 +81,13 @@ final class SnapAuthorLineActions: UIView {
             button.configuration = face
             button.accessibilityIdentifier = "feed.snap.author-actions.\(action)"
             button.addAction(UIAction { [weak self] _ in self?.tapped(action) }, for: .primaryActionTriggered)
+            if action == .like {
+                button.addGestureRecognizer(likeHold)
+                // The hold's haptic, warm ahead of it.
+                button.addAction(UIAction { [weak self] _ in
+                    if self?.onLikeHold != nil { Haptics.prepare(.held) }
+                }, for: .touchDown)
+            }
             buttons[action] = button
             addSubview(button)
             let label = UILabel()
@@ -196,6 +221,30 @@ final class SnapAuthorLineActions: UIView {
         onAction?(action)
     }
 
+    /// The ♥'s tap, as a finger's: the page's like with its tick — the
+    /// reaction rail's ❤️ (#3077, the owner: the same heart).
+    func like() {
+        buttons[.like]?.sendActions(for: .primaryActionTriggered)
+    }
+
+    @objc private func likeHeld(_ hold: UILongPressGestureRecognizer) {
+        guard hold.state == .began, let onLikeHold else { return }
+        // The finger is taken: no pressed face under the rail's still.
+        buttons[.like]?.isHighlighted = false
+        Haptics.play(.held)
+        onLikeHold()
+    }
+
+    /// What the reaction rail lifts sharp and points at (#3077), in this
+    /// view's space: the ♥ with its count, and the ♥'s glyph.
+    var likeHoldRects: (lift: CGRect, anchor: CGRect) {
+        let centre = restCentre(of: .like)
+        let iconY = (bounds.midY - Self.blockHeight / 2).rounded()
+        let anchor = CGRect(x: centre - Self.iconSide / 2, y: iconY, width: Self.iconSide, height: Self.iconSide)
+        let lift = CGRect(x: centre - slotPitch / 2, y: iconY - 4, width: slotPitch, height: Self.blockHeight + 8)
+        return (lift, anchor)
+    }
+
     // MARK: - Accessibility
 
     /// ♥ ☆ ↗, each read with its count.
@@ -214,6 +263,13 @@ final class SnapAuthorLineActions: UIView {
                 x: restCentre(of: action) - target / 2, y: (bounds.midY - height / 2).rounded(),
                 width: target, height: height
             )
+            // The long press, for VoiceOver (#3077).
+            element.accessibilityCustomActions = action == .like ? onLikeHold.map { hold in
+                [UIAccessibilityCustomAction(name: "React") { _ in
+                    hold()
+                    return true
+                }]
+            } : nil
         }
         accessibilityElements = actionElements
     }
@@ -245,5 +301,7 @@ final class SnapAuthorLineActions: UIView {
 
     #if DEBUG
     func debugButton(_ action: Action) -> UIButton? { buttons[action] }
+    /// The heart's hold. Tests.
+    var debugLikeHold: UILongPressGestureRecognizer { likeHold }
     #endif
 }

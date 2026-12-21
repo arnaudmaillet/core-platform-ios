@@ -21,6 +21,8 @@ protocol SnapSettledPageChromeHost: AnyObject {
     var commentsContentVC: UIViewController? { get }
     /// #2651's bars, told of the settled page around the toolbar's actions.
     var layoutBars: SnapLayoutBars { get }
+    /// The ♥'s reaction rail (#3077), its emotes warmed for the settled page.
+    var reactionRail: SnapReactionRail { get }
     func applyChromeTheme(hasMedia: Bool)
     func soundFace(for model: FeedItemDisplayModel) -> SnapSoundFace?
     func slotSharesPost(_ model: FeedItemDisplayModel) -> Bool
@@ -29,9 +31,9 @@ protocol SnapSettledPageChromeHost: AnyObject {
 
 /// What the bars and the page's own chrome wear for the settled page
 /// (#2514): the author in the pill and the neighbours' faces and covers
-/// warmed, the follow graph asked, the bars' theme and shadows, the toolbar's
-/// save, post actions and sound, the page's sound bubble and the panel's rail
-/// slot.
+/// warmed, the reaction rail's emotes warmed (#3077), the follow graph
+/// asked, the bars' theme and shadows, the toolbar's save, post actions and
+/// sound, the page's sound bubble and the panel's rail slot.
 ///
 /// ⚠️ SYNCHRONOUS WITH ITS SCREEN: the activation, the render and a
 /// carousel's page change call it in their turn, where they called the
@@ -75,6 +77,9 @@ final class SnapSettledPageChrome {
                 )
             }
         }
+        // The page's reaction rail, its emotes' art warmed so a long press
+        // on ♥ opens on drawn emotes (#3077).
+        host.reactionRail.warm(for: model.id)
         // And where the viewer stands with this author and the neighbours', so
         // the pill's follow badge is decided before the page is.
         for neighbour in [index, index - 1, index + 1] where host.orderedIDs.indices.contains(neighbour) {

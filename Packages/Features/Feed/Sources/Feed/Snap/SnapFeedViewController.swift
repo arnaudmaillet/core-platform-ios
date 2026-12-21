@@ -319,14 +319,14 @@ final class SnapFeedViewController: UIViewController {
     /// The share sheet and its chips: Repost, Not interested, Report
     /// (`SnapPostActions`). Built on first use; building it does nothing else.
     private(set) lazy var postActions = SnapPostActions(host: self, reporting: reporting)
-    /// The warms around the settled page, and what is let go while the feed
-    /// is not watched (`SnapWarmPlanner`). Built on first use; building it
-    /// does nothing else.
+    /// The warms around the settled page, and what is let go while the feed is not
+    /// watched (`SnapWarmPlanner`). Built on first use; building it does nothing else.
     private(set) lazy var warmPlanner = SnapWarmPlanner(host: self, videoPlayback: videoPlayback)
-    /// The page's theme lent to the shared bars and blurs, and handed back on
-    /// the way out (`SnapChromeThemeLender`). Built on first use; building it
-    /// does nothing else.
+    /// The page's theme lent to the shared bars and blurs, and handed back on the way
+    /// out (`SnapChromeThemeLender`). Built on first use; building it does nothing else.
     private(set) lazy var chromeThemeLender = SnapChromeThemeLender(host: self)
+    /// The ♥'s reaction rail (#3077, `SnapReactionRail`). Built on first use.
+    private(set) lazy var reactionRail = SnapReactionRail.simulated(host: self)
     /// #2651's bars: the top bar alone, an empty toolbar (`SnapLayoutBars`).
     private(set) lazy var layoutBars = SnapLayoutBars(host: self)
     /// The sound sheet: its sections and tiles, what it covers and pauses,
@@ -480,11 +480,11 @@ final class SnapFeedViewController: UIViewController {
             guard let self else { return }
             self.viewModel.dropUnavailable(except: self.activePostID)
         }
-        // The like pill's count is the post's live one (#896): a like placed
-        // on a card, in the comments bar or on this rail, a realtime tick —
-        // whoever moved it, the page showing the post re-draws it.
+        // The like's count is the post's live one (#896), whoever moved it: the
+        // page showing the post re-draws it, and the reaction rail's ❤️ (#3077).
         viewModel.onEngagementChange = { [weak self] id, _ in
             self?.refreshLikeCount(for: id)
+            self?.reactionRail.likeChanged(on: id)
         }
         viewModel.onCommentStreamsChange = { [weak self] id, streams in
             self?.updateVisibleStreams(for: id, streams: streams)

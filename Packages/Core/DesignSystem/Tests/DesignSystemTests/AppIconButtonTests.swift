@@ -229,6 +229,27 @@ struct AppIconButtonTests {
         #expect(AppControl.Metrics.pressedWash < AppControl.Metrics.heldWash)
     }
 
+    /// A host's own hold (#3077, the like's reaction rail): recognised at the
+    /// hold's time, it takes the finger — the lift is no tap — and calls the
+    /// host; no held wash. Without it, a hold that only freezes keeps the
+    /// finger with the button.
+    @Test func aHostsHoldTakesTheFingerAndCallsTheHost() throws {
+        let button = glyph(.init(symbol: "heart", count: 3), dims: false)
+        button.washesOnPress = true
+        var held = 0
+        button.onHold = { held += 1 }
+        let hold = try #require(button.debugHoldRecognizer, "no hold without the freeze")
+        #expect(hold.minimumPressDuration == AppControl.Metrics.holdDuration)
+        #expect(hold.cancelsTouchesInView, "the lift after the host's hold still taps")
+        button.debugHold(liftInside: false)
+        #expect(held == 1)
+        #expect(!button.isHolding && button.debugWashAlpha == 0, "the host's hold washed the button")
+        button.onHold = nil
+        #expect(button.debugHoldRecognizer == nil)
+        button.holdFreezesScrolling = true
+        #expect(button.debugHoldRecognizer?.cancelsTouchesInView == false, "a freezing hold took the finger")
+    }
+
     /// The hold shares the finger with the button's own recognisers (its
     /// menu's) and with nothing above it.
     @Test func theHoldSharesOnlyWithTheButtonsOwnRecognisers() throws {
