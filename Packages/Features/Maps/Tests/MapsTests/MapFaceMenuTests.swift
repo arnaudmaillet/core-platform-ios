@@ -52,22 +52,65 @@ struct MapFaceCorrectionsTests {
     }
 }
 
-/// The face menu's source (#2995): a clear strip along the pressed face's
-/// edge, on the side with more room, the menu attached away from the face.
+/// The face menu's source (#2995, #3064): a clear strip a gap right under
+/// the pressed face, on the reticle — over it only when the room under it is
+/// too short for the menu — the menu attached away from the face.
 @MainActor
 struct MapFaceMenuAnchorTests {
-    /// Over the middle of the free map the menu opens downward, from the
-    /// face's bottom edge; under it, upward, from its top edge.
-    @Test func theMenuOpensOnTheSideWithMoreRoom() {
-        let free = CGRect(x: 16, y: 100, width: 370, height: 600)
-        let high = CGRect(x: 100, y: 180, width: 134, height: 168)
-        let low = CGRect(x: 100, y: 460, width: 134, height: 168)
-        #expect(!MapFaceMenuAnchor.opensUpward(face: high, free: free))
-        #expect(MapFaceMenuAnchor.opensUpward(face: low, free: free))
-        let under = MapFaceMenuAnchor.frame(by: high, upward: false)
-        #expect(under.minY == high.maxY && under.width == high.width && !under.intersects(high))
-        let over = MapFaceMenuAnchor.frame(by: low, upward: true)
-        #expect(over.maxY == low.minY && over.minX == low.minX && !over.intersects(low))
+    /// An iPhone 17 Pro's safe area, and a heard media face on the reticle
+    /// with its speaker's seat.
+    private static let room = CGRect(x: 0, y: 62, width: 402, height: 778)
+    private static let face = CGRect(x: 157, y: 342, width: 88, height: 104)
+
+    /// The menu opens right under the face, a small gap below it, the
+    /// face's width, never over it.
+    @Test func theMenuOpensRightUnderTheFace() {
+        #expect(!MapFaceMenuAnchor.opensUpward(face: Self.face, room: Self.room, menuHeight: 300))
+        let under = MapFaceMenuAnchor.frame(by: Self.face, upward: false)
+        #expect(under.minY == Self.face.maxY + MapFaceMenuAnchor.gap)
+        #expect(under.minX == Self.face.minX && under.width == Self.face.width && !under.intersects(Self.face))
+    }
+
+    /// When the room under the face is shorter than the menu (Dynamic Type,
+    /// a small phone), it opens over the face instead — still never on it.
+    @Test func whenTheRoomUnderIsShortTheMenuOpensOverTheFace() {
+        let below = Self.room.maxY - Self.face.maxY - MapFaceMenuAnchor.gap
+        #expect(!MapFaceMenuAnchor.opensUpward(face: Self.face, room: Self.room, menuHeight: below))
+        #expect(MapFaceMenuAnchor.opensUpward(face: Self.face, room: Self.room, menuHeight: below + 1))
+        let over = MapFaceMenuAnchor.frame(by: Self.face, upward: true)
+        #expect(over.maxY == Self.face.minY - MapFaceMenuAnchor.gap)
+        #expect(over.minX == Self.face.minX && !over.intersects(Self.face))
+        // An iPhone SE's safe area: the same face on its reticle, the menu
+        // at the largest accessibility size.
+        let small = CGRect(x: 0, y: 20, width: 375, height: 647)
+        let onSE = CGRect(x: 143, y: 300, width: 88, height: 104)
+        let large = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        let tall = MapFaceMenuAnchor.menuHeight(rows: 5, sections: 2, titled: true, traits: large)
+        #expect(MapFaceMenuAnchor.opensUpward(face: onSE, room: small, menuHeight: tall))
+    }
+
+    /// The menu's estimated height grows with its rows, its title and the
+    /// text size.
+    @Test func theMenusHeightGrowsWithItsRowsAndTheTextSize() {
+        let standard = UITraitCollection(preferredContentSizeCategory: .large)
+        let large = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraLarge)
+        let five = MapFaceMenuAnchor.menuHeight(rows: 5, sections: 2, titled: true, traits: standard)
+        #expect(five == 5 * MapFaceMenuAnchor.rowHeight + MapFaceMenuAnchor.titleHeight + MapFaceMenuAnchor.sectionGap)
+        #expect(MapFaceMenuAnchor.menuHeight(rows: 3, sections: 2, titled: false, traits: standard) < five)
+        #expect(MapFaceMenuAnchor.menuHeight(rows: 5, sections: 2, titled: true, traits: large) > five)
+        // At the default size, a face on the iPhone 17 Pro's reticle has
+        // the room for its menu under it.
+        #expect(!MapFaceMenuAnchor.opensUpward(face: Self.face, room: Self.room, menuHeight: five))
+    }
+
+    /// The pressed face's glide: none when its true point already stands
+    /// on the reticle, else the shift that brings it onto the focus spot.
+    @Test func thePressedFaceGlidesOntoTheReticleUnlessItIsOnIt() {
+        let spot = CGPoint(x: 201, y: 394)
+        #expect(MapPressedFaceGlide.shift(bringing: CGPoint(x: 205, y: 400), onto: spot) == nil, "on the reticle")
+        let shift = MapPressedFaceGlide.shift(bringing: CGPoint(x: 101, y: 594), onto: spot)
+        #expect(shift == CGVector(dx: -100, dy: 200))
+        #expect(MapPressedFaceGlide.duration > 0.2 && MapPressedFaceGlide.duration < 0.4, "about 0.3 s")
     }
 
     /// ⚠️ UIKit opens a button's menu by the button's half of the screen
