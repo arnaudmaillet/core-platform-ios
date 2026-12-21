@@ -251,7 +251,7 @@ final class MediaEditorOverlayMode: MediaEditorMode {
         let picker = MediaStickerPickerViewController()
         picker.onPick = { [weak self] content in self?.place(content, on: id) }
         picker.onGone = { [weak self] in self?.host?.sheetDidClose() }
-        if let sheet = picker.sheetPresentationController {
+        if let sheet = picker.adoptSheet() {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }

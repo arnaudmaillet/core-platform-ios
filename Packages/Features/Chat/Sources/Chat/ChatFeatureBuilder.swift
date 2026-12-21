@@ -398,6 +398,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
     /// not muted (#2230): they are the one posting.
     func makeChannelCreationSheet(landing: ChannelLanding) -> UINavigationController? {
         let sheet = UINavigationController()
+        sheet.adoptSheet()
         guard let screen = makeChannelCreation(landing: landing, in: sheet) else { return nil }
         screen.onCancel = { [weak sheet] in _ = sheet?.closePresentation() }
         sheet.setViewControllers([screen], animated: false)
@@ -560,6 +561,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
                 purpose: .add(memberCount: memberCount), excluded: excluded, title: "Add Members", nextTitle: "Add"
             )
             let sheet = UINavigationController(rootViewController: picker)
+            sheet.adoptSheet()
             picker.onCancel = { [weak sheet] in _ = sheet?.closePresentation() }
             picker.onNext = { [weak sheet] people in
                 _ = sheet?.closePresentation()

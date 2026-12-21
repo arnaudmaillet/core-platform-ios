@@ -440,7 +440,7 @@ final class SoundSheetViewController: UIViewController {
     func wrappedInSheet() -> UINavigationController {
         let navigation = UINavigationController(rootViewController: self)
         navigation.setToolbarHidden(false, animated: false)
-        navigation.modalPresentationStyle = .pageSheet
+        navigation.adoptSheet()
         // A pushed section's back button is the bare chevron: this screen has
         // no title to lend it.
         navigationItem.backButtonDisplayMode = .minimal
@@ -1366,7 +1366,7 @@ final class SoundSheetViewController: UIViewController {
         if navigation.transitionCoordinator != nil {
             sheet.invalidateDetents()
         } else {
-            sheet.animateChanges { sheet.invalidateDetents() }
+            sheet.animateOnPace { sheet.invalidateDetents() }
         }
     }
 
@@ -1384,7 +1384,7 @@ final class SoundSheetViewController: UIViewController {
         if view.window == nil || navigation.transitionCoordinator != nil {
             swap()
         } else {
-            sheet.animateChanges(swap)
+            sheet.animateOnPace(swap)
         }
     }
 
@@ -1628,14 +1628,14 @@ final class SoundSheetViewController: UIViewController {
         let expanded = expandedDetentIdentifier
         // A programmatic change is not reported to the delegate.
         detentChanged(to: expanded)
-        sheet.animateChanges { sheet.selectedDetentIdentifier = expanded }
+        sheet.animateOnPace { sheet.selectedDetentIdentifier = expanded }
     }
 
     /// `-snap-sound-sheet roundtrip`: back down to collapsed, as the grabber
     /// would take it.
     func debugCollapse() {
         guard let sheet = navigationController?.sheetPresentationController else { return }
-        sheet.animateChanges { sheet.selectedDetentIdentifier = Self.collapsedDetent }
+        sheet.animateOnPace { sheet.selectedDetentIdentifier = Self.collapsedDetent }
         detentChanged(to: Self.collapsedDetent)
     }
     #endif

@@ -87,7 +87,7 @@ final class CountryUnlockSheetViewController: UIViewController {
         // and the content does NOT move for it: it starts behind the bar, the
         // sound sheet's arrangement (`SoundSheetViewController`).
         navigation.setToolbarHidden(false, animated: false)
-        navigation.modalPresentationStyle = .pageSheet
+        navigation.adoptSheet()
         if let sheet = navigation.sheetPresentationController {
             sheet.detents = [.custom(identifier: Self.detent) { [weak self] context in
                 min(self?.sheetHeight ?? 380, context.maximumDetentValue)
@@ -170,7 +170,7 @@ final class CountryUnlockSheetViewController: UIViewController {
         }
         measure()
         let presentation = navigationController?.sheetPresentationController
-        presentation?.animateChanges { presentation?.invalidateDetents() }
+        presentation?.animateOnPace { presentation?.invalidateDetents() }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -182,9 +182,8 @@ final class CountryUnlockSheetViewController: UIViewController {
         let band = max(0, view.safeAreaInsets.bottom - window.safeAreaInsets.bottom)
         guard band > 0, band < 120, abs(band - toolbarBand) > 0.5 else { return }
         toolbarBand = band
-        navigationController?.sheetPresentationController?.animateChanges {
-            navigationController?.sheetPresentationController?.invalidateDetents()
-        }
+        let presentation = navigationController?.sheetPresentationController
+        presentation?.animateOnPace { presentation?.invalidateDetents() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {

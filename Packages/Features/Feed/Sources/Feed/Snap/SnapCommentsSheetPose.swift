@@ -128,9 +128,11 @@ final class SnapCommentsSheetPose {
         let fit = min(mediaRegion.width / shown.width, mediaRegion.height / shown.height, growCap)
         let scale = 1 + (fit - 1) * t
         let cardCenter = host.mediaCard.center
+        let mid = CGPoint(x: bounds.midX, y: bounds.midY)
         let offset = CGPoint(x: shown.midX - bounds.midX, y: shown.midY - bounds.midY)
         let landed = CGPoint(x: cardCenter.x + offset.x * fit, y: cardCenter.y + offset.y * fit)
-        let move = CGPoint(x: (mediaRegion.midX - landed.x) * t, y: (mediaRegion.midY - landed.y) * t)
+        let fullMove = CGPoint(x: mediaRegion.midX - landed.x, y: mediaRegion.midY - landed.y)
+        let move = CGPoint(x: fullMove.x * t, y: fullMove.y * t)
         // Scaled out where it stands, about the picture's own centre — the
         // region's. ⚠️ A view's transform is about its centre: the pivot is
         // the region's centre as seen from the card's (measured, 2026-11-03:
@@ -171,11 +173,20 @@ final class SnapCommentsSheetPose {
         // corners, which the display clips anyway: square, like a fit.
         let from = fills && host.mediaAreaBottomInset == 0 ? screenRadius : 0
         let to = landscape ? sheetCornerRadius : ChaoticSliceLayout.harmonisedCornerRadius
-        // In the mask's coordinates: the picture as the page shows it, going
-        // to its cut as the sheet rises.
+        // ⚠️ ON THE SCREEN, EDGE BY EDGE (#3017): the picture as the page
+        // shows it going to its cut landed in the room, in the stage's
+        // coordinates — then read back into the mask's. Interpolated in the
+        // card's own coordinates while the card shrank, the window's width on
+        // the screen was a product of two moves: near full width half-way.
         let local = { (rect: CGRect) in rect.offsetBy(dx: -bounds.minX, dy: -bounds.minY) }
-        let cut = local(shown)
-        let window = Self.interpolate(local(picture), cut, t)
+        let onStage = { (rect: CGRect, scale: CGFloat, move: CGPoint) in
+            CommentsSheetFollow.screenRect(of: rect, center: cardCenter, mid: mid, scale: scale, move: move)
+        }
+        let inCard = { (rect: CGRect) in
+            local(CommentsSheetFollow.cardRect(of: rect, center: cardCenter, mid: mid, scale: scale, move: move))
+        }
+        let landedCut = onStage(shown, fit, fullMove)
+        let window = inCard(CommentsSheetFollow.window(from: onStage(picture, 1, .zero), to: landedCut, progress: t))
         // ⚠️ NEVER MORE THAN HALF ITS SHORTER SIDE (the owner, 2026-11-03):
         // a picture shrunk under its radius twice over read as a lozenge. A
         // pill at the very least.
@@ -198,7 +209,7 @@ final class SnapCommentsSheetPose {
         // window round both, fading, let the picture's square corners show
         // through its rounding until it had gone. They are the window that
         // shrinks from the page onto the cut, less the picture's, fading.
-        let bands = Self.interpolate(local(page), cut, t)
+        let bands = inCard(CommentsSheetFollow.window(from: onStage(page, 1, .zero), to: landedCut, progress: t))
         let top = CGRect(x: bands.minX, y: bands.minY, width: bands.width, height: max(0, window.minY - bands.minY))
         let bottom = CGRect(
             x: bands.minX, y: window.maxY, width: bands.width, height: max(0, bands.maxY - window.maxY)
@@ -273,16 +284,6 @@ final class SnapCommentsSheetPose {
             right: CACornerMask()
                 .union(noTop ? .layerMaxXMinYCorner : [])
                 .union(noBottom && roundsBottom ? .layerMaxXMaxYCorner : [])
-        )
-    }
-
-    /// `from` at 0, `to` at 1, edge by edge.
-    private static func interpolate(_ from: CGRect, _ to: CGRect, _ t: CGFloat) -> CGRect {
-        CGRect(
-            x: from.minX + (to.minX - from.minX) * t,
-            y: from.minY + (to.minY - from.minY) * t,
-            width: from.width + (to.width - from.width) * t,
-            height: from.height + (to.height - from.height) * t
         )
     }
 

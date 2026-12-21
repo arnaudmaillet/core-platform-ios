@@ -315,7 +315,9 @@ class ConversationInfoPageViewController: HeroPageViewController<ConversationInf
             requiresName: requiresName, namePlaceholder: namePlaceholder
         )
         editor.onSave = save
-        presenter.present(UINavigationController(rootViewController: editor), animated: true)
+        let sheet = UINavigationController(rootViewController: editor)
+        sheet.adoptSheet()
+        presenter.present(sheet, animated: true)
     }
 
     #if DEBUG
