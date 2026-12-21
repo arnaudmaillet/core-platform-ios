@@ -1,6 +1,5 @@
 import CoreModels
 import DesignSystem
-import ThreadKit
 import UIKit
 
 /// The media page's actions, on the author line after Follow (#3044, the
@@ -42,9 +41,9 @@ final class SnapAuthorLineActions: UIView {
     /// The smallest a tap's target is, each way.
     static let minimumTarget: CGFloat = 44
 
-    /// An icon's tap; the heart's long press is the stake menu (`likeMenu`).
+    /// An icon's tap. The heart's long press opens no stake menu since
+    /// #3076 (the like-points leave it, for now).
     var onAction: ((Action) -> Void)?
-    var likeMenu: (() -> [UIMenuElement])?
 
     private(set) var buttons: [Action: UIButton] = [:]
     private var countLabels: [Action: UILabel] = [:]
@@ -57,7 +56,7 @@ final class SnapAuthorLineActions: UIView {
         super.init(frame: frame)
         accessibilityIdentifier = "feed.snap.author-actions"
         for action in Action.allCases {
-            let button = action == .like ? makeLikeButton() : UIButton(type: .custom)
+            let button = UIButton(type: .custom)
             var face = UIButton.Configuration.plain()
             face.baseForegroundColor = .white
             face.contentInsets = .zero
@@ -162,17 +161,6 @@ final class SnapAuthorLineActions: UIView {
     }
 
     // MARK: - Glyphs
-
-    private func makeLikeButton() -> UIButton {
-        // The like pill's own long press (`StakeMenuButton`: a member's
-        // stake menu, a guest's nothing), its tap the page's like.
-        let button = StakeMenuButton(type: .custom)
-        button.showsMenuAsPrimaryAction = false
-        button.menu = UIMenu(title: StakeMenu.title, children: [
-            UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.likeMenu?() ?? []) },
-        ])
-        return button
-    }
 
     private func applyGlyphs() {
         for action in Action.allCases { applyGlyph(action, animated: false) }

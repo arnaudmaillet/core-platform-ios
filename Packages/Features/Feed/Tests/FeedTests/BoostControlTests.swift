@@ -231,7 +231,10 @@ struct BoostControlTests {
         #expect(received == [.likes(WalletStore.Policy.defaultStakeAmount)])
     }
 
-    @Test func composerBoostCarriesTheTrendingGlyphAndAMenu() throws {
+    /// The bubble wears the like's glyph; its long press raises no menu
+    /// since #3076 (the builder stays for the parked review: the ×100 shot
+    /// and the default).
+    @Test func composerBoostCarriesTheTrendingGlyphAndNoMenu() throws {
         let bar = CommentsInputBar()
         let boost = try #require(
             bar.subviews.compactMap { $0 as? UIButton }
@@ -239,9 +242,7 @@ struct BoostControlTests {
         )
         // The star face, not the "+" this slot used to wear.
         #expect(boost.configuration?.image != nil)
-        // Long-press: the ×100 shot + the default (deferred menu — counted
-        // through the builder), tap kept as the primary action.
-        #expect(boost.menu != nil)
+        #expect(boost.menu == nil, "the bubble's long press still raises the stake menu")
         #expect(bar.currentBoostMenuActions().count == 2)
         #expect(boost.showsMenuAsPrimaryAction == false)
     }

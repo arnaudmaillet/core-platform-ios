@@ -70,15 +70,12 @@ extension SnapFeedViewController {
 
     /// The card's controls, the page's actions on `id`.
     private func bindCaptionCard(_ card: PostGridListRowCell, to id: PostID) {
-        // ♥: the page's stake (`performBoost`), its menu and its readout —
-        // the viewer's stake on the heart, the count rolling.
+        // ♥: the page's stake (`performBoost`) and its readout — the
+        // viewer's stake on the heart, the count rolling. Its long press
+        // raises no stake menu since #3076.
         card.stakeTapAmount = WalletStore.Policy.defaultStakeAmount
         card.onStake = { [weak self, weak card] amount in
             self?.performBoost(on: id, spend: .likes(amount), from: card)
-        }
-        card.stakeMenu = { [weak self, weak card] in
-            guard let self, let card else { return nil }
-            return stakes?.menu(for: id, from: card)
         }
         stakes?.bind(card, to: id)
         if let model = modelsByID[id], let count = viewModel.visibleLikeCount(for: model) { card.showLikeCount(count) }

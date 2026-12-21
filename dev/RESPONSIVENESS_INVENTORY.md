@@ -97,7 +97,7 @@ Reach with `-open-feed` and `-snap-start-index N` (`:1125`); the Shots tab went 
 ### Comments panel / sheet (`PostDetailViewController`, `CommentsInputBar`, `CommentRowView`)
 - comments | CommentsInputBar | field | tap | keyboard (guest: Task + await gate → sign-in sheet) | `textViewShouldBeginEditing` `CommentsInputBar.swift:2198-2207` | `-guest -open-comments <id>`
 - comments | CommentsInputBar | send | tap | field clears at once; **comment row appears only after `await commentsProvider.addComment`** (not optimistic; composer shows "sending") | `sendTapped` `:1229` → `PostDetailViewController.swift:776` → `PostDetailViewModel.swift:~430-468` | `-composer-draft`
-- comments | CommentsInputBar | boost in composer | tap / long press | optimistic stake / menu | `:658-676`; `PostDetailViewController.swift:793-846` | –
+- comments | CommentsInputBar | boost in composer | tap | optimistic stake (its long press opens nothing since #3076) | `:658-676`; `PostDetailViewController.swift:793-846` | –
 - comments | CommentsInputBar | visibility menu | tap | UIMenu | `:680`, `:1270` | –
 - comments | CommentsInputBar | avatar (profile switch) | tap | profile switcher | `PostDetailViewController.swift:554-568`. **Armed only after `Task { await profileSwitcher.reload() }`: a tap before that does nothing.** | –
 - comments | CommentsInputBar | guest "Sign up to comment" button | tap | Task + await gate → sign-in sheet | `signUpTapped` `:1453-1463` | `-guest`

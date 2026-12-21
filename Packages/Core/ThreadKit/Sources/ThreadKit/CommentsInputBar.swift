@@ -1196,7 +1196,7 @@ public final class CommentsInputBar: UIView {
     /// The emote panel and the inline `:query` strip for this field; the own
     /// bubble is its button.
     lazy var emotes = EmoteKeyboard(textView: textView)
-    private let boostButton = StakeMenuButton(configuration: .glass())
+    private let boostButton = UIButton(configuration: .glass())
     /// The boost's slot, on a post that does not exist yet: who will see it.
     /// See `visibilityMenu`.
     private let visibilityButton = UIButton(configuration: .glass())
@@ -1328,28 +1328,15 @@ public final class CommentsInputBar: UIView {
         field.clipsToBounds = true
         field.cornerConfiguration = .capsule(maximumRadius: Metrics.controlSize / 2)
 
-        // The boost (stake) control, the column's upper bubble: tap
-        // spends the default denomination, long-press opens the amount menu
-        // (the rail anchor's exact contract — one post, two surfaces, one
-        // behavior).
+        // The boost (stake) control, the column's upper bubble: a tap
+        // spends the default denomination. Its long press opens nothing
+        // since #3076 (the like-points leave it, for now): no stake menu.
         boostButton.configuration?.image = LikesSymbol.glyphImage(Self.glyphConfiguration)
         boostButton.configuration?.cornerStyle = .capsule
         boostButton.accessibilityLabel = "Boost post"
         boostButton.addAction(
             UIAction { [weak self] _ in self?.onBoost?(.likes(WalletStore.Policy.defaultStakeAmount)) },
             for: .primaryActionTriggered
-        )
-        // DEFERRED and uncached, like the rail anchor's: built at present
-        // time from the pushed wallet context, so unaffordable denominations
-        // arrive disabled and the Undo entry exists exactly while a session
-        // spend is takeable.
-        boostButton.menu = UIMenu(
-            title: StakeMenu.title,
-            children: [
-                UIDeferredMenuElement.uncached { [weak self] completion in
-                    completion(self?.currentBoostMenuActions() ?? [])
-                },
-            ]
         )
 
         visibilityButton.configuration?.image = AppSymbol.globe.image(role: .control, Self.glyphConfiguration)
@@ -2533,18 +2520,16 @@ public final class CommentsInputBar: UIView {
     ///
     /// ⚠️ IT NEVER DISABLES THE BUBBLE (#2554): an empty wallet or a full
     /// post leaves it live, as a card's like chip is. A tap the wallet
-    /// refuses shakes it (`playBoostDenied`), and the long press still
-    /// raises the menu, whose empty pack's row is the way to the Shop. A
-    /// disabled `UIButton` delivers no long press, so disabling it hid the
-    /// Shop exactly when the viewer needed it.
+    /// refuses shakes it (`playBoostDenied`).
     public func setBoostContext(balance: Int, undoableAmount: Int, stakeShots: Int = 0) {
         boostBalance = balance
         boostUndoableAmount = undoableAmount
         boostStakeShots = stakeShots
     }
 
-    /// Internal, not private: the deferred menu resolves only at present
-    /// time, which a unit test can't trigger — the builder is the seam.
+    /// The stake menu this bubble's long press raised until #3076, which
+    /// took the entry away (the like-points leave the long press, for now).
+    /// The builder stays, with its tests, for the parked likes review.
     ///
     /// `StakeMenu`'s — the rail's and every card's like chip's, one menu for
     /// one spend.

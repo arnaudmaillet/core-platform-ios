@@ -125,6 +125,18 @@ struct SnapStakeSessionTests {
         withExtendedLifetime(feed) {}
     }
 
+    /// A text page's card ♥ raises no stake menu on a long press (#3076:
+    /// the like-points leave it, for now); its tap still stakes.
+    @Test func theTextPagesCardHeartRaisesNoStakeMenu() throws {
+        let feed = makeFeed([text("a")], wallet: Self.wallet())
+        try settle(feed, on: 0)
+        let card = TextPageCardCell(frame: CGRect(x: 0, y: 0, width: 358, height: 200))
+        try #require(feed.textCaptionCard(for: PostID("a"))).bind(card.card)
+        #expect(card.card.stakeMenu == nil, "the card's ♥ still raises the stake menu")
+        #expect(card.card.onStake != nil, "the card's ♥ no longer stakes")
+        withExtendedLifetime(feed) {}
+    }
+
     /// Paging away no longer ends a burst (§ 3, rows 1 and 4): it stays
     /// undoable, through the menu, while its toast is up.
     @Test func pagingAwayKeepsTheBurstUndoableWhileItsToastIsUp() throws {
