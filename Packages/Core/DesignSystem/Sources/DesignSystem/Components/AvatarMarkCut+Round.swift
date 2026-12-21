@@ -62,9 +62,10 @@ extension AvatarMarkCut {
 
     /// The round mark's tip rounding, in radii, on a face drawn
     /// `radiusPixels` wide: its share of the mark, never under
-    /// `minimumTipPixels`.
+    /// `minimumTipPixels` — nor that floor past the mark's radius, so a cut
+    /// closing to nothing closes, with no notch left (#3072).
     public static func roundTipRounding(diameter: Double, radiusPixels: Double) -> Double {
-        max(Double(roundTipShare) * diameter, Double(minimumTipPixels) / max(radiusPixels, 1e-4))
+        max(Double(roundTipShare) * diameter, min(Double(minimumTipPixels) / max(radiusPixels, 1e-4), diameter / 2))
     }
 
     /// How far a round mark `diameter` points wide reaches below its face's
@@ -94,14 +95,24 @@ extension AvatarMarkCut {
         }
         let cut = mark.radiusX + mark.gap
         let path = UIBezierPath()
+        // On a wide face whose tip sits on its flat bottom (#3072): from the
+        // right tip along the edge to the corner first, and back from the
+        // left corner to the left tip after the outline.
+        let flat = bottomRun(halfWidth: halfWidth, halfHeight: halfHeight) - tip.outlineRun
+        if tip.outlineRun > 0 { path.move(to: point(flat, halfHeight)) }
         // The outline over the top, from the right tip round to the left one.
         let steps = 240
         let from = tip.outlineAngle, to = -Double.pi - tip.outlineAngle
         for step in 0...steps {
             let angle = from + (to - from) * Double(step) / Double(steps)
             let b = outlinePoint(angle: angle, exponent: exponent, halfWidth: halfWidth, halfHeight: halfHeight)
-            if step == 0 { path.move(to: point(b.x, b.y)) } else { path.addLine(to: point(b.x, b.y)) }
+            if step == 0, tip.outlineRun == 0 {
+                path.move(to: point(b.x, b.y))
+            } else {
+                path.addLine(to: point(b.x, b.y))
+            }
         }
+        if tip.outlineRun > 0 { path.addLine(to: point(-flat, halfHeight)) }
         // The left tip: from the outline to the cut, round its centre.
         let left = (x: -tip.centreX, y: tip.centreY)
         let leftOutline = atan2(tip.toOutlineY, -tip.toOutlineX)
