@@ -576,7 +576,7 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
 
     private func applyEmbed(_ size: PostEmbeds.Size?, for post: GalleryPost?, imagePipeline: ImagePipeline?) {
         if let size, let embed = post?.embed {
-            embedCard.show(embed, size: size, pipeline: imagePipeline)
+            embedCard.show(embed, size: size, pipeline: imagePipeline, pitch: post.flatMap(PostEmbeds.pitch))
             // The row's one VoiceOver element follows the card's answer.
             embedCard.onEmbedChange = { [weak self] _ in self?.refreshEmbedAccessibility() }
         } else {

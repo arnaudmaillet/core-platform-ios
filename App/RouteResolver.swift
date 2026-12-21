@@ -336,6 +336,11 @@ final class RouteResolver: Router {
         case .conversationMessage(let conversationID, let messageID):
             push(chatFeature().makeConversationViewController(for: conversationID, at: messageID), using: navigator)
 
+        case .channel(let opening):
+            // A showcase opens the channel itself (#3053): its thread, pushed
+            // natively, as the map pushes a text post (#3019).
+            push(chatFeature().makeChannelViewController(opening: opening), using: navigator)
+
         case .sendLink(let text, let profileID, let stub):
             // Same destination as `.messageUser`, with the composer seeded.
             let thread = chatFeature().makeDraftConversationViewController(
@@ -471,7 +476,7 @@ private extension AppRoute {
         // The inbox is a member's: its tab is greyed out for a guest, so a
         // route there (a deep link, a notification) asks them to sign up and
         // lands once they have.
-        case .messages, .conversation, .conversationMessage:
+        case .messages, .conversation, .conversationMessage, .channel:
             .inbox
         // Linking a family account needs one.
         case .supervisionInvite, .supervision:

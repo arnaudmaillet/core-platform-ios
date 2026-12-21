@@ -21,9 +21,12 @@ import UIKit
 /// confirmation menu), Open; none for a banned viewer. A deleted, private or
 /// blocked channel has its own drawing and no action.
 ///
-/// **Taps:** the action button takes its own; the rest of the card leaves
-/// the surface's alone (open the post, the hold's preview) — a host's tap
-/// recognizer asks `keepsTouch(_:)`. A mark takes no touch at all.
+/// **Taps:** the action button takes its own; a tap anywhere else on the
+/// card opens the channel's own thread (#3053, `ChannelEmbedActing
+/// .openChannel`), whatever the viewer's standing — the host's open-the-post
+/// tap no longer reaches it. A hold is still the surface's (the post's
+/// preview): a host's recognizer asks `keepsTouch(_:)`, which keeps the
+/// button only. A mark takes no touch at all.
 ///
 /// **Writes** go through Chat's seam (`ChannelEmbedActing`), which Feed,
 /// Maps and PostGrid can't depend on. The card reads it from its trait
@@ -43,6 +46,9 @@ public final class PostEmbedView: UIView {
     /// Told when a tap changed the embed (Join → Open…), for a host that
     /// keeps its model in step.
     public var onEmbedChange: ((PostEmbed) -> Void)?
+    /// The showcase's author and words (#3053), handed to the channel's
+    /// thread a tap on the card opens; nil when the host has none.
+    public private(set) var pitch: ChannelPitch?
 
     // MARK: - Parts
 
@@ -111,9 +117,13 @@ public final class PostEmbedView: UIView {
 
     /// Shows `embed` at `size`. A view shown again (a reused cell) forgets the
     /// last one first: a write still in flight for it answers to no one.
-    public func show(_ embed: PostEmbed, size: PostEmbeds.Size, pipeline: ImagePipeline?) {
+    ///
+    /// `pitch`: the showcase post's author and words, which the channel's
+    /// thread keeps on its card (#3053).
+    public func show(_ embed: PostEmbed, size: PostEmbeds.Size, pipeline: ImagePipeline?, pitch: ChannelPitch? = nil) {
         if self.embed?.channel?.conversationID != embed.channel?.conversationID { forgetPendingAction() }
         self.pipeline = pipeline
+        self.pitch = pitch
         switch embed {
         case .channel(let channel): present(ChannelEmbedLocalState.applied(to: channel), size: size)
         }
@@ -140,6 +150,7 @@ public final class PostEmbedView: UIView {
         forgetPendingAction()
         embed = nil
         size = nil
+        pitch = nil
         isHidden = true
         photo.setPicture(nil, pipeline: nil)
     }
@@ -299,6 +310,14 @@ public final class PostEmbedView: UIView {
 
     @objc private func actionTapped() {
         performAction()
+    }
+
+    /// A tap on the card outside its button (#3053): the channel's own
+    /// thread, for any standing — the one way in that never writes. A mark
+    /// takes no touch.
+    @objc private func cardTapped() {
+        guard size != .mark, case .channel(let channel)? = embed else { return }
+        tapActions()?.openChannel(ChannelOpening(channel: channel, pitch: pitch))
     }
 
     /// What a tap on the button does for the action shown (Requested's is
@@ -536,6 +555,11 @@ public final class PostEmbedView: UIView {
         actionButton.setContentHuggingPriority(.required, for: .horizontal)
         actionButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         actionButton.addTarget(self, action: #selector(actionTapped), for: .primaryActionTriggered)
+        // The rest of the card opens the channel (#3053); the button keeps
+        // its own tap (`gestureRecognizer(_:shouldReceive:)`).
+        let tap = UITapGestureRecognizer(target: self, action: #selector(cardTapped))
+        tap.delegate = self
+        addGestureRecognizer(tap)
 
         unavailableIcon.tintColor = .secondaryLabel
         unavailableIcon.setContentHuggingPriority(.required, for: .horizontal)
@@ -556,6 +580,8 @@ public final class PostEmbedView: UIView {
         // 10 subscribers" — and its button as another.
         header.isAccessibilityElement = true
         unavailableRow.isAccessibilityElement = true
+        header.accessibilityHint = ChannelEmbedCopy.openChannelHint
+        unavailableRow.accessibilityHint = ChannelEmbedCopy.openChannelHint
     }
 
     public override var accessibilityLabel: String? {
@@ -627,6 +653,11 @@ extension PostEmbedView {
     /// A tap on the action button, as `primaryActionTriggered` makes it —
     /// for a surface's own tests (#2216, part 2).
     public func debugTapAction() { performAction() }
+    /// A tap on the card outside its button, as its recognizer makes it
+    /// (#3053).
+    public func debugTapCard() { cardTapped() }
+    /// Whether the card's own recognizer takes a touch landing on `view`.
+    func debugTapReceives(on view: UIView) -> Bool { !Self.ownsTouch(in: view) }
 }
 #endif
 
@@ -659,4 +690,12 @@ public enum ChannelEmbedLocalState {
 
     /// Forgets everything — a viewer change, a test.
     public static func reset() { changes = [:] }
+}
+
+extension PostEmbedView: UIGestureRecognizerDelegate {
+    /// The card's tap leaves its button alone (#3053): the button acts in
+    /// place, the rest of the card opens the channel.
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !Self.ownsTouch(in: touch.view)
+    }
 }

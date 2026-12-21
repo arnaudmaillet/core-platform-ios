@@ -71,10 +71,11 @@ final class ConversationReaderBar: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The words and the actions for `standing`.
-    func configure(standing: ConversationThreadReaderStanding) {
+    /// The words and the actions for `standing` — none under a card that
+    /// says why there is nothing to read (#3053).
+    func configure(standing: ConversationThreadReaderStanding, card: ConversationChannelCard? = nil) {
         self.standing = standing
-        let spec = Self.spec(for: standing)
+        let spec = Self.spec(for: standing, card: card)
         primaryAction = spec.primary?.action
         if let primarySpec = spec.primary {
             primary.setContent(AppButton.Content(title: primarySpec.title, symbol: primarySpec.symbol), animated: window != nil)
@@ -122,6 +123,13 @@ final class ConversationReaderBar: UIView {
 
     /// A full group's note, where its Join would be (#2217).
     static let fullNote = "This group is full"
+
+    /// The bar under a channel's card (#3053): a card that says why there is
+    /// nothing to read (banned, deleted, private) says it there, centred —
+    /// the bar offers nothing, and says nothing either.
+    static func spec(for standing: ConversationThreadReaderStanding, card: ConversationChannelCard?) -> Spec {
+        card?.isUnavailable == true ? .empty : spec(for: standing)
+    }
 
     static func spec(for standing: ConversationThreadReaderStanding) -> Spec {
         switch standing {

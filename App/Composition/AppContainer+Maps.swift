@@ -83,6 +83,10 @@ extension AppContainer {
             openConversation: { [unowned self] id, stub in
                 self.router.route(to: .messageUser(id, stub: stub))
             },
+            // A showcase's pin opens the channel itself (#3053).
+            openChannel: { [unowned self] opening in
+                self.router.route(to: .channel(opening))
+            },
             openPlace: { [unowned self] link in
                 self.router.route(to: .place(link))
             },

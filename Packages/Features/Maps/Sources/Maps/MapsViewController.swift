@@ -120,6 +120,8 @@ final class MapsViewController: UIViewController {
     /// menu's Send Message. Injected for the same reason as `openProfile`:
     /// Maps stays ignorant of routes and of the Messages feature.
     let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
+    /// Opens a channel's own thread from its showcase's pin (#3053).
+    let openChannel: (ChannelOpening) -> Void
     /// Opens a favourite place's page (the row's long press, the sheet's):
     /// the app's `.place` route, injected like `openProfile`.
     let openPlace: (PlaceLink) -> Void
@@ -363,6 +365,7 @@ final class MapsViewController: UIViewController {
         startHeardPlayback: @escaping (PostID) -> (any FeedHeardPlayback)? = { _ in nil },
         openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
+        openChannel: @escaping (ChannelOpening) -> Void = { _ in },
         openPlace: @escaping (PlaceLink) -> Void = { _ in },
         authorPosts: any MapAuthorPostLocating = MapAuthorPostsUnavailable(),
         countryAccess: (any CountryAccess)? = nil,
@@ -399,6 +402,7 @@ final class MapsViewController: UIViewController {
         self.startHeardPlayback = startHeardPlayback
         self.openProfile = openProfile
         self.openConversation = openConversation
+        self.openChannel = openChannel
         self.openPlace = openPlace
         self.authorPosts = authorPosts
         self.canvas = Self.makeCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)

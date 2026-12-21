@@ -643,6 +643,25 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
                 container.router.route(to: .post(PostID(ids[turn % ids.count])))
             }
         }
+        // `-open-showcase-channel [n]` (#3053): the same showcase's CHANNEL,
+        // as its map pin opens it — the thread drawn from the card, its
+        // placeholder messages' content blurred while the viewer may not
+        // read it. The same turns: 1 on request
+        // never asked, 2 requested, 0 public, 3 subscribed, 5 deleted.
+        if LaunchArgument.openShowcaseChannel.isPassed(in: arguments) {
+            let turn = LaunchArgument.openShowcaseChannel.intValue(in: arguments) ?? 0
+            let backend = container.mockBackend
+            let showcases = backend.dataset.channelShowcases()
+            let posts = backend.dataset.posts.filter { showcases[$0.postID] != nil }
+            if let post = posts.isEmpty ? nil : posts[turn % posts.count], let pick = showcases[post.postID],
+               let channel = backend.chatService.channelEmbed(pick.conversationID) {
+                let author = backend.dataset.authors.first { $0.profileID == post.authorProfileID }
+                let pitch = ChannelPitch.of(
+                    authorName: author?.displayName, avatarURL: author.flatMap { URL(string: $0.avatarURL) }, text: pick.text
+                )
+                container.router.route(to: .channel(ChannelOpening(channel: channel, pitch: pitch)))
+            }
+        }
         #endif
         // `-open-unavailable-profile [hidden|suspended]` (#447): one of the
         // mock's seeded profiles no one but their owner reads
