@@ -175,7 +175,8 @@
       "file": "emote-sticker",
       "folder": "emote",
       "symbol": "core.emote",
-      "height": 79.77,
+      "optical": 77.9479004,
+      "opticalWhy": "The redrawn emote (#3034) keeps the optical size of #2894's, as the owner validated it (79.77 units tall, face.smiling's height): it is one of opticalSize's anchors, so the family's target stays 73.765 and no Settings glyph moves. At 79.77 units the new drawing, its folded corner filled, would carry 2.6 % more.",
       "files": [
         "emote-sticker.svg",
         "emote-sticker-plein.svg"
@@ -3009,6 +3010,22 @@
       "files": [
         "commentaire-lien.svg",
         "commentaire-lien-plein.svg"
+      ]
+    },
+    {
+      "file": "microphone",
+      "folder": "family/lots",
+      "symbol": "core.mic",
+      "lot": 12,
+      "optical": 68.176,
+      "sizedTo": "mic",
+      "replaces": [
+        "mic",
+        "mic.fill"
+      ],
+      "files": [
+        "microphone.svg",
+        "microphone-plein.svg"
       ]
     }
   ],
