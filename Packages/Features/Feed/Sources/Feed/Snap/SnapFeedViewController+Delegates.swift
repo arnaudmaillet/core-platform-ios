@@ -22,6 +22,8 @@ import LaunchArguments
 
 extension SnapFeedViewController: UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        let displaying = SnapPageSignposts.begin(.willDisplay)
+        defer { SnapPageSignposts.end(displaying) }
         // Before any activation below: a page learnt unavailable (#1409)
         // after its cell was configured — prefetched, off screen — is told
         // now, so nothing of it starts.
@@ -160,6 +162,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     }
 
     func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        let leaving = SnapPageSignposts.begin(.endDisplaying)
+        defer { SnapPageSignposts.end(leaving) }
         // Paged away: a voice post's voice stops where it is (#2207).
         if let snapCell = cell as? SnapFeedCell, let id = snapCell.representedPostID {
             VoicePlaybackHub.shared.stop(VoicePosts.playbackID(id))
@@ -258,6 +262,7 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         }
         // Past the last post loaded, a "next" waits for the page (#2855).
         pageLoaders.pagerReleased(scrollView, velocityY: velocity.y)
+        if scrollView === collectionView { SnapPageSignposts.released(velocity: velocity.y, fromPage: origin) }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -301,6 +306,7 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        if scrollView === collectionView { SnapPageSignposts.landed() }
         updateActiveItem()
         // A lock that waited for the pager to stop (`SnapPagerScrollLock`).
         if scrollView === collectionView { pagerScrollLock.reapply() }
@@ -317,6 +323,7 @@ extension SnapFeedViewController: UICollectionViewDelegate {
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         if !decelerate {
+            if scrollView === collectionView { SnapPageSignposts.landed() }
             updateActiveItem()
             if scrollView === collectionView { pagerScrollLock.reapply() }
         }
@@ -326,8 +333,10 @@ extension SnapFeedViewController: UICollectionViewDelegate {
 
 extension SnapFeedViewController: UICollectionViewDataSourcePrefetching {
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        warmPlanner.warmContent(at: indexPaths.map(\.item))
-        warmPlanner.warmPlayers(at: indexPaths.map(\.item))
+        SnapPageSignposts.measure(.prefetch) {
+            warmPlanner.warmContent(at: indexPaths.map(\.item))
+            warmPlanner.warmPlayers(at: indexPaths.map(\.item))
+        }
     }
 
 }

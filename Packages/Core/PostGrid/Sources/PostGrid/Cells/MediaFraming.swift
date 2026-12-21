@@ -1,5 +1,6 @@
 import Accelerate
 import AVFoundation
+import MediaPlayback
 import UIKit
 
 /// How a full-screen page draws ONE picture: edge to edge, or whole and fitted
@@ -91,7 +92,9 @@ public enum MediaBackdrop {
     /// flying on black and then flashing its blur in.
     public static func blurred(_ image: UIImage) -> UIImage? {
         if let cached = cache.object(forKey: image) { return cached }
-        guard let result = render(image) else { return nil }
+        // A miss draws the picture: on the main thread, so a reader trace names it (#3052).
+        guard let result = PlaybackSignposts.signposter.withIntervalSignpost("backdrop blur", around: { render(image) })
+        else { return nil }
         cache.setObject(result, forKey: image)
         return result
     }
