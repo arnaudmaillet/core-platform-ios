@@ -7,6 +7,12 @@ extension LaunchArgument {
     static let currentCountry = LaunchArgument("-current-country")
     static let focusPullSlow = LaunchArgument("-focus-pull-slow")
     static let grabLog = LaunchArgument("-grab-log")
+    /// `-map-fling-speed <pt/s>`: in DEBUG, the release speed above which a
+    /// pan is a fling and hears nothing at its lift (#3065, 1,500 by default).
+    static let mapFlingSpeed = LaunchArgument("-map-fling-speed")
+    /// `-map-fling-rehear-speed <pt/s>`: in DEBUG, the glide's speed on the
+    /// screen under which a fling's post is heard (#3065, 500 by default).
+    static let mapFlingRehearSpeed = LaunchArgument("-map-fling-rehear-speed")
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")

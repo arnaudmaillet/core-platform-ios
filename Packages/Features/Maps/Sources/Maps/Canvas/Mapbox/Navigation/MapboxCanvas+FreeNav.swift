@@ -1,3 +1,4 @@
+import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
 
@@ -33,6 +34,18 @@ import UIKit
 // down nothing is heard, and its lift is the rest. The focus spot is the
 // free map's centre, marked by a reticle (`MapFacesScene.reticle`, under
 // the faces).
+//
+// ⚠️ A FLING HEARS NOTHING AT ITS LIFT (#3065, the owner's device check
+// 2026-12-21: after a very fast swipe "the heard annotation gets carried
+// away a little and runs all over the screen"). A pan let go faster than
+// `MapFreeNav.flingSpeed` glides a long way: heard at the lift, its face
+// grew and drifted across the whole screen. So nothing is heard at a
+// fling's lift — every face at its plain size, as under the finger — and
+// once the map's own speed on the screen falls under
+// `MapFreeNav.flingRehearSpeed`, the post the glide will rest on is heard
+// from the travel it still has to run, and grows the short rest of the way.
+// A gentle release keeps the lift's at-once hearing above, which the owner
+// validated on 2026-12-17: the two speeds differ, so neither flickers.
 
 /// Free navigation's tunables.
 enum MapFreeNav {
@@ -62,6 +75,25 @@ enum MapFreeNav {
     /// How long after the map is freed the faces still spring at
     /// `unhearResponse`: the neutral pass lands within it.
     static let unhearWindow: TimeInterval = 0.25
+    /// A pan let go faster than this, in points a second, is a fling
+    /// (#3065): nothing is heard at its lift. Its glide runs about a quarter
+    /// of it in points (`glideDeceleration`): 1,500 pt/s carries the map
+    /// ~370 pt, over 40 % of a phone's free map, where the face heard at
+    /// the lift was seen running across it. DEBUG: `-map-fling-speed`.
+    static let flingSpeed = tuned(LaunchArgument.mapFlingSpeed, shipped: 1500)
+    /// A fling's post is heard once the map's speed on the screen falls
+    /// under this, in points a second: the ~125 pt its glide still runs.
+    /// Below `flingSpeed` (hysteresis). DEBUG: `-map-fling-rehear-speed`.
+    static let flingRehearSpeed = min(tuned(LaunchArgument.mapFlingRehearSpeed, shipped: 500), flingSpeed)
+
+    /// `shipped`, or in DEBUG `argument`'s value until the owner fixes it.
+    private static func tuned(_ argument: LaunchArgument, shipped: Double) -> Double {
+        #if DEBUG
+        return argument.doubleValue() ?? shipped
+        #else
+        return shipped
+        #endif
+    }
 }
 
 extension MapboxCanvas {
@@ -139,13 +171,15 @@ extension MapboxCanvas {
     }
 
     /// The pan let go and glides: the post in the viewfinder where the
-    /// glide will stop is heard now; the faces are laid for the map at rest.
+    /// glide will stop is heard now — a fling's once its glide has slowed
+    /// (#3065); the faces are laid for the map at rest.
     private func hearAtLift() {
         guard let pan = mapView.gestures.panGestureRecognizer as? UIPanGestureRecognizer else { return }
-        let velocity = pan.velocity(in: pan.view)
+        let released = pan.velocity(in: pan.view)
+        let velocity = CGVector(dx: released.x, dy: released.y)
         let fps = mapView.window?.windowScene?.screen.maximumFramesPerSecond ?? 60
         let glide = MapFreeNavGlide.travel(
-            velocity: CGVector(dx: velocity.x, dy: velocity.y),
+            velocity: velocity,
             factor: Double(mapView.gestures.options.panDecelerationFactor),
             frame: 1 / Double(min(max(fps, 30), 120))
         )
@@ -153,9 +187,26 @@ extension MapboxCanvas {
         let point = map.point(for: centre)
         // The heard face drifts toward the free map's centre as it will be.
         faces.freeArea = topThreeViewport.offsetBy(dx: -glide.dx, dy: -glide.dy)
+        guard !MapFreeNavGlide.isFling(velocity) else {
+            freeNavGlide.flung(glide: glide, centre: centre, point: point)
+            MapFreeNavLog.flung(velocity: velocity, glide: glide)
+            return
+        }
         let id = focusNav.hopBackAtLift(glide: glide)
         freeNavGlide.heardAtLift(id, glide: glide, centre: centre, point: point)
         MapFreeNavLog.liftProjected(id, glide: glide)
+    }
+
+    /// A fling's glide slowed under `MapFreeNav.flingRehearSpeed` (#3065):
+    /// the post in the viewfinder where it will stop is heard now, from the
+    /// travel it still has to run.
+    private func hearAsTheFlingSlows() {
+        guard let lift = freeNavGlide.lift else { return }
+        let remaining = lift.remaining(centreNow: map.point(for: lift.centre))
+        faces.freeArea = topThreeViewport.offsetBy(dx: -remaining.dx, dy: -remaining.dy)
+        let id = focusNav.hopBackAtLift(glide: remaining)
+        freeNavGlide.heardOnSlowdown(id)
+        MapFreeNavLog.slowed(id, speed: freeNavGlide.speed ?? 0, remaining: remaining)
     }
 
     /// At rest after a lift's pick: the viewfinder looked at again (#3067)
@@ -191,8 +242,9 @@ extension MapboxCanvas {
             let was = map.point(for: centre), now = map.point(for: state.center)
             return hypot(was.x - now.x, was.y - now.y)
         }
-        guard freeNavGlide.looksStill(centre: state.center, moved: moved, at: CACurrentMediaTime()),
-              !freeNavGlide.stillNoted else { return }
+        let still = freeNavGlide.looksStill(centre: state.center, moved: moved, at: CACurrentMediaTime())
+        if freeNavGlide.slowedForHearing() { hearAsTheFlingSlows() }
+        guard still, !freeNavGlide.stillNoted else { return }
         freeNavGlide.stillNoted = true
         MapFreeNavLog.still(String(format: "under %.0f pt/s", MapFreeNav.stillSpeed))
         // Stopped out of the camera's event, on the next turn: its inertia
