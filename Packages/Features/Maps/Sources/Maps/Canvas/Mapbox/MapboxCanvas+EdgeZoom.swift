@@ -96,9 +96,18 @@ extension MapboxCanvas: MapEdgeZoomHost {
         mapGestures.contains { MapEdgeZoomArbitration.isUnderWay($0.state) } || quickZoomUnderWay
     }
 
-    /// The zoom about `anchor`, the quick zoom's double tap, which stays
-    /// put; else about the centre of the visible map, the area between the
-    /// bars, which stays put. The camera's bounds clamp it (`maxZoom`, the
+    /// The heard face's true point now (#3066): its coordinate on the
+    /// screen, not where it drifted toward the centre — the edge zoom reads
+    /// it once at the grab and zooms about it, so the map grows and shrinks
+    /// round the face. Nil while the map is free: no face heard.
+    var edgeZoomHeardAnchor: CGPoint? {
+        guard !focusIsFree, let id = faces.topIDs.first, let record = faces.model.records[id] else { return nil }
+        return map.point(for: record.coordinate)
+    }
+
+    /// The zoom about `anchor`, the quick zoom's double tap or the heard
+    /// face's point, which stays put; else about the centre of the visible
+    /// map, the area between the bars, which stays put. The camera's bounds clamp it (`maxZoom`, the
     /// depth ceiling). The tilt follows the zoom in the same set (#2923's
     /// revision).
     func edgeZoomApply(_ zoom: Double, about anchor: CGPoint?) {
@@ -120,13 +129,14 @@ extension MapboxCanvas: MapEdgeZoomHost {
     /// ruler is the viewer zooming the map themselves, as a pinch is: the
     /// map hears it as one (#2712 — a selection's camera is not restored over
     /// a zoom the viewer chose).
-    func edgeZoomWillMove(about anchor: CGPoint?) {
+    func edgeZoomWillMove(about anchor: MapEdgeZoomAnchor?) {
         countryLayer.onMapGesture?()
         // The viewer zooms the map: the faces are laid again (#2863).
         faces.releaseLayout()
         // The quick zoom and the edge zoom free the map, as a pinch does: no
-        // face heard on the move.
-        focusNav.viewerMoved()
+        // face heard on the move — but the edge zoom about the heard face
+        // keeps it heard through the zoom and after it (#3066).
+        if anchor?.freesTheMap ?? true { focusNav.viewerMoved() }
         usageCause = .finger
         beginMoving()
     }

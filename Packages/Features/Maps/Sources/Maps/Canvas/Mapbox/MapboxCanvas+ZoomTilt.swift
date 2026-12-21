@@ -42,7 +42,7 @@ extension MapboxCanvas {
         if MapEdgeZoomArbitration.isUnderWay(pinch.state), pinch.numberOfTouches == 2 {
             return pinch.location(in: mapView)
         }
-        if quickZoomUnderWay { return edgeZoom?.anchor }
+        if quickZoomUnderWay { return edgeZoom?.anchor?.point }
         return nil
     }
 

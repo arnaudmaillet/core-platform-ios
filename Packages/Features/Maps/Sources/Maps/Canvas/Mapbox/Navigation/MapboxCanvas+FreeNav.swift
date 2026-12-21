@@ -5,8 +5,9 @@ import UIKit
 // Free navigation (#2996, the owner 2026-12-17; the map's only navigation
 // since #3037, Debug and Release): one finger pans with Mapbox's own pan,
 // its inertia included. Every move of the viewer's frees the map
-// (`gestureManager(_:didBegin:)`, the double tap's and the edge zoom's too),
-// and while it is free no face is heard: the heard one springs back to its
+// (`gestureManager(_:didBegin:)`, the double tap's and the edge zoom's too —
+// but the edge zoom about the heard face keeps it heard, #3066), and while
+// it is free no face is heard: the heard one springs back to its
 // true point at its plain size, its halo, tether and sound out
 // (`MapFacesScene.placedTops`). `MapFreeNav.restDelay` after the rest the
 // halo comes back to the post in the viewfinder (#3067), the camera staying

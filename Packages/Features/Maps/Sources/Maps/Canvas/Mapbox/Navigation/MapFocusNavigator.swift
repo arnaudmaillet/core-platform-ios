@@ -40,7 +40,8 @@ enum MapFocusDebugEvent: Equatable {
 ///
 /// - **Any move of the viewer's** — a pan, a pinch, a rotation, the double
 ///   tap's, the quick or the edge zoom — frees the map at once: the halo
-///   out, no face heard (`viewerMoved`).
+///   out, no face heard (`viewerMoved`). The edge zoom about the heard face
+///   does not (#3066, `MapEdgeZoomAnchor.freesTheMap`): it stays heard.
 /// - **At the pan's lift**, with a glide, the post in the viewfinder where
 ///   the glide will stop is heard at once (`hopBackAtLift`); at rest, the
 ///   viewfinder is checked again (`checkAtRest`).
