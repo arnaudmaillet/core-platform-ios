@@ -23,6 +23,12 @@ struct MapFreeNavGlide {
     var stillNoted = false
     /// The glide's heard post, picked at the lift (nil: none, or caught).
     private(set) var lift: Lift?
+    /// A fling's lift heard nothing (#3065): its post waits for the glide to
+    /// slow under `MapFreeNav.flingRehearSpeed`.
+    private(set) var awaitsSlowdown = false
+    /// The map's speed on the screen at the last sample, in points a
+    /// second; nil before two samples.
+    private(set) var speed: Double?
     /// When the last sample was taken, and the camera's centre then.
     private var sampledAt: TimeInterval?
     private(set) var sampledCentre: CLLocationCoordinate2D?
@@ -31,6 +37,8 @@ struct MapFreeNavGlide {
     /// The pan let go and glides.
     mutating func glideBegan() {
         isGliding = true
+        awaitsSlowdown = false
+        speed = nil
         sampledAt = nil
         sampledCentre = nil
         slowSamples = 0
@@ -43,9 +51,38 @@ struct MapFreeNavGlide {
         lift = Lift(id: id, glide: glide, centre: centre, point: point)
     }
 
+    /// A fling let go (#3065): nothing heard at the lift; the glide's travel
+    /// kept for the post heard once it slows (`slowedForHearing`).
+    mutating func flung(glide: CGVector, centre: CLLocationCoordinate2D, point: CGPoint) {
+        lift = Lift(id: nil, glide: glide, centre: centre, point: point)
+        awaitsSlowdown = true
+    }
+
+    /// Whether a fling's glide has just slowed under `threshold` (points a
+    /// second on the screen): its post is heard now — once.
+    mutating func slowedForHearing(under threshold: Double = MapFreeNav.flingRehearSpeed) -> Bool {
+        guard awaitsSlowdown, isGliding, let speed, speed < threshold else { return false }
+        awaitsSlowdown = false
+        return true
+    }
+
+    /// The post `id` heard as the fling's glide slowed, its travel kept.
+    mutating func heardOnSlowdown(_ id: String?) {
+        guard let lift else { return }
+        self.lift = Lift(id: id, glide: lift.glide, centre: lift.centre, point: lift.point)
+    }
+
+    /// Whether a pan let go at `velocity` (points a second) is a fling
+    /// (#3065): faster than `threshold`, nothing is heard at its lift. Pure.
+    static func isFling(_ velocity: CGVector, above threshold: Double = MapFreeNav.flingSpeed) -> Bool {
+        hypot(Double(velocity.dx), Double(velocity.dy)) > threshold
+    }
+
     /// A gesture began, or the map rests: no glide.
     mutating func glideEnded() {
         isGliding = false
+        awaitsSlowdown = false
+        speed = nil
         lift = nil
         sampledAt = nil
         sampledCentre = nil
@@ -74,6 +111,7 @@ struct MapFreeNavGlide {
         guard elapsed >= MapFreeNav.minSampleInterval else { return false }
         sample(centre, at: time)
         let speed = Double(moved) / elapsed
+        self.speed = speed
         slowSamples = speed < MapFreeNav.stillSpeed ? slowSamples + 1 : 0
         return slowSamples >= MapFreeNav.stillSamples
     }
@@ -167,6 +205,29 @@ enum MapFreeNavLog {
         heardCause = ("lift", now)
         let delta = String(format: "Δ(%.0f, %.0f)", glide.dx, glide.dy)
         line("lift projected \(id ?? "-") \(delta)", now: now, since: movedAt.map { ("move", now - $0) })
+    }
+
+    /// A fling let go at `velocity` (#3065): nothing heard at its lift, its
+    /// glide `glide` points on.
+    static func flung(velocity: CGVector, glide: CGVector) {
+        let now = CACurrentMediaTime()
+        heardCause = ("fling", now)
+        let what = String(
+            format: "fling %.0f pt/s, nothing heard Δ(%.0f, %.0f)", hypot(velocity.dx, velocity.dy), glide.dx, glide.dy
+        )
+        line(what, now: now, since: movedAt.map { ("move", now - $0) })
+    }
+
+    /// The fling's glide slowed to `speed`: `id` heard, `remaining` points
+    /// still to run.
+    static func slowed(_ id: String?, speed: Double, remaining: CGVector) {
+        let now = CACurrentMediaTime()
+        let since = heardCause.map { ($0.0, now - $0.1) }
+        heardCause = ("slowed", now)
+        let what = String(
+            format: "slowed %.0f pt/s, heard %@ Δ(%.0f, %.0f)", speed, id ?? "-", remaining.dx, remaining.dy
+        )
+        line(what, now: now, since: since)
     }
 
     /// At rest, the viewfinder heard `id` instead of the lift's pick, or
