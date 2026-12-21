@@ -205,7 +205,7 @@ final class ConversationThreadViewController: UIViewController {
     /// its own at the top (2026-10-02): the status-bar blur is the only one.
     private let bottomEdge = SoftBottomEdge()
     /// A failed first load, with its way out (#797).
-    private let statusView = EmptyStateView()
+    let statusView = EmptyStateView()
     /// Under the bar while older history is on its way (#600): pinned to the
     /// screen rather than to the content, so it is where the reader is
     /// looking — at the top — whatever the scroll. Turns only while a page
@@ -272,15 +272,14 @@ final class ConversationThreadViewController: UIViewController {
     /// while the swap waited for its rise: they land plainly (#725).
     private var deliveredEarly: Set<String> = []
     private var peer = ConversationThreadPerson(id: nil, name: "", avatarURL: nil)
-    /// The conversation is a group (#2214): the header is its identity, and
-    /// each row is signed by its sender among `members`. Nil for a DM.
-    private var group: ConversationThreadGroup?
-    /// A channel's viewer who doesn't post (#2215): the bar in the
-    /// composer's place. Built the first time one is needed.
-    private var readerBar: ConversationReaderBar?
-    /// Whether the reader bar shows — what it was last told, not
-    /// `isHidden`, which stays false through its fade out (#2236).
-    private var readerBarShown = false
+    /// The conversation is a group (#2214): the header is its identity, and each row is signed by its sender among `members`. Nil for a DM.
+    var group: ConversationThreadGroup?
+    /// A channel's viewer who doesn't post (#2215): the bar in the composer's place. Built the first time one is needed.
+    var readerBar: ConversationReaderBar?
+    /// Whether the reader bar shows — what it was last told, not `isHidden`, which stays false through its fade out (#2236).
+    var readerBarShown = false
+    /// A channel the viewer can't read (#3053): its card over placeholders, in the history's place. Built when first needed.
+    var channelVeil: ConversationChannelVeilView?
     /// The reader bar's write is on its way (a join, a withdrawal).
     private var readerActionInFlight = false
     /// Where the viewer stands, while they don't post (#2215, #2217) — kept
@@ -328,7 +327,7 @@ final class ConversationThreadViewController: UIViewController {
     /// thread that answers at once, held their minimum once up, and "taking
     /// longer" with Try Again after 10 s. Injectable so a test steps it.
     var skeletonClock: LoadingClock = .system
-    private lazy var skeletonGate: SkeletonGate = {
+    lazy var skeletonGate: SkeletonGate = {
         let gate = SkeletonGate(clock: skeletonClock)
         // Only the bones' arrival redraws: they leave in the answer's cross-fade.
         gate.onSkeletonChange = { [weak self] shows in
@@ -1619,8 +1618,8 @@ final class ConversationThreadViewController: UIViewController {
             composeBar.isHidden = true
             let bar = readerBar ?? makeReaderBar()
             bar.setWorking(false)
-            bar.configure(standing: standing)
-            readerBarShown = !ConversationReaderBar.spec(for: standing).isEmpty
+            bar.configure(standing: standing, card: group?.channelCard)
+            readerBarShown = !ConversationReaderBar.spec(for: standing, card: group?.channelCard).isEmpty
         } else {
             composeBar.isHidden = false
             readerBar?.setWorking(false)
@@ -1628,9 +1627,10 @@ final class ConversationThreadViewController: UIViewController {
         }
         let footerChanged = barWasShown != readerBarShown || composerWasShown == composeBar.isHidden
         placeFooterFoot()
-        let animated = footerChanged && view.window != nil && transitionCoordinator == nil && hasRenderedContent
-            && !MotionPreference.reducesMotion
+        let animated = footerChanged && view.window != nil && transitionCoordinator == nil
+            && (hasRenderedContent || channelVeil != nil) && !MotionPreference.reducesMotion
         showReaderBar(readerBarShown, animated: animated)
+        renderChannelVeil()
     }
 
     /// The bar in or out — faded, the clearance moving with it, when

@@ -49,6 +49,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// pill menu's Send Message). Injected for the same reason as
         /// `openProfile`.
         public var openConversation: (ProfileID, ProfileIdentityStub?) -> Void
+        /// Fires the app's channel destination for a showcase's pin (#3053):
+        /// the channel's own thread, not the post about it. Injected for the
+        /// same reason as `openProfile`: Maps knows nothing of Messages.
+        public var openChannel: (ChannelOpening) -> Void
         /// Fires the app's place page for a favourite place (the row's long
         /// press, #2703). Injected for the same reason as
         /// `openProfile`.
@@ -135,6 +139,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             feedFeature: @escaping () -> any FeedFeatureBuilding,
             openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
+            openChannel: @escaping (ChannelOpening) -> Void,
             openPlace: @escaping (PlaceLink) -> Void,
             authorPosts: any MapAuthorPostLocating,
             seedsMockPlaces: Bool,
@@ -167,6 +172,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.feedFeature = feedFeature
             self.openProfile = openProfile
             self.openConversation = openConversation
+            self.openChannel = openChannel
             self.openPlace = openPlace
             self.authorPosts = authorPosts
             self.seedsMockPlaces = seedsMockPlaces
@@ -197,6 +203,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let feedFeature: () -> any FeedFeatureBuilding
     private let openProfile: (ProfileID, ProfileIdentityStub?) -> Void
     private let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
+    private let openChannel: (ChannelOpening) -> Void
     private let openPlace: (PlaceLink) -> Void
     private let authorPosts: any MapAuthorPostLocating
     /// The map's favourites (#2703), people and places in one list, shared
@@ -269,6 +276,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.feedFeature = dependencies.feedFeature
         self.openProfile = dependencies.openProfile
         self.openConversation = dependencies.openConversation
+        self.openChannel = dependencies.openChannel
         self.openPlace = dependencies.openPlace
         self.authorPosts = dependencies.authorPosts
         self.favorites = MapFavoritesStore(scope: storageScope)
@@ -410,6 +418,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             startHeardPlayback: { id in feedFeature().startHeardPlayback(of: id) },
             openProfile: openProfile,
             openConversation: openConversation,
+            openChannel: openChannel,
             openPlace: openPlace,
             authorPosts: authorPosts,
             countryAccess: countryAccess,

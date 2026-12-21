@@ -160,4 +160,12 @@ public protocol ChannelEmbedActing: AnyObject {
     func cancelJoinRequest(_ id: ConversationID) async throws -> ChannelEmbed.ViewerState
     /// Opens the channel's conversation (`AppRoute.conversation`).
     func open(_ id: ConversationID)
+    /// Opens the channel's own thread from a showcase (#3053): a tap on the
+    /// card outside its button, for any standing (`AppRoute.channel`).
+    func openChannel(_ opening: ChannelOpening)
+}
+
+extension ChannelEmbedActing {
+    /// Actions with no showcase route (a test's spy): the conversation.
+    public func openChannel(_ opening: ChannelOpening) { open(opening.channel.conversationID) }
 }

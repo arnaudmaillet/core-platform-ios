@@ -81,7 +81,7 @@ final class ConversationThreadDriver: ConversationThreadDriving {
     /// them.
     static let viewerName = "You"
 
-    private let viewModel: ConversationViewModel
+    let viewModel: ConversationViewModel
 
     /// The thread's last-known shape, per conversation (#1774).
     var presenceKey: String? { viewModel.currentConversationID.map { "thread.\($0.rawValue)" } }
@@ -103,10 +103,10 @@ final class ConversationThreadDriver: ConversationThreadDriving {
 
     private var peer = ConversationThreadPerson(id: nil, name: "", avatarURL: nil)
     /// The last transcript, kept so a late peer name re-signs the quotes.
-    private var lastMessages: [MessageDisplayModel]?
+    var lastMessages: [MessageDisplayModel]?
 
     /// A group's needs (#2214); nil: every conversation is drawn as a DM.
-    private let groupContext: GroupThreadContext?
+    let groupContext: GroupThreadContext?
     /// A shared post's Forward (#2720); nil, no Forward.
     let postSharing: (any PostSharing)?
     /// A shared post's reader (#2721); nil, a tap takes the post's route.
@@ -127,8 +127,22 @@ final class ConversationThreadDriver: ConversationThreadDriving {
     /// private now", and offers nothing more.
     private(set) var closedAt: Date?
     private var audienceWatch: Task<Void, Never>?
-    /// How often a public group's reader checks it is still public (#2217).
+    /// How often a public group's reader checks it is still public (#2217),
+    /// and a requester whether they were let in (#3053).
     var audienceWatchInterval: Duration = .seconds(5)
+
+    /// A showcase's opening (#3053): the channel drawn from its card on the
+    /// push's first frame, the author's words on the thread's card.
+    var channelOpening: ChannelOpening?
+    /// The history not read yet (#3053): the opening said the viewer may
+    /// not read it. Read once they may (`channelStandingDidChange`).
+    var historyHeld = false
+    /// The card stands over the history (#3053): what the view model reads
+    /// is not forwarded — the screen draws placeholders, never messages.
+    var historyVeiled = false
+    /// A pending request's watch (#3053): let in while on screen, the
+    /// thread shows it.
+    var requestWatch: Task<Void, Never>?
 
     func takeOpeningMessageID() -> String? {
         defer { openingMessageID = nil }
@@ -186,7 +200,10 @@ final class ConversationThreadDriver: ConversationThreadDriving {
         hasForwardedMute = false
         forwardMuted()
         resolveViewer()
-        viewModel.viewDidLoad()
+        // A showcase's channel the viewer may not read (#3053): its history
+        // is never asked for, so none of it is on the device.
+        historyHeld = holdsHistoryAtOpening
+        if !historyHeld { viewModel.viewDidLoad() }
         loadGroup()
     }
 
@@ -204,6 +221,10 @@ final class ConversationThreadDriver: ConversationThreadDriving {
         // again below.
         if known == .channel, group == nil, let identity = context.knownIdentity(id), identity.kind == .channel {
             adoptChannel(identity)
+        }
+        // A showcase's channel (#3053): drawn from its card at once.
+        if group == nil, let opening = channelOpening, context.kinds.contains(.channel) {
+            adoptChannel(Self.identity(of: opening.channel))
         }
         // A group the viewer follows, from its inbox row (#2217): its bar
         // from the push's first frame — never the composer coming and going.
@@ -443,11 +464,23 @@ final class ConversationThreadDriver: ConversationThreadDriving {
     /// A channel as the screen draws it (#2215): its name, photo and
     /// subscriber count in the header, every post signed by it, and — for a
     /// viewer who doesn't post — where they stand.
-    static func channel(identity: ConversationIdentity) -> ConversationThreadGroup {
-        ConversationThreadGroup(
-            name: identity.name.isEmpty ? "Channel" : identity.name, photoURL: identity.photoURL,
+    ///
+    /// Where the viewer may not read it, its card (#3053): `pitch` and
+    /// `availability` are a showcase's, when it was opened from one.
+    static func channel(
+        identity: ConversationIdentity, pitch: ChannelPitch? = nil, availability: ChannelEmbed.Availability = .available
+    ) -> ConversationThreadGroup {
+        let name = identity.name.isEmpty ? "Channel" : identity.name
+        let standing = readerStanding(for: identity)
+        return ConversationThreadGroup(
+            name: name, photoURL: identity.photoURL,
             subtitle: ChannelCopy.subscriberCount(identity.subscriberCount), members: [:],
-            isChannel: true, readerStanding: readerStanding(for: identity)
+            isChannel: true, readerStanding: standing,
+            channelCard: ConversationChannelCard.card(
+                name: name, photoURL: identity.photoURL, subscriberCount: identity.subscriberCount,
+                description: identity.description, standing: standing, isPrivate: identity.visibility == .private,
+                availability: availability, pitch: pitch
+            )
         )
     }
 
@@ -470,9 +503,15 @@ final class ConversationThreadDriver: ConversationThreadDriving {
         }
     }
 
-    private func adoptChannel(_ identity: ConversationIdentity) {
+    func adoptChannel(_ identity: ConversationIdentity) {
         channelIdentity = identity
-        adoptGroup(Self.channel(identity: identity))
+        let shown = Self.channel(identity: identity, pitch: channelOpening?.pitch, availability: openingAvailability)
+        // Veiled BEFORE the screen hears of it (#3053): the transcript the
+        // adoption forwards again is dropped, never drawn under the card.
+        let wasVeiled = historyVeiled
+        historyVeiled = shown.channelCard != nil
+        adoptGroup(shown)
+        channelStandingDidChange(wasVeiled: wasVeiled)
     }
 
     /// Join or Request to Join (#2215): a public channel subscribes at
@@ -688,7 +727,7 @@ final class ConversationThreadDriver: ConversationThreadDriving {
         onMutedChange?(muted)
     }
 
-    func refresh() { viewModel.refresh() }
+    func refresh() { if !historyHeld { viewModel.refresh() } }
     func loadOlder() { viewModel.loadOlder() }
     func send(_ text: String) { viewModel.send(text) }
 
@@ -741,6 +780,8 @@ final class ConversationThreadDriver: ConversationThreadDriving {
             if closedAt != nil, let lastMessages { return forward(.content(lastMessages)) }
             onPhaseChange?(.failed(message))
         case .content(let models):
+            // Under the card (#3053), nothing read reaches the screen.
+            guard !historyVeiled else { return }
             lastMessages = models
             let names = group?.members.compactMapValues { $0.name.isEmpty ? nil : $0.name } ?? [:]
             let messages = Self.messages(from: models, peerName: peer.name, names: names)

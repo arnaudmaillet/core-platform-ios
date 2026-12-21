@@ -60,6 +60,11 @@ public enum AppRoute: Equatable, Sendable {
     /// push lands on its bubble, brought into view and flashed, rather than
     /// at the tail. A message outside the loaded history leaves the tail.
     case conversationMessage(ConversationID, messageID: String)
+    /// A channel opened from a showcase (#3053) — its pin on the map, or a
+    /// tap on its card outside the button: the channel's own thread, drawn
+    /// from what the card knows, its history unread while joining waits for
+    /// an admin.
+    case channel(ChannelOpening)
     /// Open a direct-message thread with a profile, finding or creating the
     /// conversation as needed. The stub carries whatever identity the origin
     /// was already rendering — a picker row, a suggestion, a map pin — so the

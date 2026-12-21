@@ -391,6 +391,22 @@ final class MockConversationBook: @unchecked Sendable {
         }
     }
 
+    /// The viewer's waiting requests, each approved by its channel's owner
+    /// (#3053) — the scripted answer `-mock-channel-accept-after` makes, the
+    /// mock having no other account to make it, so a requester can watch
+    /// the blur leave with the thread open. The channels they were let in.
+    func approveViewerRequestsByOwner(now: Int64) -> [String] {
+        lock.withLock {
+            var approved: [String] = []
+            for (id, record) in records where record.joinRequests.contains(where: { $0.profileID == viewer }) {
+                guard let owner = record.members.first(where: { $0.value == .owner })?.key else { continue }
+                _ = handle(.answerJoinRequest(viewer: owner, conversationID: id, requester: viewer, approve: true), now: now)
+                approved.append(id)
+            }
+            return approved
+        }
+    }
+
     /// Whether `profile` posts in channel `id` (#2215): its owner and admins.
     func publishes(_ profile: String, in id: String) -> Bool {
         lock.withLock {

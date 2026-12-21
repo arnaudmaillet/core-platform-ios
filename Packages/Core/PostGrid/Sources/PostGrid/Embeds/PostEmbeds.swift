@@ -25,6 +25,12 @@ public enum PostEmbeds {
         drawn ? embed : nil
     }
 
+    /// A showcase post's author and words, as the channel's thread keeps
+    /// them on its card (#3053); nil for a post with no words.
+    public static func pitch(of post: GalleryPost) -> ChannelPitch? {
+        ChannelPitch.of(authorName: post.authorName ?? post.authorHandle, avatarURL: post.authorAvatarURL, text: post.caption)
+    }
+
     /// The longest caption a showcase's share text carries — the voice's
     /// (#2208), so the two read alike in the system sheet.
     public static let shareCaptionLimit = 80
@@ -121,5 +127,7 @@ public enum ChannelEmbedCopy {
 
     /// The cancel's confirmation.
     public static let cancelRequestTitle = "Cancel Request"
+    /// What VoiceOver adds to the card: a tap on it opens the channel (#3053).
+    public static let openChannelHint = "Opens the channel"
     public static let cancelRequestMessage = "Your request to join will be withdrawn."
 }

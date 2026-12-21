@@ -171,11 +171,15 @@ struct ConversationThreadGroup: Equatable, Sendable {
     let faces: [GroupAvatarFace]
     /// Everyone in the group, the viewer included; 0 when not known.
     let memberCount: Int
+    /// A channel the viewer can't read (#3053): the card centred over the
+    /// history's placeholders, or over nothing (banned, deleted, private).
+    /// Nil: the history is drawn.
+    let channelCard: ConversationChannelCard?
 
     init(
         name: String, photoURL: URL?, subtitle: String, members: [ProfileID: ConversationThreadPerson],
         isChannel: Bool = false, readerStanding: ConversationThreadReaderStanding? = nil,
-        faces: [GroupAvatarFace] = [], memberCount: Int = 0
+        faces: [GroupAvatarFace] = [], memberCount: Int = 0, channelCard: ConversationChannelCard? = nil
     ) {
         self.name = name
         self.photoURL = photoURL
@@ -185,6 +189,7 @@ struct ConversationThreadGroup: Equatable, Sendable {
         self.readerStanding = readerStanding
         self.faces = faces
         self.memberCount = memberCount
+        self.channelCard = channelCard
     }
 
     /// What the header pill draws for a group (#2233): its photo, else its
