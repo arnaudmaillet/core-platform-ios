@@ -191,24 +191,36 @@ enum MapFacesShaders {
         b = s * unit + (box - s);
     }
 
-    // The right tip of the badge's cut: the last place, walking the outline
-    // down from its right end, where a circle of `r` fits between the
-    // picture's edge (`inset` inside the outline) and the cut, on a face
-    // `box` radii wide and tall whose round badge of radius `markR` is
-    // centred at `markY`, `gap` round it. `AvatarMarkCut.tip(…mark:)`'s
-    // twin, line for line.
+    // The point of the bottom-right edge `walked` along it from its right
+    // end: the corner's quarter by angle (0…π/2), then a wide face's flat
+    // bottom in toward the axis by length, `run` long (#3072).
+    // `AvatarMarkCut.bottomPoint`'s twin.
+    static void bottomPoint(float walked, float n, float2 box, float run, thread float2 &b, thread float2 &normal) {
+        if (walked <= 1.5707963) { outlinePoint(walked, n, box, b, normal); return; }
+        b = float2(run - (walked - 1.5707963), box.y);
+        normal = float2(0.0, 1.0);
+    }
+
+    // The right tip of the badge's cut: the last place, walking the edge
+    // from its right end round the corner and, on a wide face, along its
+    // flat bottom (#3072: the tip stopped at the corner, and the cut took the
+    // whole run), where a circle of `r` fits between the picture's edge
+    // (`inset` inside the outline) and the cut, on a face `box` radii wide
+    // and tall whose round badge of radius `markR` is centred at `markY`,
+    // `gap` round it. `AvatarMarkCut.tip(…mark:)`'s twin, line for line.
     static void markTip(float n, float r, float inset, float2 box, float markY, float markR, float gap,
                         thread float2 &centre, thread float2 &toOutline, thread float2 &toCut) {
+        float run = max(box.x - min(box.x, box.y), 0.0);
         float clear = 0.0;
-        float inside = 1.5707963;
+        float inside = 1.5707963 + run;
         float2 b; float2 normal;
         for (int i = 0; i < 32; i++) {
             float middle = 0.5 * (clear + inside);
-            outlinePoint(middle, n, box, b, normal);
+            bottomPoint(middle, n, box, run, b, normal);
             float2 c = b - (inset + r) * normal;
             if (length(c - float2(0.0, markY)) - markR - gap > r) { clear = middle; } else { inside = middle; }
         }
-        outlinePoint(clear, n, box, b, normal);
+        bottomPoint(clear, n, box, run, b, normal);
         centre = b - (inset + r) * normal;
         float2 m = centre - float2(0.0, markY);
         toOutline = normal;
@@ -262,8 +274,9 @@ enum MapFacesShaders {
         o.tipRadius = kRoundTip * markD; o.tipInset = 0.0;
         if (markD > 0.0 && o.radiusPx > 0.0) {
             // The tip's least rounding is in pixels: the smallest faces keep
-            // round tips (#2756).
-            o.tipRadius = max(kRoundTip * markD, kMarkMinTipPx / o.radiusPx);
+            // round tips (#2756) — never past the badge's radius, so a cut
+            // closing to nothing closes (#3072).
+            o.tipRadius = max(kRoundTip * markD, min(kMarkMinTipPx / o.radiusPx, 0.5 * markD));
             o.tipInset = o.rimPx / o.radiusPx;
             markTip(faceExponent(faceCorner(f.flags)), o.tipRadius, o.tipInset, o.box, o.markY, o.markR, o.markGap,
                     o.tipCentre, o.tipToOutline, o.tipToCut);
@@ -327,7 +340,13 @@ enum MapFacesShaders {
         float turn = toOutline.x * toCut.y - toOutline.y * toCut.x;
         float fromOutline = (toOutline.x * w.y - toOutline.y * w.x) * turn;
         float intoCut = (w.x * toCut.y - w.y * toCut.x) * turn;
-        if (fromOutline < 0.0 || intoCut < 0.0) { return plain; }
+        // ⚠️ NO CORNER, NO TIP (PR #3082's captures, 2026-12-21: a soundless
+        // heard text bubble blanked for 2–5 frames as it grew). A closing
+        // badge that no longer reaches the picture sends `markTip`'s walk to
+        // the axis, where, in floats, the tip's two directions are one: every
+        // point passed the sector's test and the face shrank to the tip's
+        // circle. With no corner between them the cut is the plain one.
+        if (fromOutline < 0.0 || intoCut < 0.0 || abs(turn) < 1e-6) { return plain; }
         return length(w) - r;
     }
 
@@ -515,9 +534,11 @@ enum MapFacesShaders {
         float4 dotColor = float4(float3(1.0) * ringA, ringA) + float4(0.0, 0.0, 0.0, 0.35 * edge);
 
         float4 color = mix(face, dotColor, in.dotMix);
-        // The bubble's hairline, just outside it (#2925).
+        // The bubble's hairline, just outside it (#2925) — round its cut too
+        // (#3072): the edge the fill and its rim follow, never the uncut one.
         if (bubble) {
-            float hair = coverage(dpxFace - 0.5 * u.view.z) * (1.0 - aDisc) * (1.0 - in.dotMix);
+            float outer = marked ? max(dCut - in.rimPx, dpxFace) : dpxFace;
+            float hair = coverage(outer - 0.5 * u.view.z) * (1.0 - coverage(outer)) * (1.0 - in.dotMix);
             color += float4(0.0, 0.0, 0.0, 0.14 * hair);
         }
         // ⚠️ NO HALO HERE (#2792, the owner on the device 2026-12-08): the
@@ -601,7 +622,7 @@ enum MapFacesShaders {
     static void handoffTip(float outlineR, float corner, float aspect, float rim, float ppp, float markD,
                            thread float4 &tip, thread float4 &dirs) {
         float rr = max(outlineR, 0.01);
-        float r = max(kRoundTip * markD, kMarkMinTipPx / (rr * ppp));
+        float r = max(kRoundTip * markD, min(kMarkMinTipPx / (rr * ppp), 0.5 * markD));
         float inset = rim / rr;
         float2 box = faceHalf(aspect);
         float2 c; float2 o; float2 k;
