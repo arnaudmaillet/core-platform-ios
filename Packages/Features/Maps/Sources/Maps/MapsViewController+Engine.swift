@@ -4,9 +4,10 @@ import UIKit
 
 // The map's engine (#2612): Mapbox's, in every build since #2675.
 extension MapsViewController {
-    /// The Mapbox canvas. A build without the public token (CI, a checkout
-    /// without `Config/Mapbox.local.xcconfig`) still builds it: Mapbox draws
-    /// its empty canvas, and the console says so once.
+    /// The Mapbox canvas. A build without the public token (a simulator
+    /// build, CI, a checkout without `Config/Mapbox.local.xcconfig`) still
+    /// builds it: the map starts on a plain ground the faces draw on
+    /// (`MapboxTokenlessStyle`), and the console says so once.
     static func makeCanvas(
         imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)?,
@@ -16,7 +17,8 @@ extension MapsViewController {
         if !MapFlags.hasPublicToken(bundle.object(forInfoDictionaryKey: "MBXAccessToken") as? String),
            !Self.saidTokenIsMissing {
             Self.saidTokenIsMissing = true
-            print("[map] the build has no Mapbox public token (Config/Mapbox.local.xcconfig): the map is empty")
+            print("[map] the build has no Mapbox public token (a simulator build, or no Config/Mapbox.local.xcconfig): "
+                + "the map draws a plain ground")
         }
         return MapboxCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)
     }
