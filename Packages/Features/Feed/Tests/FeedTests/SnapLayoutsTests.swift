@@ -389,7 +389,9 @@ struct SnapLayoutsTests {
         #expect(!band.isHidden)
         let order = media.subviews
         let scrim = order.firstIndex(of: media.scrimClip) ?? -2
-        #expect(order.firstIndex(of: band) == scrim + 1, "not over the scrim")
+        // Over the scrim, with Instagram's gradient between the two (#3012).
+        #expect(order.indices.contains(scrim + 1) && order[scrim + 1] is SnapInstagramScrimView, "no gradient over the scrim")
+        #expect(order.firstIndex(of: band) == scrim + 2, "not over the scrim and its gradient")
         #expect(abs(band.frame.minY - media.mediaPageBar.frame.minY) < 0.5, "the band does not start at the strip")
         #expect(abs(band.frame.maxY - media.bounds.maxY) < 0.5, "the band stops short of the bottom")
         let rows = Array(stride(from: CGFloat(0), through: band.bounds.height, by: 4))

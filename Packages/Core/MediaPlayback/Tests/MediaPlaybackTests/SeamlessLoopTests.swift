@@ -94,7 +94,10 @@ struct SeamlessLoopTests {
         #expect(abs(hole) <= 1.0 / 60,
                 "the loop's seam left \(Int((hole * 1_000).rounded())) ms between the end and the next start")
         print(String(format: "[seam] the loop's clock hole: %.1f ms", hole * 1_000))
-        #expect(controller.seamlessLoops.values.first?.wraps ?? 0 >= 1, "the wrap was not the queue's")
+        // The queue's move reaches the loop on the main queue, after the new
+        // item shows in `currentItem` (the test read it first): wait for it.
+        let queueWrapped = await settle { (controller.seamlessLoops.values.first?.wraps ?? 0) >= 1 }
+        #expect(queueWrapped, "the wrap was not the queue's")
         #expect(next.item !== last.item, "the next turn was a seek on the same item")
     }
 
