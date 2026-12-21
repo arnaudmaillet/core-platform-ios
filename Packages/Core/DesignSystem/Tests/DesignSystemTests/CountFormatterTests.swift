@@ -21,7 +21,7 @@ struct CountFormatterTests {
         #expect(CountFormatter.compactString(for: 1_000) == "1K")
         #expect(CountFormatter.compactString(for: 1_100) == "1.1K")
         #expect(CountFormatter.compactString(for: 1_240) == "1.2K")
-        #expect(CountFormatter.compactString(for: 12_500) == "12.5K")
+        #expect(CountFormatter.compactString(for: 12_500) == "12K")
         #expect(CountFormatter.compactString(for: 999_000) == "999K")
     }
 
@@ -29,8 +29,26 @@ struct CountFormatterTests {
     func millions() {
         #expect(CountFormatter.compactString(for: 1_000_000) == "1M")
         #expect(CountFormatter.compactString(for: 1_500_000) == "1.5M")
-        #expect(CountFormatter.compactString(for: 12_300_000) == "12.3M")
-        #expect(CountFormatter.compactString(for: 1_000_000_000) == "1000M")
+        #expect(CountFormatter.compactString(for: 12_300_000) == "12M")
+        #expect(CountFormatter.compactString(for: 999_999_999) == "999M")
+    }
+
+    /// One decimal under 10 of a unit, none from 10; billions as B (the
+    /// owner, 2026-12-20).
+    @Test("From 10 of a unit, no decimal; billions as B")
+    func noDecimalFromTenAndBillions() {
+        #expect(CountFormatter.compactString(for: 9_999) == "9.9K")
+        #expect(CountFormatter.compactString(for: 10_000) == "10K")
+        #expect(CountFormatter.compactString(for: 12_900) == "12K", "rounded up")
+        #expect(CountFormatter.compactString(for: 88_888) == "88K")
+        #expect(CountFormatter.compactString(for: 123_456) == "123K")
+        #expect(CountFormatter.compactString(for: 9_999_999) == "9.9M")
+        #expect(CountFormatter.compactString(for: 88_888_888) == "88M")
+        #expect(CountFormatter.compactString(for: 123_456_789) == "123M")
+        #expect(CountFormatter.compactString(for: 1_000_000_000) == "1B")
+        #expect(CountFormatter.compactString(for: 2_400_000_000) == "2.4B")
+        #expect(CountFormatter.compactString(for: 8_888_899_999) == "8.8B")
+        #expect(CountFormatter.compactString(for: 123_400_000_000) == "123B")
     }
 
     /// The rule the whole formatter exists to enforce. Rounding would let a
@@ -41,7 +59,7 @@ struct CountFormatterTests {
         #expect(CountFormatter.compactString(for: 1_999) == "1.9K")
         #expect(CountFormatter.compactString(for: 1_990) == "1.9K")
         #expect(CountFormatter.compactString(for: 1_099) == "1K")
-        #expect(CountFormatter.compactString(for: 999_999) == "999.9K")
+        #expect(CountFormatter.compactString(for: 999_999) == "999K")
         #expect(CountFormatter.compactString(for: 1_999_999) == "1.9M")
     }
 
@@ -51,7 +69,7 @@ struct CountFormatterTests {
     func boundaries() {
         #expect(CountFormatter.compactString(for: 999) == "999")
         #expect(CountFormatter.compactString(for: 1_000) == "1K")
-        #expect(CountFormatter.compactString(for: 999_999) == "999.9K")
+        #expect(CountFormatter.compactString(for: 999_999) == "999K")
         #expect(CountFormatter.compactString(for: 1_000_000) == "1M")
     }
 

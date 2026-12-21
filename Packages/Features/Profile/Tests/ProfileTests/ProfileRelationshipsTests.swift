@@ -787,7 +787,7 @@ struct ProfileRelationshipsViewModelTests {
             subject: subject(followerCount: .exact(12_400), followingCount: .atLeast(200)),
             repository: StubRelationshipsProvider()
         )
-        #expect(viewModel.segmentTitles == ["12.4K Followers", "200+ Following", "Friends"])
+        #expect(viewModel.segmentTitles == ["12K Followers", "200+ Following", "Friends"])
     }
 
     @Test func anUnavailableCountDegradesToTheBareNoun() {

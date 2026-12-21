@@ -90,7 +90,7 @@ struct ProfileRelationshipsSegmentFitTests {
         let controller = makeController(
             followers: .exact(12_400), following: .atLeast(200), width: DeviceWidth.narrow
         )
-        #expect(titles(controller) == ["12.4K Followers", "200+ Following", "Friends"])
+        #expect(titles(controller) == ["12K Followers", "200+ Following", "Friends"])
     }
 
     /// Whatever the titles end up being, no segment may be blank and there
@@ -123,7 +123,7 @@ struct ProfileRelationshipsSegmentFitTests {
             ))
         }
         #expect(Set(rendered.map { $0.joined(separator: "|") }).count == 1)
-        #expect(rendered[0] == ["12.4K Followers", "200+ Following", "Friends"])
+        #expect(rendered[0] == ["12K Followers", "200+ Following", "Friends"])
     }
 }
 
