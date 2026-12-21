@@ -200,6 +200,9 @@ extension MapsViewController: MapCanvasDelegate {
                 break
             }
         }
+        // A channel's showcase opens the channel itself (#3053), not the
+        // post about it.
+        if openShowcaseChannel(of: annotation) { return }
         let face = Self.face(of: annotation)
         // A heard text post's tile pushes as every text face does (#3019).
         let presentation = MapMarkerPresentation(face: face, reducesMotion: HeroMotionPolicy.prefersNativePush)

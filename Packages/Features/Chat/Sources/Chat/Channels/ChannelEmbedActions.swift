@@ -19,7 +19,9 @@ import Foundation
 ///   on. chat.v1 has no muted subscription, so the app writes the mute, as
 ///   a group's Follow does (#2217).
 /// - **Open** routes to the conversation (`AppRoute.conversation`), the
-///   path every other channel row takes.
+///   path every other channel row takes; **a tap on the card itself**
+///   routes to the channel's thread from its showcase (`AppRoute.channel`,
+///   #3053), for any standing.
 @MainActor
 final class ChannelEmbedActions: ChannelEmbedActing {
     private let service: any ConversationManaging
@@ -63,6 +65,12 @@ final class ChannelEmbedActions: ChannelEmbedActing {
 
     func open(_ id: ConversationID) {
         router?.route(to: .conversation(id))
+    }
+
+    /// A tap on the card outside its button (#3053): the channel's own
+    /// thread, whatever the viewer's standing.
+    func openChannel(_ opening: ChannelOpening) {
+        router?.route(to: .channel(opening))
     }
 
     /// The card's words for a standing: an owner and an admin are members
