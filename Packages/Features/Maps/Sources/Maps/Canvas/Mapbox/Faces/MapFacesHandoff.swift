@@ -467,8 +467,23 @@ struct MapHaloHandoffUniforms: Equatable {
     var aspects = SIMD4<Float>(1, 1, 0, 0)
     /// The halo's wave (#2952): x how far the drop's head stretches along
     /// a wide face's long side, its width over its height (1 a disc,
-    /// `MapHaloShape.waveStretch`).
+    /// `MapHaloShape.waveStretch`). The reticle's hand-over (#3073,
+    /// `fromReticle`): y how much of the ring is left, 1 → 0 (0: none), zw
+    /// the reticle's centre (points).
     var wave = SIMD4<Float>(1, 0, 0, 0)
+
+    /// The resting halo as the reticle's ring becoming it (#3073): `blend`
+    /// 0 the ring round `reticle`, 1 the halo; its quad grown over the ring.
+    mutating func fromReticle(at reticle: CGPoint, blend: Double) {
+        wave.y = Float(1 - min(max(blend, 0), 1))
+        wave.z = Float(reticle.x)
+        wave.w = Float(reticle.y)
+        let reach = Float(MapReticleBlend.ringRadius + MapReticleBlend.ringWidth) + 2
+        bounds = SIMD4(
+            min(bounds.x, wave.z - reach), min(bounds.y, wave.w - reach),
+            max(bounds.z, wave.z + reach), max(bounds.w, wave.w + reach)
+        )
+    }
 
     /// Until the frame says (`MapFacesScene.stepHandoff` sets it).
     static let defaultPixelsPerPoint = 3.0

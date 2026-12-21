@@ -126,6 +126,11 @@ enum MapFacesShaders {
     constant float2 kHaloOpacity = float2(\(MapFaceHalo.restOpacity), \(MapFaceHalo.fullOpacity));
     constant float3 kHaloStart = float3(\(MapFaceHalo.start.x), \(MapFaceHalo.start.y), \(MapFaceHalo.start.z));
     constant float3 kHaloEnd = float3(\(MapFaceHalo.end.x), \(MapFaceHalo.end.y), \(MapFaceHalo.end.z));
+    // The reticle's ring as it hands over to the heard face (#3073,
+    // `MapReticleBlend`): its centre line's radius, its width, its opacity.
+    constant float3 kReticleRing = float3(
+        \(MapReticleBlend.ringRadius), \(MapReticleBlend.ringWidth), \(MapReticleBlend.opacity)
+    );
 
     static float2 cellOrigin(uint cell, FaceUniforms u) {
         uint perRow = uint(u.misc.z);
@@ -688,6 +693,33 @@ enum MapFacesShaders {
         return coverage(min(picture, (length(m) - 0.5 * h.cuts.x) * rr) * ppp);
     }
 
+    // THE RETICLE'S RING BECOMES THE HEARD FACE'S HALO (#3073, the owner
+    // 2026-12-21): the ring at `wave.zw`, morphed in place into the halo's
+    // shape `d` by `1 − wave.y` — its distance a blend of the two, its band
+    // from the ring's width to the halo's reach, its colour from white to
+    // the gradient, its strength from the ring's to the glow's. Drawn over
+    // the faces while it morphs (`MapFacesDrawList.halosOver`), so the ring
+    // is seen leaving the reticle and wrapping the face: inside the face
+    // (`dTo`, its visible edge) the ring fades out as it becomes the halo and
+    // the glow never shows — at 1 it IS the halo round its opaque face, which
+    // the pass under the face takes over (`wave.y` 0: never called).
+    // `MapReticleBlend` is its twin. The white ring keeps the reticle's soft
+    // dark shadow a little lower, so it reads over a white face.
+    static float4 reticleMorph(float2 p, float d, float dTo, float g, constant HandoffUniforms &h) {
+        float e = 1.0 - clamp(h.wave.y, 0.0, 1.0);
+        float ppp = max(h.cuts.w, 1.0);
+        float shape = mix(length(p - h.wave.zw) - kReticleRing.x, d, e);
+        float low = mix(length(p - h.wave.zw - float2(0.0, 0.75)) - kReticleRing.x, d, e);
+        float width = mix(kReticleRing.y, kHaloReach.x, e);
+        float aa = 0.5 / ppp;
+        float keep = 1.0 - e * coverage(dTo * ppp);
+        float ring = (1.0 - smoothstep(-aa, aa, abs(shape) - 0.5 * width)) * kReticleRing.z * keep;
+        float shade = 0.35 * (1.0 - smoothstep(-0.5, 1.75, abs(low) - 0.5 * width)) * kReticleRing.z * keep;
+        float4 white = float4(float3(ring), ring + shade * (1.0 - ring));
+        float glow = handoffGlow(shape, h.view.w) * h.view.z * (1.0 - coverage(dTo * ppp));
+        return mix(white, float4(mix(kHaloStart, kHaloEnd, g) * glow, glow), e);
+    }
+
     // One point of the halo's pass (`handoffFragment`), its faces' tips found
     // (`handoffTips`): the tests run it on the GPU too.
     static float4 handoffColour(float2 p, constant HandoffUniforms &h, float4 fromTip, float4 fromDirs,
@@ -755,6 +787,7 @@ enum MapFacesShaders {
         // along its axis, turning slowly round the face (#2831).
         float2 axis = length(h.aspects.zw) > 0.5 ? h.aspects.zw : float2(0.70710678, -0.70710678);
         float g = clamp(0.5 + dot(p - h.head.xy, axis) / max(h.head.z, 24.0) * 0.5, 0.0, 1.0);
+        if (h.wave.y > 0.0) { return reticleMorph(p, d, dTo, g, h); }
         return float4(mix(kHaloStart, kHaloEnd, g) * glow, glow);
     }
 
