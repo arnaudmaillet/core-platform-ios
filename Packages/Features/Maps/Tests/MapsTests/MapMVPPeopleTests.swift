@@ -63,18 +63,18 @@ struct MapFaceAuthorMarkTests {
         #expect(MapSoundToggleView.target == 44)
     }
 
-    /// The offset: the badge's centre a quarter of its diameter below the
-    /// face's bottom edge — on a circle, a tile and a face at its media's
-    /// shape alike — and a tap on the badge opens its face.
-    @Test func theBadgeHangsAQuarterOfItsDiameterBelowTheFace() throws {
-        #expect(MapFaceMark.centreOffset(halfHeight: 24, diameter: 16) == 28)
+    /// The offset: the badge's centre a tenth of its diameter below the
+    /// face's bottom edge (#3071) — on a circle, a tile and a face at its
+    /// media's shape alike — and a tap on the badge opens its face.
+    @Test func theBadgeHangsATenthOfItsDiameterBelowTheFace() throws {
+        #expect(abs(MapFaceMark.centreOffset(halfHeight: 24, diameter: 16) - 25.6) < 1e-9)
         let portrait = MapFaceSlot(
             id: "a", centre: CGPoint(x: 100, y: 100), radius: 40, isDot: false, tier: .topSecond,
             corner: 10, markDiameter: 0.45, aspect: 0.8
         )
         let badge = try #require(portrait.badge)
         let bottom = 100 + portrait.halves.height
-        #expect(abs(Double(badge.centre.y) - (bottom + 18 * 0.25)) < 1e-9 && abs(badge.radius - 9) < 1e-9)
+        #expect(abs(Double(badge.centre.y) - (bottom + 18 * 0.10)) < 1e-9 && abs(badge.radius - 9) < 1e-9)
         #expect(badge.centre.x == 100)
         // A tap on the badge's lower half, outside the face, opens the face.
         let below = CGPoint(x: 100, y: badge.centre.y + 6)
