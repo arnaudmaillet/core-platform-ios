@@ -36,6 +36,9 @@ struct Glyph {
     var trim: CGFloat = 1
     /// Its own optical size (`optical`, #2954), when not the family's.
     var optical: CGFloat?
+    /// The drawing's x its advance is centred on (`centreX`, #3057), when not
+    /// its ink box's middle: see `TemplateWriter.centreX`.
+    var centreX: CGFloat?
     var source: String { "\(root)/\(folder)/source" }
     var previews: String { "\(root)/\(folder)/previews" }
 }
@@ -47,7 +50,8 @@ let family: [Glyph] = (manifest["glyphs"] as! [[String: Any]]).map {
     let optical = ($0["size"] as? String) == "optical" || own != nil
     return Glyph(folder: $0["folder"] as! String, file: $0["file"] as! String, name: $0["symbol"] as! String,
                  height: optical ? nil : CGFloat(($0["height"] as! NSNumber).doubleValue),
-                 trim: CGFloat((($0["opticalTrim"] as? NSNumber) ?? 1).doubleValue), optical: own)
+                 trim: CGFloat((($0["opticalTrim"] as? NSNumber) ?? 1).doubleValue), optical: own,
+                 centreX: ($0["centreX"] as? NSNumber).map { CGFloat($0.doubleValue) })
 }
 /// The glyphs the optical size is read from: the family's lock, bell and
 /// emote, which Settings draws beside the sixteen and the owner validated
@@ -71,6 +75,8 @@ let filledShapes: Set<String> = ["core.bell"]
 /// weigh, so their ink is thinned all round as the pencils' is.
 let filledOutlines: Set<String> = ([
     "core.heart", "core.friends", "core.megaphone", "core.login", "core.logout", "core.signup",
+    // Unfollow: the owner's profile with a badge (`profils.py`, 2026-12-20), a filled outline too.
+    "core.unfollow",
     // Settings' sixteen (#2894, part C).
     "core.account", "core.key", "core.family", "core.wallet", "core.target", "core.shield.check", "core.eye",
     "core.activity", "core.playback", "core.display", "core.photo.comment", "core.globe", "core.storage",
@@ -148,7 +154,7 @@ func build(_ g: Glyph, log: Bool = true) -> Built {
         print("\(g.name)\(suffix): optical size \(fmt(opticalSize(outline) * scale)) (target \(fmt(target))), \(fmt(box.width * scale)) × \(fmt(box.height * scale)) units")
     }
     if log { print("\(g.name)\(suffix): scale \(fmt(scale)), stroke \(fmt(CGFloat(strokeWidth(outline)) * scale)) units measured, height \(fmt(box.height * scale)) (target \(fmt(target))); fill box off by \(fmt(filled.boundingBoxOfPath.width - box.width)) × \(fmt(filled.boundingBoxOfPath.height - box.height))") }
-    let writer = TemplateWriter(headPath: headPath, outDir: outDir, previewDir: g.previews, scale: scale, box: box)
+    let writer = TemplateWriter(headPath: headPath, outDir: outDir, previewDir: g.previews, scale: scale, box: box, centreX: g.centreX)
     return Built(outline: outline, filled: filled, scale: scale, writer: writer)
 }
 

@@ -40,15 +40,15 @@ Source : `core-platform-ios/docs/design/icon-inventory-2026-12-13.md` (section 4
 | Icône | Glyphes SF | Sites restants | Statut |
 |---|---|---|---|
 | `profil-cercle` | `person.crop.circle`, `person.crop.circle.fill` | 8 | installée |
-| `inscription` | `person.badge.plus`, `person.crop.circle.badge.plus` | 9 | reprise de `inscription` |
-| `unfollow` | `person.crop.circle.badge.minus` | 5 | reprise de `unfollow` |
-| `profil-valide` | `person.crop.circle.badge.checkmark` | 6 | installée |
-| `profil-question` | `person.crop.circle.badge.questionmark` | 3 | installée |
-| `profil-retire` | `person.crop.circle.badge.xmark` | 1 | installée |
-| `profil-horloge` | `person.badge.clock` | 1 | installée |
-| `profil-bouclier` | `person.badge.shield.checkmark` | 1 | installée |
+| `inscription` | `person.badge.plus`, `person.crop.circle.badge.plus` | 9 | reprise de `inscription` (rééquilibrée le 2026-12-20 : profil décalé, pastille) |
+| `unfollow` | `person.crop.circle.badge.minus` | 5 | reprise de `unfollow` (rééquilibrée le 2026-12-20 : profil décalé, pastille) |
+| `profil-valide` | `person.crop.circle.badge.checkmark` | 6 | installée (rééquilibrée le 2026-12-20 : profil décalé, pastille) |
+| `profil-question` | `person.crop.circle.badge.questionmark` | 3 | installée (rééquilibrée le 2026-12-20 : profil décalé, pastille) |
+| `profil-retire` | `person.crop.circle.badge.xmark` | 1 | installée (rééquilibrée le 2026-12-20 : profil décalé, pastille) |
+| `profil-horloge` | `person.badge.clock` | 1 | installée (rééquilibrée le 2026-12-20 : profil décalé, pastille) |
+| `profil-bouclier` | `person.badge.shield.checkmark` | 1 | installée (rééquilibrée le 2026-12-20 : profil décalé, pastille) |
 | `compte` | `person.crop.rectangle` | 1 | reprise de `compte` |
-| `personnes` | `person.2`, `person.2.fill`, `person.2.circle`, `person.3` | 13 | installée |
+| `personnes` | `person.2`, `person.2.fill`, `person.2.circle`, `person.3` | 13 | installée (même dessin repris pour `amis` le 2026-12-20) |
 | `main-levee` | `hand.raised`, `hand.raised.fill` | 6 | installée |
 | `main-barree` | `hand.raised.slash`, `hand.raised.slash.fill` | 2 | installée |
 | `pouce-bas` | `hand.thumbsdown` | 4 | installée |
