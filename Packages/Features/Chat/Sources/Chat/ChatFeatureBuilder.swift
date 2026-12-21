@@ -621,8 +621,15 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         makeConversationViewController(target: .existing(conversationID), openingMessageID: messageID)
     }
 
+    /// A channel's thread from a showcase (#3053): the card's channel on the
+    /// push's first frame, its history held while the viewer may not read it.
+    public func makeChannelViewController(opening: ChannelOpening) -> UIViewController {
+        makeConversationViewController(target: .existing(opening.channel.conversationID), channelOpening: opening)
+    }
+
     func makeConversationViewController(
-        target: ConversationTarget, prefill: String = "", openingMessageID: String? = nil
+        target: ConversationTarget, prefill: String = "", openingMessageID: String? = nil,
+        channelOpening: ChannelOpening? = nil
     ) -> UIViewController {
         let viewModel = ConversationViewModel(
             target: target,
@@ -647,7 +654,9 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         // the viewer would otherwise swipe back from a thread they started to
         // a list without it.
         viewModel.onDidResolveConversation = { [catalog] _ in catalog.refresh() }
-        return makeThreadScreen(viewModel, mode: .full, prefill: prefill, openingMessageID: openingMessageID)
+        return makeThreadScreen(
+            viewModel, mode: .full, prefill: prefill, openingMessageID: openingMessageID, channelOpening: channelOpening
+        )
     }
 
     /// A conversation: the text post's screen, built from ThreadKit's pieces
@@ -660,7 +669,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         _ viewModel: ConversationViewModel,
         mode: ConversationThreadMode,
         prefill: String,
-        openingMessageID: String? = nil
+        openingMessageID: String? = nil,
+        channelOpening: ChannelOpening? = nil
     ) -> UIViewController {
         let driver = ConversationThreadDriver(
             viewModel: viewModel,
@@ -675,6 +685,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             postReader: mode == .full ? postReader : nil
         )
         driver.openingMessageID = openingMessageID
+        driver.channelOpening = channelOpening
         return ConversationThreadViewController(
             driver: driver,
             mode: mode,

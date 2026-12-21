@@ -14,6 +14,7 @@ extension LaunchArgument {
     static let mockAccountRestricted = LaunchArgument("-mock-account-restricted")
     static let mockAuthorizedApps = LaunchArgument("-mock-authorized-apps")
     static let mockBirthdate = LaunchArgument("-mock-birthdate")
+    static let mockChannelAcceptAfter = LaunchArgument("-mock-channel-accept-after")
     static let mockFollowRequests = LaunchArgument("-mock-follow-requests")
     static let mockHeldComments = LaunchArgument("-mock-held-comments")
     static let mockOffline = LaunchArgument("-mock-offline")

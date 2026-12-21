@@ -129,6 +129,7 @@ public final class MockChatService: @unchecked Sendable {
         seedsGroups: Bool = false,
         seedsChannels: Bool = false,
         groupGoesPrivateAfter: TimeInterval? = nil,
+        channelRequestsApprovedEvery: TimeInterval? = nil,
         sharedPosts: MockSharedPosts? = nil
     ) {
         self.dataset = dataset
@@ -144,6 +145,12 @@ public final class MockChatService: @unchecked Sendable {
         if seedsChannels {
             store.setMuted(true, until: 0, in: MockConversationBook.mutedChannelID, for: viewer)
         }
+        // `-mock-channel-accept-after <seconds>` (#3053): every so often, the
+        // viewer's waiting requests are approved — let in muted, as every
+        // approval is (#2230).
+        if seedsChannels, let every = channelRequestsApprovedEvery, every > 0 {
+            approveRequests(every: every)
+        }
         guard seedsGroups else { return }
         // The group the viewer follows sits muted in their inbox, as Follow
         // leaves it (#2217): the app mutes what it follows.
@@ -155,6 +162,18 @@ public final class MockChatService: @unchecked Sendable {
             DispatchQueue.global().asyncAfter(deadline: .now() + groupGoesPrivateAfter) { [book] in
                 book.turnPrivateByOwner(MockConversationBook.followedGroupID, now: Int64(Date().timeIntervalSince1970 * 1000))
             }
+        }
+    }
+
+    /// Approves the viewer's waiting requests every `seconds` (#3053), for
+    /// as long as the service lives.
+    private func approveRequests(every seconds: TimeInterval) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self else { return }
+            for id in book.approveViewerRequestsByOwner(now: Int64(Date().timeIntervalSince1970 * 1000)) {
+                store.setMuted(true, until: 0, in: id, for: viewer)
+            }
+            approveRequests(every: seconds)
         }
     }
 

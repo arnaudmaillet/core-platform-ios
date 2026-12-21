@@ -22,6 +22,12 @@ public protocol ChatFeatureBuilding {
     func makeConversationViewController(
         for conversationID: ConversationID, at messageID: String
     ) -> UIViewController
+    /// A channel's thread opened from a showcase (#3053) — the destination
+    /// of `.channel`: drawn from the card's channel at once, its history
+    /// placeholders with their content blurred (never fetched) while the
+    /// viewer's joining waits for an admin, the showcase's author's words on
+    /// its card.
+    func makeChannelViewController(opening: ChannelOpening) -> UIViewController
 
     /// A DM thread with `profileID`, opened *before* it is known whether a
     /// conversation exists — the thread finds or creates one underneath itself
@@ -80,6 +86,11 @@ extension ChatFeatureBuilding {
 
     /// No channels: nothing to create.
     public func makeChannelCreationViewController() -> UIViewController? { nil }
+
+    /// No channels: the conversation, as any other.
+    public func makeChannelViewController(opening: ChannelOpening) -> UIViewController {
+        makeConversationViewController(for: opening.channel.conversationID)
+    }
 
     /// The ordinary case: a thread with an empty composer.
     public func makeDraftConversationViewController(

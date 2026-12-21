@@ -36,6 +36,10 @@ struct PostEmbedViewTests {
         }
 
         func open(_ id: ConversationID) { calls.append("open \(id.rawValue)") }
+
+        func openChannel(_ opening: ChannelOpening) {
+            calls.append("channel \(opening.channel.conversationID.rawValue) \(opening.pitch?.line ?? "-")")
+        }
     }
 
     private func channel(
@@ -289,6 +293,49 @@ struct PostEmbedViewTests {
         #expect(PostEmbedView.ownsTouch(in: view.debugActionButton))
         #expect(!PostEmbedView.ownsTouch(in: view))
         #expect(!PostEmbedView.ownsTouch(in: UIView()))
+    }
+
+    // MARK: - A tap on the card opens the channel (#3053)
+
+    /// Outside its button, the card opens the channel's own thread, whatever
+    /// the viewer's standing — the showcase's author and words with it.
+    @Test func aTapOnTheCardOpensTheChannelForAnyStanding() {
+        let pitch = ChannelPitch(authorName: "Leo Marchetti", authorAvatarURL: nil, text: "Ask to join.")
+        let shown: [ChannelEmbed] = [
+            channel(.none, id: "a"), channel(.none, visibility: .onRequest, id: "b"),
+            channel(.requested, visibility: .onRequest, id: "c"), channel(.subscriber, id: "d"),
+            channel(.banned, id: "e"), channel(.none, availability: .deleted, id: "f"),
+        ]
+        for embed in shown {
+            let actions = SpyActions()
+            let view = card(embed, actions: actions)
+            view.show(.channel(embed), size: .full, pipeline: nil, pitch: pitch)
+            view.debugTapCard()
+            #expect(actions.calls == ["channel \(embed.conversationID.rawValue) Leo: Ask to join."], "\(embed.viewerState)")
+        }
+    }
+
+    /// The button keeps its own tap; a mark takes none; a card shown again
+    /// for a post with no words carries no pitch.
+    @Test func theButtonActsInPlaceAndAMarkOpensNothing() {
+        let actions = SpyActions()
+        let view = card(channel(.none), actions: actions)
+        #expect(!view.debugTapReceives(on: view.debugActionButton), "the card's tap took the button's")
+        #expect(view.debugTapReceives(on: view))
+        let mark = card(channel(.none), size: .mark, actions: actions)
+        mark.debugTapCard()
+        #expect(actions.calls.isEmpty, "a mark opened the channel")
+        view.show(.channel(channel(.none, id: "g")), size: .full, pipeline: nil)
+        view.debugTapCard()
+        #expect(actions.calls == ["channel g -"])
+    }
+
+    /// The showcase's words as the thread's card writes them: the author's
+    /// first name, then the words; none without words.
+    @Test func thePitchLine() {
+        #expect(ChannelPitch.of(authorName: "Leo Marchetti", avatarURL: nil, text: " Ask to join. ")?.line == "Leo: Ask to join.")
+        #expect(ChannelPitch.of(authorName: nil, avatarURL: nil, text: "Ask to join.")?.line == "Ask to join.")
+        #expect(ChannelPitch.of(authorName: "Leo", avatarURL: nil, text: "  ") == nil)
     }
 
     // MARK: - The switch

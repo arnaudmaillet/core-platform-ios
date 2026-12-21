@@ -55,6 +55,7 @@ extension LaunchArgument {
     nonisolated static let openProfileStubbed = LaunchArgument("-open-profile-stubbed")
     nonisolated static let openSearch = LaunchArgument("-open-search")
     nonisolated static let openShowcase = LaunchArgument("-open-showcase")
+    nonisolated static let openShowcaseChannel = LaunchArgument("-open-showcase-channel")
     nonisolated static let openUnavailableProfile = LaunchArgument("-open-unavailable-profile")
     nonisolated static let openVoicePost = LaunchArgument("-open-voice-post")
     nonisolated static let profileSwitcherHold = LaunchArgument("-profile-switcher-hold")

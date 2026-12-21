@@ -7,7 +7,8 @@ import UIKit
 
 /// A channel's showcase on the map (#2216, part 2): its pin is a text pin
 /// with the channel's megaphone (the mark, on a 44 pt disc), and none of it
-/// with the switch off. (Its text bubble went with #2688.)
+/// with the switch off. (Its text bubble went with #2688.) A tap opens the
+/// channel itself, not the post about it (#3053).
 @MainActor
 struct MapShowcaseSurfaceTests {
     private static let channel = ChannelEmbed(
@@ -39,6 +40,26 @@ struct MapShowcaseSurfaceTests {
         view.configure(with: pin(), imagePipeline: pipeline, showsEmbed: false)
         #expect(!view.debugWearsChannelMark, "the switch off drew a mark")
         #expect(view.accessibilityValue == nil)
+    }
+
+    // MARK: - The tap (#3053)
+
+    /// A showcase's pin opens its channel — the pin's card's, with the
+    /// post's author and words when the map has read them; any other pin,
+    /// or the switch off, opens the post as before.
+    @Test func aShowcasePinOpensItsChannel() {
+        let author = MapPostAuthor(
+            profileID: ProfileID("leo"), name: "Leo Marchetti", handle: "leo", avatarURL: nil, publishedAt: nil,
+            caption: "Ask to join and I'll let you in."
+        )
+        let opening = MapsViewController.showcaseOpening(of: pin(), author: author, showsEmbed: true)
+        #expect(opening?.channel == Self.channel)
+        #expect(opening?.pitch?.line == "Leo: Ask to join and I'll let you in.")
+        #expect(MapsViewController.showcaseOpening(of: pin(), author: nil, showsEmbed: true)?.pitch == nil,
+                "an unread post's words came from somewhere")
+        #expect(MapsViewController.showcaseOpening(of: pin(), author: author, showsEmbed: false) == nil)
+        #expect(MapsViewController.showcaseOpening(of: pin(embed: nil), author: author, showsEmbed: true) == nil)
+        #expect(MapsViewController.showcaseOpening(of: pin(kind: .photo), author: author, showsEmbed: true) == nil)
     }
 
     @Test func theChannelsMarkOutranksTheVoices() {

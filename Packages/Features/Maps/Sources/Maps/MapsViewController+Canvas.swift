@@ -200,6 +200,9 @@ extension MapsViewController: MapCanvasDelegate {
                 break
             }
         }
+        // A channel's showcase opens the channel itself (#3053), not the
+        // post about it.
+        if openShowcaseChannel(of: annotation) { return }
         let face = Self.face(of: annotation)
         // A heard text post's tile (#2952) flies, its picture the card's.
         let tile = (canvas as? MapboxCanvas)?.textTilePicture(for: annotation)

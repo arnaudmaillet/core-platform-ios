@@ -60,7 +60,7 @@ extension PostGridListRowCell {
             embedCard.clear()
             return
         }
-        embedCard.show(embed, size: size, pipeline: imagePipeline)
+        embedCard.show(embed, size: size, pipeline: imagePipeline, pitch: post.flatMap(PostEmbeds.pitch))
         embedFollowsCaption.constant = fullCaption.isEmpty ? 0 : Self.embedCaptionGap
     }
 

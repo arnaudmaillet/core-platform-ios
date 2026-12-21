@@ -25,6 +25,9 @@ public struct MockBackend: Sendable {
     /// Held so the app can reach its clear (#1574), which the contract does
     /// not carry yet (backend #971).
     public let notificationService: MockNotificationService
+    /// Held so the app's DEBUG arguments can read a showcase's channel as
+    /// the viewer stands in it (`-open-showcase-channel`, #3053).
+    public let chatService: MockChatService
     public let bff: MockBFF
 
     /// `mediaCatalog` defaults to `.synthetic` so tests and previews stay
@@ -247,6 +250,8 @@ public struct MockBackend: Sendable {
         seedsChannels: seedsChannels,
         // The followed public group turned private by its owner (#2217).
         groupGoesPrivateAfter: groupGoesPrivateAfter,
+        // The viewer's requests approved by the owner (#3053).
+        channelRequestsApprovedEvery: LaunchArgument.mockChannelAcceptAfter.doubleValue(),
         // Shared posts (#2718), when seeded: read as `GetPost`
         // reads a post for a stranger to its author — deleted, taken down,
         // a private author the reader doesn't follow or a block hide it.
@@ -331,6 +336,7 @@ public struct MockBackend: Sendable {
         self.moderationService = moderationService
         self.socialServices = socialServices
         self.notificationService = notificationService
+        self.chatService = chatService
         self.bff = bff
     }
 
