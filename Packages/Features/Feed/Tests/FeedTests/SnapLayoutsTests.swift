@@ -24,7 +24,7 @@ import UIKit
 ///   FOOTER  [( 💬 Add a comment… )][❤️ 😆 🔥 … the emotes, counts under]
 /// ```
 ///
-/// No balance in the bars (it heads the heart's stake menu), no emote wheel,
+/// No balance in the bars, no emote wheel,
 /// one comment surface above the author line (#2759), no like pill (the ❤️
 /// is the like). A text page,
 /// and the classic layout, keep everything as it was (the other suites hold
@@ -491,24 +491,22 @@ struct SnapLayoutsTests {
         #expect(footer.actionGroup.count(for: .like) == 1_240_000, "the live count did not reach the ♥")
     }
 
-    /// The bar's ♥'s long press is the pill's stake menu, the balance on
-    /// top; a stake-menu button, so a guest gets none.
-    @Test func theHeartsLongPressIsTheStakeMenuWithTheBalance() throws {
+    /// The author line's ♥ opens no stake menu on a long press (#3076: the
+    /// like-points leave it, for now) — no menu, no context-menu
+    /// interaction, so no lift and no menu haptic — and its tap still likes,
+    /// through the pill's stake.
+    @Test func theHeartsLongPressOpensNoStakeMenuAndItsTapStillLikes() throws {
         let feed = Self.screen().feed
         let (chrome, footer) = try Self.page(feed)
-        chrome.actionColumn.setBoostContext(balance: 250, undoable: 0)
-        let group = footer.actionGroup
-        let button = try #require(group.debugButton(.like) as? StakeMenuButton)
-        #expect(!button.showsMenuAsPrimaryAction && button.menu != nil)
-        let titles = (group.likeMenu?() ?? []).compactMap { ($0 as? UIAction)?.title }
-        #expect(titles.first == "250 likes left")
-        #expect(titles == chrome.boostButton.currentMenuActions().compactMap { ($0 as? UIAction)?.title })
-        let line = try #require(group.likeMenu?().first as? UIAction)
-        #expect(line.attributes.contains(.disabled), "the balance line acts")
-        let classic = Self.chrome(.classic)
-        classic.actionColumn.setBoostContext(balance: 250, undoable: 0)
-        let classicTitles = classic.boostButton.currentMenuActions().compactMap { ($0 as? UIAction)?.title }
-        #expect(Array(titles.dropFirst()) == classicTitles, "the menu's choices changed")
+        let button = try #require(footer.actionGroup.debugButton(.like))
+        #expect(!(button is StakeMenuButton), "the ♥ is still a stake-menu button")
+        #expect(button.menu == nil, "the ♥ still carries a menu")
+        #expect(!button.isContextMenuInteractionEnabled)
+        #expect(!button.interactions.contains { $0 is UIContextMenuInteraction }, "the ♥ still lifts a menu")
+        var spends: [WalletStakeSpend] = []
+        chrome.onBoostRequested = { spends.append($0) }
+        button.sendActions(for: .primaryActionTriggered)
+        #expect(spends == [.likes(WalletStore.Policy.defaultStakeAmount)], "the ♥'s tap no longer likes")
     }
 
     /// The flight's replica carries the same footer: the comment row with
