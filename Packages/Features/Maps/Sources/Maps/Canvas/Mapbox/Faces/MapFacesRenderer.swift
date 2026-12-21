@@ -17,6 +17,10 @@ struct MapFacesDrawList {
     var aboveHalo: Int?
     /// The flowers' shadows and dots (#2863), drawn under every face.
     var flowers = MapFlowerPass()
+    /// Drawn over every face, last (#3073): the halo while the reticle's
+    /// ring morphs into it, then the reticle while the viewer aims.
+    var halosOver: [MapHaloHandoffUniforms] = []
+    var flowersOver = MapFlowerPass()
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -314,6 +318,18 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         } else {
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
         }
+        // Over every face (#3073): the ring becoming the halo, then the
+        // reticle while the viewer aims.
+        if !list.halosOver.isEmpty, let handoffPipeline {
+            encoder.setRenderPipelineState(handoffPipeline)
+            for halo in list.halosOver {
+                var haloValues = halo
+                encoder.setVertexBytes(&haloValues, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+                encoder.setFragmentBytes(&haloValues, length: MemoryLayout<MapHaloHandoffUniforms>.stride, index: 1)
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            }
+        }
+        encodeFlowers(list.flowersOver, frame: frame, encoder: encoder)
         encoder.endEncoding()
         if acquired {
             let semaphore = inFlight

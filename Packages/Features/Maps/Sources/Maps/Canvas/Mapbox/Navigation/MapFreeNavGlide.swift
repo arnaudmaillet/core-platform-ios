@@ -184,6 +184,12 @@ enum MapFreeNavLog {
         line("move", now: now, since: nil)
     }
 
+    /// The reticle's ring handed over to `id`'s halo (#3073).
+    static func handover(_ id: String) {
+        let now = CACurrentMediaTime()
+        line("ring handed over to \(id)", now: now, since: heardCause.map { ($0.0, now - $0.1) })
+    }
+
     /// The heard face laid neutral, `how`.
     static func neutralApplied(_ id: String?, how: String) {
         let now = CACurrentMediaTime()
