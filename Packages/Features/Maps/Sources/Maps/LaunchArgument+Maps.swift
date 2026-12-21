@@ -14,6 +14,14 @@ extension LaunchArgument {
     /// #2995) opens that long after the map loads, its frames logged — the
     /// captures of #2942's clearance check, where no long press can be held.
     static let mapHeardMenu = LaunchArgument("-map-heard-menu")
+    /// `-map-heard-viewfinder ring|dot|<points>`: in DEBUG, which faces may
+    /// be heard (#3067, `MapFocusViewfinder`) — those whose plain outline
+    /// overlaps the reticle's ring (`ring`, the default), covers its centre
+    /// dot (`dot`), or stands within that many points of the focus spot.
+    static let mapHeardViewfinder = LaunchArgument("-map-heard-viewfinder")
+    /// `-map-heard-viewfinder-margin <points>`: in DEBUG, how much farther
+    /// the heard face may stand and stay heard at rest (6 by default).
+    static let mapHeardViewfinderMargin = LaunchArgument("-map-heard-viewfinder-margin")
     /// `-map-style <style>,<theme>,<light>,<palette>`: in DEBUG, the map
     /// starts on that look, with the style picker shown (#2932) — e.g.
     /// `standard,default,dusk,contrast`, or a Studio URL first. A missing or

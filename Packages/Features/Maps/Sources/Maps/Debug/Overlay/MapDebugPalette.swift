@@ -17,7 +17,7 @@ enum MapDebugPalette {
     static let group = rgb(100, 210, 255)
     /// A face's reserved room.
     static let room = UIColor(white: 1, alpha: 0.45)
-    /// The focus spot's line and the comfort zone.
+    /// The focus spot's line and the viewfinder.
     static let focus = rgb(255, 55, 160)
 
     /// Labels: white on a dark plate.

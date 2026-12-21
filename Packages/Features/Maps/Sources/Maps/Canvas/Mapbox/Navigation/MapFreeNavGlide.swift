@@ -169,12 +169,12 @@ enum MapFreeNavLog {
         line("lift projected \(id ?? "-") \(delta)", now: now, since: movedAt.map { ("move", now - $0) })
     }
 
-    /// At rest, `id` was clearly nearer the focus spot than the lift's
-    /// pick, by `gain` points: heard instead.
-    static func corrected(from old: String, to id: String, gain: CGFloat) {
+    /// At rest, the viewfinder heard `id` instead of the lift's pick, or
+    /// nothing (#3067).
+    static func corrected(from old: String, to id: String?) {
         let now = CACurrentMediaTime()
         heardCause = ("corrected", now)
-        line(String(format: "corrected %@ → %@ (%.0f pt nearer)", old, id, gain), now: now, since: nil)
+        line("corrected \(old) → \(id ?? "-")", now: now, since: nil)
     }
 
     /// The face heard again starts growing.

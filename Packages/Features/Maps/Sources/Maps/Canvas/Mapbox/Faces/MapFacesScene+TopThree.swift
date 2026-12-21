@@ -67,7 +67,9 @@ extension MapFacesScene {
 
     /// The post faces drawn now, where the last frame lays them: what the
     /// focus may land on — placed as faces, with their picture, open,
-    /// staying. A face hiding a group (#2794) is one.
+    /// staying. A face hiding a group (#2794) is one. Each with its outline
+    /// at its plain size (#3067): the heard face's as the resting layout,
+    /// which leaves its boost out, lays it.
     func drawnFaces() -> [MapFocusPick.Candidate] {
         guard let frame = lastFrame, let layout = lastLayout else { return [] }
         return layout.entries.compactMap { entry in
@@ -76,8 +78,13 @@ extension MapFacesScene {
             // Where the pass laid it, not where the heard face pushed it
             // (#2863, `PlacementLens`): the nearest is measured there.
             let offset = layout.undisplaced[entry.id] ?? entry.offset
+            let resting = entry.tier.isTop ? restingLayout?.entries.first(where: { $0.id == entry.id }) : nil
+            let plain = resting ?? entry
             return MapFocusPick.Candidate(
-                id: entry.id, centre: CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy)
+                id: entry.id, centre: CGPoint(x: anchor.x + offset.dx, y: anchor.y + offset.dy),
+                outline: .plain(
+                    shape: record.placementShape, tier: plain.tier, diameter: plain.diameter, config: model.placement
+                )
             )
         }
     }

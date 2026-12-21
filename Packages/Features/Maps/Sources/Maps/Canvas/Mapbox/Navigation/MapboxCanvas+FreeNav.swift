@@ -8,7 +8,7 @@ import UIKit
 // and while it is free no face is heard: the heard one springs back to its
 // true point at its plain size, its halo, tether and sound out
 // (`MapFacesScene.placedTops`). `MapFreeNav.restDelay` after the rest the
-// halo comes back to the post nearest the focus spot, the camera staying
+// halo comes back to the post in the viewfinder (#3067), the camera staying
 // put, and it grows again (#2923's "free for a moment").
 //
 // ⚠️ AT ONCE BOTH WAYS (the owner's device check 2026-12-17: "the latency is
@@ -23,10 +23,12 @@ import UIKit
 // ⚠️ HEARD AT THE LIFT (the owner's device check 2026-12-17: "still a delay
 // between the lift and the face growing" — his recording: ~0.5–0.95 s, the
 // glide's tail then 0.12 s). A pan let go with a glide: the post that will
-// rest nearest the focus spot is heard at once, its stop worked out from
-// the release velocity (`MapFreeNavGlide.travel`), and grows and drifts
-// while the map glides (`faces.freeArea` the free map as it will stand at
-// rest). At rest, a post clearly nearer (`correctionMargin`) takes over. A
+// rest in the viewfinder (#3067, `MapFocusViewfinder`) is heard at once, its
+// stop worked out from the release velocity (`MapFreeNavGlide.travel`), and
+// grows and drifts while the map glides (`faces.freeArea` the free map as it
+// will stand at rest); none there, nothing is heard and the rest looks
+// again. At rest, a post clearly nearer (`correctionMargin`) takes over, and
+// a pick off the reticle is heard no more. A
 // finger landing on the glide (a catch) frees the map again; while it stays
 // down nothing is heard, and its lift is the rest. The focus spot is the
 // free map's centre, marked by a reticle (`MapFacesScene.reticle`, under
@@ -34,7 +36,7 @@ import UIKit
 
 /// Free navigation's tunables.
 enum MapFreeNav {
-    /// How long the map rests before the post nearest the focus spot is
+    /// How long the map rests before the post in the viewfinder is
     /// heard again (the owner 2026-12-17: 0.4 s, 0.12 s, then "still a
     /// delay": a pan let go with no glide is still at once). A move before
     /// it cancels it. A pan let go with a glide does not wait: heard at the
@@ -65,8 +67,8 @@ enum MapFreeNav {
 extension MapboxCanvas {
     /// Sets free navigation up, once (`init`, after the edge zoom). The pan
     /// keeps Mapbox's one finger; the double tap stays (#2924). The halo
-    /// comes back after `MapFreeNav.restDelay`, to the post nearest the
-    /// focus spot, a zoom or not.
+    /// comes back after `MapFreeNav.restDelay`, to the post in the
+    /// viewfinder, a zoom or not.
     func installFreeNav() {
         // A double tap's second touch is the quick zoom's (#2941): the pan
         // waits for it to fail, which a first touch does once slid 10 pt
@@ -89,7 +91,7 @@ extension MapboxCanvas {
     }
 
     /// A gesture of the viewer's ends: the pan's inertia, if it runs, is
-    /// watched, and the post it will stop nearest is heard now.
+    /// watched, and the post it will stop on is heard now.
     func freeNavGestureEnded(_ type: GestureType, willAnimate: Bool) {
         guard type == .pan, willAnimate else { return }
         freeNavGlide.glideBegan()
@@ -136,7 +138,7 @@ extension MapboxCanvas {
         faces.setReticle(focusSpot)
     }
 
-    /// The pan let go and glides: the post nearest the focus spot where the
+    /// The pan let go and glides: the post in the viewfinder where the
     /// glide will stop is heard now; the faces are laid for the map at rest.
     private func hearAtLift() {
         guard let pan = mapView.gestures.panGestureRecognizer as? UIPanGestureRecognizer else { return }
@@ -156,21 +158,15 @@ extension MapboxCanvas {
         MapFreeNavLog.liftProjected(id, glide: glide)
     }
 
-    /// At rest after a lift's pick: another post clearly nearer the focus
-    /// spot (`MapFreeNav.correctionMargin`) is heard instead.
+    /// At rest after a lift's pick: the viewfinder looked at again (#3067)
+    /// — another post clearly nearer the focus spot
+    /// (`MapFreeNav.correctionMargin`) is heard instead, and the pick off
+    /// the reticle by more than the keep margin leaves nothing heard.
     private func correctLiftPick(_ id: String) {
         guard !focusIsFree, focusNav.focusID == id else { return }
-        let spot = focusSpot
-        let candidates = focusCandidates()
-        func distance(_ id: String) -> CGFloat? {
-            candidates.first { $0.id == id }.map { hypot($0.centre.x - spot.x, $0.centre.y - spot.y) }
-        }
-        guard let nearest = MapFocusPick.nearest(to: spot, among: candidates, within: focusComfortZone),
-              nearest != id, let better = distance(nearest) else { return }
-        let gain = (distance(id) ?? .infinity) - better
-        guard gain > MapFreeNav.correctionMargin else { return }
-        MapFreeNavLog.corrected(from: id, to: nearest, gain: gain)
-        focusNav.refocusAtRest(nearest)
+        focusNav.checkAtRest()
+        guard focusNav.focusID != id else { return }
+        MapFreeNavLog.corrected(from: id, to: focusNav.focusID)
     }
 
     /// The glide is over or caught: the faces laid for the map as it is.
