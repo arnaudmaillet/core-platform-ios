@@ -995,7 +995,7 @@ enum RevealStage {
     /// and no more: at 4.6% the settle stopped reading as momentum and started
     /// reading as an effect.
     ///
-    /// Its own constant rather than a change to `ZoomFlight.springDamping`,
+    /// Its own constant rather than a change to the media hero's (`HeroTiming`),
     /// because the media hero was never the thing that read flat and must not
     /// move.
     static let springDamping: CGFloat = 0.78

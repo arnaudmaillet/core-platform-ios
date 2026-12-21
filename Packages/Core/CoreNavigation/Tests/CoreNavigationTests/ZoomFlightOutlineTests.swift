@@ -72,20 +72,74 @@ struct ZoomFlightOutlineTests {
         }
     }
 
-    /// A display link's mask is drawn a frame later: the size is carried to
-    /// the link's target time; at rest it is the size.
-    @Test func theSizeIsCarriedOneFrameAhead() {
-        let now = 10.0
-        let moving = ZoomFlightOutline.carried(
-            CGSize(width: 212, height: 400), from: (now - 1.0 / 120, CGSize(width: 200, height: 380)), now: now,
-            ahead: 1.0 / 120
+    /// The corner's drawing is a nine-slice: its corners fixed at the radius,
+    /// a 2-pt middle stretched to whatever size the card is drawn at.
+    @Test func theOutlineIsDrawnAsANineSlice() {
+        let image = ZoomOutlineLayers.image(
+            corner: ZoomOutlineCorner(radius: 67, exponent: 3.43), scale: 3, stroke: nil
         )
-        #expect(abs(moving.width - 224) < 1e-6 && abs(moving.height - 420) < 1e-6)
-        let still = ZoomFlightOutline.carried(
-            heard, from: (now - 1.0 / 120, heard), now: now, ahead: 1.0 / 120
+        #expect(image.size == CGSize(width: 136, height: 136))
+        #expect(image.capInsets == UIEdgeInsets(top: 67, left: 67, bottom: 67, right: 67))
+        #expect(image.resizingMode == .stretch)
+        let drawn = ZoomOutlineCorner(radius: 67.13, exponent: 3.434).drawingKey
+        #expect(drawn == ZoomOutlineCorner(radius: 67.25, exponent: 3.43))
+    }
+
+    /// ⚠️ THE MASK RIDES THE CARD'S OWN BOUNDS ANIMATION. A display link that
+    /// set the mask's size from the presentation layer drew it a frame late,
+    /// and every miss cut the card's right and bottom edges: the trembling
+    /// window of the owner's film of a map face's open (2026-12-18), its left
+    /// edge on the curve, its right and bottom edges up to 3 and 10 pt short
+    /// on the same frames. The mask now gets the very animation the card's
+    /// bounds get, in the same block: the same curve from the same value at
+    /// the same time, so its edge is the card's on every frame.
+    @Test func theMaskRidesTheCardsOwnBoundsAnimation() throws {
+        let card = OutlineProbeCard(outline: tile)
+        card.rim = ZoomRestingRim(color: .white, width: 1.5)
+        let framing = try #require(ZoomPageFraming(mediaAspect: CGSize(width: 4, height: 5), backdrop: .black))
+        let flight = Self.build(card: card, framing: framing)
+        let window = try #require(flight.card as? ZoomPageWindowCard)
+        let screen = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        screen.addSubview(window)
+        screen.isHidden = false
+        defer { screen.isHidden = true }
+        flight.poseAtSource(at: CGRect(origin: CGPoint(x: 40, y: 300), size: heard))
+        let mask = try #require(window.mask as? ZoomOutlineMaskView)
+        #expect(mask.frame == CGRect(origin: .zero, size: heard))
+
+        let animator = HeroTiming.animator()
+        animator.addAnimations { flight.poseAsPage(cornerRadius: 55) }
+        animator.startAnimation()
+        defer { animator.stopAnimation(true) }
+
+        let page = CGSize(width: 402, height: 874)
+        #expect(mask.frame == CGRect(origin: .zero, size: page), "the model: the card's")
+        let cardBounds = try #require(Self.boundsAnimation(on: window.layer))
+        let maskBounds = try #require(
+            Self.boundsAnimation(on: mask.layer), "the mask's size is animated with the card's"
         )
-        #expect(still == heard)
-        #expect(ZoomFlightOutline.carried(heard, from: nil, now: now, ahead: 1.0 / 120) == heard)
+        #expect(maskBounds.duration == cardBounds.duration)
+        #expect(maskBounds.beginTime == cardBounds.beginTime)
+        #expect(maskBounds.isAdditive == cardBounds.isAdditive)
+        #expect(maskBounds.timingFunction == cardBounds.timingFunction)
+        #expect(maskBounds.fromValue as? NSValue == cardBounds.fromValue as? NSValue)
+        #expect(maskBounds.toValue as? NSValue == cardBounds.toValue as? NSValue)
+        // The rim rides its host's bounds the same way.
+        let stroke = try #require(window.rimView.subviews.compactMap { $0 as? ZoomOutlineStrokeView }.first)
+        #expect(stroke.frame == window.rimView.bounds)
+        #expect(Self.boundsAnimation(on: stroke.layer) != nil)
+    }
+
+    /// A size set with no animation — a grab's frame under the finger — is
+    /// the mask's at once.
+    @Test func theMaskTakesAnUnanimatedSizeAtOnce() throws {
+        let card = OutlineProbeCard(outline: tile)
+        let flight = Self.build(card: card, framing: nil)
+        flight.poseAtSource(at: CGRect(origin: .zero, size: heard))
+        let mask = try #require(card.mask as? ZoomOutlineMaskView)
+        card.frame = CGRect(x: 12, y: 30, width: 251, height: 468)
+        #expect(mask.frame == CGRect(x: 0, y: 0, width: 251, height: 468))
+        #expect(mask.layer.animationKeys() == nil)
     }
 
     // MARK: - On the flight
@@ -95,15 +149,14 @@ struct ZoomFlightOutlineTests {
         let flight = Self.build(card: card, framing: nil)
         #expect(ZoomFlightOutline.driver(of: card) != nil)
         flight.poseAtSource(at: CGRect(origin: CGPoint(x: 40, y: 300), size: heard))
-        let mask = try #require(card.layer.mask as? CAShapeLayer)
+        let mask = try #require(card.mask as? ZoomOutlineMaskView)
         #expect(mask.frame.size == heard)
-        let expected = ZoomRestingOutline.path(size: heard, radius: 67, exponent: 3.43)
-        #expect(mask.path == expected, "the face's outline, pixel for pixel")
+        #expect(mask.corner == ZoomOutlineCorner(radius: 67, exponent: 3.43), "the face's outline, pixel for pixel")
         // The page end: the display's own corner (none off the screen).
         let corner = ZoomFlight.screenCornerRadius(behind: card)
         flight.poseAsPage(cornerRadius: corner)
-        let page = try #require((card.layer.mask as? CAShapeLayer)?.path)
-        #expect(page == ZoomRestingOutline.path(size: CGSize(width: 402, height: 874), radius: corner, exponent: 2))
+        #expect(mask.corner == ZoomOutlineCorner(radius: corner, exponent: 2).drawingKey)
+        #expect(mask.frame.size == CGSize(width: 402, height: 874))
     }
 
     @Test func aPageWindowWearsTheOutlineAndItsRimFollowsIt() throws {
@@ -113,11 +166,11 @@ struct ZoomFlightOutlineTests {
         let flight = Self.build(card: card, framing: framing)
         let window = try #require(flight.card as? ZoomPageWindowCard)
         flight.poseAtSource(at: CGRect(origin: .zero, size: heard))
-        let mask = try #require(window.layer.mask as? CAShapeLayer)
-        #expect(mask.path == ZoomRestingOutline.path(size: heard, radius: 67, exponent: 3.43))
-        let stroke = try #require(window.rimView.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
-        #expect(stroke.path == mask.path)
-        #expect(stroke.lineWidth == 3, "twice the rim, its inner half kept by the mask")
+        let mask = try #require(window.mask as? ZoomOutlineMaskView)
+        #expect(mask.corner == ZoomOutlineCorner(radius: 67, exponent: 3.43))
+        let stroke = try #require(window.rimView.subviews.compactMap { $0 as? ZoomOutlineStrokeView }.first)
+        #expect(stroke.corner == mask.corner)
+        #expect(stroke.frame == window.rimView.bounds)
         #expect(window.rimView.layer.borderWidth == 0, "no circular border beside it")
     }
 
@@ -128,7 +181,7 @@ struct ZoomFlightOutlineTests {
         let flight = Self.build(card: card, framing: nil)
         #expect(ZoomFlightOutline.driver(of: card) == nil)
         flight.poseAtSource(at: CGRect(origin: .zero, size: heard))
-        #expect(card.layer.mask == nil)
+        #expect(card.mask == nil && card.layer.mask == nil)
         #expect(card.appliedCornerRadii.last == 10, "its own resting corner")
     }
 
@@ -140,6 +193,13 @@ struct ZoomFlightOutlineTests {
             sourceFrame: CGRect(origin: .zero, size: CGSize(width: 134, height: 168)),
             pageFrame: CGRect(x: 0, y: 0, width: 402, height: 874)
         )
+    }
+
+    /// The animation of `layer`'s size, whichever key UIKit filed it under.
+    private static func boundsAnimation(on layer: CALayer) -> CABasicAnimation? {
+        (layer.animationKeys() ?? [])
+            .compactMap { layer.animation(forKey: $0) as? CABasicAnimation }
+            .first { $0.keyPath == "bounds" || $0.keyPath == "bounds.size" }
     }
 
     private static func points(_ path: CGPath) -> [CGPoint] {

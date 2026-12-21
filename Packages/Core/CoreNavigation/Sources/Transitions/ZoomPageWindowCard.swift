@@ -201,13 +201,11 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
 
     /// The WINDOW is the outline (#2949): it wears the mask, and its rim
     /// follows the outline rather than a circular corner.
-    func applyZoomOutline(_ path: CGPath?, size: CGSize) {
-        ZoomOutlineLayers.mask(layer, path: path, size: size)
+    func applyZoomOutline(_ corner: ZoomOutlineCorner?) {
+        ZoomOutlineLayers.mask(self, corner: corner)
         let rim = rimView.isHidden ? nil : media.zoomRestingRim
-        ZoomOutlineLayers.stroke(
-            rimView.layer, path: path, size: size, width: rim?.width ?? 0, color: rim?.color.cgColor
-        )
-        rimView.layer.borderWidth = path == nil ? rim?.width ?? 0 : 0
+        ZoomOutlineLayers.stroke(rimView, corner: corner, width: rim?.width ?? 0, color: rim?.color.cgColor)
+        rimView.layer.borderWidth = corner == nil ? rim?.width ?? 0 : 0
     }
 }
 

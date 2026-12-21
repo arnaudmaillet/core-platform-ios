@@ -76,7 +76,7 @@ final class ZoomLiveMediaRetry: NSObject {
     /// is about to hand its media to the landed page, which starts its own
     /// playback. A window that outlived the flight would only be a chance to
     /// mutate a card on its way out.
-    static let window: CFTimeInterval = ZoomFlight.springDuration
+    static let window: CFTimeInterval = HeroTiming.duration
 
     /// Starts a retry for a card that took off without live media. Returns nil
     /// — and costs nothing — when there is nothing to wait for.

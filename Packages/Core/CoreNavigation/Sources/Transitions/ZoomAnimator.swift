@@ -36,10 +36,9 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     var isDismissing: Bool { !isPresenting }
     private let source: any ZoomTransitionSource
     private weak var destination: (any ZoomTransitionDestination)?
-    /// The flight's spring is defined once on `ZoomFlight` and shared with the
-    /// interactive grab, so present, tap-back, and released-swipe dismissals all
-    /// settle with identical physics.
-    private let duration = ZoomFlight.springDuration
+    /// Every leg's one timing (`HeroTiming`, #3005), shared with the
+    /// interactive grab: present, tap-back and released grabs move alike.
+    private let duration = HeroTiming.duration
 
     /// The dismissal's animator, kept so it can be paused and scrubbed.
     ///
@@ -409,15 +408,12 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         Self.debugTrackFlightGeometry(card: flight.mediaCard)
         #endif
         // One property animator, so the push can be caught mid-air and scrubbed.
-        // Card and the map's depth ride ONE spring, so the lift-off and the
-        // canvas receding stay locked together and land as a single settle.
-        // The card lands flush with the device's own display corners, so the
-        // reveal of the (screen-clipped) feed underneath is seamless.
-        let spring = UISpringTimingParameters(
-            dampingRatio: ZoomFlight.springDamping,
-            initialVelocity: CGVector(dx: 0, dy: ZoomFlight.springVelocity)
-        )
-        let animator = UIViewPropertyAnimator(duration: duration, timingParameters: spring)
+        // Card and the map's depth ride ONE curve, the hero's from rest
+        // (`HeroTiming`, #3005: no push-off, eased into place), so the lift-off
+        // and the canvas receding land as a single settle. The card lands
+        // flush with the device's own display corners, so the reveal of the
+        // (screen-clipped) feed underneath is seamless.
+        let animator = HeroTiming.animator()
         // ⚠️ THE LATE PICTURE IS NOT ADDED TO THIS ANIMATION (#2033). An
         // animation added to a running property animator starts the curve
         // again, from now and from rest, over the time left: the picture
@@ -768,7 +764,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         guard LaunchArgument.zoomLiveLog.isPassed() else { return }
         let surface = card.zoomLiveMediaSurface
         let probe = GeometryProbe(card: card, surface: surface,
-                                  deadline: CACurrentMediaTime() + ZoomFlight.springDuration)
+                                  deadline: CACurrentMediaTime() + HeroTiming.duration)
         let link = CADisplayLink(target: probe, selector: #selector(GeometryProbe.tick))
         link.add(to: .main, forMode: .common)
     }
@@ -1110,8 +1106,8 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // the screen — then vanish on the hold's last tick. It dissolves on the
         // way instead, and nothing is held over a landing that is not there.
         let landsOffScreen = !source.zoomSourceIsOnScreen
-        let bounce = landsOffScreen ? ZoomLandingBounce.none : ZoomLandingBounce(
-            springVelocity: ZoomFlight.springVelocity, reducesMotion: HeroMotionPolicy.reducesMotion()
+        let bounce = landsOffScreen ? ZoomLandingBounce.settles : ZoomLandingBounce.landing(
+            source.zoomLanding, reducesMotion: HeroMotionPolicy.reducesMotion(), size: sourceFrame.size
         )
 
         // Dim starts opaque (fully presented) and lifts to reveal the map as
@@ -1124,7 +1120,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             source: source, destination: destination, sourceFrame: sourceFrame, pageFrame: pageFrame
         )
         stagedFlightCard = flight.card
-        stagedFlightEndpoints = (start: pageFrame, end: sourceFrame, arrival: ZoomLandingBounce.arrival)
+        stagedFlightEndpoints = (start: pageFrame, end: sourceFrame, arrival: bounce.travelShare)
         // The card now renders the destination's player. Hand that player over
         // to whoever plays the same asset next — the source it is flying home
         // to — so the landing adopts a running item instead of starting a fresh
@@ -1205,12 +1201,10 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             scaleX: ZoomFlight.presenterDepthScale, y: ZoomFlight.presenterDepthScale
         )
 
-        // The clip-morph home — card shrinks + rounds + regrows its ring and
-        // shadow, chrome fades, dim lifts, the map returns — arriving together,
-        // then the landed card snaps into its socket with a uniform dip
-        // (`ZoomLandingBounce`), the released grab's landing too. A property animator,
-        // so the flight can be paused and scrubbed; its clock on the hero's view (`HeroPacer`).
-        let animator = UIViewPropertyAnimator(duration: duration, timingParameters: ZoomLandingBounce.timing)
+        // The clip-morph home — card, ring, shadow, chrome, dim, map — on the hero's curve (`HeroTiming`),
+        // travel and bounce apart, the completion (the hand-off) at exactly the source's size
+        // (`ZoomLandingBounce`). A property animator, so the flight can be paused and scrubbed; its clock on the flight (`HeroPacer`).
+        let animator = HeroTiming.animator(durationScale: bounce.durationScale)
         HeroPacer.pace(animator, in: dim)
         #if DEBUG
         // Per frame like the present and the grab: the take-off (a donated
