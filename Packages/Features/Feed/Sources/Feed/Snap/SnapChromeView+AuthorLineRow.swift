@@ -1,11 +1,10 @@
 import UIKit
 
-/// THE CAPTION AND THE SOUND BUBBLE, ONE ROW OF ONE HEIGHT (#3044, behind
-/// `-media-actions-beside-follow`, the owner 2026-12-19): with the actions on
-/// the author line, the caption's lines grow to ~20 pt
-/// (`CaptionRegister.tallLineHeight`), so its two lines make ~40, and the
-/// sound bubble shrinks from the band's ~44 to the same 40, the two centred
-/// on one another.
+/// THE CAPTION AND THE SOUND BUBBLE, ONE ROW OF ONE HEIGHT (#3044, the
+/// default since #3060): with the actions on the author line, the caption's
+/// lines grow to ~20 pt (`CaptionRegister.tallLineHeight`), so its two lines
+/// make ~40, and the sound bubble shrinks from the band's ~44 to the same 40,
+/// the two centred on one another.
 ///
 /// ```
 ///   Tried the new ramen place. Worth the queue.          (♪)   40 pt
@@ -16,21 +15,24 @@ import UIKit
 ///   one-line caption keeps its two-line box, so the bubble stays centred on
 ///   it.
 /// - The bubble's face, spin and tap are unchanged: only its station's size
-///   and line move (`SnapChromeActionColumn.besideFollowSound`), and the
+///   and line move (`SnapChromeActionColumn.applyRowSound`), and the
 ///   column's glass follows the station as it always does.
-/// - Off the flag, nothing here runs: the page is as it was.
+/// - A media page under the default layout only: a text page and the
+///   classic layout keep their own.
 extension SnapChromeView {
-    /// The sound bubble's side beside Follow: the caption's two lines.
-    static var besideFollowSoundSide: CGFloat {
+    /// The sound bubble's side in the row: the caption's two lines.
+    static var rowSoundSide: CGFloat {
         2 * SnapCaptionComposer.CaptionRegister.tallLineHeight
     }
 
-    /// The row as #3044 draws it (`on`), or as it was. The caption is
-    /// composed again for its new line height.
-    func setActionsBesideFollow(_ on: Bool) {
-        guard on != actionColumn.actionsBesideFollow else { return }
-        actionColumn.actionsBesideFollow = on
-        actionColumn.applyBesideFollowSound(in: self)
+    /// A media page under the default layout (`on`): ♥ ☆ ↗ on the author
+    /// line, the column's own ♥ ☆ ↗ hidden, the caption and the sound one
+    /// row; off, the page's own (a text page, the classic layout). The
+    /// caption is composed again for its new line height.
+    func setActionsOnAuthorLine(_ on: Bool) {
+        guard on != actionColumn.actionsOnAuthorLine else { return }
+        actionColumn.actionsOnAuthorLine = on
+        actionColumn.applyRowSound(in: self)
         captionBlockFloor?.constant = captionBlockHeight
         renderCaption()
         setNeedsLayout()
@@ -58,29 +60,30 @@ extension SnapChromeView {
 
 extension SnapChromeActionColumn {
     /// The sound station's size and line: the band's square on the cover's
-    /// line, or — beside Follow — 40 pt, centred on the caption.
-    func applyBesideFollowSound(in chrome: SnapChromeView) {
+    /// line, or — the actions on the author line — 40 pt, centred on the
+    /// caption.
+    func applyRowSound(in chrome: SnapChromeView) {
         let station = chrome.soundStation
-        if besideFollowSound.isEmpty {
+        if rowSound.isEmpty {
             // The chrome's own: the band's square and the cover's line,
             // found once, before these are added.
             stationOwnConstraints = chrome.constraints.filter { constraint in
                 constraint.firstItem === station
                     && ([.width, .height, .bottom] as [NSLayoutConstraint.Attribute]).contains(constraint.firstAttribute)
             }
-            let side = SnapChromeView.besideFollowSoundSide
-            besideFollowSound = [
+            let side = SnapChromeView.rowSoundSide
+            rowSound = [
                 station.widthAnchor.constraint(equalToConstant: side),
                 station.heightAnchor.constraint(equalToConstant: side),
                 station.centerYAnchor.constraint(equalTo: chrome.captionLabel.centerYAnchor),
             ]
         }
         // Off before on: the two never stand together.
-        if actionsBesideFollow {
+        if actionsOnAuthorLine {
             NSLayoutConstraint.deactivate(stationOwnConstraints)
-            NSLayoutConstraint.activate(besideFollowSound)
+            NSLayoutConstraint.activate(rowSound)
         } else {
-            NSLayoutConstraint.deactivate(besideFollowSound)
+            NSLayoutConstraint.deactivate(rowSound)
             NSLayoutConstraint.activate(stationOwnConstraints)
         }
         glassColumn.refresh(animated: false)

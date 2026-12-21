@@ -13,7 +13,7 @@ import UIKit
 ///   │ picture  │  the area: the screen's top (under the status bar and ‹)
 ///   │          │  down to the strip's BOTTOM edge; framed in it
 ///   │══════════│  ← the page strip (#2252), drawn ON the picture
-///   │[💬][😂👍]│  ← the bottom bar on the picture's mirror (`SnapBarGround`)
+///   │( Add… )💬│  ← the comment row on the picture's mirror (`SnapBarGround`)
 ///   └──────────┘
 /// ```
 ///

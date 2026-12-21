@@ -2805,9 +2805,9 @@ extension SnapFeedViewController: ContentPopGating {
     /// then closes the list (the arbiter's panel). With the comments layout
     /// open the stack's full-surface back swipe began alongside it and
     /// closed the whole post — filmed on the simulator. The same rule the
-    /// grab follows. Nor on a view owning its drags (the emote strip, #2651).
+    /// grab follows.
     public func allowsContentPop(beginningAt point: CGPoint, in view: UIView) -> Bool {
-        !(sideList?.isEngaged ?? false) && !(sideList?.isOpen ?? false) && !SnapPageFooter.ownsDrag(at: point, in: view)
+        !(sideList?.isEngaged ?? false) && !(sideList?.isOpen ?? false)
     }
 }
 

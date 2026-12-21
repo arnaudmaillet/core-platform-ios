@@ -3,9 +3,9 @@ import UIKit
 
 /// The page foot (#2651, the owner) as the side list opens over the
 /// page (`SnapSideListController`, the leftward swipe, #1425): everything
-/// under the page strip — the dark band and the footer (the emote strip and
-/// its field, or the danmaku and its placeholder) — fades out; the strip stays
-/// 16 pt in from each edge, at rest as open (#3012). Driven
+/// under the page strip — the dark band and the footer (the comment row,
+/// #3056) — fades out; the strip stays 16 pt in from each edge, at rest as
+/// open (#3012). Driven
 /// by the list's own progress, so it follows the finger and runs back with
 /// it; fully gone by `fadeEnd` of the reveal, so nothing lingers half
 /// transparent while the card shrinks.

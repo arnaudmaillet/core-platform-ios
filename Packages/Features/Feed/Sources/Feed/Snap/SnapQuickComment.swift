@@ -74,12 +74,25 @@ final class SnapQuickComment {
         }
     }
 
-    /// The rail's emotes (#2783, #2913): the post's emotes in the page's
-    /// order — the footer strip's, most counted first, no ❤️ (the bar's ♥ is
-    /// the like). The first is the folded bubble's face.
+    /// The rail's emotes (#2783, #2913): the post's emotes, most counted
+    /// first, no ❤️ (the page's ♥ is the like). The first is the folded
+    /// bubble's face.
     static func emotes(for id: PostID) -> [Emote] {
-        let offered = SnapShortcutRailView.payload(for: id).filter { $0.id != SnapFooterEmoteStrip.heartID }
-        return SnapFooterEmoteStrip.ordered(offered) { FakeEmoteCounts.count(for: $0, on: id) }
+        let offered = SnapShortcutRailView.payload(for: id).filter { $0.id != heartID }
+        return ordered(offered) { FakeEmoteCounts.count(for: $0, on: id) }
+    }
+
+    /// The like's emote, the wheel's ❤️ (`SnapShortcutRailView.reactionIDs`):
+    /// left out, the like is the page's ♥.
+    static let heartID = "noto:2764_fe0f"
+
+    /// `emotes` by count, the most counted first; ties (the zeros included)
+    /// keep the wheel's order — a stable sort.
+    static func ordered(_ emotes: [Emote], by count: (Emote) -> Int) -> [Emote] {
+        emotes.enumerated()
+            .map { (index: $0.offset, emote: $0.element, count: count($0.element)) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.index < $1.index }
+            .map(\.emote)
     }
 
     /// The viewer's face on the composer's avatar (#2913): the one already

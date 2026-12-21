@@ -841,7 +841,7 @@ final class SnapChromeView: UIView {
     /// two lines, so the floor never stretches a real two-line block.
     var captionBlockHeight: CGFloat {
         let scale: CGFloat = traitCollection.displayScale > 0 ? traitCollection.displayScale : 3
-        return SnapChromeGeometry.captionBlockHeight(scale: scale, tall: actionColumn.actionsBesideFollow)
+        return SnapChromeGeometry.captionBlockHeight(scale: scale, tall: actionColumn.actionsOnAuthorLine)
     }
 
     /// Tracks the settled top margin into the rail's cell-relative top.
@@ -974,7 +974,7 @@ final class SnapChromeView: UIView {
         lastRenderedCaptionWidth = captionLabel.bounds.width
         captionLabel.attributedText = caption.map {
             SnapCaptionComposer.composedCaption(
-                $0, timestamp: timestampText, width: captionLabel.bounds.width, tall: actionColumn.actionsBesideFollow
+                $0, timestamp: timestampText, width: captionLabel.bounds.width, tall: actionColumn.actionsOnAuthorLine
             )
         }
     }
