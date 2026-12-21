@@ -29,4 +29,20 @@ struct CommentsInputBarStakeControlTests {
         #expect(titles.first == "×100 — 2 left")
         #expect(titles.last == "Undo stakes (5)")
     }
+
+    /// The post-detail composer's boost bubble opens nothing on a long press
+    /// (#3076: the like-points leave it, for now) — no menu, so no lift and
+    /// no menu haptic — and its tap still boosts.
+    @Test func theBoostBubblesLongPressOpensNoMenuAndItsTapStillBoosts() throws {
+        let bar = CommentsInputBar()
+        let boost = try #require(
+            bar.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Boost post" }
+        )
+        #expect(boost.menu == nil, "the bubble still carries the stake menu")
+        #expect(!boost.isContextMenuInteractionEnabled)
+        var boosts = 0
+        bar.onBoost = { _ in boosts += 1 }
+        boost.sendActions(for: .primaryActionTriggered)
+        #expect(boosts == 1, "the bubble's tap no longer boosts")
+    }
 }

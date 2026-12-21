@@ -69,10 +69,10 @@ enum SnapPageFooter {
     }
 
     /// The post's actions (#2779, on the author line since #3044): each
-    /// action as it was in the column — the like pill's tap and stake menu
-    /// (the pill hidden, the same stake path, guest gate and receipts), the
-    /// column's save and share. ♥ counts for real; ☆ and ↗ fake until the
-    /// server sends them (↗ real when it does).
+    /// action as it was in the column — the like pill's tap (the pill
+    /// hidden, the same stake path, guest gate and receipts; its long press
+    /// no stake menu since #3076), the column's save and share. ♥ counts for
+    /// real; ☆ and ↗ fake until the server sends them (↗ real when it does).
     private static func bindActions(
         of group: SnapAuthorLineActions, on chrome: SnapChromeView, model: FeedItemDisplayModel,
         likeCount: Int64?, shareCount: Int64?
@@ -86,7 +86,6 @@ enum SnapPageFooter {
             case .share: column?.onShareRequested?()
             }
         }
-        group.likeMenu = { [weak pill] in pill?.currentMenuActions() ?? [] }
         group.setCount(likeCount.map { Int(clamping: $0) }, for: .like)
         group.setCount(saveCountShown(on: model.id), for: .save)
         group.setCount(shareCountShown(real: shareCount, on: model.id), for: .share)
