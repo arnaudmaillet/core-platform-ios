@@ -22,6 +22,14 @@ final class VideoFrameSource {
 
     private var output: AVPlayerItemVideoOutput?
     private weak var observedItem: AVPlayerItem?
+    /// The other copies of a looping item queued behind it (`SeamlessLoop`),
+    /// each tapped by an output of its own, ready before it takes over.
+    private var twins: [Tap] = []
+
+    private struct Tap {
+        weak var item: AVPlayerItem?
+        let output: AVPlayerItemVideoOutput
+    }
     /// The reader of a composed arrangement, in place of `output`.
     private var composed: ComposedFrameReader?
     /// The arrangement `composed` reads.
@@ -40,6 +48,8 @@ final class VideoFrameSource {
         if let observedItem, let output {
             observedItem.remove(output)
         }
+        for twin in twins { twin.item?.remove(twin.output) }
+        twins = []
         output = nil
         observedItem = nil
         composed?.close()
@@ -86,6 +96,19 @@ final class VideoFrameSource {
         // property alone — no pixel format — gets IOSurface buffers in the same
         // format, so nothing is converted; a plain decode keeps the request it
         // always made.
+        let output = Self.tap(item)
+        self.output = output
+        self.observedItem = item
+        // ⚠️ AND EVERY COPY QUEUED BEHIND IT (#3009): a looping file's twin takes
+        // over on the player's clock, and an output added only then would miss
+        // the frames it decoded ahead. The output is the item's, so each copy
+        // carries one, and `followQueue` reads whichever copy is playing.
+        if let queue = player as? AVQueuePlayer {
+            twins = queue.items().filter { $0 !== item }.map { Tap(item: $0, output: Self.tap($0)) }
+        }
+    }
+
+    private static func tap(_ item: AVPlayerItem) -> AVPlayerItemVideoOutput {
         let output = item.videoComposition == nil
             ? AVPlayerItemVideoOutput(outputSettings: nil)
             : AVPlayerItemVideoOutput(pixelBufferAttributes: [
@@ -95,8 +118,19 @@ final class VideoFrameSource {
         // for a layer that does not exist.
         output.suppressesPlayerRendering = true
         item.add(output)
-        self.output = output
-        self.observedItem = item
+        return output
+    }
+
+    /// Reads the copy the queue is playing: after a loop's wrap the twin is
+    /// current, and the copy that ended waits behind it with its own output.
+    private func followQueue() {
+        guard !twins.isEmpty, let current = player.currentItem, current !== observedItem,
+              let index = twins.firstIndex(where: { $0.item === current }), let output
+        else { return }
+        let next = twins[index]
+        twins[index] = Tap(item: observedItem, output: output)
+        self.output = next.output
+        observedItem = current
     }
 
     /// The frame that should be on screen at `hostTime`, or `nil` when the
@@ -112,6 +146,7 @@ final class VideoFrameSource {
         if let composed {
             return composedFrame(from: composed, atHostTime: hostTime)
         }
+        followQueue()
         guard let output else { noFrameReason = "no-output"; return nil }
         let itemTime = output.itemTime(forHostTime: hostTime)
         // `itemTime(forHostTime:)` reads the PLAYER's timebase — the same clock

@@ -4,8 +4,8 @@ import UIKit
 /// The page foot (#2651, the owner) as the side list opens over the
 /// page (`SnapSideListController`, the leftward swipe, #1425): everything
 /// under the page strip — the dark band and the footer (the emote strip and
-/// its field, or the danmaku and its placeholder) — fades out, and the strip,
-/// edge to edge at rest, narrows back to the content's 16 pt insets. Driven
+/// its field, or the danmaku and its placeholder) — fades out; the strip stays
+/// 16 pt in from each edge, at rest as open (#3012). Driven
 /// by the list's own progress, so it follows the finger and runs back with
 /// it; fully gone by `fadeEnd` of the reveal, so nothing lingers half
 /// transparent while the card shrinks.
@@ -13,7 +13,6 @@ import UIKit
 /// ```
 ///   progress   0 ─────── 0.35 ───────────────── 1
 ///   footer     1 ╲smooth╱ 0 ───────────────────── 0     (alpha, no touches at 0)
-///   strip inset 0 ╱     ╲ 16 pt ───────────────── 16 pt
 /// ```
 ///
 /// - A release or a tap that springs the list (`settle`) applies its end
@@ -27,7 +26,8 @@ import UIKit
 enum SnapFooterReveal {
     /// The share of the reveal by which the foot is gone.
     static let fadeEnd: CGFloat = 0.35
-    /// The strip's insets once the foot is gone: the content's.
+    /// The strip's insets from the screen's edges: the content's, Instagram's
+    /// (#3012), whatever the reveal.
     static let narrowInset: CGFloat = Spacing.lg
 
     /// 0 at rest … 1 from `fadeEnd` on, eased at both ends (smoothstep).
@@ -48,7 +48,6 @@ enum SnapFooterReveal {
         let pose = {
             footer.alpha = 1 - amount
             ground?.alpha = 1 - amount
-            footer.stripInset = narrowInset * amount
             // A constant against the chrome's own edges marks only ITS
             // superview: the chrome is told itself.
             chrome.setNeedsLayout()

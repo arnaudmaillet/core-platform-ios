@@ -3,11 +3,11 @@ import CoreNavigation
 import CoreStorage
 import MediaCore
 import MediaCoreFixtures
-import PostGrid
 import Testing
 import Transitions
 import UIKit
 @testable import Feed
+@testable import PostGrid
 @testable import PostSurfaces
 
 /// The picture area (#2748, the default since 2026-12-06): a media page's picture
@@ -180,6 +180,110 @@ struct SnapMediaAreaTests {
         #expect(!band.solid && band.stopAlphas.contains { $0 < 1 })
     }
 
+    /// ⚠️ THE BAR STANDS ON THE PICTURE'S MIRROR (#3012): given a picture, the
+    /// band under the bar is a veil over it, and the mirror is the picture
+    /// area flipped about the strip's bottom — the row under the line is the
+    /// picture's last. Above the line the same picture, upright, fades in over
+    /// `rampHeight` (the owner's device check: progressive, like Instagram's).
+    /// ONE GRADIENT through the line (the owner's next check: ours stopped at
+    /// the line, Instagram's runs on): over a white clip the page darkens row
+    /// by row from above the line to the screen's bottom, never lighter, with
+    /// no step at the line. Reduce Transparency puts the solid black back,
+    /// with no ramp.
+    @Test func theBarStandsOnTheBlurredMirrorOfThePicture() throws {
+        let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)], flag: true)
+        let frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let chrome = SnapChromeView(frame: frame)
+        chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 86, right: 0))
+        chrome.configure(with: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        feed.applyColumnLayout(to: chrome, for: Self.model("m", media: true, aspect: 9.0 / 16.0))
+        let picture = SnapBarGround.mirrorPicture(in: chrome)
+        picture.image = UIGraphicsImageRenderer(size: CGSize(width: 9, height: 16)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 9, height: 16))
+        }
+        chrome.layoutIfNeeded()
+        let band = try #require(chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first)
+        band.layoutIfNeeded()
+        #expect(band.showsMirror && !band.mirror.isHidden)
+        // Under the line, Instagram's veil (#3012, validated on device): the
+        // gradient above the line stands in for the scrim.
+        #expect(abs((band.stopAlphas.first ?? -1) - SnapInstagramScrim.veilAlpha(under: 0)) < 0.001)
+        #expect(band.instagramScrim?.isHidden == false && chrome.scrimClip.isHidden,
+                "the page's own scrim still draws over a picture that stops at the line")
+        let strip = chrome.mediaPageBar.frame
+        // A white clip, row by row from 40 pt above the line to the bottom.
+        let white = Self.whiteClipProfile(chrome: chrome, band: band, from: strip.maxY - 40)
+        let rises = zip(white, white.dropFirst()).filter { $1.light > $0.light + 0.0005 }
+        #expect(rises.isEmpty, "the page gets lighter going down: \(rises.prefix(4))")
+        let above = try #require(white.last { $0.y < strip.maxY })
+        let under = try #require(white.first { $0.y >= strip.maxY })
+        #expect(above.light - under.light < 0.01, "a step at the line: \(above) over \(under)")
+        // And on down as Instagram's: the line's light, less its falloff a point.
+        let bottom = try #require(white.last)
+        let falloff = 1 - SnapInstagramScrim.falloff * (bottom.y - under.y)
+        #expect(abs(bottom.light - under.light * falloff) < 0.01,
+                "the bar does not darken on as Instagram's: \(under) → \(bottom)")
+        let reflected = picture.convert(picture.bounds, to: chrome)
+        #expect(abs(reflected.minY - strip.maxY) < 0.5, "the mirror does not start at the strip: \(reflected)")
+        #expect(abs(reflected.height - strip.maxY) < 0.5, "the mirror is not the picture area's height: \(reflected)")
+        #expect(picture.transform.d == -1, "the mirror is not upside down")
+
+        // The ramp: the same picture, upright over the picture area, seen from
+        // `rampHeight` above the strip to its bottom, under the scrim.
+        let ramp = band.ramp
+        #expect(!ramp.isHidden && ramp.picture.image === picture.image, "the ramp does not show the mirror's frame")
+        let rampFrame = ramp.convert(ramp.bounds, to: chrome)
+        #expect(abs(rampFrame.maxY - strip.maxY) < 0.5 && abs(rampFrame.minY - (strip.minY - SnapBarGround.rampHeight)) < 0.5,
+                "the ramp does not end on the strip: \(rampFrame), strip \(strip)")
+        let upright = ramp.picture.convert(ramp.picture.bounds, to: chrome)
+        #expect(abs(upright.minY) < 0.5 && abs(upright.height - strip.maxY) < 0.5,
+                "the ramp's picture is not the picture area: \(upright)")
+        let rampIndex = try #require(chrome.subviews.firstIndex(of: ramp))
+        let scrimIndex = try #require(chrome.subviews.firstIndex(of: chrome.scrimClip))
+        #expect(rampIndex < scrimIndex, "the ramp is drawn over the scrim")
+        let stops = SnapBarGround.RampView.fadeStops
+        #expect(stops.first?.location == 0 && stops.first?.opacity == 0, "the ramp's top is not the sharp picture")
+        #expect(stops.last?.location == 1 && stops.last?.opacity == 1, "the ramp is not whole at the line")
+        #expect(zip(stops, stops.dropFirst()).allSatisfy { $0.location <= $1.location && $0.opacity <= $1.opacity })
+
+        SnapBarGround.reducesTransparency = { true }
+        band.setNeedsLayout()
+        band.layoutIfNeeded()
+        let reduced = (band.mirror.isHidden, band.stopAlphas, ramp.isHidden)
+        SnapBarGround.reducesTransparency = { UIAccessibility.isReduceTransparencyEnabled }
+        #expect(reduced.0, "the mirror showed under Reduce Transparency")
+        #expect(reduced.2, "the ramp showed under Reduce Transparency")
+        #expect(reduced.1.allSatisfy { $0 == 1 }, "not black under Reduce Transparency: \(reduced.1)")
+    }
+
+    /// The media page's bottom gradient (#3012): Instagram's measured one, from
+    /// the line: one curve, never lighter going down, no step at the line, its
+    /// fall under the line Instagram's — and the ramp's band, darker than the
+    /// picture, fitted under it row by row, so the slope above the line is the
+    /// curve's own and not the band's darkening.
+    @Test func instagramsGradientRunsThroughTheLineWithTheBandFittedUnderIt() {
+        typealias Curve = SnapInstagramScrim
+        #expect(Curve.bandDarkening == MediaBackdrop.darkening)
+        let rows = Array(stride(from: CGFloat(200), through: -100, by: -0.5))
+        let lights = rows.map { Curve.light(above: $0) }
+        #expect(zip(lights, lights.dropFirst()).allSatisfy { $1 <= $0 + 0.000_1 }, "lighter going down")
+        #expect(abs(Curve.light(above: 0.25) - Curve.light(above: -0.25)) < 0.002, "a step at the line")
+        #expect(Curve.light(above: Curve.height) == 1)
+        let bottom = Curve.light(above: -88) / Curve.light(above: 0)
+        #expect(abs(bottom - (1 - Curve.falloff * 88)) < 0.001)
+        for above in stride(from: CGFloat(0), through: 40, by: 0.5) {
+            let picture = 1 - Curve.bandDarkening * Curve.rampOpacity(above: above)
+            let composite = (1 - Curve.overlayAlpha(above: above, ramp: true)) * picture
+            #expect(abs(composite - Curve.light(above: above)) < 0.002,
+                    "the band does not fit under the curve \(above) pt above the line: \(composite)")
+        }
+        for under in stride(from: CGFloat(0), through: 100, by: 1) {
+            let mirror = (1 - Curve.bandDarkening) * (1 - Curve.veilAlpha(under: under))
+            #expect(abs(mirror - Curve.light(above: -under)) < 0.002, "the veil is off \(under) pt under the line")
+        }
+    }
+
     // MARK: - The flight
 
     /// Flag on, every media page names its area to the flight — a filling
@@ -222,6 +326,39 @@ struct SnapMediaAreaTests {
     }
 
     // MARK: - Helpers
+
+    /// How much of a white clip's light the page shows on each row `from`
+    /// `top` to the bottom, every point: over the line the picture under the
+    /// scrim, blurring into the band (its darkening) through the ramp's fade;
+    /// under it the band's mirror under the veil, whose stops the gradient
+    /// joins with straight lines.
+    private static func whiteClipProfile(
+        chrome: SnapChromeView, band: SnapBarGround.GroundView, from top: CGFloat
+    ) -> [(y: CGFloat, light: CGFloat)] {
+        let line = chrome.mediaPageBar.frame.maxY
+        let ramp = band.ramp.convert(band.ramp.bounds, to: chrome)
+        let darkening = MediaBackdrop.darkening
+        func interpolate(_ stops: [(at: CGFloat, value: CGFloat)], _ x: CGFloat) -> CGFloat {
+            guard let first = stops.first, x > first.at else { return stops.first?.value ?? 0 }
+            for (low, high) in zip(stops, stops.dropFirst()) where x <= high.at {
+                return low.value + (high.value - low.value) * (x - low.at) / (high.at - low.at)
+            }
+            return stops.last?.value ?? 0
+        }
+        let fade = SnapBarGround.RampView.fadeStops.map { (at: $0.location, value: $0.opacity) }
+        var points = Array(stride(from: CGFloat(0), to: band.bounds.height, by: SnapBarGround.stopSpacing))
+        points.append(band.bounds.height)
+        let veil = zip(points, band.stopAlphas).map { (at: $0, value: $1) }
+        return stride(from: top, through: chrome.bounds.height, by: 1).map { y in
+            guard y < band.frame.minY else {
+                return (y, (1 - darkening) * (1 - interpolate(veil, y - band.frame.minY)))
+            }
+            let blur = y < ramp.minY ? 0 : interpolate(fade, (y - ramp.minY) / ramp.height)
+            // The gradient above the line, which stands in for the scrim there.
+            let overlay = SnapInstagramScrim.overlayAlpha(above: line - y, ramp: true)
+            return (y, (1 - overlay) * (1 - darkening * blur))
+        }
+    }
 
     private func feed(_ models: [FeedItemDisplayModel], flag: Bool) -> SnapFeedViewController {
         let controller = SnapFeedViewController(

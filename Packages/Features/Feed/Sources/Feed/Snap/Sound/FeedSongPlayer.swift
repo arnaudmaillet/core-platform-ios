@@ -19,9 +19,10 @@ import MediaPlayback
 /// with the network gone once it has been heard.
 @MainActor
 final class FeedSongPlayer {
-    private var player: AVPlayer?
+    private var player: AVQueuePlayer?
     private(set) var playingURL: URL?
-    private var loop: NSObjectProtocol?
+    /// The track loops with no hole and no click at its seam (#3009).
+    private var loop: SeamlessLoop?
     private let items: @MainActor (URL) -> AVPlayerItem
 
     /// - Parameter items: the item for a song's URL. Without a pool, the URL
@@ -45,16 +46,11 @@ final class FeedSongPlayer {
             return
         }
         if url != playingURL {
-            if let loop { NotificationCenter.default.removeObserver(loop) }
+            loop?.invalidate()
             let item = items(url)
-            let player = self.player ?? AVPlayer()
+            let player = self.player ?? AVQueuePlayer()
             player.replaceCurrentItem(with: item)
-            player.actionAtItemEnd = .none
-            loop = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
-            ) { [weak player] _ in
-                MainActor.assumeIsolated { player?.seek(to: .zero) }
-            }
+            loop = SeamlessLoop(player: player, item: item)
             player.volume = volume
             self.player = player
             playingURL = url
@@ -65,9 +61,9 @@ final class FeedSongPlayer {
     /// Drops the song — the page it belonged to is gone.
     func stop() {
         player?.pause()
-        player?.replaceCurrentItem(with: nil)
-        if let loop { NotificationCenter.default.removeObserver(loop) }
+        loop?.invalidate()
         loop = nil
+        player?.removeAllItems()
         playingURL = nil
     }
 

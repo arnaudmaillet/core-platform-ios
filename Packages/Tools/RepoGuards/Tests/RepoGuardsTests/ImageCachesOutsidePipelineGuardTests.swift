@@ -24,6 +24,7 @@ struct ImageCachesOutsidePipelineGuardTests {
         "NewPostViewController.swift:clipSheets": "the composer's sampled frames of the picked clips (budgeted in place)",
         "ConversationViewModel.swift:localPreviews": "the pictures the viewer just sent, drawn until the upload lands",
         "CountryShopViewController.swift:flags": "emoji glyphs drawn for the shop's rows (a UI asset), freed with the screen",
+        "SnapBarGround.swift:held": "the bar mirror's blurred pictures of the pages beside the one shown (#3012), cleared when the post changes, freed with the page",
         // Bounded UI assets, drawn once for the app's life.
         "TabGlyph.swift:faces": "the tab bar's glyph faces (#2118): three glyphs × selected × badged × the bake's style, contrast and scale — a dozen small images",
         "DebugMediaLibrary.swift:videoPosters": "DEBUG only: the fake photo library's posters",
@@ -31,6 +32,7 @@ struct ImageCachesOutsidePipelineGuardTests {
         "VideoFilmstrip.swift:byRequest": "a local: frames gathered for one filmstrip request",
         "MediaEditorEffectsMode.swift:pictures": "a local: the effect previews of one render pass",
         "HeroBannerFade.swift:sources": "a local: the source images of one fade bake",
+        "SnapBarGround.swift:stills": "a local: the bar mirror's blurred pages of one `setPages` pass (#3012)",
         // Memos keyed weakly by the picture they were drawn from.
         "MediaFraming.swift:cache": "blurred 40 px backdrops, held only while their picture lives",
     ]
