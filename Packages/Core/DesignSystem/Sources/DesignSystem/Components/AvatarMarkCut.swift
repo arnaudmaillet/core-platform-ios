@@ -255,6 +255,10 @@ public enum AvatarMarkCut {
         /// The outline's angle where the arc touches it, from the face's
         /// centre (y down): what a path walks the outline from.
         public let outlineAngle: Double
+        /// On a wide face (#3072), how far in along its flat bottom edge from
+        /// the corner the arc touches it, in radii — the path runs that far
+        /// before the corner; 0 on the corner, at `outlineAngle`.
+        public let outlineRun: Double
     }
 
     /// The right tip of a face of `exponent` (2, a circle), rounded by
@@ -262,9 +266,17 @@ public enum AvatarMarkCut {
     /// bottom, the last place where a circle of `radius` still fits between
     /// the outline and the cut. The UIKit path's construction, and the map
     /// shader's `markTip`, line for line. A face `halfWidth` × `halfHeight`
-    /// (#2785, `faceOutline`) walks its bottom-right corner: its short side's
-    /// quarter, moved out to the corner (the mark is wider than any straight
-    /// run between the corners, so the tip is always on that quarter).
+    /// (#2785, `faceOutline`) walks its bottom-right corner — its short
+    /// side's quarter, moved out to the corner — then, on a wide face, its
+    /// flat bottom edge in to the axis (`bottomPoint`).
+    ///
+    /// ⚠️ A WIDE FACE'S TIP IS ON ITS FLAT BOTTOM (#3072, the owner's device
+    /// 2026-12-21: a heard text bubble's bottom edge cut over 140–170 pt, a
+    /// foot at each end). The walk stopped at the corner, as if the mark were
+    /// wider than the straight run between the corners: on a text tile it is
+    /// not, so the tip sat where the corner starts and the cut's wedge took
+    /// the whole run — the badge's, or a residual one's of a fraction of a
+    /// point.
     public static func tip(
         exponent n: Double, radius: Double, inset: Double = 0, halfWidth: Double = 1, halfHeight: Double = 1
     ) -> Tip {
@@ -277,11 +289,15 @@ public enum AvatarMarkCut {
         exponent n: Double, radius: Double, inset: Double = 0, halfWidth: Double = 1, halfHeight: Double = 1,
         mark: Mark
     ) -> Tip {
-        func centre(_ angle: Double) -> (x: Double, y: Double) {
-            let b = outlinePoint(angle: angle, exponent: n, halfWidth: halfWidth, halfHeight: halfHeight)
+        let run = bottomRun(halfWidth: halfWidth, halfHeight: halfHeight)
+        func contact(_ walked: Double) -> (x: Double, y: Double, nx: Double, ny: Double) {
+            bottomPoint(walked, exponent: n, halfWidth: halfWidth, halfHeight: halfHeight)
+        }
+        func centre(_ walked: Double) -> (x: Double, y: Double) {
+            let b = contact(walked)
             return (b.x - (inset + radius) * b.nx, b.y - (inset + radius) * b.ny)
         }
-        var clear = 0.0, inside = Double.pi / 2
+        var clear = 0.0, inside = Double.pi / 2 + run
         for _ in 0..<32 {
             let middle = (clear + inside) / 2
             let c = centre(middle)
@@ -291,14 +307,36 @@ public enum AvatarMarkCut {
                 inside = middle
             }
         }
-        let b = outlinePoint(angle: clear, exponent: n, halfWidth: halfWidth, halfHeight: halfHeight)
+        let b = contact(clear)
         let c = centre(clear)
         // Towards the cut: down the mark's gradient, from the centre.
         let mx = c.x / (mark.radiusX * mark.radiusX)
         let my = (c.y - mark.centreY) / (mark.radiusY * mark.radiusY)
         let ml = max((mx * mx + my * my).squareRoot(), 1e-9)
         return Tip(centreX: c.x, centreY: c.y, toOutlineX: b.nx, toOutlineY: b.ny,
-                   toCutX: -mx / ml, toCutY: -my / ml, radius: radius, inset: inset, outlineAngle: clear)
+                   toCutX: -mx / ml, toCutY: -my / ml, radius: radius, inset: inset,
+                   outlineAngle: min(clear, .pi / 2), outlineRun: max(clear - .pi / 2, 0))
+    }
+
+    /// A face `halfWidth` × `halfHeight`'s flat bottom edge from its corner
+    /// in to the axis, in radii (#3072): its width less its short side; 0 on
+    /// a square or a tall face.
+    static func bottomRun(halfWidth: Double, halfHeight: Double) -> Double {
+        max(halfWidth - min(halfWidth, halfHeight), 0)
+    }
+
+    /// The point of a face's bottom-right edge `walked` along it from its
+    /// right end, and its outward normal (#3072): the corner's quarter by
+    /// angle (0…π/2, `outlinePoint`), then a wide face's flat bottom edge in
+    /// toward the axis, by length (π/2 + 0…`bottomRun`). The map shader's
+    /// `bottomPoint`.
+    static func bottomPoint(
+        _ walked: Double, exponent n: Double, halfWidth: Double, halfHeight: Double
+    ) -> (x: Double, y: Double, nx: Double, ny: Double) {
+        guard walked > .pi / 2 else {
+            return outlinePoint(angle: walked, exponent: n, halfWidth: halfWidth, halfHeight: halfHeight)
+        }
+        return (bottomRun(halfWidth: halfWidth, halfHeight: halfHeight) - (walked - .pi / 2), halfHeight, 0, 1)
     }
 
     /// The point of a face's outline at `angle` (from its centre, y down)

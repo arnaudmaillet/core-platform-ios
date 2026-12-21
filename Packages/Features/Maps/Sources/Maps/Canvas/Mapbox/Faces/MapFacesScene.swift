@@ -111,6 +111,8 @@ final class MapFacesScene {
     var showsVoice = VoicePostDisplay.areDrawn
     /// The seats' opening or Reduce Motion's cross-fade still moves (#3046).
     private var marksMoving = false
+    /// The heard face's speaker's glyph, sound on or muted (#3070).
+    var speakerMute = MapSpeakerMute()
     /// Whether face `id`'s post has a sound (#3046): its heard face's
     /// speaker seats in its cut. The canvas's answer.
     var soundOf: ((String) -> Bool)?
@@ -174,8 +176,11 @@ final class MapFacesScene {
     /// The heard face laid neutral while the map is free
     /// (`MapFacesScene+FreeNav`).
     var freeNavNeutral = false
-    /// The reticle, at the focus spot (`MapFreeNavReticle`).
+    /// The reticle, at the focus spot (`MapFreeNavReticle`), and its ring's
+    /// hand-over to the heard face (#3073); the light tap as it lands.
     var reticle: CGPoint?
+    var reticleHandover = MapReticleHandover()
+    var onReticleHandedOver: (() -> Void)?
     /// The width the media sizes were set for (#2811).
     var heardWidth: Double = 0
     /// The free map, in the view's points: what the heard face keeps a
@@ -395,7 +400,10 @@ final class MapFacesScene {
         // The heard face grows away from the screen's edge (#2811).
         model.setEdgeShift(heardEdgeShift(frame), at: now)
         model.step(at: now)
-        marksMoving = model.stepMarks(at: now)
+        let muteMoving = speakerMute.step(at: now)
+        renderer.speakerMuted = Float(speakerMute.value)
+        marksMoving = model.stepMarks(at: now) || muteMoving
+        stepReticleHandover(frame, at: now)
         stepHalo(at: now)
         stepHeardPicture(at: now)
         stepTextTile(at: now)
@@ -432,7 +440,11 @@ final class MapFacesScene {
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
         var list = MapFacesDrawList(instances: instances, isSheetFrame: sheetFrame, halos: halos)
+        // The ring becoming the halo, over the faces (#3073).
+        list.halosOver = list.halos.filter { $0.wave.y > 0 }
+        list.halos.removeAll { $0.wave.y > 0 }
         list.flowers = flowerPass(frame)
+        list.flowersOver = reticleOverFaces(at: now)
         list.aboveHalo = aboveHalo
         #if DEBUG
         debugTap?.frameDrawn()
@@ -454,6 +466,7 @@ final class MapFacesScene {
             || haloHandoff != nil || haloQuietFade != nil
             || haloFade.isMoving(shown: haloIsShown)
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading || marksMoving
+            || reticleHandover.morph != nil
     }
 
     /// The pace frames are asked for at: every display frame while

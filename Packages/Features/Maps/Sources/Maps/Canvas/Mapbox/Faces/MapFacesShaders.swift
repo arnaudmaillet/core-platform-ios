@@ -24,7 +24,7 @@ enum MapFacesShaders {
         float2 offset; float scale; float size;
         float alpha; float dot; uint cell; uint badge;
         uint flags; float rim; uint sheet; float sheetRate;
-        float aspect; float content; float mark; float markShare;
+        float aspect; float content; float mark; float markShare; float speaker;
     };
 
     struct FaceUniforms {
@@ -92,6 +92,9 @@ enum MapFacesShaders {
         float markR [[flat]];
         float markGap [[flat]];
         float markShare [[flat]];
+        // The heard face's speaker in its badge (#3070,
+        // `MapFacesModel.speakerShare(of:)`): how much of its glyph shows.
+        float speaker [[flat]];
     };
 
     // Room around the disc, in radii. (It held the corner badge and a soft
@@ -121,6 +124,11 @@ enum MapFacesShaders {
     constant float2 kHaloOpacity = float2(\(MapFaceHalo.restOpacity), \(MapFaceHalo.fullOpacity));
     constant float3 kHaloStart = float3(\(MapFaceHalo.start.x), \(MapFaceHalo.start.y), \(MapFaceHalo.start.z));
     constant float3 kHaloEnd = float3(\(MapFaceHalo.end.x), \(MapFaceHalo.end.y), \(MapFaceHalo.end.z));
+    // The reticle's ring as it hands over to the heard face (#3073,
+    // `MapReticleBlend`): its centre line's radius, its width, its opacity.
+    constant float3 kReticleRing = float3(
+        \(MapReticleBlend.ringRadius), \(MapReticleBlend.ringWidth), \(MapReticleBlend.opacity)
+    );
 
     static float2 cellOrigin(uint cell, FaceUniforms u) {
         uint perRow = uint(u.misc.z);
@@ -177,24 +185,36 @@ enum MapFacesShaders {
         b = s * unit + (box - s);
     }
 
-    // The right tip of the badge's cut: the last place, walking the outline
-    // down from its right end, where a circle of `r` fits between the
-    // picture's edge (`inset` inside the outline) and the cut, on a face
-    // `box` radii wide and tall whose round badge of radius `markR` is
-    // centred at `markY`, `gap` round it. `AvatarMarkCut.tip(…mark:)`'s
-    // twin, line for line.
+    // The point of the bottom-right edge `walked` along it from its right
+    // end: the corner's quarter by angle (0…π/2), then a wide face's flat
+    // bottom in toward the axis by length, `run` long (#3072).
+    // `AvatarMarkCut.bottomPoint`'s twin.
+    static void bottomPoint(float walked, float n, float2 box, float run, thread float2 &b, thread float2 &normal) {
+        if (walked <= 1.5707963) { outlinePoint(walked, n, box, b, normal); return; }
+        b = float2(run - (walked - 1.5707963), box.y);
+        normal = float2(0.0, 1.0);
+    }
+
+    // The right tip of the badge's cut: the last place, walking the edge
+    // from its right end round the corner and, on a wide face, along its
+    // flat bottom (#3072: the tip stopped at the corner, and the cut took the
+    // whole run), where a circle of `r` fits between the picture's edge
+    // (`inset` inside the outline) and the cut, on a face `box` radii wide
+    // and tall whose round badge of radius `markR` is centred at `markY`,
+    // `gap` round it. `AvatarMarkCut.tip(…mark:)`'s twin, line for line.
     static void markTip(float n, float r, float inset, float2 box, float markY, float markR, float gap,
                         thread float2 &centre, thread float2 &toOutline, thread float2 &toCut) {
+        float run = max(box.x - min(box.x, box.y), 0.0);
         float clear = 0.0;
-        float inside = 1.5707963;
+        float inside = 1.5707963 + run;
         float2 b; float2 normal;
         for (int i = 0; i < 32; i++) {
             float middle = 0.5 * (clear + inside);
-            outlinePoint(middle, n, box, b, normal);
+            bottomPoint(middle, n, box, run, b, normal);
             float2 c = b - (inset + r) * normal;
             if (length(c - float2(0.0, markY)) - markR - gap > r) { clear = middle; } else { inside = middle; }
         }
-        outlinePoint(clear, n, box, b, normal);
+        bottomPoint(clear, n, box, run, b, normal);
         centre = b - (inset + r) * normal;
         float2 m = centre - float2(0.0, markY);
         toOutline = normal;
@@ -220,6 +240,7 @@ enum MapFacesShaders {
         o.markY = o.box.y + kRoundOutward * markD;
         o.markGap = kRoundGap * markD;
         o.markShare = f.markShare;
+        o.speaker = f.speaker;
         float2 margin = max(float2(kMargin), o.box + (kMargin - 1.0));
         if (markD > 0.0) { margin.y = max(margin.y, o.markY + o.markR + 0.15); }
         o.local = corner * margin;
@@ -247,8 +268,9 @@ enum MapFacesShaders {
         o.tipRadius = kRoundTip * markD; o.tipInset = 0.0;
         if (markD > 0.0 && o.radiusPx > 0.0) {
             // The tip's least rounding is in pixels: the smallest faces keep
-            // round tips (#2756).
-            o.tipRadius = max(kRoundTip * markD, kMarkMinTipPx / o.radiusPx);
+            // round tips (#2756) — never past the badge's radius, so a cut
+            // closing to nothing closes (#3072).
+            o.tipRadius = max(kRoundTip * markD, min(kMarkMinTipPx / o.radiusPx, 0.5 * markD));
             o.tipInset = o.rimPx / o.radiusPx;
             markTip(faceExponent(faceCorner(f.flags)), o.tipRadius, o.tipInset, o.box, o.markY, o.markR, o.markGap,
                     o.tipCentre, o.tipToOutline, o.tipToCut);
@@ -312,8 +334,24 @@ enum MapFacesShaders {
         float turn = toOutline.x * toCut.y - toOutline.y * toCut.x;
         float fromOutline = (toOutline.x * w.y - toOutline.y * w.x) * turn;
         float intoCut = (w.x * toCut.y - w.y * toCut.x) * turn;
-        if (fromOutline < 0.0 || intoCut < 0.0) { return plain; }
+        // ⚠️ NO CORNER, NO TIP (PR #3082's captures, 2026-12-21: a soundless
+        // heard text bubble blanked for 2–5 frames as it grew). A closing
+        // badge that no longer reaches the picture sends `markTip`'s walk to
+        // the axis, where, in floats, the tip's two directions are one: every
+        // point passed the sector's test and the face shrank to the tip's
+        // circle. With no corner between them the cut is the plain one.
+        if (fromOutline < 0.0 || intoCut < 0.0 || abs(turn) < 1e-6) { return plain; }
         return length(w) - r;
+    }
+
+    // The speaker's glyph at `l` across its disc (-1…1, y down), 0…1
+    // (#3070, `MapSpeakerGlyphs`): the sound on's tile, cross-fading to the
+    // muted one's by `muted`.
+    static float speakerGlyph(float2 l, texture2d<float> glyphs, sampler s, float muted) {
+        float2 uv = clamp(l, -1.0, 1.0) * 0.5 + 0.5;
+        float on = glyphs.sample(s, float2(uv.x * 0.5, uv.y)).r;
+        float off = glyphs.sample(s, float2(0.5 + uv.x * 0.5, uv.y)).r;
+        return mix(on, off, clamp(muted, 0.0, 1.0));
     }
 
     // A top face's sheet (#2637): the frame by time, from its slot's grid
@@ -394,7 +432,8 @@ enum MapFacesShaders {
                                  texture2d<float> liveChroma [[texture(4)]],
                                  texture2d<float> liveStill [[texture(5)]],
                                  texture2d<float> textTile [[texture(6)]],
-                                 texture2d<float> textTileSecond [[texture(7)]]) {
+                                 texture2d<float> textTileSecond [[texture(7)]],
+                                 texture2d<float> speakerGlyphs [[texture(8)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -489,9 +528,11 @@ enum MapFacesShaders {
         float4 dotColor = float4(float3(1.0) * ringA, ringA) + float4(0.0, 0.0, 0.0, 0.35 * edge);
 
         float4 color = mix(face, dotColor, in.dotMix);
-        // The bubble's hairline, just outside it (#2925).
+        // The bubble's hairline, just outside it (#2925) — round its cut too
+        // (#3072): the edge the fill and its rim follow, never the uncut one.
         if (bubble) {
-            float hair = coverage(dpxFace - 0.5 * u.view.z) * (1.0 - aDisc) * (1.0 - in.dotMix);
+            float outer = marked ? max(dCut - in.rimPx, dpxFace) : dpxFace;
+            float hair = coverage(outer - 0.5 * u.view.z) * (1.0 - coverage(outer)) * (1.0 - in.dotMix);
             color += float4(0.0, 0.0, 0.0, 0.14 * hair);
         }
         // ⚠️ NO HALO HERE (#2792, the owner on the device 2026-12-08): the
@@ -515,6 +556,12 @@ enum MapFacesShaders {
                 float3 cell = atlas.sample(s, in.badgeOrigin + (clamp(bl, -1.0, 1.0) * 0.48 + 0.5) * u.misc.y,
                                            in.badgePage).rgb;
                 art = mix(kMarkGround, cell, in.markShare);
+            }
+            // The heard face's speaker (#3070): its glyph IN the badge, on
+            // the cut's own ground — one object, which moves, scales and
+            // fades with its face to the end, never a disc laid over it.
+            if (in.speaker > 0.0) {
+                art = mix(art, float3(1.0), speakerGlyph(m / in.markR, speakerGlyphs, s, u.halo.z) * in.speaker);
             }
             float4 mark = float4(art * aMark, aMark);
             color = mark + color * (1.0 - mark.a);
@@ -569,7 +616,7 @@ enum MapFacesShaders {
     static void handoffTip(float outlineR, float corner, float aspect, float rim, float ppp, float markD,
                            thread float4 &tip, thread float4 &dirs) {
         float rr = max(outlineR, 0.01);
-        float r = max(kRoundTip * markD, kMarkMinTipPx / (rr * ppp));
+        float r = max(kRoundTip * markD, min(kMarkMinTipPx / (rr * ppp), 0.5 * markD));
         float inset = rim / rr;
         float2 box = faceHalf(aspect);
         float2 c; float2 o; float2 k;
@@ -633,6 +680,33 @@ enum MapFacesShaders {
         float picture = handoffCutShape(p, h.from.xy, h.outlines.x, h.cuts.z, h.outlines.y, h.from.w, h.aspects.x,
                                         h.cuts.x, fromTip, fromDirs);
         return coverage(min(picture, (length(m) - 0.5 * h.cuts.x) * rr) * ppp);
+    }
+
+    // THE RETICLE'S RING BECOMES THE HEARD FACE'S HALO (#3073, the owner
+    // 2026-12-21): the ring at `wave.zw`, morphed in place into the halo's
+    // shape `d` by `1 − wave.y` — its distance a blend of the two, its band
+    // from the ring's width to the halo's reach, its colour from white to
+    // the gradient, its strength from the ring's to the glow's. Drawn over
+    // the faces while it morphs (`MapFacesDrawList.halosOver`), so the ring
+    // is seen leaving the reticle and wrapping the face: inside the face
+    // (`dTo`, its visible edge) the ring fades out as it becomes the halo and
+    // the glow never shows — at 1 it IS the halo round its opaque face, which
+    // the pass under the face takes over (`wave.y` 0: never called).
+    // `MapReticleBlend` is its twin. The white ring keeps the reticle's soft
+    // dark shadow a little lower, so it reads over a white face.
+    static float4 reticleMorph(float2 p, float d, float dTo, float g, constant HandoffUniforms &h) {
+        float e = 1.0 - clamp(h.wave.y, 0.0, 1.0);
+        float ppp = max(h.cuts.w, 1.0);
+        float shape = mix(length(p - h.wave.zw) - kReticleRing.x, d, e);
+        float low = mix(length(p - h.wave.zw - float2(0.0, 0.75)) - kReticleRing.x, d, e);
+        float width = mix(kReticleRing.y, kHaloReach.x, e);
+        float aa = 0.5 / ppp;
+        float keep = 1.0 - e * coverage(dTo * ppp);
+        float ring = (1.0 - smoothstep(-aa, aa, abs(shape) - 0.5 * width)) * kReticleRing.z * keep;
+        float shade = 0.35 * (1.0 - smoothstep(-0.5, 1.75, abs(low) - 0.5 * width)) * kReticleRing.z * keep;
+        float4 white = float4(float3(ring), ring + shade * (1.0 - ring));
+        float glow = handoffGlow(shape, h.view.w) * h.view.z * (1.0 - coverage(dTo * ppp));
+        return mix(white, float4(mix(kHaloStart, kHaloEnd, g) * glow, glow), e);
     }
 
     // One point of the halo's pass (`handoffFragment`), its faces' tips found
@@ -702,6 +776,7 @@ enum MapFacesShaders {
         // along its axis, turning slowly round the face (#2831).
         float2 axis = length(h.aspects.zw) > 0.5 ? h.aspects.zw : float2(0.70710678, -0.70710678);
         float g = clamp(0.5 + dot(p - h.head.xy, axis) / max(h.head.z, 24.0) * 0.5, 0.0, 1.0);
+        if (h.wave.y > 0.0) { return reticleMorph(p, d, dTo, g, h); }
         return float4(mix(kHaloStart, kHaloEnd, g) * glow, glow);
     }
 

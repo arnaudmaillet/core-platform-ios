@@ -31,12 +31,14 @@ struct MapFaceMarkTests {
 
     /// The shader's distance — run on the GPU — agrees with the contract's
     /// (`AvatarMarkCut.cutDistance(…mark:)`, which the UIKit path agrees
-    /// with): the round shifted mark on a circle, a tile and a 4:5 face, at
-    /// three sizes.
+    /// with): the round shifted mark on a circle, a tile, a 4:5 face and the
+    /// wide text bubbles (#3072: a 2.8:1 and a 4:1 tile, their tips on the
+    /// flat bottom), at three sizes.
     @Test func theShadersRoundCutIsTheContracts() throws {
         guard let gpu = MapFacesCutGPU() else { return }
-        let root = 0.8.squareRoot(), tile = MapFaceShape.squareCorner
-        for (corner, halfWidth, halfHeight) in [(1.0, 1.0, 1.0), (tile, 1.0, 1.0), (tile, root, 1 / root)] {
+        let root = 0.8.squareRoot(), tile = MapFaceShape.squareCorner, text = 2.8.squareRoot()
+        let shapes = [(1.0, 1.0, 1.0), (tile, 1.0, 1.0), (tile, root, 1 / root), (tile, text, 1 / text), (tile, 2, 0.5)]
+        for (corner, halfWidth, halfHeight) in shapes {
             let exponent = MapFaceShape.exponent(corner: corner)
             for (side, mark) in [(24.0, 12.0), (48.0, 18.0), (134.0, 29.0)] {
                 let radius = side / 2, diameter = mark / radius
@@ -64,6 +66,81 @@ struct MapFaceMarkTests {
                     #expect(abs(Double(measured) - expected) * radius < 0.05,
                             "\(side) pt, n \(exponent), \(halfWidth)×\(halfHeight) at \(point): GPU \(measured), contract \(expected)")
                 }
+            }
+        }
+    }
+
+    /// A wide face's cut on the GPU is its badge's only (#3072): along its
+    /// bottom edge, a hair inside it, the shader cuts no more than the
+    /// badge, its gap and its tips — on the heard 2.8:1 tile with its 29 pt
+    /// seat, where the corner-bound tip cut the whole flat run.
+    @Test func aWideFacesShaderCutIsItsBadgesOnly() throws {
+        guard let gpu = MapFacesCutGPU() else { return }
+        let text = 2.8.squareRoot(), radius = 70.0, diameter = 29 / radius
+        let rounding = AvatarMarkCut.roundTipRounding(diameter: diameter, radiusPixels: radius * 3)
+        let row = (0...800).map { SIMD2(Float(text * (2 * Double($0) / 800 - 1)), Float(1 / text - 0.004)) }
+        let distances = try gpu.distances(
+            row, corner: Float(MapFaceShape.squareCorner), box: SIMD2(Float(text), Float(1 / text)),
+            diameter: Float(diameter), tipRadius: Float(rounding)
+        )
+        let inside = zip(row, distances).filter { point, _ in
+            MapFaceShape.outlineDistance(x: Double(point.x), y: Double(point.y), corner: MapFaceShape.squareCorner,
+                                         halfWidth: text, halfHeight: 1 / text) < 0
+        }
+        let cut = Double(inside.filter { $0.1 > 0 }.count) * 2 * text / 800 * radius
+        let most = (diameter / 2 + Double(AvatarMarkCut.roundGapShare) * diameter + 2 * rounding) * 2 * radius
+        #expect(cut > 0 && cut < most, "the shader cuts \(cut) pt of the bottom edge, the badge's at most \(most) pt")
+    }
+
+    /// A cut of a fraction of a point is none (#3072): a heard face a hair
+    /// short of its heard size keeps no residual badge to cut it.
+    @Test func aResidualCutIsNone() {
+        let residual = MapFaceMark.cutDiameter(faceDiameter: 140, badged: true, seats: false, growth: 0.98, open: 0)
+        #expect(residual == 0, "a \(18 * 0.02) pt badge still cuts the face")
+        let closing = MapFaceMark.cutDiameter(faceDiameter: 140, badged: true, seats: false, growth: 0.9, open: 0)
+        #expect(abs(closing - 1.8) < 1e-9, "a closing badge still shows down to a point")
+    }
+
+    /// ⚠️ A CLOSING CUT NEVER BLANKS ITS FACE (PR #3082's captures,
+    /// 2026-12-21: a soundless heard text bubble vanished for 2–5 frames as
+    /// it grew, its shadow and its halo left). Its badge closing, under ~3 pt
+    /// on the heard tile, no longer reaches the picture a rim inside the
+    /// outline: the tip's walk (#3072) ran to the axis, the two tips met
+    /// there, and the cut's corner, its two directions one, took the whole
+    /// face. On the GPU, with the rim's inset, every point clearly inside the
+    /// plain cut stays inside — on the text tiles, the tile and the circle.
+    @Test func aClosingCutNeverBlanksItsFace() throws {
+        guard let gpu = MapFacesCutGPU() else { return }
+        let radius = 66.0, inset = Double(MapFaceRim.width) / radius, tile = MapFaceShape.squareCorner
+        let shapes: [(corner: Double, halfWidth: Double)] = [(tile, 2.8.squareRoot()), (tile, 2), (tile, 1), (1, 1)]
+        for shape in shapes {
+            let halfWidth = shape.halfWidth, halfHeight = 1 / shape.halfWidth
+            var points: [SIMD2<Float>] = []
+            for row in 0...10 {
+                for column in 0...40 {
+                    let x = halfWidth * (Double(column) / 20 - 1), y = halfHeight * (Double(row) / 5 - 1)
+                    points.append(SIMD2(Float(x), Float(y)))
+                }
+            }
+            for cut in stride(from: 1.0, through: 8.0, by: 0.25) {
+                let diameter = cut / radius
+                let rounding = AvatarMarkCut.roundTipRounding(diameter: diameter, radiusPixels: radius * 3)
+                let distances = try gpu.distances(
+                    points, corner: Float(shape.corner), box: SIMD2(Float(halfWidth), Float(halfHeight)),
+                    diameter: Float(diameter), tipRadius: Float(rounding), inset: Float(inset)
+                )
+                let markY = halfHeight + Double(AvatarMarkCut.roundOutward) * diameter
+                let reach = diameter / 2 + Double(AvatarMarkCut.roundGapShare) * diameter
+                var blanked = 0
+                for (point, measured) in zip(points, distances) {
+                    let x = Double(point.x), y = Double(point.y)
+                    let face = MapFaceShape.outlineDistance(
+                        x: x, y: y, corner: shape.corner, halfWidth: halfWidth, halfHeight: halfHeight
+                    ) + inset
+                    let fromMark: Double = (x * x + (y - markY) * (y - markY)).squareRoot()
+                    if max(face, reach - fromMark) < -0.01, measured >= 0 { blanked += 1 }
+                }
+                #expect(blanked == 0, "\(halfWidth)×\(halfHeight), a \(cut) pt cut: \(blanked) points blanked")
             }
         }
     }
@@ -120,14 +197,15 @@ struct MapFacesCutGPU {
 
         kernel void roundCutTwin(constant float4 &params [[buffer(0)]],
                                  device const float2 *points [[buffer(1)]],
-                                 device float *output [[buffer(2)]], uint id [[thread_position_in_grid]]) {
+                                 device float *output [[buffer(2)]], constant float &inset [[buffer(3)]],
+                                 uint id [[thread_position_in_grid]]) {
             float corner = params.x; float d = params.y; float r = params.z;
             float2 box = float2(params.w, 1.0 / params.w);
             float markY = box.y + kRoundOutward * d;
             float2 c; float2 o; float2 k;
-            markTip(faceExponent(corner), r, 0.0, box, markY, 0.5 * d, kRoundGap * d, c, o, k);
+            markTip(faceExponent(corner), r, inset, box, markY, 0.5 * d, kRoundGap * d, c, o, k);
             float2 p = points[id];
-            output[id] = markCut(p, outlineBox(p, corner, box), c, o, k, r, markY, 0.5 * d, kRoundGap * d);
+            output[id] = markCut(p, outlineBox(p, corner, box) + inset, c, o, k, r, markY, 0.5 * d, kRoundGap * d);
         }
         """
         guard let library = try? device.makeLibrary(source: MapFacesShaders.source + kernel, options: nil),
@@ -138,9 +216,11 @@ struct MapFacesCutGPU {
 
     /// The distances at `points` on a face of `corner`, `box` radii wide and
     /// tall (its width's half; its height's is its inverse), its round badge
-    /// `diameter` radii wide, its tips `tipRadius`.
+    /// `diameter` radii wide, its tips `tipRadius`, its picture `inset` radii
+    /// inside its outline (its rim's, as `faceVertex` passes it).
     func distances(
-        _ points: [SIMD2<Float>], corner: Float, box: SIMD2<Float>, diameter: Float, tipRadius: Float
+        _ points: [SIMD2<Float>], corner: Float, box: SIMD2<Float>, diameter: Float, tipRadius: Float,
+        inset: Float = 0
     ) throws -> [Float] {
         let count = points.count
         let output = try #require(device.makeBuffer(length: MemoryLayout<Float>.stride * max(count, 1)))
@@ -151,6 +231,8 @@ struct MapFacesCutGPU {
         encoder.setBytes(&params, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
         encoder.setBytes(points, length: MemoryLayout<SIMD2<Float>>.stride * max(count, 1), index: 1)
         encoder.setBuffer(output, offset: 0, index: 2)
+        var inset = inset
+        encoder.setBytes(&inset, length: MemoryLayout<Float>.stride, index: 3)
         encoder.dispatchThreads(
             MTLSize(width: count, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1)
         )

@@ -34,7 +34,11 @@ extension MapsViewController {
             // The speaker shows on the face heard (#2929).
             self?.soundToggle?.setFaceHeard(faceID != nil)
         }
-        if let soundToggle { view.addSubview(soundToggle.view) }
+        if let soundToggle {
+            view.addSubview(soundToggle.view)
+            // The glyph the faces draw in the heard face's badge (#3070).
+            mapbox.faces.setSpeakerMuted(soundToggle.isMuted, animated: false)
+        }
         heardFace.onFrame = { [weak mapbox] faceID, frame in mapbox?.faces.heardFrame(frame, for: faceID) }
         heardFace.followVoiceFloor { [weak self] in self?.refreshHeardFace() }
         // A sheet or Notification Centre gone, the face held under it plays
@@ -52,7 +56,10 @@ extension MapsViewController {
         return MapSoundToggle(
             choice: soundChoice,
             seat: { [weak self] in (self?.canvas as? MapboxCanvas)?.heardSeat },
-            onChange: { [weak self] _ in self?.heardFace.soundChoiceChanged() }
+            onChange: { [weak self] muted in
+                self?.heardFace.soundChoiceChanged()
+                (self?.canvas as? MapboxCanvas)?.faces.setSpeakerMuted(muted)
+            }
         )
     }
 
