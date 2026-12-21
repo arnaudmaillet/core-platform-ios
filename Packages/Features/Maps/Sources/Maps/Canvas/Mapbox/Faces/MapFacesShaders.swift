@@ -24,7 +24,7 @@ enum MapFacesShaders {
         float2 offset; float scale; float size;
         float alpha; float dot; uint cell; uint badge;
         uint flags; float rim; uint sheet; float sheetRate;
-        float aspect; float content; float mark; float markShare;
+        float aspect; float content; float mark; float markShare; float speaker;
     };
 
     struct FaceUniforms {
@@ -92,6 +92,9 @@ enum MapFacesShaders {
         float markR [[flat]];
         float markGap [[flat]];
         float markShare [[flat]];
+        // The heard face's speaker in its badge (#3070,
+        // `MapFacesModel.speakerShare(of:)`): how much of its glyph shows.
+        float speaker [[flat]];
     };
 
     // Room around the disc, in radii. (It held the corner badge and a soft
@@ -231,6 +234,7 @@ enum MapFacesShaders {
         o.markY = o.box.y + kRoundOutward * markD;
         o.markGap = kRoundGap * markD;
         o.markShare = f.markShare;
+        o.speaker = f.speaker;
         float2 margin = max(float2(kMargin), o.box + (kMargin - 1.0));
         if (markD > 0.0) { margin.y = max(margin.y, o.markY + o.markR + 0.15); }
         o.local = corner * margin;
@@ -327,6 +331,16 @@ enum MapFacesShaders {
         return length(w) - r;
     }
 
+    // The speaker's glyph at `l` across its disc (-1…1, y down), 0…1
+    // (#3070, `MapSpeakerGlyphs`): the sound on's tile, cross-fading to the
+    // muted one's by `muted`.
+    static float speakerGlyph(float2 l, texture2d<float> glyphs, sampler s, float muted) {
+        float2 uv = clamp(l, -1.0, 1.0) * 0.5 + 0.5;
+        float on = glyphs.sample(s, float2(uv.x * 0.5, uv.y)).r;
+        float off = glyphs.sample(s, float2(0.5 + uv.x * 0.5, uv.y)).r;
+        return mix(on, off, clamp(muted, 0.0, 1.0));
+    }
+
     // A top face's sheet (#2637): the frame by time, from its slot's grid
     // (`MapFaceSheetCode`, `MapFacesSheets`). `local` is already filled into
     // the face's shape (#2785): -1…1 across the cell.
@@ -405,7 +419,8 @@ enum MapFacesShaders {
                                  texture2d<float> liveChroma [[texture(4)]],
                                  texture2d<float> liveStill [[texture(5)]],
                                  texture2d<float> textTile [[texture(6)]],
-                                 texture2d<float> textTileSecond [[texture(7)]]) {
+                                 texture2d<float> textTileSecond [[texture(7)]],
+                                 texture2d<float> speakerGlyphs [[texture(8)]]) {
         // The face's outline: its circle, or its rounded square (#2648). The
         // dot stays a circle (`dpx`).
         float corner = faceCorner(in.flags);
@@ -526,6 +541,12 @@ enum MapFacesShaders {
                 float3 cell = atlas.sample(s, in.badgeOrigin + (clamp(bl, -1.0, 1.0) * 0.48 + 0.5) * u.misc.y,
                                            in.badgePage).rgb;
                 art = mix(kMarkGround, cell, in.markShare);
+            }
+            // The heard face's speaker (#3070): its glyph IN the badge, on
+            // the cut's own ground — one object, which moves, scales and
+            // fades with its face to the end, never a disc laid over it.
+            if (in.speaker > 0.0) {
+                art = mix(art, float3(1.0), speakerGlyph(m / in.markR, speakerGlyphs, s, u.halo.z) * in.speaker);
             }
             float4 mark = float4(art * aMark, aMark);
             color = mark + color * (1.0 - mark.a);

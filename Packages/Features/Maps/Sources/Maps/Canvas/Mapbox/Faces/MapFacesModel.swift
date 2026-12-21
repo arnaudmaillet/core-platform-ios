@@ -381,9 +381,12 @@ struct MapFacesModel {
             }
             var ease = record.markEase
             let elapsed = ease.time.map { time - $0 } ?? 0
-            // Under Reduce Motion the size jumps: the seat with it.
-            ease.open = reduceMotion ? seatTarget : MapFaceMarkEase.approach(
-                ease.open, seatTarget, elapsed: elapsed, duration: MapFaceMarkEase.seatDuration
+            // Under Reduce Motion the size jumps; the seat opens and closes
+            // with the plain cross-fade, so the speaker fades in its cut on
+            // the way out too (#3070).
+            ease.open = MapFaceMarkEase.approach(
+                ease.open, seatTarget, elapsed: elapsed,
+                duration: reduceMotion ? MapFaceMarkEase.fadeDuration : MapFaceMarkEase.seatDuration
             )
             if fades {
                 let shown = MapFaceMarkEase.approach(
@@ -693,6 +696,7 @@ struct MapFacesModel {
             if record.tier?.isFace == true, !haloOnly {
                 face.mark = Float(markDiameter(of: record))
                 face.markShare = Float(markShare(of: record))
+                face.speaker = Float(speakerShare(of: record))
             }
             out.append(face)
         }

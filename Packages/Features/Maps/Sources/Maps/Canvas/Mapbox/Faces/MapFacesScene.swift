@@ -111,6 +111,8 @@ final class MapFacesScene {
     var showsVoice = VoicePostDisplay.areDrawn
     /// The seats' opening or Reduce Motion's cross-fade still moves (#3046).
     private var marksMoving = false
+    /// The heard face's speaker's glyph, sound on or muted (#3070).
+    var speakerMute = MapSpeakerMute()
     /// Whether face `id`'s post has a sound (#3046): its heard face's
     /// speaker seats in its cut. The canvas's answer.
     var soundOf: ((String) -> Bool)?
@@ -395,7 +397,9 @@ final class MapFacesScene {
         // The heard face grows away from the screen's edge (#2811).
         model.setEdgeShift(heardEdgeShift(frame), at: now)
         model.step(at: now)
-        marksMoving = model.stepMarks(at: now)
+        let muteMoving = speakerMute.step(at: now)
+        renderer.speakerMuted = Float(speakerMute.value)
+        marksMoving = model.stepMarks(at: now) || muteMoving
         stepHalo(at: now)
         stepHeardPicture(at: now)
         stepTextTile(at: now)
