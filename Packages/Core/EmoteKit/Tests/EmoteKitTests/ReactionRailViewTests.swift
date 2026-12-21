@@ -9,7 +9,7 @@ import UIKit
 /// its compact count, the reacted tint), the tap that reacts once, and the
 /// three ways it closes — a tap outside, VoiceOver's escape, a reaction.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .sharesMainThread)
 struct ReactionRailViewTests {
     /// An engine with art resident for the emotes the rail shows, so tiles
     /// present at once and nothing bakes.
@@ -63,7 +63,7 @@ struct ReactionRailViewTests {
         #expect(!rail.slots[0].accessibilityTraits.contains(.selected))
         #expect(rail.slots[0].accessibilityLabel == emotes[0].name)
         #expect(rail.slots[0].accessibilityValue == "1.2K")
-        #expect(!rail.debugExpandShown, "the chevron shows before #3078")
+        #expect(!rail.debugExpandShown, "the chevron shows on a rail with no panel")
         #expect(rail.layout.size.height > ReactionRailLayout.height, "the counts did not grow the capsule")
         let emote = rail.debugEmoteFrame(3)
         // The art's square, a little past the emote's 30 pt (Noto's margin).

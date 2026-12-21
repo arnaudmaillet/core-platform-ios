@@ -241,6 +241,8 @@ struct AppIconButtonTests {
         let hold = try #require(button.debugHoldRecognizer, "no hold without the freeze")
         #expect(hold.minimumPressDuration == AppControl.Metrics.holdDuration)
         #expect(hold.cancelsTouchesInView, "the lift after the host's hold still taps")
+        // Its finger, still down, is the host's to follow (#3078's pull).
+        #expect(button.holdRecognizer === hold)
         button.debugHold(liftInside: false)
         #expect(held == 1)
         #expect(!button.isHolding && button.debugWashAlpha == 0, "the host's hold washed the button")

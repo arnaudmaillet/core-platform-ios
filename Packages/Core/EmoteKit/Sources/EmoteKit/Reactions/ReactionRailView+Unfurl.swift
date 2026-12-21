@@ -108,6 +108,16 @@ extension ReactionRailView {
         return spring
     }
 
+    /// A tap's pop (`ComposerReactionRail`'s): 1 → 1.35 → 0.92 → 1 over
+    /// 0.32 s — on the rail and in the panel (#3078).
+    static func reactPop() -> CAKeyframeAnimation {
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = ReactionRailUnfurl.reactPopValues
+        pop.keyTimes = ReactionRailUnfurl.reactPopKeyTimes.map { NSNumber(value: $0) }
+        pop.duration = ReactionRailUnfurl.reactPopDuration
+        return pop
+    }
+
     /// Hidden until `begin`, then shown over `duration`.
     static func appear(at begin: CFTimeInterval, duration: TimeInterval = 0.03) -> CABasicAnimation {
         let fade = CABasicAnimation(keyPath: "opacity")

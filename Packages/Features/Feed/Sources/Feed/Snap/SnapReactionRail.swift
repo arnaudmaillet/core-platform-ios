@@ -2,7 +2,6 @@ import CoreModels
 import CoreNavigation
 import DesignSystem
 import EmoteKit
-import LaunchArguments
 import UIKit
 
 /// What the reaction rail asks of its screen (#3077): the page's reaction,
@@ -37,8 +36,12 @@ protocol SnapReactionRailHost: UIViewController {
 ///   rail closes, as after any reaction.
 /// - **The page holds still** while it is up: the overlay covers the window,
 ///   and the pager is held (`SnapPagerScrollLock`).
-/// - **#3078** grows the rail into the full panel from here: the chevron
-///   (`ReactionRailOverlay.showsExpandButton`) and the pull.
+/// - **The full panel** (#3078): the chevron, or a pull down — the hold's
+///   finger carrying on, or a new touch — grows the rail into the emote
+///   keyboard's panel, the post's reactions with their counts as its first
+///   section (`PostReactionSource`, a row of the panel: the rail's slots, ❤️
+///   among them, then the next); a tap there reacts the same way, once, and
+///   lands in the viewer's recents — ❤️, anywhere in it, likes.
 @MainActor
 final class SnapReactionRail {
     /// The page's like, as its ♥ draws it: the post's like count, and
@@ -51,6 +54,7 @@ final class SnapReactionRail {
     private unowned let host: any SnapReactionRailHost
     let source: any PostReactionSource
     private let engine: EmoteEngine
+    private let recents: EmoteRecents
     private var overlay: ReactionRailOverlay?
     /// The post the rail is up for.
     private(set) var postID: PostID?
@@ -58,17 +62,19 @@ final class SnapReactionRail {
     private var liking: (() -> Void)?
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
 
-    init(host: any SnapReactionRailHost, source: any PostReactionSource, engine: EmoteEngine) {
+    init(host: any SnapReactionRailHost, source: any PostReactionSource, engine: EmoteEngine, recents: EmoteRecents) {
         self.host = host
         self.source = source
         self.engine = engine
+        self.recents = recents
     }
 
     /// The rail on today's simulated data (`SimulatedPostReactions`), the
     /// app's emotes and the viewer's recents.
     static func simulated(host: any SnapReactionRailHost) -> SnapReactionRail {
         SnapReactionRail(
-            host: host, source: SimulatedPostReactions(catalog: .shared, recents: .shared), engine: .shared
+            host: host, source: SimulatedPostReactions(catalog: .shared, recents: .shared), engine: .shared,
+            recents: .shared
         )
     }
 
@@ -94,6 +100,7 @@ final class SnapReactionRail {
         postID = post
         self.liking = liking
         overlay.reducesMotion = reducesMotion
+        overlay.panelReactions = { [weak self] limit in self?.source.reactions(for: post, limit: limit) ?? [] }
         host.pagerScrollLock.hold(.reactionRail)
         overlay.present(items(for: post), from: pressed, in: window)
         #if DEBUG
@@ -109,9 +116,8 @@ final class SnapReactionRail {
     /// The rail's slots: ❤️, the page's like, and the post's six most used
     /// emotes (the overlay puts ❤️ over the ♥).
     func items(for post: PostID) -> [ReactionRailItem] {
-        let reactions = source.rail(for: post)
-        guard let like = likeItem(for: post) else { return reactions }
-        return [like] + reactions.prefix(ReactionRailLayout.maxEmotes - 1)
+        guard let like = likeItem(for: post) else { return source.rail(for: post) }
+        return [like] + source.reactions(for: post, limit: ReactionRailLayout.maxEmotes - 1)
     }
 
     /// ❤️ as the page's ♥ stands for `post`.
@@ -130,12 +136,8 @@ final class SnapReactionRail {
     }
 
     private func makeOverlay() -> ReactionRailOverlay {
-        let overlay = ReactionRailOverlay(engine: engine)
-        #if DEBUG
-        // #3078 shows the chevron; until then a flag shows it, inert, for
-        // the frame comparison with Telegram's.
-        overlay.showsExpandButton = LaunchArgument.reactionRailChevron.isPassed()
-        #endif
+        let overlay = ReactionRailOverlay(engine: engine, recents: recents)
+        overlay.showsExpandButton = true
         overlay.onSelect = { [weak self] item in self?.reacted(with: item) }
         overlay.onDismiss = { [weak self] in
             guard let self else { return }

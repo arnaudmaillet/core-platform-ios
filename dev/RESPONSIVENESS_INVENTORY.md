@@ -90,7 +90,8 @@ Reach with `-open-feed` and `-snap-start-index N` (`:1125`); the Shots tab went 
 - snap | comments preview | pan / expand | drag | page drive | `:184`, `:186`; `drivePageSwipe` `:4419` | –
 - snap | sound return chevron | tap | scroll the comments panel to start | `:1857` | –
 - snap | footer like (text page) | tap | optimistic stake | `likeFromFooter` `:3394` | –
-- snap | ♥ (media page's author line, text page's card) | long press 0.25 s | reaction rail over the blurred page (#3077); a tap on an emote reacts (posted as a comment), on its ❤️ likes (the ♥'s own tap) | `SnapReactionRail.open` → `ReactionRailOverlay.present`, sync | `-reaction-rail-demo [delay] [react\|like\|close\|stay]`, `-reaction-rail-chevron`
+- snap | ♥ (media page's author line, text page's card) | long press 0.25 s | reaction rail over the blurred page (#3077); a tap on an emote reacts (posted as a comment), on its ❤️ likes (the ♥'s own tap) | `SnapReactionRail.open` → `ReactionRailOverlay.present`, sync | `-reaction-rail-demo [delay] [react\|like\|close\|stay]`
+- snap | the reaction rail: pull down, or the chevron | drag, 1:1; past 30 pt of stretch | the rail stretches with the finger, then grows into the full emote panel on one 0.29 s spring (#3078); a tap in it reacts, on ❤️ likes | `ReactionRailOverlay.pullMoved` → `expand`, sync (the panel built 0.35 s after the rail opens) | `-reaction-rail-demo [delay] [pull\|pullback\|expand\|panelreact\|panellike]`
 - snap | header wallet badge | tap | present wallet sheet | `:2542` → `presentWalletSheet` `:3452` | `-feed-open-wallet`
 - snap | side list | edge pull / tap entry | open side list; select an entry | `SnapSideList.swift:507` | `-snap-side-list-open`
 - snap | pushed feed | edge swipe / grab | pop / interactive zoom dismiss | `InteractiveSlideDismissal`, `ZoomDismissInteractionController` | `-snap-auto-dismiss`, `-feed-swipe-demo`, `-hero-demo-grab`

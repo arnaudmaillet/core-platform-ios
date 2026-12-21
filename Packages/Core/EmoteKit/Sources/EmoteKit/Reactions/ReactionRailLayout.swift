@@ -24,6 +24,11 @@ import Foundation
 ///   moves — the emotes keep Telegram's line, the chevron the end's centre.
 /// - **A narrow phone**: the slots tighten (never under 38 pt) so the rail
 ///   keeps the screen's 16 pt margins.
+/// - **The pull** (#3078, Telegram's code and frames): stretched `stretch`
+///   points down, the capsule keeps its top and its corner radius and grows
+///   by the stretch; the emotes and their counts stay centred in it (half
+///   the stretch); the chevron's disc keeps its top and becomes a pill as
+///   tall as the stretch more, its glyph at its bottom.
 public struct ReactionRailLayout: Equatable, Sendable {
     /// The capsule's height with no count, Telegram's.
     public static let height: CGFloat = 45
@@ -87,29 +92,52 @@ public struct ReactionRailLayout: Equatable, Sendable {
     /// The emotes' line: where Telegram's is, counts or none.
     public var emoteCentreY: CGFloat { Self.height / 2 }
 
+    /// The capsule's corner radius: its rest height's half, kept while a
+    /// pull stretches it into a taller rounded rectangle (Telegram's
+    /// `min(23, height / 2)`), and by the card it grows into.
+    public var cornerRadius: CGFloat { size.height / 2 }
+
+    /// The capsule stretched `stretch` points down by a pull: its top stays.
+    public func capsuleSize(stretch: CGFloat) -> CGSize {
+        CGSize(width: size.width, height: size.height + max(0, stretch))
+    }
+
     /// Slot `index`'s centre along the capsule.
     public func slotCentreX(_ index: Int) -> CGFloat {
         Self.endPadding + pitch * (CGFloat(index) + 0.5)
     }
 
-    /// The emote's square in slot `index`.
-    public func emoteFrame(_ index: Int) -> CGRect {
+    /// The emote's square in slot `index`: centred in the capsule, so half
+    /// a pull's `stretch` lower.
+    public func emoteFrame(_ index: Int, stretch: CGFloat = 0) -> CGRect {
         let side = Self.emoteSide
-        return CGRect(x: slotCentreX(index) - side / 2, y: emoteCentreY - side / 2, width: side, height: side)
+        let centreY = emoteCentreY + max(0, stretch) / 2
+        return CGRect(x: slotCentreX(index) - side / 2, y: centreY - side / 2, width: side, height: side)
     }
 
     /// The count's line under slot `index`, or nil with no count line.
-    public func countFrame(_ index: Int) -> CGRect? {
+    public func countFrame(_ index: Int, stretch: CGFloat = 0) -> CGRect? {
         guard let line = countLineHeight else { return nil }
-        let top = emoteCentreY + Self.emoteSide / 2 + Self.countGap
+        let top = emoteCentreY + max(0, stretch) / 2 + Self.emoteSide / 2 + Self.countGap
         return CGRect(x: slotCentreX(index) - pitch / 2, y: top, width: pitch, height: line)
     }
 
     /// The chevron's disc: the last slot, centred in the capsule's end.
-    public var expandFrame: CGRect {
+    public var expandFrame: CGRect { expandFrame(stretch: 0) }
+
+    /// The chevron's disc under a pull's `stretch`: a pill that tall more,
+    /// its top kept.
+    public func expandFrame(stretch: CGFloat) -> CGRect {
         let side = Self.expandSide
         let centre = CGPoint(x: slotCentreX(emoteCount), y: size.height / 2)
-        return CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side)
+        return CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side + max(0, stretch))
+    }
+
+    /// The chevron's glyph: the pill's bottom square (Telegram's arrow
+    /// follows the stretch all the way).
+    public func expandGlyphFrame(stretch: CGFloat = 0) -> CGRect {
+        let pill = expandFrame(stretch: stretch)
+        return CGRect(x: pill.minX, y: pill.maxY - pill.width, width: pill.width, height: pill.width)
     }
 }
 

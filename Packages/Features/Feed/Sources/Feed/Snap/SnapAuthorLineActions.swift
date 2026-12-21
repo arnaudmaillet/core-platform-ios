@@ -235,6 +235,10 @@ final class SnapAuthorLineActions: UIView {
         onLikeHold()
     }
 
+    /// The heart's hold: its finger, still down once the rail opened, pulls
+    /// the full panel open (#3078).
+    var likeHoldFinger: UIGestureRecognizer { likeHold }
+
     /// What the reaction rail lifts sharp and points at (#3077), in this
     /// view's space: the ♥ with its count, and the ♥'s glyph.
     var likeHoldRects: (lift: CGRect, anchor: CGRect) {
