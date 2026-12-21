@@ -37,6 +37,26 @@ public protocol WalletStaking: WalletReading {
     func undoBoost(targetID: String, amount: Int) -> (newBalance: Int, targetTotal: Int)?
     func commitStakes(on targetID: String)
     func settleCommittedStake(targetID: String, asked: Int, spent: Int)
+    /// The viewer's whole stake on a post taken back, at any time (#3084,
+    /// `-reaction-toggle`): what the outbox still holds is cancelled, what
+    /// it committed is queued to be taken back on the server — or, where no
+    /// take-back can reach the server, nothing moves (`.final`).
+    @discardableResult
+    func takeBackStake(on targetID: String) -> WalletTakeBack
+    /// The server's answer to a queued take-back (#3084): what it still
+    /// holds of it — all of it when it refused — goes back on the post.
+    func settleTakeBack(targetID: String, asked: Int, stillHeld: Int)
+}
+
+/// What a take-back did (`WalletStaking.takeBackStake`, #3084).
+public enum WalletTakeBack: Equatable, Sendable {
+    /// `likes` came back to the balance and left the post.
+    case takenBack(likes: Int)
+    /// The viewer holds nothing on the post.
+    case nothingHeld
+    /// The stake is committed and no take-back reaches the server yet
+    /// (backend#1012): nothing moved, the like stays.
+    case final(held: Int)
 }
 
 extension WalletStore: WalletStaking {}

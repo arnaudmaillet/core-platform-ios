@@ -568,22 +568,22 @@ public final class WalletStore: @unchecked Sendable {
     public let stakeRefunds = StoreChanges<WalletStakeRefund>()
 
     private let defaults: UserDefaults
-    private let lock = NSLock()
+    let lock = NSLock()
     private let now: @Sendable () -> Date
     /// Whose wallet: the ACCOUNT's (`StorageScope`). A guest holds none —
     /// their likes are the welcome gift's — so a guest's keys are never
     /// seeded.
-    private let scope: StorageScope
+    let scope: StorageScope
     /// The demo plan's posts (`seedDemoStakesIfNeeded`), kept for an account
     /// that arrives after the plan was asked for.
     private var demoStakeTargets: [String]?
     private var scopeObservation: StoreObservation?
 
-    /// Where a member's stakes go to be committed through `wallet.Stake`
-    /// (#676): every stake that lands here is recorded there too, and an undo
-    /// can only take back taps it has not committed yet — a committed like
-    /// is final. Nil (tests, previews): the store stands alone, as before.
+    /// Where a member's stakes go to be committed through `wallet.Stake` (#676), each recorded there too;
+    /// an undo takes back the taps not committed yet. Nil (tests, previews): the store stands alone.
     public var likeOutbox: LikeOutbox?
+    /// A committed like can be taken back (#3084): the sender's take-back reaches a server (backend#1012).
+    public var takesBackCommittedLikes = false
 
     private var _server: (any WalletServer)?
     /// Where a member's wallet lives (#1098). Set: the balance and the claim
@@ -763,18 +763,19 @@ public final class WalletStore: @unchecked Sendable {
     /// first; then the SETTLED ones, most recent first.
     public func stakes() -> [WalletStake] {
         // Read before the lock: the outbox has its own.
-        let outboxTargets = Set((likeOutbox?.batches ?? []).map(\.target))
+        let queued = likeOutbox?.batches ?? [], takenBack = Set(queued.filter(\.takesBack).map(\.target))
+        let outboxTargets = Set(queued.map(\.target))
         return lock.withLock {
             let local = stakesLocked(at: now())
-            // The server's list, once read for this viewer (#903) — with the
-            // device's stakes it does not know yet (taps not committed) as
-            // active ones on top.
+            // The server's list, once read for this viewer (#903), less the stakes queued to be taken back (#3084);
+            // the device's stakes it does not know yet (taps not committed) as active ones on top.
             guard _server != nil, let server = _serverStakes, server.owner == scope.owner else { return local }
-            let listed = Set(server.stakes.map(\.targetID))
+            let kept = server.stakes.filter { !takenBack.contains(.post($0.targetID)) }
+            let listed = Set(kept.map(\.targetID))
             let unsent = local.filter {
                 !$0.isSettled && !listed.contains($0.targetID) && outboxTargets.contains(.post($0.targetID))
             }
-            return unsent + server.stakes
+            return unsent + kept
         }
     }
 
@@ -845,7 +846,8 @@ public final class WalletStore: @unchecked Sendable {
     public func apply(_ state: WalletServerState, readAs owner: StorageScope.Owner) -> Bool {
         guard case .member(let account, _) = owner else { return false }
         let unsent = (likeOutbox?.batches ?? []).filter { ($0.accountID ?? account) == account }
-        let pending = unsent.reduce(0) { $0 + $1.likes }
+        // A queued take-back (#3084) is likes the server still holds and the device gave back.
+        let pending = unsent.reduce(0) { $0 + ($1.takesBack ? -$1.likes : $1.likes) }
         // The pack's shots are the server's too (#1475), minus those fired
         // and not sent yet.
         let pendingShots = unsent.filter(\.usesStakeShot).count
@@ -870,7 +872,7 @@ public final class WalletStore: @unchecked Sendable {
 
     /// The member's stakes as the server last listed them (#903), with the
     /// account they belong to. Memory only: the sheet asks again on opening.
-    private var _serverStakes: (owner: StorageScope.Owner, stakes: [WalletStake])?
+    var _serverStakes: (owner: StorageScope.Owner, stakes: [WalletStake])?
     /// The account whose last stake listing failed: its rows stay the
     /// device's, outcomes included, rather than waiting for nothing.
     private var _serverStakesFailedOwner: StorageScope.Owner?
@@ -1179,7 +1181,7 @@ public final class WalletStore: @unchecked Sendable {
     }
 
     /// `boost`'s arithmetic, lock held.
-    private func boostLocked(targetID: String, amount: Int) -> WalletBoostOutcome {
+    func boostLocked(targetID: String, amount: Int) -> WalletBoostOutcome {
         var totals = boostTotalsLocked()
         let held = totals[targetID] ?? 0
         let remaining = Policy.perTargetBoostCap - held
@@ -1206,13 +1208,11 @@ public final class WalletStore: @unchecked Sendable {
         return .boosted(newBalance: newBalance, targetTotal: targetTotal, spent: spend)
     }
 
-    /// Takes back part of a target's boost — the SESSION UNDO's storage
-    /// half. ⚠️ Mock-only affordance: the wire contract stays refund-free
-    /// (`BACKEND_VIRTUAL_CURRENCY.md` §3), and the UI enforces the actual
-    /// rule — undo exists only while the boosted post is still the active
-    /// page. The store just does the arithmetic it is asked to, clamped so
-    /// a stale caller can never mint likes: the refund never exceeds what
-    /// this target actually holds.
+    /// Takes back part of a target's boost — the burst UNDO's storage half,
+    /// while its toast is up (#1375). The wire contract has no refund
+    /// (`BACKEND_VIRTUAL_CURRENCY.md` §3): with an outbox, only the taps it
+    /// has not committed come back (#676). Clamped, so a stale caller can
+    /// never mint likes: never more than this target actually holds.
     ///
     /// Returns the post-refund balance and target total, or nil when the
     /// target holds nothing (nothing changed, nothing posted).
@@ -1231,7 +1231,7 @@ public final class WalletStore: @unchecked Sendable {
 
     /// Puts up to `amount` of a target's stake back in the balance; nil when
     /// the target holds nothing. Posts nothing.
-    private func refund(targetID: String, amount: Int) -> (newBalance: Int, targetTotal: Int)? {
+    func refund(targetID: String, amount: Int) -> (newBalance: Int, targetTotal: Int)? {
         lock.withLock {
             var totals = boostTotalsLocked()
             let held = totals[targetID] ?? 0
@@ -1403,7 +1403,7 @@ public final class WalletStore: @unchecked Sendable {
         return Self.utcCalendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))!
     }
 
-    private func postDidChange() {
+    func postDidChange() {
         // Outside the lock, on this instance only: unscoped posts break
         // parallel test suites (MapFavoritesStore's rule).
         changes.send()

@@ -52,6 +52,8 @@ extension AppContainer {
             profileClient: Profile_V1_ProfileServiceClient(client: authenticatedRPCClient),
             engagementClient: Engagement_V1_EngagementServiceClient(client: authenticatedRPCClient),
             likeStaking: likeStaking,
+            // A comment's like taken back (#3084): the mock's, none on the fleet.
+            likeTakingBack: likeTakeBack,
             authSession: sessionManager,
             viewer: viewerSession,
             localCache: feedLocalCache

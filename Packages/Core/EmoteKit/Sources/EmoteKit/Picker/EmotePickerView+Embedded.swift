@@ -125,6 +125,14 @@ extension EmotePickerView {
         return leading.firstIndex { $0.isLike && $0.emote == emote }.map { IndexPath(item: $0, section: 0) }
     }
 
+    /// The first section's tile of `emote` (#3084): a tap on an emote the
+    /// post's reactions show, anywhere in the panel, is that tile's, so
+    /// taking one back reads where its count is.
+    func leadingIndexPath(of emote: Emote) -> IndexPath? {
+        guard embedding != nil else { return nil }
+        return leading.firstIndex { $0.emote == emote }.map { IndexPath(item: $0, section: 0) }
+    }
+
     /// The first section's ❤️ as the page's like stands (#3077): the post's
     /// like count, and whether the viewer likes it.
     func setLike(count: Int?, isMine: Bool) {
@@ -139,16 +147,18 @@ extension EmotePickerView {
     /// The tap's reaction on the tile at `indexPath`, as on the rail: its
     /// count one more and the reacted tint in the first section, the pop
     /// (none under Reduce Motion) and a tick — ❤️'s pop alone, the page's
-    /// like playing its own haptic. Nil for no tile there.
+    /// like playing its own haptic. One per viewer (`toggles`, #3084): the
+    /// first section's own tile taken back, as on the rail. Nil for no tile
+    /// there.
     @discardableResult
-    func react(at indexPath: IndexPath, reducesMotion: Bool) -> ReactionRailItem? {
+    func react(at indexPath: IndexPath, reducesMotion: Bool, toggles: Bool = false) -> ReactionRailItem? {
         guard sections.indices.contains(indexPath.section),
               sections[indexPath.section].emotes.indices.contains(indexPath.item) else { return nil }
         let emote = sections[indexPath.section].emotes[indexPath.item]
         let item: ReactionRailItem
         let tile: UIView?
         if isLeadingSection(indexPath.section), leading.indices.contains(indexPath.item) {
-            item = leading[indexPath.item].reacted()
+            item = toggles ? leading[indexPath.item].toggled() : leading[indexPath.item].reacted()
             leading[indexPath.item] = item
             let cell = collectionView.cellForItem(at: indexPath) as? ReactionPanelCell
             cell?.apply(item, animated: !reducesMotion)
@@ -158,7 +168,7 @@ extension EmotePickerView {
             tile = (collectionView.cellForItem(at: indexPath) as? EmoteTileCell)?.tile
         }
         if !item.isLike { Haptics.play(.tick) }
-        if !reducesMotion { tile?.layer.add(ReactionRailView.reactPop(), forKey: "react") }
+        if !reducesMotion, item.isMine { tile?.layer.add(ReactionRailView.reactPop(), forKey: "react") }
         return item
     }
 

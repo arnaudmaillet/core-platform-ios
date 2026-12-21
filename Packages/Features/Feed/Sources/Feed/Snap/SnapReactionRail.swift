@@ -2,6 +2,7 @@ import CoreModels
 import CoreNavigation
 import DesignSystem
 import EmoteKit
+import PostGrid
 import UIKit
 
 /// What the reaction rail asks of its screen (#3077): the page's reaction,
@@ -42,6 +43,11 @@ protocol SnapReactionRailHost: UIViewController {
 ///   section (`PostReactionSource`, a row of the panel: the rail's slots, ❤️
 ///   among them, then the next); a tap there reacts the same way, once, and
 ///   lands in the viewer's recents — ❤️, anywhere in it, likes.
+/// - **One per viewer** under `-reaction-toggle` (#3084, `togglesReactions`):
+///   a tap on an emote the viewer gave takes it back (one fewer, the tint
+///   gone), a reaction is no comment any more (`PostReactionSource
+///   .toggleReaction` alone, still simulated), and ❤️ is the page's like,
+///   which the stake session toggles the same way.
 @MainActor
 final class SnapReactionRail {
     /// The page's like, as its ♥ draws it: the post's like count, and
@@ -61,12 +67,19 @@ final class SnapReactionRail {
     /// The pressed ♥'s own tap, the page's like.
     private var liking: (() -> Void)?
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
+    /// One reaction per emote per viewer, given and taken back by the same
+    /// tap, and posted as no comment (#3084, `ReactionToggle`).
+    let togglesReactions: Bool
 
-    init(host: any SnapReactionRailHost, source: any PostReactionSource, engine: EmoteEngine, recents: EmoteRecents) {
+    init(
+        host: any SnapReactionRailHost, source: any PostReactionSource, engine: EmoteEngine, recents: EmoteRecents,
+        togglesReactions: Bool = ReactionToggle.isOn
+    ) {
         self.host = host
         self.source = source
         self.engine = engine
         self.recents = recents
+        self.togglesReactions = togglesReactions
     }
 
     /// The rail on today's simulated data (`SimulatedPostReactions`), the
@@ -138,6 +151,7 @@ final class SnapReactionRail {
     private func makeOverlay() -> ReactionRailOverlay {
         let overlay = ReactionRailOverlay(engine: engine, recents: recents)
         overlay.showsExpandButton = true
+        overlay.togglesReactions = togglesReactions
         overlay.onSelect = { [weak self] item in self?.reacted(with: item) }
         overlay.onDismiss = { [weak self] in
             guard let self else { return }
@@ -151,7 +165,8 @@ final class SnapReactionRail {
     /// A tap on the rail: the reaction, the page's way — a guest meets the
     /// gate, as on the composer's rail. On ❤️, the page's like: the pressed
     /// ♥'s own tap (its gate, its path, its feedback), then ❤️ and the ♥'s
-    /// still read the page's like again.
+    /// still read the page's like again. One per viewer (#3084): the emote
+    /// given or taken back, and no comment posted.
     private func reacted(with item: ReactionRailItem) {
         guard let post = postID else { return }
         if item.isLike {
@@ -162,6 +177,10 @@ final class SnapReactionRail {
         let emote = item.emote
         MemberGates.perform(.comment, from: host) { [weak self] in
             guard let self else { return }
+            guard !togglesReactions else {
+                source.toggleReaction(emote, on: post)
+                return
+            }
             source.didReact(emote, on: post)
             host.react(emote.insertionText, to: post)
         }
