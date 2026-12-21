@@ -56,6 +56,52 @@ struct SlidePopCornerRestoreTests {
         }
     }
 
+    // MARK: - The screen contract (#3042)
+
+    /// ⚠️ THE FEED BEING LEFT TAKES NO TOUCH WHILE IT SLIDES OUT (#3042's
+    /// audit): it stayed interactive for the whole leg, a second finger
+    /// scrolling it under the pop. A shield holds it, and goes on both
+    /// outcomes.
+    @Test(arguments: [false, true])
+    func aSlidingFeedTakesNoTouchUntilTheLegEnds(cancelled: Bool) async throws {
+        try await hosting { rig in
+            let context = rig.context()
+            context.wasCancelled = cancelled
+            let middle = CGPoint(x: rig.container.bounds.midX, y: rig.container.bounds.midY)
+            TimelineSlidePopAnimator(axis: .horizontal, bezelRadius: { _ in 44 }).animateTransition(using: context)
+
+            let during = rig.container.hitTest(middle, with: nil)
+            #expect(during is LeavingScreenShield, "a touch during the slide reached \(String(describing: during))")
+
+            try await settle { context.completed != nil }
+            #expect(!rig.container.subviews.contains { $0 is LeavingScreenShield }, "the shield outlived the leg")
+        }
+    }
+
+    // MARK: - The push's way in (#3042)
+
+    /// ⚠️ THE PUSHED SCREEN COMES IN WITH THE SCREEN'S CORNERS (the owner, on
+    /// device, 2026-12-19: the profile slid in square-cornered and left
+    /// rounded). Rounded to the bezel for the slide, its own corners back at
+    /// the end; its shadow from a sibling, which goes with the leg.
+    @Test func aPushedScreenSlidesInWithTheScreensCornersAndGetsItsOwnBack() async throws {
+        try await hosting { rig in
+            let context = rig.context()
+            let resting = LayerCornerStyle(capturing: rig.landing.view.layer)
+            let animator = SystemPushAnimator()
+            animator.bezelRadius = { _ in 44 }
+            animator.animateTransition(using: context)
+            let layer = rig.landing.view.layer
+            #expect(layer.cornerRadius == 44 && layer.masksToBounds && layer.cornerCurve == .continuous,
+                    "the pushed screen came in square-cornered")
+            #expect(layer.shadowOpacity == 0, "a shadow on a clipped layer is cut off")
+            try await settle { context.completed != nil }
+            #expect(LayerCornerStyle(capturing: rig.landing.view.layer) == resting,
+                    "the pushed screen kept the slide's rounding")
+            #expect(rig.container.subviews.count <= 2, "the shadow's view outlived the leg")
+        }
+    }
+
     // MARK: - Harness
 
     /// A visible window per test, taken down before the test returns.

@@ -323,6 +323,9 @@ public final class SideDrawerContainerViewController: UIViewController {
         }
         interruptSettle()
         mainViewController.view.endEditing(true)
+        // The screen left takes no gesture while the drawer comes in (#3042):
+        // the dim takes its new touches, and what was moving stops here.
+        LeavingScreenLock.stopMotion(in: mainViewController)
         settle(open: true, velocity: 0, animated: animated)
     }
 

@@ -1064,12 +1064,9 @@ final class TimelineSlidePopAnimator: NSObject, UIViewControllerAnimatedTransiti
             return animator
         }
         let container = context.containerView
-        // ⚠️ SETUP WITH VIEW ANIMATIONS OFF — see `ZoomAnimator.present` for the
-        // measurement. iOS 26/27 calls this inside an implicit animation
-        // context of the transition's duration, so a frame or a first layout
-        // assigned here would animate from the view's previous (or zero)
-        // frame: the screen unfolding from the top-left. The poses below are
-        // frame 0; only the blocks after the restore may animate.
+        // ⚠️ SETUP WITH VIEW ANIMATIONS OFF (`ZoomAnimator.present` measured it):
+        // iOS 26/27 runs this inside an implicit animation, so a frame set here
+        // would unfold from the top-left. Poses below are frame 0.
         let animationsWereEnabled = UIView.areAnimationsEnabled
         UIView.setAnimationsEnabled(false)
         toView.frame = context.finalFrame(for: toVC)
@@ -1083,6 +1080,8 @@ final class TimelineSlidePopAnimator: NSObject, UIViewControllerAnimatedTransiti
         dim.backgroundColor = UIColor.black.withAlphaComponent(0.15)
         dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         toView.addSubview(dim)
+        // The feed left takes no new touch while it slides out (#3042).
+        let shield = LeavingScreenLock.installShield(in: container)
 
         // Bezel-matched corner rounding, SET (not animated) at frame 0: at
         // rest the clipped corners sit exactly behind the device's own
@@ -1122,6 +1121,7 @@ final class TimelineSlidePopAnimator: NSObject, UIViewControllerAnimatedTransiti
         }
         animator.addCompletion { _ in
             dim.removeFromSuperview()
+            shield.removeFromSuperview()
             fromView.transform = .identity
             toView.transform = .identity
             // ⚠️ INSTANTLY, ON BOTH OUTCOMES, AND BEFORE `completeTransition`

@@ -154,7 +154,8 @@ final class SnapSideListSession {
     /// - a **media** post, the list closed: the side list opens (the
     ///   carousel's own photos first — `sideListMayOpen`);
     /// - a **text** post: no list (media posts only, the owner) — the
-    ///   author's profile is pushed, following the finger;
+    ///   comments' tabs first (Popular → Recent), then, from the last tab,
+    ///   the author's profile is pushed, following the finger (#3042);
     /// - the list **open**: a leftward drag pushes the author of the post on
     ///   the CARD (the list's current item, not the anchor); a rightward one
     ///   closes the list;
@@ -182,7 +183,14 @@ final class SnapSideListSession {
             return authorPushStage()
         }
         guard let model else { return nil }
-        return model.mediaURL != nil ? .panel(sideList) : authorPushStage()
+        if model.mediaURL != nil { return .panel(sideList) }
+        // ⚠️ THE TEXT PAGE'S TABS FIRST, THEN THE PROFILE (#3042, the owner
+        // 2026-12-19): one drag, one owner. While the content under the
+        // finger can still go leftward — the comments' pager on Popular —
+        // the drag is its own (Recent comes in) and no profile starts; on
+        // Recent, the last tab, the author is pushed.
+        guard SwipeContent.probe(at: origin, slot: .leftward, in: host.view) == .none else { return nil }
+        return authorPushStage()
     }
 
     /// The push of the shown post's author — made now, so a screen with no
@@ -197,17 +205,13 @@ final class SnapSideListSession {
     /// a committed push closes the list behind the profile, without
     /// animation — the post on show stays the current page, placed after
     /// the anchor (#1509).
+    ///
+    /// ⚠️ NOTHING TO UNFREEZE (#3042): the push locks this screen while it
+    /// runs and gives it back itself (`LeavingScreenLock`), the pager
+    /// included.
     func swipePushDidEnd(committed: Bool) {
-        // The pager pages again — unless the list, still open after a
-        // cancelled push, keeps it frozen as its own settle does.
-        if !(sideList?.isEngaged ?? false) { host.setContentScrollEnabled(true) }
         guard committed, let sideList, sideList.isOpen || sideList.isEngaged else { return }
         sideList.settle(open: false, animated: false)
-    }
-
-    /// The pager holds still under the finger's push.
-    func swipePushWillBegin() {
-        host.setContentScrollEnabled(false)
     }
 
     /// ⚠️ THE POST ON SHOW, THEN SIMILAR POSTS (#1509): the list is

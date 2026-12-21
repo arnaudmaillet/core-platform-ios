@@ -391,4 +391,38 @@ struct SideDrawerContainerTests {
             #expect(container.childForStatusBarStyle === main)
         }
     }
+
+    // MARK: - The screen contract (#3042's audit)
+
+    /// ⚠️ THE SCREEN LEFT TAKES NO TOUCH WHILE THE DRAWER COMES IN (#3042):
+    /// from the first frame of an animated open, a touch over the main
+    /// screen stops at the dim, and a gesture the main screen was tracking
+    /// is cancelled.
+    @Test func anOpeningDrawerHoldsTheMainScreen() {
+        hosting { container, main, _ in
+            let pan = CountingPan()
+            let list = UIView(frame: main.view.bounds)
+            list.addGestureRecognizer(pan)
+            main.view.addSubview(list)
+            let window = container.view.window
+            let point = CGPoint(x: container.view.bounds.maxX - 20, y: container.view.bounds.midY)
+
+            container.open()
+
+            let hit = window?.hitTest(point, with: nil)
+            #expect(hit.map { !$0.isDescendant(of: main.view) } ?? false,
+                    "a touch reached the main screen as the drawer came in")
+            #expect(pan.cycles > 0, "the main screen's gesture in flight was not cancelled")
+            #expect(pan.isEnabled, "the main screen's recogniser stayed off")
+            container.close(animated: false)
+        }
+    }
+
+    /// A pan that counts the times it was turned off: a cancellation.
+    private final class CountingPan: UIPanGestureRecognizer {
+        private(set) var cycles = 0
+        override var isEnabled: Bool {
+            didSet { if !isEnabled { cycles += 1 } }
+        }
+    }
 }

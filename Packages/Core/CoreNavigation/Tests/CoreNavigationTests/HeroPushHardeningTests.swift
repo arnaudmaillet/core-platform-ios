@@ -246,6 +246,34 @@ struct HeroPushHardeningTests {
         try await Task.sleep(nanoseconds: 400_000_000)
         #expect(stage.feed.contentHidden == false, "a late frame-0 gate hid the feed after it landed")
     }
+
+    // MARK: - The screen contract (#3042's audit)
+
+    /// ⚠️ THE SCREEN BEING LEFT TAKES NO TOUCH DURING A HERO FLIGHT (#3042):
+    /// the grid on a push, the feed on a pop. A touch over either stops at the
+    /// flight's shield, dropped on every ending (`ZoomPresentSettlementTests`).
+    /// `HeroPushSession` runs these same two legs and holds no view itself.
+    @Test(arguments: [true, false], [UIViewAnimatingPosition.end, .start])
+    func aHeroFlightHoldsTheScreenItLeaves(presenting: Bool, landing: UIViewAnimatingPosition) throws {
+        let stage = Stage()
+        let animator = ZoomAnimator(isPresenting: presenting, source: stage.source, destination: stage.feed)
+        let context = stage.context(presenting: presenting)
+        let leaving: UIView = presenting ? stage.presenter.view : stage.feed.view
+        let coming: UIView = presenting ? stage.feed.view : stage.presenter.view
+        let middle = CGPoint(x: context.containerView.bounds.midX, y: context.containerView.bounds.midY)
+
+        let flight = try #require(animator.interruptibleAnimator(using: context) as? UIViewPropertyAnimator)
+        flight.startAnimation()
+        let during = context.containerView.hitTest(middle, with: nil)
+        #expect(during.map { !$0.isDescendant(of: leaving) } ?? true, "a touch mid-flight reached the screen left")
+        #expect(during.map { !$0.isDescendant(of: coming) } ?? true, "a touch mid-flight reached the screen not landed")
+
+        context.wasCancelled = landing == .start
+        flight.stopAnimation(false)
+        flight.finishAnimation(at: landing)
+        // The shield goes first on every ending (`theShieldIsTheFirstThingDropped`).
+        #expect(context.completed == (landing == .end))
+    }
 }
 
 // MARK: - Doubles
