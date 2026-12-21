@@ -5,7 +5,7 @@ import simd
 // Pure: no Metal, no Mapbox. The vertex shader (`MapFacesShaders`) declares
 // the same two structs; `MapFacesGeometryTests` pins their layout.
 
-/// One face or dot on the GPU: 92 bytes, a 96-byte stride, the MSL
+/// One face or dot on the GPU: 100 bytes, a 112-byte stride, the MSL
 /// `FaceInstance`, field for field (a `float2` aligns on 8, a `float4` on
 /// 16, as Swift's SIMD types).
 struct MapFaceInstance: Equatable {
@@ -54,6 +54,10 @@ struct MapFaceInstance: Equatable {
     /// (`MapFacesModel.markShare(of:)`): the rest is the mark's ground, under
     /// the heard face's speaker.
     var markShare: Float = 1
+    /// How much of the heard face's speaker shows in the cut, 0…1 (#3070,
+    /// `MapFacesModel.speakerShare(of:)`): its glyph, drawn by the shader on
+    /// the cut's ground. Past the 96 bytes: the stride grows to 112.
+    var speaker: Float = 0
 
     static let noCell: UInt32 = 0xFFFF_FFFF
 
@@ -146,7 +150,8 @@ struct MapFaceUniforms: Equatable {
     /// The heard face's halo (#2769): x where its pulse is, 0…1 — its reach
     /// and strength between the rest's and the fullest's; y how much of it
     /// shows, faded out as its face lifts off into a flight and back once it
-    /// is down (#2773, `MapFaceHaloFade`); zw unused.
+    /// is down (#2773, `MapFaceHaloFade`); z how far the speaker's glyph has
+    /// turned to the muted one, 0…1 (#3070, `MapSpeakerMute`); w unused.
     var halo = SIMD4<Float>()
     /// The live face's pictures (#2950, `MapFacesLive.Bound.picture`): x
     /// the frame's share over what the face showed before, y 1 with the

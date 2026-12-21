@@ -80,6 +80,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     var haloLevel: Float = 0
     /// How much of the halo shows (`MapFaceHaloFade`, #2773).
     var haloFade: Float = 1
+    /// The heard face's speaker's glyphs (#3070) and how far it has turned
+    /// to the muted one (main, `MapSpeakerMute`).
+    let speakerGlyphs = MapSpeakerGlyphs()
+    var speakerMuted: Float = 0
     /// A 1 × 1 texture standing in for the live planes when none is bound:
     /// never sampled, no instance is live then.
     private var placeholder2D: MTLTexture?
@@ -119,6 +123,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         atlas.makeTexture(device: metalDevice)
         sheets.makeTexture(device: metalDevice)
         live.makeCache(device: metalDevice)
+        speakerGlyphs.makeTexture(device: metalDevice)
         let one = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: 1, height: 1, mipmapped: false)
         one.usage = .shaderRead
         placeholder2D = metalDevice.makeTexture(descriptor: one)
@@ -157,7 +162,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             let liveFrame = live.bind()
             uniforms.live = liveFrame?.uniforms ?? .zero
             uniforms.picture = liveFrame?.picture ?? .zero
-            uniforms.halo = SIMD4(haloLevel, haloFade, 0, 0)
+            uniforms.halo = SIMD4(haloLevel, haloFade, speakerMuted, 0)
             // The tiles' words, once their pictures are on the GPU (#2952):
             // a slot whose picture is not there shows none.
             let words = (0..<MapFacesTextTiles.slots).map { slot in
@@ -198,6 +203,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         backdrop.drop()
         live.drop()
         textTile.drop()
+        speakerGlyphs.drop()
         placeholder2D = nil
     }
 
@@ -281,6 +287,8 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         for (slot, bound) in words.enumerated() {
             if let picture = bound ?? stand { encoder.setFragmentTexture(picture, index: 6 + slot) }
         }
+        // The heard face's speaker's glyphs (#3070).
+        if let glyphs = speakerGlyphs.texture ?? stand { encoder.setFragmentTexture(glyphs, index: 8) }
         // ⚠️ THE HALO ABOVE THE FACES (#2814, the owner 2026-12-09: the
         // neighbours covered it): every other face first, then the halo —
         // at rest or travelling —, then the faces it lifts (`aboveHalo` on).
