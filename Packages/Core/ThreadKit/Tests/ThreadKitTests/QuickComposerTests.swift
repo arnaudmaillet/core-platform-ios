@@ -224,7 +224,7 @@ struct QuickComposerTests {
         let rail = row.rail
         if accessory == .viewCommentsAndRail {
             let lead = row.viewComments
-            #expect(!row.viewCommentsGlass.isHidden && row.viewCommentsGlass.frame.minX == 0 && lead.frame.minX == 0 && lead.frame.width > 60, "View comments does not lead: \(lead.frame)")
+            #expect(!row.viewCommentsGlass.isHidden && row.viewCommentsGlass.frame.minX == 0 && lead.frame.minX == 0 && lead.frame.width > side, "View comments does not lead: \(lead.frame)")
             #expect(abs(rail.frame.minX - (lead.frame.maxX + ComposerAccessoryRow.gap)) < 0.5)
             #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == "12")
         } else {
@@ -292,9 +292,9 @@ struct QuickComposerTests {
     }
 
     /// The composer wears the one look over the post too (#2913): the
-    /// avatar leads, the field is glass, the bar forces no appearance of its
-    /// own (the host's surface sets it); the dim is up to ~35–40 % and the
-    /// keys stay dark over media — a text page's follow it.
+    /// avatar leads, the field is glass; the dim is up to ~35–40 % and,
+    /// over media, the keys and the glass wear the dark look (#3008) — a
+    /// text page's follow the device.
     @Test func overMediaTheDimIsStrongerAndTheKeysDark() throws {
         let window = Self.window()
         defer { window.isHidden = true }
@@ -304,7 +304,7 @@ struct QuickComposerTests {
         media.debugKeys(up: true)
         #expect(abs(media.debugDimAlpha - QuickComposer.dimAlpha) < 0.001)
         #expect(media.bar.textView.keyboardAppearance == .dark)
-        #expect(media.bar.debugLook == CommentsInputBar.debugOneLook, "\(media.bar.debugLook)")
+        #expect(media.bar.debugLook == CommentsInputBar.debugOneLook(on: .media), "\(media.bar.debugLook)")
         #expect(media.bar.debugShowsInputRow && media.bar.avatarBubble.alpha == 1, "no avatar over the post")
         media.dismiss()
 
@@ -313,7 +313,51 @@ struct QuickComposerTests {
         page.standsOverMedia = false
         page.present(for: "p2", commentCount: 0, in: window)
         #expect(page.bar.textView.keyboardAppearance == .default)
-        #expect(page.bar.debugLook == CommentsInputBar.debugOneLook)
+        #expect(page.bar.debugLook == CommentsInputBar.debugOneLook(on: .page))
         page.dismiss()
+    }
+
+    /// "View comments 12" is the owner's open-comments glyph and the count
+    /// (#3008): `commentaire-ouvrir` in OUTLINE — a control that opens a
+    /// sheet (#2777) — then the count, in one glass capsule; with no
+    /// comments the glyph alone, in a circle. No words on screen; VoiceOver
+    /// keeps them: "View comments, 12". A failure still says so in words.
+    @Test func viewCommentsIsTheOpenCommentsGlyphAndTheCount() async throws {
+        #expect(ComposerAccessoryRow.viewCommentsSymbol == .commentOpen, "not the outline: \(ComposerAccessoryRow.viewCommentsSymbol)")
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let side = CommentsInputBar.Metrics.controlSize
+        for count in [12, 0] {
+            let composer = Self.composer()
+            composer.present(for: "p\(count)", commentCount: count, in: window)
+            composer.debugKeys(up: true)
+            try #require(composer.debugHost).layoutIfNeeded()
+            let row = composer.debugAccessoryRow
+            row.layoutIfNeeded()
+            let button = row.viewComments
+            let face = try #require(button.configuration)
+            #expect(face.image != nil, "\(count): no glyph")
+            #expect(button.accessibilityLabel == "View comments")
+            let glass = row.viewCommentsGlass.bounds
+            if count > 0 {
+                #expect((face.attributedTitle.map { String($0.characters) } ?? "") == "12", "the count: \(String(describing: face.attributedTitle))")
+                #expect(button.accessibilityValue == "12")
+                #expect(glass.width > side + 4, "the count does not follow the glyph: \(glass)")
+            } else {
+                #expect(face.attributedTitle == nil, "a count with no comments")
+                #expect(button.accessibilityValue == nil)
+                #expect(abs(glass.width - glass.height) < 0.5 && abs(glass.height - side) < 0.5, "the glyph alone is not a circle: \(glass)")
+            }
+            composer.dismiss()
+        }
+        let failing = Self.composer()
+        failing.send = { _, _ in throw Refused() }
+        failing.present(for: "pf", commentCount: 3, in: window)
+        failing.bar.draftText = "so good"
+        failing.bar.send()
+        #expect(await Self.eventually { failing.debugViewCommentsTitle == QuickComposer.failureText })
+        let face = try #require(failing.debugAccessoryRow.viewComments.configuration)
+        #expect(face.image == nil && (face.attributedTitle.map { String($0.characters) } ?? "") == QuickComposer.failureText)
+        failing.dismiss()
     }
 }

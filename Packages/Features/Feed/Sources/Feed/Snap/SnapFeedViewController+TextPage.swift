@@ -57,6 +57,11 @@ extension SnapFeedViewController {
     /// mounted (#2855). Its soft bottom edge is the page's own, sliding with
     /// it (`PostDetailEngagedLayout.pagePocket`): the screen's toolbar names
     /// no list for an edge of its own.
+    /// The text page's run changed (#3020): the jump came or went.
+    func textPageToolbarRunChanged() {
+        toolbarComposer.refreshTextPageRun()
+    }
+
     func followTextPageToolbar(of detail: PostDetailViewController?, for id: PostID) {
         detail?.textPage.onToolbarChange = { [weak self] _ in self?.textPageToolbar.refresh(for: id) }
         detail?.onVisibleStreamChange = { [weak detail] _ in detail?.syncTextPageToolbar() }

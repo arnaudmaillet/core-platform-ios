@@ -77,16 +77,23 @@ final class ProfileTabPages {
     private func barSelectionChanged(_ index: Int) {
         mirrorSelection(to: index)
         let tab = tabs[index]
-        adoptTab(tab)
+        adoptTab(tab, barChangesAtOnce: true)
         host.galleryPager.setActivePage(tab, animated: host.selector.animatesPageChanges)
     }
 
     /// Records the choice.
     ///
+    /// `barChangesAtOnce` (#3007): a tap's bar takes its new items — History's
+    /// Select — in the tap's own turn, unanimated, so the strip's room is
+    /// decided before its pill takes off and the pill flies once, straight to
+    /// the tab in the narrower strip. Animated, Select came ~0.3 s after the
+    /// pill had landed and the strip narrowed under it: a second move. A
+    /// settled swipe keeps the bar's own animation, the strip riding it.
+    ///
     /// ⚠️ Only a FORMAT page is a filter preference. Saved and Liked are
     /// corpora, not formats, and writing one into the stored filter would mean
     /// re-opening the profile on a tab the next profile may not even have.
-    func adoptTab(_ tab: ProfileTab) {
+    func adoptTab(_ tab: ProfileTab, barChangesAtOnce: Bool = false) {
         let changed = shownTab != tab
         shownTab = tab
         host.viewModel.setActiveTab(tab)
@@ -97,7 +104,7 @@ final class ProfileTabPages {
         // Past the threshold, Select stands at the bar's corner on History
         // and Saved only (#2307, the owner 2026-11-28): leaving them empties
         // the corner, coming back brings Select.
-        if changed { host.applyNavigationState(animated: host.view.window != nil) }
+        if changed { host.applyNavigationState(animated: host.view.window != nil && !barChangesAtOnce) }
     }
 
     /// The page on screen, as last adopted.
@@ -109,7 +116,7 @@ final class ProfileTabPages {
     func selectTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
         mirrorSelection(to: index)
-        adoptTab(tabs[index])
+        adoptTab(tabs[index], barChangesAtOnce: true)
         host.galleryPager.setActivePage(tabs[index], animated: false)
     }
 

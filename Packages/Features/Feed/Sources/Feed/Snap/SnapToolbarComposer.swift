@@ -468,6 +468,16 @@ final class SnapToolbarComposer {
         showToolbarIfItHasItems(animated: animated)
     }
 
+    /// The text page's run changed (#3020, the jump came or went): handed
+    /// over, animated where the bar can be seen, so UIKit morphs the bar —
+    /// the staying items the same instances (R3).
+    func refreshTextPageRun() {
+        guard textPageID != nil else { return }
+        let items = footerToolbarItems()
+        guard !(host.toolbarItems ?? []).elementsEqual(items, by: ===) else { return }
+        host.setToolbarItems(items, animated: host.canAnimateBarItems)
+    }
+
     /// The footer as it stands: a text page's own run; the default layout's
     /// media footer is the page's (#2651), the classic layout's the items.
     func footerToolbarItems(over model: FeedItemDisplayModel? = nil) -> [UIBarButtonItem] {

@@ -102,11 +102,10 @@ struct TextPageTests {
 
     // MARK: - The bars
 
-    /// The text page's own toolbar (#2844): `[↑↓] [══ centre ══] [💬]`, each
-    /// in its own bubble, in place of its composer bar.
-    private static let textPageItems = [
-        SnapTextPageToolbar.ID.jump, SnapTextPageToolbar.ID.more, SnapTextPageToolbar.ID.comment,
-    ]
+    /// The text page's own toolbar (#2844), each in its own bubble, in place
+    /// of its composer bar: as a page opens — locked — `[══ centre ══] [💬]`,
+    /// the jump out of the bar until it can be used (#3020).
+    private static let textPageItems = [SnapTextPageToolbar.ID.more, SnapTextPageToolbar.ID.comment]
 
     private func identifiers(_ feed: SnapFeedViewController) -> [String] {
         (feed.toolbarItems ?? []).compactMap(\.identifier)
@@ -116,8 +115,9 @@ struct TextPageTests {
         let feed = makeFeed([text("a"), media("b")])
         try settle(feed, on: 0)
         #expect(identifiers(feed) == Self.textPageItems, "a text page's toolbar: \(identifiers(feed))")
-        #expect(feed.toolbarItems?.count == 5, "the items share a bubble: \(feed.toolbarItems?.count ?? 0)")
-        let centre = feed.toolbarItems?[2].customView as? StretchedBarLabel
+        // Opened, locked: the centre leads, then its separator and 💬 (#3020).
+        #expect(feed.toolbarItems?.count == 3, "the items share a bubble: \(feed.toolbarItems?.count ?? 0)")
+        let centre = feed.toolbarItems?[0].customView as? StretchedBarLabel
         #expect(centre?.stretches == true, "the centre does not stretch")
         // 💬 is the comment glyph, the action row's — not the private messages' (#2844).
         let comment = feed.toolbarItems?.first { $0.identifier == SnapTextPageToolbar.ID.comment }

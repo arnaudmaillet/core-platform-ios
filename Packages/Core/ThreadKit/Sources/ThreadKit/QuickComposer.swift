@@ -12,8 +12,8 @@ import UIKit
 /// ```
 ///   ┌───────────────────────────────┐
 ///   │   post (dim)                  │  ← stays put, plays on; a tap here closes
-///   │(View comments 12)(👏 👑 👍 😆 →)│  ← the accessory row, in glass (#2913)
-///   │[◉][Add a comment… · hold…][☺]│  ← the composer: the one look, every host
+///   │(💬→ 12)(👏 👑 👍 😆 🤣 😮 →)  │  ← the accessory row, in glass (#2913)
+///   │[◉][Add a comment…   🎙 hold…][☺]│  ← the composer: the one look, every host
 ///   │▓▓▓▓▓▓▓▓▓ keyboard ▓▓▓▓▓▓▓▓▓▓▓│  ← dark keys over media
 ///   └───────────────────────────────┘
 /// ```
@@ -70,8 +70,10 @@ public final class QuickComposer {
     /// rail by default; the rail alone where the comments are the page the
     /// composer stands over (a text page, #2844).
     public var accessory: Accessory = .viewCommentsAndRail
-    /// Whether it stands over a moving picture (the media page): the keys
-    /// stay dark there (#2913). A text page's keys follow its appearance.
+    /// Whether it stands over a moving picture (the media page): the whole
+    /// composer wears the dark look there — the keys (#2913), the glass of
+    /// the row and of its accessory row (#3008) — whatever the device's
+    /// theme. A text page's follows its appearance.
     public var standsOverMedia = true
 
     /// The dim over the post (#2913: up from #2760's 0.32, the top of the
@@ -211,11 +213,11 @@ public final class QuickComposer {
         accessoryRow.showsViewComments = accessory == .viewCommentsAndRail
         accessoryRow.isHidden = accessory == .none
         bar.translatesAutoresizingMaskIntoConstraints = false
-        // Over a moving picture (#2913): the ground the row's glass is
-        // tinted for, and dark keys; a page's follow it.
+        // Over a moving picture (#2913, #3008): the ground the row's glass
+        // is tinted for, from which the bar and the accessory row take the
+        // dark look and the keys theirs; a page's follow the device.
         bar.configuration.ground = standsOverMedia ? .media : .page
         accessoryRow.ground = bar.configuration.ground
-        bar.textView.keyboardAppearance = standsOverMedia ? .dark : .default
         host.addSubview(bar)
         // ⚠️ THE ROW OVER THE BAR (the owner on the device, 2026-12-13: a
         // tap on the folded bubble closed the composer). A field of several
@@ -292,10 +294,8 @@ public final class QuickComposer {
 
     private func setViewCommentsTitle(failure: String? = nil) {
         // A failure says so in the capsule's place, until the next try.
-        accessoryRow.setViewComments(
-            title: failure ?? "View comments", count: failure == nil && commentCount > 0 ? commentCount : nil,
-            enabled: failure == nil
-        )
+        if let failure { return accessoryRow.setViewCommentsFailure(failure) }
+        accessoryRow.setViewComments(count: commentCount > 0 ? commentCount : nil)
     }
 
     // MARK: - The fold (#2913)

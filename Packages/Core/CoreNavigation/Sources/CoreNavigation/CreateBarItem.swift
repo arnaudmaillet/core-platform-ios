@@ -17,9 +17,9 @@ import UIKit
 ///
 /// **One item for both viewers, changed in place (R3, #2331):** the "+" with
 /// its menu for a member, the owner's login door (#2434), prominent in the
-/// primary, for a guest: filled, role 4 (the owner's choice, #2894). A
-/// sign-in or a sign-out re-dresses the SAME instance, so the bar redraws
-/// this item alone.
+/// primary, for a guest: in outline (the owner's choice, 2026-12-18, #3013;
+/// it was filled, role 4, #2894). A sign-in or a sign-out re-dresses the
+/// SAME instance, so the bar redraws this item alone.
 @MainActor
 public final class CreateBarItem {
     /// By function (R2): the map's create item, a member's or a guest's. The
@@ -103,7 +103,12 @@ public final class CreateBarItem {
     /// The "+" the tab wore.
     static var plusImage: UIImage? { UIImage.symbol(named: "core.plus") }
 
-    /// A guest's Sign in: the owner's door, filled as a primary button
-    /// (role 4; the owner's choice, 2026-12-13, #2894).
-    static let signInSymbol = AppSymbol.login.shape(role: .primary)
+    /// A guest's Sign in: the owner's door IN OUTLINE, the arrow coming in
+    /// (`core.login`) — the owner's choice of 2026-12-18 (#3013), which
+    /// reverses #2894's fill for THIS button only: it is a primary button,
+    /// whose role fills, so it asks for the control's shape at rest. Every
+    /// other primary keeps its fill, and the role table (#2777) stands;
+    /// listed with the inbox's ✎ in `dev/symbols/family/ROLES.md`. The next
+    /// role pass leaves it so.
+    static let signInSymbol = AppSymbol.login.shape(role: .control)
 }

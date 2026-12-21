@@ -1275,7 +1275,10 @@ public final class PagedTabBar: UIControl {
     public override func layoutSubviews() {
         if bounds.size != laidOutSize {
             laidOutSize = bounds.size
-            pillLens.snapOnNextMove()
+            // A size change is not a travel — unless it comes with one (#3007):
+            // History's Select narrows the strip in the tap's own turn, and the
+            // flying pill goes straight to its tab in the narrower strip.
+            if case .following = pillLens.mode { pillLens.snapOnNextMove() }
         }
         super.layoutSubviews()
         measurePlatterIfHosted()
@@ -2260,6 +2263,10 @@ public final class PagedTabBar: UIControl {
         // the segments' widths with them; a spread row shares out the room
         // they leave, so the air stays equal and the neighbours slide.
         if folds, strengthsChanged, appliedArrangement == .naturalsSpread { shareSlack(for: .naturalsSpread) }
+        // ⚠️ AND THE ROW IS LAID OUT NOW (#3007): the lens is read from the
+        // frames the folded and unfolded titles leave, never the pass before's
+        // — a tap's pill flew there, then slid back (`SegmentRow.layOutNow`).
+        if folds, strengthsChanged { row.layOutNow(in: scroller) }
 
         let from = lensFrame(for: lower)
         let to = lensFrame(for: upper)
@@ -2511,33 +2518,5 @@ final class StripScrollView: UIScrollView {
         super.layoutSubviews()
         onLayout?()
         StripEdgeFade.apply(to: self)
-    }
-}
-
-/// ⚠️ **The selection lens is built entirely out of segment FRAMES, and a stack
-/// view positions its arranged subviews in its OWN `layoutSubviews` — which
-/// runs after its superview's.** So every place the bar derives the lens
-/// (`layoutSubviews`, `setBadge`, `setProgress`) is reading frames from the
-/// previous pass. That is invisible while the segments never change size, and
-/// it is the whole bug the moment a badge widens one: measured on a badge
-/// arriving, the row had its new width (184) while its segments still carried
-/// the frames they had at the old one (77 each, against a pinned 91) — so the
-/// lens framed 77pt of a 91pt segment and the "99" it was supposed to enclose
-/// rendered outside its own selection pill, permanently, because nothing ever
-/// asked again.
-///
-/// `layoutIfNeeded()` on an ancestor does NOT fix it: when nothing is flagged
-/// dirty at that instant the call is a no-op, and the stack still lays its
-/// children out later in the same pass. The only reliable moment is this one.
-private final class SegmentRow: UIStackView {
-    /// Fired after every layout pass, once the arranged subviews have frames.
-    var onLayout: (() -> Void)?
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // Safe to drive the lens from here: it is a SIBLING of this row inside
-        // the scroll content, so positioning it touches nothing this pass owns
-        // and cannot re-enter.
-        onLayout?()
     }
 }

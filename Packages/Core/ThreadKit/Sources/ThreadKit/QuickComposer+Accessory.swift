@@ -14,9 +14,10 @@ extension QuickComposer {
         /// The reaction rail alone, full width: a text page, whose comments
         /// are the page already (#2844).
         case rail
-        /// "View comments 12" in its own small glass capsule, then the rail
-        /// in a second one taking the rest of the width: the media page. Two
-        /// capsules, two roles — one opens a screen, the other reacts.
+        /// "View comments 12" — the owner's open-comments glyph and the count
+        /// (#3008) — in its own small glass capsule, then the rail in a second
+        /// one taking the rest of the width: the media page. Two capsules, two
+        /// roles — one opens a screen, the other reacts.
         case viewCommentsAndRail
     }
 }
@@ -27,8 +28,8 @@ extension QuickComposer {
 /// composer's own look, no tray.
 ///
 /// ```
-///   (View comments 12) ( 👏 👑 👍 😆 🤣 → )   ← one line: the row
-///   [◉][Add a comment… · hold for voice][☺]
+///   (💬→ 12) ( 👏 👑 👍 😆 🤣 → )             ← one line: the row
+///   [◉][Add a comment…  🎙 hold for voice][☺]
 ///
 ///                                     (👏)   ← from line 2: the bubble
 ///   [◉][So good, the light at the  ][☺]
@@ -47,15 +48,24 @@ final class ComposerAccessoryRow: UIView {
     @MainActor static var height: CGFloat { CommentsInputBar.Metrics.controlSize }
     /// Between the two capsules, and between the row and the field.
     static let gap: CGFloat = Spacing.sm
-    /// Room either side of "View comments"'s words.
+    /// Room either side of "View comments"'s glyph and count.
     static let viewCommentsPadding: CGFloat = Spacing.md
+    /// Between the glyph and the count.
+    static let viewCommentsGap: CGFloat = Spacing.xs
+
+    /// "View comments"'s glyph (#3008, the owner's `commentaire-ouvrir`, lot
+    /// 12): the comment's bubble with → in a disc — → opens something in the
+    /// app (the comments), where ↗ would read "elsewhere". A control that
+    /// opens a sheet, not a state: the outline at rest (#2777, by role).
+    static let viewCommentsSymbol = AppSymbol.commentOpen.shape(role: .control)
 
     var onViewComments: (() -> Void)?
     var onReact: ((Emote) -> Void)?
     var onBubbleTap: (() -> Void)?
 
-    /// "View comments 12": a plain button inside a glass capsule of its own
-    /// (`CapsuleGlassView`, the ⚡ bubble's construction).
+    /// "View comments 12" — its glyph and the count (#3008) — a plain button
+    /// inside a glass capsule of its own (`CapsuleGlassView`, the ⚡ bubble's
+    /// construction).
     let viewComments = UIButton(configuration: .plain())
     let viewCommentsGlass = CapsuleGlassView()
     let rail = ComposerReactionRail()
@@ -68,10 +78,13 @@ final class ComposerAccessoryRow: UIView {
     }
     private(set) var isFolded = false
     /// Its capsules' ground: the composer's (`CommentsInputBar.glassTint`),
-    /// so the row and the field are one glass over media.
+    /// so the row and the field are one glass over media — in the same look
+    /// (`CommentsInputBar.appearance(for:)`, #3008): dark over media, the
+    /// folded bubble included.
     var ground: ComposerConfiguration.Ground = .page {
         didSet {
             guard ground != oldValue else { return }
+            overrideUserInterfaceStyle = CommentsInputBar.appearance(for: ground)
             rail.glassTint = CommentsInputBar.glassTint(for: ground)
             if viewCommentsGlass.effect != nil { viewCommentsGlass.effect = viewCommentsGlassEffect }
         }
@@ -80,9 +93,14 @@ final class ComposerAccessoryRow: UIView {
     private var viewCommentsGlassEffect: UIGlassEffect {
         CapsuleGlassView.glass(tint: CommentsInputBar.glassTint(for: ground))
     }
-    /// The words and count "View comments" wears, for tests.
+    /// What "View comments" says to VoiceOver (or the failure it shows in
+    /// its place) and the count it wears, for tests.
     private(set) var viewCommentsTitle = "View comments"
     private(set) var viewCommentsCount: Int?
+    /// Whether it wears its glyph (or a failure's words in its place).
+    private(set) var viewCommentsShowsGlyph = true
+    /// VoiceOver keeps the words (#3008): "View comments, 2".
+    static let viewCommentsLabel = "View comments"
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -93,7 +111,7 @@ final class ComposerAccessoryRow: UIView {
         viewCommentsGlass.contentView.addSubview(viewComments)
         addSubview(viewCommentsGlass)
         addSubview(rail)
-        setViewComments(title: viewCommentsTitle, count: nil)
+        setViewComments(count: nil)
     }
 
     @available(*, unavailable)
@@ -106,27 +124,54 @@ final class ComposerAccessoryRow: UIView {
         viewCommentsGlass.effect = viewCommentsGlassEffect
     }
 
-    /// "View comments" and its count (compact, monospaced, quieter), or a
-    /// failure in its place (no count, not a way to the sheet meanwhile).
-    func setViewComments(title: String, count: Int?, enabled: Bool = true) {
-        viewCommentsTitle = title
+    /// "View comments" as its glyph and its count (#3008): `[💬→] 12`, the
+    /// count compact and monospaced; the glyph alone, a circle, with none.
+    /// VoiceOver keeps the words.
+    func setViewComments(count: Int?) {
+        viewCommentsTitle = Self.viewCommentsLabel
         viewCommentsCount = count
-        var words = AttributedString(title)
+        viewCommentsShowsGlyph = true
+        var face = viewComments.configuration ?? .plain()
+        face.image = Self.viewCommentsSymbol.image(CommentsInputBar.emoteToggleConfiguration)
+        face.imagePlacement = .leading
+        face.imagePadding = count == nil ? 0 : Self.viewCommentsGap
+        face.baseForegroundColor = .label
+        face.attributedTitle = count.map { count in
+            var figure = AttributedString(CountFormatter.compactString(for: count))
+            figure.font = UIFont.appMonospacedDigitFont(forTextStyle: .subheadline)
+            figure.foregroundColor = UIColor.label
+            return figure
+        }
+        // The glyph alone stands centred in its circle.
+        let padding = count == nil ? 0 : Self.viewCommentsPadding
+        face.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: padding, bottom: 0, trailing: padding)
+        viewComments.configuration = face
+        viewComments.accessibilityLabel = Self.viewCommentsLabel
+        viewComments.accessibilityValue = count.map { "\($0)" }
+        viewComments.isEnabled = true
+        setNeedsLayout()
+    }
+
+    /// A failure in "View comments"'s place, in words, until the next try:
+    /// no glyph, no count, not a way to the sheet meanwhile.
+    func setViewCommentsFailure(_ text: String) {
+        viewCommentsTitle = text
+        viewCommentsCount = nil
+        viewCommentsShowsGlyph = false
+        var face = viewComments.configuration ?? .plain()
+        face.image = nil
+        face.imagePadding = 0
+        var words = AttributedString(text)
         words.font = UIFont.scaledFont(forTextStyle: .subheadline, weight: .semibold)
         words.foregroundColor = UIColor.label
-        if let count {
-            var figure = AttributedString("  " + CountFormatter.compactString(for: count))
-            figure.font = UIFont.appMonospacedDigitFont(forTextStyle: .subheadline)
-            figure.foregroundColor = UIColor.secondaryLabel
-            words.append(figure)
-        }
-        viewComments.configuration?.attributedTitle = words
-        viewComments.configuration?.contentInsets = NSDirectionalEdgeInsets(
+        face.attributedTitle = words
+        face.contentInsets = NSDirectionalEdgeInsets(
             top: 0, leading: Self.viewCommentsPadding, bottom: 0, trailing: Self.viewCommentsPadding
         )
-        viewComments.accessibilityLabel = title
-        viewComments.accessibilityValue = count.map { "\($0) comments" }
-        viewComments.isEnabled = enabled
+        viewComments.configuration = face
+        viewComments.accessibilityLabel = text
+        viewComments.accessibilityValue = nil
+        viewComments.isEnabled = false
         setNeedsLayout()
     }
 
@@ -163,11 +208,13 @@ final class ComposerAccessoryRow: UIView {
         return CGRect(x: start, y: 0, width: max(height, width - start), height: height)
     }
 
-    /// "View comments"'s width: its words and padding.
+    /// "View comments"'s width: its glyph, count and padding — never less
+    /// than a circle, and a circle for the glyph alone (`GlassRound`).
     private var viewCommentsWidth: CGFloat {
         guard showsViewComments else { return 0 }
+        if viewCommentsShowsGlyph, viewCommentsCount == nil { return bounds.height }
         let fitting = viewComments.sizeThatFits(CGSize(width: bounds.width, height: bounds.height))
-        return ceil(fitting.width)
+        return max(bounds.height, ceil(fitting.width))
     }
 
     override func layoutSubviews() {

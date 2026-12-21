@@ -110,8 +110,8 @@ struct TextPageScrollLockTests {
 
     // MARK: - The arrow
 
-    /// ⚠️ THE ↑↓ IS GREYED WHILE LOCKED, though the list runs past its room;
-    /// it never hides.
+    /// ⚠️ THE ↑↓ CANNOT BE USED WHILE LOCKED, though the list runs past its
+    /// room — and so it is out of the bar (#3020).
     @Test func theArrowIsGreyedWhileLocked() {
         let locked = TextPageToolbarRule.arrow(offset: -100, top: -100, tail: 900, locked: true)
         #expect(locked.arrow == .down && !locked.enabled)

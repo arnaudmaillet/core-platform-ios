@@ -165,6 +165,8 @@ extension AppSymbol {
             .motionWalker: "Motion",
             .bug: "Report a Bug",
             .tag: "Tagged",
+            .commentOpen: "View Comments",
+            .commentLink: "Open Comments",
         ]
         return outlines.reduce(into: [:]) { labels, pair in
             labels[pair.key] = pair.value

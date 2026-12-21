@@ -1,6 +1,6 @@
 # Lot 12 — compléments hors inventaire (voir ../correspondance-sf.md)
 # usage : python3 lot12.py <dossier de sortie> [noms…]
-import math, os, sys
+import math, os, re, sys
 ICI = os.path.dirname(os.path.abspath(__file__))
 R = {'__file__': os.path.join(ICI, 'lot1.py')}
 exec(open(os.path.join(ICI, 'lot1.py')).read().split('\nif __name__')[0], R)
@@ -19,8 +19,24 @@ def identification():
     trou = (25.5, 32)
     return cc + g(disque(*trou, 2.5)), masque(pp.replace('#000', '#fff'), g(disque(*trou, 2.6)))
 
-PISTES = {'identification': identification}
-RO_PLEIN = {'identification': 1.0}
+# ---------- ouvrir les commentaires : bulle de commentaire-a-lignes + pastille flèche → (piste C) ou ↗ (piste A) ----------
+_s = open(os.path.join(os.path.dirname(ICI), 'commentaire-a-lignes.svg')).read()
+ANNEAU = re.search(r'fill-rule="evenodd" d="([^"]+)"', _s).group(1)     # bande de 5 de la bulle
+BULLE = ANNEAU[:ANNEAU.index('ZM') + 1]                                  # forme extérieure
+FL_DROITE = 'M40.5 44H51.2M46.6 39.4L51.2 44L46.6 48.6'     # → (piste C)
+FL_DIAG = 'M42.3 47.7L49.7 40.3M43.4 40H50V46.6'             # ↗ (piste A)
+def commentaire_ouvrir(fl=FL_DROITE, bx=46, by=44, br=10):
+    lignes = st('M21 25H43M21 35H31')                  # 2e ligne raccourcie pour la pastille
+    zone = disque(bx, by, br + GAP, '#fff')
+    pas = disque(bx, by, br) + st(fl, 3.2, '#fff')
+    c = '<path fill="#000" fill-rule="evenodd" d="%s"/>' % ANNEAU + lignes
+    p = masque('<path fill="#fff" d="%s"/>' % BULLE, lignes)
+    return c + zone + pas, p + zone + pas
+
+def commentaire_lien(): return commentaire_ouvrir(FL_DIAG)
+
+PISTES = {'identification': identification, 'commentaire-ouvrir': commentaire_ouvrir, 'commentaire-lien': commentaire_lien}
+RO_PLEIN = {'identification': 1.0, 'commentaire-ouvrir': 1.0, 'commentaire-lien': 1.0}
 
 def construire(nm):
     c, p = PISTES[nm]()
