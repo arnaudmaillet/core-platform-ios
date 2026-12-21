@@ -230,6 +230,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         if scrollView === collectionView, !viewModel.isInSideListSession { sideListSession.forgetResume() }
         // A text page's drive still springing onto this page: the finger takes it from where it shows.
         if scrollView === collectionView { pagerDrive.seizeSettle() }
+        // `-snap-sharp-settle` (#3052): the pager's own settle, taken by the finger where it shows.
+        if scrollView === collectionView { sharpSettle?.fingerDown(on: scrollView) }
     }
 
     /// ⚠️ THE FLICK STOPS AT THE LAST POST THAT HAS ARRIVED, never at a
@@ -249,6 +251,10 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         SnapSwipeTrace.log(String(format: "pan end v=%.2f target=%.0f ceiling=%.0f y=%.0f",
                                   velocity.y, targetContentOffset.pointee.y, ceiling, scrollView.contentOffset.y))
         #endif
+        // `-snap-sharp-settle` (#3052): the pager settles itself (`SnapSharpSettle`).
+        if scrollView === collectionView, let sharp = sharpSettle {
+            return releaseSharply(sharp, scrollView, velocity: velocity.y, targetContentOffset: targetContentOffset)
+        }
         // ⚠️ A FLICK MOVES ONE PAGE (#2855): a swipe delivered late, after a
         // long main-thread turn, arrives as a pan that began and ended in one
         // turn, and UIKit's paging kept the page (`-swipe-trace`: v=4.54,
@@ -306,6 +312,8 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        // UIKit's deceleration ending under the sharp settle is not the landing (#3052).
+        if scrollView === collectionView, sharpSettle?.isRunning == true { return }
         if scrollView === collectionView { SnapPageSignposts.landed() }
         updateActiveItem()
         // A lock that waited for the pager to stop (`SnapPagerScrollLock`).
@@ -322,6 +330,10 @@ extension SnapFeedViewController: UICollectionViewDelegate {
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        // `-snap-sharp-settle` (#3052): the release it held settles now; it lands in `scrollViewDidEndDecelerating`.
+        if scrollView === collectionView, let sharp = sharpSettle, startSharpSettle(sharp, scrollView) {
+            return pageLoaders.updatePagingFooter(for: scrollView)
+        }
         if !decelerate {
             if scrollView === collectionView { SnapPageSignposts.landed() }
             updateActiveItem()

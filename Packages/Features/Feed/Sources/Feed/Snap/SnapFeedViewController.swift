@@ -1156,6 +1156,7 @@ final class SnapFeedViewController: UIViewController {
         collectionView = pager
         collectionView.backgroundColor = emptyGround
         collectionView.isPagingEnabled = true
+        if SnapSharpSettle.isRequested() { pager.settleSharply(true) } // its own settle, not UIKit's paging (#3052)
         collectionView.allowsSelection = false // taps toggle playback, not selection
         collectionView.showsVerticalScrollIndicator = false
         collectionView.contentInsetAdjustmentBehavior = .never
