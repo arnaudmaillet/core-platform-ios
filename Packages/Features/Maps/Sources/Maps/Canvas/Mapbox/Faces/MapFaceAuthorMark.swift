@@ -53,7 +53,9 @@ enum MapFaceMark {
     /// look, a speaker's seat (`seats`, opened by `open`, 0…1): the badge's
     /// at rest, the seat's at the heard size, `growth` (0…1, by what the face
     /// draws: `MapFacesModel.heardGrowth(of:)`) between — the cut never
-    /// jumps. 0: none.
+    /// jumps. 0: none — and none under `smallestCut` (#3072): a heard face a
+    /// hair short of its heard size (its springs settling, the lens) kept a
+    /// badge of a fraction of a point, and its whole bottom edge was cut.
     static func cutDiameter(
         faceDiameter: Double, badged: Bool, seats: Bool, growth: Double, open: Double
     ) -> Double {
@@ -61,8 +63,13 @@ enum MapFaceMark {
         let badge = badged ? diameter(faceDiameter: faceDiameter) : 0
         let seat = seats ? seatDiameter(faceDiameter: faceDiameter) * open : 0
         let grown = min(max(growth, 0), 1)
-        return badge * (1 - grown) + seat * grown
+        let cut = badge * (1 - grown) + seat * grown
+        return cut < smallestCut ? 0 : cut
     }
+
+    /// A cut under this, in points, is none (#3072): its disc, three pixels
+    /// at most, reads as nothing — its going, too.
+    static let smallestCut = 1.0
 
     /// The badge's centre, from its face's centre (y down): centred, below
     /// the face's bottom edge — `halfHeight` points under its centre — by
