@@ -225,15 +225,13 @@ struct DismissDragCatchTests {
             let card = try #require(rig.driver.debugFlightCard)
             var handedOverAt: (CGFloat, CGFloat)?
             rig.source.onShown = { handedOverAt = Self.drawnScale(of: card) }
+            let probe = FrameProbe { Self.drawnScale(of: card) }
             rig.driver.releaseGrab(translation: CGPoint(x: 300, y: 0), velocity: .zero, ended: true, in: view)
-            var deepest: CGFloat = 1
-            for _ in 0..<1_000 where rig.context.completed == nil {
-                let (scaleX, scaleY) = Self.drawnScale(of: card)
-                deepest = min(deepest, scaleX, scaleY)
-                try await Task.sleep(nanoseconds: 4_000_000)
-            }
+            #expect(await TestSupport.settle { rig.context.completed != nil })
+            probe.stop()
             #expect(rig.context.completed == true)
-            #expect(deepest < 1 - ZoomLandingBounce.heroDip / 2, "never dipped: \(deepest)")
+            #expect(probe.deepest < 1 - ZoomLandingBounce.heroDip / 2,
+                    "never dipped: \(probe.deepest) over \(probe.frames) frames")
             let (scaleX, scaleY) = try #require(handedOverAt, "the source was never shown again")
             #expect(abs(scaleX - 1) < 0.002 && abs(scaleY - 1) < 0.002, "handed over at \(scaleX) × \(scaleY)")
         }
@@ -247,15 +245,13 @@ struct DismissDragCatchTests {
             rig.driver.beginGrab()
             rig.driver.updateDrag(translation: CGPoint(x: 300, y: 0), in: view)
             let card = try #require(rig.driver.debugFlightCard)
+            let probe = FrameProbe { Self.drawnScale(of: card) }
             rig.driver.releaseGrab(translation: CGPoint(x: 300, y: 0), velocity: .zero, ended: true, in: view)
-            var deepest: CGFloat = 1
-            for _ in 0..<1_000 where rig.context.completed == nil {
-                let (scaleX, scaleY) = Self.drawnScale(of: card)
-                deepest = min(deepest, scaleX, scaleY)
-                try await Task.sleep(nanoseconds: 4_000_000)
-            }
+            #expect(await TestSupport.settle { rig.context.completed != nil })
+            probe.stop()
             #expect(rig.context.completed == true)
-            #expect(deepest > 1 - GrabDeformation.Tuning.maximumStretch, "dipped to \(deepest)")
+            #expect(probe.frames > 0, "no frame was sampled")
+            #expect(probe.deepest > 1 - GrabDeformation.Tuning.maximumStretch, "dipped to \(probe.deepest)")
         }
     }
 
@@ -325,6 +321,43 @@ struct DismissDragCatchTests {
     private static func clockKeys(on layer: CALayer) -> [String] {
         (layer.animationKeys() ?? []).filter {
             (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "uiFractionalProgress"
+        }
+    }
+
+    /// The smallest scale `sample` reads on either axis, on EVERY FRAME from
+    /// its creation to `stop()`: a display link on the main run loop, the
+    /// clock CoreAnimation composites on.
+    ///
+    /// ⚠️ NOT A POLL. A look resumes through the cooperative pool: on a starved
+    /// hosted runner (#3015, run 50709859446) the bounce's ~110 ms passed
+    /// between two looks, and the deepest scale seen was 1.0 — a red with
+    /// nothing wrong on screen. A display link fires on the main thread for
+    /// each frame the landing draws, however late the test's task resumes.
+    @MainActor
+    private final class FrameProbe: NSObject {
+        private let sample: () -> (CGFloat, CGFloat)
+        private var link: CADisplayLink?
+        private(set) var deepest: CGFloat = 1
+        private(set) var frames = 0
+
+        init(_ sample: @escaping () -> (CGFloat, CGFloat)) {
+            self.sample = sample
+            super.init()
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+
+        /// Invalidates the link, which retains the probe until then.
+        func stop() {
+            link?.invalidate()
+            link = nil
+        }
+
+        @objc private func tick() {
+            let (scaleX, scaleY) = sample()
+            frames += 1
+            deepest = min(deepest, scaleX, scaleY)
         }
     }
 
