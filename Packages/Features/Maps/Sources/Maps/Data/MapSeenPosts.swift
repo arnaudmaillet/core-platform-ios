@@ -7,8 +7,7 @@ import Foundation
 /// (`StorageScope`, `MapSeenPeopleStore`'s rule).
 ///
 /// - **Seen**: heard on the map (the heard face, #2769) or shown in a reader.
-///   What "unseen first" and "two seen in a row: the next ring" read, and
-///   the pill's "New" (#2925).
+///   What "unseen first" and "two seen in a row: the next ring" read.
 /// - **Watched**: shown in a reader opened from the map. A post watched in
 ///   the last day never comes back in a reader (#2926).
 ///

@@ -13,6 +13,9 @@ import Foundation
 ///   keep the dot's clearance, and the heard media stays `edgeMargin` inside
 ///   the free map, as the faces' layer would shift it (#2811). Pinned
 ///   (#2982, `PlacementPin`), it grows where it stood and never moves.
+///   Drifting (DEBUG `-map-free-nav`, `PlacementHeardDrift`), it grows
+///   toward the free map's centre, held there as if pinned, its true point
+///   tethered past 12 pt.
 /// - **The push:** every other drawn marker the grown focus overlaps, or
 ///   comes nearer than `gap`, moves straight away from the focus's centre,
 ///   just enough to clear it by `gap`. One that then reaches another marker
@@ -33,27 +36,25 @@ import Foundation
 ///   is pushed again; past that, as the last resort, it stands where it
 ///   clears everything but the focus, under it (the focus is drawn on top).
 /// - **The satellites** (#2982, `PlacementSatellites`): taken right after
-///   the focus, before every other marker, each grown to
-///   `PlacementConfig.satelliteDiameter` on its seat in the focus's crown —
-///   on its way's axis, `satelliteCrownGap` outside the focus's outline,
-///   wholly inside its way's 45° sector, whatever its true distance
-///   (`PlacementSatellites.seat`); one whose seat is taken (a satellite
-///   before it, a dot, the free map's edge, the chrome, the heard pill)
-///   slides out along its axis till it clears — and pushes the others in
-///   turn. ⚠️ NEVER OFF ITS AXIS (r22, the owner: a target never reachable
-///   past another on its path): one that finds no seat on its axis is no
-///   satellite — its way's next candidate tries, else the way stays empty
-///   — and a satellite whose path from the focus's centre another's
-///   outline lies on (within the crown's gap) is dropped, the nearer kept
-///   (`PlacementSatellites.Outcome`). Dropped, it is laid as any face. With
-///   satellites, a marker out of room drops to a dot instead of standing
-///   under the focus: never gone.
+///   the focus, before every other marker, each grown to the crown's one
+///   size, `PlacementConfig.satelliteDiameter` at the focus's scale, on its
+///   way's cell of the grid round the focus (#2994,
+///   `PlacementSatellites.Grid`: the same eight places for every heard
+///   post), whatever its true distance — and pushes the others in turn.
+///   ⚠️ A SEAT NEVER MOVES (#2994): one the free map's edge, the chrome or
+///   the globe refuses is no seat — its way's next candidate tries, else
+///   the way stays empty, a gap in the grid — and a satellite whose path
+///   from the focus's centre another's outline lies on (within the crown's
+///   gap) is dropped, the nearer kept (`PlacementSatellites.Outcome`).
+///   Dropped, it is laid as any face. A satellite covers a flower's dot.
+///   With satellites, a marker out of room drops to a dot instead of
+///   standing under the focus: never gone.
 /// - **The crown's keep-out** (#2982, the owner 2026-12-16 after r18: no
 ///   reachable-looking face by the heard face): snapped, satellites drawn,
-///   every other face keeps the crown's width past the focus's outline —
-///   `satelliteCrownGap + satelliteDiameter + crownClearance` — pushed out
-///   past it, else dropping to a dot (a dot may stay inside: it is a true
-///   point, not a face to step to).
+///   every other face keeps `crownClearance` off the grid's room — the
+///   heard face and a cell on each side (#2994) — pushed out past
+///   it, else dropping to a dot (a dot may stay inside: it is a true point,
+///   not a face to step to).
 ///
 /// Temporary and reversible (#2829): it reads the layout and returns another
 /// — nothing is stored in the flowers' memory, no flower is laid again, no
@@ -103,7 +104,8 @@ enum PlacementLens {
         let laidOutline: PlacementSpread.Outline
         /// The size it takes: its laid one, a satellite's (#2982) larger.
         var full: PlacementSpread.Outline
-        /// Its size as a satellite (#2982), when it is a crown's candidate.
+        /// Its size as a satellite (#2982), when it is a crown's candidate:
+        /// the crown's one size at the focus's scale (#2994).
         let crownOutline: PlacementSpread.Outline?
         /// Seated in the focus's crown (#2982): taken before the others.
         var isSatellite = false
@@ -160,10 +162,10 @@ enum PlacementLens {
     /// `disc`: the globe's on the screen, nil on the flat map. `pinned`: the
     /// focus's offset from its anchor where it stays (#2982); nil, where
     /// the pass laid it. `satellites`: the focus's (#2982), each way seated
-    /// on its axis by its first candidate that finds a seat in its sector
-    /// (`PlacementSatellites.seat`); with `keepsOut`, every other face kept
-    /// out of their crown, and the heard pill kept clear (snapped only);
-    /// `chrome`, the screen's frames no satellite sits on.
+    /// on its cell of the grid (#2994, `PlacementSatellites.Grid`) by its
+    /// first candidate whose seat is not refused; with `keepsOut`, every
+    /// other face kept out of the grid (snapped only); `chrome`, the
+    /// screen's frames no satellite sits on.
     static func apply(
         _ layout: PlacementLayout, focus: String, places: [String: Place], config: PlacementConfig,
         freeArea: CGRect?, disc: PlacementProjection.Disc? = nil, pinned: CGVector? = nil,
@@ -186,6 +188,8 @@ enum PlacementLens {
         var bodies: [Body] = []
         var focusIndex: Int?
         let candidates = Set(crown.flatMap(\.candidates))
+        // The crown's one size (#2994): every satellite at the focus's scale.
+        let crownScale = places[focus]?.scale ?? 1
         for (index, entry) in layout.entries.enumerated() {
             guard let place = places[entry.id] else { continue }
             let anchor = Vector(x: Double(place.point.x), y: Double(place.point.y))
@@ -194,10 +198,10 @@ enum PlacementLens {
                 tier: entry.tier, diameter: entry.diameter, shape: place.shape, config: config, scale: place.scale
             )
             if index == focusEntry { focusIndex = bodies.count }
-            // A satellite's size (#2982): its shape at the satellites' size.
+            // A satellite's size (#2982): its shape at the crown's one size.
             let crownOutline = index != focusEntry && candidates.contains(entry.id) ? Self.outline(
                 tier: Self.satelliteTier(entry.tier), diameter: config.satelliteDiameter, shape: place.shape,
-                config: config, scale: place.scale
+                config: config, scale: crownScale
             ) : nil
             bodies.append(Body(
                 index: index, anchor: anchor, scale: place.scale, laid: laid, laidOutline: outline, full: outline,
@@ -223,21 +227,18 @@ enum PlacementLens {
         }
         lens.ids = bodies.map { layout.entries[$0.index].id }
         lens.seatObstacles = chrome
-        if keepsOut, let pill = own?.pill, let freeArea {
-            // The heard pill over the grown focus (#2948, r23), the crown's
-            // gap round it.
-            let grown = lens.bodies[focusIndex]
-            let face = CGRect(
-                x: grown.centre.x - grown.outline.halfWidth, y: grown.centre.y - grown.outline.halfHeight,
-                width: 2 * grown.outline.halfWidth, height: 2 * grown.outline.halfHeight
-            )
-            let margin = CGFloat(-config.satelliteCrownGap * grown.scale)
-            let frame = PlacementSatellites.pillFrame(over: face, size: pill, free: freeArea)
-            lens.pillObstacle = frame.insetBy(dx: margin, dy: margin)
-        }
+        // The grid round the grown focus (#2994).
+        let grown = lens.bodies[focusIndex]
+        let face = CGRect(
+            x: grown.centre.x - grown.outline.halfWidth, y: grown.centre.y - grown.outline.halfHeight,
+            width: 2 * grown.outline.halfWidth, height: 2 * grown.outline.halfHeight
+        )
+        lens.grid = PlacementSatellites.grid(
+            face: face, cell: config.satelliteDiameter * crownScale, gap: config.satelliteCrownGap * crownScale
+        )
         lens.push(crown: ways)
         if keepsOut, lens.bodies.contains(where: \.isSatellite) {
-            lens.keepOut = config.satelliteCrownGap + config.satelliteDiameter + config.crownClearance
+            lens.keepOut = config.crownClearance
         }
         lens.pushOthers()
         return lens.layout(from: layout, config: config, places: places)
@@ -299,13 +300,13 @@ enum PlacementLens {
         /// (#2982, `PlacementConfig.satelliteCrownGap`), at scale 1.
         let crownGap: Double
         /// With satellites drawn (#2982): the gap every face but them keeps
-        /// from the focus — its crown's width and `crownClearance` — at
-        /// scale 1. Nil: none.
+        /// from the grid's room (#2994, `PlacementSatellites.Grid.room`),
+        /// `crownClearance`, at scale 1. Nil: none.
         var keepOut: Double?
-        /// What no satellite is seated on (#2982, r22): the screen's chrome,
-        /// and the heard pill with the crown's gap round it.
+        /// The crown's grid round the grown focus (#2994): each way's seat.
+        var grid: PlacementSatellites.Grid?
+        /// What no satellite is seated on (#2982, r22): the screen's chrome.
         var seatObstacles: [CGRect] = []
-        var pillObstacle: CGRect?
         /// Each body's id, for the crown's outcome.
         var ids: [String] = []
         /// What became of the crown (#2982, r22).
@@ -342,7 +343,18 @@ enum PlacementLens {
                 tier: .topFirst, diameter: nil, shape: place.shape, config: config, scale: body.scale
             )
             body.outline = outline
-            if let pinned {
+            // `-map-free-nav` (DEBUG): drifted toward the free map's centre
+            // from its true point, held there as a pin (`PlacementHeardDrift`).
+            var drifted: Vector?
+            if let drift = config.heardDrift, let freeArea {
+                let spot = drift.centre(
+                    of: CGPoint(x: body.anchor.x, y: body.anchor.y),
+                    halves: CGSize(width: outline.halfWidth, height: outline.halfHeight), free: freeArea,
+                    margin: rules.edgeMargin
+                )
+                drifted = Vector(x: Double(spot.x), y: Double(spot.y))
+            }
+            if let pinned = drifted ?? pinned {
                 body.centre = pinned
                 bodies[focus] = body
                 return
@@ -381,8 +393,8 @@ enum PlacementLens {
         }
 
         /// The crown first (#2982): each way, its nearest candidate's way
-        /// first, seated by its first candidate that finds a seat on its
-        /// axis inside its sector (`seatSatellite`), else empty; then every
+        /// first, seated on its grid cell by its first candidate whose seat
+        /// is not refused (`seatSatellite`, #2994), else empty; then every
         /// satellite another lies on the path to dropped (`dropBlocked`).
         mutating func push(crown ways: [(axis: CGVector, bodies: [Int])]) {
             settled = [focus]
@@ -403,6 +415,7 @@ enum PlacementLens {
             for index in bodies.indices where bodies[index].isSatellite {
                 outcome.seated[ids[index]] = bodies[index].axis
             }
+            outcome.grid = grid
         }
 
         /// Every other body taken once, the nearest the focus first: left
@@ -424,23 +437,17 @@ enum PlacementLens {
             }
         }
 
-        /// A candidate on `axis` (#2982): grown on its seat in the focus's
-        /// crown — on the axis, `crownGap` outside the focus's outline,
-        /// wholly inside its sector (`PlacementSatellites.seat`) — when it
-        /// clears the focus, the satellites before it, the dots, the free
-        /// map's edge and `seatObstacles` there; else slid out along its
-        /// axis, never toward the focus, till it clears them, within its
-        /// reach. ⚠️ Never resolved off its axis (r22): none, it is no
-        /// satellite, and stays a plain face — what refused its seat, then
-        /// its farthest slide, is returned (`refusal`). Seated (nil), it
-        /// grew: it pushes the others.
+        /// A candidate on `axis` (#2982): grown to the crown's size on its
+        /// way's cell of the grid (#2994, `PlacementSatellites.Grid`) when
+        /// it clears the focus, the satellites before it, the free map's
+        /// edge, the globe and `seatObstacles` there. ⚠️ A seat never moves
+        /// (#2994: the same eight places for every heard post): refused, it
+        /// is no satellite and stays a plain face — what refused it is
+        /// returned (`refusal`). Seated (nil), it grew: it pushes the
+        /// others.
         private mutating func seatSatellite(_ index: Int, on axis: CGVector) -> String? {
-            guard let own = bodies[index].crownOutline else { return "shape" }
-            let grown = bodies[focus]
-            let seat = PlacementSatellites.seat(
-                round: CGPoint(x: grown.centre.x, y: grown.centre.y), axis: axis, own: own,
-                heard: grown.outline, gap: crownGap * bodies[index].scale
-            )
+            guard let own = bodies[index].crownOutline, let grid else { return "shape" }
+            let seat = grid.seat(axis)
             bodies[index].seat = Vector(x: Double(seat.x), y: Double(seat.y))
             bodies[index].isSatellite = true
             bodies[index].axis = axis
@@ -448,21 +455,12 @@ enum PlacementLens {
             bodies[index].isDot = false
             bodies[index].depth = 1
             let body = bodies[index]
-            let near = neighbours(of: index)
-            let length = (Double(axis.dx) * Double(axis.dx) + Double(axis.dy) * Double(axis.dy)).squareRoot()
-            let outward = Vector(x: Double(axis.dx) / max(length, 1e-9), y: Double(axis.dy) / max(length, 1e-9))
-            let reach = rules.reach * body.scale
-            if let refused = refusal(index, at: body.seat, outline: own, near: near, ignoringFocus: false) {
-                guard let slid = march(index, along: outward, outline: own, near: near, within: reach) else {
-                    let far = body.seat + outward * reach
-                    let then = refusal(index, at: far, outline: own, near: near, ignoringFocus: false)
-                    unseat(index)
-                    return word(refused) + "→" + word(then)
-                }
-                place(index, at: slid.spot, share: 1)
-            } else {
-                place(index, at: body.seat, share: 1)
+            if let refused = refusal(index, at: body.seat, outline: own, near: neighbours(of: index),
+                                     ignoringFocus: false) {
+                unseat(index)
+                return word(refused)
             }
+            place(index, at: body.seat, share: 1)
             settled.append(index)
             return nil
         }
@@ -634,36 +632,48 @@ enum PlacementLens {
 
         /// Whether `index`, where it was laid, comes nearer `other` (which
         /// moved or grew) than the pair's rule allows — or inside the
-        /// focus's crown (#2982, `crownKeepOut(for:)`).
+        /// focus's grid (#2982, #2994, `keptOut(_:at:outline:)`).
         private func conflicts(_ index: Int, with other: Int) -> Bool {
             let body = bodies[index], there = bodies[other]
             let gap = PlacementSpread.gap(body.outline, at: body.laid.cg, there.outline, at: there.centre.cg)
-            if other == focus, let keepOut = crownKeepOut(for: index), gap < keepOut - 1e-9 { return true }
+            if other == focus, keptOut(index, at: body.laid, outline: body.outline) { return true }
             let had = PlacementSpread.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
             return gap < min(rule(index, other), had) - 1e-9
         }
 
         /// The gap the pair `index`, `other` keeps when `index` moves: the
-        /// focus's `gap`, past its crown with satellites (#2982,
-        /// `crownKeepOut(for:)`); else the pair's rule, or what it had if less.
+        /// focus's `gap` (past its grid with satellites, `keptOut`); a
+        /// satellite's, its grid's (#2994); else the pair's rule, or what it
+        /// had if less.
         private func required(_ index: Int, from other: Int) -> Double {
+            // A satellite's cell keeps the crown's gap from the focus
+            // (#2994), at its scale.
+            if other == focus, bodies[index].isSatellite { return min(rules.gap, crownGap) * bodies[focus].scale }
             let rule = rule(index, other)
-            guard other != focus else { return max(rule, crownKeepOut(for: index) ?? 0) }
+            guard other != focus else { return rule }
             let body = bodies[index], there = bodies[other]
-            // Two satellites in the crown (#2982): where they were laid says
-            // nothing of where they sit.
-            if body.isSatellite, there.isSatellite { return max(rule, crownGap * body.scale) }
+            // Two satellites in the grid (#2982, #2994): where they were
+            // laid says nothing of where they sit; its cells keep the
+            // crown's gap at the focus's scale.
+            if body.isSatellite, there.isSatellite { return crownGap * bodies[focus].scale - 1e-6 }
             let had = PlacementSpread.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
             return min(rule, had)
         }
 
-        /// The gap `index` keeps from the focus past its crown (#2982):
-        /// with satellites drawn, a face that is none of them and no dot;
-        /// nil otherwise.
-        private func crownKeepOut(for index: Int) -> Double? {
+        /// Whether `index` at `centre` at `outline` comes inside the focus's
+        /// grid (#2982, #2994): with satellites drawn, a face that is none
+        /// of them and no dot keeps `keepOut` off the grid's room (the
+        /// heard face and a cell on each side).
+        private func keptOut(_ index: Int, at centre: Vector, outline: PlacementSpread.Outline) -> Bool {
             let body = bodies[index]
-            guard let keepOut, !body.isSatellite, !body.isDot, !body.dotted else { return nil }
-            return keepOut * body.scale
+            guard let keepOut, let room = grid?.room, !body.isSatellite, !body.isDot, !body.dotted else {
+                return false
+            }
+            let box = PlacementSpread.Outline(
+                halfWidth: Double(room.width) / 2, halfHeight: Double(room.height) / 2, corner: 0
+            )
+            let gap = PlacementSpread.gap(outline, at: centre.cg, box, at: CGVector(dx: room.midX, dy: room.midY))
+            return gap < keepOut * body.scale - 1e-9
         }
 
         private func rule(_ index: Int, _ other: Int) -> Double {
@@ -692,17 +702,16 @@ enum PlacementLens {
 
         /// What a spot does not clear, for the crown's log (#2982, r22).
         enum Refusal {
-            case edge, pill, chrome, globe, body(Int), dot(String)
+            case edge, chrome, globe, body(Int), dot(String)
         }
 
         /// `refusal` in a word: `edge`, `map` (off the free map, the globe's
-        /// disc), `pill`, `chrome`, `heard`, another face's id, `dot:` and a
+        /// disc), `chrome`, `heard`, another face's id, `dot:` and a
         /// flower's. Never a glyph's name (OwnedSymbolGuard).
         private func word(_ refusal: Refusal?) -> String {
             switch refusal {
             case nil: "-"
             case .edge: "edge"
-            case .pill: "pill"
             case .chrome: "chrome"
             case .globe: "map"
             case .body(let other): other == focus ? "heard" : ids[other]
@@ -716,24 +725,23 @@ enum PlacementLens {
             _ index: Int, at centre: Vector, outline: PlacementSpread.Outline, near: [Int], ignoringFocus: Bool
         ) -> Refusal? {
             let body = bodies[index]
-            // A satellite stands wholly on the free map, off the chrome and
-            // the heard pill (#2982, r22), wherever it was laid.
+            // A satellite stands wholly on the free map, off the chrome
+            // (#2982, r22), wherever it was laid.
             if body.onFreeMap || body.isSatellite, let freeArea,
                !PlacementLens.onFreeMap(outline, at: centre, in: freeArea, margin: 0) {
                 return .edge
             }
             let point = CGPoint(x: centre.x, y: centre.y)
-            if body.isSatellite, let pill = pillObstacle, !PlacementProjection.clears([pill], outline, at: point) {
-                return .pill
-            }
             if body.isSatellite, !PlacementProjection.clears(seatObstacles, outline, at: point) { return .chrome }
             if body.onGlobe, let disc, !disc.contains(outline, at: point) { return .globe }
+            if !ignoringFocus, keptOut(index, at: centre, outline: outline) { return .body(focus) }
             for other in near where !(ignoringFocus && other == focus) {
                 let there = bodies[other]
                 let gap = PlacementSpread.gap(outline, at: centre.cg, there.outline, at: there.centre.cg)
                 if gap < required(index, from: other) - 1e-9 { return .body(other) }
             }
-            for dot in dots {
+            // A satellite's seat never moves (#2994): it covers a dot.
+            for dot in dots where !body.isSatellite {
                 let gap = PlacementSpread.dotGap(outline, at: (centre - dot.centre).cg, dot: dot.radius)
                 if gap < required(index, from: dot) - 1e-9 { return .dot(dot.flower) }
             }
@@ -803,6 +811,12 @@ enum PlacementLens {
                 if body.centre != body.laid { undisplaced[entry.id] = entry.offset }
                 if number == focus {
                     entries[body.index] = PlacementEntry(id: entry.id, tier: .topFirst, offset: offset)
+                    // Drifted (`-map-free-nav`): its true point shows as a
+                    // satellite's does, unless a flower tethers it already.
+                    if config.heardDrift != nil, body.flower == nil,
+                       (body.centre - body.anchor).length > config.satelliteTetherShift * body.scale {
+                        tethers.insert(entry.id)
+                    }
                     continue
                 }
                 if body.isSatellite {
@@ -814,9 +828,12 @@ enum PlacementLens {
                     if shift.length > config.satelliteTetherShift * body.scale, body.flower == nil {
                         tethers.insert(entry.id)
                     }
+                    // The crown's one size (#2994): drawn at its own scale,
+                    // its diameter brings it to the focus's.
+                    let crownScale = bodies[focus].scale / max(body.scale, 1e-9)
                     entries[body.index] = PlacementEntry(
                         id: entry.id, tier: PlacementLens.satelliteTier(entry.tier), offset: offset,
-                        diameter: config.satelliteDiameter * body.share
+                        diameter: config.satelliteDiameter * body.share * crownScale
                     )
                     continue
                 }

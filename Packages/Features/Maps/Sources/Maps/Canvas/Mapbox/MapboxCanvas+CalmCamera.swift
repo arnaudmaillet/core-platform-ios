@@ -196,28 +196,6 @@ extension MapboxCanvas {
         }
     }
 
-    /// The map rises `points` under the heard pill so its menu opens
-    /// downward (#2948, `MapHeardMenuLift`): the calm camera's pan, the faces'
-    /// layout held — they slide with the map, none comes or goes — north and
-    /// the tilt kept. The app's move for the usage measure (#2935: no cause
-    /// named is the app's). The token it runs under: a touch stopping it
-    /// changes it (`stopCalmMove`).
-    func riseForMenu(by points: CGFloat) -> Int {
-        let centre = CGPoint(x: mapView.bounds.midX, y: mapView.bounds.midY + points)
-        move(
-            to: CameraOptions(center: map.coordinate(for: centre)),
-            motion: .ease(duration: MapCalmCamera.panDuration, curve: .easeOut)
-        )
-        return calmMoveToken
-    }
-
-    /// How far #2811's edge shift lifts the heard face off the free map's
-    /// edge now, in points (0 when it does not).
-    var heardEdgeLift: CGFloat {
-        guard let shift = faces.model.edgeShift, shift.id == faces.heardID else { return 0 }
-        return max(0, -shift.shift.dy)
-    }
-
     /// A touch stops the calm camera at once: the ease where it is, a dip
     /// back to the map as it was.
     func stopCalmMove() {

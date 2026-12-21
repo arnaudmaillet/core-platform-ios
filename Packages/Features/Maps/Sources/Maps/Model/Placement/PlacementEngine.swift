@@ -43,7 +43,7 @@ struct PlacementLayout: Sendable, Equatable {
     /// changes their order. Empty: nothing moved.
     var undisplaced: [String: CGVector] = [:]
     /// How far the lens moved each satellite into its crown round the
-    /// heard face (#2982, `PlacementSatellites.seat`): from where it was
+    /// heard face (#2982, `PlacementSatellites.Grid`): from where it was
     /// laid, its true point, to where it is drawn. Absent: it stands there.
     var crownShifts: [String: CGVector] = [:]
     /// The satellites drawn farther than
@@ -293,13 +293,15 @@ enum PlacementEngine {
     /// A post-pass: the pass, its memory and the resting layout never see
     /// it. As is when the flowers are shut or nothing is focused — unless
     /// the focus is pinned where it stood (#2982): it stays, the others move
-    /// — or has satellites (#2982): they grow round it.
+    /// — or has satellites (#2982): they grow round it — or drifts toward
+    /// the centre (`-map-free-nav`, `PlacementHeardDrift`).
     private static func lensed(
         _ layout: PlacementLayout, _ snapshot: PlacementSnapshot, slots: [Int], points: [CGPoint], scales: [Double]
     ) -> PlacementLayout {
         let pinned = snapshot.pinnedFocus
         let crown = snapshot.satelliteWays
-        guard let spread = snapshot.spread, spread.isOpen || pinned != nil || !crown.isEmpty,
+        let drifts = snapshot.config.heardDrift != nil
+        guard let spread = snapshot.spread, spread.isOpen || pinned != nil || !crown.isEmpty || drifts,
               let focus = snapshot.topIDs.first else { return layout }
         var places: [String: PlacementLens.Place] = [:]
         for index in slots.indices {

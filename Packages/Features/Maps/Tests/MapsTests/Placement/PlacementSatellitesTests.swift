@@ -4,90 +4,139 @@ import Testing
 import UIKit
 @testable import Maps
 
-/// The crown round the heard face (#2982, the owner 2026-12-16): each
-/// satellite seated on its way's axis just outside the heard face, wholly
-/// inside its way's 45° sector; slid out along its axis when its seat is
-/// taken; no satellite when no seat on its axis will do, its way's next
-/// candidate trying; the heard pill over the heard face, never wider than it.
+/// The crown round the heard face (#2982, the owner 2026-12-16): since
+/// #2994 (the owner 2026-12-17: the same eight places for every heard post)
+/// a fixed 3×3 grid round the heard face, one gap, one size — since #2995
+/// hugging it, about 6 pt off, no pill in its middle key; a refused seat
+/// never moves — no satellite, its way's next candidate trying.
 @MainActor
 struct PlacementSatellitesTests {
-    // MARK: - The seat
+    // MARK: - The grid
 
-    /// Half a way's sector, 22.5°.
-    static let halfSector = 22.5 * Double.pi / 180
+    /// The eight ways by name.
+    static func axis(_ name: String) throws -> CGVector {
+        try #require(MapSatellites.ways.first { $0.name == name }?.vector)
+    }
 
-    /// Whether `own` at `distance` along the unit `way` lies wholly inside
-    /// the way's 45° sector, `slack` points aside: each corner disc inside
-    /// both edges. An independent check of `sectorDistance`.
-    static func isInsideSector(
-        _ own: PlacementSpread.Outline, at distance: Double, along way: (x: Double, y: Double), slack: Double = 1e-6
-    ) -> Bool {
-        let corner = min(own.corner, own.halfWidth, own.halfHeight)
-        let insideX = own.halfWidth - corner, insideY = own.halfHeight - corner
-        let edges = [-halfSector, halfSector].map { turn in
-            (x: way.x * cos(turn) - way.y * sin(turn), y: way.x * sin(turn) + way.y * cos(turn))
+    /// Every seat of `grid` as `expected` gives it, by way.
+    static func expectSeats(_ grid: PlacementSatellites.Grid, _ expected: [String: CGPoint]) throws {
+        for (name, point) in expected {
+            let seat = try grid.seat(axis(name))
+            #expect(abs(seat.x - point.x) < 1e-9 && abs(seat.y - point.y) < 1e-9, "\(name): \(seat) ≠ \(point)")
         }
-        for edge in edges {
-            // The edge's normal toward the axis.
-            let turned = (x: edge.y, y: -edge.x)
-            let toward = turned.x * way.x + turned.y * way.y > 0
-            let normal = toward ? turned : (x: -turned.x, y: -turned.y)
-            for signX in [-1.0, 1.0] {
-                for signY in [-1.0, 1.0] {
-                    let x = way.x * distance + signX * insideX, y = way.y * distance + signY * insideY
-                    if x * normal.x + y * normal.y < corner - slack { return false }
-                }
+    }
+
+    /// The grid's shape, whatever the face's: N and S centred on its
+    /// column, E and W on its row, N, S, E and W exactly `gap` off the
+    /// middle key's side they face, each corner's cell `gap` off both of
+    /// the middle key's sides, and every cell `gap` at least off the face
+    /// and off its neighbours.
+    static func expectKeypad(_ grid: PlacementSatellites.Grid, face: CGRect) throws {
+        let gap = CGFloat(grid.gap)
+        for (name, vector) in MapSatellites.ways {
+            let cell = grid.frame(vector)
+            #expect(abs(cell.width - CGFloat(grid.cell)) < 1e-9 && abs(cell.height - CGFloat(grid.cell)) < 1e-9)
+            #expect(!cell.insetBy(dx: -gap + 1e-6, dy: -gap + 1e-6).intersects(face), "\(name) off the face")
+            for (other, otherVector) in MapSatellites.ways where other != name {
+                let there = grid.frame(otherVector)
+                #expect(!cell.insetBy(dx: -gap + 1e-6, dy: -gap + 1e-6).intersects(there), "\(name) off \(other)")
             }
         }
-        return true
+        let core = grid.core
+        let north = try grid.frame(axis("N")), east = try grid.frame(axis("E"))
+        let south = try grid.frame(axis("S")), west = try grid.frame(axis("W"))
+        let corner = try grid.frame(axis("NE")), southWest = try grid.frame(axis("SW"))
+        #expect(abs(north.midX - face.midX) < 1e-9 && abs(core.minY - north.maxY - gap) < 1e-9)
+        #expect(abs(east.midY - face.midY) < 1e-9 && abs(east.minX - core.maxX - gap) < 1e-9)
+        #expect(abs(south.midX - face.midX) < 1e-9 && abs(south.minY - core.maxY - gap) < 1e-9)
+        #expect(abs(west.midY - face.midY) < 1e-9 && abs(core.minX - west.maxX - gap) < 1e-9)
+        #expect(abs(corner.minX - core.maxX - gap) < 1e-9 && abs(core.minY - corner.maxY - gap) < 1e-9)
+        #expect(abs(southWest.minY - core.maxY - gap) < 1e-9 && abs(core.minX - southWest.maxX - gap) < 1e-9)
+        #expect(grid.room == core.insetBy(dx: -CGFloat(grid.gap + grid.cell), dy: -CGFloat(grid.gap + grid.cell)))
     }
 
-    /// A circle's least distance in its sector: its radius over the sine of
-    /// 22.5°; a wide tile's, found exactly — inside there, not half a point
-    /// nearer.
-    @Test func theSectorDistanceIsTheLeastThatKeepsTheOutlineInsideItsSector() {
-        let east = (x: 1.0, y: 0.0)
-        let circle = PlacementSatellites.sectorDistance(along: east, own: .circle(30))
-        #expect(abs(circle - 30 / sin(Self.halfSector)) < 1e-9, "\(circle)")
-        let diagonal = 0.5.squareRoot()
-        let tile = PlacementSpread.Outline(halfWidth: 50, halfHeight: 20, corner: 10)
-        for way in [(x: 0.0, y: -1.0), (x: diagonal, y: -diagonal), (x: -1.0, y: 0.0)] {
-            let least = PlacementSatellites.sectorDistance(along: way, own: tile)
-            #expect(Self.isInsideSector(tile, at: least, along: way), "\(way)")
-            #expect(Self.isInsideSector(tile, at: least + 40, along: way), "farther out stays inside: \(way)")
-            #expect(!Self.isInsideSector(tile, at: least - 0.5, along: way), "\(way)")
+    /// The crown's gap (#2995, the owner 2026-12-17: the crown hugs the
+    /// heard face, the halo still visible): about 6 pt; the other faces 4 pt
+    /// off the grid's room; one crown size, 60 pt.
+    @Test func theCrownHugsTheHeardFace() {
+        let config = PlacementConfig.map
+        #expect(config.satelliteCrownGap == 6 && PlacementConfig.crownGap == 6)
+        #expect(config.crownClearance == 4 && config.satelliteDiameter == 60)
+    }
+
+    /// The crown's grid as the map lays it: its gap and its cell.
+    static func grid(_ face: CGRect) -> PlacementSatellites.Grid {
+        let config = PlacementConfig.map
+        return PlacementSatellites.grid(face: face, cell: config.satelliteDiameter, gap: config.satelliteCrownGap)
+    }
+
+    /// Round a round heard face (88 pt): a 3×3 keypad, 6 pt off every side.
+    @Test func roundARoundFaceTheSeatsAreTheGridsEightPlaces() throws {
+        let face = CGRect(x: 156, y: 156, width: 88, height: 88)
+        let grid = Self.grid(face)
+        try Self.expectSeats(grid, [
+            "E": CGPoint(x: 280, y: 200), "W": CGPoint(x: 120, y: 200),
+            "N": CGPoint(x: 200, y: 120), "S": CGPoint(x: 200, y: 280),
+            "NE": CGPoint(x: 280, y: 120), "NW": CGPoint(x: 120, y: 120),
+            "SE": CGPoint(x: 280, y: 280), "SW": CGPoint(x: 120, y: 280),
+        ])
+        try Self.expectKeypad(grid, face: face)
+    }
+
+    /// Round a 134 × 168 heard media: the middle key is the face alone
+    /// (#2995: no pill over it), the top row 6 pt over it.
+    @Test func roundAMediaFaceTheTopRowHugsTheFace() throws {
+        let face = CGRect(x: 133, y: 116, width: 134, height: 168)
+        let grid = Self.grid(face)
+        #expect(grid.core == face)
+        try Self.expectSeats(grid, [
+            "E": CGPoint(x: 303, y: 200), "W": CGPoint(x: 97, y: 200),
+            "N": CGPoint(x: 200, y: 80), "S": CGPoint(x: 200, y: 320),
+            "NE": CGPoint(x: 303, y: 80), "NW": CGPoint(x: 97, y: 80),
+            "SE": CGPoint(x: 303, y: 320), "SW": CGPoint(x: 97, y: 320),
+        ])
+        try Self.expectKeypad(grid, face: face)
+    }
+
+    /// Round a wide text tile (300 × 80): the same eight places, the same
+    /// gap — not the axis's distance to its edge, which differed by way.
+    @Test func roundAWideTextTileTheSeatsAreTheGridsEightPlaces() throws {
+        let face = CGRect(x: 50, y: 160, width: 300, height: 80)
+        let grid = Self.grid(face)
+        try Self.expectSeats(grid, [
+            "E": CGPoint(x: 386, y: 200), "W": CGPoint(x: 14, y: 200),
+            "N": CGPoint(x: 200, y: 124), "S": CGPoint(x: 200, y: 276),
+            "NE": CGPoint(x: 386, y: 124), "NW": CGPoint(x: 14, y: 124),
+            "SE": CGPoint(x: 386, y: 276), "SW": CGPoint(x: 14, y: 276),
+        ])
+        try Self.expectKeypad(grid, face: face)
+    }
+
+    /// Round a face smaller than a cell, the middle key is widened so the
+    /// cells keep their gap and no corner's path grazes E's or N's.
+    @Test func roundASmallFaceTheMiddleKeyIsWidened() throws {
+        let face = CGRect(x: 190, y: 190, width: 20, height: 20)
+        let grid = Self.grid(face)
+        #expect(grid.core == CGRect(x: 167, y: 167, width: 66, height: 66))
+        try Self.expectKeypad(grid, face: face)
+        let start = CGPoint(x: 200, y: 200), corner = try grid.seat(Self.axis("NE"))
+        for name in ["N", "E"] {
+            let seat = try grid.seat(Self.axis(name))
+            let path = PlacementSatellites.distance(of: .circle(30), at: seat, toSegment: start, corner)
+            #expect(path >= grid.gap, "\(name) off NE's path: \(path)")
         }
-    }
-
-    /// The seat is on the axis, the satellite's outline the crown's gap off
-    /// the heard face's — or farther, where its sector holds it out.
-    @Test func aSatelliteIsSeatedOnItsAxisJustOutsideTheHeardFaceInsideItsSector() {
-        let east = CGVector(dx: 1, dy: 0)
-        let seat = PlacementSatellites.seat(round: .zero, axis: east, own: .circle(30), heard: .circle(44), gap: 8)
-        #expect(abs(seat.x - 82) < 1e-6 && seat.y == 0, "44 + 8 + 30: \(seat)")
-        // Round a small heard face, the gap would bring it into the
-        // neighbours' sectors: the sector holds it out.
-        let small = PlacementSatellites.seat(round: .zero, axis: east, own: .circle(30), heard: .circle(10), gap: 8)
-        #expect(abs(small.x - 30 / sin(Self.halfSector)) < 1e-6 && small.y == 0)
-        // On a diagonal, round a tall media: on the axis, the gap kept.
-        let media = PlacementSpread.Outline(halfWidth: 67, halfHeight: 84, corner: 20)
-        let axis = CGVector(dx: 1, dy: -1)
-        let centre = CGPoint(x: 200, y: 400)
-        let diagonal = PlacementSatellites.seat(round: centre, axis: axis, own: .circle(30), heard: media, gap: 8)
-        #expect(abs((diagonal.x - centre.x) + (diagonal.y - centre.y)) < 1e-6, "on the axis: \(diagonal)")
-        let gap = PlacementSpread.gap(
-            .circle(30), at: CGVector(dx: diagonal.x, dy: diagonal.y), media, at: CGVector(dx: centre.x, dy: centre.y)
-        )
-        #expect(gap >= 8 - 1e-6 && gap < 8.01, "\(gap)")
     }
 
     // MARK: - In the lens
 
     /// The heard face `f` at (200, 200), grown to 88 pt; `s` and `r` laid
-    /// far to the east, its candidates on the east axis, `r` at half scale.
-    static func lensed(chrome: [CGRect], candidates: [String] = ["s"]) -> PlacementLayout {
+    /// far to the east, `r` at half scale; `p` a plain face laid in the NE
+    /// cell. `candidates`: the east way's; `north`: the north way's.
+    static func lensed(
+        chrome: [CGRect], candidates: [String] = ["s"], north: [String] = []
+    ) -> PlacementLayout {
         let entries = [PlacementEntry(id: "f", tier: .topFirst, offset: .zero, diameter: 48)]
-            + ["s", "r"].map { PlacementEntry(id: $0, tier: .large, offset: .zero) }
+            + ["s", "r", "p"].map { PlacementEntry(id: $0, tier: .large, offset: .zero) }
         let layout = PlacementLayout(
             entries: entries, region: MapRect(x: 0, y: 0, width: 1000, height: 1000), considered: entries.count
         )
@@ -95,10 +144,11 @@ struct PlacementSatellitesTests {
             "f": .init(point: CGPoint(x: 200, y: 200), scale: 1, shape: .circle),
             "s": .init(point: CGPoint(x: 400, y: 200), scale: 1, shape: .circle),
             "r": .init(point: CGPoint(x: 430, y: 260), scale: 0.5, shape: .circle),
+            "p": .init(point: CGPoint(x: 280, y: 120), scale: 1, shape: .circle),
         ]
-        let crown = PlacementSatellites(
-            heard: "f", ways: [.init(axis: CGVector(dx: 1, dy: 0), candidates: candidates)]
-        )
+        let ways = [PlacementSatellites.Way(axis: CGVector(dx: 1, dy: 0), candidates: candidates)]
+            + (north.isEmpty ? [] : [PlacementSatellites.Way(axis: CGVector(dx: 0, dy: -1), candidates: north)])
+        let crown = PlacementSatellites(heard: "f", ways: ways)
         let free = CGRect(x: 0, y: 0, width: 1000, height: 1000)
         return PlacementLens.apply(
             layout, focus: "f", places: places, config: .default, freeArea: free, satellites: crown, chrome: chrome
@@ -110,43 +160,62 @@ struct PlacementSatellitesTests {
         return CGPoint(x: point.x + entry.offset.dx, y: point.y + entry.offset.dy)
     }
 
-    /// Free, its seat: on the axis, at the satellites' size, its true point
+    /// Free, its seat: its grid cell, at the crown's size, its true point
     /// tethered.
     @Test func aFreeSeatTakesTheSatellite() throws {
         let layout = Self.lensed(chrome: [])
         let centre = try Self.centre("s", in: layout, from: CGPoint(x: 400, y: 200))
-        #expect(abs(centre.x - 282) < 0.01 && abs(centre.y - 200) < 1e-9, "44 + 8 + 30 east: \(centre)")
+        #expect(abs(centre.x - 280) < 1e-9 && abs(centre.y - 200) < 1e-9, "44 + 6 + 30 east: \(centre)")
         #expect(layout.entries.first { $0.id == "s" }?.diameter == PlacementConfig.default.satelliteDiameter)
         #expect(layout.crown.seated == ["s": CGVector(dx: 1, dy: 0)] && layout.crown.heard == "f")
+        #expect(layout.crown.grid?.seat(CGVector(dx: 1, dy: 0)) == CGPoint(x: 280, y: 200))
         #expect(layout.tethers.contains("s"))
     }
 
-    /// Its seat taken (the chrome): slid out along its axis, never off it,
-    /// just clear.
-    @Test func aTakenSeatSlidesTheSatelliteOutAlongItsAxis() throws {
-        let layout = Self.lensed(chrome: [CGRect(x: 250, y: 150, width: 60, height: 100)])
-        let centre = try Self.centre("s", in: layout, from: CGPoint(x: 400, y: 200))
-        #expect(abs(centre.y - 200) < 1e-9, "on its axis: \(centre)")
-        #expect(centre.x >= 340 - 1e-6 && centre.x < 341, "just clear of the chrome: \(centre)")
-        #expect(layout.crown.seated["s"] == CGVector(dx: 1, dy: 0) && layout.crown.unseated.isEmpty)
+    /// One crown size (#2994): a satellite laid at half scale is drawn at
+    /// the heard face's, the size of every other one.
+    @Test func everySatelliteIsDrawnAtTheCrownsOneSize() throws {
+        let layout = Self.lensed(chrome: [], north: ["r"])
+        let sun = try #require(layout.entries.first { $0.id == "s" }?.diameter)
+        let half = try #require(layout.entries.first { $0.id == "r" }?.diameter)
+        #expect(sun * 1 == half * 0.5, "drawn: \(sun) and \(half) × 0.5")
+        let seat = try Self.centre("r", in: layout, from: CGPoint(x: 430, y: 260))
+        #expect(abs(seat.x - 200) < 1e-9 && abs(seat.y - 120) < 1e-9, "the N cell: \(seat)")
     }
 
-    /// No seat on its axis within reach: no satellite — laid as any face,
-    /// its refusal noted — and its way takes its next candidate that can be
-    /// seated (`r`, smaller at half scale, passes under the chrome).
-    @Test func aSatelliteWithNoSeatOnItsAxisIsNoneAndItsWayTakesTheNext() throws {
+    /// A seat never moves (#2994): the chrome over it, it is no satellite —
+    /// laid as any face, its refusal noted — and its way's next candidate
+    /// meets the same refusal: the way stays empty, a gap in the grid.
+    @Test func aRefusedSeatLeavesItsWayEmpty() throws {
         let strip = [CGRect(x: 230, y: 150, width: 800, height: 30)]
         let alone = Self.lensed(chrome: strip)
         #expect(alone.crown.seated.isEmpty)
-        #expect(alone.crown.unseated.map(\.id) == ["s"] && alone.crown.unseated.first?.by == "chrome→chrome")
+        #expect(alone.crown.unseated.map(\.id) == ["s"] && alone.crown.unseated.first?.by == "chrome")
         let laid = try #require(alone.entries.first { $0.id == "s" })
         #expect(laid.offset == .zero && laid.diameter == nil, "laid as any face: \(laid)")
         #expect(!alone.tethers.contains("s"))
         let next = Self.lensed(chrome: strip, candidates: ["s", "r"])
-        #expect(next.crown.seated == ["r": CGVector(dx: 1, dy: 0)])
-        #expect(next.crown.unseated.map(\.id) == ["s"])
-        let seated = try Self.centre("r", in: next, from: CGPoint(x: 430, y: 260))
-        #expect(abs(seated.y - 200) < 1e-9 && seated.x > 244, "on the east axis, off the heard face: \(seated)")
+        #expect(next.crown.seated.isEmpty)
+        #expect(next.crown.unseated.map(\.id) == ["s", "r"])
+    }
+
+    /// Every other face keeps out of the grid (#2994): `p`, laid in the
+    /// empty NE cell, stands `crownClearance` off the grid's room, or is a
+    /// dot.
+    @Test func anotherFaceKeepsOutOfTheGrid() throws {
+        let layout = Self.lensed(chrome: [])
+        let room = try #require(layout.crown.grid?.room)
+        let entry = try #require(layout.entries.first { $0.id == "p" })
+        guard entry.tier.isFace else { return }
+        let centre = try Self.centre("p", in: layout, from: CGPoint(x: 280, y: 120))
+        let radius = (entry.diameter ?? PlacementConfig.default.largeDiameter) / 2
+        let box = PlacementSpread.Outline(
+            halfWidth: Double(room.width) / 2, halfHeight: Double(room.height) / 2, corner: 0
+        )
+        let gap = PlacementSpread.gap(
+            .circle(radius), at: CGVector(dx: centre.x, dy: centre.y), box, at: CGVector(dx: room.midX, dy: room.midY)
+        )
+        #expect(gap >= PlacementConfig.default.crownClearance - 1e-6, "\(gap)")
     }
 
     /// A satellite another lies on the path to is dropped, the nearer kept
@@ -160,33 +229,5 @@ struct PlacementSatellitesTests {
         #expect(abs(beside - 20) < 1e-6, "\(beside)")
         let past = PlacementSatellites.distance(of: .circle(10), at: CGPoint(x: 130, y: 0), toSegment: start, end)
         #expect(abs(past - 20) < 1e-6, "past the end: \(past)")
-    }
-
-    // MARK: - The heard pill
-
-    /// Over the heard face, 8 pt above, centred; under it only where it
-    /// would pass the free map's top; inside the free map's sides.
-    @Test func thePillStandsOverTheHeardFace() {
-        let free = CGRect(x: 0, y: 100, width: 402, height: 600)
-        let size = CGSize(width: 134, height: 32)
-        let face = CGRect(x: 100, y: 300, width: 134, height: 168)
-        #expect(PlacementSatellites.pillFrame(over: face, size: size, free: free) == CGRect(
-            x: 100, y: 300 - 8 - 32, width: 134, height: 32
-        ))
-        let high = face.offsetBy(dx: 0, dy: -190)
-        #expect(PlacementSatellites.pillFrame(over: high, size: size, free: free).minY == high.maxY + 8, "under it")
-        let left = CGRect(x: -20, y: 300, width: 60, height: 80)
-        #expect(PlacementSatellites.pillFrame(over: left, size: size, free: free).minX == 0)
-        let right = CGRect(x: 380, y: 300, width: 60, height: 80)
-        #expect(PlacementSatellites.pillFrame(over: right, size: size, free: free).maxX == 402)
-    }
-
-    /// Never wider than the heard face it names (r23: the NW and NE
-    /// satellites keep their seats beside it); no face yet, the screen's.
-    @Test func thePillIsNeverWiderThanItsFace() {
-        #expect(MapsViewController.pillWidthLimit(screen: 370, face: 134) == 134)
-        #expect(MapsViewController.pillWidthLimit(screen: 100, face: 134) == 100)
-        #expect(MapsViewController.pillWidthLimit(screen: 370, face: nil) == 370)
-        #expect(MapsViewController.pillWidthLimit(screen: 370, face: 0) == 370)
     }
 }

@@ -63,6 +63,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
 
     /// The camera moves under way: gestures and animations. At rest at zero.
     var movers = 0
+    /// The free pan's glide (DEBUG `-map-free-nav`).
+    var freeNavGlide = MapFreeNavGlide()
     var instantRestPending = false
     /// A camera asked for before the view had a size, applied at its first
     /// layout.
@@ -146,8 +148,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var usageWatch = MapUsageCameraWatch()
     var usageCause: MapUsageEvent.CameraCause?
     var onUsage: ((MapUsageEvent) -> Void)?
-    /// The swipe and the steps, for the heard pill (#2948).
-    var onHeardPillCue: ((MapHeardPillCue) -> Void)?
     /// The heard face's crown's one settle (#2982, r23).
     let crownSettle = MapCrownSettle()
     #if DEBUG

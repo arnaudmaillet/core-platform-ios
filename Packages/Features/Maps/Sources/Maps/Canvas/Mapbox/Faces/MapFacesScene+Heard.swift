@@ -269,6 +269,7 @@ extension MapFacesScene {
         guard suppressed != haloSuppressed else { return }
         haloSuppressed = suppressed
         if suppressed { haloHandoff = nil }
+        freeNavHaloSuppressed(suppressed)
         setNeedsFrame()
     }
 

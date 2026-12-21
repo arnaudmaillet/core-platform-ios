@@ -3,13 +3,13 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// The author mark across the heard look's changes (#2952, the owner's
+/// The author mark across the heard look's changes. #2952 (the owner's
 /// device check 2026-12-15: "the avatar badge blinks at the end of the
-/// annotation's resize animation"): the mark's opacity follows what its
-/// face draws, frame by frame — out as a face grows into the heard look,
-/// back as it shrinks out of it — whatever drives the change (the finger,
-/// the springs) and whenever the halo's flag moves (the step's release, the
-/// drop's landing). Never a frame where it pops.
+/// annotation's resize animation") faded it out of the heard look; #2995
+/// (2026-12-17, the heard pill gone) keeps it on the heard face. Whatever
+/// drives the change (the finger, the springs) and whenever the halo's flag
+/// moves (the step's release, the drop's landing), the mark stays whole on
+/// every frame: never a frame where it pops.
 struct MapAuthorMarkFadeTests {
     enum Kind: String, CaseIterable, CustomTestStringConvertible {
         case media, text
@@ -109,28 +109,23 @@ struct MapAuthorMarkFadeTests {
         zip(samples, samples.dropFirst()).map { abs($1 - $0) }.max() ?? 0
     }
 
-    /// The recording (#2952): the heard text tile the swipe shrinks back to
-    /// its bubble kept no mark till the release, then wore it whole in one
-    /// frame. Leaving the heard look, the mark comes back with the shrink:
-    /// none at first, whole at the end, never down, never a jump.
+    /// #2995 (the owner, 2026-12-17): with the heard pill gone, a known
+    /// author's mark stays on the heard face and on a grown text tile —
+    /// #2952's fade is reversed. Leaving the heard look, the mark is whole on
+    /// every frame, whatever drives the change: never a dip, never a pop.
     @Test(arguments: Kind.allCases, Driver.allCases)
-    func aFaceLeavingTheHeardLookGetsItsMarkBackWithItsShrink(kind: Kind, driver: Driver) throws {
+    func aFaceLeavingTheHeardLookKeepsItsMarkWhole(kind: Kind, driver: Driver) throws {
         let samples = try samples(kind, from: .topFirst, to: .topSecond, by: driver)
-        #expect((samples.first ?? 1) < 0.01, "heard, it wears none")
-        #expect(abs((samples.last ?? 0) - 1) < 0.01, "back to the second's size, whole")
+        #expect(samples.allSatisfy { abs($0 - 1) < 0.01 }, "whole throughout: \(samples)")
         #expect(largestStep(samples) <= Self.largestStep, "\(samples)")
-        #expect(zip(samples, samples.dropFirst()).allSatisfy { $1 >= $0 - 1e-6 }, "never down: \(samples)")
     }
 
-    /// Growing into the heard look, the mark goes with the growth — never
-    /// whole till the drop lands and gone in one frame then, never back for a
-    /// frame as the swipe hands the face to its springs.
+    /// Growing into the heard look, the mark stays whole too (#2995): the
+    /// heard face wears its author's mark, at the drop's landing and after.
     @Test(arguments: Kind.allCases, Driver.allCases)
-    func aFaceGrowingIntoTheHeardLookLosesItsMarkWithItsGrowth(kind: Kind, driver: Driver) throws {
+    func aFaceGrowingIntoTheHeardLookKeepsItsMarkWhole(kind: Kind, driver: Driver) throws {
         let samples = try samples(kind, from: .topSecond, to: .topFirst, by: driver)
-        #expect(abs((samples.first ?? 0) - 1) < 0.01, "the second of the three wears it whole")
-        #expect((samples.last ?? 1) < 0.01, "heard, none")
+        #expect(samples.allSatisfy { abs($0 - 1) < 0.01 }, "whole throughout: \(samples)")
         #expect(largestStep(samples) <= Self.largestStep, "\(samples)")
-        #expect(zip(samples, samples.dropFirst()).allSatisfy { $1 <= $0 + 1e-6 }, "never up: \(samples)")
     }
 }
