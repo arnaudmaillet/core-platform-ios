@@ -1458,12 +1458,10 @@ final class SnapFeedViewController: UIViewController {
         let held = lifecycle.activeIndex != nil ? lifecycleActiveID : nil
         // The viewer's "not interested" applies HERE, one render late by
         // design: the post they were on when they asked stays until they leave
-        // it, and never comes back.
-        let previousOrder = orderedIDs
-        var ids = state.items.map(\.id).filter {
-            !postActions.notInterestedIDs.contains($0) || $0 == activePostID
-        }
-        var models = Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) })
+        // it, and never comes back. Each post once, never a trap (#3025).
+        let items = UniquePostOrder.rendered(state.items)
+        var ids = items.map(\.id).filter { !postActions.notInterestedIDs.contains($0) || $0 == activePostID }
+        var models = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // ⚠️ THE POST IN FRONT, GONE FROM THE SERVER, GIVES WAY WITH A WORD
         // (#2048, the owner 2026-11-05). A window that came back without it
         // used to hand its index to the next post silently, and that was not

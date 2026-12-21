@@ -950,12 +950,12 @@ public final class FeedViewModel {
         }.value
     }
 
-    /// A page fetched before a delete still lists the post: it stays out.
-    /// …and without the posts the server withholds (#2048): a page never
-    /// brings one in. The page in front when one is learnt is the screen's
-    /// to keep (`SnapFeedViewController.render`).
+    /// Every page's way in: each post once, at its first place (#3025), none
+    /// deleted since the page was fetched, none the server withholds (#2048) —
+    /// but the page in front when one is learnt (`SnapFeedViewController.render`).
     private func withoutDeleted(_ models: [FeedItemDisplayModel]) -> [FeedItemDisplayModel] {
-        models.filter { !entities.isDeleted($0.id) && !unavailablePosts.contains($0.id) }
+        UniquePostOrder.firstOccurrences(models)
+            .filter { !entities.isDeleted($0.id) && !unavailablePosts.contains($0.id) }
     }
 
     /// Whether a post the server withholds is among the items, other than
