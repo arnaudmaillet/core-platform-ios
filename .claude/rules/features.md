@@ -10,3 +10,4 @@ paths:
 - **Before writing a pager, a cache, a store, a loader or a view** that another feature might have, look in [Components § Shared building blocks](../../dev/engineering/COMPONENTS.md#shared-building-blocks). Code that two features need moves down to Core.
 - **View models** call repositories or services through protocols, never a generated client.
 - **No file past 1,000 lines may grow.** Split by responsibility, with collaborators behind `…Host` protocols ([Components](../../dev/engineering/COMPONENTS.md#splitting-a-large-controller-collaborators-with-a-host)).
+- **What a Liquid Glass bubble shows is the bubble's own content**: a glass button's configuration image and title, or a glass view's `contentView`, never a container laid over or nested in it. A menu or morph moves only the glass and its own content ([Platform traps § Bars, tab bar and glass](../../dev/engineering/PLATFORM_TRAPS.md#bars-tab-bar-and-glass-ios-2627), #2928).
