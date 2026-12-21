@@ -69,11 +69,15 @@ public struct PersonListRow: Equatable, Sendable, Identifiable {
     public var answersRequest: Bool
     /// A tap opens them; false for the viewer's own row.
     public var opens: Bool
+    /// An age after `detail` (when they asked), alive on the minute clock (#3028).
+    public var detailAge: Date?
 
     public init(
         id: String, name: String, detail: String, avatarURL: URL? = nil, monogram: String,
-        actions: [PersonListRowAction] = [], answersRequest: Bool = false, opens: Bool = true
+        actions: [PersonListRowAction] = [], answersRequest: Bool = false, opens: Bool = true,
+        detailAge: Date? = nil
     ) {
+        self.detailAge = detailAge
         self.id = id
         self.name = name
         self.detail = detail

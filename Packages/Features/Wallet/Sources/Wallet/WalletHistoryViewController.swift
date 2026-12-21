@@ -115,6 +115,7 @@ final class WalletHistoryViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        MinuteClock.shared.follow(self) // the ages and day titles stay alive (`timeDidTick`)
         navigationItem.largeTitleDisplayMode = .never
         var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
         config.headerMode = .supplementary
@@ -248,6 +249,9 @@ final class WalletHistoryViewController: UIViewController {
             content.text = Self.title(for: transaction)
             content.secondaryText = Self.subtitle(for: transaction)
             content.secondaryTextProperties.color = .secondaryLabel
+            // VoiceOver hears the age whole ("5 minutes ago"), not "5m" (#3028).
+            cell.accessibilityLabel = [Self.title(for: transaction), Self.spokenSubtitle(for: transaction)]
+                .joined(separator: ", ")
             content.image = UIImage.symbol(named: Self.symbol(for: transaction.kind))
             content.imageProperties.tintColor = .secondaryLabel
             cell.contentConfiguration = content
@@ -411,15 +415,9 @@ final class WalletHistoryViewController: UIViewController {
         return groups
     }
 
-    /// "Today", "Yesterday", then the weekday and date.
-    nonisolated static func dayTitle(for day: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-        if calendar.isDate(day, inSameDayAs: now) { return "Today" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(day, inSameDayAs: yesterday) { return "Yesterday" }
-        let sameYear = calendar.component(.year, from: day) == calendar.component(.year, from: now)
-        return day.formatted(sameYear
-            ? .dateTime.weekday(.abbreviated).day().month(.abbreviated)
-            : .dateTime.day().month(.abbreviated).year())
+    /// The section's day: the `day` role ("Today", "Monday", "18 December").
+    nonisolated static func dayTitle(for day: Date, now: Date = Date(), in context: TimeContext = .current) -> String {
+        TimeText.string(day, as: .day, now: now, in: context)
     }
 
     // MARK: Wording
@@ -445,11 +443,14 @@ final class WalletHistoryViewController: UIViewController {
         }
     }
 
+    /// The second line as VoiceOver says it: "5 minutes ago, Balance 120".
+    static func spokenSubtitle(for transaction: WalletTransaction, now: Date = Date()) -> String {
+        let when = transaction.createdAt.map { TimeText.spoken($0, as: .age, now: now) }
+        return [when, "Balance \(transaction.balanceAfter.formatted())"].compactMap { $0 }.joined(separator: ", ")
+    }
+
     static func subtitle(for transaction: WalletTransaction, now: Date = Date()) -> String {
-        let when = transaction.createdAt.map { date -> String in
-            let age = RelativeAgeFormatter.short(from: date, to: now)
-            return age == "now" ? "Just now" : "\(age) ago"
-        }
+        let when = transaction.createdAt.map { TimeText.string($0, as: .age, now: now) }
         let balance = "Balance \(transaction.balanceAfter.formatted())"
         return [when, balance].compactMap { $0 }.joined(separator: " · ")
     }
@@ -551,4 +552,31 @@ extension WalletHistoryViewController {
 
 extension WalletHistoryViewController: StackScreen {
     var leaving: ScreenLeaving { .nativeBack }
+}
+
+/// The rows' ages and the days' titles stay alive (#3028): on the minute
+/// clock's tick the visible rows are drawn again and the visible headers
+/// named again — "now" turns into "1m", "Today" into "Yesterday" at midnight.
+extension WalletHistoryViewController: TimeTicking {
+    func timeDidTick(now: Date) {
+        guard isViewLoaded, let collectionView, let dataSource else { return }
+        // The visible rows' registrations run again: no reload, no new cell.
+        let rows = collectionView.indexPathsForVisibleItems.compactMap { dataSource.itemIdentifier(for: $0) }
+            .filter { if case .transaction = $0 { true } else { false } }
+        if view.window != nil, !rows.isEmpty {
+            var snapshot = dataSource.snapshot()
+            snapshot.reconfigureItems(rows)
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
+        let kind = UICollectionView.elementKindSectionHeader
+        for indexPath in collectionView.indexPathsForVisibleSupplementaryElements(ofKind: kind) {
+            guard case .day(let day)? = dataSource.sectionIdentifier(for: indexPath.section),
+                  let header = collectionView.supplementaryView(forElementKind: kind, at: indexPath) as? UICollectionViewListCell,
+                  var content = header.contentConfiguration as? UIListContentConfiguration else { continue }
+            let title = Self.dayTitle(for: day, now: now)
+            guard content.text != title else { continue }
+            content.text = title
+            header.contentConfiguration = content
+        }
+    }
 }

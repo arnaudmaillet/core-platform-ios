@@ -58,14 +58,6 @@ func walletRemainingText(until date: Date, now: Date) -> String {
     return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
 }
 
-/// "just now" / "5h ago" / "2d ago".
-func walletAgoText(since date: Date, now: Date) -> String {
-    let seconds = max(0, Int(now.timeIntervalSince(date)))
-    if seconds < 3600 { return seconds < 120 ? "just now" : "\(seconds / 60)m ago" }
-    if seconds < 86_400 { return "\(seconds / 3600)h ago" }
-    return "\(seconds / 86_400)d ago"
-}
-
 // MARK: - Stakes
 
 /// One stake: the post it was placed on, and where it stands.
@@ -310,10 +302,12 @@ class WalletStakeCell: UICollectionViewListCell {
         let resultFont = UIFont.scaledMonospacedDigitSystemFont(ofSize: 15, weight: .semibold, relativeTo: .subheadline)
         let wordFont = UIFont.scaledSystemFont(ofSize: 15, weight: .medium, relativeTo: .subheadline)
         let detailFont = detailLabel.font ?? .scaledMonospacedDigitSystemFont(ofSize: 12, relativeTo: .caption1)
-        let ago = walletAgoText(since: stake.settlesAt, now: now)
+        // The age the line shows ("2d"), and what VoiceOver says ("2 days ago").
+        let ago = TimeText.string(stake.settlesAt, as: .age, now: now)
+        let spokenAgo = TimeText.spoken(stake.settlesAt, as: .age, now: now)
         let staked = StakeMenu.likes(stake.amount) + " staked"
         let result = NSMutableAttributedString()
-        // "10 ♥ staked · 2d ago": the amount in the sheet's one order, its
+        // "10 ♥ staked · 2d": the amount in the sheet's one order, its
         // glyph after it (`walletAmount`).
         func detail(_ tail: String) -> NSAttributedString {
             let line = NSMutableAttributedString(attributedString: walletAmount(
@@ -343,7 +337,7 @@ class WalletStakeCell: UICollectionViewListCell {
                 .font: wordFont, .foregroundColor: UIColor.clear,
             ]))
             detailLabel.attributedText = detail(" staked · \(ago)")
-            spoken = [staked, ago, "result loading"]
+            spoken = [staked, spokenAgo, "result loading"]
         case nil:
             result.append(walletAmount("\(stake.amount)", glyph: LikesSymbol.glyphImage(), font: resultFont))
             let remaining = walletRemainingText(until: stake.settlesAt, now: now)
@@ -356,22 +350,22 @@ class WalletStakeCell: UICollectionViewListCell {
                 "+\(earned)", glyph: GemSymbol.glyphImage(), font: resultFont, color: GemSymbol.textColor
             ))
             detailLabel.attributedText = detail(" staked · \(ago)")
-            spoken = [staked, ago, "earned \(GemSymbol.amount(earned))"]
+            spoken = [staked, spokenAgo, "earned \(GemSymbol.amount(earned))"]
         case .noReward, .notRewarded:
             result.append(words("No reward"))
             detailLabel.attributedText = detail(" staked · \(ago)")
-            spoken = [staked, ago, "no reward"]
+            spoken = [staked, spokenAgo, "no reward"]
         // The server's verdicts (#903): the outcome alone, never gems the
         // balance does not hold while settlement runs in shadow mode — and
         // so not in the gems' gold either, which promises gems.
         case .rewarded:
             result.append(words("Rewarded"))
             detailLabel.attributedText = detail(" staked · \(ago)")
-            spoken = [staked, ago, "rewarded"]
+            spoken = [staked, spokenAgo, "rewarded"]
         case .pending:
             result.append(words("Result tomorrow"))
             detailLabel.attributedText = detail(" staked · settled \(ago)")
-            spoken = [staked, "settled \(ago)", "result tomorrow"]
+            spoken = [staked, "settled \(spokenAgo)", "result tomorrow"]
         }
         resultLabel.attributedText = result
         applyChip(for: pending ? nil : stake.outcome, pending: pending)

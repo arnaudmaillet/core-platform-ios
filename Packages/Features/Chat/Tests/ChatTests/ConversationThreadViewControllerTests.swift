@@ -111,6 +111,7 @@ struct ConversationThreadViewControllerTests {
         prefill: String = "",
         phase: ConversationThreadPhase = .content(transcript),
         now: Date? = nil,
+        dayClock: MinuteClock? = nil,
         skeletonClock: LoadingClock? = nil,
         presence: SectionPresenceStore? = nil,
         presenceKey: String? = nil,
@@ -127,7 +128,8 @@ struct ConversationThreadViewControllerTests {
         )
         // One "now" for the seed and the titles: a run crossing midnight
         // read the clock on either side of it.
-        if let now { screen.dayClock = { now } }
+        if let now { screen.dayClock = MinuteClock(now: { now }) }
+        if let dayClock { screen.dayClock = dayClock }
         if let skeletonClock { screen.skeletonClock = skeletonClock }
         screen.anchorsShortStream = anchorsShortStream
         let navigation = UINavigationController(rootViewController: screen)
@@ -151,6 +153,31 @@ struct ConversationThreadViewControllerTests {
         }
         screen.view.layoutIfNeeded()
         return (screen, driver, accessory, window)
+    }
+
+    /// The day pills are the `day` role (#3028): today's is "Today", two days
+    /// back its weekday — and they stay alive: past midnight, without a
+    /// reload, "Today" turns into "Yesterday".
+    @Test func theDayPillsNameTheirDaysAndTurnAtMidnight() throws {
+        let morning = Calendar.current.startOfDay(for: Date()).addingTimeInterval(3 * 3_600)
+        var now = morning
+        let clock = MinuteClock(now: { now })
+        let (screen, _, _, window) = makeScreen(dayClock: clock)
+        defer { window.isHidden = true }
+        window.layoutIfNeeded() // the pills in the window: a tick skips what is off screen
+        let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
+        stream.layoutIfNeeded()
+        func titles() -> [String] {
+            stream.indexPathsForVisibleSupplementaryElements(ofKind: DayPillHeaderView.elementKind)
+                .sorted { $0.section < $1.section }
+                .compactMap { (stream.supplementaryView(forElementKind: DayPillHeaderView.elementKind, at: $0) as? DayPillHeaderView)?.title }
+        }
+        let twoDaysBack = Self.transcript[0].sentAt
+        #expect(titles() == [TimeText.string(twoDaysBack, as: .day, now: morning), "Today"])
+        #expect(titles().first != "Yesterday" && titles().first?.contains(where: \.isNumber) == false, "a weekday within the week")
+        now = morning.addingTimeInterval(86_400)
+        clock.tick()
+        #expect(titles().last == "Yesterday", "\(titles())")
     }
 
     /// ⚠️ LOOKS, NOT A WALL-CLOCK DEADLINE: a starved main thread can spend
@@ -293,7 +320,7 @@ struct ConversationThreadViewControllerTests {
     /// (`SoftBottomEdge`), worn once the screen is on a window.
     @Test func theComposerStandsOnTheSoftEdge() throws {
         let (screen, _, _, window) = makeScreen()
-        window.layoutIfNeeded()
+        window.layoutIfNeeded() // the pills in the window: a tick skips what is off screen
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
         let edge = screen.debugBottomEdge
         #expect(edge.isWorn, "the edge is not worn on the window")
@@ -332,7 +359,7 @@ struct ConversationThreadViewControllerTests {
         // ON SCREEN: off a window the field takes its height at once (there
         // is nothing to watch), and the navigation controller installs the
         // screen's view in the window on its own layout pass.
-        window.layoutIfNeeded()
+        window.layoutIfNeeded() // the pills in the window: a tick skips what is off screen
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
         try #require(bar.window === window, "guard: the composer is not on screen")
@@ -401,7 +428,7 @@ struct ConversationThreadViewControllerTests {
     /// room above them worn in the top inset.
     @Test func aShortTranscriptRestsAboveTheComposer() throws {
         let (screen, _, _, window) = makeScreen(anchorsShortStream: true)
-        window.layoutIfNeeded()
+        window.layoutIfNeeded() // the pills in the window: a tick skips what is off screen
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
 
         #expect(screen.bottomAnchorSlack > 100, "a four-message transcript wears no slack: \(screen.bottomAnchorSlack)")
@@ -414,7 +441,7 @@ struct ConversationThreadViewControllerTests {
     /// The experiment off: the same transcript is top-aligned, as before.
     @Test func withoutTheExperimentAShortTranscriptHangsFromTheTop() throws {
         let (screen, _, _, window) = makeScreen()
-        window.layoutIfNeeded()
+        window.layoutIfNeeded() // the pills in the window: a tick skips what is off screen
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
 
         #expect(screen.bottomAnchorSlack == 0)
@@ -443,7 +470,7 @@ struct ConversationThreadViewControllerTests {
     /// back when the keyboard goes.
     @Test func aShortTranscriptRisesWithTheKeyboard() throws {
         let (screen, _, _, window) = makeScreen(anchorsShortStream: true)
-        window.layoutIfNeeded()
+        window.layoutIfNeeded() // the pills in the window: a tick skips what is off screen
         let stream = try #require(Self.firstView(UICollectionView.self, in: screen.view))
         let rest = try ComposerProbes.composerColumn(in: screen.view, space: window)
         let keyboard = ComposerProbes.fakeKeyboard(

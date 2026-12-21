@@ -15,8 +15,8 @@ extension CommentStream {
     /// same face, so the row moves nothing when the entry lands. With the
     /// panel's counts: the like count it shows and its comment count.
     ///
-    /// The seeded age is the compact age the card spells too
-    /// (`PostMetadata.compactAge`), returned to be drawn as given.
+    /// The seeded age is the `age` role the card spells too (`TimeText`),
+    /// returned to be drawn as given.
     func captionCardPost() -> (post: GalleryPost, seededAge: String?)? {
         var post: GalleryPost
         var seededAge: String?

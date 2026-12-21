@@ -81,13 +81,9 @@ package final class PasskeysViewController: UIViewController {
     /// "Staff · Added 3 Oct 2026 · Last used yesterday" — or "Never used".
     package static func subtitle(for passkey: PasskeySummary, now: Date = Date()) -> String {
         var parts: [String] = passkey.staff ? ["Staff"] : []
-        if let created = passkey.createdAt {
-            parts.append("Added " + created.formatted(date: .abbreviated, time: .omitted))
-        }
+        if let created = passkey.createdAt { parts.append(TimeText.phrase(.added, created, now: now)) }
         if let used = passkey.lastUsedAt {
-            let relative = RelativeDateTimeFormatter()
-            relative.dateTimeStyle = .named
-            parts.append("Last used " + relative.localizedString(for: used, relativeTo: now))
+            parts.append(TimeText.phrase(.lastUsed, used, now: now))
         } else {
             parts.append("Never used")
         }

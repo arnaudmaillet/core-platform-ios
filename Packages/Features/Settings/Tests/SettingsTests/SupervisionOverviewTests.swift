@@ -4,6 +4,7 @@ import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
 import CoreStorage
+import DesignSystem
 import Foundation
 import Testing
 import UIKit
@@ -222,14 +223,14 @@ struct SupervisionOverviewTests {
         #expect(SupervisionCopy.dailyLimitText(nil) == "Off")
     }
 
-    @Test func daysReadAsTodayYesterdayOrADate() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/Paris")!
-        calendar.locale = Locale(identifier: "en_GB")
-        let today = calendar.date(from: DateComponents(year: 2026, month: 10, day: 13, hour: 12))!
-        #expect(SupervisionCopy.dayText("2026-10-13", today: today, calendar: calendar) == "Today")
-        #expect(SupervisionCopy.dayText("2026-10-12", today: today, calendar: calendar) == "Yesterday")
-        #expect(SupervisionCopy.dayText("2026-10-08", today: today, calendar: calendar).contains("8"))
+    /// The `day` role (#3028): the weekday within the last 7 days, a date beyond.
+    @Test func daysReadAsTodayYesterdayAWeekdayOrADate() {
+        let context = TimeContext(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "Europe/Paris")!)
+        let today = context.calendar.date(from: DateComponents(year: 2026, month: 10, day: 13, hour: 12))!
+        #expect(SupervisionCopy.dayText("2026-10-13", today: today, in: context) == "Today")
+        #expect(SupervisionCopy.dayText("2026-10-12", today: today, in: context) == "Yesterday")
+        #expect(SupervisionCopy.dayText("2026-10-08", today: today, in: context) == "Thursday")
+        #expect(SupervisionCopy.dayText("2026-10-06", today: today, in: context) == "6 October")
     }
 
     /// The teen is told who set the limits and that they can be stricter.

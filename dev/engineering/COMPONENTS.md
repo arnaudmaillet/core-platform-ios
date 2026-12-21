@@ -104,6 +104,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | What a screen stands on: content or media, and a sheet's ground | `GroundedScreen` (`ScreenGround`), applied by `ScreenGroundRule` where the screen joins its stack or window; a sheet paints `Surface.sheet(_:)` (#2901; the default in Dark Mode) | DesignSystem | `ScreenGroundGuardTests` |
 | Loader timing | `LoaderGate` | DesignSystem | `LoaderTimerGuardTests` |
 | A short count ("1.2k") | `CountFormatter` | DesignSystem | `SharedHelperGuardTests` |
+| A time shown anywhere: a site declares its ROLE (`age` "5m" then a numeric date past a week, `spokenAge`, `clock`, `day` "Today"/"Monday"/"18 December", `date`, `dateTime`, and variants), the device's region decides the order, the separators and 12/24 h; the phrases around it ("Last used…", "until…") are the contract's; the minute clock keeps shown ages and day pills alive (#3028) | `TimeText` (`TimeRole`, `TimePhrase`, `TimeContext`), `MinuteClock` (`TimeTicking`), `TimeLabel` | DesignSystem | `TimeTextGuardTests` |
 | Waiting in a test for main-actor work | `settle(looks:isolation:until:)` | TestSupport | `SharedHelperGuardTests` |
 | An app-wide service views use only when touched | a custom trait set on the window (`ChannelEmbedActionsTrait`), [ADR 0016](decisions/0016-app-wide-actions-through-a-trait.md) | PostGrid | |
 

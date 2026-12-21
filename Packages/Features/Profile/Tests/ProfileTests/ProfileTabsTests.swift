@@ -304,13 +304,15 @@ struct ProfileHistoryDaysTests {
         return calendar
     }()
     private static let now = calendar.date(from: DateComponents(year: 2026, month: 10, day: 17, hour: 12))!
+    /// The same calendar, as the time contract reads it (#3028).
+    private static let context = TimeContext(locale: Locale(identifier: "en_US"), timeZone: TimeZone(identifier: "UTC")!, calendar: calendar)
 
     private func daysAgo(_ days: Int) -> Date {
         Self.calendar.date(byAdding: .day, value: -days, to: Self.now)!
     }
 
     private func title(_ date: Date?) -> String {
-        HistoryDayGroups.title(for: date, now: Self.now, calendar: Self.calendar)
+        HistoryDayGroups.title(for: date, now: Self.now, context: Self.context)
     }
 
     @Test func eachViewGoesUnderItsTime() {
@@ -327,7 +329,7 @@ struct ProfileHistoryDaysTests {
 
     @Test func groupsCountThePostsInOrder() {
         let dates: [Date?] = [Self.now, Self.now, daysAgo(1), daysAgo(9), nil]
-        #expect(HistoryDayGroups.groups(for: dates, now: Self.now, calendar: Self.calendar) == [
+        #expect(HistoryDayGroups.groups(for: dates, now: Self.now, context: Self.context) == [
             HistoryGroup(title: "Today", count: 2),
             HistoryGroup(title: "Yesterday", count: 1),
             HistoryGroup(title: "Last Week", count: 1),

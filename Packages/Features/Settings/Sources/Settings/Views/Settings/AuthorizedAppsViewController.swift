@@ -38,6 +38,7 @@ package final class AuthorizedAppsViewController: UIViewController {
 
     package override func viewDidLoad() {
         super.viewDidLoad()
+        MinuteClock.shared.follow(self) // "Last used…" stays alive (`timeDidTick`)
         navigationItem.largeTitleDisplayMode = .never
         configureCollectionView()
         configureDataSource()
@@ -126,12 +127,9 @@ package final class AuthorizedAppsViewController: UIViewController {
         }
     }
 
-    /// "Email address, Profile · Last used 3d ago".
+    /// "Email address, Profile · Last used 3 days ago".
     package static func subtitle(for app: AuthorizedApp, now: Date = Date()) -> String {
-        let use = app.lastUsedAt.map { date -> String in
-            let age = RelativeAgeFormatter.short(from: date, to: now)
-            return age == "now" ? "Used just now" : "Last used \(age) ago"
-        } ?? "Never used"
+        let use = app.lastUsedAt.map { TimeText.phrase(.lastUsed, $0, now: now) } ?? "Never used"
         return "\(app.scopeSummary) · \(use)"
     }
 
@@ -254,4 +252,22 @@ extension AuthorizedAppsViewController: UICollectionViewDelegate {
 
 extension AuthorizedAppsViewController: StackScreen {
     package var leaving: ScreenLeaving { .nativeBack }
+}
+
+/// "Last used 5 minutes ago" stays alive (#3028): on the minute clock's tick
+/// the visible rows' second lines are read again, in place — the icons stay.
+extension AuthorizedAppsViewController: TimeTicking {
+    package func timeDidTick(now: Date) {
+        guard isViewLoaded, view.window != nil, let collectionView, let dataSource else { return }
+        for cell in collectionView.visibleCells {
+            guard let cell = cell as? UICollectionViewListCell,
+                  let indexPath = collectionView.indexPath(for: cell),
+                  case .app(let app)? = dataSource.itemIdentifier(for: indexPath),
+                  var content = cell.contentConfiguration as? UIListContentConfiguration else { continue }
+            let line = Self.subtitle(for: app, now: now)
+            guard content.secondaryText != line else { continue }
+            content.secondaryText = line
+            cell.contentConfiguration = content
+        }
+    }
 }

@@ -18,6 +18,10 @@ public struct PostAuthorBandModel: Equatable, Sendable {
     /// rather than derived at draw time: a compact age is a function of
     /// the clock, and the row and the prop that copies it must agree.
     public let age: String
+    /// The instant `age` counts from, which the minute clock keeps alive
+    /// (#3028). Nil for a band re-dated to another's reading (`withAge`): a
+    /// stand-in shows its row's words and never moves on its own.
+    public let publishedAt: Date?
     /// The friends mark after the name (#2300, #2603): the author's, as the
     /// host's binding drew it — `.none` from a post alone. Carried on the
     /// model so a reveal's prop, configured from the row's reading, wears
@@ -39,7 +43,8 @@ public struct PostAuthorBandModel: Equatable, Sendable {
     public init(post: GalleryPost, showsIdentity: Bool = true, age: String? = nil) {
         let name = post.authorName?.trimmingCharacters(in: .whitespaces) ?? ""
         let handle = post.authorHandle?.trimmingCharacters(in: .whitespaces) ?? ""
-        self.age = age ?? PostMetadata.compactAge(ofMillis: post.publishedAtMS)
+        self.age = age ?? TimeText.string(post.publishedAt, as: .age)
+        publishedAt = age == nil ? post.publishedAt : nil
         // Either half is enough to draw an identity, and neither is enough
         // to draw one without the other's absence showing — so the band
         // shows a person for a post that has ANY of them and each label
@@ -66,6 +71,20 @@ public struct PostAuthorBandModel: Equatable, Sendable {
         return model
     }
 
+    /// The same band with its age read at `now` (the minute clock's tick);
+    /// itself when it has no instant or the words did not change.
+    public func aged(at now: Date) -> PostAuthorBandModel {
+        guard let publishedAt else { return self }
+        let words = TimeText.string(publishedAt, as: .age, now: now)
+        guard words != age else { return self }
+        var model = PostAuthorBandModel(
+            name: name, handle: handle, avatarURL: avatarURL, monogram: monogram, age: words, publishedAt: publishedAt
+        )
+        model.relationMark = relationMark
+        model.followOffer = followOffer
+        return model
+    }
+
     /// The same band wearing `mark` (#2300) — nothing for a bare band,
     /// which draws no name.
     public func withRelationMark(_ mark: PersonRelationMark) -> PostAuthorBandModel {
@@ -82,11 +101,12 @@ public struct PostAuthorBandModel: Equatable, Sendable {
         return model
     }
 
-    private init(name: String?, handle: String, avatarURL: URL?, monogram: String, age: String) {
+    private init(name: String?, handle: String, avatarURL: URL?, monogram: String, age: String, publishedAt: Date? = nil) {
         self.name = name
         self.handle = handle
         self.avatarURL = avatarURL
         self.monogram = monogram
         self.age = age
+        self.publishedAt = publishedAt
     }
 }

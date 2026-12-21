@@ -29,6 +29,10 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
     public let authorID: ProfileID
     public let authorName: String
     public let metaText: String // "@handle · 3m"
+    /// When the post was published: what its meta line's age follows on the
+    /// minute clock (#3028, `metaText(now:)`). Nil for a model built without
+    /// one (tests), which keeps `metaText` as given.
+    public let publishedAt: Date?
     /// The author's raw @handle, without the "@" — nil when unknown. Read
     /// where the handle itself is wanted (a follow failure's toast, #802)
     /// rather than parsed back out of `metaText`.
@@ -117,8 +121,10 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
         authorHandle: String? = nil,
         avatarFrameID: String? = nil,
         voice: PostVoice? = nil,
-        embed: PostEmbed? = nil
+        embed: PostEmbed? = nil,
+        publishedAt: Date? = nil
     ) {
+        self.publishedAt = publishedAt
         self.voice = voice
         self.embed = embed
         self.avatarFrameID = avatarFrameID
@@ -152,6 +158,29 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
     /// Whether this post is a collection — the only question the page's
     /// carousel asks.
     public var isCollection: Bool { !extraMedia.isEmpty }
+
+    /// "@handle": the author's handle, or the meta line's for a model built
+    /// without one; empty when there is none.
+    public var handleText: String {
+        if let authorHandle { return "@" + authorHandle }
+        let first = metaText.components(separatedBy: " · ").first ?? ""
+        return first.hasPrefix("@") ? first : ""
+    }
+
+    /// The meta line read at `now` (the minute clock's tick): the handle and
+    /// the `age` of `publishedAt`, "@handle · 3m". `metaText` without a date.
+    public func metaText(now: Date) -> String {
+        guard let publishedAt else { return metaText }
+        let age = TimeText.string(publishedAt, as: .age, now: now)
+        return handleText.isEmpty ? age : "\(handleText) · \(age)"
+    }
+
+    /// The meta line as VoiceOver says it: "@handle, 3 minutes ago".
+    public func spokenMetaText(now: Date) -> String {
+        guard let publishedAt else { return metaText }
+        let age = TimeText.spoken(publishedAt, as: .age, now: now)
+        return handleText.isEmpty ? age : "\(handleText), \(age)"
+    }
 }
 
 /// Builds display models from hydrated feed entries. Pure, deterministic, and
@@ -171,7 +200,9 @@ public struct FeedDisplayModelBuilder: Sendable {
             id: entry.post.id,
             authorID: entry.author.id,
             authorName: entry.author.displayName,
-            metaText: "@\(entry.author.handle) · \(Self.relativeTime(from: entry.post.publishedAt, to: now))",
+            // The meta line's age and the caption's readable one (#3028): the
+            // same roles as every list and sentence, a date past a week.
+            metaText: "@\(entry.author.handle) · \(TimeText.string(entry.post.publishedAt, as: .age, now: now))",
             avatarURL: entry.author.avatarURL,
             caption: trimmed.isEmpty ? nil : trimmed,
             mediaURL: attachment?.url,
@@ -180,7 +211,7 @@ public struct FeedDisplayModelBuilder: Sendable {
             audioText: (attachment != nil && mediaKind == .video)
                 ? "Original sound · @\(entry.author.handle)" : nil,
             likeCount: entry.likeCount,
-            timestampText: Self.readableTimestamp(from: entry.post.publishedAt, to: now),
+            timestampText: TimeText.string(entry.post.publishedAt, as: .spokenAge, now: now),
             // Everything after the head. `attachments` is a repeated field and
             // this builder kept only its first element — the page showed one
             // photograph of a collection and nothing said there were more.
@@ -213,46 +244,8 @@ public struct FeedDisplayModelBuilder: Sendable {
             authorHandle: entry.author.handle,
             avatarFrameID: entry.author.avatarFrameID,
             voice: entry.post.voice,
-            embed: entry.post.embed
+            embed: entry.post.embed,
+            publishedAt: entry.post.publishedAt
         )
-    }
-
-    /// The COMPACT relative age ("now"/"3m"/"5h"/"5d") — the nav pill and
-    /// the comment rows' register. Kept terse: it rides inside the
-    /// "@handle · 3m" meta line where space is scarce.
-    ///
-    /// ⚠️ Internal rather than private so `GalleryPostProjection` can spell an
-    /// age the same way. A grid tile's own register is a calendar date past a
-    /// week ("28 May", see `PostMetadata.compactAge`) and this one never stops
-    /// counting days — both are right for their surface, and a seed built with
-    /// the wrong one visibly rewrites itself the moment the real entry lands.
-    ///
-    /// The shared ladder (#811) with the week rung switched off: the other
-    /// short ages roll 7 days up to "1w", this one keeps saying "7d", "52d".
-    static func relativeTime(from date: Date, to now: Date) -> String {
-        RelativeAgeFormatter.short(from: date, to: now, rollsUpToWeeks: false)
-    }
-
-    /// The HUMAN-READABLE age for the engaged info card ("5 minutes",
-    /// "1 hour", "5 days", "7 weeks") — full words, pluralized and
-    /// localized by `DateComponentsFormatter`, with days rolling into
-    /// weeks past 7 days (52 days reads "7 weeks", never "52 days"). The
-    /// unit is chosen HERE (one explicit component) so the day→week
-    /// threshold is exact; the formatter only supplies the localized,
-    /// correctly-pluralized word.
-    static func readableTimestamp(from date: Date, to now: Date) -> String {
-        let seconds = Int(max(0, now.timeIntervalSince(date)))
-        if seconds < 60 { return "now" }
-        var components = DateComponents()
-        switch seconds {
-        case ..<3_600: components.minute = seconds / 60
-        case ..<86_400: components.hour = seconds / 3_600
-        case ..<604_800: components.day = seconds / 86_400        // 1–6 days
-        default: components.weekOfMonth = seconds / 604_800       // 7+ days → weeks
-        }
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .full // "5 days", not "5d"
-        formatter.maximumUnitCount = 1
-        return formatter.string(from: components) ?? "now"
     }
 }

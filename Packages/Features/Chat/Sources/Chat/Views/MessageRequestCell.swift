@@ -47,7 +47,7 @@ final class MessageRequestCell: UITableViewCell {
     /// What the row says after its name, for its accessibility label.
     private var spokenDetails: [String] = []
     private let previewLabel = EmoteLabel()
-    private let timeLabel = UILabel()
+    private let timeLabel = TimeLabel()
     /// The app's button, shared with every person row (#932), with its one
     /// press (#866): the row action (#2231), repeated on every request, so
     /// on the tinted ground rather than a solid capsule.
@@ -131,8 +131,8 @@ final class MessageRequestCell: UITableViewCell {
         previewLabel.text = Self.previewText(for: model)
         // The separator belongs to the timestamp, so a conversation with no
         // activity collapses the whole thing rather than leaving a stray dot.
-        timeLabel.text = Self.timestampText(for: model)
-        timeLabel.isHidden = timeLabel.text == nil
+        timeLabel.show(model.lastActivityAt, as: .age)
+        timeLabel.isHidden = model.lastActivityAt == nil
         // A group's invitation (#2214) is the same decision, about a group.
         acceptButton.accessibilityLabel = model.invitation == nil
             ? "Accept request from \(model.title)" : "Accept invitation to \(model.title)"
@@ -144,7 +144,7 @@ final class MessageRequestCell: UITableViewCell {
         contentView.isAccessibilityElement = true
         // "New request", never a message count: the row shows none (#2171).
         spokenDetails = [
-            model.isUnread ? Self.newWords : nil, model.timeText, Self.previewText(for: model)
+            model.isUnread ? Self.newWords : nil, model.spokenTimeText, Self.previewText(for: model)
         ].compactMap(\.self).filter { !$0.isEmpty }
         applySpokenLabel()
     }
@@ -175,11 +175,10 @@ final class MessageRequestCell: UITableViewCell {
         return model.preview.isEmpty ? "Wants to send you a message" : model.previewLine
     }
 
-    /// The timestamp as it reads beside the name — "· 12m". `nil` when the
-    /// conversation has no activity to date, so nothing is rendered at all.
-    static func timestampText(for model: ConversationDisplayModel) -> String? {
-        model.timeText.isEmpty ? nil : "· \(model.timeText)"
-    }
+    #if DEBUG
+    /// The time beside the name as drawn ("· 1h"); nil when hidden. Tests.
+    var debugTimeText: String? { timeLabel.isHidden ? nil : timeLabel.text }
+    #endif
 
     /// An unread row's face plays first in the Messages list's sequence
     /// (`AvatarMotionPolicy`: unread first): the face, or the group's.
@@ -248,6 +247,7 @@ final class MessageRequestCell: UITableViewCell {
         previewLabel.font = .appFont(forTextStyle: .subheadline)
         previewLabel.textColor = .secondaryLabel
 
+        timeLabel.prefix = "· "
         timeLabel.font = .appFont(forTextStyle: .footnote)
         timeLabel.textColor = .secondaryLabel
 

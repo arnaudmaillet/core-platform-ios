@@ -580,15 +580,15 @@ enum ConversationRequestsPage {
         let end = min(start + max(1, limit), requests.count)
         let slice = Array(requests[start..<end])
         let profiles = await service.profiles(slice.map(\.profileID))
-        let now = Date()
         let rows: [PersonListRow] = slice.map { request in
             let profile = profiles[request.profileID]
             let name = profile.flatMap { $0.name.isEmpty ? $0.handle : $0.name } ?? "Someone"
-            let when = RelativeAgeFormatter.short(from: request.requestedAt, to: now)
-            let detail = [profile?.handle.map { "@\($0)" }, when].compactMap(\.self).joined(separator: " · ")
+            // The handle, then when they asked: an age the row keeps alive.
             return PersonListRow(
-                id: request.profileID.rawValue, name: name, detail: detail, avatarURL: profile?.avatarURL,
-                monogram: MonogramAvatarView.monogram(name: name, handle: profile?.handle ?? ""), answersRequest: true
+                id: request.profileID.rawValue, name: name, detail: profile?.handle.map { "@\($0)" } ?? "",
+                avatarURL: profile?.avatarURL,
+                monogram: MonogramAvatarView.monogram(name: name, handle: profile?.handle ?? ""), answersRequest: true,
+                detailAge: request.requestedAt
             )
         }
         return PersonListPage(rows: rows, nextPageToken: end < requests.count ? String(end) : nil, total: requests.count)

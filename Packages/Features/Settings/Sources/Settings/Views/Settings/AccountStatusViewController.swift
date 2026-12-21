@@ -68,18 +68,11 @@ package final class AccountStatusViewController: UIViewController {
         }
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }()
-
     /// "Since 1 Oct 2026 · Until 8 Oct 2026", "Since 1 Oct 2026 · Permanent".
     package static func period(of restriction: AccountRestriction) -> String {
         var parts: [String] = []
-        if let since = restriction.since { parts.append("Since \(dateFormatter.string(from: since))") }
-        parts.append(restriction.until.map { "Until \(dateFormatter.string(from: $0))" } ?? "Permanent")
+        if let since = restriction.since { parts.append(TimeText.phrase(.since, since)) }
+        parts.append(restriction.until.map { TimeText.phrase(.untilDate, $0) } ?? "Permanent")
         return parts.joined(separator: " · ")
     }
 

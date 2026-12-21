@@ -325,9 +325,7 @@ public final class CommentRowView: UIView {
     public func configure(with model: CommentDisplayModel, imagePipeline: ImagePipeline? = nil) {
         // A held comment says so — to its author, who is waiting, and to the
         // post's owner, who decides.
-        headerLabel.text = model.isHeld
-            ? "\(model.authorName) · \(model.metaText) · \(Self.heldMarker)"
-            : "\(model.authorName) · \(model.metaText)"
+        showHeader(model)
         bodyLabel.text = model.body
         // A conversation's caption-less photo (#681): no empty line between
         // the header and the picture. A voice alone (#2309) likewise.
@@ -377,6 +375,7 @@ public final class CommentRowView: UIView {
         imagePipeline: ImagePipeline?
     ) {
         bodyLabel.textColor = .label
+        liveHeader = nil
         // The name gives way, never the time or the mark after it (#2603).
         headerLabel.setName(authorName, suffix: timestamp.isEmpty ? nil : " · \(timestamp)")
         authorFollowButton?.personName = authorName
@@ -424,6 +423,7 @@ public final class CommentRowView: UIView {
 
     /// Whether this row is standing in for the post rather than a comment.
     private var isCaption = false
+    var liveHeader: (name: String, isHeld: Bool, age: Date)?
 
     /// Cell recycling: drop the in-flight fetch, the picture, and the
     /// identity it belonged to. Called from `CommentCell.prepareForReuse`.

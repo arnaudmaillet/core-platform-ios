@@ -1,5 +1,6 @@
 import CoreNetworking
 import CoreStorage
+import DesignSystem
 import Foundation
 import ProfileData
 
@@ -33,12 +34,8 @@ package enum SupervisionCopy {
     }
 
     /// "Since 3 Oct 2026".
-    package static func sinceText(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = timeZone
-        formatter.setLocalizedDateFormatFromTemplate("dMMMy")
-        return "Since \(formatter.string(from: date))"
+    package static func sinceText(_ date: Date, in context: TimeContext = .current) -> String {
+        TimeText.phrase(.since, date, in: context)
     }
 
     // MARK: Invite
@@ -51,27 +48,10 @@ package enum SupervisionCopy {
             : "Show this code to your teen, or send it. They enter it in Settings → Family and Teens on their account."
     }
 
-    /// "Works once, until 14:05 tomorrow."
-    package static func expiryText(_ expiresAt: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let time = DateFormatter()
-        time.calendar = calendar
-        time.timeZone = calendar.timeZone
-        time.locale = calendar.locale ?? .current
-        time.setLocalizedDateFormatFromTemplate("jmm")
-        let day: String
-        if calendar.isDate(expiresAt, inSameDayAs: now) {
-            day = "today"
-        } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(expiresAt, inSameDayAs: tomorrow) {
-            day = "tomorrow"
-        } else {
-            let date = DateFormatter()
-            date.calendar = calendar
-            date.timeZone = calendar.timeZone
-            date.locale = calendar.locale ?? .current
-            date.setLocalizedDateFormatFromTemplate("dMMM")
-            day = "on \(date.string(from: expiresAt))"
-        }
-        return "Works once, until \(time.string(from: expiresAt)) \(day)."
+    /// "Works once, until 14:05." today, "Works once, until Fri 19 Dec at
+    /// 14:05." another day (`TimePhrase.until`).
+    package static func expiryText(_ expiresAt: Date, now: Date = Date(), in context: TimeContext = .current) -> String {
+        "Works once, \(TimeText.phrase(.until, expiresAt, now: now, in: context))."
     }
 
     /// What the share sheet sends: a line to read, the code and the link.
@@ -122,21 +102,11 @@ package enum SupervisionCopy {
 
     package static let noTimeYet = "No time counted in the last 7 days"
 
-    /// "Today", "Yesterday", or "Mon 6 Oct" for a teen's local day.
-    package static func dayText(_ day: String, today: Date = Date(), calendar: Calendar = .current) -> String {
-        let todayKey = ScreenTimeLedger.key(for: today, calendar: calendar)
-        if day == todayKey { return "Today" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
-           day == ScreenTimeLedger.key(for: yesterday, calendar: calendar) {
-            return "Yesterday"
-        }
-        guard let date = BirthDate(iso: day)?.date(calendar: calendar) else { return day }
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = calendar.locale ?? .current
-        formatter.setLocalizedDateFormatFromTemplate("EEEdMMM")
-        return formatter.string(from: date)
+    /// A teen's local day as the `day` role names it: "Today", "Yesterday",
+    /// "Thursday" within the week, "6 October" beyond.
+    package static func dayText(_ day: String, today: Date = Date(), in context: TimeContext = .current) -> String {
+        guard let date = BirthDate(iso: day)?.date(calendar: context.calendar) else { return day }
+        return TimeText.string(date, as: .day, now: today, in: context)
     }
 
     package static func minutesText(_ minutes: Int) -> String {
@@ -178,9 +148,7 @@ package enum SupervisionCopy {
             ? "Set by your supervisors. You can choose stricter settings, but not looser ones."
             : "\(teenName) can choose stricter settings, but not looser ones. Any other supervisor shares these limits: the last change applies."
         guard let changedAt else { return rule }
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("dMMMy")
-        let when: String = formatter.string(from: changedAt)
+        let when = TimeText.string(changedAt, as: .date)
         let who: String = changedBy.map { " by \($0)" } ?? ""
         return "\(rule) Last changed\(who) on \(when)."
     }

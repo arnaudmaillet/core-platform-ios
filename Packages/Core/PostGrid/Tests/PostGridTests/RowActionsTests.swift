@@ -185,7 +185,7 @@ struct RowActionsTests {
     /// else on the card: the closing line is controls only.
     @Test func theDateSitsOnTheHandlesLine() throws {
         let cell = row()
-        let age = PostMetadata.compactAge(ofMillis: 0)
+        let age = TimeText.string(Date(timeIntervalSince1970: 0), as: .age)
         func labels(_ view: UIView) -> [UILabel] {
             if let label = view as? UILabel { return [label] }
             return view.subviews.flatMap(labels)
@@ -272,7 +272,7 @@ struct RowActionsTests {
 
         // The date, on the closing line, at the line's inset — before the
         // counters.
-        let age = PostMetadata.compactAge(ofMillis: 0)
+        let age = TimeText.string(Date(timeIntervalSince1970: 0), as: .age)
         let date = try #require(labels(cell.contentView).first {
             $0.text == age && !$0.isHidden && $0.superviewChainIsVisible
         })
@@ -310,7 +310,7 @@ struct RowActionsTests {
         #expect(abs(caption.convert(caption.bounds, to: cell.contentView).minY
             - PostGridListRowCell.captionTopInset) < 0.5)
         // The row still says when.
-        #expect(cell.renderedAgeText == PostMetadata.compactAge(ofMillis: 0))
+        #expect(cell.renderedAgeText == TimeText.string(Date(timeIntervalSince1970: 0), as: .age))
     }
 
     /// And a post that carries no author at all is bare whatever the caller
