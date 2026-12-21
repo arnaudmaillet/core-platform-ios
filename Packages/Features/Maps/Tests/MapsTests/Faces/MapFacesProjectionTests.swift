@@ -256,8 +256,8 @@ struct MapFacesProjectionTests {
 /// The GPU structs' layout: the MSL `FaceInstance` and `FaceUniforms`
 /// (`MapFacesShaders`), byte for byte.
 struct MapFacesGeometryTests {
-    @Test func anInstanceIsNinetySixBytesInTheShadersOrder() {
-        #expect(MemoryLayout<MapFaceInstance>.stride == 96)
+    @Test func anInstanceIsAHundredAndTwelveBytesInTheShadersOrder() {
+        #expect(MemoryLayout<MapFaceInstance>.stride == 112)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.ecef) == 16)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.offset) == 32)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.alpha) == 48)
@@ -271,13 +271,13 @@ struct MapFacesGeometryTests {
         // the MSL `float aspect; float content;` after the sheet.
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.aspect) == 80)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.content) == 84)
-        // The face's one round badge (#3046): its cut's diameter and how much
-        // of it shows, in the stride's spare bytes — still 96.
-        #expect(MemoryLayout<MapFaceInstance>.offset(of: \.badge) == 60)
+        // The round badge's cut and share (#3046), then the heard face's
+        // speaker in it (#3070), past the 96 bytes.
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.mark) == 88)
         #expect(MemoryLayout<MapFaceInstance>.offset(of: \.markShare) == 92)
+        #expect(MemoryLayout<MapFaceInstance>.offset(of: \.speaker) == 96)
         let order = "uint flags; float rim; uint sheet; float sheetRate;\n"
-            + "    float aspect; float content; float mark; float markShare;\n};"
+            + "    float aspect; float content; float mark; float markShare; float speaker;\n};"
         #expect(MapFacesShaders.source.contains(order))
     }
 

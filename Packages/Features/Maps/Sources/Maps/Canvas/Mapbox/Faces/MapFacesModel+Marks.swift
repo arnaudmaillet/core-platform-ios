@@ -42,8 +42,24 @@ extension MapFacesModel {
     /// moves. Under Reduce Motion, where the size jumps, a plain cross-fade
     /// (`MapFaceMarkEase.fadeDuration`).
     func markShare(of record: MapFaceRecord) -> Double {
+        1 - shownGrowth(of: record)
+    }
+
+    /// How much of the heard face's speaker shows in `record`'s cut, 0…1
+    /// (#3070): its growth into the heard look as the face draws it, by how
+    /// far its seat is open — the seat's share of the cut. The glyph fades
+    /// with its face to the end, in the cut it shares with it, whatever
+    /// drives the face: never a flag, never a clock of its own.
+    func speakerShare(of record: MapFaceRecord) -> Double {
+        guard record.tier?.isFace == true, record.hasPicture else { return 0 }
+        return min(max(record.markEase.open, 0), 1) * shownGrowth(of: record)
+    }
+
+    /// `record`'s growth into the heard look as its badge shows it: what it
+    /// draws, or under Reduce Motion the plain cross-fade's.
+    func shownGrowth(of record: MapFaceRecord) -> Double {
         let growth = reduceMotion ? record.markEase.growth ?? heardGrowth(of: record) : heardGrowth(of: record)
-        return 1 - min(max(growth, 0), 1)
+        return min(max(growth, 0), 1)
     }
 
     /// How far `record` has grown into the heard look now, 0…1, by what it
@@ -79,9 +95,16 @@ extension MapFacesModel {
     /// drawn side (a face at its media's shape too, #2785).
     func markDiameter(of record: MapFaceRecord) -> Double {
         guard record.tier?.isFace == true, record.hasPicture else { return 0 }
+        // ⚠️ A SEAT CLOSES, IT NEVER GOES (#3070): a face that lost the
+        // sound keeps its seat in its cut while it closes (`open`), so the
+        // speaker fading there always has its cut; gated by the flag, the
+        // seat left the cut on the first frame. Under Reduce Motion the cut
+        // follows the cross-fade, as the badge and the speaker in it do: the
+        // same disc, faded in place.
         return MapFaceMark.cutDiameter(
             faceDiameter: record.drawn.scale * largestDiameter, badged: record.badge != MapFaceInstance.noCell,
-            seats: record.seats, growth: heardGrowth(of: record), open: record.markEase.open
+            seats: record.seats || record.markEase.open > 0, growth: shownGrowth(of: record),
+            open: record.markEase.open
         )
     }
 }

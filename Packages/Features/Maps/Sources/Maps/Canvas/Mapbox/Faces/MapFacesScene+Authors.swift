@@ -97,6 +97,15 @@ extension MapFacesScene {
         hold.touch(changed)
         dataChanged()
     }
+
+    /// The speaker's glyph in the heard face's badge turns to `muted`
+    /// (#3070): the shader draws it (`MapSpeakerGlyphs`), at once with no
+    /// `animated`.
+    func setSpeakerMuted(_ muted: Bool, animated: Bool = true) {
+        guard muted != speakerMute.isMuted || !animated else { return }
+        speakerMute.set(muted, animated: animated)
+        setNeedsFrame()
+    }
 }
 
 extension MapFaceAuthorMark {
