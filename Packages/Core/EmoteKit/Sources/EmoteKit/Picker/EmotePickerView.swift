@@ -35,6 +35,14 @@ import UIKit
 /// off the screen. Search is the `:query` typed in the composer itself
 /// (`EmoteKeyboard`'s suggestion strip); the panel's magnifier switches back
 /// to the keyboard and starts one.
+///
+/// ## Outside the keyboard
+///
+/// The same panel embeds in another container (`init(engine:embedding:)`,
+/// #3078: the reaction rail's card): no text field, so no delete key and no
+/// magnifier; its grid cut as the embedding says, and a first section of its
+/// own before the catalogue's (`EmotePickerView+Embedded`). As a keyboard it
+/// is unchanged.
 @MainActor
 public final class EmotePickerView: UIInputView {
     /// The floating section bar: height, and its inset from the panel's
@@ -45,20 +53,30 @@ public final class EmotePickerView: UIInputView {
     static let barClearance: CGFloat = 8
 
     /// An emote was tapped.
-    var onSelect: ((Emote) -> Void)?
+    public var onSelect: ((Emote) -> Void)?
+    /// An emote was tapped, and where: the reaction panel's pop (#3078).
+    var onPick: ((Emote, IndexPath) -> Void)?
+    /// Embedded: a downward swipe once the grid is scrolled to its top
+    /// (iOS sheet manners, #3078). Nil as a keyboard.
+    var onPullDownAtTop: (() -> Void)?
+    /// Nil as a keyboard; outside it, how the panel differs.
+    let embedding: EmotePanelEmbedding?
+    /// The embedding's first section: a post's reactions with their counts.
+    var leading: [ReactionRailItem] = []
     /// The magnifier: back to the keyboard, with a search started.
     var onSearch: (() -> Void)?
     /// Delete, as the keyboard's key does it.
     var onBackspace: (() -> Void)?
 
-    private let engine: EmoteEngine
+    let engine: EmoteEngine
     private let heights: EmoteKeyboardHeight
     /// The height the panel asks for: the system keyboard's (see
     /// `matchKeyboardHeight(in:)`).
     private(set) var panelHeight: CGFloat
     /// The screen width `panelHeight` was chosen for — a rotation re-asks.
     private var matchedScreenWidth: CGFloat = 0
-    private(set) var sections: [EmoteComposing.Section] = []
+    /// Written here and by the embedding's reload (`+Embedded`).
+    var sections: [EmoteComposing.Section] = []
     let collectionView: UICollectionView
     /// See "What plays".
     private let playback: EmoteScrollPlayback
@@ -78,9 +96,10 @@ public final class EmotePickerView: UIInputView {
     private let deleteButton = UIButton(type: .system)
     private var deleteTimer: Timer?
 
-    init(engine: EmoteEngine, heights: EmoteKeyboardHeight = .shared) {
+    init(engine: EmoteEngine, heights: EmoteKeyboardHeight = .shared, embedding: EmotePanelEmbedding? = nil) {
         self.engine = engine
         self.heights = heights
+        self.embedding = embedding
         // A placeholder: `matchKeyboardHeight(in:)` states the real height
         // before the panel is ever handed to the system.
         panelHeight = EmoteKeyboardHeight.defaultHeight(
@@ -94,7 +113,7 @@ public final class EmotePickerView: UIInputView {
         playback.playsAtRest = true
         super.init(
             frame: CGRect(x: 0, y: 0, width: 0, height: panelHeight),
-            inputViewStyle: .keyboard
+            inputViewStyle: embedding == nil ? .keyboard : .default
         )
         // Sized by `intrinsicContentSize` — the keyboard's height — so a
         // change (a rotation) resizes the panel in place.
@@ -110,6 +129,7 @@ public final class EmotePickerView: UIInputView {
         )
         collectionView.dataSource = self
         collectionView.delegate = self
+        if let embedding { adopt(embedding) }
         // Selector observers are dropped with the panel: nothing to remove.
         for name in EmoteMotion.keyboardPolicyNotifications {
             NotificationCenter.default.addObserver(
@@ -258,9 +278,10 @@ public final class EmotePickerView: UIInputView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Rebuilds the sections — on first show, and when Recent changed.
-    func reload(recents: [Emote]) {
-        let next = EmoteComposing.sections(catalog: engine.catalog, recents: recents)
+    /// Rebuilds the sections — on first show, and when Recent changed —
+    /// after the embedding's own first section, if any.
+    public func reload(recents: [Emote]) {
+        let next = leadingSections + EmoteComposing.sections(catalog: engine.catalog, recents: recents)
         guard next != sections else { return }
         sections = next
         rebuildSectionBar()
@@ -271,7 +292,8 @@ public final class EmotePickerView: UIInputView {
     private func rebuildSectionBar() {
         sectionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
         sectionButtons = []
-        sectionBar.addArrangedSubview(searchButton)
+        // No field to type into outside the keyboard: no search, no delete.
+        if embedding == nil { sectionBar.addArrangedSubview(searchButton) }
         let symbol = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         for (index, section) in sections.enumerated() {
             let button = UIButton(type: .system)
@@ -281,7 +303,7 @@ public final class EmotePickerView: UIInputView {
             sectionButtons.append(button)
             sectionBar.addArrangedSubview(button)
         }
-        sectionBar.addArrangedSubview(deleteButton)
+        if embedding == nil { sectionBar.addArrangedSubview(deleteButton) }
     }
 
     private func jump(to section: Int) {
@@ -370,6 +392,7 @@ extension EmotePickerView: UICollectionViewDataSource, UICollectionViewDelegate 
     public func collectionView(
         _ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath
     ) -> UICollectionViewCell {
+        if let cell = leadingCell(at: indexPath) { return cell }
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: EmoteTileCell.reuseID, for: indexPath)
         if dressedPolicy == nil { dressedPolicy = EmoteMotion.keyboardPolicy }
         if let cell = cell as? EmoteTileCell { configure(cell, at: indexPath) }
@@ -384,6 +407,7 @@ extension EmotePickerView: UICollectionViewDataSource, UICollectionViewDelegate 
         forItemAt indexPath: IndexPath
     ) {
         (cell as? EmoteTileCell)?.tile.clear()
+        (cell as? ReactionPanelCell)?.slot.tile.clear()
     }
 
     public func collectionView(
@@ -402,7 +426,9 @@ extension EmotePickerView: UICollectionViewDataSource, UICollectionViewDelegate 
         // iOS plays it only when keyboard clicks are on; the app's Interface
         // Sounds switch (#471) can silence it too.
         if InterfaceSoundPreference.isOn { UIDevice.current.playInputClick() }
-        onSelect?(sections[indexPath.section].emotes[indexPath.item])
+        let emote = sections[indexPath.section].emotes[indexPath.item]
+        onSelect?(emote)
+        onPick?(emote, indexPath)
     }
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -414,6 +440,12 @@ extension EmotePickerView: UICollectionViewDataSource, UICollectionViewDelegate 
 
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         playback.willBeginDragging()
+    }
+
+    public func scrollViewWillEndDragging(
+        _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>
+    ) {
+        if onPullDownAtTop != nil { endDragging(velocity: velocity) }
     }
 
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {

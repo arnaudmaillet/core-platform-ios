@@ -9,17 +9,21 @@ import UIKit
 /// 2026-12-21): its count and tint the page's like, its tap the ♥'s own.
 extension SnapFeedViewController: SnapReactionRailHost {
     /// The media page's ♥ held: the rail over the author line's ♥ and its
-    /// count.
+    /// count; the hold's finger, still down, may pull the panel (#3078).
     func openReactionRail(for id: PostID, from group: SnapAuthorLineActions) {
         let rects = group.likeHoldRects
-        let pressed = ReactionRailOverlay.Source(view: group, lift: rects.lift, anchor: rects.anchor)
+        let pressed = ReactionRailOverlay.Source(
+            view: group, lift: rects.lift, anchor: rects.anchor, finger: group.likeHoldFinger
+        )
         reactionRail.open(for: id, from: pressed) { [weak group] in group?.like() }
     }
 
     /// The text page's card ♥ held: the rail over the chip.
     func openReactionRail(for id: PostID, from card: PostGridListRowCell) {
         let chip = card.likeHoldSource
-        let pressed = ReactionRailOverlay.Source(view: chip.view, lift: chip.view.bounds, anchor: chip.anchor)
+        let pressed = ReactionRailOverlay.Source(
+            view: chip.view, lift: chip.view.bounds, anchor: chip.anchor, finger: card.likeHoldFinger
+        )
         reactionRail.open(for: id, from: pressed) { [weak card] in card?.like() }
     }
 

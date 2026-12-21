@@ -177,6 +177,10 @@ extension PostGridListRowCell {
         return (likesAction, glyph ?? likesAction.bounds)
     }
 
+    /// The like chip's hold recogniser: its finger, still down once the
+    /// rail opened, pulls the full panel open (#3078).
+    public var likeHoldFinger: UIGestureRecognizer? { likesAction.holdRecognizer }
+
     func applyStakeWiring() {
         let stakes = onStake != nil
         likesKeepsGlyph = stakes

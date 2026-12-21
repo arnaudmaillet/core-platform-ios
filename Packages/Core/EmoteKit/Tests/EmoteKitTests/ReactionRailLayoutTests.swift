@@ -8,6 +8,7 @@ import Testing
 /// 356 pt wide; a tail of 16 and 8.5 pt circles; a critically damped unfurl
 /// from the tail, the emotes popping as its edge reaches them, the chevron
 /// last.
+@Suite(.sharesMainThread)
 struct ReactionRailLayoutTests {
     private static let wide: CGFloat = 440 - 2 * ReactionRailLayout.screenMargin
 

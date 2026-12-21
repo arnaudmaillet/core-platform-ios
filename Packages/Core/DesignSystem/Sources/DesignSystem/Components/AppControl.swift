@@ -138,6 +138,9 @@ open class AppControl: UIButton {
     /// it plays `held` and takes the finger — the lift is no tap — then
     /// calls this. No held wash: what it opens is the feedback.
     public var onHold: (() -> Void)? { didSet { syncHold() } }
+    /// The hold's recogniser, nil with none: once `onHold` ran, its finger
+    /// is still down, and the host may follow it (the rail's pull, #3078).
+    public var holdRecognizer: UIGestureRecognizer? { hold }
 
     /// Whether a finger has held the button past `Metrics.holdDuration`.
     public private(set) var isHolding = false
