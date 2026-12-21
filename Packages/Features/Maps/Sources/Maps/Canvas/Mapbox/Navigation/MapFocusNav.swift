@@ -2,10 +2,11 @@ import CoreGraphics
 import Foundation
 
 // The heard focus on the map (#2996, the map's only navigation since #3037):
-// one finger pans the map freely, and the post nearest the focus spot — the
-// free map's centre, under the reticle — is the one heard. Any move of the
-// viewer's frees the map: no face is heard while it moves. The pan let go
-// with a glide, the post the glide will stop nearest is heard at once
+// one finger pans the map freely, and the post in the viewfinder — its face
+// on the reticle at the free map's centre, the focus spot (#3067,
+// `MapFocusViewfinder`) — is the one heard; none there, none heard. Any move
+// of the viewer's frees the map: no face is heard while it moves. The pan let
+// go with a glide, the post the glide will stop on is heard at once
 // (`MapFocusNavigator.hopBackAtLift`); any other move, `MapFreeNav.restDelay`
 // after the rest. This file is the pure half: the tunables, the pick, the
 // mode's clock and the three's order. The navigator holds the state
@@ -20,31 +21,25 @@ struct MapFocusTuning: Equatable {
     /// The halo comes back this long after the map rests (`MapFreeNav
     /// .restDelay`); a move before then cancels it.
     var restDelay: TimeInterval = MapFreeNav.restDelay
-    /// The comfort zone (#2923): the free map less this share of its width
-    /// and height on each side. The post nearest the focus spot is looked
-    /// for inside it first.
-    var comfortInset: CGFloat = 0.2
+    /// Which faces may be heard: those on the reticle (#3067).
+    var viewfinder = MapFocusViewfinder.standard
     /// The room a heard face keeps off the free map's edge (#2811).
     var faceMargin: CGFloat = 16
 
     static let standard = MapFocusTuning()
 }
 
-/// The post nearest a spot. Pure.
+/// The post nearest a spot, and the one in the viewfinder
+/// (`MapFocusViewfinder`). Pure.
 enum MapFocusPick {
     struct Candidate: Equatable {
         let id: String
         /// Where the pass laid its face on the screen (#2863): the nearest
         /// to the focus spot is measured on it.
         let centre: CGPoint
-    }
-
-    /// The candidate nearest `spot` inside `zone` (#2923, the comfort
-    /// zone); none there, or no zone, the nearest anywhere.
-    static func nearest(to spot: CGPoint, among candidates: [Candidate], within zone: CGRect?) -> String? {
-        guard let zone else { return nearest(to: spot, among: candidates) }
-        let inside = candidates.filter { zone.contains($0.centre) }
-        return nearest(to: spot, among: inside.isEmpty ? candidates : inside)
+        /// Its outline at its plain size around `centre` (#3067): what must
+        /// reach the reticle for it to be heard.
+        var outline: Outline = .point
     }
 
     /// The candidate nearest `spot`.
@@ -91,11 +86,22 @@ struct MapFocusMode: Equatable {
         return now - restedAt >= delay
     }
 
-    /// Heard again (on the post nearest the spot).
+    /// Heard again (on the post in the viewfinder).
     mutating func heardAgain() {
         isFree = false
         restedAt = nil
     }
+
+    /// Nothing in the viewfinder (#3067): nothing heard — free, the halo out
+    /// — until the next rest looks again.
+    mutating func heardNothing() {
+        isFree = true
+        restedAt = nil
+    }
+
+    /// Free at rest with nothing heard (`heardNothing`): no move under way
+    /// and no hop due — only a new look at rest may hear a face.
+    var hearsNothingAtRest: Bool { isFree && !isBusy && restedAt == nil }
 }
 
 /// Which face the focus is shown on. Pure.

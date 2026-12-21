@@ -19,11 +19,13 @@ final class EdgeZoomHostStandIn: MapEdgeZoomHost {
     var zoom: Double
     var bounds: ClosedRange<Double> = 0...22
     var mapGestureUnderWay = false
+    /// The heard face's point (#3066); nil: no face heard.
+    var heardAnchor: CGPoint?
     private(set) var applied: [Double] = []
-    /// The anchor of each zoom applied (nil: the edge zoom's).
+    /// The anchor of each zoom applied (nil: the visible centre).
     private(set) var anchors: [CGPoint?] = []
     private(set) var willMove = 0
-    private(set) var willMoveAnchors: [CGPoint?] = []
+    private(set) var willMoveAnchors: [MapEdgeZoomAnchor?] = []
     private(set) var didRest = 0
 
     init(zoom: Double) { self.zoom = zoom }
@@ -32,6 +34,7 @@ final class EdgeZoomHostStandIn: MapEdgeZoomHost {
     var edgeZoomBounds: ClosedRange<Double> { bounds }
     var edgeZoomBand: ClosedRange<CGFloat> { Self.band }
     var edgeZoomMapGestureUnderWay: Bool { mapGestureUnderWay }
+    var edgeZoomHeardAnchor: CGPoint? { heardAnchor }
 
     func edgeZoomApply(_ zoom: Double, about anchor: CGPoint?) {
         applied.append(zoom)
@@ -39,7 +42,7 @@ final class EdgeZoomHostStandIn: MapEdgeZoomHost {
         self.zoom = min(max(zoom, bounds.lowerBound), bounds.upperBound)
     }
 
-    func edgeZoomWillMove(about anchor: CGPoint?) {
+    func edgeZoomWillMove(about anchor: MapEdgeZoomAnchor?) {
         willMove += 1
         willMoveAnchors.append(anchor)
     }
@@ -112,7 +115,7 @@ struct MapQuickZoomControllerTests {
         let tap = CGPoint(x: 150, y: 500)
         withExtendedLifetime((controller, host)) {
             controller.begin(atY: 500, time: 0, about: tap)
-            #expect(host.willMoveAnchors == [tap], "free, as after a pinch")
+            #expect(host.willMoveAnchors == [.tap(tap)], "free, as after a pinch")
             #expect(controller.ruler.isShown, "the edge zoom's ruler")
             controller.move(toY: 460, time: 0.1)
             #expect(host.zoom == 13, "up 40 pt: one level in")
@@ -124,8 +127,9 @@ struct MapQuickZoomControllerTests {
         }
     }
 
-    /// The edge zoom zooms about the focused post (no anchor), and only its
-    /// grabs are measured: one let go within 300 ms is accidental.
+    /// The edge zoom with no face heard zooms about the visible centre (no
+    /// anchor), and only its grabs are measured: one let go within 300 ms
+    /// is accidental.
     @Test func onlyTheEdgeZoomsGrabsAreMeasured() {
         let (controller, host) = controller(zoom: 12)
         var grabs: [TimeInterval] = []
@@ -138,7 +142,7 @@ struct MapQuickZoomControllerTests {
             controller.begin(atY: 500, time: 1)
             #expect(host.willMoveAnchors.last == .some(nil))
             controller.move(toY: 480, time: 1.1)
-            #expect(host.anchors.last == .some(nil), "the edge zoom: about the focused post")
+            #expect(host.anchors.last == .some(nil), "the edge zoom, no face heard: about the visible centre")
             controller.release(time: 1.2)
             #expect(grabs.count == 1 && abs(grabs[0] - 0.2) < 1e-9)
         }

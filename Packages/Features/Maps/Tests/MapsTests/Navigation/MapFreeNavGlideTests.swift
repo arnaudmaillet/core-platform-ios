@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreLocation
 import Foundation
 import Testing
 @testable import Maps
@@ -90,5 +91,76 @@ struct MapFreeNavGlideTests {
         let rate = -1000 * log(factor)
         let continuous = 1500 * (1 - 35.0 / 1500) / rate
         #expect(abs(Double(travel.dx) - continuous) / continuous < 0.01, "\(travel.dx) vs \(continuous)")
+    }
+
+    // MARK: - The fling (#3065)
+
+    private static let centre = CLLocationCoordinate2D(latitude: 48.857, longitude: 2.34)
+
+    /// The glide's camera changes, one every 8 ms, the map moving at each of
+    /// `speeds` (points a second): whether its post is heard at each.
+    private static func hearings(_ glide: inout MapFreeNavGlide, speeds: [Double], from start: Double) -> [Bool] {
+        var time = start
+        _ = glide.looksStill(centre: centre, moved: nil, at: time)
+        return speeds.map { speed in
+            time += 0.008
+            _ = glide.looksStill(centre: centre, moved: CGFloat(speed * 0.008), at: time)
+            return glide.slowedForHearing()
+        }
+    }
+
+    /// The two speeds: a fling's is above the rehearing's, so neither
+    /// flickers around one value.
+    @Test func theFlingSpeedIsAboveTheRehearingSpeed() {
+        #expect(MapFreeNav.flingRehearSpeed < MapFreeNav.flingSpeed)
+        #expect(MapFreeNav.flingSpeed == 1500 && MapFreeNav.flingRehearSpeed == 500, "the shipped values")
+    }
+
+    /// A release above the fling speed is a fling, in any direction; one
+    /// below it is not.
+    @Test func aReleaseAboveTheFlingSpeedIsAFling() {
+        let fling = MapFreeNav.flingSpeed
+        #expect(MapFreeNavGlide.isFling(CGVector(dx: fling + 1, dy: 0)))
+        let diagonal = (fling + 1) / 2.0.squareRoot()
+        #expect(MapFreeNavGlide.isFling(CGVector(dx: -diagonal, dy: diagonal)))
+        #expect(!MapFreeNavGlide.isFling(CGVector(dx: fling - 1, dy: 0)))
+        #expect(!MapFreeNavGlide.isFling(CGVector(dx: 900, dy: -900)), "1,273 pt/s: gentle")
+    }
+
+    /// Above the fling speed nothing is heard from the lift until the glide
+    /// drops under the lower speed; then its post is heard, once, and the
+    /// lift's travel is kept for what is left to run.
+    @Test func aFlingsPostIsHeardOnceItsGlideSlows() {
+        var glide = MapFreeNavGlide()
+        glide.glideBegan()
+        let travel = CGVector(dx: 0, dy: -600)
+        glide.flung(glide: travel, centre: Self.centre, point: CGPoint(x: 200, y: 400))
+        #expect(glide.awaitsSlowdown && glide.lift?.id == nil, "nothing heard at the lift")
+        let rehear = MapFreeNav.flingRehearSpeed
+        let heard = Self.hearings(&glide, speeds: [2000, 1200, rehear + 50, rehear + 1, rehear - 1, 300, 100], from: 1)
+        #expect(heard == [false, false, false, false, true, false, false], "under the lower speed, once: \(heard)")
+        glide.heardOnSlowdown("post")
+        #expect(glide.lift?.id == "post" && glide.lift?.glide == travel && !glide.awaitsSlowdown)
+    }
+
+    /// A gentle release is heard at the lift, as before: its glide waits for
+    /// no slowdown.
+    @Test func aGentleReleaseWaitsForNoSlowdown() {
+        var glide = MapFreeNavGlide()
+        glide.glideBegan()
+        glide.heardAtLift("now", glide: CGVector(dx: 120, dy: 0), centre: Self.centre, point: .zero)
+        #expect(!glide.awaitsSlowdown && glide.lift?.id == "now")
+        let heard = Self.hearings(&glide, speeds: [400, 100], from: 1)
+        #expect(heard == [false, false])
+    }
+
+    /// A fling caught, or a rest, waits for nothing more.
+    @Test func aCaughtFlingWaitsForNothing() {
+        var glide = MapFreeNavGlide()
+        glide.glideBegan()
+        glide.flung(glide: CGVector(dx: 500, dy: 0), centre: Self.centre, point: .zero)
+        glide.glideEnded()
+        #expect(!glide.awaitsSlowdown && glide.lift == nil && glide.speed == nil)
+        #expect(Self.hearings(&glide, speeds: [100], from: 1) == [false], "no glide: nothing to hear")
     }
 }

@@ -54,6 +54,10 @@ extension MapboxCanvas {
         // place, and the halo went back to the old face, the owner
         // 2026-12-09), else the face hiding it.
         let navigator = focusNav
+        // No post chosen yet (the opening, a new visit), or none heard at
+        // rest: the one on the reticle, or none — never the largest face off
+        // it (#3067).
+        navigator.pickAtRest()
         if !navigator.mode.isFree,
            let focus = shownFocus(drawn: Set(posts.map(\.id)).union(focusCandidates().map(\.id))) {
             picked = MapFocusOrder.three(focus: focus, ranked: picked)

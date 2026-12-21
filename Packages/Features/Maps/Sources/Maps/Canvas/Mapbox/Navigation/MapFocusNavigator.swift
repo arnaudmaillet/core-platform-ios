@@ -5,13 +5,12 @@ import UIKit
 /// word when the focus changes. `MapboxCanvas` in the app, a fake in tests.
 @MainActor
 protocol MapFocusHost: AnyObject {
-    /// The post faces drawn now, where the pass laid them on the screen.
+    /// The post faces drawn now, where the pass laid them on the screen,
+    /// with their plain outlines.
     func focusCandidates() -> [MapFocusPick.Candidate]
     /// Where the pick measures from: the free map's centre, under the
     /// reticle.
     var focusSpot: CGPoint { get }
-    /// The comfort zone, in the view's points (#2923): nil, none.
-    var focusComfortZone: CGRect? { get }
     /// The face focused when nothing was chosen: the largest of the three.
     var defaultFocus: String? { get }
     /// The map went free, or the focus changed: the halo, the three's order
@@ -41,13 +40,18 @@ enum MapFocusDebugEvent: Equatable {
 ///
 /// - **Any move of the viewer's** — a pan, a pinch, a rotation, the double
 ///   tap's, the quick or the edge zoom — frees the map at once: the halo
-///   out, no face heard (`viewerMoved`).
-/// - **At the pan's lift**, with a glide, the post nearest the focus spot
-///   where the glide will stop is heard at once (`hopBackAtLift`); at rest,
-///   another clearly nearer takes over (`refocusAtRest`).
+///   out, no face heard (`viewerMoved`). The edge zoom about the heard face
+///   does not (#3066, `MapEdgeZoomAnchor.freesTheMap`): it stays heard.
+/// - **At the pan's lift**, with a glide, the post in the viewfinder where
+///   the glide will stop is heard at once (`hopBackAtLift`); at rest, the
+///   viewfinder is checked again (`checkAtRest`).
 /// - **After any other move**, `MapFocusTuning.restDelay` after the rest,
-///   the post nearest the focus spot in the comfort zone, the camera staying
-///   where it rested (#2923).
+///   the post in the viewfinder, the camera staying where it rested (#2923).
+/// - **Only in the viewfinder** (#3067, the owner's device check
+///   2026-12-21): a post is heard only when its plain face overlaps the
+///   reticle's ring (`MapFocusViewfinder`); none there, nothing is heard —
+///   the map stays free, the halo and the sound out — until a rest finds
+///   one.
 @MainActor
 final class MapFocusNavigator {
     /// The map; read by the debug overlay too (#2981).
@@ -100,39 +104,59 @@ final class MapFocusNavigator {
         after(tuning.restDelay + 0.02) { [weak self] in self?.hopBackIfDue() }
     }
 
-    /// The halo comes back after a free move (#2923): to the post nearest
-    /// the focus spot in the comfort zone, the camera staying where it came
-    /// to rest — a zoom or not.
+    /// The halo comes back after a free move (#2923): to the post in the
+    /// viewfinder, the camera staying where it came to rest — a zoom or not.
+    /// The face heard before the move keeps its place within the keep margin
+    /// (#3067); none there, nothing is heard.
     private func hopBackIfDue() {
         guard mode.hopsBack(at: now(), delay: tuning.restDelay) else { return }
+        guard let picked = viewfinderPick(keeping: focusID) else {
+            mode.heardNothing()
+            focusID = nil
+            #if DEBUG
+            debugObserver?.focusNoted(.heardAgain(focus: nil, why: "nothing in the viewfinder"))
+            #endif
+            return
+        }
         mode.heardAgain()
-        let nearest = MapFocusPick.nearest(
-            to: host.focusSpot, among: host.focusCandidates(), within: host.focusComfortZone
-        )
         #if DEBUG
-        debugObserver?.focusNoted(.heardAgain(focus: nearest, why: "nearest the focus spot"))
+        debugObserver?.focusNoted(.heardAgain(focus: picked, why: "in the viewfinder"))
         #endif
-        focus(nearest)
+        focus(picked)
     }
 
     /// The pan let go, its glide still to carry the map `glide` on the
     /// screen (the owner 2026-12-17): the halo comes back now, not at rest,
-    /// to the post nearest the focus spot where the glide will leave it.
-    /// The post picked, if any.
+    /// to the post in the viewfinder where the glide will leave it (#3067);
+    /// none there, the map stays free and its rest looks again. The post
+    /// picked, if any.
     func hopBackAtLift(glide: CGVector) -> String? {
         guard mode.isFree else { return nil }
-        mode.heardAgain()
         let ahead = host.focusCandidates().map { candidate in
             MapFocusPick.Candidate(
-                id: candidate.id, centre: CGPoint(x: candidate.centre.x + glide.dx, y: candidate.centre.y + glide.dy)
+                id: candidate.id, centre: CGPoint(x: candidate.centre.x + glide.dx, y: candidate.centre.y + glide.dy),
+                outline: candidate.outline
             )
         }
-        let nearest = MapFocusPick.nearest(to: host.focusSpot, among: ahead, within: host.focusComfortZone)
+        let picked = MapFocusPick.inViewfinder(tuning.viewfinder, spot: host.focusSpot, among: ahead)
         #if DEBUG
-        debugObserver?.focusNoted(.heardAgain(focus: nearest, why: "nearest the focus spot where the glide stops"))
+        debugObserver?.focusNoted(.heardAgain(focus: picked, why: "in the viewfinder where the glide stops"))
         #endif
-        focus(nearest)
-        return nearest
+        guard let picked else { return nil }
+        mode.heardAgain()
+        focus(picked)
+        return picked
+    }
+
+    /// At rest after a lift's pick (#3067): the viewfinder looked at again —
+    /// the lift's pick kept while it stays within the keep margin, another
+    /// clearly nearer heard instead, none there and nothing is heard.
+    func checkAtRest() {
+        guard !mode.isFree else { return }
+        let picked = viewfinderPick(keeping: focusID)
+        guard picked != focusID else { return }
+        guard let picked else { return heardNothing() }
+        refocusAtRest(picked)
     }
 
     /// The map rests nearer another post than the one its lift picked:
@@ -143,6 +167,46 @@ final class MapFocusNavigator {
         debugObserver?.focusNoted(.heardAgain(focus: id, why: "nearer the focus spot at rest than the lift's pick"))
         #endif
         focus(id)
+    }
+
+    /// The three's pick at rest (`pickTopThree`: the opening, a new visit,
+    /// a rest, what the faces show changing). No post chosen yet, the map
+    /// not free (#2938's new visit): the post in the viewfinder is heard —
+    /// never the largest face off it (#3067) — or none. Nothing heard at
+    /// rest: a face that came onto the reticle since (its picture arrived)
+    /// is heard.
+    func pickAtRest() {
+        if mode.isFree {
+            guard mode.hearsNothingAtRest, let picked = viewfinderPick(keeping: nil) else { return }
+            mode.heardAgain()
+            #if DEBUG
+            debugObserver?.focusNoted(.heardAgain(focus: picked, why: "in the viewfinder at rest"))
+            #endif
+            return focus(picked)
+        }
+        guard focusID == nil else { return }
+        guard let picked = viewfinderPick(keeping: nil) else { return heardNothing() }
+        #if DEBUG
+        debugObserver?.focusNoted(.heardAgain(focus: picked, why: "in the viewfinder at the opening"))
+        #endif
+        focus(picked)
+    }
+
+    /// Nothing in the viewfinder (#3067): the halo and the sound out, the
+    /// map free until a rest finds a face on the reticle.
+    private func heardNothing() {
+        mode.heardNothing()
+        #if DEBUG
+        debugObserver?.focusNoted(.heardAgain(focus: nil, why: "nothing in the viewfinder"))
+        #endif
+        focus(nil)
+    }
+
+    /// The post in the viewfinder now, `current` kept within its margin.
+    private func viewfinderPick(keeping current: String?) -> String? {
+        MapFocusPick.inViewfinder(
+            tuning.viewfinder, spot: host.focusSpot, among: host.focusCandidates(), keeping: current
+        )
     }
 
     // MARK: - The focus
@@ -158,13 +222,12 @@ final class MapFocusNavigator {
         focusID = id
     }
 
-    #if DEBUG
-    /// `id` heard now, whatever the map does (`-map-heard-text`'s captures).
+    /// `id` heard now, whatever the map does: a long-pressed face brought
+    /// onto the reticle (#3064), `-map-heard-text`'s captures.
     func hear(_ id: String) {
         mode.heardAgain()
         focus(id)
     }
-    #endif
 
     private func focus(_ id: String?) {
         focusID = id
