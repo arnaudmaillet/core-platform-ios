@@ -16,8 +16,11 @@ import UIKit
 /// - **The emotes** are the emote panel's own tiles (`EmoteTileView`,
 ///   playing as in the keyboard), so #3078 can grow the rail into the panel
 ///   with the same art in place.
-/// - **The chevron** (⌄, `expandButton`) is #3078's door to the full panel:
-///   built, timed last, hidden until #3078 shows it (`showsExpand`).
+/// - **The chevron** (⌄, `expandButton`) is the door to the full panel
+///   (#3078): timed last; a pull stretches it into a pill (`stretch`).
+/// - **The pull** (#3078): `setStretch(_:)` grows the capsule down, its top
+///   kept, as Telegram's does (`ReactionRailLayout`'s stretched frames);
+///   past the threshold the panel's card takes over (`yieldToPanel()`).
 /// - **❤️ is the page's like** (`ReactionRailItem.isLike`, the owner,
 ///   2026-12-21): its slot shows the post's like count and the viewer's like
 ///   (`setLike`), and its tap is the host's like, whose own feedback plays.
@@ -48,6 +51,8 @@ public final class ReactionRailView: UIView {
     )
     /// The large tail circle's centre, along the rail.
     public private(set) var tailX: CGFloat = 0
+    /// How far a pull has stretched the capsule down (#3078), 0 at rest.
+    public private(set) var stretch: CGFloat = 0
     public private(set) var extendsLeading = true
 
     private let engine: EmoteEngine
@@ -132,6 +137,8 @@ public final class ReactionRailView: UIView {
             emoteCount: self.items.count, showsExpand: showsExpand,
             countLineHeight: hasCounts ? ceil(font.lineHeight) : nil, availableWidth: availableWidth
         )
+        stretch = 0
+        reclaimFromPanel()
         slots.forEach { $0.removeFromSuperview() }
         slots = self.items.enumerated().map { index, item in
             let slot = ReactionRailSlot()
@@ -154,17 +161,52 @@ public final class ReactionRailView: UIView {
         setNeedsLayout()
     }
 
+    /// Stretches the capsule `value` points down (a pull, #3078): its top,
+    /// its ends and its corners kept, the emotes centred, the chevron a pill.
+    public func setStretch(_ value: CGFloat) {
+        let value = max(0, value)
+        guard value != stretch else { return }
+        stretch = value
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    /// The card has taken the rail's place (#3078): the capsule, its shadow,
+    /// its emotes and the chevron go at once — the card draws them now —
+    /// and only the tail is left, for its host to fade.
+    public func yieldToPanel() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        capsuleMask.isHidden = true
+        shadowCapsule.isHidden = true
+        content.isHidden = true
+        CATransaction.commit()
+    }
+
+    /// The rail whole again, for its next opening.
+    private func reclaimFromPanel() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        capsuleMask.isHidden = false
+        shadowCapsule.isHidden = false
+        content.isHidden = false
+        CATransaction.commit()
+        alpha = 1
+    }
+
     /// The pixel side the rail's tiles draw their art at, for a host that
     /// warms it ahead of an opening (`EmotePrefetch`): the panel's own.
     public static var artPixelSide: Int { EmoteTileView.pixelSide }
 
-    /// The rail's whole size: the capsule and the tail under it.
+    /// The rail's whole size: the capsule, stretched by a pull, and the
+    /// tail under it.
     public var railSize: CGSize {
-        CGSize(width: layout.size.width, height: layout.size.height + ReactionRailLayout.tailDepth)
+        let capsule = layout.capsuleSize(stretch: stretch)
+        return CGSize(width: capsule.width, height: capsule.height + ReactionRailLayout.tailDepth)
     }
 
-    /// The capsule, in the rail's space.
-    public var capsuleFrame: CGRect { CGRect(origin: .zero, size: layout.size) }
+    /// The capsule, stretched by a pull, in the rail's space.
+    public var capsuleFrame: CGRect { CGRect(origin: .zero, size: layout.capsuleSize(stretch: stretch)) }
 
     private func select(_ index: Int) {
         onSelect?(index)
@@ -182,11 +224,7 @@ public final class ReactionRailView: UIView {
         slots[index].apply(item, animated: !reducesMotion)
         if !item.isLike { Haptics.play(.tick) }
         guard !reducesMotion else { return item }
-        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
-        pop.values = ReactionRailUnfurl.reactPopValues
-        pop.keyTimes = ReactionRailUnfurl.reactPopKeyTimes.map { NSNumber(value: $0) }
-        pop.duration = ReactionRailUnfurl.reactPopDuration
-        slots[index].tile.layer.add(pop, forKey: "react")
+        slots[index].tile.layer.add(Self.reactPop(), forKey: "react")
         return item
     }
 
@@ -225,11 +263,11 @@ public final class ReactionRailView: UIView {
         platterMask.frame = bounds
         for shape in [capsuleMask, contentMask] {
             shape.frame = capsule
-            shape.cornerRadius = capsule.height / 2
+            shape.cornerRadius = layout.cornerRadius
             shape.cornerCurve = .circular
         }
         shadowCapsule.frame = bounds
-        shadowCapsule.shadowPath = ReactionRailShape.capsule(capsule)
+        shadowCapsule.shadowPath = ReactionRailShape.rounded(capsule, radius: layout.cornerRadius)
         place(webMask, centredOn: web)
         webMask.path = webPath
         place(shadowWeb, centredOn: web)
@@ -252,24 +290,27 @@ public final class ReactionRailView: UIView {
     private var dotCentre: CGPoint {
         let offset = ReactionRailLayout.smallTailOffset
         return CGPoint(
-            x: tailX + (extendsLeading ? -offset.width : offset.width), y: layout.size.height + offset.height
+            x: tailX + (extendsLeading ? -offset.width : offset.width), y: capsuleFrame.maxY + offset.height
         )
     }
 
+    /// The slots keep their rest frames, lowered by half a pull's stretch
+    /// (centred in the taller capsule); the chevron's pill grows from its top.
     private func layoutSlots() {
         let height = layout.size.height
         for (index, slot) in slots.enumerated() {
             let minX = layout.slotCentreX(index) - layout.pitch / 2
-            let frame = CGRect(x: minX, y: 0, width: layout.pitch, height: height)
+            let frame = CGRect(x: minX, y: stretch / 2, width: layout.pitch, height: height)
             slot.frame = frame
             let emote = layout.emoteFrame(index).offsetBy(dx: -frame.minX, dy: 0)
             slot.place(emote: emote, count: layout.countFrame(index)?.offsetBy(dx: -frame.minX, dy: 0))
         }
-        let disc = layout.expandFrame
-        expandButton.frame = CGRect(x: disc.midX - layout.pitch / 2, y: 0, width: layout.pitch, height: height)
-        expandDiscView.frame = disc.offsetBy(dx: -expandButton.frame.minX, dy: 0)
+        let disc = layout.expandFrame(stretch: stretch)
+        let button = CGRect(x: disc.midX - layout.pitch / 2, y: 0, width: layout.pitch, height: capsuleFrame.height)
+        expandButton.frame = button
+        expandDiscView.frame = disc.offsetBy(dx: -button.minX, dy: 0)
         expandDiscView.layer.cornerRadius = disc.width / 2
-        expandGlyph.frame = expandDiscView.frame
+        expandGlyph.frame = layout.expandGlyphFrame(stretch: stretch).offsetBy(dx: -button.minX, dy: 0)
     }
 
     /// Touches: the capsule's, a little past its edge; the rest is the
@@ -293,5 +334,10 @@ public final class ReactionRailView: UIView {
     public func debugSlot(_ index: Int) -> UIView { slots[index] }
     public func debugEmoteFrame(_ index: Int) -> CGRect { slots[index].convert(slots[index].tile.frame, to: self) }
     public var debugExpandShown: Bool { !expandButton.isHidden }
+    /// The chevron's disc (a pill under a pull) and its glyph. Tests.
+    public var debugExpandDiscFrame: CGRect { expandButton.convert(expandDiscView.frame, to: self) }
+    public var debugExpandGlyphFrame: CGRect { expandButton.convert(expandGlyph.frame, to: self) }
+    /// Whether the capsule still draws (not yet yielded to the card). Tests.
+    public var debugDrawsCapsule: Bool { !capsuleMask.isHidden && !content.isHidden }
     #endif
 }

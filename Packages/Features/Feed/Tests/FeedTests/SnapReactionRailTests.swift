@@ -17,7 +17,10 @@ import UIKit
 /// it shows the post's most used emotes with their counts, completed by the
 /// viewer's recents and the default list; a tap reacts once, the page's way,
 /// and the pager is held while it is up. Its ❤️ is the page's ♥ (the owner,
-/// 2026-12-21): the like count, the viewer's like, the ♥'s own tap.
+/// 2026-12-21): the like count, the viewer's like, the ♥'s own tap. The full
+/// panel (#3078): offered by the chevron and the pull, the hold's finger
+/// handed over, the post's reactions leading it (the rail's slots, ❤️ in
+/// place); a tap there reacts once, the page's way, and ❤️ there likes.
 @MainActor
 @Suite(.serialized)
 struct SnapReactionRailTests {
@@ -163,7 +166,7 @@ struct SnapReactionRailTests {
             let pressed = UIView(frame: CGRect(x: 250, y: 760, width: 44, height: 44))
             screen.view.addSubview(pressed)
             let source = Self.source(counts: [:])
-            let rail = SnapReactionRail(host: screen, source: source, engine: .shared)
+            let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: Self.recents())
             rail.reducesMotion = { true }
             let held = ReactionRailOverlay.Source(view: pressed, lift: pressed.bounds, anchor: pressed.bounds)
             var liked = 0
@@ -194,7 +197,9 @@ struct SnapReactionRailTests {
             let screen = Screen()
             window.rootViewController = screen
             screen.like = SnapReactionRail.LikeState(count: 1_240, liked: true)
-            let rail = SnapReactionRail(host: screen, source: Self.source(counts: [:]), engine: .shared)
+            let rail = SnapReactionRail(
+                host: screen, source: Self.source(counts: [:]), engine: .shared, recents: Self.recents()
+            )
             let items = rail.items(for: PostID("p"))
             #expect(items.count == ReactionRailLayout.maxEmotes)
             let like = try #require(items.first)
@@ -214,7 +219,9 @@ struct SnapReactionRailTests {
             window.rootViewController = screen
             let pressed = UIView(frame: CGRect(x: 250, y: 760, width: 44, height: 44))
             screen.view.addSubview(pressed)
-            let rail = SnapReactionRail(host: screen, source: Self.source(counts: [:]), engine: .shared)
+            let rail = SnapReactionRail(
+                host: screen, source: Self.source(counts: [:]), engine: .shared, recents: Self.recents()
+            )
             rail.reducesMotion = { true }
             let held = ReactionRailOverlay.Source(view: pressed, lift: pressed.bounds, anchor: pressed.bounds)
             var liked = 0
@@ -261,6 +268,7 @@ struct SnapReactionRailTests {
             #expect(hold.cancelsTouchesInView, "the lift after the hold still likes")
             let like = try #require(group.actionElements.first { $0.action == .like })
             #expect(like.accessibilityCustomActions?.map(\.name) == ["React"])
+            #expect(group.likeHoldFinger === hold, "the hold's finger is not the one the panel follows")
             var actions: [SnapAuthorLineActions.Action] = []
             let page = group.onAction
             group.onAction = { action in
@@ -297,6 +305,7 @@ struct SnapReactionRailTests {
             feed.view.addSubview(cell)
             cell.layoutIfNeeded()
             let hold = try #require(cell.card.onLikeHold, "the card's ♥ has no long press")
+            #expect(cell.card.likeHoldFinger is UILongPressGestureRecognizer, "the chip's finger is not handed over")
             var stakes: [Int] = []
             cell.card.onStake = { stakes.append($0) }
             feed.reactionRail.reducesMotion = { true }
@@ -308,6 +317,102 @@ struct SnapReactionRailTests {
             #expect(stakes == [cell.card.stakeTapAmount], "the rail's ❤️ is not the card's ♥")
             feed.reactionRail.close(animated: false)
             #expect(await settle { !feed.reactionRail.isOpen })
+        }
+    }
+
+    // MARK: - The full panel (#3078)
+
+    /// The rail offers the panel — the chevron, the pull — and the panel's
+    /// first section is the post's reactions, a row of them, the rail's
+    /// seven leading in the same order, ❤️ in its place among them.
+    @Test func theRailOffersThePanelWithThePostsReactionsLeadingIt() async throws {
+        try await hosting { window in
+            let screen = Screen()
+            window.rootViewController = screen
+            let pressed = UIView(frame: CGRect(x: 250, y: 760, width: 44, height: 44))
+            screen.view.addSubview(pressed)
+            let pool = SnapShortcutRailView.reactionPool().filter { $0.id != SnapQuickComment.heartID }
+            let source = Self.source(counts: [pool[2].id: 40, pool[5].id: 9])
+            let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: Self.recents())
+            rail.reducesMotion = { true }
+            rail.open(for: PostID("p"), from: ReactionRailOverlay.Source(
+                view: pressed, lift: pressed.bounds, anchor: pressed.bounds
+            )) {}
+            let overlay = try #require(rail.debugOverlay)
+            #expect(overlay.showsExpandButton && overlay.rail.debugExpandShown, "no chevron, no pull")
+            let row = overlay.leadingRow(limit: 8)
+            #expect(Array(row.prefix(7)) == overlay.rail.items, "the rail's emotes do not lead the panel")
+            #expect(row.count == 8 && row.filter(\.isLike).count == 1, "❤️ is not in the panel's row, once")
+            let reactions = source.reactions(for: PostID("p"), limit: 7)
+            #expect(row.filter { !$0.isLike } == reactions, "the post's reactions are not the row's, in order")
+            #expect(reactions.first?.emote == pool[2] && reactions.first?.count == 40)
+            rail.close(animated: false)
+            #expect(await settle { !rail.isOpen })
+        }
+    }
+
+    /// A tap in the panel reacts ONCE, the page's way, lands in the viewer's
+    /// recents, and closes; the pager let go.
+    @Test func aTapInThePanelReactsOnceThePagesWay() async throws {
+        try await hosting { window in
+            let screen = Screen()
+            window.rootViewController = screen
+            let pressed = UIView(frame: CGRect(x: 250, y: 300, width: 44, height: 44))
+            screen.view.addSubview(pressed)
+            let recents = Self.recents()
+            let source = Self.source(counts: [:])
+            let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: recents)
+            rail.reducesMotion = { true }
+            var liked = 0
+            rail.open(for: PostID("p"), from: ReactionRailOverlay.Source(
+                view: pressed, lift: pressed.bounds, anchor: pressed.bounds
+            )) { liked += 1 }
+            let overlay = try #require(rail.debugOverlay)
+            overlay.expand()
+            #expect(overlay.isExpanded)
+            #expect(overlay.debugPanel != nil)
+            // The panel's first section is the rail's row, then the source's next.
+            let row = overlay.leadingRow(limit: 8)
+            let index = try #require(row.indices.dropFirst(2).first { !row[$0].isLike })
+            let picked = row[index].emote
+            overlay.debugPick(at: IndexPath(item: index, section: 0))
+            overlay.debugPick(at: IndexPath(item: index + 1, section: 0))
+            #expect(screen.reactions == ["\(picked.insertionText)→p"], "the panel did not react exactly once")
+            #expect(liked == 0, "a reaction in the panel liked the post")
+            #expect(recents.ids.first == picked.id, "the pick is not among the viewer's recents")
+            #expect(await settle { !rail.isOpen }, "the panel did not close after the reaction")
+            #expect(await settle { !screen.pagerScrollLock.holders.contains(.reactionRail) }, "the pager stays held")
+        }
+    }
+
+    /// ❤️ in the panel is the page's like too: the pressed ♥'s own tap,
+    /// once, no comment, no recent; then the close.
+    @Test func theHeartInThePanelIsThePagesLike() async throws {
+        try await hosting { window in
+            let screen = Screen()
+            window.rootViewController = screen
+            let pressed = UIView(frame: CGRect(x: 250, y: 300, width: 44, height: 44))
+            screen.view.addSubview(pressed)
+            let recents = Self.recents()
+            let rail = SnapReactionRail(
+                host: screen, source: Self.source(counts: [:]), engine: .shared, recents: recents
+            )
+            rail.reducesMotion = { true }
+            var liked = 0
+            rail.open(for: PostID("p"), from: ReactionRailOverlay.Source(
+                view: pressed, lift: pressed.bounds, anchor: pressed.bounds
+            )) {
+                liked += 1
+                screen.like = SnapReactionRail.LikeState(count: 15, liked: true)
+            }
+            let overlay = try #require(rail.debugOverlay)
+            overlay.expand()
+            let index = try #require(overlay.rail.likeIndex)
+            overlay.debugPick(at: IndexPath(item: index, section: 0))
+            #expect(liked == 1 && screen.reactions.isEmpty, "❤️ in the panel is not the page's like")
+            #expect(recents.ids.first != SnapQuickComment.heartID, "the like was kept as a recent")
+            #expect(overlay.rail.items[index].count == 15 && overlay.rail.items[index].isMine)
+            #expect(await settle { !rail.isOpen }, "the like did not close the panel")
         }
     }
 }

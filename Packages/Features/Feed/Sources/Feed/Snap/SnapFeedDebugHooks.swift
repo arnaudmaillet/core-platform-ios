@@ -367,10 +367,10 @@ final class SnapFeedDebugHooks {
         }
     }
 
-    /// `-reaction-rail-demo [delay] [react|like|close|stay]` (#3077): the
-    /// active page's ♥ held once a page is active, then its first emote
-    /// tapped, its ❤️ tapped (the page's like), a tap outside or nothing —
-    /// the rail filmed without an injected touch.
+    /// `-reaction-rail-demo [delay] [react|like|close|stay|pull|…]` (#3077,
+    /// #3078): the active page's ♥ held once a page is active, then what the
+    /// step says (`SnapReactionRail.playDemo`) — the rail and the panel
+    /// filmed without an injected touch.
     private func armReactionRailDemo(_ arguments: [String]) {
         guard !didDebugReactionRail, LaunchArgument.reactionRailDemo.isPassed(in: arguments) else { return }
         didDebugReactionRail = true
@@ -385,17 +385,7 @@ final class SnapFeedDebugHooks {
                       self.host.orderedIDs.indices.contains(index) else { return }
                 self.host.debugOpenReactionRail(for: self.host.orderedIDs[index])
                 print("[qa] -reaction-rail-demo: held, open=\(self.host.reactionRail.isOpen)")
-                guard then != "stay" else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-                    guard let overlay = self?.host.reactionRail.debugOverlay else { return }
-                    switch then {
-                    case "react": overlay.rail.debugTap(overlay.rail.likeIndex == 0 ? 1 : 0)
-                    case "like": overlay.rail.debugTap(overlay.rail.likeIndex ?? 0)
-                    default: overlay.debugTapOutside()
-                    }
-                    guard let like = overlay.rail.likeIndex.map({ overlay.rail.items[$0] }) else { return }
-                    print("[qa] -reaction-rail-demo: \(then), ❤️ \(like.count ?? 0) mine=\(like.isMine)")
-                }
+                self.host.reactionRail.playDemo(then)
             }
         }
     }

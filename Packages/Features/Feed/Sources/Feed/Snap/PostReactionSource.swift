@@ -8,11 +8,20 @@ import EmoteKit
 /// touching the rail.
 @MainActor
 protocol PostReactionSource: AnyObject {
-    /// The rail for `post`: its most used emotes, most counted first, then
-    /// the free slots filled; at most `ReactionRailLayout.maxEmotes`.
-    func rail(for post: PostID) -> [ReactionRailItem]
+    /// `post`'s reactions: its most used emotes, most counted first, then
+    /// the free places filled; `limit` at most. The rail shows the first
+    /// seven, the full panel's first section a row (#3078): the same order,
+    /// so the rail's emotes lead the panel's.
+    func reactions(for post: PostID, limit: Int) -> [ReactionRailItem]
     /// The viewer gave `emote` to `post`.
     func didReact(_ emote: Emote, on post: PostID)
+}
+
+extension PostReactionSource {
+    /// The rail for `post`: at most `ReactionRailLayout.maxEmotes`.
+    func rail(for post: PostID) -> [ReactionRailItem] {
+        reactions(for: post, limit: ReactionRailLayout.maxEmotes)
+    }
 }
 
 /// The rail's data SIMULATED (the owner, 2026-12-21: « Continue à simuler
@@ -53,8 +62,7 @@ final class SimulatedPostReactions: PostReactionSource {
         SnapShortcutRailView.reactionPool(in: catalog).filter { $0.id != SnapQuickComment.heartID }
     }
 
-    func rail(for post: PostID) -> [ReactionRailItem] {
-        let limit = ReactionRailLayout.maxEmotes
+    func reactions(for post: PostID, limit: Int) -> [ReactionRailItem] {
         let pool = self.pool
         let mine = given[post] ?? []
         let poolIDs = Set(pool.map(\.id))
