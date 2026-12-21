@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
 import simd
 
 /// One shape of a flower's pass (#2863), as the shader reads it
@@ -399,8 +400,11 @@ extension MapFacesScene {
         }
         var drawn = MapFlowerShadows.draw(flowers)
         flowerDots = drawn.dots
-        // Under everything the pass draws, taken by no tap.
-        if let reticle { drawn.pass.instances.insert(MapFreeNavReticle.instance(at: reticle), at: 0) }
+        // Under everything the pass draws, taken by no tap — at rest; over
+        // the faces while the viewer aims (#3073, `reticleOverFaces`).
+        if let reticle = reticleUnderFaces(at: CACurrentMediaTime()) {
+            drawn.pass.instances.insert(reticle, at: 0)
+        }
         return drawn.pass
     }
 

@@ -1,3 +1,4 @@
+import DesignSystem
 import LaunchArguments
 @preconcurrency import MapboxMaps
 import UIKit
@@ -112,6 +113,12 @@ extension MapboxCanvas {
         installDoubleTapZoom()
         mapView.gestures.options.panDecelerationFactor = MapFreeNav.glideDeceleration
         refreshFreeNavReticle()
+        // The reticle's ring has become the heard face's halo (#3073): one
+        // light tap — never under a finger (a long press hearing its face).
+        faces.onReticleHandedOver = { [weak self] in
+            guard self?.fingerWatch.isDown != true else { return }
+            Haptics.play(.step)
+        }
         // Every camera change: the move's first, the glide's speed.
         map.onCameraChanged.observe { [weak self] change in
             self?.freeNavCameraChanged(change.cameraState)

@@ -1,5 +1,6 @@
 import CoreLocation
 import LaunchArguments
+@preconcurrency import MapboxMaps
 import UIKit
 
 // A heard text post's tile on the canvas (#2952): the words reach the faces
@@ -29,10 +30,14 @@ extension MapboxCanvas {
     /// `-map-heard-text [delay]` (#2952): `delay` s after the map loads (8
     /// by default), the text post nearest the focus spot is heard — its
     /// tile for the captures, where no touch can be injected.
-    /// `-map-heard-text-pick short|truncated|marked`: the nearest short
-    /// post, the nearest whose last line is cut with "…", or the nearest
-    /// wearing its author's mark (someone the viewer knows). `shown` gets
-    /// the face once its tile shows.
+    /// `-map-heard-text-pick short|truncated|marked|voice`: the nearest short
+    /// post, the nearest whose last line is cut with "…", the nearest
+    /// wearing its author's mark (someone the viewer knows), or the nearest
+    /// with a sound (a voice post, #3070). With `-map-heard-text-aim`
+    /// (#3073), the camera first brings it onto the reticle, as a pan let go
+    /// there would; `-map-heard-text-then <seconds>` hears the next nearest
+    /// post that much later, where it stands. `shown` gets the face once
+    /// its tile shows.
     func startHeardTextIfAsked(
         isText: @escaping @MainActor (String) -> Bool, shown: @escaping @MainActor (String) -> Void
     ) {
@@ -40,31 +45,52 @@ extension MapboxCanvas {
         let delay = LaunchArgument.mapHeardText.doubleValue() ?? 8
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard let self else { return }
-            let spot = focusSpot
-            let pick = LaunchArgument.mapHeardTextPick.value()
-            let texts = focusCandidates().filter { candidate in
-                guard isText(candidate.id), candidate.id != faces.topIDs.first,
-                      let tile = faces.textTiles.tiles[candidate.id] else { return false }
-                switch pick {
-                case "short": return tile.isShort
-                case "fade", "truncated": return tile.isTruncated
-                case "marked": return faces.authors.marks[candidate.id] != nil
-                default: return true
-                }
-            }
-            guard let target = texts.min(by: { Self.distance($0.centre, spot) < Self.distance($1.centre, spot) }) else {
-                return print("MAPFACES heard-text none")
-            }
-            print("MAPFACES heard-text target=\(target.id)")
-            focusNav.hear(target.id)
+            let aims = LaunchArgument.mapHeardTextAim.isPassed()
+            guard let self, let target = debugHearText(
+                isText: isText, pick: LaunchArgument.mapHeardTextPick.value(), aims: aims
+            ) else { return }
             try? await Task.sleep(for: .seconds(2))
-            let tile = faces.textTiles.tiles[target.id]
+            let tile = faces.textTiles.tiles[target]
             let size = tile.map { String(format: "%.0fx%.0f", $0.width, $0.height) } ?? "-"
             print("MAPFACES heard-text shown=\(faces.topIDs.first ?? "-") tile=\(size) lines=\(tile?.lines.count ?? 0)"
                 + " truncated=\(tile?.isTruncated ?? false) short=\(tile?.isShort ?? false)")
-            shown(target.id)
+            shown(target)
+            guard let then = LaunchArgument.mapHeardTextThen.doubleValue() else { return }
+            try? await Task.sleep(for: .seconds(max(then - 2, 0)))
+            // Any face of the next nearest post, a media's too, where it
+            // stands: the first shrinks back on the screen.
+            _ = debugHearText(isText: { _ in true }, pick: nil, aims: false)
         }
+    }
+
+    /// The text post nearest the focus spot that `pick` asks for, other
+    /// than the face heard, heard now — brought onto the reticle first with
+    /// `-map-heard-text-aim`. Its id; nil: none.
+    private func debugHearText(isText: (String) -> Bool, pick: String?, aims: Bool) -> String? {
+        let spot = focusSpot
+        let texts = focusCandidates().filter { candidate in
+            guard isText(candidate.id), candidate.id != faces.topIDs.first else { return false }
+            let tile = faces.textTiles.tiles[candidate.id]
+            switch pick {
+            case "short": return tile?.isShort == true
+            case "fade", "truncated": return tile?.isTruncated == true
+            case "marked": return faces.authors.marks[candidate.id] != nil
+            case "voice": return faces.soundOf?(candidate.id) == true
+            default: return true
+            }
+        }
+        guard let target = texts.min(by: { Self.distance($0.centre, spot) < Self.distance($1.centre, spot) }) else {
+            print("MAPFACES heard-text none")
+            return nil
+        }
+        print("MAPFACES heard-text target=\(target.id)")
+        if aims, let shift = MapPressedFaceGlide.shift(bringing: target.centre, onto: spot) {
+            let centre = map.point(for: map.cameraState.center)
+            let aimed = map.coordinate(for: CGPoint(x: centre.x + shift.dx, y: centre.y + shift.dy))
+            move(to: CameraOptions(center: aimed), motion: .instant)
+        }
+        focusNav.hear(target.id)
+        return target.id
     }
 
     private static func distance(_ lhs: CGPoint, _ rhs: CGPoint) -> CGFloat {
@@ -83,4 +109,10 @@ extension LaunchArgument {
     /// With `-map-heard-text`: `<seconds>` after the tile shows, it is opened
     /// as a tap opens it (the native push, #3019); `-text-swipe-demo` closes it.
     static let mapHeardTextOpen = LaunchArgument("-map-heard-text-open")
+    /// With `-map-heard-text` (#3073): the post is brought onto the reticle
+    /// before it is heard.
+    static let mapHeardTextAim = LaunchArgument("-map-heard-text-aim")
+    /// With `-map-heard-text`: `<seconds>` after the first, the next nearest
+    /// post is heard where it stands (#3070: the first shrinks back).
+    static let mapHeardTextThen = LaunchArgument("-map-heard-text-then")
 }

@@ -265,6 +265,10 @@ extension MapFacesScene {
             viewSize: CGSize(width: frame.width, height: frame.height)
         )
         uniforms.cuts.w = Float(renderer.pixelsPerPoint)
+        // The reticle's ring becoming it (#3073).
+        if let reticle, let blend = reticleHandover.blend(at: CACurrentMediaTime()) {
+            uniforms.fromReticle(at: reticle, blend: blend)
+        }
         return uniforms
     }
 
