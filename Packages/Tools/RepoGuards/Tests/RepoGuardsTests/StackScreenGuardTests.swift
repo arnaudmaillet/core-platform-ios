@@ -31,6 +31,7 @@ struct StackScreenGuardTests {
         "PersonListPageViewController": "a page of the lists behind a hero header's counters (#2237)",
         "PostDetailViewController": "the feed's side panel",
         "SideDrawerContainerViewController": "the drawer's container",
+        "LeavingScreenSafetyNet": "an invisible child the leaving-screen lock adds to a screen, never shown (#3042)",
         "LensLabPage": "a page of the DEBUG lens bench",
         "VoiceLabViewController": "the DEBUG voice bench's root, alone in the window (#2101)",
         "TopFadeLabViewController": "the DEBUG top-fade bench's root, alone in the window (#2286)",
