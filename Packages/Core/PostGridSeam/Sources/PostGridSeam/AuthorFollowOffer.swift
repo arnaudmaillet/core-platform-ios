@@ -41,6 +41,19 @@ public enum AuthorFollowOffer: Equatable, Sendable {
         }
     }
 
+    /// Whether a host's button draws this offer, as `wording` says the host
+    /// is: where the line under the name speaks the relation (`.follow`: the
+    /// media page's author line, a list's band), the button is Follow and
+    /// nothing else — Requested is the line's word ("Requested",
+    /// `AuthorContextLine.requested`), withdrawn from the profile (the owner,
+    /// 2026-12-19: « on va juste mettre le bouton follow et le faire
+    /// disparaître (plus d'état) et on va mettre le label requested en
+    /// dessous du username »). A host with no such line (a text page's
+    /// caption row, `.offer`) keeps its Requested button.
+    public func showsButton(wording: Wording) -> Bool {
+        wording == .follow ? (self == .follow || self == .followBack) : showsButton
+    }
+
     /// Whether a button stands in the band at rest.
     public var showsButton: Bool {
         switch self {

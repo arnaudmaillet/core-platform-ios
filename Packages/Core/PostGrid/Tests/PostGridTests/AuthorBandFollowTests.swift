@@ -57,12 +57,14 @@ struct AuthorBandFollowTests {
         #expect(hidden == [false, false])
     }
 
-    /// The button for each offer: tinted while it invites, quiet once
-    /// requested, none at all for nothing or followed.
+    /// The button for each offer: tinted while it invites; none at all for
+    /// nothing, followed or requested — the band's line says "Requested"
+    /// (the owner, 2026-12-19: Follow is the one state where the line speaks
+    /// the relation).
     @Test(arguments: [
         (AuthorFollowOffer.follow, "Follow", false),
-        (.followBack, "Follow back", false),
-        (.requested, "Requested", true),
+        // The band's line says "Follows you": its Follow says Follow (#3036).
+        (.followBack, "Follow", false),
     ])
     func theBandShowsTheButtonForItsOffer(_ offer: AuthorFollowOffer, _ title: String, _ quiet: Bool) {
         let band = Self.band()
@@ -76,7 +78,7 @@ struct AuthorBandFollowTests {
         #expect(band.model?.followOffer == offer, "a stand-in copying the row's model would lose it")
     }
 
-    @Test(arguments: [AuthorFollowOffer.none, .following])
+    @Test(arguments: [AuthorFollowOffer.none, .following, .requested])
     func noButtonForNothingOrFollowed(_ offer: AuthorFollowOffer) {
         let band = Self.band()
         band.setFollowOffer(.follow, animated: false)
@@ -127,9 +129,9 @@ struct AuthorBandFollowTests {
 
     // MARK: - What it does
 
-    /// A tap on Follow or Follow back is the host's follow; Requested's tap
-    /// is its menu, which offers to cancel the request.
-    @Test func aTapFollowsAndRequestedOffersToCancel() throws {
+    /// A tap on Follow or Follow back is the host's follow; Requested shows
+    /// no button and no menu — the profile withdraws a request (2026-12-19).
+    @Test func aTapFollowsAndRequestedShowsNoButton() throws {
         let band = Self.band()
         var follows = 0
         band.onFollowTapped = { follows += 1 }
@@ -141,13 +143,10 @@ struct AuthorBandFollowTests {
         #expect(!band.debugFollowButton.showsMenuAsPrimaryAction)
 
         band.setFollowOffer(.requested, animated: false)
-        band.debugFollowButton.debugTap()
-        #expect(follows == 2, "Requested followed again")
         let button = band.debugFollowButton
-        #expect(button.showsMenuAsPrimaryAction)
-        let cancel = try #require(button.menu?.children.first as? UIAction)
-        #expect(cancel.title == "Cancel Request")
-        #expect(cancel.attributes.contains(.destructive))
+        #expect(button.isHidden, "a Requested button on a band whose line says it")
+        #expect(button.menu == nil && !button.showsMenuAsPrimaryAction)
+        #expect(follows == 2)
     }
 
     /// FOLLOWED ON SCREEN: "✓ Following" for a moment, then the button folds
@@ -176,9 +175,9 @@ struct AuthorBandFollowTests {
         #expect(!button.isConfirming)
     }
 
-    /// A PRIVATE ACCOUNT: the optimistic "✓ Following" gives way to
-    /// "Requested", which stays.
-    @Test func aPrivateAccountTurnsTheConfirmationIntoRequested() {
+    /// A PRIVATE ACCOUNT: the optimistic "✓ Following" gives way to no
+    /// button — the band's line says "Requested".
+    @Test func aPrivateAccountTurnsTheConfirmationIntoNoButton() {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
         window.isHidden = false
         defer { window.isHidden = true }
@@ -191,10 +190,8 @@ struct AuthorBandFollowTests {
         band.setFollowOffer(.requested, animated: true)
         clock.advance(5)
         let button = band.debugFollowButton
-        #expect(!button.isHidden, "Requested folded away")
+        #expect(button.isHidden, "a Requested button stayed on the band")
         #expect(!button.isConfirming)
-        #expect(button.content.title == "Requested")
-        #expect(button.isSelected)
     }
 
     /// AN ANSWER THAT LANDS ON SCREEN brings Follow back in WHERE IT STANDS,
@@ -242,6 +239,6 @@ struct AuthorBandFollowTests {
         band.setFollowOffer(.follow, animated: false)
         #expect(band.debugFollowButton.accessibilityLabel == "Follow Ava Moreau")
         band.setFollowOffer(.followBack, animated: false)
-        #expect(band.debugFollowButton.accessibilityLabel == "Follow Ava Moreau back")
+        #expect(band.debugFollowButton.accessibilityLabel == "Follow Ava Moreau")
     }
 }

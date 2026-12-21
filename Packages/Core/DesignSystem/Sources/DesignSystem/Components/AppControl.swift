@@ -352,13 +352,7 @@ open class AppControl: UIButton {
     /// arranged views and its own size, but its parent stack moved it in a
     /// second, unanimated pass — the whole row jumped aside, then slid back
     /// (filmed, the owner 2026-10-24).
-    var layoutRoot: UIView? {
-        var view = superview
-        while let current = view, current is UIStackView, let parent = current.superview {
-            view = parent
-        }
-        return view
-    }
+    var layoutRoot: UIView? { stackLayoutRoot }
 
     // MARK: - Selected and enabled
 
@@ -862,5 +856,18 @@ private final class HoldDelegate: NSObject, UIGestureRecognizerDelegate {
     ) -> Bool {
         guard let control, let view = other.view else { return false }
         return view.isDescendant(of: control)
+    }
+}
+
+public extension UIView {
+    /// Where a change of this view's size is laid out, animated: past the
+    /// stacks it sits in, to the view holding the outermost (`AppControl`'s,
+    /// and UIKit's own glass Follow's, #3035).
+    var stackLayoutRoot: UIView? {
+        var view = superview
+        while let current = view, current is UIStackView, let parent = current.superview {
+            view = parent
+        }
+        return view
     }
 }

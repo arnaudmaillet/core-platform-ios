@@ -49,6 +49,11 @@ public struct BrandTheme: Sendable, Equatable {
     /// on white; the same hue. Increased Contrast deepens it further in the
     /// light and lifts it in the dark, as `primary`.
     public let primaryText: Shade
+    /// The primary as TEXT ON A DARK GROUND, whatever the appearance (the
+    /// owner, 2026-12-19): over media and on the glass over it, where the
+    /// primary itself reads too deep (3.58:1 on 3A3A3C). The same hue,
+    /// lifted; lifted further under Increased Contrast.
+    public let primaryTextOnDark: Shade
     /// The primary filled button's ground: the primary, deepened under
     /// Increased Contrast in BOTH appearances, so its white label reads —
     /// the tint's lifted dark IC value would carry it under 3:1.
@@ -153,6 +158,7 @@ public struct BrandTheme: Sendable, Equatable {
         name: "pink",
         primary: Shade(0xFF4A8D, 0xFF4A8D, ic: (0xC4084E, 0xFF5795)),
         primaryText: Shade(0xE80E5F, 0xFF4A8D, ic: (0xC4084E, 0xFF5795)),
+        primaryTextOnDark: Shade(0xFF80AF, 0xFF80AF, ic: (0xFFA3C5, 0xFFA3C5)),
         primaryFill: Shade(0xFF4A8D, 0xFF4A8D, ic: (0xC4084E, 0xC4084E)),
         primarySolid: Shade(0xFF4A8D, 0xFF4A8D),
         onPrimary: Shade(0xFFFFFF, 0xFFFFFF),

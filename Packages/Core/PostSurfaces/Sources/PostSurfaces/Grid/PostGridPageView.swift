@@ -2595,10 +2595,10 @@ final public class PostGridPageView: UIView {
             // The ROW's own height when it is realized — see the profile's
             // twin, and `RevealDismissCardView.init`.
             height: cell(for: postID)?.bounds.height,
-            // The row's relation mark (#2300) and its Follow (#2419): a
-            // badge or a button changing in the landing frame is the pop.
-            authorMark: (cell(for: postID) as? PostGridListRowCell)?.authorRelationMark
-                ?? authorMarks?.mark(for: post.authorID) ?? .none,
+            // The row's line under the name (#3036) and its Follow (#2419):
+            // a line or a button changing in the landing frame is the pop.
+            authorContext: (cell(for: postID) as? PostGridListRowCell)?.authorContextLine
+                ?? authorMarks?.contextLine(for: post.authorID) ?? .handle,
             authorFollow: standInAuthorFollow(for: post)
         )
     }
@@ -4420,15 +4420,15 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         let pipeline = imagePipeline
         let pool = videoPool
         let comments = post.kind == .text ? topComments?(post.id) ?? [] : []
-        // The band in small wears the card's relation mark (#2300).
-        let authorMark = (collectionView.cellForItem(at: indexPath) as? PostGridListRowCell)?.authorRelationMark
-            ?? authorMarks?.mark(for: post.authorID) ?? .none
+        // The band in small says the card's line (#3036).
+        let authorContext = (collectionView.cellForItem(at: indexPath) as? PostGridListRowCell)?.authorContextLine
+            ?? authorMarks?.contextLine(for: post.authorID) ?? .handle
         return UIContextMenuConfiguration(
             identifier: post.id.rawValue as NSString,
             previewProvider: {
                 PostPreviewViewController(
                     post: post, imagePipeline: pipeline, width: width, videoPlayback: pool, comments: comments,
-                    authorMark: authorMark
+                    authorContext: authorContext
                 )
             },
             actionProvider: { [weak self] _ in self?.tileMenu(for: post, at: indexPath) }

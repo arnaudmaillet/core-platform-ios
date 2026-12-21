@@ -34,6 +34,18 @@ import UIKit
 /// row's footnote line, left of its ♥ count, as tall as the line: the host
 /// pins its height to the line's, so the line never grows while it shows,
 /// confirms or folds, and the caption under it never moves.
+///
+/// ONE WORD PER HOST (#3035, #3036): a host whose line under the name says
+/// "Follows you" (`AuthorContextLine`) says "Follow" for Follow back
+/// (`wording: .follow`) — the media page's author line and a list row's
+/// band; a text page's caption row keeps "Follow back" (`.offer`).
+///
+/// OVER MEDIA IS ANOTHER BUTTON (#3035, the owner on device, 2026-12-19):
+/// the media page's author line wears UIKit's own glass button
+/// (`AuthorFollowGlassButton`), never this one, and it shows no "✓
+/// Following": it goes at once. The two share the offer's words and
+/// VoiceOver (`AuthorFollowOffer+Button`) and the request's menu
+/// (`AuthorFollowOffer.cancelRequestMenu`).
 public final class AuthorFollowButton: AppButton {
     /// How long "✓ Following" stays before the button folds (#2409's
     /// confirmation, the same here).
@@ -42,23 +54,29 @@ public final class AuthorFollowButton: AppButton {
     /// The offer drawn now.
     public private(set) var offer: AuthorFollowOffer = .none
     /// Whether "✓ Following" is on show, waiting for its fold.
-    public private(set) var isConfirming = false
+    public var isConfirming: Bool { confirmation.isConfirming }
     /// Told on a tap on Follow or Follow back: the host follows.
     public var onFollow: (() -> Void)?
     /// Told when the viewer confirms cancelling a request from the menu.
     public var onCancelRequest: (() -> Void)?
     /// Who the button follows, for VoiceOver ("Follow Ava Moreau").
     public var personName: String? { didSet { applyAccessibility() } }
+    /// How the host words Follow back (#3035): "Follow back", or "Follow"
+    /// where the line under the name says "Follows you".
+    public let wording: AuthorFollowOffer.Wording
 
-    private var fold: LoadingTimer?
+    /// The confirmation's beat, shared with the glass button.
+    private let confirmation = AuthorFollowConfirmation()
 
     /// - Parameters:
     ///   - size: `.row` for a band, `.compact` for a line of words.
     ///   - aspect: the row action's tinted ground; `.pill(.prominent)` where
     ///     it is the page's one Follow (#2409) — the full-screen page's author
     ///     line (#2651).
-    public init(size: AppButton.Size = .row, aspect: AppButton.Aspect = .rowAction) {
-        super.init(aspect: aspect, size: size, content: .title(Self.title(for: .follow)))
+    ///   - wording: how Follow back is worded here (#3035).
+    public init(size: AppButton.Size = .row, aspect: AppButton.Aspect = .rowAction, wording: AuthorFollowOffer.Wording = .offer) {
+        self.wording = wording
+        super.init(aspect: aspect, size: size, content: .title(Self.title(for: .follow, wording: wording)))
         // The trailing edge stays put through every morph: the "…" (the
         // band's) or the ♥ count (the caption row's) is there.
         morphAnchor = .trailing
@@ -70,6 +88,14 @@ public final class AuthorFollowButton: AppButton {
         addAction(UIAction { [weak self] _ in self?.tapped() }, for: .primaryActionTriggered)
     }
 
+    /// Runs `work` as the button settles: now, or — while "✓ Following" is
+    /// on show — as the button folds, so a host's line changes in the same
+    /// beat (#3035: "Follows you" becomes "Friends" as the button folds). A
+    /// later call replaces an earlier one still waiting.
+    public func atFold(_ work: @escaping @MainActor () -> Void) {
+        confirmation.atFold(work)
+    }
+
     /// Draws `offer`: animated when the change is seen on screen, at once
     /// otherwise (a row filled afresh, a reuse).
     public func show(_ offer: AuthorFollowOffer, animated: Bool) {
@@ -79,11 +105,11 @@ public final class AuthorFollowButton: AppButton {
         let seen = animated && window != nil
         // A confirmation under way gives way to whatever comes next: a
         // private account's "Requested", an unfollow, a reuse.
-        cancelFold()
+        confirmation.cancel()
         applyMenu()
         applyAccessibility()
-        if offer.showsButton {
-            let content = AppButton.Content.title(Self.title(for: offer))
+        if offer.showsButton(wording: wording) {
+            let content = AppButton.Content.title(Self.title(for: offer, wording: wording))
             let selected = offer == .requested
             if isHidden {
                 setContent(content, selected: selected, animated: false)
@@ -96,13 +122,10 @@ public final class AuthorFollowButton: AppButton {
         // Followed from the button's own invitation, on screen: say so, then
         // fold (#2419, as #2409's).
         if offer.confirmsFollow(from: old), seen, !isHidden {
-            isConfirming = true
             setContent(AppButton.Content(title: "Following", symbol: AppSymbol.check.rawValue), selected: true, animated: true)
-            fold = loadClock.schedule(Self.confirmationDuration) { [weak self] in
+            confirmation.begin(on: loadClock) { [weak self] seen in
                 guard let self else { return }
-                fold = nil
-                isConfirming = false
-                foldAway(animated: window != nil)
+                foldAway(animated: seen && window != nil)
             }
             return
         }
@@ -133,12 +156,6 @@ public final class AuthorFollowButton: AppButton {
         AppearMotion.disappear(ghost, reducesMotion: reduced, completion: { _ in ghost.removeFromSuperview() })
     }
 
-    private func cancelFold() {
-        fold?.cancel()
-        fold = nil
-        isConfirming = false
-    }
-
     private func tapped() {
         switch offer {
         case .follow, .followBack: onFollow?()
@@ -149,42 +166,29 @@ public final class AuthorFollowButton: AppButton {
     /// Requested: a tap opens the menu that cancels the request, the menu
     /// itself the button's action, so no frame shows the press alone.
     private func applyMenu() {
-        guard offer == .requested else {
+        guard offer == .requested, offer.showsButton(wording: wording) else {
             showsMenuAsPrimaryAction = false
             menu = nil
             return
         }
-        let cancel = UIAction(title: "Cancel Request", image: AppSymbol.closeMark.image(role: .control), attributes: .destructive) {
-            [weak self] _ in self?.onCancelRequest?()
-        }
-        menu = UIMenu(children: [cancel])
+        menu = AuthorFollowOffer.cancelRequestMenu { [weak self] in self?.onCancelRequest?() }
         showsMenuAsPrimaryAction = true
     }
 
     private func applyAccessibility() {
-        let name = personName.map { " " + $0 } ?? ""
-        accessibilityLabel = switch offer {
-        case .follow: "Follow" + name
-        case .followBack: "Follow" + name + " back"
-        case .requested: "Requested"
-        case .following, .none: "Following"
-        }
-        accessibilityHint = offer == .requested ? "Offers to cancel your follow request." : nil
+        accessibilityLabel = offer.accessibilityLabel(personName: personName, wording: wording)
+        accessibilityHint = offer.accessibilityHint
     }
 
-    /// The words for an offer that draws a button.
-    static func title(for offer: AuthorFollowOffer) -> String {
-        offer.buttonTitle ?? "Follow"
+    /// The words for an offer that draws a button, as `wording` says them.
+    static func title(for offer: AuthorFollowOffer, wording: AuthorFollowOffer.Wording = .offer) -> String {
+        offer.buttonTitle(wording) ?? "Follow"
     }
 
     #if DEBUG
     /// The confirmation's fold, run now. Tests.
     public func debugFold() {
-        guard let fold else { return }
-        fold.cancel()
-        self.fold = nil
-        isConfirming = false
-        foldAway(animated: false)
+        confirmation.foldNow()
     }
     #endif
 }
