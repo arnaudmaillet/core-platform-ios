@@ -4,7 +4,7 @@ import Testing
 @testable import Maps
 
 /// The camera moves only for you (#2923): three shapes by distance, none
-/// past a second; after a free move the halo hops back in the comfort zone,
+/// past a second; after a free move the halo hops back in the viewfinder,
 /// the camera staying where it rested.
 struct MapCalmCameraTests {
     @Test func aStepIsAStraightEaseOf250To350Milliseconds() {
@@ -52,18 +52,18 @@ struct MapCalmCameraTests {
 
     // MARK: The hop back
 
-    /// No camera move after a free move: the halo comes back to the nearest
-    /// post in the comfort zone, a farther one left where it is.
-    @Test func theHaloHopsToTheNearestPostInTheComfortZone() {
-        let comfort = CGRect(x: 100, y: 100, width: 200, height: 300)
-        let candidates = [
-            MapFocusPick.Candidate(id: "edge", centre: CGPoint(x: 90, y: 240)),
-            MapFocusPick.Candidate(id: "inside", centre: CGPoint(x: 200, y: 360)),
-        ]
+    /// No camera move after a free move: the halo comes back to the post in
+    /// the viewfinder (#3067) — its plain outline on the reticle — and a
+    /// nearer centre whose face does not reach it is left where it is.
+    @Test func theHaloHopsToThePostInTheViewfinder() {
         let spot = CGPoint(x: 110, y: 240)
-        #expect(MapFocusPick.nearest(to: spot, among: candidates) == "edge")
-        #expect(MapFocusPick.nearest(to: spot, among: candidates, within: comfort) == "inside")
-        // None inside: the nearest anywhere.
-        #expect(MapFocusPick.nearest(to: spot, among: [candidates[0]], within: comfort) == "edge")
+        let candidates = [
+            MapFocusPick.Candidate(id: "small", centre: CGPoint(x: 132, y: 240), outline: .circle(radius: 12)),
+            MapFocusPick.Candidate(id: "large", centre: CGPoint(x: 110, y: 270), outline: .circle(radius: 24)),
+        ]
+        #expect(MapFocusPick.nearest(to: spot, among: candidates) == "small")
+        #expect(MapFocusPick.inViewfinder(.ring, spot: spot, among: candidates) == "large")
+        // None in the viewfinder: none.
+        #expect(MapFocusPick.inViewfinder(.ring, spot: spot, among: [candidates[0]]) == nil)
     }
 }

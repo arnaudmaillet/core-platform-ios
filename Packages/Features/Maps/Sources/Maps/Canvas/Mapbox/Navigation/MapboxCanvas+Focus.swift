@@ -1,9 +1,10 @@
 import UIKit
 
 // The heard focus on the Mapbox map (#2996, #3037): the canvas as the
-// navigator's host — the faces the focus may land on, the focus spot, the
-// comfort zone, and the focus put first among the three. The gestures that
-// free the map and bring the halo back are `MapboxCanvas+FreeNav`'s.
+// navigator's host — the faces the focus may land on with their plain
+// outlines (#3067), the focus spot, and the focus put first among the three.
+// The gestures that free the map and bring the halo back are
+// `MapboxCanvas+FreeNav`'s.
 
 extension MapboxCanvas: MapFocusHost {
     /// Whether the map is free now (the halo out, the sound off).
@@ -23,13 +24,6 @@ extension MapboxCanvas: MapFocusHost {
     }
 
     var defaultFocus: String? { faces.topIDs.first }
-
-    /// The comfort zone (#2923): the free map less `comfortInset` a side.
-    var focusComfortZone: CGRect? {
-        let free = topThreeViewport
-        let inset = focusNav.tuning.comfortInset
-        return free.insetBy(dx: free.width * inset, dy: free.height * inset)
-    }
 
     /// The halo out while free; the focus first among the three, at once;
     /// the heard face then.

@@ -63,7 +63,7 @@ extension MapDebugOverlay {
     // MARK: Status
 
     /// The status strip's lines, and the focus spot's line with the
-    /// comfort zone.
+    /// viewfinder.
     private func statusLines(_ drawing: inout MapDebugDrawing, _ canvas: MapboxCanvas) -> [(text: String, color: UIColor)] {
         let state = canvas.map.cameraState
         let navigator = canvas.focusNav
@@ -72,8 +72,11 @@ extension MapDebugOverlay {
         drawing.line(CGPoint(x: free.minX, y: spot.y), CGPoint(x: free.maxX, y: spot.y), MapDebugPalette.focus, width: 1,
                      dash: [8, 4])
         drawing.circle(spot, 5, MapDebugPalette.focus, width: 1.5)
-        if let comfort = canvas.focusComfortZone {
-            drawing.rect(comfort, MapDebugPalette.focus.withAlphaComponent(0.5), width: 1, dash: [2, 4])
+        // The viewfinder (#3067): a face's plain outline within the inner
+        // circle is heard, the heard one kept to the outer.
+        let viewfinder = navigator.tuning.viewfinder
+        for reach in [viewfinder.reach, viewfinder.reach + viewfinder.keepMargin] where reach > 0 {
+            drawing.circle(spot, reach, MapDebugPalette.focus.withAlphaComponent(0.5), width: 1)
         }
         drawing.label("focus spot", at: CGPoint(x: free.maxX - 50, y: spot.y), MapDebugPalette.focus, below: true)
         let mode = navigator.mode.isFree ? "free" : "heard"
