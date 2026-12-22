@@ -1156,6 +1156,7 @@ final class SnapFeedViewController: UIViewController {
         collectionView = pager
         collectionView.backgroundColor = emptyGround
         collectionView.isPagingEnabled = true
+        if SnapSharpSettle.isRequested() { pager.settleSharply(true) } // its own settle, not UIKit's paging (#3052)
         collectionView.allowsSelection = false // taps toggle playback, not selection
         collectionView.showsVerticalScrollIndicator = false
         collectionView.contentInsetAdjustmentBehavior = .never
@@ -1191,6 +1192,7 @@ final class SnapFeedViewController: UIViewController {
             ) as! SnapFeedCell
             if let self, let model = self.modelsByID[id] {
                 cell.readerTheme = self.readerTheme
+                let configuring = SnapPageSignposts.begin(.configure)
                 cell.configure(
                     with: model,
                     pipeline: pipeline,
@@ -1202,6 +1204,7 @@ final class SnapFeedViewController: UIViewController {
                     // no later one.
                     initialMediaPage: self.consumeInitialMediaPage(for: id)
                 )
+                SnapPageSignposts.end(configuring)
                 // The live count, not the one the page was loaded with.
                 cell.setPostLikeCount(self.viewModel.visibleLikeCount(for: model))
                 // A post learnt unavailable stays so on every page it lands
@@ -1882,29 +1885,6 @@ final class SnapFeedViewController: UIViewController {
     /// the rule is about what the veto ANSWERS while one is up.
     func debugSetKeyboardOnScreen(_ onScreen: Bool) { isKeyboardOnScreen = onScreen }
 
-    /// Walks the page swipe a finger drives on a text page, animated settle
-    /// included.
-    ///
-    /// The only gesture that moves a text page is its stream's drag at an end
-    /// (#2844), and a synthetic drag cannot produce it — so the window that matters most
-    /// here, the half-second while the settle animates and the model has
-    /// already arrived at the destination, had no scripted route at all. Every
-    /// defect reported inside it had to be found by watching a recording.
-    /// A positive `distance` drives up (the next post); a negative one
-    /// drives down (the previous post, #2058).
-    func debugDrivePageSwipe(steps: Int = 12, distance: CGFloat = 520) {
-        let velocity: CGFloat = distance >= 0 ? -900 : 900
-        pagerDrive.drivePageSwipe(.began, translation: 0, velocity: 0)
-        for step in 1...max(1, steps) {
-            let dy = -distance * CGFloat(step) / CGFloat(max(1, steps))
-            pagerDrive.drivePageSwipe(.changed, translation: dy, velocity: velocity)
-        }
-        pagerDrive.drivePageSwipe(.ended, translation: -distance, velocity: velocity)
-    }
-
-    /// The ceiling the pager clamps to; it builds nothing (#2855).
-    func debugReachableCeiling() -> Int { reachableCeiling() }
-
     /// The ⋯ menu's rows, as built for `id`. The menu itself is a deferred
     /// element UIKit resolves when it opens, so there is nothing to read off
     /// the button — the composition has to be asked for.
@@ -1972,23 +1952,25 @@ final class SnapFeedViewController: UIViewController {
             itemCount: orderedIDs.count
         )
         guard owner != playbackOwner else { return }
+        let handover = SnapPageSignposts.begin(.viewportHandover)
+        defer { SnapPageSignposts.end(handover) }
         if let previous = playbackOwner {
-            (lifecycleCell(at: previous) as? SnapFeedCell)?.clipStart.setOwnsViewport(false)
+            SnapPageSignposts.measure(.viewportClip) { (lifecycleCell(at: previous) as? SnapFeedCell)?.clipStart.setOwnsViewport(false) }
         }
         playbackOwner = owner
         if let owner {
-            (lifecycleCell(at: owner) as? SnapFeedCell)?.clipStart.setOwnsViewport(true)
+            SnapPageSignposts.measure(.viewportClip) { (lifecycleCell(at: owner) as? SnapFeedCell)?.clipStart.setOwnsViewport(true) }
         }
         // The sound changes hands in this same turn (#1791).
-        soundPlayback.refreshAudibleSurface()
+        SnapPageSignposts.measure(.sound) { soundPlayback.refreshAudibleSurface() }
         // The pill changes owner with the picture (#1791): one rule — the
         // page covering most of the screen — so the author and the clip
         // change hands on the same frame, in either direction — and the
         // toolbar with them, gone over a text page (#2704). Drawn first, so
         // the author's swap re-installs into the bar it set.
         if let owner, orderedIDs.indices.contains(owner), let model = modelsByID[orderedIDs[owner]] {
-            toolbarComposer.refreshTextPage(for: model, animated: true)
-            authorBar.showAuthor(model)
+            SnapPageSignposts.measure(.toolbar) { toolbarComposer.refreshTextPage(for: model, animated: true) }
+            SnapPageSignposts.measure(.authorBar) { authorBar.showAuthor(model) }
         }
     }
 
@@ -2006,7 +1988,7 @@ final class SnapFeedViewController: UIViewController {
            let held = lifecycleActiveID, orderedIDs.indices.contains(index), orderedIDs[index] == held {
             lifecycle.rebase(to: index)
         } else {
-            apply(lifecycle.setPageIndex(index))
+            SnapPageSignposts.measure(.activation) { apply(lifecycle.setPageIndex(index)) }
         }
         lifecycleActiveID = lifecycle.activeIndex.flatMap { orderedIDs.indices.contains($0) ? orderedIDs[$0] : nil }
         // The settled page owns the screen by definition, so the two agree
@@ -2026,7 +2008,7 @@ final class SnapFeedViewController: UIViewController {
         //
         // Cleaning up only when something changed means never cleaning up
         // after the change that went missing.
-        if let index { commentsCoordinator.reconcileRestingInterface(activeIndex: index) }
+        if let index { SnapPageSignposts.measure(.restingInterface) { commentsCoordinator.reconcileRestingInterface(activeIndex: index) } }
         sideList?.activePostDidChange(activePostID)
         sideListSession.activePostDidChange()
         if let activePostID { onActivePostChange?(activePostID) }
@@ -2048,7 +2030,7 @@ final class SnapFeedViewController: UIViewController {
         if let resign = transition.resign {
             // Paging within the feed: the page stays alive and a swipe away, so
             // it keeps its player and simply stops advancing.
-            lifecycleCell(at: resign)?.didResignActive(releasingPlayback: false)
+            SnapPageSignposts.measure(.resign) { lifecycleCell(at: resign)?.didResignActive(releasingPlayback: false) }
             // Paging away leaves the stakes alone: a burst stays undoable
             // while its toast is up, and its toast's end sends it (#2532).
             // A text page's resting engagement is not retired here: it keeps
@@ -2070,23 +2052,23 @@ final class SnapFeedViewController: UIViewController {
                 // (see `willDisplay`).
                 if flight.isAwaitingZoomPresentation { snapCell.setChromeHeldForFlight(true) }
             }
-            lifecycleCell(at: activate)?.willBecomeActive()
+            SnapPageSignposts.measure(.autoplay) { lifecycleCell(at: activate)?.willBecomeActive() }
             #if DEBUG
             if orderedIDs.indices.contains(activate) { debugActivations.append(orderedIDs[activate]) }
             #endif
             // The pages either side get ready NOW, at the settle, rather than
             // when UIKit's scroll heuristic happens to ask — see
             // `warmSettledWindow`.
-            warmPlanner.warmSettledWindow(around: activate)
+            SnapPageSignposts.measure(.lookahead) { warmPlanner.warmSettledWindow(around: activate) }
             // Same settle-quantized seam that drives playback: both bar
             // surfaces (identity pill above, media attribution below) follow
             // the active page.
-            settledPageChrome.updateBarChrome(at: activate)
+            SnapPageSignposts.measure(.chrome) { settledPageChrome.updateBarChrome(at: activate) }
             // And the comment ticker: activation is what triggers (or
             // re-emits) the page's queue.
             if orderedIDs.indices.contains(activate) {
                 let id = orderedIDs[activate]
-                viewModel.pageDidBecomeActive(id)
+                SnapPageSignposts.measure(.ticker) { viewModel.pageDidBecomeActive(id) }
                 // The posts the server withholds leave once the viewer is off
                 // them (#2048) — a turn later, outside this activation: the
                 // ones the items hold, and the page kept on show (`render`).
@@ -2114,7 +2096,7 @@ final class SnapFeedViewController: UIViewController {
                     // Mounting, promoting, releasing a page that has gone and
                     // the pager's own lock are ONE decision now — see
                     // `reconcileRestingInterface`.
-                    commentsCoordinator.reconcileRestingInterface(activeIndex: activate)
+                    SnapPageSignposts.measure(.restingInterface) { commentsCoordinator.reconcileRestingInterface(activeIndex: activate) }
                     if commentsEngagedID == id, commentsEngagementIsResting {
                         commentsCoordinator.lockRestingEngagement()
                     }
@@ -2123,7 +2105,7 @@ final class SnapFeedViewController: UIViewController {
                     // releases an interface the page before it left behind and
                     // gives the pager back — the case that locked the feed on a
                     // photograph for a text post two pages ago.
-                    commentsCoordinator.reconcileRestingInterface(activeIndex: activate)
+                    SnapPageSignposts.measure(.restingInterface) { commentsCoordinator.reconcileRestingInterface(activeIndex: activate) }
                 }
                 if modelsByID[id]?.mediaURL != nil, let cell = collectionView.cellForItem(
                     at: IndexPath(item: activate, section: 0)
@@ -2133,7 +2115,7 @@ final class SnapFeedViewController: UIViewController {
                     // is where the page has stopped moving and nothing is
                     // animating, which is the only moment ~115ms of layout
                     // is free.
-                    commentsCoordinator.prewarmComments(for: id, host: cell)
+                    SnapPageSignposts.measure(.commentsWarm) { commentsCoordinator.prewarmComments(for: id, host: cell) }
                 }
             }
         }

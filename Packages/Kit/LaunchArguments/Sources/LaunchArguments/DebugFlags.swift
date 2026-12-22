@@ -45,6 +45,10 @@ public enum DebugFlags {
              detail: "The full-screen reader is dark on every post: a text post on a dark ground, the bars dark "
                 + "throughout, the sheets and the composer opened from it dark too (#2879)",
              appliesAtLaunch: false),
+        Flag(argument: "-snap-sharp-settle", title: "Snap: sharp settle",
+             detail: "The full-screen reader's pages land in 0.15–0.2 s after the finger lifts, sooner for a faster "
+                + "flick, and stop dead on the page: the pager's own settle instead of UIKit's paging spring (#3052)",
+             appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with too many tabs to fit: the scroll, the selection brought in (#2694, #2953)",
