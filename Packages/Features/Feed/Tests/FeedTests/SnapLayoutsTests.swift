@@ -32,7 +32,7 @@ import UIKit
 @MainActor
 struct SnapLayoutsTests {
     static let frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-    static let heart = SnapFooterEmoteStrip.heartID
+    static let heart = SnapQuickComment.heartID
 
     // MARK: - Fixtures
 
@@ -183,8 +183,8 @@ struct SnapLayoutsTests {
 
     // MARK: - The column
 
-    /// The column keeps the sound alone (#2779): ♥, ☆ and ↗ are the bottom
-    /// bar's icons; no like pill and no emote wheel.
+    /// The column keeps the sound alone (#3044): ♥, ☆ and ↗ are the author
+    /// line's icons; no like pill and no emote wheel.
     @Test func theColumnKeepsTheSoundAlone() throws {
         let feed = Self.screen().feed
         let (chrome, footer) = try Self.page(feed)
@@ -194,7 +194,7 @@ struct SnapLayoutsTests {
         #expect(chrome.actionColumn.saveBubble.isHidden && chrome.actionColumn.shareBubble.isHidden)
         #expect(!chrome.debugWheelInstalled, "the emote wheel is still in the column")
         let roots = chrome.actionColumn.layoutInteractionRoots
-        for view in [chrome.actionColumn.authorLine, footer.emoteStrip, footer.actionGroup] as [UIView] {
+        for view in [chrome.actionColumn.authorLine, footer.commentBar.field, footer.actionGroup] as [UIView] {
             #expect(roots.contains(view), "the cell's play/pause takes \(type(of: view))'s taps")
         }
     }
@@ -367,9 +367,8 @@ struct SnapLayoutsTests {
         #expect(chrome.subtitleView.isHidden, "the stream shows beside the band")
         let line = chrome.actionColumn.authorLine
         #expect(abs(chrome.debugCommentTicker.frame.maxY - (line.frame.minY - Spacing.md)) < 0.5)
-        #expect(Set(footer.subviews.map { ObjectIdentifier($0) })
-                == [ObjectIdentifier(footer.emoteStrip), ObjectIdentifier(footer.actionGroup)],
-                "the footer holds more than the icons and the strip")
+        #expect(footer.subviews.map { ObjectIdentifier($0) } == [ObjectIdentifier(footer.commentBar)],
+                "the footer holds more than the comment row")
         let classic = Self.chrome(.classic)
         classic.updateCommentStreams(Self.streams(["so good", "GG"]))
         #expect(classic.debugCommentTicker.reservesBand, "classic lost its band")
@@ -451,129 +450,45 @@ struct SnapLayoutsTests {
         #expect(SnapFooterReveal.timing(from: 0.5, to: 1) == nil, "a move past the range animated the foot")
     }
 
-    // MARK: - The bar
+    // MARK: - The comment row (#3056)
 
-    /// 💬 opens the quick composer over the post, in its tray (#2783, the
-    /// owner 2026-12-07); its "View comments" opens the sheet. The tray's
-    /// emotes are the footer strip's, in its order, with no ❤️.
-    @Test func theCommentsIconOpensTheQuickComposer() throws {
+    /// The comment row's field opens the quick composer over the post, in
+    /// its tray (#2783, the owner 2026-12-07); its comments item the comments
+    /// sheet, each its own.
+    @Test func theCommentRowComposesAndOpensTheSheet() throws {
         let feed = Self.screen().feed
-        let (_, footer) = try Self.page(feed)
-        _ = footer.actionGroup.actionElements[SnapFooterActionGroup.Action.comments.rawValue].accessibilityActivate()
-        #expect(feed.layoutBars.debugCommentOpenings == [PostID("p1")])
-        #expect(SnapQuickComment.emotes(for: PostID("p1")).map(\.id) == footer.emoteStrip.emotes.map(\.id))
-    }
-
-    /// Beside Follow (#3056), the comment row in the emotes' place: its field
-    /// opens the same quick composer as 💬, its comments item the comments
-    /// sheet, each its own; off the flag, the page has no row.
-    @Test func theCommentRowComposesAndOpensTheSheetBesideFollow() throws {
-        let feed = Self.screen().feed
-        feed.layoutBars.actionsBesideFollow = true
         let (_, footer) = try Self.page(feed, Self.model(comments: 12))
-        let bar = try #require(footer.commentBar)
-        #expect(bar.countText == "12" && footer.emoteStrip.isHidden)
+        let bar = footer.commentBar
+        #expect(bar.countText == "12")
         bar.field.debugTap()
         #expect(feed.layoutBars.debugCommentOpenings == [PostID("p1")])
         #expect(feed.layoutBars.debugSheetOpenings.isEmpty, "the field opened the sheet")
         bar.commentsItem.debugTap()
         #expect(feed.layoutBars.debugSheetOpenings == [PostID("p1")])
         #expect(feed.layoutBars.debugCommentOpenings.count == 1, "the item opened the composer")
-        let (_, plain) = try Self.page(Self.screen().feed)
-        #expect(plain.commentBar == nil && !plain.emoteStrip.isHidden)
     }
 
-    // MARK: - The emotes
+    // MARK: - The actions
 
-    /// The wheel's reaction emotes, most counted first (stable: ties keep
-    /// the wheel's order), without the ❤️: the like is the bar's ♥, counted
-    /// by the post's real likes.
-    @Test func theEmotesAreSortedByCountAndTheLikeIsTheBarsHeart() throws {
+    /// The quick composer's emotes: the wheel's reaction emotes, most counted
+    /// first (stable: ties keep the wheel's order), without the ❤️ — the like
+    /// is the author line's ♥, counted by the post's real likes.
+    @Test func theComposersEmotesAreSortedByCountAndTheLikeIsTheHeart() throws {
         let payload = SnapShortcutRailView.payload(for: PostID("p1"))
         try #require(payload.count >= 5)
         let counts = [payload[1].id: 5, payload[2].id: 5, payload[4].id: 9]
-        let ordered = SnapFooterEmoteStrip.ordered(Array(payload.prefix(5))) { counts[$0.id] ?? 0 }
+        let ordered = SnapQuickComment.ordered(Array(payload.prefix(5))) { counts[$0.id] ?? 0 }
         #expect(ordered.map(\.id) == [payload[4], payload[1], payload[2], payload[0], payload[3]].map(\.id))
         #expect(payload.contains { $0.id == Self.heart }, "the wheel has no ❤️ to be the like")
+        let emotes = SnapQuickComment.emotes(for: PostID("p1"))
+        #expect(!emotes.contains { $0.id == Self.heart }, "the composer kept a ❤️ beside the ♥")
+        #expect(Set(emotes.map(\.id)) == Set(payload.map(\.id)).subtracting([Self.heart]), "an emote was added or lost")
 
         let feed = Self.screen().feed
         let (_, footer) = try Self.page(feed, Self.model(likes: 1_000_000))
-        let strip = footer.emoteStrip
-        #expect(!strip.emotes.contains { $0.id == Self.heart }, "the strip kept a ❤️ beside the bar's ♥")
-        #expect(Set(strip.emotes.map(\.id)) == Set(payload.map(\.id)).subtracting([Self.heart]), "an emote was added or lost")
         #expect(footer.actionGroup.count(for: .like) == 1_000_000)
         footer.setLikeCount(1_240_000)
         #expect(footer.actionGroup.count(for: .like) == 1_240_000, "the live count did not reach the ♥")
-    }
-
-    /// The counts: compact, the app's spelling, none at 0; stable per post
-    /// (fake until the backend counts reactions), a mix of none and many.
-    @Test func theCountsAreCompactAndHiddenAtZero() throws {
-        let payload = SnapShortcutRailView.payload(for: PostID("p1"))
-        let post = PostID("p1")
-        let values = payload.map { FakeEmoteCounts.count(for: $0, on: post) }
-        #expect(values == payload.map { FakeEmoteCounts.count(for: $0, on: post) }, "the fake counts moved")
-        #expect(values.contains(0) && values.contains { $0 >= 1_000 }, "no mix: \(values)")
-        let feed = Self.screen().feed
-        let (_, footer) = try Self.page(feed, Self.model(likes: 0))
-        let strip = footer.emoteStrip
-        for emote in strip.emotes {
-            let value = FakeEmoteCounts.count(for: emote, on: post)
-            #expect(strip.debugCountText(for: emote.id) == (value > 0 ? CountFormatter.compactString(for: value) : nil))
-        }
-        #expect(strip.emotes.last.map { FakeEmoteCounts.count(for: $0, on: post) == 0 } ?? false,
-                "the zeros are not at the end")
-    }
-
-    /// A reaction emote's tap reacts and counts +1 at once; the bar's ♥ is
-    /// the like pill's own tap (a like through the screen's stakes), never a
-    /// reaction.
-    @Test func aTapReactsAndTheBarsHeartLikes() throws {
-        let feed = Self.screen().feed
-        let (chrome, footer) = try Self.page(feed, Self.model(likes: 0))
-        var spends: [WalletStakeSpend] = []
-        chrome.onBoostRequested = { spends.append($0) }
-        let strip = footer.emoteStrip
-        let other = 0
-        let before = FakeEmoteCounts.count(for: strip.emotes[other], on: PostID("p1"))
-        strip.debugTap(other)
-        #expect(feed.layoutBars.debugReactions == [strip.emotes[other].id])
-        #expect(strip.debugCountText(for: strip.emotes[other].id) == CountFormatter.compactString(for: before + 1))
-        _ = footer.actionGroup.actionElements[SnapFooterActionGroup.Action.like.rawValue].accessibilityActivate()
-        #expect(spends == [.likes(WalletStore.Policy.defaultStakeAmount)], "the ♥ did not like")
-        #expect(feed.layoutBars.debugReactions.count == 1, "the ♥ reacted")
-    }
-
-    /// The whole slot is the emote's tap (#2665): its count, its edge, the
-    /// band's height — one pitch wide, so slots meet and never overlap; a tap
-    /// anywhere in it pops the emote and counts +1.
-    @Test func anEmotesWholeSlotIsItsTap() throws {
-        let feed = Self.screen().feed
-        let (_, footer) = try Self.page(feed, Self.model(likes: 0))
-        let strip = footer.emoteStrip
-        let index = 0
-        let id = strip.emotes[index].id
-        let emote = try #require(strip.debugEmoteFrame(index))
-        let slot = strip.icons[index].frame
-        let pitch = SnapFooterEmoteStrip.iconSide + SnapFooterEmoteStrip.iconGap
-        #expect(slot.width == pitch && slot.height == strip.bounds.height && abs(slot.midX - emote.midX) < 0.01)
-        #expect(emote.width == SnapFooterEmoteStrip.iconSide, "the emote stretched with its slot")
-        if strip.icons.indices.contains(index + 1) {
-            #expect(strip.icons[index + 1].frame.minX == slot.maxX, "the slots overlap or leave a gap")
-        }
-        let before = FakeEmoteCounts.count(for: strip.emotes[index], on: PostID("p1"))
-        let countCentre = CGPoint(
-            x: emote.midX, y: emote.maxY + SnapFooterEmoteStrip.countGap + SnapFooterEmoteStrip.countHeight / 2
-        )
-        for (taps, point) in [(1, countCentre), (2, CGPoint(x: slot.minX + 1, y: slot.midY))] {
-            let hit = try #require(strip.hitTest(point, with: nil))
-            let chain = sequence(first: hit, next: { $0.superview })
-            let button = try #require(chain.first { $0 is UIButton } as? UIButton)
-            #expect(button === strip.icons[index], "a tap at \(point) missed the emote")
-            button.sendActions(for: .primaryActionTriggered)
-            #expect(strip.debugCountText(for: id) == CountFormatter.compactString(for: before + taps))
-        }
-        #expect(feed.layoutBars.debugReactions == [id, id])
     }
 
     /// The bar's ♥'s long press is the pill's stake menu, the balance on
@@ -596,59 +511,18 @@ struct SnapLayoutsTests {
         #expect(Array(titles.dropFirst()) == classicTitles, "the menu's choices changed")
     }
 
-    /// The flight's replica is laid out the same way: the same strip, in the
-    /// same order, at rest — even when the page had slid it.
-    @Test func theReplicaCarriesTheFooterAtRest() throws {
+    /// The flight's replica carries the same footer: the comment row with
+    /// the post's count, ♥ ☆ ↗ on its author line; another post updates the
+    /// page's.
+    @Test func theReplicaCarriesTheFooter() throws {
         let feed = Self.screen().feed
-        let (page, pageFooter) = try Self.page(feed)
-        pageFooter.emoteStrip.contentOffset = CGPoint(x: 90, y: 0)
-        let (_, replicaFooter) = try Self.page(feed)
-        #expect(pageFooter.emoteStrip.emotes == replicaFooter.emoteStrip.emotes)
-        #expect(replicaFooter.emoteStrip.contentOffset == .zero)
-        #expect(replicaFooter.actionGroup.fold == 0, "the replica's icons are folded")
-        // Another post resets the page's.
-        feed.applyColumnLayout(to: page, for: Self.model(id: "p2"))
-        #expect(pageFooter.emoteStrip.contentOffset == .zero)
-        #expect(pageFooter.emoteStrip.icons.map(\.frame) == replicaFooter.emoteStrip.icons.map(\.frame))
-    }
-
-    // MARK: - Gestures
-
-    /// A touch on a moving strip catches it, as on any scroll view: its pan
-    /// begins whatever the direction, and no emote reacts. At rest, the pan
-    /// begins on a horizontal drag only and the emote takes the tap.
-    @Test func aCatchBeginsInAnyDirectionAndATapDuringMotionDoesNotReact() {
-        #expect(SnapFooterEmoteStrip.panBegins(caughtMoving: true, velocity: .zero))
-        #expect(SnapFooterEmoteStrip.panBegins(caughtMoving: true, velocity: CGPoint(x: 0, y: 300)))
-        #expect(SnapFooterEmoteStrip.panBegins(caughtMoving: true, velocity: CGPoint(x: -200, y: 0)))
-        #expect(!SnapFooterEmoteStrip.panBegins(caughtMoving: false, velocity: .zero))
-        #expect(!SnapFooterEmoteStrip.panBegins(caughtMoving: false, velocity: CGPoint(x: 10, y: 300)))
-        #expect(SnapFooterEmoteStrip.panBegins(caughtMoving: false, velocity: CGPoint(x: 300, y: 10)))
-        let strip = SnapFooterEmoteStrip()
-        let emote = UIButton()
-        #expect(SnapFooterEmoteStrip.touchTarget(hit: emote, strip: strip, moving: true) === strip)
-        #expect(SnapFooterEmoteStrip.touchTarget(hit: emote, strip: strip, moving: false) === emote)
-        #expect(SnapFooterEmoteStrip.touchTarget(hit: nil, strip: strip, moving: true) == nil)
-    }
-
-    /// The strip owns its drags (a pager's pull into the notifications
-    /// drawer, the full-surface back swipe), but leaves the screen's first
-    /// 24 pt to the back swipe.
-    @Test func theStripOwnsItsDragsButNotTheEdge() throws {
-        let screen = Self.screen(onScreen: true)
-        let (chrome, footer) = try Self.page(screen.feed)
-        let window = try #require(screen.window)
-        window.addSubview(chrome)
-        chrome.layoutIfNeeded()
-        #expect((footer.emoteStrip as UIView) is HorizontalDragOwning)
-        let onStrip = footer.convert(CGPoint(x: footer.bounds.width - 30, y: footer.rowCenterY), to: chrome)
-        #expect(SnapPageFooter.ownsDrag(at: onStrip, in: chrome))
-        #expect(!SnapPageFooter.ownsDrag(at: CGPoint(x: 200, y: 300), in: chrome), "the picture owns a drag")
-        #expect(!screen.feed.allowsContentPop(beginningAt: onStrip, in: chrome), "the back swipe took the strip")
-        let strip = footer.emoteStrip
-        #expect(!strip.point(inside: strip.convert(CGPoint(x: 10, y: 0), from: nil).with(y: strip.bounds.midY), with: nil))
-        #expect(strip.point(inside: strip.convert(CGPoint(x: 40, y: 0), from: nil).with(y: strip.bounds.midY), with: nil))
-        chrome.removeFromSuperview()
+        let (page, pageFooter) = try Self.page(feed, Self.model(comments: 12))
+        let (replica, replicaFooter) = try Self.page(feed, Self.model(comments: 12))
+        #expect(pageFooter.commentBar.countText == replicaFooter.commentBar.countText)
+        #expect(replica.actionColumn.authorLine.actions === replicaFooter.actionGroup)
+        feed.applyColumnLayout(to: page, for: Self.model(id: "p2", comments: 3))
+        #expect(pageFooter.commentBar.countText == "3")
+        #expect(page.actionColumn.authorLine.actions === pageFooter.actionGroup)
     }
 
     // MARK: - The author line

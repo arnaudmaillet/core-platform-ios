@@ -53,10 +53,6 @@ extension LaunchArgument {
     static let snapCommentsClose = LaunchArgument("-snap-comments-close")
     static let snapCommentsDemo = LaunchArgument("-snap-comments-demo")
     static let snapCommentsReopen = LaunchArgument("-snap-comments-reopen")
-    /// `-snap-emote-strip-offset <pt>` (#2651): the footer's emote strip
-    /// slid that far on every page, the icons folded with it (#2779) — the
-    /// mid-fold and folded captures.
-    static let snapEmoteStripOffset = LaunchArgument("-snap-emote-strip-offset")
     static let snapFling = LaunchArgument("-snap-fling")
     static let snapFlingBack = LaunchArgument("-snap-fling-back")
     static let snapFlingDwell = LaunchArgument("-snap-fling-dwell")

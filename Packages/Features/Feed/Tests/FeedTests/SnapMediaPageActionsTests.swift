@@ -7,13 +7,14 @@ import ThreadKit
 import UIKit
 @testable import Feed
 
-/// #3044 (behind `-media-actions-beside-follow`): ♥ ☆ ↗ on the author line
-/// after Follow (💬 left it, #3056), a comment row of glass at the bottom in
-/// the emote strip's place — the field and the comments item —, the caption and the sound bubble one 40 pt row.
-/// Off the flag, the page is #2779's.
+/// The media page under the default layout (#3044, #3056, the only one since
+/// #3060): ♥ ☆ ↗ on the author line after Follow, a comment row of glass at
+/// the bottom — the field and the comments item —, the caption and the sound
+/// bubble one 40 pt row.
 @MainActor
-struct SnapActionsBesideFollowTests {
+struct SnapMediaPageActionsTests {
     typealias Fit = SnapAuthorLineFit
+    typealias Actions = SnapAuthorLineActions
     typealias Line = SnapAuthorLineView.Metrics
 
     /// The line the actions beside Follow take: from the screen's middle
@@ -54,24 +55,20 @@ struct SnapActionsBesideFollowTests {
     /// 24 pt, each target at least 44 pt; 💬 is hidden and takes no touch.
     @Test(arguments: [375, 440] as [CGFloat])
     func theActionsShareTheRightHalfEqually(_ screen: CGFloat) throws {
-        let group = SnapFooterActionGroup()
-        group.metrics = .authorLine
-        #expect(group.metrics.shown == [.like, .save, .share])
+        let group = SnapAuthorLineActions()
+        #expect(Actions.Action.allCases == [.like, .save, .share])
         let width = screen * Line.actionsShare
         group.frame = CGRect(x: 0, y: 0, width: width, height: 48)
         group.layoutIfNeeded()
         let third = width / 3
-        for (index, action) in group.metrics.shown.enumerated() {
+        for (index, action) in Actions.Action.allCases.enumerated() {
             let centre = group.restCentre(of: action)
             #expect(abs(centre - (CGFloat(index) * third + third / 2)) < 0.5, "\(action) off its third")
             let button = try #require(group.debugButton(action))
             #expect(abs(button.center.x - centre) < 0.5 && !button.isHidden)
         }
-        #expect(Set(group.debugVisibleActions) == [.like, .save, .share])
-        let comments = try #require(group.debugButton(.comments))
-        #expect(comments.isHidden, "💬 still on the author line")
         #expect(group.hitTest(CGPoint(x: width / 2, y: 24), with: nil) === group.debugButton(.save))
-        #expect(SnapFooterActionGroup.Metrics.authorLine.iconSide == 24)
+        #expect(Actions.iconSide == 24)
     }
 
     /// The widest count the formatter can write ("888M": one decimal under
@@ -79,9 +76,9 @@ struct SnapActionsBesideFollowTests {
     /// the narrowest phone — the owner, 2026-12-20: the worst case must pass.
     @Test(arguments: [375, 440] as [CGFloat])
     func theWidestCountFitsUnderItsIcon(_ screen: CGFloat) {
-        let shown = CGFloat(SnapFooterActionGroup.Metrics.authorLine.shown.count)
+        let shown = CGFloat(Actions.Action.allCases.count)
         let quarter = screen * Line.actionsShare / shown
-        let font = SnapFooterEmoteStrip.countFont
+        let font = Actions.countFont
         for digits in 1...12 {
             for digit in 1...9 {
                 let value = Int(String(repeating: String(digit), count: digits))!
@@ -172,40 +169,18 @@ struct SnapActionsBesideFollowTests {
         #expect(eight >= Fit.nameFloor - 24, "the floor holds far more than 8 characters: \(eight) pt")
     }
 
-    // MARK: - The flag
+    // MARK: - The page
 
-    /// Off the flag — the default — the page is #2779's: the four icons in
-    /// the bottom bar at the bar's sizes, the emote strip on their notches,
-    /// no comment field, the sound on the band's square and the caption at
-    /// its font's lines.
-    @Test func offTheFlagThePageIsTodays() {
-        #expect(!SnapPageLayout.actionsBesideFollowFromFlags(), "the flag is on by default")
-        let (chrome, footer) = Self.page(besideFollow: false)
-        #expect(footer.actionGroup.superview === footer)
-        #expect(footer.actionGroup.metrics == .bar)
-        #expect(footer.actionGroup.debugVisibleActions == SnapFooterActionGroup.Action.allCases)
-        #expect(!footer.emoteStrip.isHidden && !footer.emoteStrip.emotes.isEmpty, "the emotes left the bar")
-        #expect(footer.commentBar == nil, "a comment row off the flag")
-        #expect((footer.accessibilityElements ?? []).count == 5, "VoiceOver: ↗ ☆ 💬 ♥ then the strip")
-        #expect(chrome.actionColumn.authorLine.actions == nil)
-        #expect(footer.emoteStrip.notches == SnapFooterActionGroup.notches)
-        #expect(abs(chrome.debugSoundStationFrame.width - SnapActionColumn.bubbleSize) < 0.5)
-        let font = UIFont.appFont(forTextStyle: SnapCaptionComposer.CaptionRegister.textStyle)
-        #expect(SnapCaptionComposer.CaptionRegister.lineHeight(tall: false) == font.lineHeight)
-        #expect(abs(chrome.debugCaptionFrame.height - 2 * font.lineHeight) < 1)
-    }
-
-    /// On, the icons stand on the author line, at its trailing end, after
-    /// Follow; the strip has no notch, and is hidden (#3056).
-    @Test func onTheFlagTheActionsStandBesideFollow() throws {
-        let (chrome, footer) = Self.page(besideFollow: true)
+    /// The icons stand on the author line, at its trailing end, after
+    /// Follow; the footer holds the comment row alone.
+    @Test func theActionsStandOnTheAuthorLine() throws {
+        let (chrome, footer) = Self.page()
         let line = chrome.actionColumn.authorLine
         let group = try #require(line.actions)
         #expect(group === footer.actionGroup, "a second group: its bindings are the footer's")
         #expect(group.superview === line)
-        #expect(group.metrics == .authorLine)
-        #expect(!footer.subviews.contains { $0 === group }, "an icon left in the bottom strip")
-        #expect(footer.emoteStrip.notches.isEmpty, "the strip still folds")
+        #expect(footer.subviews.map(ObjectIdentifier.init) == [ObjectIdentifier(footer.commentBar)])
+        #expect(chrome.actionColumn.actionsOnAuthorLine)
         // The group on the screen's right half, past the line's end (2026-12-21).
         let lineFrame = chrome.debugFrame(of: line)
         #expect(abs(chrome.debugFrame(of: group).maxX - chrome.bounds.maxX) < 0.5)
@@ -219,29 +194,79 @@ struct SnapActionsBesideFollowTests {
     /// The caption's two lines and the sound bubble: one height, centred on
     /// one another (± 1 pt).
     @Test func theCaptionAndTheSoundShareOneHeight() {
-        let (chrome, _) = Self.page(besideFollow: true)
+        let (chrome, _) = Self.page()
         let caption = chrome.debugCaptionFrame
         let sound = chrome.debugSoundStationFrame
-        #expect(abs(caption.height - SnapChromeView.besideFollowSoundSide) <= 1, "the caption is \(caption.height) tall")
+        #expect(abs(caption.height - SnapChromeView.rowSoundSide) <= 1, "the caption is \(caption.height) tall")
         #expect(abs(sound.height - caption.height) <= 1 && abs(sound.width - sound.height) < 0.5, "the bubble is \(sound)")
         #expect(abs(sound.midY - caption.midY) <= 1, "not centred: \(sound.midY) / \(caption.midY)")
     }
 
-    /// Back off the flag (a spare chrome reused), the page is #2779's again:
-    /// the four icons, the emote strip, no field.
-    @Test func turningItOffPutsTheBarBack() {
-        let (chrome, footer) = Self.page(besideFollow: true)
-        chrome.setActionsBesideFollow(false)
-        footer.setActionsBesideFollow(false, column: chrome.actionColumn)
+    /// A page without the footer in the same chrome (a text page, a spare
+    /// chrome reused): the actions leave the line, the sound takes the
+    /// band's square back and the caption its font's lines.
+    @Test func aPageWithoutTheFooterTakesTheActionsBack() {
+        let (chrome, footer) = Self.page()
+        chrome.setActionsOnAuthorLine(false)
+        SnapPageFooter.apply(to: chrome, shows: false, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
         chrome.layoutIfNeeded()
-        footer.layoutIfNeeded()
-        #expect(footer.actionGroup.superview === footer)
-        #expect(footer.actionGroup.metrics == .bar)
-        #expect(footer.actionGroup.debugVisibleActions == SnapFooterActionGroup.Action.allCases)
-        #expect(!footer.emoteStrip.isHidden && footer.commentBar?.isHidden != false)
+        #expect(footer.isHidden)
         #expect(chrome.actionColumn.authorLine.actions == nil)
-        #expect(footer.emoteStrip.notches == SnapFooterActionGroup.notches)
+        #expect(!chrome.actionColumn.actionsOnAuthorLine)
         #expect(abs(chrome.debugSoundStationFrame.width - SnapActionColumn.bubbleSize) < 0.5)
+        let font = UIFont.appFont(forTextStyle: SnapCaptionComposer.CaptionRegister.textStyle)
+        #expect(SnapCaptionComposer.CaptionRegister.lineHeight(tall: false) == font.lineHeight)
+        #expect(abs(chrome.debugCaptionFrame.height - 2 * font.lineHeight) < 1)
+        // And back: the same group returns.
+        chrome.setActionsOnAuthorLine(true)
+        SnapPageFooter.apply(to: chrome, shows: true, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
+        #expect(chrome.actionColumn.authorLine.actions === footer.actionGroup)
+    }
+
+    // MARK: - The actions and the counts
+
+    @Test func eachIconDoesItsAction() {
+        let group = SnapAuthorLineActions(frame: CGRect(x: 0, y: 0, width: 200, height: 48))
+        var done: [Actions.Action] = []
+        group.onAction = { done.append($0) }
+        for element in group.actionElements { _ = element.accessibilityActivate() }
+        #expect(done == [.like, .save, .share])
+    }
+
+    /// ♥ counts for real; ☆ is fake and stable per post; ↗ is the server's
+    /// when it sends one, fake and stable otherwise.
+    @Test func theCountsAreRealWhereTheServerHasThem() {
+        let post = PostID("post-0042")
+        #expect(SnapPageFooter.saveCountShown(on: post) == SnapPageFooter.saveCountShown(on: post))
+        #expect(SnapPageFooter.shareCountShown(real: 87, on: post) == 87, "real when present")
+        #expect(SnapPageFooter.shareCountShown(real: nil, on: post) == SnapPageFooter.shareCountShown(real: nil, on: post))
+        let group = SnapAuthorLineActions()
+        group.setCount(12_300, for: .like)
+        #expect(group.count(for: .like) == 12_300)
+        #expect(group.actionElements[Actions.Action.like.rawValue].accessibilityValue?.isEmpty == false, "read with the icon")
+    }
+
+    /// The icons are controls (#2777, role 1): the heart and the star fill
+    /// when on.
+    @Test func theHeartAndTheStarFillWhenOn() {
+        let restHeart = Actions.image(for: .like, liked: false, saved: false)
+        let likedHeart = Actions.image(for: .like, liked: true, saved: false)
+        #expect(restHeart?.renderingMode == .alwaysTemplate && likedHeart?.renderingMode == .alwaysOriginal)
+        #expect(Actions.image(for: .save, liked: false, saved: true)?.renderingMode == .alwaysOriginal, "gold")
+        #expect(Actions.label(for: .like, liked: true, saved: false) == "Liked")
+        #expect(Actions.label(for: .save, liked: false, saved: true) == "Saved")
+    }
+
+    /// The comments item shows the loaded comment count on the page that has
+    /// the row: the one-surface page (#2759), whose path returned before the
+    /// count reached the bar (the owner, on the device, 2026-12-07).
+    @Test func theCommentCountReachesTheRowOnTheOneSurfacePage() {
+        let (chrome, footer) = Self.page(comments: 0)
+        chrome.commentSurfaces.setOnePerPage(true, above: chrome.actionColumn.authorLine)
+        chrome.updateCommentStreams(FeedViewModel.CommentStreams(
+            reactions: [], subtitles: [], commentCount: 27, isLoaded: true, everyCue: [], upNextID: nil
+        ))
+        #expect(footer.commentBar.countText == "27")
     }
 
     // MARK: - Follow's round face
@@ -274,7 +299,7 @@ struct SnapActionsBesideFollowTests {
 
     /// On a 375 pt phone, a long name folds Follow on the line itself.
     @Test func aLongNameOnANarrowPhoneFoldsFollow() {
-        let (chrome, _) = Self.page(besideFollow: true, width: 375, name: "Maximiliana Rosalind Featherstonehaugh")
+        let (chrome, _) = Self.page(width: 375, name: "Maximiliana Rosalind Featherstonehaugh")
         let line = chrome.actionColumn.authorLine
         line.drawAuthorFollow(.follow, animated: false)
         chrome.layoutIfNeeded()
@@ -289,12 +314,12 @@ struct SnapActionsBesideFollowTests {
     /// Every action's target is at least 44 pt each way, and VoiceOver reads
     /// the author, Follow, then ♥ ☆ ↗ — no 💬 (#3056).
     @Test func targetsAre44AndVoiceOverReadsTheLineInOrder() throws {
-        let (chrome, footer) = Self.page(besideFollow: true)
+        let (chrome, footer) = Self.page()
         let line = chrome.actionColumn.authorLine
         line.drawAuthorFollow(.follow, animated: false)
         let group = try #require(line.actions)
         group.layoutIfNeeded()
-        for action in group.metrics.shown {
+        for action in Actions.Action.allCases {
             let button = try #require(group.debugButton(action))
             #expect(button.bounds.width >= 44 && button.bounds.height >= 44, "\(action)'s target is \(button.bounds.size)")
             // A tap on its centre is its own.
@@ -305,24 +330,22 @@ struct SnapActionsBesideFollowTests {
         #expect(elements[1] as? AuthorFollowGlassButton === line.followButton)
         let labels = elements.dropFirst(2).compactMap { ($0 as? NSObject)?.accessibilityLabel }
         #expect(labels == ["Like", "Save", "Share"])
-        #expect((group.accessibilityElements ?? []).count == 3, "the group reads a hidden 💬")
+        #expect((group.accessibilityElements ?? []).count == 3, "the group reads more than ♥ ☆ ↗")
         #expect((footer.accessibilityElements ?? []).count == 2, "the footer reads more than its comment row")
     }
 
     // MARK: - The comment row (#3056)
 
-    /// On, the bottom of the page is the comment row: no emote strip; the
-    /// field "Add a comment…" (no count) and the comments item trailing,
+    /// The bottom of the page is the comment row: the field "Add a comment…"
+    /// (no count) and the comments item trailing,
     /// together the span from the caption's edge to the author line's end,
     /// centred on the bar's line; the item hugs its content, a 44 pt target
     /// at least; both are the page's controls, not playback's.
     @Test(arguments: [375, 393, 440] as [CGFloat])
-    func onTheFlagACommentRowReplacesTheEmoteStrip(_ width: CGFloat) throws {
-        let (chrome, footer) = Self.page(besideFollow: true, width: width)
-        let bar = try #require(footer.commentBar)
+    func theCommentRowIsThePagesBottom(_ width: CGFloat) throws {
+        let (chrome, footer) = Self.page(width: width)
+        let bar = footer.commentBar
         #expect(bar.superview === footer && !bar.isHidden)
-        #expect(footer.emoteStrip.isHidden, "the emote strip still shows")
-        #expect(footer.emoteStrip.emotes.isEmpty, "emotes were set on the page")
         bar.layoutIfNeeded()
         #expect(bar.field.text == "Add a comment…", "the field reads more than its words")
         #expect(bar.countText == "2")
@@ -350,8 +373,8 @@ struct SnapActionsBesideFollowTests {
     /// The item's count: compact, none at 0 (the glyph alone, a 44 pt
     /// circle); the comments loaded update it; the field shows none.
     @Test func theCommentsItemsCountIsCompactAndHiddenAtZero() throws {
-        let (_, footer) = Self.page(besideFollow: true, comments: 0)
-        let bar = try #require(footer.commentBar)
+        let (_, footer) = Self.page(comments: 0)
+        let bar = footer.commentBar
         #expect(bar.countText == nil && bar.commentsItem.accessibilityValue == nil)
         #expect(bar.commentsItemWidth == 44)
         footer.setCommentCount(1_240)
@@ -369,9 +392,9 @@ struct SnapActionsBesideFollowTests {
         var composes = 0
         var sheets = 0
         let (_, footer) = Self.page(
-            besideFollow: true, onCommentsTap: { composes += 1 }, onCommentsSheet: { sheets += 1 }
+            onCommentsTap: { composes += 1 }, onCommentsSheet: { sheets += 1 }
         )
-        let bar = try #require(footer.commentBar)
+        let bar = footer.commentBar
         bar.field.debugTap()
         #expect(composes == 1 && sheets == 0)
         bar.commentsItem.debugTap()
@@ -384,8 +407,8 @@ struct SnapActionsBesideFollowTests {
     /// VoiceOver: "Add a comment" (button), then "Comments" (button, the
     /// count as its value) — the footer's only elements, in that order.
     @Test func voiceOverReadsTheFieldThenTheComments() throws {
-        let (_, footer) = Self.page(besideFollow: true)
-        let bar = try #require(footer.commentBar)
+        let (_, footer) = Self.page()
+        let bar = footer.commentBar
         let elements = footer.accessibilityElements ?? []
         #expect(elements.count == 2)
         #expect(elements.first as? SnapFooterGlassDrop === bar.field)
@@ -399,11 +422,11 @@ struct SnapActionsBesideFollowTests {
     }
 
     /// The top comment above the author line still opens the comments (the
-    /// sheet's path, `onCommentsTapped`) on the flag: the band's tap and the
+    /// sheet's path, `onCommentsTapped`): the band's tap and the
     /// stream's. The actions' 44 pt targets (#3044) reach a few points past
     /// the line's top, never into the band beyond its bottom edge.
     @Test func theTopCommentOpensTheComments() throws {
-        let (chrome, _) = Self.page(besideFollow: true)
+        let (chrome, _) = Self.page()
         chrome.commentSurfaces.setOnePerPage(true, above: chrome.actionColumn.authorLine)
         let reactions = ["okay this is gorgeous", "GG"].enumerated().map {
             TickerCommentModel(id: "c\($0.offset)", text: $0.element)
@@ -419,7 +442,7 @@ struct SnapActionsBesideFollowTests {
         try #require(!ticker.isHidden)
         let group = try #require(chrome.actionColumn.authorLine.actions)
         let band = chrome.debugFrame(of: ticker)
-        for action in group.metrics.shown {
+        for action in Actions.Action.allCases {
             let target = try #require(group.debugButton(action))
             let overlap = chrome.debugFrame(of: target).intersection(band)
             #expect(overlap.isNull || overlap.height < 6, "\(action)'s target covers the top comment: \(overlap)")
@@ -446,42 +469,43 @@ struct SnapActionsBesideFollowTests {
     /// whatever the line's insets; Follow's bubble is as tall as the face.
     @Test(arguments: [375, 440] as [CGFloat])
     func theActionsAreCentredOnTheScreensRightHalf(_ width: CGFloat) throws {
-        let (chrome, _) = Self.page(besideFollow: true, width: width)
+        let (chrome, _) = Self.page(width: width)
         let line = chrome.actionColumn.authorLine
         line.drawAuthorFollow(.follow, animated: false)
         chrome.layoutIfNeeded()
         let group = try #require(line.actions)
         let frame = chrome.debugFrame(of: group)
         #expect(abs(frame.minX - width / 2) < 0.5 && abs(frame.maxX - width) < 0.5, "the group is \(frame)")
-        let centres = group.metrics.shown.map { group.convert(CGPoint(x: group.restCentre(of: $0), y: 0), to: chrome).x }
+        let centres = Actions.Action.allCases.map { group.convert(CGPoint(x: group.restCentre(of: $0), y: 0), to: chrome).x }
         #expect(abs(centres[1] - width * 0.75) < 0.5, "the star is off the half's axis")
         #expect(abs((centres[1] - centres[0]) - (centres[2] - centres[1])) < 0.5, "the icons are not evenly spread")
         #expect(abs(line.followButton.bounds.height - Line.faceSide) < 0.5, "Follow is not the face's height")
     }
 
     /// The page strip stands midway between the caption's letters and the
-    /// comment field's top; off the flag it keeps its own line.
+    /// comment field's top; without the footer it keeps its own line.
     @Test(arguments: [375, 440] as [CGFloat])
     func thePageStripIsMidwayBetweenTheCaptionAndTheField(_ width: CGFloat) throws {
-        let (chrome, footer) = Self.page(besideFollow: true, width: width)
+        let (chrome, footer) = Self.page(width: width)
         chrome.layoutIfNeeded()
         footer.layoutIfNeeded()
         chrome.layoutIfNeeded()
-        let bar = try #require(footer.commentBar)
+        let bar = footer.commentBar
         let strip = chrome.debugFrame(of: chrome.mediaPageBar)
         let caption = chrome.debugFrame(of: chrome.captionLabel)
         let letters = caption.maxY - SnapChromeGeometry.captionLetterDrop
         let fieldTop = chrome.debugFrame(of: bar.field).minY
         #expect(abs((strip.midY - letters) - (fieldTop - strip.midY)) <= 1, "strip \(strip.midY), letters \(letters), field \(fieldTop)")
-        let (plain, _) = Self.page(besideFollow: false, width: width)
+        SnapPageFooter.apply(to: chrome, shows: false, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
+        chrome.layoutIfNeeded()
         let own = SnapChromeGeometry.pageBarCenterOffset(breathApplied: true)
-        #expect(abs(plain.debugFrame(of: plain.mediaPageBar).midY - (plain.layoutMarginsGuide.layoutFrame.maxY + own)) < 0.5)
+        #expect(abs(chrome.debugFrame(of: chrome.mediaPageBar).midY - (chrome.layoutMarginsGuide.layoutFrame.maxY + own)) < 0.5)
     }
 
     /// A media page's chrome under #2651's layout, its footer applied as the
     /// screen applies it.
     private static func page(
-        besideFollow: Bool, width: CGFloat = 393, name: String = "Bruno Costa", comments: Int64 = 2,
+        width: CGFloat = 393, name: String = "Bruno Costa", comments: Int64 = 2,
         onCommentsTap: @escaping () -> Void = {}, onCommentsSheet: @escaping () -> Void = {}
     ) -> (SnapChromeView, SnapPageFooterView) {
         let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: width, height: 852))
@@ -490,10 +514,10 @@ struct SnapActionsBesideFollowTests {
         let model = model(name: name, comments: comments)
         chrome.configure(with: model)
         chrome.actionColumn.authorLine.setAuthor(model, pipeline: nil)
-        chrome.setActionsBesideFollow(besideFollow)
+        chrome.setActionsOnAuthorLine(true)
         SnapPageFooter.apply(
-            to: chrome, shows: true, model: model, likeCount: 309, onEmote: { _ in }, onCommentsTap: onCommentsTap,
-            actionsBesideFollow: besideFollow, onCommentsSheet: onCommentsSheet
+            to: chrome, shows: true, model: model, likeCount: 309, onCommentsTap: onCommentsTap,
+            onCommentsSheet: onCommentsSheet
         )
         chrome.layoutIfNeeded()
         let footer = SnapPageFooter.installed(in: chrome)!

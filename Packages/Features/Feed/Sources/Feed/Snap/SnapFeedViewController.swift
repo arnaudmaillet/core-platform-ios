@@ -1089,7 +1089,7 @@ final class SnapFeedViewController: UIViewController {
         toolbarComposer.holdToolbarZone() // The bar's zone, held by the page (#2667).
         guard let collectionView else { return }
         for cell in collectionView.visibleCells {
-            (cell as? SnapFeedCell)?.applyChromeInsets(view.safeAreaInsets, mediaAboveBar: mediaAboveBar)
+            (cell as? SnapFeedCell)?.applyChromeInsets(view.safeAreaInsets, pictureArea: pictureAreaStrip)
         }
         // ⚠️ THE FLIGHT'S CHROME REPLICA TOO. It takes the insets once, when
         // the animator asks for it; the page's cells take every change. When
@@ -1251,7 +1251,7 @@ final class SnapFeedViewController: UIViewController {
                 // (nav bar bottom, toolbar top), not the cell's ambient safe area: a cell mid-page-
                 // transition re-derives ambient insets every frame, the geometry churn that
                 // destabilized the shortcut rail. Same frozen-inset doctrine as the flight replica.
-                cell.applyChromeInsets(self.view.safeAreaInsets, mediaAboveBar: self.mediaAboveBar)
+                cell.applyChromeInsets(self.view.safeAreaInsets, pictureArea: self.pictureAreaStrip)
                 // Pull side of the comments seam: a recycled cell for an
                 // already-visited post gets its streams back immediately;
                 // async arrivals ride `onCommentStreamsChange` instead.
@@ -2805,9 +2805,9 @@ extension SnapFeedViewController: ContentPopGating {
     /// then closes the list (the arbiter's panel). With the comments layout
     /// open the stack's full-surface back swipe began alongside it and
     /// closed the whole post — filmed on the simulator. The same rule the
-    /// grab follows. Nor on a view owning its drags (the emote strip, #2651).
+    /// grab follows.
     public func allowsContentPop(beginningAt point: CGPoint, in view: UIView) -> Bool {
-        !(sideList?.isEngaged ?? false) && !(sideList?.isOpen ?? false) && !SnapPageFooter.ownsDrag(at: point, in: view)
+        !(sideList?.isEngaged ?? false) && !(sideList?.isOpen ?? false)
     }
 }
 

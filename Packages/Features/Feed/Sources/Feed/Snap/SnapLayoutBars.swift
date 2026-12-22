@@ -1,5 +1,4 @@
 import CoreModels
-import EmoteKit
 import PostSurfaces
 import UIKit
 
@@ -19,8 +18,6 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
     /// The post's comments sheet; `composing`: the keyboard up in its
     /// composer once the sheet is on screen.
     func presentComments(for id: PostID, composing: Bool)
-    /// Posts `text` to the post as a reaction (the emote strip, #2651).
-    func react(_ text: String, to id: PostID)
     var canAnimateBarItems: Bool { get }
 }
 
@@ -29,8 +26,8 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
 ///
 /// ```
 ///   TOP     [‹] alone
-///   BOTTOM  no bar: `[↗ ☆ 💬 ♥] │ emotes` is the PAGE's
-///           (`SnapPageFooter`, #2779), ◉ the column's, alone
+///   BOTTOM  no bar: the comment row is the PAGE's (`SnapPageFooter`,
+///           #3056), ♥ ☆ ↗ the author line's, ◉ the column's, alone
 ///   text page: the classic bars
 /// ```
 ///
@@ -51,10 +48,6 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
 @MainActor
 final class SnapLayoutBars {
     private unowned let host: any SnapLayoutBarsHost
-    /// #3044: a media page's actions beside Follow, the strip the emotes
-    /// alone (`SnapPageLayout.actionsBesideFollowFromFlags`). Set before the
-    /// pages are configured (tests).
-    var actionsBesideFollow = SnapPageLayout.actionsBesideFollowFromFlags()
 
     init(host: any SnapLayoutBarsHost) {
         self.host = host
@@ -166,9 +159,9 @@ final class SnapLayoutBars {
     /// The quick comment over the post (#2760), in its tray (#2783).
     private(set) lazy var quickComment = SnapQuickComment(host: host)
 
-    /// The bar's 💬 (`SnapPageFooter`, #2779): the quick composer over the
-    /// post, in its dark tray on the keys (#2783, the owner 2026-12-07); its
-    /// "View comments" opens the sheet at rest.
+    /// The comment field (`SnapPageFooter`, #3056): the quick composer over
+    /// the post, in its dark tray on the keys (#2783, the owner 2026-12-07);
+    /// its "View comments" opens the sheet at rest.
     func openComments(for id: PostID) {
         #if DEBUG
         debugCommentOpenings.append(id)
@@ -176,7 +169,7 @@ final class SnapLayoutBars {
         quickComment.open(for: id)
     }
 
-    /// The comments item beside Follow (#3056): the comments sheet at rest,
+    /// The comment row's comments item (#3056): the comments sheet at rest,
     /// the top comment's path (`SnapCommentsCoordinator.presentComments`).
     func openCommentsSheet(for id: PostID) {
         #if DEBUG
@@ -185,21 +178,9 @@ final class SnapLayoutBars {
         host.presentComments(for: id, composing: false)
     }
 
-    /// A tap in the emote strip: the emote posted to the post as a reaction
-    /// (`FeedViewModel.react`).
-    func react(with emote: Emote, to id: PostID) {
-        #if DEBUG
-        debugReactions.append(emote.id)
-        #endif
-        host.react(emote.insertionText, to: id)
-    }
-
     #if DEBUG
     /// Whether each run of the top bar was animated, in order. Tests.
     private(set) var debugNavigationRuns: [Bool] = []
-
-    /// Every emote reacted with, in order. Tests.
-    private(set) var debugReactions: [String] = []
 
     /// Every opening of the quick composer from the bar, in order. Tests.
     private(set) var debugCommentOpenings: [PostID] = []

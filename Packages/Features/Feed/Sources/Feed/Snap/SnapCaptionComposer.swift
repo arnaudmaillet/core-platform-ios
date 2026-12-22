@@ -38,7 +38,7 @@ enum SnapCaptionComposer {
         }()
 
         /// Beside Follow (#3044): every line ~20 pt, so two lines make the
-        /// sound bubble's 40 (`SnapChromeView.setActionsBesideFollow`).
+        /// sound bubble's 40 (`SnapChromeView.setActionsOnAuthorLine`).
         static let tallLineHeight: CGFloat = 20
 
         /// The locked line height: the font's, or — `tall`, the actions

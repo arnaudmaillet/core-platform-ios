@@ -2,11 +2,11 @@ import CoreGraphics
 import DesignSystem
 import ThreadKit
 
-/// WHO GIVES WAY ON THE AUTHOR LINE WHEN THE ACTIONS STAND ON IT (#3044, the
-/// owner 2026-12-19, behind `-media-actions-beside-follow`):
+/// WHO GIVES WAY ON THE AUTHOR LINE NOW THE ACTIONS STAND ON IT (#3044, the
+/// owner 2026-12-19, the default since #3060):
 ///
 /// ```
-///   [face][name / context line …][Follow][↗ ☆ 💬 ♥]
+///   [face][name / context line …][Follow][♥ ☆ ↗]
 /// ```
 ///
 /// 1. the four actions keep their whole width — the right half of the line

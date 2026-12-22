@@ -1,9 +1,9 @@
 import DesignSystem
 import UIKit
 
-/// The media page's comment row, at the bottom of the page in the emote
-/// strip's place (#3056, behind `-media-actions-beside-follow`): two drops of
-/// the same native Liquid Glass in one `UIGlassContainerEffect`.
+/// The media page's comment row, at the bottom of the page where the
+/// bottom bar stood (#3056, the default since #3060): two drops of the same
+/// native Liquid Glass in one `UIGlassContainerEffect`.
 ///
 /// ```
 ///   ( Add a comment…                        ) ( 💬→ 2 )   40 pt
@@ -222,11 +222,15 @@ final class SnapFooterGlassDrop: UIVisualEffectView {
         label.frame = CGRect(x: x, y: top, width: max(0, end - x), height: ceil(font.lineHeight))
     }
 
+    /// Touches start this far in from the screen's left edge: the field
+    /// there is the stack's back swipe's.
+    static let backSwipeEdge: CGFloat = 24
+
     /// A target's 44 pt tall; never the screen's left edge, for the field.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let dy = max(0, (AppControl.Metrics.minimumHitSide - bounds.height) / 2)
         guard bounds.insetBy(dx: 0, dy: -dy).contains(point) else { return false }
-        return !leavesBackSwipeEdge || convert(point, to: nil).x >= SnapFooterEmoteStrip.backSwipeEdge
+        return !leavesBackSwipeEdge || convert(point, to: nil).x >= Self.backSwipeEdge
     }
 
     @objc private func tapped() {

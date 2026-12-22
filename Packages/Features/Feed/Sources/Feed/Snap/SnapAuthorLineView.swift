@@ -36,8 +36,8 @@ import UIKit
 ///   line to the page's author (`AuthorMarkBinding`), and the line and the
 ///   button never disagree.
 /// - A tap on the face or the name opens the profile (#2145), the host's.
-/// - **The actions beside Follow** (#3044, `-media-actions-beside-follow`):
-///   ♥ ☆ ↗ (the owner, 2026-12-21; 💬 is the page's comment field, #3056)
+/// - **The actions after Follow** (#3044, the default since #3060):
+///   ♥ ☆ ↗ (the owner, 2026-12-21; 💬 is the page's comment row, #3056)
 ///   spread evenly over the screen's right half (`setActions`), centred on
 ///   the face. They keep their width, Follow comes next and the name
 ///   truncates; under the
@@ -101,7 +101,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     /// The face, the two lines and Follow.
     private let stack = UIStackView()
     /// The post's actions at the trailing end (#3044), nil off the flag.
-    private(set) var actions: SnapFooterActionGroup?
+    private(set) var actions: SnapAuthorLineActions?
     /// What the actions' presence switches: the stack's end before them, the
     /// group's own place.
     private var actionConstraints: [NSLayoutConstraint] = []
@@ -171,13 +171,13 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    // MARK: - The actions beside Follow (#3044)
+    // MARK: - The actions after Follow (#3044)
 
     /// Stands `group` — the page's actions — at the line's trailing end,
-    /// in the line's sizes (`Metrics.authorLine`), or takes them away (nil).
+    /// over the screen's right half, or takes them away (nil).
     /// The group stays the page footer's: its taps, counts and states are
     /// bound there (`SnapPageFooter`).
-    func setActions(_ group: SnapFooterActionGroup?) {
+    func setActions(_ group: SnapAuthorLineActions?) {
         guard group !== actions else { return }
         NSLayoutConstraint.deactivate(actionConstraints)
         actionConstraints = []
@@ -186,7 +186,6 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         followSlot.setFolded(false)
         defer { applyAccessibility() }
         guard let group else { return }
-        group.metrics = .authorLine
         group.translatesAutoresizingMaskIntoConstraints = false
         group.setContentCompressionResistancePriority(.required, for: .horizontal)
         group.setContentHuggingPriority(.required, for: .horizontal)
@@ -273,7 +272,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     /// then Follow and, beside it (#3044), the actions shown: ♥ ☆ ↗.
     private func applyAccessibility() {
         identity.accessibilityLabel = contextLine.spokenIdentity(name: nameLabel.name, spokenAge: nil)
-        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.shownActionElements }
+        accessibilityElements = actions.map { ([identity, followButton] as [Any]) + $0.actionElements }
     }
 
     // MARK: - AuthorFollowDrawing, AuthorContextDrawing
