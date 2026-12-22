@@ -36,8 +36,6 @@ public struct PostMenuRows {
     /// "Turn on / off notifications" (#2715, `-post-comment-bell`): the
     /// post's new comments. Nil: no row.
     public var commentFollows: PostCommentFollowStore?
-    /// Whether channel showcases are drawn (`-channels`); tests set it.
-    public var showsEmbeds: Bool = PostEmbeds.areDrawn
     /// Where Copy Text writes. Tests record it instead: ⚠️ a test that reads
     /// or writes `UIPasteboard.general` blocks the main thread on a CI
     /// simulator (80 s locally, past the 600 s limit on a hosted runner,
@@ -58,11 +56,9 @@ public struct PostMenuRows {
             })
         }
         rows.append(.repost(isOn: false, perform: repost))
-        // A channel's showcase takes no comments (#2216: the conversation is
-        // the channel), so its menu offers none — seen on a profile's list
-        // card on the simulator, its palette still holding a Comment.
-        let takesComments = PostEmbeds.shown(post.embed, drawn: showsEmbeds) == nil
-        if let comment, takesComments { rows.append(.comment(perform: comment)) }
+        // A channel's showcase takes comments as any text post does (#3116,
+        // reversing #2216's none): its Comment and its bell are offered too.
+        if let comment { rows.append(.comment(perform: comment)) }
         if let staking, let amounts = staking.stakeMenu(for: id, from: anchor) {
             rows.append(.like(isOn: staking.viewerStake(on: id) > 0, amounts: amounts))
         }
@@ -72,7 +68,7 @@ public struct PostMenuRows {
                 Self.presentShareSheet(for: post, from: anchor)
             })
         }
-        if takesComments, let row = PostCommentNotifications.menuRow(
+        if let row = PostCommentNotifications.menuRow(
             postID: id.rawValue, authorID: post.authorID?.rawValue, store: commentFollows, from: anchor
         ) {
             rows.append(row)

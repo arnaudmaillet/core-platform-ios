@@ -9,8 +9,9 @@ import UIKit
 @testable import ThreadKit
 
 /// A channel showcase's text page (#2216): the author's words, then the full
-/// embed card; no comments — no comment rows, no input row — its like and
-/// Share kept; and with the switch off, the plain text post it is.
+/// embed card; its comments under it and its composer, as any text post's
+/// (#3116, reversing #2216's no-comments rule); and with the switch off, the
+/// plain text post it is.
 @MainActor
 struct ShowcasePageTests {
     private let embed = PostEmbed.channel(ChannelEmbed(
@@ -32,11 +33,9 @@ struct ShowcasePageTests {
         let on = PostDetailDisplayModel(entry: entry(caption: "Come aboard", embed: embed), showsEmbed: true)
         #expect(on.embed == embed)
         #expect(on.showsCaptionRow)
-        #expect(!on.takesComments, "a showcase took comments")
         #expect(!on.hasMedia)
         let off = PostDetailDisplayModel(entry: entry(caption: "Come aboard", embed: embed), showsEmbed: false)
         #expect(off.embed == nil, "the switch off drew a card")
-        #expect(off.takesComments)
         #expect(off.caption == "Come aboard", "the switch off lost the caption")
         let alone = PostDetailDisplayModel(entry: entry(caption: "", embed: embed), showsEmbed: true)
         #expect(alone.showsCaptionRow, "a card alone has no caption row")
@@ -85,7 +84,7 @@ struct ShowcasePageTests {
     // MARK: - The page
 
     /// The post never arrives: the page runs on the seed, as it does while
-    /// the post loads; the comments would, but the page shows none.
+    /// the post loads; the comments do.
     private final class NoPostFeed: FeedProviding, @unchecked Sendable {
         func cachedFirstPage() async -> [FeedEntry]? { nil }
         func loadFirstPage() async throws -> FeedPage { FeedPage(entries: [], nextPageToken: nil, isCold: false) }
@@ -122,36 +121,35 @@ struct ShowcasePageTests {
         window.rootViewController = controller
         window.isHidden = false
         controller.seedCaption("Come aboard", timestamp: "2h", authorName: "Ava Moreau", embed: embed)
-        // The stream the page opens on: Popular for a post (#2287), whose
-        // skeleton rows stand in until its first page lands — not the first
-        // collection view in the hierarchy, which depends on the pager.
-        // A showcase takes none and shows its caption alone, as before.
-        let opening: UICollectionView = controller.showsPopular
+        // The stream the page opens on: Popular for a post, a showcase's too
+        // (#2287, #3116), whose skeleton rows stand in until its first page
+        // lands — not the first collection view in the hierarchy, which
+        // depends on the pager.
+        let stream: UICollectionView = controller.showsPopular
             ? controller.popular.collectionView : controller.recent.collectionView
-        let stream: UICollectionView = embed == nil
-            ? opening : try #require(Self.firstView(UICollectionView.self, in: controller.view))
-        // Give the comments time to land: a plain post shows them. A slow
-        // runner keeps the skeleton longer (17 rows on CI after 1 s): wait
-        // for the exact count, up to 10 s.
+        // Give the comments time to land. A slow runner keeps the skeleton
+        // longer (17 rows on CI after 1 s): wait for the exact count, by looks.
         var attempts = 0
-        while attempts < 1000, embed == nil, stream.numberOfItems(inSection: 0) != 4 {
+        while attempts < 1000, stream.numberOfItems(inSection: 0) != 4 {
             attempts += 1
             try await Task.sleep(for: .milliseconds(10))
         }
-        if embed != nil { try await Task.sleep(for: .milliseconds(200)) }
         stream.layoutIfNeeded()
         return (controller, stream, window)
     }
 
-    @Test func aShowcasesPageHasItsCaptionAndNoComments() async throws {
+    /// ⚠️ A SHOWCASE TAKES COMMENTS (#3116, reversing #2216): its page opens
+    /// on Popular with the sort, its caption and card, then its comments,
+    /// and its composer keeps its input row.
+    @Test func aShowcasesPageHasItsCaptionThenItsComments() async throws {
         let (controller, stream, window) = try await page(seeding: embed)
         defer { window.isHidden = true }
+        #expect(controller.showsPopular, "a showcase lost the Popular | Recent sort")
+        #expect(controller.visibleStreamKind == .popular, "a showcase opened on \(controller.visibleStreamKind)")
         #expect(stream.numberOfSections == 1)
-        #expect(stream.numberOfItems(inSection: 0) == 1, "a showcase showed comments")
-        #expect(!controller.takesComments)
+        #expect(stream.numberOfItems(inSection: 0) == 4, "the caption, then the three comments")
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: controller.view))
-        #expect(!bar.takesComments && !bar.debugShowsInputRow, "a showcase kept its input row")
-        #expect(!bar.isHidden, "the like and Share went with the input row")
+        #expect(bar.debugShowsInputRow, "a showcase lost its input row")
         let cell = try #require(Self.firstView(CaptionBubbleCell.self, in: stream))
         #expect(cell.debugEmbedView?.debugActionTitle == "Join")
     }
@@ -159,10 +157,10 @@ struct ShowcasePageTests {
     @Test func aPlainTextPostKeepsItsComments() async throws {
         let (controller, stream, window) = try await page(seeding: nil)
         defer { window.isHidden = true }
-        #expect(controller.takesComments)
+        #expect(controller.showsPopular)
         #expect(stream.numberOfItems(inSection: 0) == 4, "the caption, then the three comments")
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: controller.view))
-        #expect(bar.takesComments && bar.debugShowsInputRow)
+        #expect(bar.debugShowsInputRow)
     }
 
     private static func firstView<T: UIView>(_ type: T.Type, in view: UIView) -> T? {

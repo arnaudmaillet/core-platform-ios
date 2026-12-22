@@ -110,18 +110,6 @@ struct ComposerContractTests {
         #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "the bubble left the emote")
     }
 
-    /// No input row — a showcase that takes no comments (#2216) — no own
-    /// bubble either: it is the row's.
-    @Test func withoutTheInputRowTheOwnBubbleGoesToo() {
-        let bar = CommentsInputBar()
-        #expect(bar.debugShowsRowAction)
-        bar.takesComments = false
-        #expect(!bar.debugShowsInputRow)
-        #expect(!bar.debugShowsRowAction, "an own bubble beside no field")
-        bar.takesComments = true
-        #expect(bar.debugShowsRowAction)
-    }
-
     /// The comments sheet (#2087) declares no column: no stake, no slot,
     /// whatever the page later asks, and the own bubble ends the row at the
     /// bar's edge.

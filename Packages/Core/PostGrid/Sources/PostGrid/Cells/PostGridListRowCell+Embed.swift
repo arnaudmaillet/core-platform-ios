@@ -67,7 +67,7 @@ extension PostGridListRowCell {
     #if DEBUG
     /// The showcase's card under the card's words, nil for none (#2216).
     public var debugEmbedCard: PostEmbedView? { embedCard.isHidden ? nil : embedCard }
-    /// Whether the comment count shows (#2216: a showcase draws none).
+    /// Whether the comment count shows (#3116: a showcase's too).
     public var debugShowsCommentCount: Bool { !commentsAction.isHidden }
     #endif
 
