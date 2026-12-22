@@ -359,11 +359,12 @@ Rules that must hold:
 
 ### 3.4 Draft persistence
 
-There is none today and none is added.
-- Do **not** add `Codable`: it would be an unused slot.
-- Temporary files (imported audio, copied movie audio) are owned by a new `TempFileBag` (a `Sendable` final class with a `Mutex`; its `deinit` deletes the files). `PostDraft` holds it, so the files live as long as the sheet and outlive publishing.
-- Baked sticker strips are memory caches, not state.
-- Written down for a future media-draft store: imported audio must be copied into Application Support; overlays and looks are plain values; sticker art can always be baked again.
+**Since #3106, a post in the making is kept on the device.** This section said that nothing was stored and that nothing should be; that instruction is replaced.
+- `StoredPost` (`Upload/Drafts/`) is the stored form: versioned, its own types, every field but the version optional. `MediaEdits` itself stays without `Codable`: a field renamed there must not make a draft unreadable. A new field of `MediaEdits` needs its stored form (`StoredPostEditsTests` fails without it).
+- `MediaDraftStore` (CoreStorage, reached through `PostDraftStore.media`) keeps one folder per draft and per profile in Application Support: the post, its files, its cover, its publish keys.
+- `DraftKeeper` writes the silent safety copy as the author works, and saves, discards or removes it.
+- Temporary files (imported audio, copied movie audio) are still owned by `TempFileBag`, held by `PostDraft`, for the session. The stored copy has files of its own.
+- Library items are kept by reference. Stickers are kept by their id and baked again.
 
 ---
 

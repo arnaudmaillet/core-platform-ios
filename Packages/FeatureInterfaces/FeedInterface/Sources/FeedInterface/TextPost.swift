@@ -66,6 +66,32 @@ public extension TextPostPublishing {
     }
 }
 
+/// A draft the author tapped in the Drafts list, which holds every kind
+/// (#3106): words and voices, taken up by the Text Post screen, and posts with
+/// photos and videos, taken up by the upload flow.
+public enum PostDraftChoice: Equatable, Sendable {
+    case text(id: String)
+    case media(id: String)
+}
+
+/// How a Text Post screen meets the drafts (#3106).
+public struct TextPostDrafting {
+    /// The text draft the screen opens on; nil opens it empty.
+    public var openingDraftID: String?
+    /// The upload flow with a media draft taken up again, presented in place of
+    /// the Text Post screen. It throws, in words for the author, when the draft
+    /// cannot be opened.
+    public var makeMediaDraftScreen: @MainActor (_ id: String) async throws -> UIViewController
+
+    public init(
+        openingDraftID: String? = nil,
+        makeMediaDraftScreen: @escaping @MainActor (_ id: String) async throws -> UIViewController
+    ) {
+        self.openingDraftID = openingDraftID
+        self.makeMediaDraftScreen = makeMediaDraftScreen
+    }
+}
+
 /// Builds the "+" menu's Text Post screen: a text post's own page with no post
 /// behind it yet, which BECOMES that post when its first message is sent.
 @MainActor
@@ -77,11 +103,34 @@ public protocol TextPostScreenBuilding {
     /// under the words — the author may remove it, which publishes a plain
     /// text post — and an optional place.
     func makeTextPostScreen(publisher: any TextPostPublishing, attaching embed: PostEmbed) -> UIViewController
+    /// Either of the two, with the drafts of every kind within reach.
+    func makeTextPostScreen(
+        publisher: any TextPostPublishing, attaching embed: PostEmbed?, drafting: TextPostDrafting
+    ) -> UIViewController
+    /// The Drafts list, pushed by the media picker's "Drafts" (#3106). `open`
+    /// takes the draft tapped up again; what it throws is said over the list.
+    func makeDraftsScreen(
+        open: @escaping @MainActor (PostDraftChoice) async throws -> Void
+    ) -> UIViewController
 }
 
 public extension TextPostScreenBuilding {
     /// Builders that attach nothing (fakes): the plain screen.
     func makeTextPostScreen(publisher: any TextPostPublishing, attaching embed: PostEmbed) -> UIViewController {
         makeTextPostScreen(publisher: publisher)
+    }
+
+    /// Builders with no drafts (fakes): the same screens without them.
+    func makeTextPostScreen(
+        publisher: any TextPostPublishing, attaching embed: PostEmbed?, drafting: TextPostDrafting
+    ) -> UIViewController {
+        guard let embed else { return makeTextPostScreen(publisher: publisher) }
+        return makeTextPostScreen(publisher: publisher, attaching: embed)
+    }
+
+    func makeDraftsScreen(
+        open: @escaping @MainActor (PostDraftChoice) async throws -> Void
+    ) -> UIViewController {
+        UIViewController()
     }
 }

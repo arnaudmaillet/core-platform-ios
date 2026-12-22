@@ -56,8 +56,24 @@ final class CaptureViewController: UIViewController {
     private let makeLibraryPicker: (() -> UIViewController)?
     private let reducesMotion: () -> Bool
 
-    private(set) var settings = CaptureSettings()
-    private(set) var take: CaptureTake
+    private(set) var settings = CaptureSettings() { didSet { tellTheTake() } }
+    private(set) var take: CaptureTake { didSet { tellTheTake() } }
+
+    /// The flow's (#3106): the take as it is made, and the close button.
+    var onTakeChange: ((DraftTake) -> Void)?
+    var onClose: (() -> Void)?
+    private var draftTake: DraftTake {
+        DraftTake(clips: take.clips, ratio: settings.ratio, filter: settings.filter)
+    }
+    private func tellTheTake() { onTakeChange?(draftTake) }
+
+    /// A draft's clips, back on the ring. Before the screen is shown.
+    func restore(_ draft: DraftTake) {
+        hasSaidTheLookIsWhole = true
+        settings.ratio = draft.ratio
+        settings.filter = draft.filter
+        for clip in draft.clips { take.append(clip) }
+    }
     private(set) var shutterLogic = CaptureShutterLogic()
     private(set) var authorization: CaptureAuthorization?
     private(set) var isRecording = false
@@ -258,6 +274,7 @@ final class CaptureViewController: UIViewController {
         configurePreview()
         configureControls()
         configureSelector()
+        liveView.setLook(FrameLook(preset: settings.filter))
         refreshTakeControls(animated: false)
         applyFrameDelivery()
         #if DEBUG
@@ -406,6 +423,7 @@ final class CaptureViewController: UIViewController {
     /// The toolbar's close button — what Cancel was, and it asks what Cancel
     /// asked.
     private func closeTapped() {
+        if let onClose { return onClose() }
         guard !take.isEmpty else {
             close()
             return
@@ -1960,30 +1978,6 @@ final class CaptureViewController: UIViewController {
             .compactMap(\.accessibilityLabel)
     }
     func debugFlip() { flip() }
-}
-
-/// Holds the ring's display link weakly, the `RevealLinkProxy` shape — a link
-/// holds its target strongly and the run loop holds the link.
-@MainActor
-final class CaptureLinkProxy: NSObject {
-    var onTick: (() -> Void)?
-    private var link: CADisplayLink?
-
-    func start() {
-        guard link == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-    }
-
-    /// ⚠️ **STOPPED THE MOMENT RECORDING ENDS** — `RevealDriver`'s rule: a link
-    /// left running is a callback at screen rate for the life of the screen.
-    func stop() {
-        link?.invalidate()
-        link = nil
-    }
-
-    @objc private func tick() { onTick?() }
 }
 
 private extension UIFont {

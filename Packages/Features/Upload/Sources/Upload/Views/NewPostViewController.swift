@@ -99,7 +99,7 @@ final class NewPostViewController: UIViewController {
     /// choices can be transmitted (§22), so persisting one would turn a known
     /// gap into a setting the viewer believes they have.
     struct Settings: Equatable {
-        enum Comments: CaseIterable {
+        enum Comments: String, CaseIterable {
             case enabled, hidden, disabled
 
             var name: String {
@@ -169,25 +169,6 @@ final class NewPostViewController: UIViewController {
     /// editor and forward again. Owned by the flow, not by this screen — this one
     /// is rebuilt on every "Next".
     private let draft: PostDraft
-
-    /// media.v1's idempotency key for each chosen item's upload, by item id
-    /// (#795) — minted on the first publish, handed back by every retry.
-    ///
-    /// ⚠️ **PER ITEM ON THIS SCREEN, AND THAT IS WHAT MAKES REUSE SAFE.** A
-    /// failed publish rebuilds every `PickedImage`/`PickedVideo` from the
-    /// library, so a key minted with them was a new one per attempt, and a
-    /// retry after a lost answer uploaded every picture again. Held here it
-    /// survives the retry; and since `edits` is fixed for this screen's life
-    /// (a step back to the editor builds a new screen), a key can never be
-    /// reused for a picture the author has since changed — a replay would
-    /// answer with the OLD asset.
-    private var uploadKeys: [MediaLibraryItem.ID: String] = [:]
-    /// post.v1 CreatePost's idempotency key for this screen's post (#795),
-    /// with the same lifetime as `uploadKeys`: a retry of the same post
-    /// hands back the key its failed attempt used, so a CreatePost whose
-    /// answer was lost is answered with the post it created. Keyed by what
-    /// is posted — an edited caption is another post, under another key.
-    private let postKey = PublishIntentKey()
 
     #if DEBUG
     private var hasRunTheDebugScript = false
@@ -261,30 +242,8 @@ final class NewPostViewController: UIViewController {
         self?.post()
     }
 
-    /// ⚠️ DRAWN AND INERT, like the editor's. Media drafts do not exist —
-    /// `MediaDraftsViewController` is an empty list waiting for the notion — and
-    /// `PostDraftStore` holds text only.
-    /// ⚠️ **AN ICON, NOT THE WORDS "Save draft" — AND THE REASON IS THE BAR'S
-    /// WIDTH BUDGET.** A navigation bar lays its leading items out from the
-    /// chevron inwards and collapses what will not fit into a `•••` overflow;
-    /// `navbar-leading-selector-collapse` records this screen family losing a
-    /// control to exactly that on an SE. Two words cost more than sixty points
-    /// beside a chevron and a reset arrow, which is more than a small phone has
-    /// to give. `square.and.arrow.down.badge.clock` is the system's own drawing
-    /// for "put this away for later" and was verified against the RUNTIME, not a
-    /// catalogue — a symbol that does not exist draws an empty capsule that still
-    /// takes taps, which reads as a rendering fault on somebody's phone.
-    private lazy var saveDraftItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(
-            image: AppSymbol.draftScheduled.image(role: .control),
-            style: .plain, target: nil, action: nil
-        )
-        item.accessibilityLabel = "Save draft"
-        // The editor's, so the push from it carries the item (#1679).
-        item.identifier = MediaEditorViewController.ItemID.saveDraft
-        return item
-    }()
-
+    /// The editor's own item, so the push from it carries it.
+    private lazy var saveDraftItem = SaveDraftItem.make { [weak self] in self?.draft.keeper?.saveDraft() }
 
     /// What will actually be published, in order: the cover first, then the rest
     /// as they were chosen. The strip shows this, so changing the cover visibly
@@ -1219,6 +1178,7 @@ final class NewPostViewController: UIViewController {
     private func post() {
         guard !isPublishing else { return }
         isPublishing = true
+        draft.isPublishing = true
         publishPresenter = presentingViewController
         postItem.isEnabled = false
         // ⚠️ **THE FORM FREEZES WHILE THE POST GOES OUT.** A clip's export and
@@ -1304,7 +1264,7 @@ final class NewPostViewController: UIViewController {
                         media.append(.video(PickedVideo(
                             sourceURL: file, keptPieces: plan.segments,
                             finish: plan.finish, soundtrack: plan.soundtrack, artwork: plan.artwork,
-                            uploadKey: uploadKey(for: item.id)
+                            uploadKey: draft.keys.uploadKey(for: item.id, edits: edited)
                         )))
                         continue
                     }
@@ -1332,18 +1292,24 @@ final class NewPostViewController: UIViewController {
                     let edited = edits[item.id] ?? .untouched
                     let stills = await Self.stickerArt(for: edited, motion: .still)
                     let baked = edited.applied(to: image, artwork: stills)
-                    media.append(.image(PickedImage(baked, uploadKey: uploadKey(for: item.id))))
+                    let key = draft.keys.uploadKey(for: item.id, edits: edited)
+                    media.append(.image(PickedImage(baked, uploadKey: key)))
                 }
                 let share = Self.preparationShare
                 let place = draft.place(for: order, in: library)
+                let key = draft.keys.postKey(for: Self.postContent(caption: caption, media: media, place: place))
+                // The keys and the place are on disk before anything goes out
+                // under them: a retry after a relaunch is the same post (#3106).
+                await draft.keeper?.flush()
                 let entry = try await composer.publish(
                     media: media, caption: caption, as: nil, place: place,
-                    idempotencyKey: postKey.key(for: Self.postContent(caption: caption, media: media, place: place)),
+                    idempotencyKey: key,
                     progress: { [weak self] fraction in
                         Task { @MainActor in self?.setPublishProgress(share + (1 - share) * fraction) }
                     }
                 )
-                postKey.settle()
+                draft.keys.settle()
+                draft.isPublishing = false
                 onPublished(entry)
                 // ⚠️ **AFTER THE POST IS UP, NEVER INSTEAD OF IT.** A copy that
                 // cannot be kept costs the author the copy, not the post — so it
@@ -1359,12 +1325,16 @@ final class NewPostViewController: UIViewController {
                 endTheFlow()
             } catch {
                 isPublishing = false
+                draft.isPublishing = false
                 postItem.isEnabled = true
                 hidePublishProgress()
                 if isViewLoaded { list.isUserInteractionEnabled = true }
                 // ⚠️ AN ALERT ON A SCREEN THAT HAS GONE IS NEVER SEEN (#795).
                 guard isShown else {
-                    if let presenter = publishPresenter { Self.reportPublishFailure(on: presenter) }
+                    let isKept = draft.keeper?.publishFailedAfterClosing() ?? false
+                    if let presenter = publishPresenter {
+                        Self.reportPublishFailure(on: presenter, isKept: isKept)
+                    }
                     return
                 }
                 // A way out (#1775): Try Again posts the same post again,
@@ -1382,7 +1352,7 @@ final class NewPostViewController: UIViewController {
     }
 
     /// What a publish sends, as far as its CreatePost key is concerned (see
-    /// `postKey`): the caption and place, and each media sent, by its upload key.
+    /// `PublishKeyring`): the caption and place, and each media sent, by its upload key.
     ///
     /// ⚠️ **WHAT IS SENT, NOT WHAT WAS CHOSEN.** A photo the library could
     /// not read is skipped, so two attempts at the same chosen items can send
@@ -1398,15 +1368,6 @@ final class NewPostViewController: UIViewController {
         }
         let words = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         return ([words, place.intentContent] + pieces).joined(separator: "\u{1F}")
-    }
-
-    /// The item's upload key: the one an earlier attempt used, or a new one
-    /// kept for the next (see `uploadKeys`).
-    private func uploadKey(for id: MediaLibraryItem.ID) -> String {
-        if let key = uploadKeys[id] { return key }
-        let key = UUID().uuidString
-        uploadKeys[id] = key
-        return key
     }
 
     /// The baked frames of the stickers an edit lays over its picture — nil
@@ -1502,6 +1463,8 @@ final class NewPostViewController: UIViewController {
     /// What the author is told when the post did not go up after the sheet
     /// had gone (#795).
     static let publishFailedMessage = "Couldn't publish your post"
+    /// The same, when the post is waiting in the drafts (#3106).
+    static let publishKeptMessage = "Couldn't publish your post. It's in your drafts"
 
     /// "Couldn't publish your post", with the error haptic, over the screen
     /// the sheet was raised from (#795) — `confirmPublished(on:)`'s failure.
@@ -1511,12 +1474,11 @@ final class NewPostViewController: UIViewController {
     /// sheet: swiped away (or stepped back from) mid-publish, the task runs on
     /// and its failure alert was presented on a screen no longer in any
     /// window — UIKit drops that without a word, and the author believed a
-    /// post was up that never was. There is no media draft to keep it in
-    /// (`saveDraftItem` is inert, `PostDraftStore` holds text only), so what
-    /// can be done is to SAY it, where the author now is.
-    static func reportPublishFailure(on presenter: UIViewController) {
-        // The only trace of the lost post: it stays longer (#1459).
-        Feedback.failure(publishFailedMessage, from: presenter, length: .long)
+    /// post was up that never was. It is said where the author now is, with
+    /// where the post went (`DraftKeeper.publishFailedAfterClosing`).
+    static func reportPublishFailure(on presenter: UIViewController, isKept: Bool = false) {
+        // The author is looking at something else: it stays longer (#1459).
+        Feedback.failure(isKept ? publishKeptMessage : publishFailedMessage, from: presenter, length: .long)
     }
 
     /// "Posted", with the success haptic, over the screen the sheet was

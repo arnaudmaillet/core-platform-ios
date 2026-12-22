@@ -76,6 +76,12 @@ final class CapturedMediaLibrary: MediaLibraryReading {
         return item
     }
 
+    /// A stored draft's capture, under the identifier it had: its edits and its
+    /// upload key are known by it.
+    func restore(_ url: URL, as item: MediaLibraryItem, place: PostPlace?) {
+        entries[item.id] = Entry(url: url, kind: item.kind, place: place)
+    }
+
     func url(for item: MediaLibraryItem.ID) -> URL? { entries[item]?.url }
 
     /// Where it was shot: the device's position then, not at publish.

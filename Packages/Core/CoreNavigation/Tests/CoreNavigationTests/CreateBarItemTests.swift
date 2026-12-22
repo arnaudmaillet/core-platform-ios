@@ -69,6 +69,41 @@ struct CreateBarItemTests {
         #expect(withChannels.item.menu?.children.last?.title == "New Channel")
     }
 
+    /// A post left unfinished is offered back above the destinations (#3106),
+    /// under a title that asks, and the offer goes when the post does.
+    @Test func anUnfinishedPostIsOfferedAtTheTopOfTheMenu() throws {
+        let (create, spy) = make()
+        var answers: [String] = []
+        create.offer(.init(
+            detail: "3 items", resume: { answers.append("resume") },
+            keep: { answers.append("keep") }, discard: { answers.append("discard") }
+        ))
+
+        let sections = try #require(create.item.menu?.children as? [UIMenu])
+        #expect(sections.first?.title == "Continue your post?")
+        let offered = sections.first?.children.compactMap { $0 as? UIAction } ?? []
+        #expect(offered.map(\.title) == ["Continue", "Save to Drafts", "Discard"])
+        #expect(offered.first?.subtitle == "3 items")
+        #expect(offered.last?.attributes == .destructive)
+        #expect(sections.last?.children.map(\.title) == ["Camera", "Upload Media", "Text Post"])
+        offered.forEach(fire)
+        #expect(answers == ["resume", "keep", "discard"])
+        #expect(spy.opened.isEmpty)
+
+        create.offer(nil)
+        #expect(create.item.menu?.children.map(\.title) == ["Camera", "Upload Media", "Text Post"])
+    }
+
+    /// The offer waits behind a guest's Sign in, and comes with the member.
+    @Test func aGuestIsOfferedNothing() {
+        let (create, _) = make()
+        create.showSignIn(true)
+        create.offer(.init(detail: "1 video", resume: {}, keep: {}, discard: {}))
+        #expect(create.item.menu == nil)
+        create.showSignIn(false)
+        #expect(create.item.menu?.children.first?.title == "Continue your post?")
+    }
+
     /// `[0]` is the screen edge: search there, the "+" just inboard.
     @Test func theItemStandsJustBeforeSearch() {
         let (create, _) = make()

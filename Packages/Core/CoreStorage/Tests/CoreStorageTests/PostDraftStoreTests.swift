@@ -92,6 +92,38 @@ struct PostDraftStoreTests {
         #expect(!FileManager.default.fileExists(atPath: otherURL.path), "a deleted draft left its voice")
     }
 
+    // MARK: - Deleting with a way back (#3106)
+
+    @Test func undoPutsDraftsBackWhereTheyWereWithTheirVoices() throws {
+        let (store, _) = try makeStore()
+        store.save("Oldest")
+        let spoken = try #require(store.save("Spoken", voice: try take()))
+        store.save("Newest")
+        let voice = try #require(spoken.voice.map(store.voiceURL))
+
+        let removal = store.remove([spoken.id])
+        #expect(store.drafts.map(\.text) == ["Newest", "Oldest"])
+        #expect(!FileManager.default.fileExists(atPath: voice.path))
+        store.restore(removal)
+
+        #expect(store.drafts.map(\.text) == ["Newest", "Spoken", "Oldest"])
+        #expect(FileManager.default.fileExists(atPath: voice.path), "the voice did not come back")
+    }
+
+    @Test func undoAfterAChangeOfProfileGivesTheDraftBackToItsOwner() throws {
+        let scope = StorageScope(owner: .member(account: "acc", profile: "one"))
+        let store = PostDraftStore(name: "post-drafts-test-\(UUID().uuidString)", scope: scope)
+        let draft = try #require(store.save("Mine"))
+        let removal = store.remove([draft.id])
+
+        scope.owner = .member(account: "acc", profile: "two")
+        store.restore(removal)
+
+        #expect(store.drafts.isEmpty, "a draft came back under another profile")
+        scope.owner = .member(account: "acc", profile: "one")
+        #expect(store.drafts.map(\.text) == ["Mine"])
+    }
+
     /// A take whose file can't be copied leaves only the words — and no
     /// draft when there were none.
     @Test func aMissingTakeIsNoVoice() throws {
