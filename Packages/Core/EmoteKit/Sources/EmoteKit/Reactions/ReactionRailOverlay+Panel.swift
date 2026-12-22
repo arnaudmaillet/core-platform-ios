@@ -5,16 +5,20 @@ import UIKit
 /// its spring (`ReactionPanelGrowth` has the measures):
 ///
 /// - **The card is the emote keyboard's panel** (`EmotePickerView`,
-///   embedded), on the rail's own platter (`ReactionPanelCard`); its first
-///   section is the post's reactions with their counts — the rail's slots
-///   as they stand, ❤️ where it is, then `panelReactions`' next
-///   (`leadingRow`) — then the keyboard's sections.
+///   embedded), on the rail's own platter (`ReactionPanelCard`), the
+///   screen's width (#3086); its first section is the post's reactions with
+///   their counts — THE RAIL'S ROW, the same emotes in the same order, ❤️
+///   first, scrolling sideways as the rail's does (`leadingRow`) — then the
+///   keyboard's sections.
 /// - **The rail's emotes stay in place**: the panel's first row is drawn by
-///   the same slots on the same lines; at the threshold the card takes the
-///   capsule's place in one frame (`ReactionRailView.yieldToPanel`), and
-///   grows from it — up over the section title, down over the rows, then up
-///   if its bottom would pass the bottom safe area (`cardFrame`).
-/// - **The ♥ stays below the card**, pushed down by it.
+///   the same slots on the same lines, scrolled as far as the rail's row
+///   was; at the threshold the card takes the capsule's place in one frame
+///   (`ReactionRailView.yieldToPanel`), and grows from it — up over the
+///   section title, down over the rows, then up if its bottom would pass the
+///   bottom safe area (`cardFrame`).
+/// - **The preview makes room** (#3086), on the card's spring: where it
+///   rested if it clears the card, else shrunk onto it
+///   (`ReactionPreviewLayout.abovePanel`), as Telegram moves its message.
 /// - **Reduce Motion**: no growth; the rail cross-fades into the panel.
 extension ReactionRailOverlay {
     /// Opens the full panel: the chevron's tap (in one go), the pull past
@@ -46,6 +50,8 @@ extension ReactionRailOverlay {
             safeTop: window.safeAreaInsets.top, safeBottom: window.safeAreaInsets.bottom
         )
         card.pickerSize = final.size
+        card.layoutIfNeeded()
+        card.picker.setLeadingRowOffset(rail.rowOffset)
         if reducesMotion() {
             crossFade(card, to: final)
         } else {
@@ -82,9 +88,9 @@ extension ReactionRailOverlay {
             let frame = rail.expandButton.convert(rail.expandButton.bounds, to: card.picker)
             card.fadeOut(ghost, at: frame, duration: ReactionPanelGrowth.chevronFade)
         }
+        let shown = rail.convert(rail.rowViewport, to: card.picker)
         rail.yieldToPanel()
-        card.playEntrance(railCount: rail.items.count)
-        let pushed = pushedLift(under: final)
+        card.playEntrance(railShown: shown)
         UIView.animate(
             springDuration: ReactionPanelGrowth.response, bounce: 0, initialSpringVelocity: 0, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState]
@@ -92,8 +98,8 @@ extension ReactionRailOverlay {
             card.frame = final
             card.pickerOffset = .zero
             card.layoutIfNeeded()
-            self.lifted.frame = pushed
         }
+        makeRoomForPanel(at: final, animated: true)
         card.animateShadow(from: startShadow, response: ReactionPanelGrowth.response)
         UIView.animate(withDuration: ReactionPanelGrowth.tailFade, delay: 0, options: [.curveEaseOut]) {
             self.rail.alpha = 0
@@ -110,13 +116,23 @@ extension ReactionRailOverlay {
             card.alpha = 1
             self.rail.alpha = 0
         }
+        makeRoomForPanel(at: final, animated: false)
     }
 
-    /// The ♥'s still below the card's `final` frame (where the pull left
-    /// it, or lower).
-    private func pushedLift(under final: CGRect) -> CGRect {
-        let top = max(lifted.frame.minY, final.maxY + ReactionPanelGrowth.liftGap)
-        return CGRect(origin: CGPoint(x: liftedRest.minX, y: top), size: liftedRest.size)
+    /// The preview out of the card's way (#3086): on the card's spring, or
+    /// at once.
+    private func makeRoomForPanel(at final: CGRect, animated: Bool) {
+        guard previewContent != nil, let frame = previewFrame(abovePanel: final) else { return }
+        guard animated else {
+            poseAtRest(frame)
+            return
+        }
+        UIView.animate(
+            springDuration: ReactionPanelGrowth.response, bounce: 0, initialSpringVelocity: 0, delay: 0,
+            options: [.allowUserInteraction]
+        ) {
+            self.poseAtRest(frame)
+        }
     }
 
     // MARK: - The panel
@@ -138,7 +154,7 @@ extension ReactionRailOverlay {
     func preparePanel() -> ReactionPanelCard {
         let layout = rail.layout
         let card: ReactionPanelCard
-        if let kept = self.card, kept.picker.embedding?.rail == layout {
+        if let kept = self.card, kept.picker.embedding?.rail.sharesCut(with: layout) == true {
             card = kept
         } else {
             self.card?.removeFromSuperview()
@@ -150,8 +166,7 @@ extension ReactionRailOverlay {
             card = ReactionPanelCard(picker: picker)
             self.card = card
         }
-        let leading = leadingRow(limit: layout.slotCount)
-        card.picker.reload(recents: recents.emotes(in: engine.catalog), leading: leading)
+        card.picker.reload(recents: recents.emotes(in: engine.catalog), leading: leadingRow())
         return card
     }
 
@@ -166,21 +181,16 @@ extension ReactionRailOverlay {
     /// skeleton at the growth; asked at the opening, the first row and the
     /// recents land drawn (the house stickers' animated sheets bake longer).
     func warmPanelArt() {
-        let leading = leadingRow(limit: rail.layout.slotCount).map(\.emote)
+        let leading = leadingRow().map(\.emote)
         let sections = EmoteComposing.sections(catalog: engine.catalog, recents: recents.emotes(in: engine.catalog))
         let firstScreen = (leading + sections.flatMap(\.emotes)).prefix(Self.firstScreenEmotes)
         panelPrefetch.warm(firstScreen.map(\.insertionText), pixelSide: EmoteTileView.pixelSide, urgent: true)
     }
 
-    /// The panel's first row: the rail's slots as they stand — ❤️, the
-    /// page's like, where it stood over the ♥, so the row stays on the rail's
-    /// emotes — then the post's next reactions (`panelReactions`), `limit`
-    /// in all.
-    public func leadingRow(limit: Int) -> [ReactionRailItem] {
-        let shown = rail.items
-        let next = (panelReactions?(limit) ?? []).filter { item in !shown.contains { $0.emote == item.emote } }
-        return Array((shown + next).prefix(limit))
-    }
+    /// The panel's first row (#3086): the rail's row as it stands — ❤️,
+    /// the page's like, first, then every counted emote, then the fillers —
+    /// the same emotes in the same order, the rail's taps counted.
+    public func leadingRow() -> [ReactionRailItem] { rail.items }
 
     /// A tap in the panel reacts as a tap on the rail does: its count one
     /// more (the post's section), the pop and a tick, remembered among the

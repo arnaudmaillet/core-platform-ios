@@ -4,7 +4,8 @@ import UIKit
 /// (`ReactionPanelGrowth` has the measures):
 /// 1. the rail's emotes stay, already drawn: they are the first row;
 /// 2. the section title above them fades in as the top edge rises over it;
-/// 3. the first row's emote past the rail's (the chevron's place) pops in;
+/// 3. the first row's emote past the rail's window (the chevron's place)
+///    pops in;
 /// 4. the rows below scale up and fade in, top to bottom;
 /// 5. the section bar comes last, its glass materialising as it slides in.
 ///
@@ -12,9 +13,10 @@ import UIKit
 /// layer already stands where it ends, held at its start (`fillMode =
 /// .backwards`) until its own moment.
 extension ReactionPanelCard {
-    /// Plays the entrance now; `railCount` emotes of the first row were the
-    /// rail's and stay as they are.
-    func playEntrance(railCount: Int) {
+    /// Plays the entrance now; the first row's emotes inside `railShown` —
+    /// the rail's row window, in the panel's space — were on show and stay
+    /// as they are.
+    func playEntrance(railShown: CGRect) {
         let grid = picker.collectionView
         grid.layoutIfNeeded()
         let now = layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -24,7 +26,8 @@ extension ReactionPanelCard {
         for indexPath in grid.indexPathsForVisibleItems {
             guard let cell = grid.cellForItem(at: indexPath) else { continue }
             if leads, indexPath.section == 0 {
-                guard indexPath.item >= railCount else { continue }
+                let frame = cell.convert(cell.bounds, to: picker)
+                guard frame.midX > railShown.maxX else { continue }
                 popIn(cell.contentView.layer, at: now + ReactionPanelGrowth.extraEmoteDelay)
             } else {
                 below.append((cell.contentView.layer, grid.convert(cell.frame, to: picker).minY))

@@ -384,7 +384,8 @@ final class SnapFeedDebugHooks {
                 guard let self, let index = self.host.lifecycle.activeIndex,
                       self.host.orderedIDs.indices.contains(index) else { return }
                 self.host.debugOpenReactionRail(for: self.host.orderedIDs[index])
-                print("[qa] -reaction-rail-demo: held, open=\(self.host.reactionRail.isOpen)")
+                let lifted = self.host.reactionRail.preview?.debugKind ?? "none"
+                print("[qa] -reaction-rail-demo: held, open=\(self.host.reactionRail.isOpen), preview=\(lifted)")
                 self.host.reactionRail.playDemo(then)
             }
         }

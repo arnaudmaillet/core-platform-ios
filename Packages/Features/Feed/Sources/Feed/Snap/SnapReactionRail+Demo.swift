@@ -7,7 +7,8 @@ import Foundation
 /// Telegram's (the simulator takes no injected touch).
 extension SnapReactionRail {
     /// What follows the hold: `react`, `like` (❤️, the page's like),
-    /// `close` (the default) or `stay` on the rail; `pull`, `pullback`,
+    /// `close` (the default), `stay` on the rail, or `scroll` (#3086: the
+    /// row to its end, then back, then the close); `pull`, `pullback`,
     /// `expand`, `panelreact` or `panellike` for the panel.
     func playDemo(_ step: String) {
         guard step != "stay", let overlay = debugOverlay else { return }
@@ -31,6 +32,10 @@ extension SnapReactionRail {
         case "expand":
             after(0.6) { overlay.expand() }
             after(2.6) { overlay.debugTapOutside() }
+        case "scroll":
+            after(0.8) { overlay.rail.debugScrollRow(to: .greatestFiniteMagnitude, animated: true) }
+            after(2.0) { overlay.rail.debugScrollRow(to: 0, animated: true) }
+            after(3.2) { overlay.debugTapOutside() }
         default:
             after(1.6) {
                 switch step {

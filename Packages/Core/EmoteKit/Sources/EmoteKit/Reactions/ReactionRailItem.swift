@@ -11,8 +11,8 @@ import Foundation
 /// partout, c'est une emote dans la liste des emotes et à la fois l'icône de
 /// like sur la page »): ❤️ in the rail IS the page's ♥ — its count the post's
 /// like count, its tint the viewer's like, its tap the page's like (the
-/// host's), VoiceOver's "Like". It stands in the slot over the pressed ♥,
-/// at the tail (`ReactionRailPlacement.place(_:pinningASlotOver:in:safeTop:)`).
+/// host's), VoiceOver's "Like". It leads the rail's row (#3086), and the
+/// panel's first row, which is the same row.
 public struct ReactionRailItem: Hashable, Sendable {
     public let emote: Emote
     /// The count shown under the emote, compact ("1.2K"); nil shows none — a
