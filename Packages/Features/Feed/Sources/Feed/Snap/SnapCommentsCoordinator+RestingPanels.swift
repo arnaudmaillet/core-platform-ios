@@ -150,7 +150,7 @@ extension SnapCommentsCoordinator {
             restingStaging.chromeWornFor = activeID
             let count = host.modelsByID[activeID].flatMap { standInCommentCount(for: activeID, model: $0) } ?? 0
             host.wearStandInChrome(sortAvailable: CommentSortPolicy.isAvailable(commentCount: Int(count)))
-            // …and its toolbar's centre the panel's (`standInToolbarState`).
+            // …and its toolbar's read item the panel's (`standInToolbarState`).
             host.followTextPageToolbar(of: nil, for: activeID)
         } else if restingStaging.chromeWornFor != nil {
             restingStaging.chromeWornFor = nil
@@ -159,8 +159,8 @@ extension SnapCommentsCoordinator {
         }
     }
 
-    /// The toolbar's centre for a page standing in: the rule the panel's
-    /// stream follows (`TextPageToolbarRule.moreTitle`), on the comments the
+    /// The toolbar's read item for a page standing in: the rule the panel's
+    /// stream follows (`TextPageToolbarRule.more`), on the comments the
     /// stand-in shows — its rows, their threads' replies counted as Popular's
     /// cut counts them, and a comment per bone, each the panel's to come —
     /// and the count the panel will know.
@@ -171,11 +171,9 @@ extension SnapCommentsCoordinator {
             drawn.contains(entry.id) || entry.parentID.map(drawn.contains) == true
         }.count + standIn.placeholder.boneRowCount
         let total = max(standInCommentCount(for: id, model: model) ?? 0, model.cardMetrics?.comments ?? 0)
-        let more = TextPageToolbarRule.moreTitle(
-            total: total, shown: shown, hasMore: Int64(shown) < total, hasLoadedMore: false
-        )
+        let more = TextPageToolbarRule.more(total: total, shown: shown, hasMore: Int64(shown) < total)
         var state = TextPageToolbarState.resting
-        state.moreTitle = more.title
+        state.moreCount = more.count
         state.moreEnabled = more.enabled
         return state
     }

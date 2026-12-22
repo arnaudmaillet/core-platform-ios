@@ -303,7 +303,7 @@ struct SnapPageRenderSpecTests {
     /// view), so a style set on the toolbar alone left them light — the
     /// reported "chrome not always dark on media". Asked of the traits every
     /// toolbar item actually RESOLVES with, wherever UIKit put it.
-    @Test func aMediaPageHandsTheStackNoToolbarOnALightDevice() throws {
+    @Test func aMediaPagesToolbarIsDarkOnALightDevice() throws {
         let controller = SnapFeedViewController(
             viewModel: FeedViewModel(repository: QuietProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
@@ -326,14 +326,10 @@ struct SnapPageRenderSpecTests {
         controller.viewDidAppear(false)
         window.layoutIfNeeded()
 
-        // Since #2667 a media page carries NO toolbar item and no bar (its
-        // footer is page content, #2657; the bar's height is held by
-        // `SnapToolbarZone`): nothing of the stack's toolbar can draw light
-        // over the photograph. Whatever item a page does hand over must
-        // still resolve dark.
         let items = (controller.toolbarItems ?? []).compactMap(\.customView)
-        #expect(items.isEmpty, "a media page handed the stack's toolbar \(items.count) item(s)")
-        #expect(nav.isToolbarHidden, "a media page left the stack's toolbar up")
+        #expect(items.count == 2, "a media page's toolbar holds \(items.count) view(s)")
+        #expect(!nav.isToolbarHidden, "a media page hid the stack's toolbar")
+        try #require(items.contains { $0.window != nil }, "the bar hosted nothing")
         for item in items where item.window != nil {
             #expect(item.traitCollection.userInterfaceStyle == .dark,
                     "a toolbar item over a photograph resolved \(item.traitCollection.userInterfaceStyle.rawValue)")

@@ -1,12 +1,11 @@
 import CoreGraphics
-import CoreModels
 import Testing
-import UIKit
 @testable import Feed
 
-/// **A text page's toolbar, `[↑↓] [══ load more comments ══] [💬]` (#2844).**
-/// The arrow follows where the reader is, the centre says what is left, and
-/// an append lands on the first new comment. Pure (`TextPageToolbarRule`).
+/// **What a text page's toolbar says of its comments,
+/// `[↑↓] [ Add a comment… ] [💬 12]` (#2844, #3090).** The arrow follows where
+/// the reader is, the read item counts what is left, and an append lands on
+/// the first new comment. Pure (`TextPageToolbarRule`).
 @MainActor
 struct TextPageToolbarRuleTests {
     // MARK: - The arrow
@@ -35,34 +34,35 @@ struct TextPageToolbarRuleTests {
         #expect(TextPageToolbarRule.arrow(offset: tail + 40, top: top, tail: tail, locked: false).arrow == .up)
     }
 
-    // MARK: - The centre's words
+    // MARK: - The read item's count
 
-    /// The first page: "41 more comments", the post's count less what shows.
-    @Test func theFirstPageSaysHowManyMore() {
-        let first = TextPageToolbarRule.moreTitle(total: 50, shown: 9, hasMore: true, hasLoadedMore: false)
-        #expect(first.title == "41 more comments" && first.enabled)
-        #expect(TextPageToolbarRule.moreTitle(total: 10, shown: 9, hasMore: true, hasLoadedMore: false).title == "1 more comment")
+    /// The post's count less what the list shows.
+    @Test func theReadItemCountsWhatIsLeft() {
+        let first = TextPageToolbarRule.more(total: 50, shown: 9, hasMore: true)
+        #expect(first.count == 41 && first.enabled)
+        #expect(TextPageToolbarRule.more(total: 10, shown: 9, hasMore: true).count == 1)
     }
 
-    /// After a load: "Load more · 31 left".
-    @Test func afterALoadItSaysWhatIsLeft() {
-        let after = TextPageToolbarRule.moreTitle(total: 50, shown: 19, hasMore: true, hasLoadedMore: true)
-        #expect(after.title == "Load more · 31 left" && after.enabled)
+    /// All loaded: none left, and the item is out of the bar.
+    @Test func allLoadedLeavesNothingToRead() {
+        for total in [nil, 50, 0] as [Int64?] {
+            let more = TextPageToolbarRule.more(total: total, shown: 50, hasMore: false)
+            #expect(more.count == 0 && !more.enabled)
+        }
+        var state = TextPageToolbarState.resting
+        state.moreCount = 0
+        #expect(!state.showsMore)
+        // The page its tap asked for still on its way: it stays, with its loader.
+        state.moreBusy = true
+        #expect(state.showsMore)
     }
 
-    /// All loaded: "All 50 comments", plain and greyed.
-    @Test func allLoadedIsGreyed() {
-        let all = TextPageToolbarRule.moreTitle(total: 50, shown: 50, hasMore: false, hasLoadedMore: true)
-        #expect(all.title == "All 50 comments" && !all.enabled)
-        #expect(TextPageToolbarRule.moreTitle(total: nil, shown: 7, hasMore: false, hasLoadedMore: false).title == "All 7 comments")
-        #expect(TextPageToolbarRule.moreTitle(total: 1, shown: 1, hasMore: false, hasLoadedMore: false).title == "1 comment")
-        #expect(TextPageToolbarRule.moreTitle(total: 0, shown: 0, hasMore: false, hasLoadedMore: false).title == "No comments")
-    }
-
-    /// While the count is unknown — or behind what is shown — "More comments".
-    @Test func anUnknownCountSaysMoreComments() {
-        #expect(TextPageToolbarRule.moreTitle(total: nil, shown: 9, hasMore: true, hasLoadedMore: false).title == "More comments")
-        #expect(TextPageToolbarRule.moreTitle(total: 9, shown: 9, hasMore: true, hasLoadedMore: true).title == "More comments")
+    /// While the count is unknown — or behind what is shown — the glyph alone.
+    @Test func anUnknownCountIsTheGlyphAlone() {
+        for total in [nil, 9] as [Int64?] {
+            let more = TextPageToolbarRule.more(total: total, shown: 9, hasMore: true)
+            #expect(more.count == nil && more.enabled)
+        }
     }
 
     /// About ten threads a tap, set in one place.
@@ -83,18 +83,6 @@ struct TextPageToolbarRuleTests {
         #expect(TextPageToolbarRule.landingOffset(rowMinY: 0, topInset: 100, tail: 2500, breath: 8) == -100)
     }
 
-    // MARK: - 💬's hold
-
-    /// The hold over the 💬 begins only over the bar's trailing bubble,
-    /// mirrored right to left.
-    @Test func theHoldBeginsOnlyOverTheTrailingBubble() {
-        let width: CGFloat = 402, margin: CGFloat = 16
-        #expect(SnapTextPageToolbar.isOnTrailingBubble(x: 380, width: width, margin: margin, rightToLeft: false))
-        #expect(!SnapTextPageToolbar.isOnTrailingBubble(x: 200, width: width, margin: margin, rightToLeft: false))
-        #expect(SnapTextPageToolbar.isOnTrailingBubble(x: 20, width: width, margin: margin, rightToLeft: true))
-        #expect(!SnapTextPageToolbar.isOnTrailingBubble(x: 380, width: width, margin: margin, rightToLeft: true))
-    }
-
     // MARK: - The jump in the bar (#3020)
 
     /// ⚠️ THE JUMP IS IN THE BAR EXACTLY WHEN IT CAN BE USED (#3020, the owner
@@ -108,61 +96,10 @@ struct TextPageToolbarRuleTests {
                     let read = TextPageToolbarRule.arrow(offset: offset, top: -100, tail: tail, locked: locked)
                     var state = TextPageToolbarState.resting
                     state.arrowEnabled = read.enabled
-                    #expect(SnapTextPageToolbar.showsJump(state) == (!locked && !fits),
+                    #expect(SnapPageToolbar.showsJump(state) == (!locked && !fits),
                             "locked \(locked), fits \(fits), at \(offset)")
                 }
             }
         }
-    }
-
-    /// A text page's toolbar as its page stands, with the page stood in.
-    @MainActor private final class Page: UIViewController, SnapTextPageToolbarHost {
-        var state = TextPageToolbarState(
-            arrow: .down, arrowEnabled: false, moreTitle: "40 more comments", moreEnabled: true, moreBusy: false
-        )
-        var runChanges = 0
-        func textPagePanel(for id: PostID) -> PostDetailViewController? { nil }
-        func standInToolbarState(for id: PostID) -> TextPageToolbarState? { state }
-        func textPageToolbarRunChanged() { runChanges += 1 }
-    }
-
-    /// `[ N more comments ] [💬]` while locked; the jump comes once what a
-    /// tap loaded is in (never while the centre's loader runs), the run
-    /// handed over once, the staying items the same instances (R3); a ↓ ↔ ↑
-    /// is a change in place; an arrival on another post takes it away.
-    @Test func theJumpComesAndGoesWithTheSameItems() throws {
-        let page = Page()
-        let toolbar = SnapTextPageToolbar(host: page)
-        let ids = { (items: [UIBarButtonItem]) in items.compactMap(\.identifier) }
-        let jump = SnapTextPageToolbar.ID.jump, more = SnapTextPageToolbar.ID.more, comment = SnapTextPageToolbar.ID.comment
-        let opened = toolbar.items(for: PostID("p1"))
-        #expect(ids(opened) == [more, comment], "a locked page shows the jump: \(ids(opened))")
-
-        // The tap: unlocked, the loader running — nothing moves yet.
-        page.state.moreBusy = true
-        page.state.arrowEnabled = true
-        toolbar.refresh(for: PostID("p1"))
-        #expect(page.runChanges == 0 && !toolbar.showsJump, "the jump came while the loader ran")
-
-        // The comments are in and the list scrolls: the jump comes, once.
-        page.state.moreBusy = false
-        toolbar.refresh(for: PostID("p1"))
-        #expect(page.runChanges == 1 && toolbar.showsJump)
-        let loaded = toolbar.items(for: PostID("p1"))
-        #expect(ids(loaded) == [jump, more, comment], "\(ids(loaded))")
-        let staying = { (items: [UIBarButtonItem]) in items.filter { $0.identifier == more || $0.identifier == comment } }
-        #expect(zip(staying(opened), staying(loaded)).allSatisfy { $0 === $1 }, "the staying items were made again")
-        let jumpItem = try #require(loaded.first)
-        #expect(jumpItem.isEnabled, "the jump is in the bar greyed")
-
-        // Scrolled down: ↑, in place — no new run.
-        page.state.arrow = .up
-        toolbar.refresh(for: PostID("p1"))
-        #expect(page.runChanges == 1 && toolbar.items(for: PostID("p1")).first === jumpItem)
-
-        // The next post, locked again: the jump goes.
-        page.state = Page().state
-        let next = toolbar.items(for: PostID("p2"))
-        #expect(ids(next) == [more, comment] && !toolbar.showsJump, "\(ids(next))")
     }
 }

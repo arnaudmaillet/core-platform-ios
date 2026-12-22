@@ -106,7 +106,7 @@ struct TextPageShowcaseTests {
         #expect(await settle { Self.bodies(controller.popular).count == 2 }, "Popular drew \(Self.bodies(controller.popular))")
         #expect(controller.visibleStreamKind == .popular, "the page left Popular on its own")
         #expect(controller.showsPopular, "the page has no Popular | Recent sort")
-        #expect(controller.popular.toolbarState.moreTitle == "All 2 comments")
+        #expect(controller.popular.toolbarState.moreCount == 0)
 
         controller.showStream(.recent, animated: false)
         controller.view.layoutIfNeeded()
@@ -114,7 +114,7 @@ struct TextPageShowcaseTests {
         #expect(controller.visibleStreamKind == .recent)
         #expect(controller.showsPopular, "the sort left the bar on Recent")
         #expect(Self.bodies(controller.recent) == ["Comment 1", "Comment 0"], "Recent drew \(Self.bodies(controller.recent))")
-        #expect(controller.recent.toolbarState.moreTitle == "All 2 comments")
+        #expect(controller.recent.toolbarState.moreCount == 0)
         // The post above its comments, never alone over a blank page.
         let stream = controller.recent.collectionView
         let caption = try #require(stream.visibleCells.first { $0 is CaptionBubbleCell })

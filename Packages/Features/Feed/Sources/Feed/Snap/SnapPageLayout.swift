@@ -21,7 +21,7 @@ enum SnapPageLayout: Equatable {
     /// `-snap-layout-classic`: the screen before #2651.
     case classic
     /// The default (#2651): the author line above the caption with ♥ ☆ ↗
-    /// (#3044), the page's own comment row (#3056).
+    /// (#3044), the toolbar's comment field (#3056, #3090).
     case authorOnTop
 
     /// The layout the flags ask for now.
@@ -29,9 +29,9 @@ enum SnapPageLayout: Equatable {
         DebugFlags.isOn("-snap-layout-classic") ? .classic : .authorOnTop
     }
 
-    /// #2651: the page draws its own footer (`SnapPageFooter`) on a dark
-    /// band — the danmaku, the zone and the empty state leave the page, the
-    /// toolbar shows nothing, the emote wheel goes.
+    /// #2651: the page's foot is its own (`SnapPageFooter`) on a dark band —
+    /// the danmaku, the zone and the empty state leave the page, the toolbar
+    /// holds the page's items (`SnapPageToolbar`), the emote wheel goes.
     var hasPageFooter: Bool { self == .authorOnTop }
 
     /// The balance leaves the top bar for the heart's stake menu (#2336).

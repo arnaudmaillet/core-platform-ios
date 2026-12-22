@@ -37,7 +37,7 @@ import UIKit
 ///   button never disagree.
 /// - A tap on the face or the name opens the profile (#2145), the host's.
 /// - **The actions after Follow** (#3044, the default since #3060):
-///   ♥ ☆ ↗ (the owner, 2026-12-21; 💬 is the page's comment row, #3056)
+///   ♥ ☆ ↗ (the owner, 2026-12-21; 💬 is the toolbar's, #3090)
 ///   spread evenly over the screen's right half (`setActions`), centred on
 ///   the face. They keep their width, Follow comes next and the name
 ///   truncates; under the

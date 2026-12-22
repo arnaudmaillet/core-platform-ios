@@ -137,7 +137,7 @@ final class SnapChromeCommentSurfaces {
     /// (`SnapPageFooter`), and its comments come back above the author line
     /// as ONE surface — the stream while a post has few comments, the
     /// danmaku once it has enough. Never both, and no empty state: the
-    /// bar's 💬 is the invitation.
+    /// bar's field is the invitation.
     private(set) var onePerPage = false
 
     /// The one surface a page shows.
@@ -231,11 +231,6 @@ final class SnapChromeCommentSurfaces {
     func updateCommentStreams(_ streams: FeedViewModel.CommentStreams) {
         guard host.hasMedia else { return }
         lastStreams = streams
-        // The comment row's item counts the loaded comments too (#3056), on
-        // either path: the one-surface page is the one that has the row.
-        if streams.isLoaded || streams.commentCount > 0, let page = host as? UIView {
-            SnapPageFooter.installed(in: page)?.setCommentCount(streams.commentCount)
-        }
         // #2759: one surface on a page with its own footer.
         if onePerPage { return applyOne(streams) }
         commentTicker.setComments(streams.reactions)
