@@ -440,6 +440,10 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         map.mvp.postAuthors = MapPostAuthors(load: { ids in
             MapPostAuthorsOverFeed.authors(await feedFeature().galleryPosts(ids))
         })
+        let postAuthors = map.mvp.postAuthors
+        postAuthors?.captionEdits = feedFeature().observeCaptionEdits { [weak postAuthors] id, text in
+            postAuthors?.rewriteCaption(text, of: id)
+        }
         map.mvp.seenPosts = seenPosts
         map.mvp.visits = visits
         map.mvp.isMinor = isMinor

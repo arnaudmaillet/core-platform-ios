@@ -77,6 +77,16 @@ final class MapPostAuthors {
         loadNext()
     }
 
+    /// The post's author edited its words (#3109): the face says the new ones.
+    func rewriteCaption(_ caption: String, of post: PostID) {
+        guard let author = known[post], author.caption != caption else { return }
+        known[post]?.caption = caption
+        onChange?([post])
+    }
+
+    /// What tells this source of an edited caption, held as long as it lives.
+    var captionEdits: AnyObject?
+
     /// `-maps-mock-density`'s copies (`post#n`) are their post's.
     static func base(of post: PostID) -> PostID {
         guard let base = post.rawValue.split(separator: "#").first, base.count < post.rawValue.count else {

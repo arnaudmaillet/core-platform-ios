@@ -210,7 +210,7 @@ final public class PostShelfSection: UIView {
         mediaLimit = model.mediaLimit
         textLimit = model.textLimit
         hasMore = model.hasMore
-        let changed = render(model.posts)
+        let changed = render(model.posts.map { staking?.withCaptionEdit($0) ?? $0 })
         isLoading = model.isLoading
         return changed
     }
@@ -268,7 +268,7 @@ final public class PostShelfSection: UIView {
     var onCardRepostRequested: ((GalleryPost) -> Void)?
     /// Where a card's like reads the viewer's stake: a media card's heart is
     /// a readout, a TEXT card's chip stakes (`PostCardStaking.bind`).
-    public var staking: PostCardStaking?
+    public var staking: PostCardStaking? { didSet { staking?.showCaptionEdits(on: self) } }
     /// The menus' "Turn on / off notifications" (#2715); nil: no row.
     public var commentFollows: PostCommentFollowStore?
     /// The lift a committed long press opens from, while the flight takes

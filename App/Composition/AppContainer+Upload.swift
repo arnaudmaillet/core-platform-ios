@@ -14,6 +14,7 @@ import FeedInterface
 import Foundation
 import Maps
 import MediaCore
+import ProfileInterface
 import UIKit
 import Upload
 import UploadInterface
@@ -63,6 +64,19 @@ extension AppContainer {
         #else
         return []
         #endif
+    }
+
+    /// The "Edit post" sheet (#3109): built on demand, holding nothing.
+    var postEditor: EditPostAssembly {
+        EditPostAssembly(
+            editor: PostCaptionEditor(
+                postClient: Post_V1_PostServiceClient(client: authenticatedRPCClient), entities: entityStore
+            ),
+            imagePipeline: imagePipeline,
+            // Every open screen hears the store; the gallery kept for the next
+            // visit is read again.
+            onSaved: { [unowned self] author in self.profileFeature.invalidateGallery(of: author) }
+        )
     }
 
     /// `-upload-fake-library`'s clips (DEBUG): the mock's synthesised ones

@@ -128,7 +128,9 @@ public final class EntityStore: Sendable {
             for entry in entries {
                 let changed = writePost(entry.post.id, tier: tier) { current in
                     var next = current ?? PostEntity(id: entry.post.id)
-                    if freshness == .fresh || next.post == nil { next.post = entry.post }
+                    if freshness == .fresh || next.post == nil {
+                        next.post = Self.keepingEdit(of: next, on: entry.post)
+                    }
                     next.likeCount = Self.merge(entry.likeCount, over: next.likeCount, freshness)
                     return next
                 }
@@ -202,6 +204,40 @@ public final class EntityStore: Sendable {
             }
         }
         if changed { notifyPosts(.some([post.id])) }
+    }
+
+    /// The author changed the post's caption (#3109): every screen showing it
+    /// draws `text` in the same turn, known post or not, and no page read
+    /// before the edit landed puts the old words back (`CaptionEdit.holds`).
+    ///
+    /// ⚠️ NOT `replacePost`, which needs the whole post: a gallery's tile is
+    /// drawn from the gallery's own copy, and the store may hold nothing but
+    /// its counters.
+    public func editCaption(_ text: String, of id: PostID) {
+        writeCaption(CaptionEdit(text: text, holds: true), of: id)
+    }
+
+    /// The server refused the edit: every screen goes back to `text`, what the
+    /// post said before it.
+    public func revertCaption(to text: String, of id: PostID) {
+        writeCaption(CaptionEdit(text: text, holds: false), of: id)
+    }
+
+    private func writeCaption(_ edit: CaptionEdit, of id: PostID) {
+        let changed = writes.withLock { _ in
+            writePost(id, tier: .recent) { current in
+                var next = current ?? PostEntity(id: id)
+                next.captionEdit = edit
+                next.post = next.post?.replacingCaption(edit.text)
+                return next
+            }
+        }
+        if changed { notifyPosts(.some([id])) }
+    }
+
+    private static func keepingEdit(of entity: PostEntity, on post: Post) -> Post {
+        guard let edit = entity.captionEdit, edit.holds else { return post }
+        return post.replacingCaption(edit.text)
     }
 
     /// A delete, from anywhere: the post leaves memory, every observer hears

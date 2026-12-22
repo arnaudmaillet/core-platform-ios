@@ -215,10 +215,10 @@ enum ProfileMenuBuilder {
 
     /// A gallery card's "..." rows.
     ///
-    /// The viewer's OWN post offers what a post of one's own is for. Edit is
-    /// named before it exists (its handler is empty); Delete sends the post
-    /// to Recently Deleted for 30 days (#408). Anyone else's post: Report
-    /// only, when the screen can file one.
+    /// The viewer's OWN post offers what a post of one's own is for: Edit
+    /// opens the sheet that changes its caption (#3109); Delete sends the
+    /// post to Recently Deleted for 30 days (#408). Anyone else's post:
+    /// Report only, when the screen can file one.
     ///
     /// Unfollow is deliberately absent: this screen already centralises the
     /// relationship on the toolbar's one control, and a second way to change it
@@ -228,11 +228,12 @@ enum ProfileMenuBuilder {
     static func galleryMenuActions(
         isViewerPost: Bool,
         canReport: Bool,
+        onEdit: @escaping () -> Void,
         onDelete: @escaping () -> Void,
         onReport: @escaping () -> Void
     ) -> [PostCardMenuAction] {
         if isViewerPost {
-            return [.edit {}, .delete(perform: onDelete)]
+            return [.edit(perform: onEdit), .delete(perform: onDelete)]
         }
         guard canReport else { return [] }
         return [.report(perform: onReport)]

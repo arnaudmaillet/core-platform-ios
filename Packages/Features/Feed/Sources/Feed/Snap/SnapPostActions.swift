@@ -151,6 +151,7 @@ final class SnapPostActions {
             })
         }
         guard !host.unavailablePostIDs.contains(id) else { return actions }
+        if let edit = editAction(for: id) { actions.append(edit) }
         // The author line's Follow never undoes itself (#2651) — Unfollow is
         // here, and on the profile.
         if let unfollow = unfollowAction(for: id) { actions.append(unfollow) }
@@ -164,6 +165,17 @@ final class SnapPostActions {
             })
         }
         return actions
+    }
+
+    /// "Edit post" on the viewer's own media post (#3109): this sheet is the
+    /// media page's menu. A text page's is its card's (`+TextPage`).
+    private func editAction(for id: PostID) -> ShareSheetAction? {
+        guard let model = host.modelsByID[id], model.mediaURL != nil,
+              host.followStore.relation(for: model.authorID) == .viewer else { return nil }
+        let title = PostCardMenuAction.edit {}.title
+        return ShareSheetAction(title: title, symbol: AppSymbol.edit.rawValue) { [weak self] in
+            self?.host.viewModel.editPost(id)
+        }
     }
 
     /// "Turn on / off notifications" for a media post's new comments

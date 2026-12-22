@@ -14,6 +14,10 @@ public struct PostEntity: Sendable, Equatable {
     /// this device since (`EntityStore.addLikes`).
     public var likeCount: Int64?
     public var commentCount: Int64?
+    /// The caption its author gave it here, this session (#3109); nil for a
+    /// post nobody edited. What a screen drawing its OWN copy of the post
+    /// reads to know that copy is out of date.
+    public internal(set) var captionEdit: CaptionEdit?
 
     public init(id: PostID, post: Post? = nil, likeCount: Int64? = nil, commentCount: Int64? = nil) {
         self.id = id
@@ -22,6 +26,24 @@ public struct PostEntity: Sendable, Equatable {
         self.commentCount = commentCount
     }
 
+}
+
+/// A caption changed from this device (#3109).
+public struct CaptionEdit: Sendable, Equatable {
+    public let text: String
+    /// Whether it outranks what a page brings.
+    ///
+    /// - True: the author's new words. A page fetched before the edit
+    ///   landed, a list restored from the device, a repository's own copy all
+    ///   still carry the old ones, and none of them may put them back.
+    /// - False: the server refused, and `text` is what the post said before.
+    ///   Screens put it back once; the next page they read is the truth.
+    public let holds: Bool
+
+    public init(text: String, holds: Bool) {
+        self.text = text
+        self.holds = holds
+    }
 }
 
 /// One person as every screen sees it. Where the VIEWER stands with them is

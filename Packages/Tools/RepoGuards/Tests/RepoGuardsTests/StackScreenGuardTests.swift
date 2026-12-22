@@ -48,6 +48,7 @@ struct StackScreenGuardTests {
         "SoundSheetViewController": "a sheet",
         "SearchFilterSheetViewController": "a sheet",
         "AppealComposerViewController": "a sheet",
+        "EditPostViewController": "a sheet",
         "TextPostComposerViewController": "a sheet",
         "OverSheetFeedHost": "a sheet",
         "ShareSheetViewController": "a sheet",

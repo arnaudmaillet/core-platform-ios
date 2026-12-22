@@ -102,7 +102,7 @@ final public class PostGridPageView: UIView {
     /// (a host with no wallet, a test). Shared by every row this page draws.
     /// The COMPACT cards (the mosaic's tiles, the paired half-width cards)
     /// read it for their heart's colour only (`PostCardStaking.bindReadout`).
-    public var staking: PostCardStaking?
+    public var staking: PostCardStaking? { didSet { staking?.showCaptionEdits(on: self) } }
     /// The menus' "Turn on / off notifications" (#2715); nil: no row.
     public var commentFollows: PostCommentFollowStore?
 
@@ -243,7 +243,7 @@ final public class PostGridPageView: UIView {
     var withheldObservation: ViewerEventSubscription?
     /// The order the view model handed over, kept so an append can be
     /// recognised as one before arrangement permutes it.
-    private var rawPosts: [GalleryPost] = []
+    private(set) var rawPosts: [GalleryPost] = []
 
     /// WHICH posts are new — the pushed Following and Friends lists' "New"
     /// (2026-09-29, re-introduced after #313 dropped it: the product call is
@@ -2269,7 +2269,6 @@ final public class PostGridPageView: UIView {
 
 
 
-
     /// The clip a landing on `index` shows: the carousel's CURRENT page when
     /// the row is a carousel, the post's clip otherwise.
     ///
@@ -3388,7 +3387,8 @@ final public class PostGridPageView: UIView {
         lookahead.setNeedsPlan()
     }
 
-    private func apply(_ incoming: [GalleryPost], skeleton: Bool) {
+    func apply(_ delivered: [GalleryPost], skeleton: Bool) {
+        let incoming = delivered.map(withCaptionEdit)
         // Consumed here whatever happens next: it describes THIS delivery, and
         // leaving it armed would force the next genuine page landing to reload.
         // Groups just left redraw whatever arrives: the same posts, untitled,
@@ -3702,7 +3702,7 @@ final public class PostGridPageView: UIView {
         defer { lookahead.setNeedsPlan() }
         guard drawsSegments else { return apply(groups.flatMap(\.posts), skeleton: false) }
         emptyState.isHidden = true
-        let shown = groups.filter { !$0.posts.isEmpty }
+        let shown = groups.map(withCaptionEdits).filter { !$0.posts.isEmpty }
         // The dates go with their posts, whatever the change (#2170).
         viewedAt = shown.reduce(into: [:]) { dates, group in dates.merge(group.viewedAt) { _, new in new } }
         guard !shown.isEmpty else {

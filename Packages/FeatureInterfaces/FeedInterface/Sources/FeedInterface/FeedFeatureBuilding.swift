@@ -297,6 +297,12 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     @MainActor
     func heldGalleryPost(_ id: PostID) -> GalleryPost?
 
+    /// Tells `handler` what a post says now, each time its author edits its
+    /// caption (#3109), for as long as what is returned is kept. For a surface
+    /// that draws a post's words from its own copy: the map's text faces.
+    @MainActor
+    func observeCaptionEdits(_ handler: @escaping @MainActor (PostID, String) -> Void) -> AnyObject?
+
     /// The reveal that closes `feed` (a reader this builder made) down onto
     /// a text card at `origin`, on a page beneath it: the place page's
     /// Popular card (#2381). The feed's own reveal — its veil, its author
@@ -343,6 +349,10 @@ extension FeedFeatureBuilding {
     /// A builder that holds nothing synchronously answers nil.
     @MainActor
     public func heldGalleryPost(_ id: PostID) -> GalleryPost? { nil }
+
+    /// A builder with no store of posts hears no edit.
+    @MainActor
+    public func observeCaptionEdits(_ handler: @escaping @MainActor (PostID, String) -> Void) -> AnyObject? { nil }
 
     public func warmPlayback(of postID: PostID, at seconds: TimeInterval?) -> (any FeedPlaybackWarm)? { nil }
 

@@ -103,7 +103,8 @@ public struct GalleryPost: Equatable, Sendable {
     /// non-video media post.
     public var isCollection: Bool { pages.count > 1 }
 
-    public let caption: String
+    /// Settable for one reason: the author edited it (#3109).
+    public var caption: String
     public let publishedAtMS: Int64
     /// `publishedAtMS` as an instant: what a time role formats.
     public var publishedAt: Date { Date(timeIntervalSince1970: TimeInterval(publishedAtMS) / 1000) }

@@ -5,6 +5,15 @@ import DesignSystem
 import EntityStore
 import UIKit
 
+/// A surface drawing its own copies of posts, told when an author edits one's
+/// caption (#3109), or when the server refused the edit, with the old words.
+@MainActor
+public protocol PostCaptionEditShowing: AnyObject {
+    /// `edits`: what each post says now. A surface drawing none of them, or
+    /// already saying so, does nothing.
+    func captionsWereEdited(_ edits: [PostID: String])
+}
+
 /// What a card's like chip does with a wallet — one object per SURFACE (a For
 /// You page, a profile gallery), shared by every row it draws.
 ///
@@ -24,6 +33,10 @@ import UIKit
 /// And the SAVE glyph of every bound row: the store's saved fact is written
 /// by the app's one `PostBookmarkStore`, so a save made in the feed, on
 /// another surface's card or on the post page re-draws the row's glyph here.
+///
+/// And the CAPTION an author just edited (#3109): a grid draws its own copy of
+/// each post, so the surface is told (`showCaptionEdits(on:)`) and reads every
+/// delivery through `withCaptionEdit`.
 @MainActor
 public final class PostCardStaking {
     /// The surface's stakes: every bound chip spends through it.
@@ -61,6 +74,7 @@ public final class PostCardStaking {
         self.saves = saves
         entityObservation = entities?.observePosts { [weak self] change in
             self?.refreshCounts(change)
+            self?.announceCaptionEdits(change)
         }
     }
 
@@ -117,6 +131,39 @@ public final class PostCardStaking {
             entities.mergeCounts([postID: PostCounts(likes: carried)], tier: .recent, freshness: .ifUnknown)
         }
         if let live = entities.post(postID)?.likeCount { readout.showLikeCount(live) }
+    }
+
+    // MARK: - Caption edits (#3109)
+
+    /// The surfaces told when a post's caption is edited, weakly.
+    private let captionSurfaces = NSHashTable<AnyObject>.weakObjects()
+
+    /// Tells `surface`, for as long as it lives, of every caption edited.
+    public func showCaptionEdits(on surface: any PostCaptionEditShowing) {
+        captionSurfaces.add(surface)
+    }
+
+    /// `post` with the caption its author gave it here, when they did: what a
+    /// surface reads every post it is handed through, since a gallery's own
+    /// copy and a page on its way still say the old words.
+    public func withCaptionEdit(_ post: GalleryPost) -> GalleryPost {
+        guard let edit = entities?.post(post.id)?.captionEdit, edit.holds, edit.text != post.caption
+        else { return post }
+        var copy = post
+        copy.caption = edit.text
+        return copy
+    }
+
+    private func announceCaptionEdits(_ change: EntityChange<PostID>) {
+        guard let entities, case .some(let ids) = change, captionSurfaces.count > 0 else { return }
+        var edits: [PostID: String] = [:]
+        for id in ids {
+            if let edit = entities.post(id)?.captionEdit { edits[id] = edit.text }
+        }
+        guard !edits.isEmpty else { return }
+        for case let surface as any PostCaptionEditShowing in captionSurfaces.allObjects {
+            surface.captionsWereEdited(edits)
+        }
     }
 
     /// The store moved: every bound card of a changed post draws its count,

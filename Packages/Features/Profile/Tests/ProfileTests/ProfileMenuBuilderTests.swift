@@ -227,13 +227,13 @@ struct ProfileMenuBuilderTests {
     // MARK: Gallery card
 
     @Test func yourOwnPostOffersEditAndDelete() {
-        let rows = ProfileMenuBuilder.galleryMenuActions(isViewerPost: true, canReport: true, onDelete: {}, onReport: {})
+        let rows = ProfileMenuBuilder.galleryMenuActions(isViewerPost: true, canReport: true, onEdit: {}, onDelete: {}, onReport: {})
         #expect(rows.map(\.title) == ["Edit post", "Delete post"])
     }
 
     @Test func someoneElsesPostOffersReportWhereTheScreenCanFile() {
-        let reportable = ProfileMenuBuilder.galleryMenuActions(isViewerPost: false, canReport: true, onDelete: {}, onReport: {})
-        let unreportable = ProfileMenuBuilder.galleryMenuActions(isViewerPost: false, canReport: false, onDelete: {}, onReport: {})
+        let reportable = ProfileMenuBuilder.galleryMenuActions(isViewerPost: false, canReport: true, onEdit: {}, onDelete: {}, onReport: {})
+        let unreportable = ProfileMenuBuilder.galleryMenuActions(isViewerPost: false, canReport: false, onEdit: {}, onDelete: {}, onReport: {})
         #expect(reportable.map(\.title) == ["Report"])
         #expect(unreportable.isEmpty)
     }
@@ -241,11 +241,11 @@ struct ProfileMenuBuilderTests {
     @Test func deleteAndReportFireTheirHandlers() {
         let taps = Taps()
         let own = ProfileMenuBuilder.galleryMenuActions(
-            isViewerPost: true, canReport: false,
+            isViewerPost: true, canReport: false, onEdit: { taps.fired.append("edit") },
             onDelete: { taps.fired.append("delete") }, onReport: { taps.fired.append("report") }
         )
         let other = ProfileMenuBuilder.galleryMenuActions(
-            isViewerPost: false, canReport: true,
+            isViewerPost: false, canReport: true, onEdit: { taps.fired.append("edit") },
             onDelete: { taps.fired.append("delete") }, onReport: { taps.fired.append("report") }
         )
         for rows in [own, other] {
@@ -254,7 +254,6 @@ struct ProfileMenuBuilderTests {
             menu?.children.flatMap { ($0 as? UIMenu)?.children ?? [$0] }
                 .forEach { ($0 as? UIAction)?.performWithSender(nil, target: nil) }
         }
-        // Edit is named before it exists: its handler does nothing.
-        #expect(taps.fired == ["delete", "report"])
+        #expect(taps.fired == ["edit", "delete", "report"])
     }
 }

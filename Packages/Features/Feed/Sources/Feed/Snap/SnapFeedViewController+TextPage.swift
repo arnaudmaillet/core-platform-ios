@@ -145,6 +145,9 @@ extension SnapFeedViewController {
             actions.append(.copyText { UIPasteboard.general.string = caption })
         }
         if let author = modelsByID[id]?.authorID {
+            if followStore.relation(for: author) == .viewer {
+                actions.append(.edit { [weak self] in self?.viewModel.editPost(id) })
+            }
             actions.append(.viewProfile { [weak self] in
                 guard let self else { return }
                 viewModel.didTapAuthorPill(author, isViewer: followStore.relation(for: author) == .viewer)
