@@ -8,8 +8,8 @@ import UIKit
 /// re-dressed as a "+" whose tap was refused and answered by a menu opened
 /// from an invisible anchor laid over its bubble. A bar item needs none of
 /// that: it is a stock icon item (`BarItems.icon`, the bar contract #1679)
-/// whose own `UIMenu` UIKit opens and anchors on a tap. Beside search, two
-/// stock items, it shares search's platter.
+/// whose own `UIMenu` UIKit opens and anchors on a tap. It stands beside
+/// search in a bubble of its own (`trailingGroup`, #3093).
 ///
 /// **No hold.** The tab's hold armed the camera; a bar item whose tap opens a
 /// menu has no native second gesture, so the camera stays the menu's first
@@ -56,8 +56,16 @@ public final class CreateBarItem {
 
     /// The map's trailing group: search at the screen edge (`[0]`), this item
     /// just inboard of it.
+    ///
+    /// `sharesBackground = false` on both (#3093, the owner 2026-12-22): iOS 26
+    /// draws ONE glass platter behind adjacent items, and a shared pill would
+    /// read create and search as one segmented control. Two circles, UIKit's
+    /// own gap between them. Set on the items, which stay the same instances:
+    /// a sign-in or a sign-out keeps the two bubbles.
     public func trailingGroup(search: UIBarButtonItem) -> [UIBarButtonItem] {
-        [search, item]
+        let items = [search, item]
+        for item in items { item.sharesBackground = false }
+        return items
     }
 
     /// Dresses the item as a guest's "Sign in" or a member's "+", in place.
