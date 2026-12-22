@@ -31,8 +31,9 @@ import UIKit
 ///   total before the undo minus after it, not the tally that was asked.
 /// - **One like per viewer** under `-reaction-toggle` (#3084,
 ///   `togglesLike`): a tap on a post the viewer does not like stakes one
-///   like; a tap on a post they like takes their stake back, inside the
-///   undo window or after it (`toggleLike`).
+///   like, with no toast — the next tap is its undo (the owner,
+///   2026-12-22); a tap on a post they like takes their stake back, before
+///   the outbox sends it or after (`toggleLike`).
 ///
 /// The receipts play on the control that asked when it still shows the post,
 /// else on one that does. Every toast of a burst rises from the screen of the
@@ -180,7 +181,9 @@ public final class StakeSession {
         }
     }
 
-    private func land(_ spend: WalletStakeSpend, on key: String, from source: UIResponder) {
+    /// `toasts` false: the receipt is the control's alone (a toggled like,
+    /// #3084).
+    private func land(_ spend: WalletStakeSpend, on key: String, from source: UIResponder, toasts: Bool = true) {
         let outcome = movingWallet { wallet.stake(spend, on: key) }
         let control = receiptControl(on: key, preferring: source)
         switch outcome {
@@ -194,7 +197,7 @@ public final class StakeSession {
             // Receipt before theatre: the total first, then the "+N".
             redraw(key, animated: true)
             control?.playStakeSpend(spent)
-            showToast(for: burst, from: source)
+            if toasts { showToast(for: burst, from: source) }
             log("boosted post=\(key) requested=\(spend) spent=\(spent) targetTotal=\(targetTotal)")
         case .insufficientBalance, .targetCapReached, .noShotsLeft, .shotDoesNotFit:
             // The refusal is drawn on the control: no toast to say it twice.
@@ -375,25 +378,28 @@ public final class StakeSession {
 
 extension StakeSession {
     /// A tap's like on `key`, under `-reaction-toggle`: given when the viewer
-    /// holds none — exactly one like, whatever the control asked — and taken
-    /// back when they hold one. Rapid taps alternate, each settled before
+    /// holds none — exactly one like, whatever the control asked, with the
+    /// like's haptic and "+1" but no toast: a second tap takes it back, so an
+    /// Undo would say it twice (the owner, 2026-12-22) — and taken back when
+    /// they hold one. Rapid taps alternate, each settled before
     /// the next: the last tap's intent stands, and the post moves by one at
     /// most.
     fileprivate func toggleLike(on key: String, from source: UIResponder) {
         if wallet.boostTotal(forTarget: key) > 0 {
             takeBackLike(on: key, from: source)
         } else {
-            land(.likes(WalletStore.Policy.defaultStakeAmount), on: key, from: source)
+            land(.likes(WalletStore.Policy.defaultStakeAmount), on: key, from: source, toasts: false)
         }
     }
 
-    /// The viewer's like on `key` taken back, whole: inside its burst's undo
-    /// window, the taps the outbox still holds; after it, the committed like,
-    /// queued for the server's take-back (`WalletStaking.takeBackStake`).
-    /// The heart empties and the count drops at once, with a tick — lighter
-    /// than the like's — and no "−N", no toast: the burst's toast closes
-    /// and sends nothing. A committed like that no take-back reaches yet
-    /// (backend#1012) stays: the control shakes, as a refused stake does.
+    /// The viewer's like on `key` taken back, whole: the taps the outbox
+    /// still holds (it sends them 10 s after the last, or when the surface
+    /// ends); after that, the committed like, queued for the server's
+    /// take-back (`WalletStaking.takeBackStake`). The heart empties and the
+    /// count drops at once, with `takeBack` — the lightest haptic, lighter
+    /// than the like's — and no "−N", no toast. A committed like that no
+    /// take-back reaches yet (backend#1012) stays: the control shakes, as a
+    /// refused stake does.
     private func takeBackLike(on key: String, from source: UIResponder) {
         switch movingWallet({ wallet.takeBackStake(on: key) }) {
         case .takenBack(let likes):
@@ -403,7 +409,7 @@ extension StakeSession {
                 StakeMenu.closeUndoToast(burst.toast)
                 bursts[key] = nil
             }
-            Haptics.play(.tick)
+            Haptics.play(.takeBack)
             redraw(key, animated: true)
             log("like TAKEN BACK post=\(key) likes=\(likes)")
         case .final(let held):

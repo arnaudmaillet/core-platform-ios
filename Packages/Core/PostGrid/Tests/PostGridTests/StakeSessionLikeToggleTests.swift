@@ -6,9 +6,10 @@ import UIKit
 @testable import PostGrid
 
 /// One like per viewer (#3084, `-reaction-toggle`), in the one stake
-/// session: a tap gives the like, a second takes it back — inside the undo
-/// window and after it — rapid taps settle on the last one, and off the flag
-/// every tap stakes, as before.
+/// session: a tap gives the like with no toast (the owner, 2026-12-22), a
+/// second takes it back — before the outbox sends it and after — rapid taps
+/// settle on the last one, and off the flag every tap stakes, with its
+/// toast, as before.
 ///
 /// Every test runs in one main-actor turn: no toast's clock can fire in the
 /// middle of one.
@@ -52,7 +53,8 @@ struct StakeSessionLikeToggleTests {
     }
 
     /// Not liked: the tap likes — one like, whatever the control asked — with
-    /// the like's haptic, its "+1" and its toast, as today.
+    /// the like's haptic and its "+1", and no "Staked · Undo" toast: the
+    /// next tap is the undo.
     @Test func aTapGivesOneLike() {
         let (wallet, _) = Self.memberWallet()
         let before = wallet.balance
@@ -69,13 +71,13 @@ struct StakeSessionLikeToggleTests {
             #expect(wallet.boostTotal(forTarget: key) == 1)
             #expect(wallet.balance == before - 1)
             #expect(control.calls == [.show(total: 1, undoable: 1, animated: true), .spend(1)])
-            #expect(Self.toasts(on: screen).count == 1)
+            #expect(Self.toasts(on: screen).isEmpty, "a toggled like showed the Undo toast")
         }
     }
 
     /// Liked: the tap takes it back — the heart empties, the point is back,
-    /// a lighter haptic, no "−1", and the burst's toast closes, sending
-    /// nothing.
+    /// the lightest haptic (`takeBack`), no "−1", no toast, and nothing is
+    /// sent.
     @Test func aSecondTapTakesTheLikeBack() {
         let (wallet, outbox) = Self.memberWallet()
         let before = wallet.balance
@@ -89,11 +91,11 @@ struct StakeSessionLikeToggleTests {
 
             let haptics = HapticRecorder.recording { stakes.stake(.likes(1), on: post, from: control) }
 
-            #expect(haptics == [.tick])
+            #expect(haptics == [.takeBack])
             #expect(wallet.boostTotal(forTarget: key) == 0)
             #expect(wallet.balance == before)
             #expect(control.calls == [.show(total: 0, undoable: 0, animated: true)])
-            #expect(Self.toasts(on: screen).isEmpty, "the burst's toast outlived the take-back")
+            #expect(Self.toasts(on: screen).isEmpty)
             #expect(outbox.batches.isEmpty, "a like taken back was still sent")
         }
     }
@@ -123,21 +125,40 @@ struct StakeSessionLikeToggleTests {
         }
     }
 
-    /// After the undo window (the toast ended and sent the like), the tap
-    /// takes the committed like back: its point is back, and the take-back
-    /// is queued behind the stake for the server.
-    @Test func aTapAfterTheUndoWindowTakesTheCommittedLikeBack() throws {
+    /// With no toast to commit it, the like is sent when the surface ends,
+    /// as a burst whose toast found no screen is (#676).
+    @Test func theSurfaceEndingSendsTheLike() {
         let (wallet, outbox) = Self.memberWallet()
-        wallet.takesBackCommittedLikes = true
-        let before = wallet.balance
-        try hosting { screen in
+        hosting { screen in
             let control = RecordingControl()
             screen.view.addSubview(control)
             let stakes = StakeSession(wallet: wallet, togglesLike: true)
             stakes.bind(control, to: post)
             stakes.stake(.likes(1), on: post, from: control)
-            StakeMenu.closeUndoToast(try #require(Self.toasts(on: screen).first))
-            #expect(outbox.batches.map(\.isSealed) == [true], "the toast's end did not send the like")
+            #expect(outbox.batches.map(\.isSealed) == [false])
+
+            stakes.end()
+
+            #expect(outbox.batches.map(\.isSealed) == [true], "the surface's end did not send the like")
+            #expect(wallet.boostTotal(forTarget: key) == 1)
+        }
+    }
+
+    /// After the outbox sent the like (10 s after the tap, or the surface's
+    /// end), the tap takes the committed like back: its point is back, and
+    /// the take-back is queued behind the stake for the server.
+    @Test func aTapAfterTheLikeIsSentTakesTheCommittedLikeBack() {
+        let (wallet, outbox) = Self.memberWallet()
+        wallet.takesBackCommittedLikes = true
+        let before = wallet.balance
+        hosting { screen in
+            let control = RecordingControl()
+            screen.view.addSubview(control)
+            let stakes = StakeSession(wallet: wallet, togglesLike: true)
+            stakes.bind(control, to: post)
+            stakes.stake(.likes(1), on: post, from: control)
+            wallet.commitStakes(on: key)
+            #expect(outbox.batches.map(\.isSealed) == [true])
 
             stakes.stake(.likes(1), on: post, from: control)
 
@@ -150,15 +171,15 @@ struct StakeSessionLikeToggleTests {
 
     /// Where no take-back reaches the server, a committed like stays: the
     /// control shakes and nothing moves.
-    @Test func aCommittedLikeStaysWhereNoTakeBackReachesTheServer() throws {
+    @Test func aCommittedLikeStaysWhereNoTakeBackReachesTheServer() {
         let (wallet, outbox) = Self.memberWallet()
-        try hosting { screen in
+        hosting { screen in
             let control = RecordingControl()
             screen.view.addSubview(control)
             let stakes = StakeSession(wallet: wallet, togglesLike: true)
             stakes.bind(control, to: post)
             stakes.stake(.likes(1), on: post, from: control)
-            StakeMenu.closeUndoToast(try #require(Self.toasts(on: screen).first))
+            wallet.commitStakes(on: key)
             let balance = wallet.balance
             control.calls.removeAll()
 
@@ -172,8 +193,8 @@ struct StakeSessionLikeToggleTests {
         }
     }
 
-    /// Off the flag nothing changes: every tap stakes the amount asked, and
-    /// the likes pile up in one burst.
+    /// Off the flag nothing changes: every tap stakes the amount asked, the
+    /// likes pile up in one burst, and its Undo toast shows.
     @Test func offTheFlagEveryTapStakesAsBefore() {
         let (wallet, _) = Self.memberWallet()
         let before = wallet.balance
@@ -190,6 +211,7 @@ struct StakeSessionLikeToggleTests {
             #expect(wallet.boostTotal(forTarget: key) == 4)
             #expect(wallet.balance == before - 4)
             #expect(stakes.menuState(for: post).undoable == 4)
+            #expect(Self.toasts(on: screen).count == 1)
         }
     }
 }

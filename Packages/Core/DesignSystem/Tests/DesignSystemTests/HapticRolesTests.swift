@@ -34,6 +34,7 @@ struct HapticRolesTests {
             .drop: .impact(.soft, intensity: 1),
             .boundary: .impact(.rigid, intensity: 0.5),
             .toggleOn: .impact(.light, intensity: 1),
+            .takeBack: .impact(.soft, intensity: 0.4),
             .commit: .impact(.medium, intensity: 1),
             .success: .notification(.success),
             .warning: .notification(.warning),

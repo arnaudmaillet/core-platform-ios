@@ -109,7 +109,9 @@ private final class HapticNotification {
 /// One exception (the owner, 2026-12-11, #2830): a SWIPE between two main
 /// screens (`TabSwitchTransition`) plays `step` the moment it decides to
 /// land — the whole space changes without the viewer looking at the tab
-/// bar. A tab tap and every inner pager's settle stay silent.
+/// bar. A tab tap and every inner pager's settle stay silent. Another (the
+/// owner, 2026-12-22, #3084): a like taken back by a second tap, under
+/// `-reaction-toggle`, plays `takeBack`, the lightest role.
 public enum Haptic: Sendable, CaseIterable {
     /// A fine step under the finger: a ruler notch, the dial, the timeline,
     /// a choice in a list or a picker row.
@@ -132,6 +134,9 @@ public enum Haptic: Sendable, CaseIterable {
     /// A state the viewer adds turns on, on the control itself: follow,
     /// repost, bookmark, a comment's like. Turning it off is silent.
     case toggleOn
+    /// A like the viewer gave, taken back by their next tap (#3084, under
+    /// `-reaction-toggle`): the lightest role, lighter than `tick`.
+    case takeBack
     /// A weighty action fires: a stake or a boost, the shutter, recording
     /// starting or stopping.
     case commit
@@ -158,6 +163,8 @@ public enum Haptic: Sendable, CaseIterable {
         case .boundary: .impact(.rigid, intensity: 0.5)
         // `Feedback.toggled`'s.
         case .toggleOn: .impact(.light, intensity: 1)
+        // A soft impact at low intensity: below the selection's click.
+        case .takeBack: .impact(.soft, intensity: 0.4)
         case .commit: .impact(.medium, intensity: 1)
         case .success: .notification(.success)
         case .warning: .notification(.warning)

@@ -233,6 +233,21 @@ struct SnapMediaPageActionsTests {
         #expect(done == [.like, .save, .share])
     }
 
+    /// Under `-reaction-toggle` (#3084, the owner 2026-12-22), ♥'s tap plays
+    /// no tick of its own: the stake session plays the like's haptic or the
+    /// take-back's lighter one. ☆ and ↗ tick as before, and off the flag ♥
+    /// does too.
+    @Test func aToggledLikePlaysNoTickOfItsOwn() throws {
+        let group = SnapAuthorLineActions(frame: CGRect(x: 0, y: 0, width: 200, height: 48))
+        let heart = try #require(group.debugButton(.like))
+        let star = try #require(group.debugButton(.save))
+        group.likeReadsAsToggle = true
+        #expect(HapticRecorder.recording { heart.sendActions(for: .primaryActionTriggered) }.isEmpty)
+        #expect(HapticRecorder.recording { star.sendActions(for: .primaryActionTriggered) } == [.tick])
+        group.likeReadsAsToggle = false
+        #expect(HapticRecorder.recording { heart.sendActions(for: .primaryActionTriggered) } == [.tick])
+    }
+
     /// ♥ counts for real; ☆ is fake and stable per post; ↗ is the server's
     /// when it sends one, fake and stable otherwise.
     @Test func theCountsAreRealWhereTheServerHasThem() {

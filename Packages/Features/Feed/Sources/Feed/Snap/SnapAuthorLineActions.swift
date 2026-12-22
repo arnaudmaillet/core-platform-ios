@@ -73,7 +73,9 @@ final class SnapAuthorLineActions: UIView {
     private var isSaved = false
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
     /// ♥ is the viewer's one like, given and taken back by its tap (#3084):
-    /// VoiceOver reads it as a toggle.
+    /// VoiceOver reads it as a toggle, and its tap plays no tick of its own —
+    /// the stake session plays the like's haptic, or the take-back's lighter
+    /// one (the owner, 2026-12-22).
     var likeReadsAsToggle = ReactionToggle.isOn {
         didSet { updateAccessibility() }
     }
@@ -225,7 +227,7 @@ final class SnapAuthorLineActions: UIView {
     }
 
     private func tapped(_ action: Action) {
-        Haptics.play(.tick)
+        if !(action == .like && likeReadsAsToggle) { Haptics.play(.tick) }
         onAction?(action)
     }
 
