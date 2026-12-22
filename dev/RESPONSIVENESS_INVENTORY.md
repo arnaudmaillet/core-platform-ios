@@ -233,7 +233,7 @@ Reach with `-open-search` (and optionally `-select-tab N`).
 
 - search | SearchViewController | field typing | type | suggestions | `searchTextChanged` `SearchViewController.swift:679` | `-search-query <t>`
 - search | SearchViewController | return / submit | key | push SearchResultsViewController (sync); results load async (`.loading` phase) | `textFieldShouldReturn` `:1195` → `submitCurrentQuery` `:557` → `showResults` `:594`; `SearchViewModel.submitQuery` `:491` | `-search-submit`, `-search-sort`, `-search-scope`
-- search | SearchViewController | Cancel | tap | pop | `:500` → `cancelSearch` `:504` | `-search-refine-cycle`
+- search | SearchViewController | ‹, back swipes (#3092) | tap / drag | UIKit's pop; `.refine` puts the answer back | `SearchDeparture` | `-search-refine-cycle`, `-search-nav-trace`
 - search | SearchViewController | recent / suggestion / creator row | tap | push hashtag / profile, or submit | `didSelectItemAt` `:1162-1175` → `didSelectRow` `SearchViewModel.swift:533`, `didSelectCreator` `:774` | –
 - search | SearchResultsViewController | query field | tap | cut-push refine screen | `results.onEditQuery` `SearchViewController.swift:615-626` | `-search-tap-query`
 - search | SearchResultsViewController | People / Posts tabs | tap / swipe | page | `:563-570` | `-search-results-tab 0\|1`

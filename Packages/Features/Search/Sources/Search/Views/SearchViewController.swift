@@ -26,30 +26,26 @@ import UIKit
 /// than behind the keyboard.
 final class SearchViewController: UIViewController {
     /// Where this screen was reached from, which decides what submitting and
-    /// cancelling do. The header is the same in both: `[field][Cancel]`.
+    /// going back do. The header is the same in both: `[ ‹ ][ field ]`.
     ///
-    /// ⚠️ TWO MECHANISMS, ONE HEADER VOCABULARY (#1901). The inbox searches in
-    /// place, with UIKit's stacked field and its Cancel; the relationship lists
-    /// morph a magnifier into the field. This screen, a search PLACE pushed
-    /// from Explore and For You, wears the same `[ field ][ Cancel ]`, and its
-    /// placeholder names what it finds as the inbox's does
-    /// (`searchPlaceholder`), so "searching" reads the same wherever it
-    /// happens. `.origin` used to be `[back][field]`, and that was the one
-    /// search header with a chevron.
+    /// ⚠️ **THE RULE FOR A SEARCH'S HEADER (#3092, the owner 2026-12-22):**
+    /// - a search **SCREEN**, pushed, a place of its own, wears ‹: this one, in
+    ///   both modes, like the results it pushes. It is left as any pushed
+    ///   screen is: the system back button and UIKit's back swipes.
+    /// - an **IN-PLACE** search, a mode on a screen that stays (the inbox, the
+    ///   relationship lists), keeps UIKit's `[ field ][ Cancel ]`: nothing is
+    ///   left, so nothing says "back".
     ///
-    /// ⚠️ Cancel is the only way out. Hiding the back button is what gives the
-    /// field the full width, and `ProfileRelationshipsViewController` records
-    /// the consequence in the same breath: the interactive edge pop goes with
-    /// the button (`NativePopPolicy` refuses it on a hidden back button), and
-    /// comes back with it. That is a real cost, taken deliberately — the
-    /// alternative is a back chevron beside a Cancel, two ways out of the same
-    /// screen sitting next to each other.
+    /// This reverses #1901 here, which gave this screen the in-place header
+    /// and hid the back button, and with it the edge swipe
+    /// (`NativePopPolicy`). There is still ONE way out, never a chevron beside
+    /// a Cancel. The placeholder still names what is found (`searchPlaceholder`).
     enum Mode {
         /// Pushed from the Explore or For You header. Submitting pushes the
-        /// answer; Cancel pops back to where the magnifier was tapped.
+        /// answer; ‹ pops back to where the magnifier was tapped.
         case origin
         /// Pushed from the ANSWER, to ask again. Submitting pops back onto the
-        /// answer it just changed; Cancel puts the answer back, then pops.
+        /// answer it just changed; ‹ puts the answer back, then pops.
         case refine
     }
 
@@ -172,23 +168,13 @@ final class SearchViewController: UIViewController {
             dataSource.apply(snapshot, animatingDifferences: false)
         }
 
-        viewModel.onPhaseChange = { [weak self] phase in
-            self?.render(phase)
-        }
+        subscribe()
         // ⚠️ A REFINE SCREEN DRAWS THE PHASE IT WAS BORN INTO. Its field was
         // filled, and the typeahead for it asked for, in
         // `configureSearchAffordance` — before the line above, so that phase
         // went to the results screen's handler and this list stayed blank
         // until the debounced `Suggest` answered, a round trip later (#827).
         if case .refine = mode { render(viewModel.currentPhase) }
-        viewModel.onQueryTextChange = { [weak self] text in
-            // Recorded as already reported BEFORE the assignment: setting the
-            // field re-enters `updateSearchResults`, and without this the
-            // screen would narrow the history for the very query it is in the
-            // middle of searching for.
-            self?.lastReportedQuery = text
-            self?.setFieldText(text)
-        }
         // ⚠️ ONLY THE ORIGIN SCREEN RESETS TO THE HISTORY. A refine screen
         // shares its view model with the answer it was pushed over, so
         // `showExplore()` here would cancel that screen's in-flight search and
@@ -258,6 +244,10 @@ final class SearchViewController: UIViewController {
     /// has just come back to read a result.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Submitted before it ever showed (`-search-submit`): the answer is on
+        // top, and neither the list nor the keyboard is this screen's.
+        if let top = navigationController?.topViewController, top !== self { return }
+        resumeFromAnswer()
         guard !hasClaimedField else { return }
         hasClaimedField = true
         let claim = { [weak self] in self?.searchField.becomeFirstResponder() }
@@ -299,6 +289,7 @@ final class SearchViewController: UIViewController {
         #if DEBUG
         if LaunchArgument.searchLayoutAudit.isPassed() { dumpBottomChrome() }
         #endif
+        if isMovingFromParent { departure.screenWillDisappear(self, by: transitionCoordinator) }
     }
 
     /// The view holding the bottom chrome — the bar, its platters, and the
@@ -415,7 +406,7 @@ final class SearchViewController: UIViewController {
     /// header (`SearchResultsViewController`) says the same.
     static let searchPlaceholder = "Search people and posts"
 
-    /// The bar, which has ONE state: `[ field ————————————————— ][ Cancel ]`.
+    /// The bar, which has ONE state: `[ ‹ ][ field ————————————————— ]`.
     ///
     /// ⚠️ NO `UISearchController`, AND NOW NO SWAP EITHER.
     ///
@@ -436,8 +427,8 @@ final class SearchViewController: UIViewController {
     /// search is actually made.
     ///
     /// The closing animation that took a dozen attempts to tame therefore does
-    /// not exist here any more. There is nothing to close: the way out is
-    /// Cancel, which pops.
+    /// not exist here any more. There is nothing to close: the way out is ‹,
+    /// which pops.
     private func configureSearchAffordance() {
         searchField.placeholder = Self.searchPlaceholder
         searchField.autocapitalizationType = .none
@@ -481,60 +472,83 @@ final class SearchViewController: UIViewController {
             viewModel.queryChanged(viewModel.submittedQueryText)
         }
 
-        // `[ field ————————————————— ][ Cancel ]`, which is the inbox's
-        // searching bar and the relationship lists', in that order and for the
-        // same reason: the field wants the width, and Cancel is the way back to
-        // where the search was opened from — see `Mode`.
+        // `[ ‹ ][ field ————————————————— ]`: the SYSTEM back button, never an
+        // item of ours, so UIKit draws it, matches it across pushes and keeps
+        // its back swipes; and the field takes all the width left. See `Mode`.
         //
-        // ⚠️ NOTHING ELSE TRAILING, AND THE TRAY THAT WAS HERE IS NOT MISSING.
+        // ⚠️ NOTHING TRAILING, AND THE TRAY THAT WAS HERE IS NOT MISSING.
         // It moved to the results screen's TOOLBAR, because that is the only
         // screen with an answer to filter — this one shows a history and a
         // typeahead, and neither has an order.
-        navigationItem.setHidesBackButton(true, animated: false)
-        navigationItem.rightBarButtonItems = [cancelItem]
         navigationItem.titleView = searchField
         #if DEBUG
         driveRefineCycleIfRequested()
         #endif
     }
 
-    /// The way out, in both modes.
-    private lazy var cancelItem = UIBarButtonItem(
-        title: "Cancel",
-        primaryAction: UIAction { [weak self] _ in self?.cancelSearch() }
+    /// How it is left (#3092): ‹ and UIKit's swipes.
+    ///
+    /// ⚠️ A REFINE SCREEN PUTS THE ANSWER BACK. It shares its view model with
+    /// the answer underneath, so the typing that happened here has already
+    /// driven the phase to `.suggesting` — a typeahead, on a screen whose whole
+    /// content is an answer. Going back means "forget I asked". From the origin
+    /// there is no answer to restore.
+    private(set) lazy var departure = SearchDeparture(
+        field: searchField,
+        restoreAnswer: { [mode, viewModel] in
+            if case .refine = mode { viewModel.restoreSubmittedAnswer() }
+        },
+        stay: { [weak self] in
+            // The answer beneath took the callbacks as it came into view.
+            guard let self else { return }
+            subscribe()
+            render(viewModel.currentPhase)
+        }
     )
 
-    /// Cancelling: leave, and in `.refine` put the answer back first.
-    private func cancelSearch() {
-        // ⚠️ RESTORES BEFORE IT POPS. A refine screen shares its view model
-        // with the answer underneath, so the typing that happened here has
-        // already driven the phase to `.suggesting` — a typeahead, on a screen
-        // whose whole content is an answer. Cancelling means "forget I asked",
-        // and forgetting has to include putting the answer back. From the
-        // origin there is no answer to restore: the screen underneath is the
-        // map or For You, and the view model leaves with this screen.
-        if case .refine = mode {
-            viewModel.restoreSubmittedAnswer()
+    // MARK: - Back from the answer (#3092)
+
+    /// Claims the view model's callbacks for this screen: single slots, which
+    /// the results screen and a refine screen take in turn.
+    private func subscribe() {
+        viewModel.onPhaseChange = { [weak self] phase in
+            guard let self, !departure.isLeaving else { return }
+            render(phase)
         }
-        // ⚠️ THE KEYBOARD GOES BEFORE THE POP, as it does before the push in
-        // `submitCurrentQuery`. Left to UIKit, the field only resigns when its
-        // view leaves the window — the END of the transition — so the keyboard
-        // dropped late, over the origin. Resigned here, its slide runs
-        // alongside the dissolve below and both are over together.
-        searchField.resignFirstResponder()
-        // ⚠️ **A CROSS-DISSOLVE, LIKE THE ARRIVAL.** The route brings this
-        // screen in as a dissolve (`RouteResolver`, `.search`); a slide on the
-        // way out read as an asymmetry, and a cut as brutal — the bar's items
-        // swapped in one frame (both filmed on 2026-09-22). The pop inside is
-        // unanimated for the reason the push is: `animated: false` plus the
-        // container's dissolve is the whole transition. See `crossDissolve`.
-        navigationController?.crossDissolve { [weak self] in
-            self?.closeScreen(animated: false)
+        viewModel.onQueryTextChange = { [weak self] text in
+            // Recorded as already reported BEFORE the assignment: setting the
+            // field re-enters `updateSearchResults`, and without this the
+            // screen would narrow the history for the very query it is in the
+            // middle of searching for.
+            self?.lastReportedQuery = text
+            self?.setFieldText(text)
         }
     }
 
+    /// The results screen is over this one, and has the callbacks.
+    private var isUnderAnswer = false
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // ‹ from the answer, or a swipe that may be let go: the query it
+        // answers, and nothing the answer still needs (`resumeFromAnswer`).
+        if isUnderAnswer { setFieldText(viewModel.submittedQueryText) }
+    }
+
+    /// Back on top from the answer: its query in the field, and the typeahead
+    /// for it, as typed. No keyboard (`hasClaimedField`).
+    private func resumeFromAnswer() {
+        guard isUnderAnswer else { return }
+        isUnderAnswer = false
+        hasClaimedField = true
+        subscribe()
+        setFieldText(viewModel.submittedQueryText)
+        lastReportedQuery = viewModel.submittedQueryText
+        viewModel.queryChanged(viewModel.submittedQueryText)
+    }
+
     #if DEBUG
-    /// `-search-refine-cycle`: opens the refine screen and cancels it on a
+    /// `-search-refine-cycle`: opens the refine screen and goes back on a
     /// timer, so the bar's transition can be FILMED. XCUITest cannot: its
     /// `tap()` waits for the app to idle before returning, so a burst of
     /// stills taken after one shows only the settled state — measured, all
@@ -544,7 +558,7 @@ final class SearchViewController: UIViewController {
               LaunchArgument.searchRefineCycle.isPassed()
         else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            self?.cancelSearch()
+            self?.closeScreen()
         }
     }
     #endif
@@ -579,8 +593,11 @@ final class SearchViewController: UIViewController {
             // property is why the answer was given its own screen at all.
             //
             // A CUT, not merely unanimated — see `UINavigationController.cut`.
+            // ⚠️ `_ =`: a closure that returns a value picks UIKit's own
+            // `cut(_ sender: Any?)`, the edit action, and crashes.
+            departure.hasAskedAgain = true
             navigationController?.cut { [weak self] in
-                self?.closeScreen(animated: false)
+                _ = self?.closeScreen(animated: false)
             }
         }
     }
@@ -611,12 +628,9 @@ final class SearchViewController: UIViewController {
         // slide between two headers that differ by one control reads as a
         // glitch rather than as travel.
         // ⚠️ ASKING AGAIN PUSHES A FRESH SCREEN RATHER THAN POPPING TO THIS
-        // ONE. It used to pop back here, which worked but meant this screen had
-        // to survive underneath the answer for the whole visit — and it is the
-        // screen Back would then land on, which is not where Back belongs (see
-        // the stack replacement below). A refine screen is built on demand,
-        // shares this screen's view model so the filters and the history carry
-        // over, and pops itself when it is done.
+        // ONE: it opens over the answer, focused, and ‹ leads back to the
+        // answer. It shares this screen's view model, so the filters and the
+        // history carry over, and pops itself when it is done.
         results.onEditQuery = { [weak results, viewModel, imagePipeline, presence, postSurfaces, mapAction] in
             guard let results else { return }
             let refine = SearchViewController(
@@ -632,21 +646,12 @@ final class SearchViewController: UIViewController {
             navigation.cut { navigation.pushViewController(refine, animated: false) }
         }
 
-        // ⚠️ THIS SCREEN LEAVES THE STACK AS THE ANSWER ARRIVES. Back on the
-        // results screen has to reach the ORIGIN — the map or For You — not the
-        // search screen: a viewer who has an answer is done asking, and making
-        // them walk back through the question is a step nobody wants.
-        //
-        // ⚠️ THE VIEW MODEL SURVIVES THIS, and that is the load-bearing part.
-        // The results screen holds it with a `let`, so it is retained by the
-        // screen that is staying rather than by the one that is going. A refine
-        // screen built later is handed the same instance, which is what keeps
-        // the recent history, the sort and the scope continuous across a
-        // question the viewer asks twice.
+        // ⚠️ THIS SCREEN STAYS UNDER THE ANSWER (#3092): ‹ on the results comes
+        // back to the question, its words kept (`resumeFromAnswer`). It used to
+        // leave the stack here, so that ‹ reached the origin.
         guard let navigation = navigationController else { return }
-        var stack = navigation.viewControllers
-        stack.removeAll { $0 === self }
-        stack.append(results)
+        isUnderAnswer = true
+        let stack = navigation.viewControllers + [results]
         // A CUT, not merely unanimated — see `UINavigationController.cut`. The
         // keyboard is on its way down as this runs, and its block is exactly
         // the kind that used to pick up the arriving screen's first layout.
@@ -1168,11 +1173,6 @@ private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
-/// The dismissal's own choreography. Conformance is UNCONDITIONAL — the pill
-/// fade below is product behaviour, and an earlier revision of this file had
-/// the whole extension behind `#if DEBUG`, which would have shipped the very
-/// animation this exists to remove.
-
 extension SearchViewController: UITextFieldDelegate {
     /// The keyboard's Search key — the same method the bar's Search button
     /// runs, so the two cannot come to mean different things.
@@ -1191,6 +1191,6 @@ extension SearchViewController {
 // MARK: - How it is left (#1144)
 
 extension SearchViewController: StackScreen {
-    /// Hides its back button: left by Cancel only.
-    var leaving: ScreenLeaving { .controlsOnly }
+    /// ‹, the edge swipe and the full-surface one (#3092).
+    var leaving: ScreenLeaving { .nativeBack }
 }

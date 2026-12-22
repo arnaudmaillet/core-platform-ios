@@ -312,7 +312,7 @@ Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurface
 | Quick composer | `TK/QuickComposer.swift:146` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside | **None**; no VO escape found |
 | Toast | `DS/ToastView.swift:1319, 1728` | overlay at the top | O pan: **↑ dismisses**, other directions band | VO "Dismiss" + escape only |
 
-Search results (pushed, Posts/Users pager): a finger on the selector suspends page and stack pans (`SearchResultsViewController.swift:664-761`) unless `-search-no-gesture-gate`; the same probe is in `HeroPageViewController.swift:723-748`. Search entry is `.controlsOnly`: no back swipe.
+Search results (pushed, Posts/Users pager): a finger on the selector suspends page and stack pans (`SearchResultsViewController.swift:664-761`) unless `-search-no-gesture-gate`; the same probe is in `HeroPageViewController.swift:723-748`. Search entry (`SearchViewController`) is `.nativeBack` since #3092: → L-edge and → in are UIKit's back, ‹ the same without the gesture; a swipe let go keeps the query and the keyboard.
 
 ## Inconsistencies
 
