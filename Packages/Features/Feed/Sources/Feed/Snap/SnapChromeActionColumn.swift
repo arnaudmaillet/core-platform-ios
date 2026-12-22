@@ -18,6 +18,8 @@ protocol SnapChromeActionColumnHost: UIView {
     var currentColumnLineLift: CGFloat { get }
     /// The author line stands on it (#2651).
     var captionLabel: SnapCaptionLabel { get }
+    /// The danmaku ends where the wheel stands, if it does (#3089).
+    var commentSurfaces: SnapChromeCommentSurfaces { get }
 }
 
 /// The page's action column, out of `SnapChromeView` (#2521): the like pill and
@@ -428,6 +430,7 @@ final class SnapChromeActionColumn {
     private func installWheel(_ installs: Bool) {
         let rail = host.shortcutRail
         guard installs != (rail.superview === railLayer) else { return }
+        host.commentSurfaces.setBandMeetsRail(installs)
         if installs {
             railLayer.addSubview(rail)
             rail.capsule.host = { [weak self] glass in self?.glassColumn.insertAccessory(glass) }
