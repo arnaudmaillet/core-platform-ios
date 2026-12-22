@@ -114,6 +114,21 @@ struct CreateBarItemTests {
         #expect(group.last === create.item)
     }
 
+    /// Two bubbles, never one shared platter (#3093): a member's "+" and a
+    /// guest's Sign in alike, and still two after signing in or out, which
+    /// re-dresses the item already in the bar.
+    @Test func theItemAndSearchEachStandInTheirOwnBubble() {
+        let (create, _) = make()
+        let group = create.trailingGroup(search: makeSearch())
+        for guest in [false, true, false] {
+            create.showSignIn(guest)
+            #expect(group.allSatisfy { !$0.sharesBackground }, "guest: \(guest)")
+        }
+        let (door, _) = make()
+        door.showSignIn(true)
+        #expect(door.trailingGroup(search: makeSearch()).allSatisfy { !$0.sharesBackground })
+    }
+
     /// A guest: Sign in in the "+"'s place, prominent, one tap to the sheet
     /// — no menu of things they cannot do yet.
     @Test func aGuestsItemIsSignIn() throws {
