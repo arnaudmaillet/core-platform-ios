@@ -37,6 +37,9 @@ public protocol PostCaptionEditShowing: AnyObject {
 /// And the CAPTION an author just edited (#3109): a grid draws its own copy of
 /// each post, so the surface is told (`showCaptionEdits(on:)`) and reads every
 /// delivery through `withCaptionEdit`.
+///
+/// And what moderation imposes on the VIEWER'S OWN post (#3112): the store
+/// holds it for no one else's, so a card has nothing to hide.
 @MainActor
 public final class PostCardStaking {
     /// The surface's stakes: every bound chip spends through it.
@@ -127,6 +130,7 @@ public final class PostCardStaking {
     /// draws the store's.
     private func showLiveCount(on readout: any PostCardLikeReadout, for postID: PostID) {
         guard let entities else { return }
+        (readout as? any PostStandingShowing)?.showStanding(entities.post(postID)?.standing, of: postID)
         if let carried = readout.postLikeCount {
             entities.mergeCounts([postID: PostCounts(likes: carried)], tier: .recent, freshness: .ifUnknown)
         }
@@ -178,6 +182,7 @@ public final class PostCardStaking {
                 let postID = PostID(key)
                 guard change.contains(postID) else { continue }
                 if let live = entities.post(postID)?.likeCount { cell.showLikeCount(live) }
+                (cell as? any PostStandingShowing)?.showStanding(entities.post(postID)?.standing, of: postID)
                 if let row = cell as? PostGridListRowCell { row.isBookmarked = saves.isSaved(key) }
             }
         }

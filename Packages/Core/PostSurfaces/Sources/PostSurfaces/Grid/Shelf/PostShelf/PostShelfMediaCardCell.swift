@@ -78,6 +78,7 @@ final class PostShelfMediaCardCell: UICollectionViewCell {
         overlay?.removeFromSuperview()
         overlay = nil
         post = nil
+        standing.show(nil)
     }
 
     override func layoutSubviews() {
@@ -103,6 +104,12 @@ final class PostShelfMediaCardCell: UICollectionViewCell {
         // recycled card lands nowhere.
         media.loadCover(post.thumbnailURL, pipeline: imagePipeline, item: post.id)
     }
+
+    /// What moderation imposes on the viewer's own post (#3112): a profile's
+    /// media posts are these cards in pairs, as often as they are tiles.
+    private lazy var standing = PostTileStanding(cell: self)
+
+    func showStanding(_ standing: PostStanding?, of post: PostID) { self.standing.show(standing) }
 
     // MARK: - The like
 
@@ -227,3 +234,5 @@ final class PostShelfMediaCardCell: UICollectionViewCell {
 extension PostShelfMediaCardCell: GridPlaybackCell {}
 
 extension PostShelfMediaCardCell: PostCardLikeReadout {}
+
+extension PostShelfMediaCardCell: PostStandingShowing {}

@@ -104,5 +104,9 @@ public enum AppRoute: Equatable, Sendable {
     /// whatever is on top, with the post's words. Emitted by a menu that has
     /// checked whose post it is; the server refuses anyone else's.
     case editPost(PostID)
+    /// Why one of the viewer's own posts is limited, age-restricted or removed
+    /// (#3112): the decision's reasons and its appeal. The label on the post
+    /// emits it, and only the author sees that label.
+    case ownPostStanding(PostID, PostStanding)
 }
 

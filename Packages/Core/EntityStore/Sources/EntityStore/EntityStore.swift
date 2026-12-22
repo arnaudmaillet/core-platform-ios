@@ -235,6 +235,25 @@ public final class EntityStore: Sendable {
         if changed { notifyPosts(.some([id])) }
     }
 
+    /// What moderation imposes on one of the viewer's own posts (#3112).
+    /// ⚠️ Written by `OwnPostStandings` alone, which knows whose it is.
+    public func setStanding(_ standing: PostStanding?, for id: PostID) {
+        let changed = writes.withLock { _ in
+            writePost(id, tier: .recent) { current in
+                guard current != nil || standing != nil else { return nil }
+                var next = current ?? PostEntity(id: id)
+                next.standing = standing
+                return next
+            }
+        }
+        if changed { notifyPosts(.some([id])) }
+    }
+
+    /// See `PostStandingKeeping`. Read without counting as a use.
+    public func standing(of id: PostID) -> PostStanding? {
+        posts.cache.peek(id)?.standing
+    }
+
     private static func keepingEdit(of entity: PostEntity, on post: Post) -> Post {
         guard let edit = entity.captionEdit, edit.holds else { return post }
         return post.replacingCaption(edit.text)

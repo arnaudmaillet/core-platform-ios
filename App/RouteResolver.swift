@@ -390,6 +390,9 @@ final class RouteResolver: Router {
                 return
             }
             presentWhenAtRest(editor, using: navigator)
+
+        case .ownPostStanding(let postID, let standing):
+            push(settingsFeature().makePostDecisionViewController(for: postID, standing: standing), using: navigator)
         }
     }
 }

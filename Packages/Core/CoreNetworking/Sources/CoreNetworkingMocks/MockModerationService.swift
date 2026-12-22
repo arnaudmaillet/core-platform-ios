@@ -55,12 +55,18 @@ public final class MockModerationService: @unchecked Sendable {
     private var reports: [StoredReport] = []
     private var appeals: [Moderation_V1_AppealView] = []
     private let seedsViewerRestriction: Bool
+    /// The viewer's posts under a restriction (#3112).
+    private let postStandings: [MockPostStanding]
 
     /// `seedsViewerRestriction` gives the viewer's account one active,
     /// time-boxed restriction (comments limited for a week) with its decision.
     /// `seedsReportHistory` gives the viewer three past reports, one per
     /// outcome, so Your Reports can be seen filled.
-    public init(seedsViewerRestriction: Bool = false, seedsReportHistory: Bool = false) {
+    /// `postStandings`: the viewer's posts moderation acted on.
+    public init(
+        seedsViewerRestriction: Bool = false, seedsReportHistory: Bool = false, postStandings: [MockPostStanding] = []
+    ) {
+        self.postStandings = postStandings
         self.seedsViewerRestriction = seedsViewerRestriction
         if seedsReportHistory {
             reports = Self.reportHistory()
@@ -73,6 +79,7 @@ public final class MockModerationService: @unchecked Sendable {
     /// backend #745). Nil for anyone else's: NOT_FOUND.
     private func appealsAsReporter(_ decisionID: String) -> Bool? {
         if seedsViewerRestriction, decisionID == Self.seededDecisionID { return false }
+        if postStandings.contains(where: { $0.decisionID == decisionID }) { return false }
         let onMyReport = lock.withLock {
             reports.contains { $0.reporter == MockAuthService.accountID && $0.view.decisionID == decisionID }
         }
@@ -86,9 +93,19 @@ public final class MockModerationService: @unchecked Sendable {
                 response.actorRestricted = true
                 response.activeEnforcements = [Self.seededEnforcement()]
             }
+            // A post's restriction is on the post: the account itself is not
+            // restricted by it (`actor_restricted`).
+            if request.actorID == MockAuthService.accountID {
+                response.activeEnforcements += postStandings.map { $0.enforcement() }
+            }
             return .success(response)
         }
         bff.register(path: "/moderation.v1.ModerationService/GetStatementOfReasons") { [self] (request: Moderation_V1_GetStatementOfReasonsRequest) -> Result<Moderation_V1_GetStatementOfReasonsResponse, ConnectError> in
+            if let post = postStandings.first(where: { $0.decisionID == request.decisionID }) {
+                var response = Moderation_V1_GetStatementOfReasonsResponse()
+                response.statement = post.statement()
+                return .success(response)
+            }
             // Only the sanctioned account reads it; anything else is NOT_FOUND,
             // as on the edge (backend #658).
             guard seedsViewerRestriction, request.decisionID == Self.seededDecisionID else {
@@ -229,6 +246,7 @@ public final class MockModerationService: @unchecked Sendable {
         statement.automated = false
         statement.territorialEu = true
         statement.decidedAt = .init(date: Date().addingTimeInterval(-2 * 86_400))
+        statement.appealableUntil = .init(date: Date().addingTimeInterval(181 * 86_400))
         return statement
     }
 

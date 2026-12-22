@@ -5,6 +5,7 @@ import CoreNetworking
 import CoreNetworkingMocks
 import Foundation
 import Testing
+import TestSupport
 @testable import ProfileData
 @testable import Settings
 
@@ -86,6 +87,79 @@ struct DecisionsAndReportsTests {
     @Test func theFooterSaysARestrictionOpens() {
         #expect(AccountStatusViewController.footer(canOpenAll: true).hasPrefix("Tap a restriction"))
         #expect(AccountStatusViewController.footer(canOpenAll: false).contains("Contact support"))
+    }
+
+    // MARK: - From a post (#3112)
+
+    private var posts: MockModerationService { MockModerationService(postStandings: MockPostStanding.seeds) }
+
+    /// From the label to the appeal in two taps: the post's decision is found
+    /// among the account's restrictions, and its page offers the appeal.
+    @Test func aPostsDecisionIsFoundAndCanBeAppealed() async throws {
+        let repository = statusRepository(posts)
+        for seed in MockPostStanding.seeds {
+            let found = try #require(try await repository.restriction(on: PostID(seed.postID)))
+            #expect(found.decisionID == seed.decisionID)
+            let statement = try await repository.statementOfReasons(decisionID: seed.decisionID)
+            #expect(statement.appealWindow == .open)
+            let layout = DecisionDetailViewController.layout(phase: .loaded(statement), appeal: nil, effect: "What it changes.")
+            #expect(layout.first?.1.prefix(2) == [.restriction, .text("What it changes.")])
+            #expect(layout.last?.1 == [.appeal])
+        }
+        #expect(try await repository.restriction(on: PostID("another")) == nil)
+        let filed = try await repository.fileAppeal(decisionID: MockPostStanding.seeds[0].decisionID, statement: "It's satire.")
+        let appeal = DecisionDetailViewController.appeal(
+            for: MockPostStanding.seeds[0].decisionID, in: try await repository.myAppeals()
+        )
+        #expect(appeal?.status == .pending)
+        #expect(appeal?.filedAt == filed)
+    }
+
+    /// The page opened on a post reads its decision by itself.
+    @Test func thePostsPageShowsItsDecision() async throws {
+        let repository = statusRepository(posts)
+        let page = DecisionDetailViewController(
+            post: PostID(MockPostStanding.seeds[0].postID), standing: .limited, status: repository, reviewer: repository
+        )
+        page.loadViewIfNeeded()
+        #expect(page.title == "Limited reach")
+        #expect(await settle { page.debugPhase != .loading })
+        guard case .loaded(let statement) = page.debugPhase else {
+            Issue.record("the decision was not read: \(page.debugPhase)")
+            return
+        }
+        #expect(statement.policy == "False information")
+    }
+
+    /// A decision the account's list does not name: the way on is Account
+    /// Status, never a dead end.
+    @Test func anUnnamedDecisionLeadsToAccountStatus() async {
+        let repository = statusRepository(MockModerationService())
+        let page = DecisionDetailViewController(
+            post: PostID("p"), standing: .removed, status: repository, reviewer: repository
+        )
+        page.loadViewIfNeeded()
+        #expect(await settle { page.debugPhase == .unknown })
+        let layout = DecisionDetailViewController.layout(phase: .unknown, appeal: nil, effect: "x")
+        #expect(layout.map(\.1) == [[.restriction, .text("x"), .accountStatus]])
+    }
+
+    /// The appeal is offered while the server takes one, and no longer.
+    @Test func theAppealFollowsItsWindow() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var wire = Moderation_V1_StatementOfReasons()
+        wire.decisionID = "dec"
+        #expect(DecisionStatement(wire, now: now).appealWindow == .none)
+        wire.appealableUntil = .init(date: now.addingTimeInterval(60))
+        #expect(DecisionStatement(wire, now: now).appealWindow == .open)
+        wire.appealableUntil = .init(date: now.addingTimeInterval(-60))
+        let closed = DecisionStatement(wire, now: now)
+        #expect(closed.appealWindow == .closed)
+        let offer = DecisionDetailViewController.layout(phase: .loaded(closed), appeal: nil).last?.1
+        #expect(offer == [.noAppeal("The time to appeal this decision has passed.")])
+        // One already under way is followed all the same.
+        let appeal = FiledAppeal(id: "a", decisionID: "dec", status: .pending, filedAt: now)
+        #expect(DecisionDetailViewController.layout(phase: .loaded(closed), appeal: appeal).last?.1 == [.appealStatus(appeal)])
     }
 
     // MARK: - Appeal

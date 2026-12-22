@@ -81,6 +81,9 @@ public actor ProfileGalleryRepository: ProfileGalleryProviding {
     private let profileClient: (any Profile_V1_ProfileServiceClientInterface)?
     /// The Liked and Saved lists (#411, #837). Nil: both tabs stay empty.
     private let engagementClient: (any Engagement_V1_EngagementServiceClientInterface)?
+    /// Told what moderation imposes on each post read (#3112): see
+    /// `OwnPostStandingRecording`. A gallery's own copy never carries it.
+    private let standings: (any OwnPostStandingRecording)?
     /// Identities already resolved, for the life of this actor.
     ///
     /// Cheap and worth it: the authored pages of a profile are by ONE person,
@@ -99,8 +102,10 @@ public actor ProfileGalleryRepository: ProfileGalleryProviding {
         postCounters: any PostCounterReading,
         profileClient: (any Profile_V1_ProfileServiceClientInterface)? = nil,
         engagementClient: (any Engagement_V1_EngagementServiceClientInterface)? = nil,
+        standings: (any OwnPostStandingRecording)? = nil,
         pageLimit: Int32 = 30
     ) {
+        self.standings = standings
         self.engagementClient = engagementClient
         self.postClient = postClient
         self.searchClient = searchClient
@@ -293,10 +298,15 @@ public actor ProfileGalleryRepository: ProfileGalleryProviding {
     private func hydrate(postIDs: [String]) async -> [HydratedPost] {
         await withTaskGroup(of: (Int, HydratedPost?).self) { group in
             for (index, postID) in postIDs.enumerated() {
-                group.addTask { [postClient] in
+                group.addTask { [postClient, standings] in
                     var request = Post_V1_GetPostRequest()
                     request.postID = postID
                     let response = await postClient.getPost(request: request, headers: [:])
+                    if let view = response.message {
+                        await standings?.saw(
+                            PostStanding(view.moderation), of: PostID(view.postID), by: ProfileID(view.profileID)
+                        )
+                    }
                     return (index, response.message.map(HydratedPost.init))
                 }
             }
