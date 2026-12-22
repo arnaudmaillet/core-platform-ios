@@ -32,6 +32,34 @@ enum SnapChromeGeometry {
         return glass - SnapActionColumn.stripAboveGlass - SnapMediaPageBarView.thickness / 2
     }
 
+    /// ⚠️ THE PAGE STRIP MIDWAY (#3056, the owner 2026-12-21; the default
+    /// since #3060): where the strip's centre stands below the margins line
+    /// on a media page under the default layout, halfway between the
+    /// caption's letters and the comment field's top. ONE SOURCE: the chrome
+    /// centres its strip with it (`SnapChromeView.centrePageBar`) and the
+    /// picture area stops under it (`SnapMediaArea.StripLine.midway`), so the
+    /// strip always draws on the picture.
+    ///
+    /// A function of the screen alone: the caption stands on its seat over
+    /// the margins (`coverLineLift`, on pixels as the chrome sets it) and the
+    /// field on the footer's row (`SnapPageFooterView.rowCenterFromBottom`),
+    /// neither placed from the strip. `safeAreaBottom` is the screen's frozen
+    /// one, the margins line `bottomBreath` over it; the strip's centre lands
+    /// on `scale`'s pixels.
+    static func midwayPageBarCenterOffset(
+        safeAreaBottom: CGFloat, scale: CGFloat, breathApplied: Bool = true
+    ) -> CGFloat {
+        let pixels = max(scale, 1)
+        let lift = (coverLineLift(breathApplied: breathApplied) * pixels).rounded() / pixels
+        // Both measured from the margins line: the letters above it, the
+        // field's top below it.
+        let letters = SnapActionColumn.inputRestingGap + lift + captionLetterDrop
+        let fieldTopFromBottom = SnapPageFooterView.rowCenterFromBottom(safeAreaBottom: safeAreaBottom)
+            + SnapFooterCommentBar.Metrics.height / 2
+        let field = max(0, safeAreaBottom) + SnapActionColumn.bottomBreath - fieldTopFromBottom
+        return (((field - letters) / 2) * pixels).rounded() / pixels
+    }
+
     /// ⚠️ ONE SEAT FOR EVERY MEDIA POST, RAISED (#2301): how far the
     /// caption's bottom — and with it the caption floor and the band —
     /// stands above where #2252 put it (`inputRestingGap` over the margins),

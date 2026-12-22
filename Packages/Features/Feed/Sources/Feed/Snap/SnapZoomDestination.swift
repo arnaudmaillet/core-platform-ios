@@ -32,8 +32,8 @@ protocol SnapZoomDestinationHost: UIViewController {
     var stakes: StakeSession? { get }
     var sideList: SnapSideListController? { get }
     var isKeyboardOnScreen: Bool { get }
-    /// A media page's picture stops at its strip (#2748, `SnapMediaArea`).
-    var mediaAboveBar: Bool { get }
+    /// The strip's line a media page's picture stops under (#2748, `SnapMediaArea`); nil: the whole page.
+    var pictureAreaStrip: SnapMediaArea.StripLine? { get }
     /// A page not known yet is a media post (#2651) unless its route said text.
     var arrivalHasMedia: Bool { get }
     /// `SnapVerticalDragRouter`'s owner of a downward drag beginning now.
@@ -177,11 +177,11 @@ final class SnapZoomDestination {
     }
 
     /// The page's picture area as a share of the page (#2748), from the same
-    /// insets the page's cells take (`applyChromeInsets`); nil when the flag
-    /// is off — the whole page, every flight as before.
+    /// insets and strip line the page's cells take (`applyChromeInsets`); nil
+    /// when the flag is off — the whole page, every flight as before.
     var pictureArea: CGRect? {
-        guard host.mediaAboveBar else { return nil }
-        return SnapMediaArea.unitRect(in: host.view.bounds.size, safeAreaBottom: host.view.safeAreaInsets.bottom)
+        guard let strip = host.pictureAreaStrip, let view = host.view else { return nil }
+        return SnapMediaArea.unitRect(in: view.bounds.size, safeAreaBottom: view.safeAreaInsets.bottom, strip: strip)
     }
 
     /// A fresh inert replica of the active page's chrome for the flying card —

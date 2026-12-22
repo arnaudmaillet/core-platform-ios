@@ -21,9 +21,12 @@ import UIKit
 ///   window (`SnapZoomDestination.zoomPageFraming`) and the tests read the
 ///   area here, from the same inputs the chrome places its strip with: the
 ///   screen's frozen safe-area bottom (the toolbar's zone and the home
-///   indicator, `applyChromeInsets`) and the strip's seat over the bar
-///   (`SnapChromeGeometry.pageBarCenterOffset`). The strip does not move; the
-///   overlays above it keep their distance.
+///   indicator, `applyChromeInsets`) and the strip's line (`StripLine`):
+///   midway between the caption and the comment field on the default
+///   layout (#3060, `SnapChromeGeometry.midwayPageBarCenterOffset`), its own
+///   seat over the bar otherwise (`SnapChromeGeometry.pageBarCenterOffset`).
+///   The band and the mirror start at the strip's drawn bottom
+///   (`SnapBarGround`), so they follow it.
 /// - **The framing rule is unchanged** (`SnapMediaAspect`): the same
 ///   thresholds, measured inside the area instead of the screen. A 9:16 clip
 ///   loses about 9 % of its width instead of 18 % on an iPhone 18 Pro; on a
@@ -42,39 +45,55 @@ enum SnapMediaArea {
     /// the track read half on the picture, half on the black).
     static let underStripOverlap: CGFloat = 1
 
+    /// Where the page's chrome draws its strip, which the picture's bottom
+    /// follows: the screen's layout decides (`SnapPageLayout.hasPageFooter`).
+    enum StripLine: Equatable {
+        /// Its own seat over the bar (#2301): the classic layout, a page no
+        /// screen laid out (no footer).
+        case own
+        /// Midway between the caption's letters and the comment field (#3056,
+        /// the owner 2026-12-21): the default layout's media page, on
+        /// `scale`'s pixels, as the chrome centres it.
+        case midway(scale: CGFloat)
+    }
+
     /// Where the page strip's BOTTOM edge stands above the page's bottom,
     /// for a screen whose frozen safe-area bottom is `safeAreaBottom`.
     ///
-    /// The chrome centres its strip `pageBarCenterOffset` below its margins
-    /// line, which is the safe area plus the breath over the bar
-    /// (`SnapActionColumn.bottomBreath`, in the frozen margins); the strip's
-    /// bottom is half its thickness below that centre.
-    static func stripBottomInset(safeAreaBottom: CGFloat) -> CGFloat {
+    /// The chrome centres its strip below its margins line, which is the
+    /// safe area plus the breath over the bar (`SnapActionColumn.bottomBreath`,
+    /// in the frozen margins), by the line's offset; the strip's bottom is
+    /// half its thickness below that centre.
+    static func stripBottomInset(safeAreaBottom: CGFloat, strip: StripLine) -> CGFloat {
         let marginsAboveBottom = max(0, safeAreaBottom) + SnapActionColumn.bottomBreath
-        let stripCenter = marginsAboveBottom - SnapChromeGeometry.pageBarCenterOffset()
-        return stripCenter - SnapMediaPageBarView.thickness / 2
+        let offset: CGFloat = switch strip {
+        case .own: SnapChromeGeometry.pageBarCenterOffset()
+        case let .midway(scale):
+            SnapChromeGeometry.midwayPageBarCenterOffset(safeAreaBottom: safeAreaBottom, scale: scale)
+        }
+        return marginsAboveBottom - offset - SnapMediaPageBarView.thickness / 2
     }
 
     /// How far above the page's bottom the picture's card stops: the strip
     /// draws entirely over the picture, which runs `underStripOverlap` past
     /// its bottom edge, under the band.
-    static func bottomInset(safeAreaBottom: CGFloat) -> CGFloat {
-        max(0, stripBottomInset(safeAreaBottom: safeAreaBottom) - underStripOverlap)
+    static func bottomInset(safeAreaBottom: CGFloat, strip: StripLine) -> CGFloat {
+        max(0, stripBottomInset(safeAreaBottom: safeAreaBottom, strip: strip) - underStripOverlap)
     }
 
     /// The area in a page of `page` size: full width, from the top to the
     /// strip's bottom edge and the overlap under it. Empty for a page
     /// shorter than its bar.
-    static func rect(in page: CGSize, safeAreaBottom: CGFloat) -> CGRect {
-        let height = max(0, page.height - bottomInset(safeAreaBottom: safeAreaBottom))
+    static func rect(in page: CGSize, safeAreaBottom: CGFloat, strip: StripLine) -> CGRect {
+        let height = max(0, page.height - bottomInset(safeAreaBottom: safeAreaBottom, strip: strip))
         return CGRect(x: 0, y: 0, width: max(0, page.width), height: height)
     }
 
     /// The area as a share of the page (0…1), what a flight's page window
     /// scales with it (`ZoomPageFraming.pictureArea`). Nil for a degenerate
     /// page or area.
-    static func unitRect(in page: CGSize, safeAreaBottom: CGFloat) -> CGRect? {
-        let area = rect(in: page, safeAreaBottom: safeAreaBottom)
+    static func unitRect(in page: CGSize, safeAreaBottom: CGFloat, strip: StripLine) -> CGRect? {
+        let area = rect(in: page, safeAreaBottom: safeAreaBottom, strip: strip)
         guard page.width > 0, page.height > 0, area.height > 0 else { return nil }
         return CGRect(x: 0, y: 0, width: 1, height: area.height / page.height)
     }
@@ -114,9 +133,11 @@ enum SnapMediaArea {
 /// inset (`bottomInset`), never one overwriting the other.
 @MainActor
 final class SnapMediaAreaPin {
-    /// The screen's answer (`SnapFeedViewController.mediaAboveBar`), handed
-    /// over with the insets (`SnapFeedCell.applyChromeInsets`).
-    var isOn = false
+    /// The screen's answer (`SnapFeedViewController.pictureAreaStrip`),
+    /// handed over with the insets (`SnapFeedCell.applyChromeInsets`): the
+    /// strip's line the area stops under, nil when it is the whole page.
+    var strip: SnapMediaArea.StripLine?
+    var isOn: Bool { strip != nil }
     /// The inset the card stands at now: 0 when the area is the page.
     private(set) var bottomInset: CGFloat = 0
     private weak var card: UIView?
@@ -134,7 +155,8 @@ final class SnapMediaAreaPin {
     /// whole page otherwise. `relayout` runs the change's layout, in one
     /// settled pass where a live surface needs one.
     func apply(safeAreaBottom: CGFloat, hasMedia: Bool, relayout: (() -> Void) -> Void = { $0() }) {
-        let inset = isOn && hasMedia ? SnapMediaArea.bottomInset(safeAreaBottom: safeAreaBottom) : 0
+        var inset: CGFloat = 0
+        if hasMedia, let strip { inset = SnapMediaArea.bottomInset(safeAreaBottom: safeAreaBottom, strip: strip) }
         guard inset != bottomInset, let card, let stage,
               let pin = stage.constraints.first(where: {
                   $0.firstItem === card && $0.secondItem === stage && $0.firstAttribute == .bottom

@@ -6,6 +6,15 @@ import UIKit
 /// The screen's side of the page layout (#2651): what a page's chrome — a
 /// live cell's or the flight's replica — is told about it.
 extension SnapFeedViewController {
+    /// The strip's line this screen's media pages stop their picture under
+    /// (#2748, `SnapMediaArea`), the one its chromes draw: midway between the
+    /// caption and the comment field where the layout has the page's footer
+    /// (#3060), its own seat otherwise. Nil when the picture is the whole page.
+    var pictureAreaStrip: SnapMediaArea.StripLine? {
+        guard mediaAboveBar else { return nil }
+        return layout.hasPageFooter ? .midway(scale: traitCollection.displayScale) : .own
+    }
+
     /// The column and the footer for `model` under the screen's layout
     /// (#2651): on a media page, the column's sound, the post's saved star
     /// and its tap, the author line with ♥ ☆ ↗ (#3044) and the page's comment

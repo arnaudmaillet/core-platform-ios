@@ -111,7 +111,7 @@ final class SnapChromeView: UIView {
 
     /// The insets the cell handed over (`setFixedInsets`), before the
     /// bottom breath is added to them.
-    private var fixedInsets: UIEdgeInsets?
+    private(set) var fixedInsets: UIEdgeInsets?
 
     /// The like pill's bottom above the margin line.
     private static var boostStationBottomInset: CGFloat {

@@ -1,3 +1,4 @@
+import ThreadKit
 import UIKit
 
 /// THE CAPTION AND THE SOUND BUBBLE, ONE ROW OF ONE HEIGHT (#3044, the
@@ -39,22 +40,28 @@ extension SnapChromeView {
     }
 
     /// THE PAGE STRIP MIDWAY (#3056, the owner 2026-12-21): with the comment
-    /// row at the bottom, the strip's centre stands halfway between the
-    /// caption's letters (its last baseline, `captionLetterDrop`) and the
-    /// comment field's top, `fieldTopFromBottom` above this view's bottom;
-    /// nil puts it back on its own line (`applyPageBarPlacement`). The
-    /// caption and the field are placed from the margins, not from the
-    /// strip, so one pass settles it.
-    func centrePageBar(fieldTopFromBottom: CGFloat?) {
-        guard let fieldTopFromBottom else { return applyPageBarPlacement() }
+    /// row at the bottom (`midway`), the strip's centre stands halfway between
+    /// the caption's letters and the comment field's top; false puts it back
+    /// on its own line (`applyPageBarPlacement`). From the screen's geometry
+    /// alone (`SnapChromeGeometry.midwayPageBarCenterOffset`), the line the
+    /// picture area stops under (`SnapMediaArea`), never from measured frames.
+    func centrePageBar(_ midway: Bool) {
+        guard midway else { return applyPageBarPlacement() }
         guard let centre = pageBarCenterConstraint, bounds.height > 0 else { return }
-        let letters = captionLabel.convert(captionLabel.bounds, to: self).maxY - SnapChromeGeometry.captionLetterDrop
-        let fieldTop = bounds.maxY - fieldTopFromBottom
-        let scale = max(traitCollection.displayScale, 1)
-        let offset = ((((letters + fieldTop) / 2) - layoutMarginsGuide.layoutFrame.maxY) * scale).rounded() / scale
+        let offset = SnapChromeGeometry.midwayPageBarCenterOffset(
+            safeAreaBottom: marginsSafeAreaBottom, scale: traitCollection.displayScale,
+            breathApplied: fixedInsets != nil
+        )
         guard abs(centre.constant - offset) > 0.01 else { return }
         centre.constant = offset
         setNeedsLayout()
+    }
+
+    /// The screen's frozen safe-area bottom as this chrome's margins hold it,
+    /// the breath over the bar taken off: what the midway line and the
+    /// footer's row are read from.
+    var marginsSafeAreaBottom: CGFloat {
+        bounds.maxY - layoutMarginsGuide.layoutFrame.maxY - SnapActionColumn.bottomBreath
     }
 }
 

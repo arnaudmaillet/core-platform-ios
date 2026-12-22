@@ -232,14 +232,23 @@ final class SnapPageFooterView: UIView {
         actionGroup.setCount(count.map { Int(clamping: $0) }, for: .like)
     }
 
-    /// The row's centre line in this view: the bar's zone, between the page's
-    /// bottom margin (less the column's breath, the toolbar's top) and the
-    /// home indicator's inset, as the bar centred its items.
+    /// The row's centre line in this view (`rowCenterFromBottom`), from the
+    /// page's frozen safe-area bottom.
     var rowCenterY: CGFloat {
-        guard let page = superview else { return bounds.midY }
-        let margin = page.bounds.maxY - page.layoutMarginsGuide.layoutFrame.maxY - SnapActionColumn.bottomBreath
-        let indicator = window?.safeAreaInsets.bottom ?? 0
-        return bounds.height - (max(margin, indicator) + indicator) / 2
+        guard let page = superview as? SnapChromeView else { return bounds.midY }
+        return bounds.height - Self.rowCenterFromBottom(safeAreaBottom: page.marginsSafeAreaBottom)
+    }
+
+    /// The row's centre above the page's bottom: the bar's zone, between the
+    /// toolbar's top (the frozen safe-area bottom) and the home indicator's
+    /// inset under the zone the page holds (`SnapToolbarZone`), as the bar
+    /// centred its items. From the frozen insets alone, never the window's:
+    /// the midway strip (`SnapChromeGeometry.midwayPageBarCenterOffset`) and
+    /// the picture area under it read the same line, a page off screen too.
+    static func rowCenterFromBottom(safeAreaBottom: CGFloat) -> CGFloat {
+        let toolbarTop = max(0, safeAreaBottom)
+        let indicator = max(0, toolbarTop - SnapToolbarZone.height)
+        return (toolbarTop + indicator) / 2
     }
 
     /// The caption's leading edge in this view: the row's.
@@ -272,16 +281,7 @@ final class SnapPageFooterView: UIView {
         let centres = !isHidden
         guard centres || centresPageBar else { return }
         centresPageBar = centres
-        // The field's top above this view's bottom: the row's line, less half
-        // a drop (`SnapFooterCommentBar` centres its drops on the row).
-        let fieldTop = bounds.height - rowCenterY + SnapFooterCommentBar.Metrics.height / 2
-        chrome.centrePageBar(fieldTopFromBottom: centres ? fieldTop : nil)
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        // The home indicator's inset is the window's.
-        setNeedsLayout()
+        chrome.centrePageBar(centres)
     }
 
     /// Only the comment row takes touches; the rest falls through to the
