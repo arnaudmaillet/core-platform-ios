@@ -1107,7 +1107,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // way instead, and nothing is held over a landing that is not there.
         let landsOffScreen = !source.zoomSourceIsOnScreen
         let bounce = landsOffScreen ? ZoomLandingBounce.settles : ZoomLandingBounce.landing(
-            source.zoomLanding, reducesMotion: HeroMotionPolicy.reducesMotion(), size: sourceFrame.size
+            source.zoomLanding, reducesMotion: HeroMotionPolicy.reducesMotion(), from: pageFrame, onto: sourceFrame
         )
 
         // Dim starts opaque (fully presented) and lifts to reveal the map as

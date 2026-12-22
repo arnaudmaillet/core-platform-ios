@@ -75,7 +75,8 @@ extension ZoomFlight {
             card: window, mediaCard: mediaCard, framing: framing,
             chrome: chrome, shadow: shadow,
             sourceFrame: sourceFrame, pageFrame: frame, mediaFrame: fitted,
-            liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reservedLiveMediaSurface
+            liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reservedLiveMediaSurface,
+            stillMediaSize: stillMediaSize
         )
     }
 
