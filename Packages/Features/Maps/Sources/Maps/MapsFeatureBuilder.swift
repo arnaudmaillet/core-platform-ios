@@ -355,6 +355,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     /// What the view model runs over every tile response — the place
     /// decoration in DEBUG mock mode, identity everywhere else.
     private let placeDecoration: ([MapPin]) -> [MapPin]
+    /// The same, for the "On the map" preview (#3102), which shows the map's
+    /// own posts.
+    public var dressPins: ([MapPin]) -> [MapPin] { placeDecoration }
     private let iconCatalog: any AnimatedIconProviding
     private let previewCatalog: AnimatedIconCatalog
 

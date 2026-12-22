@@ -7,17 +7,10 @@ import Foundation
 ///
 /// One per screen, so its `intent` is that screen's publish intent (#795): a
 /// retry of the same text as the same author goes under the same CreatePost
-/// key, an edited text under a new one. The place an unasked post is given
-/// (`places`) is kept with it, for the same reason.
+/// key, an edited text, or another place, under a new one.
 struct ComposerTextPostPublisher: TextPostPublishing {
     let composer: any PostComposing
-    let places: PostPlaceKeeper
     let intent = PublishIntentKey()
-
-    init(composer: any PostComposing, places: PostPlaceKeeper = PostPlaceKeeper(nil)) {
-        self.composer = composer
-        self.places = places
-    }
 
     func publishTextPost(_ text: String, as author: AuthorSummary?) async throws -> FeedEntry {
         try await publishTextPost(text, voice: nil, place: PostPlaceChoice(), as: author)
@@ -33,7 +26,6 @@ struct ComposerTextPostPublisher: TextPostPublishing {
     func publishTextPost(
         _ text: String, voice: TextPostVoice?, place: PostPlaceChoice, as author: AuthorSummary?
     ) async throws -> FeedEntry {
-        let place = await places.resolved(place)
         let key = intent.key(for: Self.content(
             text, attached: voice?.fileURL.lastPathComponent, place: place, author: author
         ))
@@ -47,7 +39,7 @@ struct ComposerTextPostPublisher: TextPostPublishing {
                 media: [], caption: text, as: author, place: place, idempotencyKey: key, progress: { _ in }
             )
         }
-        await settle()
+        intent.settle()
         return entry
     }
 
@@ -57,18 +49,12 @@ struct ComposerTextPostPublisher: TextPostPublishing {
     func publishTextPost(
         _ text: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?
     ) async throws -> FeedEntry {
-        let place = await places.resolved(place)
         let content = Self.showcaseContent(text, embed: embed, place: place, author: author)
         let entry = try await composer.publishShowcasePost(
             caption: text, embed: embed, place: place, as: author, idempotencyKey: intent.key(for: content)
         )
-        await settle()
-        return entry
-    }
-
-    private func settle() async {
         intent.settle()
-        await places.settle()
+        return entry
     }
 
     /// What a showcase's key is minted from (#795): the author, the words,

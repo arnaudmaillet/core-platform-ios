@@ -96,6 +96,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | Who holds the sound | `AudioFocus` | CoreModels | |
 | A clip or a track that loops: no hole, a 25 ms fade each side of the seam (#3009) | `SeamlessLoop` (an `AVQueuePlayer` and a twin item) | MediaPlayback | |
 | A post's place on the map: the author's five levels, the ceilings above them (under 18, City Level, Ghost Mode), what a server can hold, and the only point that may leave the device (#3100) | `PostPlaceChoice`, `PostPlacePrecision`, `PostPlaceRules`, `PostPlaceAreas`; every publish path goes through `PostPlaceGate` (Upload) | CoreModels | |
+| Where a post being made stands on the map: the "On the map" row and its sheet, with the real map as preview, for every kind of post (#3102) | `PostPlaceChoosing` (MapsInterface), made by `PostPlaceChooserFactory` (Maps); the starting level is `PostPlaceDefaultStore` (CoreStorage) | MapsInterface | |
 | Rewriting a media host | `HostRewrite` | CoreModels | `SharedHelperGuardTests` |
 | Notification observer tokens | `NotificationTokens` | CoreModels | `SharedHelperGuardTests` |
 | A launch argument | `LaunchArgument` | LaunchArguments | `LaunchArgumentReadGuardTests` |

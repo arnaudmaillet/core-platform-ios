@@ -3,6 +3,7 @@ import CoreNavigation
 import CoreStorage
 import EntityStore
 import FeedInterface
+import MapsInterface
 import MediaCore
 import PostGrid
 import PostSurfaces
@@ -64,7 +65,7 @@ struct TextPostAssembly {
     }
 
     /// A channel's "Share as a Post" (#2216): the same screen, its card
-    /// attached above the composer — removable — with an optional place.
+    /// attached above the composer — removable.
     /// Opened at its full height: the card and the words need the room the
     /// keyboard would ask for anyway. Without `-channels`, the plain screen.
     public func makeTextPostScreen(publisher: any TextPostPublishing, attaching embed: PostEmbed) -> UIViewController {
@@ -91,13 +92,10 @@ struct TextPostAssembly {
         let commentsProvider = commentsProvider
         // A showcase (#2216): the same priming as a text post's; none
         // without `-channels`.
-        let publishShowcase: (@Sendable (String, PostEmbed, PostPlace?, AuthorSummary?) async throws -> FeedEntry)?
+        let publishShowcase: (@Sendable (String, PostEmbed, PostPlaceChoice, AuthorSummary?) async throws -> FeedEntry)?
         if showsEmbeds {
             publishShowcase = { text, embed, place, author in
-                // The screen shows the place, or that there is none: with
-                // none the post is off the map, never placed on its own.
-                let choice = place.map { PostPlaceChoice(place: $0) } ?? .offMap
-                let entry = try await publisher.publishTextPost(text, embed: embed, place: choice, as: author)
+                let entry = try await publisher.publishTextPost(text, embed: embed, place: place, as: author)
                 await repository.remember(entry)
                 commentsProvider?.seedTopComments([], for: entry.post.id)
                 return entry
@@ -108,10 +106,12 @@ struct TextPostAssembly {
         let attached: PostEmbed? = showsEmbeds ? embed : nil
         // A voice post (#2209): the same priming as a text post's; none
         // without `-voice-posts`.
-        let publishVoice: (@Sendable (String, TextPostVoice, AuthorSummary?) async throws -> FeedEntry)?
+        let publishVoice: (@Sendable (
+            String, TextPostVoice, PostPlaceChoice, AuthorSummary?
+        ) async throws -> FeedEntry)?
         if recordsVoice {
-            publishVoice = { text, voice, author in
-                let entry = try await publisher.publishTextPost(text, voice: voice, as: author)
+            publishVoice = { text, voice, place, author in
+                let entry = try await publisher.publishTextPost(text, voice: voice, place: place, as: author)
                 await repository.remember(entry)
                 commentsProvider?.seedTopComments([], for: entry.post.id)
                 return entry
@@ -119,8 +119,8 @@ struct TextPostAssembly {
         } else {
             publishVoice = nil
         }
-        let draft = PostDetailDraft(publish: { text, author in
-            let entry = try await publisher.publishTextPost(text, as: author)
+        let draft = PostDetailDraft(publish: { text, place, author in
+            let entry = try await publisher.publishTextPost(text, voice: nil, place: place, as: author)
             await repository.remember(entry)
             commentsProvider?.seedTopComments([], for: entry.post.id)
             return entry
@@ -151,6 +151,7 @@ struct TextPostAssembly {
             // A save made elsewhere while the page shows the post (#1067).
             entities: entities,
             bookmarks: bookmarks,
+            placeChooser: dependencies.postPlaceChoosers?().makeChooser(for: .words, startingAt: nil),
             attaching: attached
         )
         composer.drafting = drafting

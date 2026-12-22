@@ -74,7 +74,7 @@ struct VoicePostComposerTests {
     }
 
     @Test func aDraftWithoutVoiceKeepsTodaysComposer() {
-        let draft = PostDetailDraft { text, _ in
+        let draft = PostDetailDraft { text, _, _ in
             FeedEntry(
                 post: Post(id: PostID("p"), authorID: ProfileID("a"), caption: text, attachments: [], publishedAt: Date()),
                 author: AuthorSummary(id: ProfileID("a"), handle: "a", displayName: "A", avatarURL: nil)

@@ -252,77 +252,31 @@ struct PostPlacePublishTests {
         expect(rig, sent: .offMap, "a text post")
     }
 
-    // MARK: - Where an unasked post is placed
+    // MARK: - Retries, captures and pictures
 
-    /// A library whose second picture alone knows where it was taken.
-    private final class Library: MediaLibraryReading {
-        let access = MediaLibraryAccess.granted
-        func requestAccess() async -> MediaLibraryAccess { .granted }
-        func presentLimitedPicker(from host: UIViewController) {}
-        func albums() async -> [MediaLibraryAlbum] { [] }
-        func items(in album: MediaLibraryAlbum.ID) async -> [MediaLibraryItem] { [] }
-        func thumbnail(for item: MediaLibraryItem.ID, size: CGSize) async -> UIImage? { nil }
-        func videoFile(for item: MediaLibraryItem.ID) async -> URL? { nil }
-        func place(for item: MediaLibraryItem.ID) -> PostPlace? {
-            item == "taken" ? PostPlace(latitude: 43.2965, longitude: 5.3698) : nil
-        }
-    }
-
-    @MainActor private final class Device {
-        var place: PostPlace?
-        init(_ place: PostPlace?) { self.place = place }
-    }
-
-    private let screenshot = MediaLibraryItem(id: "screenshot", kind: .photo)
-    private let taken = MediaLibraryItem(id: "taken", kind: .photo)
-
-    @Test func theAuthorsPickComesFirstThenThePicturesThenTheDevices() {
-        let here = PostPlace(latitude: 45.76, longitude: 4.83)
-        let device = Device(here)
-        let library = Library()
-        let draft = PostDraft(placeSuggestions: PostPlaceSuggestions(device: { device.place }))
-        #expect(draft.place(for: [screenshot, taken], in: library).place?.latitude == 43.2965)
-        #expect(draft.place(for: [screenshot], in: library).place == here)
-        draft.placeChoice = PostPlaceChoice(place: Self.gate, level: .city)
-        #expect(draft.place(for: [taken], in: library) == PostPlaceChoice(place: Self.gate, level: .city))
-        draft.placeChoice = .offMap
-        #expect(draft.place(for: [taken], in: library) == .offMap, "off the map, and nothing read")
-        device.place = nil
-        #expect(PostDraft(placeSuggestions: PostPlaceSuggestions(device: { nil }))
-            .place(for: [screenshot], in: library).place == nil)
-    }
-
-    /// A build that doesn't show the place yet places nothing on its own.
-    @Test func withoutSuggestionsOnlyTheAuthorsPickIsAPlace() {
-        #expect(PostDraft().place(for: [taken], in: Library()).place == nil)
-    }
-
-    /// The device moved between a lost answer and the retry: same place, same
-    /// key, so one post. Once it is up, the next is placed afresh.
+    /// A retry after a lost answer is the same post: same place, same key.
     @Test func aRetryKeepsItsPlaceAndItsKey() async throws {
         let rig = rig()
-        let device = Device(Self.gate)
-        let publisher = ComposerTextPostPublisher(
-            composer: rig.composer, places: PostPlaceKeeper(PostPlaceSuggestions(device: { device.place }))
-        )
+        let publisher = ComposerTextPostPublisher(composer: rig.composer)
+        let place = PostPlaceChoice(place: Self.gate)
         rig.bff.register(path: "/post.v1.PostService/PublishPost") { (_: Post_V1_PublishPostRequest) in
             Result<Post_V1_CommandResponse, ConnectError>.failure(ConnectError(code: .unavailable, message: "lost"))
         }
-        await #expect(throws: ComposeError.self) { _ = try await publisher.publishTextPost("Here", as: nil) }
-        device.place = PostPlace(latitude: 45.76, longitude: 4.83)
+        await #expect(throws: ComposeError.self) {
+            _ = try await publisher.publishTextPost("Here", voice: nil, place: place, as: nil)
+        }
         rig.bff.register(path: "/post.v1.PostService/PublishPost") { (_: Post_V1_PublishPostRequest) in
             .success(Post_V1_CommandResponse())
         }
-        _ = try await publisher.publishTextPost("Here", as: nil)
+        _ = try await publisher.publishTextPost("Here", voice: nil, place: place, as: nil)
         let sent = rig.requests.all
         try #require(sent.count == 2)
         #expect(sent[0].idempotencyKey == sent[1].idempotencyKey && !sent[0].idempotencyKey.isEmpty)
         #expect(sent[0].location == sent[1].location)
-        expect(rig, sent: .neighbourhood, "the retry")
-
-        _ = try await publisher.publishTextPost("Here", as: nil)
-        let next = try #require(rig.requests.all.last)
-        #expect(next.idempotencyKey != sent[1].idempotencyKey && next.location != sent[1].location)
+        // Another place is another post.
+        let elsewhere = PostPlaceChoice(place: PostPlace(latitude: 45.76, longitude: 4.83))
+        _ = try await publisher.publishTextPost("Here", voice: nil, place: elsewhere, as: nil)
+        #expect(rig.requests.all.last?.idempotencyKey != sent[1].idempotencyKey)
     }
 
     @Test func anotherLevelIsAnotherPost() {
@@ -335,11 +289,11 @@ struct PostPlacePublishTests {
     }
 
     @Test func aCaptureRemembersWhereItWasShot() {
-        let device = Device(Self.gate)
-        let captures = CapturedMediaLibrary(places: PostPlaceSuggestions(device: { device.place }))
+        var device: PostPlace? = PostPlace(latitude: 48.8349, longitude: 2.3814, origin: .device)
+        let captures = CapturedMediaLibrary(devicePlace: { device })
         let shot = captures.register(URL(fileURLWithPath: "/tmp/shot.jpg"), kind: .photo)
-        device.place = nil
-        #expect(captures.place(for: shot.id) == Self.gate)
+        device = nil
+        #expect(captures.place(for: shot.id) == PostPlace(latitude: 48.8349, longitude: 2.3814, origin: .media))
         #expect(captures.place(for: "unknown") == nil)
         let blind = CapturedMediaLibrary()
         #expect(blind.place(for: blind.register(URL(fileURLWithPath: "/tmp/b.jpg"), kind: .photo).id) == nil)

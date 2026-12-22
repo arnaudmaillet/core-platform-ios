@@ -33,10 +33,10 @@ final class CapturedMediaLibrary: MediaLibraryReading {
     }
 
     /// Where the device is as a capture is taken (#3100); nil records none.
-    private let places: PostPlaceSuggestions?
+    private let devicePlace: () -> PostPlace?
 
-    init(places: PostPlaceSuggestions? = nil) {
-        self.places = places
+    init(devicePlace: @escaping () -> PostPlace? = { nil }) {
+        self.devicePlace = devicePlace
     }
 
     /// Records that `holder` reads the files behind `items` for as long as it
@@ -72,7 +72,7 @@ final class CapturedMediaLibrary: MediaLibraryReading {
     /// Registers a file and returns the item that stands for it.
     func register(_ url: URL, kind: MediaLibraryItem.Kind) -> MediaLibraryItem {
         let item = MediaLibraryItem(id: "capture-\(UUID().uuidString)", kind: kind)
-        entries[item.id] = Entry(url: url, kind: kind, place: places?.device())
+        entries[item.id] = Entry(url: url, kind: kind, place: devicePlace()?.asShot)
         return item
     }
 

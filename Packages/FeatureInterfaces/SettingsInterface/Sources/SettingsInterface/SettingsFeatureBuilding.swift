@@ -31,6 +31,10 @@ public protocol SettingsFeatureBuilding {
     /// Edit Profile → who sees the followers and following lists.
     func makeListPrivacyViewController() -> UIViewController
 
+    /// Privacy → Location Sharing on its own (#3102): opened from a post's
+    /// "On the map" sheet, when it is what refuses a level.
+    func makeLocationSharingViewController() -> UIViewController
+
     /// Offers a passkey once a session has landed (#840): after a sign-up,
     /// and after a sign-in while the account has none, at most once every
     /// 30 days. Over `host`'s screen when it is due; `completion` runs once

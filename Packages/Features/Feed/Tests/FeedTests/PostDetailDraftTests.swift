@@ -71,7 +71,7 @@ struct PostDetailDraftTests {
     private func makeDraft(
         log: PublishLog, fails: Bool = false, delay: Duration = .zero
     ) -> PostDetailDraft {
-        PostDetailDraft { text, author in
+        PostDetailDraft { text, _, author in
             await log.record(text, author)
             if delay > .zero { try await Task.sleep(for: delay) }
             if fails { throw Failure() }

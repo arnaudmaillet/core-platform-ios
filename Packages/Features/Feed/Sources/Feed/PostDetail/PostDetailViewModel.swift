@@ -503,7 +503,7 @@ public final class PostDetailViewModel {
         setComposing(true)
         let commentsProvider = commentsProvider
         let shown = shownIdentity?.author
-        let showcase = draftShowcase
+        let (showcase, place) = (draftShowcase, draftPlace())
         Task { [weak self] in
             // The face on screen; asked for only when none has been shown yet.
             // And NEVER nil: an author-less publish goes out as the account's
@@ -520,12 +520,12 @@ public final class PostDetailViewModel {
             }
             do {
                 let entry: FeedEntry
-                // A showcase's words go with its card and its place (#2216);
-                // with the card removed, they are a plain text post.
+                // A showcase's words go with its card (#2216); with the card
+                // removed, they are a plain text post.
                 if let showcase, let publishShowcase = draft.publishShowcase {
-                    entry = try await publishShowcase(body, showcase.embed, showcase.place, author)
+                    entry = try await publishShowcase(body, showcase.embed, place, author)
                 } else {
-                    entry = try await draft.publish(body, author)
+                    entry = try await draft.publish(body, place, author)
                 }
                 self?.adoptPublished(entry)
                 self?.setComposing(false)
@@ -543,11 +543,11 @@ public final class PostDetailViewModel {
     /// Whether the draft can publish a showcase (#2216): a card to attach.
     var acceptsShowcase: Bool { draft?.publishShowcase != nil }
 
-    /// The card and the place the draft's first message is published with
-    /// (#2216) — set by the Text Post screen opened from a channel's "Share
-    /// as a Post", cleared when the author removes the card. Nil: a plain
-    /// text post. Ignored by a draft that publishes no embed.
+    /// The card the first message is published with (#2216), set by a channel's
+    /// "Share as a Post". Nil: a plain text post.
     var draftShowcase: DraftShowcase?
+    /// Where the row says the post stands (#3102), asked as it is sent.
+    var draftPlace: () -> PostPlaceChoice = { .offMap }
 
     /// A voice post's first message (#2209): the take, with `text` (possibly
     /// empty) under it, published as the post. A failure gives the take back
@@ -556,7 +556,7 @@ public final class PostDetailViewModel {
         guard let draft, let publishVoice = draft.publishVoice else { return }
         setComposing(true)
         let commentsProvider = commentsProvider
-        let shown = shownIdentity?.author
+        let (shown, place) = (shownIdentity?.author, draftPlace())
         Task { [weak self] in
             var author = shown
             if author == nil { author = await commentsProvider?.viewerIdentity()?.author }
@@ -566,7 +566,7 @@ public final class PostDetailViewModel {
                 return
             }
             do {
-                let entry = try await publishVoice(text, voice, author)
+                let entry = try await publishVoice(text, voice, place, author)
                 self?.adoptPublished(entry)
                 self?.setComposing(false)
             } catch {

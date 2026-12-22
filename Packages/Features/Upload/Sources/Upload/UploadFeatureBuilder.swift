@@ -2,6 +2,7 @@ import CoreModels
 import CoreStorage
 import FeedInterface
 import LaunchArguments
+import MapsInterface
 import MediaPlayback
 import UIKit
 import UploadInterface
@@ -50,9 +51,8 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
     /// The made-up library's clips; nil outside the mock. Internal: the send
     /// picker's library (`UploadFeatureBuilder+Send`) reads it too.
     let fakeLibraryClips: FakeLibraryClips?
-    /// Where a post stands when its author picked no place (#3100); nil in a
-    /// build whose screens don't show it yet.
-    let placeSuggestions: PostPlaceSuggestions?
+    /// The "On the map" row of every post made here (#3102), the map's own.
+    let placeChoosers: any PostPlaceChooserBuilding
     /// The viewer's drafts of every kind: the app's one store (#3106).
     let drafts: PostDraftStore
 
@@ -60,10 +60,10 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
         composer: any PostComposing,
         textPostScreens: @escaping () -> any TextPostScreenBuilding,
         fakeLibraryClips: FakeLibraryClips?,
-        placeSuggestions: PostPlaceSuggestions?,
+        placeChoosers: any PostPlaceChooserBuilding,
         drafts: PostDraftStore
     ) {
-        self.placeSuggestions = placeSuggestions
+        self.placeChoosers = placeChoosers
         self.composer = composer
         self.textPostScreens = textPostScreens
         self.fakeLibraryClips = fakeLibraryClips

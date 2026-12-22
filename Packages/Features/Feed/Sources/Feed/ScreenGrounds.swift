@@ -5,6 +5,5 @@ import UIKit
 // screen, applied by the stack or the window that brings it on
 // (`ScreenGroundRule`). `ScreenGroundGuardTests` lists a screen missing here.
 
-extension ShowcasePlacePickerViewController: GroundedScreen { var ground: ScreenGround { .content } }
 extension SoundSheetGalleryViewController: GroundedScreen { var ground: ScreenGround { .content } }
 extension PostDraftsViewController: GroundedScreen { var ground: ScreenGround { .content } }

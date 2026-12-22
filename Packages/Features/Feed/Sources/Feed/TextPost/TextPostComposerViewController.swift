@@ -4,6 +4,7 @@ import CoreNavigation
 import CoreStorage
 import DesignSystem
 import EntityStore
+import MapsInterface
 import LaunchArguments
 import MediaCore
 import PostSurfaces
@@ -34,7 +35,7 @@ import VoiceKitUI
 /// handed it to a snap feed page, and a composer re-parented after its
 /// keyboard guide was made stops following the keyboard.
 final class TextPostComposerViewController: UIViewController {
-    private let panel: PostDetailViewController
+    let panel: PostDetailViewController
     let drafts: PostDraftStore
     /// The draft to open on, and the way to a media draft (#3106); nil lists
     /// the text drafts alone. See `TextPostComposerViewController+Drafts`.
@@ -68,8 +69,12 @@ final class TextPostComposerViewController: UIViewController {
     /// The card the screen was opened with (#2216, "Share as a Post"): a
     /// channel's, attached above the composer until the author removes it.
     private let openingEmbed: PostEmbed?
-    /// The attached card and its place, while there is one (#2216).
+    /// The attached card, while there is one (#2216).
     private(set) var showcaseAttachment: ShowcaseAttachmentView?
+    /// "On the map" (#3102): what the post is published with, and its row
+    /// while the post is being written. Nil: no row, off the map.
+    let placeChooser: (any PostPlaceChoosing)?
+    var placeRow: UIView?
     /// Whether the sheet grew to make room for the keyboard — so it shrinks
     /// back when the keyboard goes, and only then.
     private var expandedForKeyboard = false
@@ -135,8 +140,10 @@ final class TextPostComposerViewController: UIViewController {
         makeWalletSheet: (@MainActor () -> UIViewController)?,
         entities: (any EntityReading & EntityWriting)? = nil,
         bookmarks: PostBookmarkStore,
+        placeChooser: (any PostPlaceChoosing)?,
         attaching embed: PostEmbed? = nil
     ) {
+        self.placeChooser = placeChooser
         self.openingEmbed = embed
         self.panel = panel
         self.drafts = drafts
@@ -211,49 +218,44 @@ final class TextPostComposerViewController: UIViewController {
     // MARK: - Showcases (#2216)
 
     /// A channel's "Share as a Post": its full card above the composer, the
-    /// words the author writes going above it on the post, and an optional
-    /// place. The invitation steps aside — the card is what is being posted.
+    /// words the author writes going above it on the post. The invitation
+    /// steps aside — the card is what is being posted.
     /// Only for a draft that publishes embeds (`-channels`).
     private func installShowcase() {
         guard let openingEmbed, panel.viewModel.acceptsShowcase, showcaseAttachment == nil else { return }
         let attachment = ShowcaseAttachmentView()
         attachment.show(openingEmbed, pipeline: imagePipeline)
-        attachment.setPlace(nil)
         attachment.onRemove = { [weak self] in self?.removeShowcase() }
-        attachment.onPickPlace = { [weak self] in self?.pickPlace() }
-        attachment.onClearPlace = { [weak self] in self?.setShowcasePlace(nil) }
         attachment.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(attachment)
-        // Above the composer's input row, riding it up with the keyboard; it
-        // may slide under the header's frost on a short sheet rather than
-        // squeeze the card.
+        // Above the "On the map" row, riding the composer up with the
+        // keyboard; it may slide under the header's frost on a short sheet
+        // rather than squeeze the card.
         let top = attachment.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: Spacing.sm)
         top.priority = .defaultHigh
-        // ⚠️ AND OVER THE GLOBE. While the keyboard is down the page's
-        // visibility globe floats over the input row's trailing end, and a
-        // card resting on the row sat under it (seen on the simulator: the
-        // globe over the card's corner and its place). The card rests on the
-        // row when it can, and stands clear of the globe always; with the
-        // keyboard up the row rises past the globe and the card rides it.
-        let restsOnRow = attachment.bottomAnchor.constraint(equalTo: panel.composeBar.inputRowTopAnchor, constant: -Spacing.md)
-        // Low, so it never lifts the row itself: the row's own resting place
-        // outranks it, and so does clearing the globe.
-        restsOnRow.priority = .defaultLow
+        // ⚠️ AND OVER THE GLOBE: while the keyboard is down the page's
+        // visibility globe floats over the input row's trailing end. The card
+        // rests on what is under it when it can, and stands clear of the
+        // globe always.
         let composeBar = panel.composeBar
+        let under = placeRow?.topAnchor ?? composeBar.inputRowTopAnchor
+        let restsOnRow = attachment.bottomAnchor.constraint(equalTo: under, constant: -Spacing.md)
+        // Low, so it never lifts the row itself.
+        restsOnRow.priority = .defaultLow
         NSLayoutConstraint.activate([
             attachment.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.lg),
             attachment.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
-            attachment.bottomAnchor.constraint(lessThanOrEqualTo: composeBar.inputRowTopAnchor, constant: -Spacing.md),
+            attachment.bottomAnchor.constraint(lessThanOrEqualTo: under, constant: -Spacing.md),
             attachment.bottomAnchor.constraint(lessThanOrEqualTo: composeBar.stakeStationTopAnchor, constant: -Spacing.sm),
             restsOnRow,
             top,
         ])
-        panel.viewModel.draftShowcase = DraftShowcase(embed: openingEmbed, place: nil)
+        panel.viewModel.draftShowcase = DraftShowcase(embed: openingEmbed)
         panel.setDraftStreamHidden(true)
         showcaseAttachment = attachment
     }
 
-    /// The card's ✕: the words publish as a plain text post, with no place.
+    /// The card's ✕: the words publish as a plain text post.
     /// Internal for tests.
     func removeShowcase() {
         // A post on its way has already gone with its card.
@@ -266,25 +268,6 @@ final class TextPostComposerViewController: UIViewController {
         showcaseAttachment?.removeFromSuperview()
         showcaseAttachment = nil
         panel.setDraftStreamHidden(false)
-    }
-
-    /// "Add a Place": the place search, on the sheet's stack.
-    private func pickPlace() {
-        guard publishedModel == nil, !panel.isPublishing else { return }
-        let picker = ShowcasePlacePickerViewController()
-        picker.onPick = { [weak self, weak picker] place in
-            self?.setShowcasePlace(place)
-            picker?.closeScreen()
-        }
-        navigationController?.pushViewController(picker, animated: true)
-    }
-
-    /// The place the showcase stands at on the map, or none. Internal for
-    /// tests.
-    func setShowcasePlace(_ place: PostPlace?) {
-        guard showcaseAttachment != nil, panel.viewModel.draftShowcase != nil else { return }
-        panel.viewModel.draftShowcase?.place = place
-        showcaseAttachment?.setPlace(place)
     }
 
     // MARK: - Lifecycle
@@ -314,6 +297,7 @@ final class TextPostComposerViewController: UIViewController {
         ])
         observeKeyboard()
         installVoiceComposer()
+        installPlaceRow()
         installShowcase()
         openTheFirstDraft()
         // The invitation grows with the text size, and so may the least the
@@ -413,6 +397,7 @@ final class TextPostComposerViewController: UIViewController {
         let bottom = view.safeAreaInsets.bottom
         if let applied = appliedInsets, applied.top == top, applied.bottom == bottom { return }
         appliedInsets = (top, bottom)
+        panel.roomOverComposer = placeRowBand
         panel.setEngagedInsets(top: top, bottomInset: bottom)
         updateRestingFloor()
     }
@@ -468,7 +453,7 @@ final class TextPostComposerViewController: UIViewController {
 
     /// A swipe asks first while there is writing to lose — or a post on its
     /// way, which closing would cut off from the draft it came from.
-    private func refreshSwipeGuard() {
+    func refreshSwipeGuard() {
         navigationController?.isModalInPresentation = hasUnsavedChanges || panel.isPublishing
     }
 
@@ -480,7 +465,7 @@ final class TextPostComposerViewController: UIViewController {
         let hasVoice = voiceComposer?.hasTake == true
         guard !text.isEmpty || hasVoice else { return false }
         let saved = editingDraftID.flatMap { drafts.draft($0) }
-        return text != saved?.text || voiceDiffers(from: saved)
+        return text != saved?.text || voiceDiffers(from: saved) || placeDiffers(from: saved)
     }
 
     /// Whether the bar's voice is not the saved draft's (#2209): a take
@@ -536,13 +521,13 @@ final class TextPostComposerViewController: UIViewController {
             let kept = id.flatMap { drafts.draft($0) }?.voice.map {
                 PostDraftVoiceTake(fileURL: drafts.voiceURL($0), duration: $0.duration, waveform: $0.waveform)
             }
-            drafts.save(text, voice: kept, replacing: id)
+            drafts.save(text, voice: kept, place: placeChooser?.choice, replacing: id)
             return done()
         }
         composer.takeForDraft { [weak self] take in
             guard let self else { return }
             let voice = take.map { PostDraftVoiceTake(fileURL: $0.fileURL, duration: $0.duration, waveform: $0.waveform) }
-            drafts.save(text, voice: voice, replacing: id)
+            drafts.save(text, voice: voice, place: placeChooser?.choice, replacing: id)
             // The store kept a copy: the take's own file was a temporary one.
             if let take { try? FileManager.default.removeItem(at: take.fileURL) }
             restoredVoiceURL = nil
@@ -581,6 +566,7 @@ final class TextPostComposerViewController: UIViewController {
                 editingDraftID = draft.id
                 panel.composerText = draft.text
                 restoreVoice(of: draft)
+                placeChooser?.restore(draft.place)
                 refreshSwipeGuard()
             }
             if hasUnsavedChanges {
@@ -700,6 +686,7 @@ final class TextPostComposerViewController: UIViewController {
     /// Re-reads how tall the sheet has to rest for the invitation to show
     /// whole, and re-resolves the detent only when that changed.
     private func updateRestingFloor() {
+        panel.roomOverComposer = placeRowBand
         // While writing only: a published post's page scrolls like any other.
         let needed = publishedEntry == nil
             ? panel.viewHeightShowingEmptyPage(contentSizeCategory: traitCollection.preferredContentSizeCategory)
@@ -742,6 +729,7 @@ final class TextPostComposerViewController: UIViewController {
         editingDraftID = nil
         // The card is the post's now, drawn on its page (#2216).
         dropShowcaseAttachment()
+        dropPlaceRow()
         let model = FeedDisplayModelBuilder().build(entry, now: Date())
         publishedEntry = entry
         publishedModel = model
@@ -915,7 +903,7 @@ final class TextPostComposerViewController: UIViewController {
 
     #if DEBUG
     var debugIsPublished: Bool { publishedModel != nil }
-    /// The showcase the draft will publish (#2216): its card and its place.
+    /// The showcase the draft will publish (#2216): its card.
     var debugDraftShowcase: DraftShowcase? { panel.viewModel.draftShowcase }
     var debugRestingFloor: CGFloat? { restingFloor }
     /// The published post's id, once there is one.
