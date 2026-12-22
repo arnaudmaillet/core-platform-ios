@@ -28,15 +28,28 @@ final class ShareActionChip: UIView {
         static let width: CGFloat = 76
     }
 
-    init(title: String, symbol: String, prominent: Bool, action: @escaping () -> Void) {
-        super.init(frame: .zero)
+    /// The chip's own words and glyph, back once a progress has ended.
+    private let title: String
+    private let restingImage: UIImage?
+    private let icon: UIButton
+    private let label = UILabel()
+    private let button = UIButton(type: .system)
+    /// Made when an action first has a progress to show.
+    private lazy var ring = ShareActionRing(around: icon)
+
+    /// - Parameter progress: how far the action is, for one that takes a while:
+    ///   the chip draws a ring and becomes its stop button (#3111).
+    init(
+        title: String, symbol: String, prominent: Bool, progress: ShareActionProgress? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        let image = Self.glyph(symbol)
 
         var configuration = UIButton.Configuration.filled()
         // Through the app's symbol lookup: an SF Symbol, or one of the app's
         // own (Repost's, #1710).
-        configuration.image = UIImage.symbol(
-            named: symbol, configuration: UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
-        )
+        configuration.image = image
         configuration.contentInsets = .zero
         configuration.cornerStyle = .capsule
         // `.withAlphaComponent(1)` on the neutral fill for the reason the whole
@@ -46,10 +59,11 @@ final class ShareActionChip: UIView {
             ? .tintColor
             : UIColor.secondarySystemBackground.withAlphaComponent(1)
         configuration.baseForegroundColor = prominent ? .white : .label
-        let icon = UIButton(configuration: configuration)
+        restingImage = image
+        icon = UIButton(configuration: configuration)
+        super.init(frame: .zero)
         icon.isUserInteractionEnabled = false
 
-        let label = UILabel()
         label.text = title
         label.font = .appFont(forTextStyle: .caption1)
         label.adjustsFontForContentSizeCategory = true
@@ -66,7 +80,6 @@ final class ShareActionChip: UIView {
         column.spacing = Spacing.sm
         column.isUserInteractionEnabled = false
 
-        let button = UIButton(type: .system)
         button.accessibilityLabel = title
         button.addAction(UIAction { _ in action() }, for: .primaryActionTriggered)
         // A press dips the whole chip, glyph and caption together.
@@ -81,7 +94,48 @@ final class ShareActionChip: UIView {
             icon.heightAnchor.constraint(equalToConstant: Metrics.diameter),
             widthAnchor.constraint(equalToConstant: Metrics.width)
         ])
+        if let progress {
+            progress.onChange = { [weak self] in self?.show($0) }
+            show(progress.state)
+        }
     }
+
+    /// Through the app's symbol lookup, as every chip's glyph.
+    private static func glyph(_ symbol: String) -> UIImage? {
+        UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
+    }
+
+    /// Idle: its own glyph. Running: a ring that fills round a ✕. Done: a tick.
+    ///
+    /// The caption never changes: a line more or less under one chip would
+    /// move the tray's height, which the sheet is sized by. VoiceOver says it.
+    private func show(_ state: ShareActionProgress.State) {
+        switch state {
+        case .idle:
+            icon.configuration?.image = restingImage
+            button.accessibilityLabel = title
+            button.accessibilityValue = nil
+            ring.setFraction(nil)
+        case .running(let fraction):
+            icon.configuration?.image = Self.glyph(AppSymbol.closeMark.rawValue)
+            button.accessibilityLabel = "Cancel, \(title)"
+            button.accessibilityValue = fraction.formatted(.percent.precision(.fractionLength(0)))
+            ring.setFraction(fraction)
+        case .done:
+            icon.configuration?.image = Self.glyph(AppSymbol.check.rawValue)
+            button.accessibilityLabel = "Saved, \(title)"
+            button.accessibilityValue = nil
+            ring.setFraction(nil)
+        }
+    }
+
+    #if DEBUG
+    /// What the chip says, and whether its ring is up. Tests.
+    var debugCaption: String? { label.text }
+    var debugSpokenLabel: String? { button.accessibilityLabel }
+    var debugRingFraction: CGFloat? { ring.fraction }
+    func debugTap() { button.sendActions(for: .primaryActionTriggered) }
+    #endif
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }

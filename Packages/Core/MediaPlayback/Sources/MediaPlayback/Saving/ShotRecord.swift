@@ -6,17 +6,17 @@ import CoreLocation
 /// ⚠️ **READ ON THE PHONE, FOR THE AUTHOR'S OWN USE.** An exported file no
 /// longer says either (#3099); this is how the copy that goes into the author's
 /// photo library keeps them. Nothing here is ever sent.
-struct ShotRecord: Equatable, Sendable {
-    let latitude: Double?
-    let longitude: Double?
-    let moment: Date?
+public struct ShotRecord: Equatable, Sendable {
+    public let latitude: Double?
+    public let longitude: Double?
+    public let moment: Date?
 
-    var location: CLLocation? {
+    public var location: CLLocation? {
         guard let latitude, let longitude else { return nil }
         return CLLocation(latitude: latitude, longitude: longitude)
     }
 
-    static func read(from file: URL) async -> ShotRecord {
+    public static func read(from file: URL) async -> ShotRecord {
         let asset = AVURLAsset(url: file)
         let items = (try? await asset.load(.metadata)) ?? []
         let places = AVMetadataItem.metadataItems(from: items, filteredByIdentifier: .commonIdentifierLocation)
@@ -29,7 +29,7 @@ struct ShotRecord: Equatable, Sendable {
 
     /// The point `text` names in decimal degrees ("+48.8566+002.3522+035.000/"),
     /// which is how a phone writes it, or nil for anything else.
-    static func point(iso6709 text: String) -> (latitude: Double, longitude: Double)? {
+    public static func point(iso6709 text: String) -> (latitude: Double, longitude: Double)? {
         guard let match = text.wholeMatch(of: #/([+-]\d{1,2}(?:\.\d+)?)([+-]\d{1,3}(?:\.\d+)?)(?:[+-].*)?\/?/#),
               let latitude = Double(match.1), let longitude = Double(match.2),
               abs(latitude) <= 90, abs(longitude) <= 180

@@ -17,13 +17,16 @@ public final class PendingFeedback {
     private var loading: ToastView?
     private var isDone = false
 
+    /// - Parameter action: one trailing action on the loading toast ("Cancel"),
+    ///   which leaves once it has run.
     public init(
-        _ message: String, from source: UIViewController, clock: LoadingClock = .system
+        _ message: String, from source: UIViewController, action: ToastView.Action? = nil,
+        clock: LoadingClock = .system
     ) {
         self.source = source
         clock.after(LoadingTiming.loaderGrace) { [weak self] in
             guard let self, !isDone, let source = self.source else { return }
-            loading = Feedback.loading(message, id: id, from: source)
+            loading = Feedback.loading(message, id: id, from: source, action: action)
         }
     }
 

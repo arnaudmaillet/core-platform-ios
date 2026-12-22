@@ -630,7 +630,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock the app with Face ID when App Lock is on.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location opens the country you are in on the map, and places your posts where you made them, as precisely as you choose.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice messages, and capture sound while recording a video to share.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Keep a copy of the photos and videos you post, when you ask for one.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save photos and videos from posts to your library, when you ask for it.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Choose photos and videos from your library to share in a post.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = Launch;
@@ -676,7 +676,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock the app with Face ID when App Lock is on.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location opens the country you are in on the map, and places your posts where you made them, as precisely as you choose.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice messages, and capture sound while recording a video to share.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Keep a copy of the photos and videos you post, when you ask for one.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save photos and videos from posts to your library, when you ask for it.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Choose photos and videos from your library to share in a post.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = Launch;
@@ -877,7 +877,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock the app with Face ID when App Lock is on.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location opens the country you are in on the map, and places your posts where you made them, as precisely as you choose.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice messages, and capture sound while recording a video to share.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Keep a copy of the photos and videos you post, when you ask for one.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save photos and videos from posts to your library, when you ask for it.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Choose photos and videos from your library to share in a post.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = Launch;
@@ -921,7 +921,7 @@
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Unlock the app with Face ID when App Lock is on.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location opens the country you are in on the map, and places your posts where you made them, as precisely as you choose.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice messages, and capture sound while recording a video to share.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Keep a copy of the photos and videos you post, when you ask for one.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save photos and videos from posts to your library, when you ask for it.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Choose photos and videos from your library to share in a post.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = Launch;

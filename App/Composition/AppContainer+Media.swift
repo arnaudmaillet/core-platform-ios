@@ -20,18 +20,21 @@ extension AppContainer {
         for pool in playbackPools.allObjects { pool.releaseIdleMemory() }
     }
 
-    func makeImagePipeline() -> ImagePipeline {
-        let fetcher: any ImageFetching
+    /// Where a picture's bytes come from: the pipeline's, and a save's (#3111).
+    func makeImageFetcher() -> any ImageFetching {
         switch environment {
         #if MOCK_BACKEND
         case .mock:
-            fetcher = makeMockImageFetcher()
+            return makeMockImageFetcher()
         #endif
         case .remote:
-            fetcher = URLSessionImageFetcher(hostRewrite: HostRewrite(from: "minio:9000", to: "localhost:9000"))
+            return URLSessionImageFetcher(hostRewrite: HostRewrite(from: "minio:9000", to: "localhost:9000"))
         }
-        return ImagePipeline(
-            fetcher: fetcher, disk: Self.imageDisk, coordinator: cacheCoordinator,
+    }
+
+    func makeImagePipeline() -> ImagePipeline {
+        ImagePipeline(
+            fetcher: makeImageFetcher(), disk: Self.imageDisk, coordinator: cacheCoordinator,
             // The app's one sheet cache, its resolver given here (#2506).
             sheetAvatars: makeAnimatedAvatars()
         )

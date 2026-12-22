@@ -75,7 +75,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Upload/Sources/Upload/Views/MediaPickerViewController.swift": 1182,
         "Packages/Features/Upload/Sources/Upload/Views/MediaTimelineTrackView.swift": 1935,
         "Packages/Features/Upload/Sources/Upload/Views/NewPostCells.swift": 1085,
-        "Packages/Features/Upload/Sources/Upload/Views/NewPostViewController.swift": 1687,
+        "Packages/Features/Upload/Sources/Upload/Views/NewPostViewController.swift": 1679,
     ]
 
     @Test func noFilePastTheLimitGrows() throws {

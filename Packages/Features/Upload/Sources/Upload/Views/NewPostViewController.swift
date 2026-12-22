@@ -1529,17 +1529,9 @@ final class NewPostViewController: UIViewController {
     }
 
     private static func accessRefusedAlert() -> UIAlertController {
-        let alert = UIAlertController(
-            title: "Photos access is off",
-            message: "Allow adding to Photos in Settings to keep a copy of your posts.",
-            preferredStyle: .alert
+        PhotoLibrarySaver.accessOffAlert(
+            message: "Allow adding to Photos in Settings to keep a copy of your posts."
         )
-        alert.addAction(UIAlertAction(title: "Not now", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Settings", style: .default) { _ in
-            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-            UIApplication.shared.open(url)
-        })
-        return alert
     }
 
     private static func copyFailureAlert(then done: @escaping () -> Void) -> UIAlertController {

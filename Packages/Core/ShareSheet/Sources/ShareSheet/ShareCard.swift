@@ -124,12 +124,19 @@ public struct ShareSheetAction {
     /// that LEAVES (opens a screen, a composer) needs; one that acts in place
     /// keeps the sheet up, as Copy Link does.
     public let dismissesSheet: Bool
+    /// How far the action is, for one that takes a while and stays on the
+    /// sheet (#3111): its chip shows it, and a touch meanwhile stops it.
+    public let progress: ShareActionProgress?
     public let handler: @MainActor () -> Void
 
-    public init(title: String, symbol: String, dismissesSheet: Bool = true, handler: @escaping @MainActor () -> Void) {
+    public init(
+        title: String, symbol: String, dismissesSheet: Bool = true, progress: ShareActionProgress? = nil,
+        handler: @escaping @MainActor () -> Void
+    ) {
         self.title = title
         self.symbol = symbol
         self.dismissesSheet = dismissesSheet
+        self.progress = progress
         self.handler = handler
     }
 }

@@ -480,7 +480,8 @@ public actor PostComposer: PostComposing {
                 authorID: viewer.author.id,
                 caption: trimmedCaption,
                 attachments: optimisticAttachments,
-                publishedAt: now()
+                publishedAt: now(),
+                allowsSaving: true
             ),
             author: viewer.author,
             likeCount: 0

@@ -64,7 +64,8 @@ extension VideoExporter {
 
     private static let budgetLog = Logger(subsystem: "cn.wynn.core-platform-ios", category: "video-export")
 
-    /// Writes `film` with `preset`, whole and never over the budget.
+    /// Writes `film` with `preset`, whole and never over the budget. `progress`
+    /// hears each try from its start (`run`): a file written again starts over.
     ///
     /// ⚠️ **`fileLengthLimit` IS A BIT RATE, NOT A CUT — AND THAT IS CHECKED.**
     /// Measured on five seconds of noise at 1080p: asked for 9, 6, 4 or 2 million
@@ -78,7 +79,7 @@ extension VideoExporter {
     /// some pictures an encoder can not make lighter (every pixel at random). This is also what takes a passthrough:
     /// it copies the samples at the rate they were shot, refuses any limit
     /// (-11838), and so goes to the upload's own preset when they are too many.
-    func write(_ film: Film, preset: String) async throws {
+    func write(_ film: Film, preset: String, progress: (@Sendable (Double) -> Void)?) async throws {
         let (seconds, pixels) = try await Self.extent(of: film)
         var preset = preset
         var limit: UInt64?
@@ -96,11 +97,7 @@ extension VideoExporter {
                 squeezes += 1
             }
             let started = ContinuousClock.now
-            await session.export()
-            guard session.status == .completed else {
-                Self.logFailure(of: session)
-                throw VideoExportError.exportFailed
-            }
+            try await Self.run(session, progress: progress)
             let written = try Self.byteSize(of: film.output)
             if written <= budget.ceiling {
                 if limit != nil { try await Self.refuseIfCutShort(film.output, of: seconds) }

@@ -181,6 +181,9 @@ struct ProfileDiskRecord: Codable, Equatable {
         /// A showcase's card (#2216); optional, so a row stored before it
         /// decodes with none.
         var embed: PostEmbed?
+        /// Whether the viewer may save its media (#3111); optional, so a row
+        /// stored before it decodes as not known.
+        var allowsSaving: Bool?
 
         struct Page: Codable, Equatable {
             var thumbnailURL: URL?
@@ -347,6 +350,7 @@ extension ProfileDiskRecord.Post {
         commentCount = post.commentCount
         voice = post.voice
         embed = post.embed
+        allowsSaving = post.allowsSaving
     }
 
     var galleryPost: GalleryPost? {
@@ -375,6 +379,7 @@ extension ProfileDiskRecord.Post {
         )
         post.voice = voice
         post.embed = embed
+        post.allowsSaving = allowsSaving
         return post
     }
 }

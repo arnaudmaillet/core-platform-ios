@@ -47,7 +47,10 @@ private func cachedEntry(
                 mimeType: "image/jpeg", pixelWidth: 1080, pixelHeight: 1350
             )],
             // Whole seconds: the contract carries milliseconds.
-            publishedAt: Date(timeIntervalSince1970: 1_760_000_000)
+            publishedAt: Date(timeIntervalSince1970: 1_760_000_000),
+            // One author refuses saving (#3111). The contract says yes or no: a
+            // post nobody spoke for comes back refused, so the fixture says it.
+            allowsSaving: author != "author-2"
         ),
         author: AuthorSummary(
             id: ProfileID(author), handle: "h-\(author)", displayName: "Name \(author)", avatarURL: avatar,

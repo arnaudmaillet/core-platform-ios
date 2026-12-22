@@ -608,7 +608,9 @@ public actor FeedRepository: FeedProviding {
             // A text post's voice (#2206), never an attachment.
             voice: PostVoiceWire.voice(in: view),
             // A showcase's card (#2216), never an attachment.
-            embed: PostEmbedWire.embed(in: view)
+            embed: PostEmbedWire.embed(in: view),
+            allowsSaving: !view.downloadsDisabled,
+            soundReference: PostSoundWire.reference(in: view)
         )
     }
 }

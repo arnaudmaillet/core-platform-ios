@@ -171,14 +171,16 @@ public enum Feedback {
 
     /// Something is under way ("Posting…"): a spinner, no haptic, and no
     /// timer — it stays until a toast with the same `id` (success, failure…)
-    /// replaces it in place (#954).
+    /// replaces it in place (#954). `action`: one trailing action ("Cancel",
+    /// #3111).
     @discardableResult
     public static func loading(
         _ message: String,
         id: String,
-        from source: UIViewController
+        from source: UIViewController,
+        action: ToastView.Action? = nil
     ) -> ToastView {
-        show(.loading, message, symbol: nil, from: source, action: nil, id: id)
+        show(.loading, message, symbol: nil, from: source, action: action, id: id)
     }
 
     /// A neutral notice: a confirmation-style toast, no haptic.

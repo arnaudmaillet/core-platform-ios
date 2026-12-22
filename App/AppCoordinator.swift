@@ -10,6 +10,7 @@ import CoreRealtime
 import CoreStorage
 import DesignSystem
 import MediaPlayback
+import PostSurfaces
 import PostGrid
 import MediaCore
 import SettingsInterface
@@ -146,6 +147,8 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
         // What a channel showcase's card does (#2216), made on its first tap:
         // a trait every card under the window reads when tapped (#2506).
         window.traitOverrides.channelEmbedActions = container.channelEmbedActions
+        // "Save to Photos" (#3111), read by a post's menus the same way.
+        window.traitOverrides.postMediaSaves = container.makePostMediaSaves()
         // The blur behind the status bar, on every screen and through every
         // transition: one band in the window, over everything the app draws —
         // see `StatusBarBlurView`. Root swaps replace the root's view only.

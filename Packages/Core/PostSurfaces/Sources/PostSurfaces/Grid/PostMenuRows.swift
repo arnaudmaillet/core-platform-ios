@@ -8,7 +8,8 @@ import UIKit
 /// A post menu's own rows (#1498 §3), for every host that shows a post: Copy
 /// Text and Copy Link at the top (#2441), Save, Repost, Comment and Like in
 /// the palette — each in its state, each doing what the card's control does —
-/// then Share, unless the card draws its own, "Turn on / off notifications"
+/// then Share, unless the card draws its own, "Save to Photos" where the
+/// author allows it (#3111, `PostSaveOffer`), "Turn on / off notifications"
 /// where the host has the store (#2715), and, where the card draws its
 /// caption, Select Text.
 ///
@@ -66,6 +67,7 @@ public struct PostMenuRows {
                 Self.presentShareSheet(for: post, from: anchor)
             })
         }
+        rows += Self.saveRows(for: post, anchor: anchor)
         if let row = PostCommentNotifications.menuRow(
             postID: id.rawValue, authorID: post.authorID?.rawValue, store: commentFollows, from: anchor
         ) {
@@ -102,13 +104,39 @@ public struct PostMenuRows {
         return nil
     }
 
-    /// The system share sheet with the post's words and its picture's link —
-    /// what the post screen shares (`SnapFeedViewController.presentShareSheet`).
-    static public func presentShareSheet(for post: GalleryPost, from anchor: UIView) {
-        guard let host = screen(of: anchor) else { return }
+    /// "Save to Photos" (#3111), for the page the card has in front: none on a
+    /// post its author keeps from being saved, nor where nobody saves
+    /// (`PostMediaSavesTrait`).
+    static func saveRows(for post: GalleryPost, anchor: UIView) -> [PostCardMenuAction] {
+        guard let saves = anchor.traitCollection.postMediaSaves else { return [] }
+        let page = (anchor as? PostGridListRowCell)?.pageInFront ?? 0
+        return PostSaveOffer.rows(allowed: post.allowsSaving, pages: post.pages, page: page).map { offer in
+            .saveMedia(title: offer.title) { [weak anchor] in
+                guard let anchor, let screen = screen(of: anchor) else { return }
+                MemberGates.perform(.save, from: anchor) {
+                    saves.save(offer.choice, of: post.id, from: screen, progress: .inToast)
+                }
+            }
+        }
+    }
+
+    /// What a card shares: the post's words and the post's link.
+    ///
+    /// ⚠️ **NEVER ITS MEDIA'S OWN ADDRESS** (#3111). It used to hand over the
+    /// clip's or the picture's URL, which opened the bare file for anyone, a
+    /// post its author keeps from being saved included.
+    static func shareItems(for post: GalleryPost) -> [Any] {
         var items: [Any] = []
         if !post.caption.isEmpty { items.append(post.caption) }
-        if let url = post.videoURL ?? post.thumbnailURL { items.append(url) }
+        if let link = AppRoute.postLink(post.id) { items.append(link) }
+        return items
+    }
+
+    /// The system share sheet with the post's words and its link — what the
+    /// post screen shares (`SnapFeedViewController.presentShareSheet`).
+    static public func presentShareSheet(for post: GalleryPost, from anchor: UIView) {
+        guard let host = screen(of: anchor) else { return }
+        let items = shareItems(for: post)
         guard !items.isEmpty else { return }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = anchor

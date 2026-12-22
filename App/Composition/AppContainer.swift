@@ -124,6 +124,8 @@ final class AppContainer {
             uploads: URL.cachesDirectory.appending(path: "MockUploads", directoryHint: .isDirectory)
         )
         backend.bff.faults = mockNetworkFaults
+        let sounds = MockPostSoundProvider(dataset: backend.dataset)
+        backend.socialServices.postRights.setSounds { sounds.reference(forPost: $0) }
         #if DEBUG
         seedViewHistoryIfAsked(from: backend.dataset)
         #endif
