@@ -65,6 +65,9 @@ public final class ThreadRowCell: UICollectionViewCell {
         stack.spacing = Spacing.xs
         stack.translatesAutoresizingMaskIntoConstraints = false
         liftPlate.addSubview(stack)
+        // A swipe on any of the message answers it (#3043): the row's swipe,
+        // moving the whole plate.
+        row.attachReplySwipe(to: contentView, moving: liftPlate)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (cell: ThreadRowCell, _: UITraitCollection) in
             if cell.tucksVoice { cell.placeVoice() }
         }

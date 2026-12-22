@@ -472,26 +472,6 @@ final class PostDetailViewController: UIViewController {
         view.endEditing(true)
     }
 
-    /// A tap on a row's BODY while the keyboard is up retires the keyboard —
-    /// the stream tap's rule — and does not arm a reply.
-    ///
-    /// The stream tap alone could not deliver that: the row's own reply tap
-    /// is nearer the touch, recognizes first and PREVENTS the stream's
-    /// (`cancelsTouchesInView = false` governs touch delivery to views, not
-    /// recognition between recognizers), so a tap on any comment
-    /// re-armed a reply and kept the keyboard up — most of the stream was
-    /// "outside the keyboard" and did nothing of the kind. Arbitrating here,
-    /// in the row's own action, keeps every other recognizer's answer as it
-    /// was: the ♥ and the avatar are controls and still act, the fold seams
-    /// still expand, a drag still scrolls (and dismisses interactively).
-    func retireKeyboardOr(_ work: () -> Void) {
-        if composeBar.isEditingDraft {
-            view.endEditing(true)
-        } else {
-            work()
-        }
-    }
-
     // MARK: - Setup
 
     private func configureViews() {

@@ -169,12 +169,9 @@ final class CommentStream: NSObject {
         // blur would draw a band over the panel.
         collectionView.prefersClearTopEdge()
         collectionView.keyboardDismissMode = .interactive
-        // A bare tap on the stream retires the keyboard (the drag path
-        // above already does; taps should match). Non-cancelling, so row
-        // interactions and the cell-side arbitration see every touch
-        // unchanged — and a no-op when nothing is editing. A row's body
-        // wins its own taps, so it applies the same rule itself
-        // (`retireKeyboardOr`).
+        // A tap on the stream, a row's body included (its tap no longer
+        // replies, #3043), retires the keyboard. Non-cancelling: rows and
+        // the cell-side arbitration see every touch unchanged.
         let keyboardDismissTap = UITapGestureRecognizer(target: host, action: #selector(PostDetailViewController.handleStreamTap))
         keyboardDismissTap.cancelsTouchesInView = false
         collectionView.addGestureRecognizer(keyboardDismissTap)
@@ -1235,23 +1232,24 @@ final class CommentStream: NSObject {
                 self.rowContextMenu.beginTextSelection(at: current)
             },
             share: { [weak self] in self?.host.presentCommentShare(model) },
-            review: { [weak self] approve in self?.viewModel.reviewHeldComment(id, approve: approve) }
+            review: { [weak self] approve in self?.viewModel.reviewHeldComment(id, approve: approve) },
+            reply: model.delivery == nil ? { [weak self] in self?.enterReplyState(for: model) } : nil
         )
     }
 
-    /// A comment's long-press menu, whatever it carries (#2309, D): review
-    /// (a held comment, the post's owner), Copy and Select Text — ONLY with
-    /// words: a voice alone has nothing to copy or select — Share, and the
-    /// moderation rows that do something. Nothing here reads the kind of
-    /// attachment. Internal for tests.
+    /// A comment's long-press menu, whatever it carries (#2309, D): Reply first
+    /// when it can be answered (#3043), review (a held comment, the post's owner),
+    /// Copy and Select Text — ONLY with words — Share, and the moderation rows
+    /// that do something. Nothing here reads the attachment's kind. Internal for tests.
     static func commentMenu(
         for model: CommentDisplayModel,
         copy: @escaping (String) -> Void,
         selectText: @escaping () -> Void,
         share: @escaping () -> Void,
-        review: @escaping (_ approve: Bool) -> Void
+        review: @escaping (_ approve: Bool) -> Void,
+        reply: (() -> Void)? = nil
     ) -> UIMenu {
-        var children: [UIMenuElement] = []
+        var children: [UIMenuElement] = reply.map { [CommentRowView.replyAction($0)] } ?? []
         if model.canReview { children.append(CommentRowView.reviewActions(review)) }
         if let text = model.copyableText {
             children.append(UIAction(title: "Copy", image: UIImage.symbol(named: "core.copy")) { _ in copy(text) })
@@ -1260,11 +1258,9 @@ final class CommentStream: NSObject {
             })
         }
         children.append(UIAction(title: "Share Comment", image: UIImage.symbol(named: PostActionSymbol.share)) { _ in share() })
-        // ⚠️ NO MODERATION ROWS UNTIL THEY DO SOMETHING (#801). Block and
-        // Report used to sit here as `{ _ in }` no-ops: for a safety action
-        // the user believes something was filed. There is no comment report
-        // flow (`ReportSubject` has no comment case), so the same builder
-        // as the row's own menu draws nothing for the unset seams.
+        // ⚠️ NO MODERATION ROWS UNTIL THEY DO SOMETHING (#801): a no-op Block
+        // or Report lets the user believe something was filed. There is no
+        // comment report flow, so the row's own builder draws nothing here.
         if let moderation = CommentRowView.moderationMenu(onBlock: nil, onReport: nil) { children.append(moderation) }
         return UIMenu(children: children)
     }
@@ -2131,10 +2127,10 @@ final class CommentStream: NSObject {
         row.onAvatarTap = { [weak self] in
             self?.viewModel.didTapCommentAuthor(commentID: model.id)
         }
-        row.onReplyTap = { [weak self] in
-            guard let self else { return }
-            self.host.retireKeyboardOr { self.enterReplyState(for: model) }
-        }
+        // A leftward swipe, the menu's Reply or VoiceOver's (#3043); a tap
+        // no longer replies.
+        row.onReply = { [weak self] in self?.enterReplyState(for: model) }
+        row.onRetry = nil
         row.onShare = { [weak self] in self?.host.presentCommentShare(model) }
         // The viewer's voice comment on its way (#2309): a spinner where its
         // time goes, nothing to answer or like yet; failed, the red mark, and
@@ -2146,10 +2142,11 @@ final class CommentStream: NSObject {
         case nil: nil
         }
         if model.delivery == .failed {
-            row.onReplyTap = { [weak self] in self?.host.retryVoiceComment(model.id) }
+            row.onRetry = { [weak self] in self?.host.retryVoiceComment(model.id) }
+            row.onReply = nil
             row.onShare = nil
         } else if model.delivery == .sending {
-            row.onReplyTap = nil
+            row.onReply = nil
             row.onShare = nil
         }
         row.onReview = model.canReview
