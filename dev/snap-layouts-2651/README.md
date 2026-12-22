@@ -1,5 +1,7 @@
 # #2651 — the full-screen media post's layout (the default)
 
+> **Superseded at the bottom (#3060, 2026-12-21):** the footer's emote strip, its fold and `-snap-emote-strip-offset` are gone. The page's bottom is the comment row (#3056) and ♥ ☆ ↗ stand on the author line (#3044). The captures below record #2651's footer as it was.
+
 The owner validated this layout on the device on 2026-12-02, and it is the
 full-screen MEDIA post's page by default. The classic screen stays behind
 `-snap-layout-classic` (DEBUG, the dashboard's "Snap: classic layout").

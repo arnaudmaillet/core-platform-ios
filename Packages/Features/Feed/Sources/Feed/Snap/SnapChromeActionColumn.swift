@@ -97,25 +97,24 @@ final class SnapChromeActionColumn {
         }
     }
 
-    /// The media page's bottom bar (#2779, `SnapPageFooter.apply`): ♥, ☆ and
-    /// ↗ are its icons, so the column keeps the sound ◉ alone.
-    var actionsInFooter = false {
+    /// A media page under the default layout (#3044, #3060,
+    /// `SnapChromeView.setActionsOnAuthorLine`): ♥ ☆ ↗ stand on the author
+    /// line, so the column keeps the sound ◉ alone, and the caption and the
+    /// sound make one row of 40 pt.
+    var actionsOnAuthorLine = false {
         didSet {
-            guard actionsInFooter != oldValue else { return }
+            guard actionsOnAuthorLine != oldValue else { return }
             applyLikePillVisibility()
             applySoundVisibility()
         }
     }
 
-    /// The actions on the author line, the caption and the sound one row of
-    /// 40 pt (#3044, `SnapChromeView.setActionsBesideFollow`).
-    var actionsBesideFollow = false
     /// The sound station's 40 pt square on the caption's centre (#3044),
     /// and the chrome's own size and line it stands in for.
-    var besideFollowSound: [NSLayoutConstraint] = []
+    var rowSound: [NSLayoutConstraint] = []
     var stationOwnConstraints: [NSLayoutConstraint] = []
 
-    private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (actionsInFooter && host.hasMedia) }
+    private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (actionsOnAuthorLine && host.hasMedia) }
 
     private func applyLikePillVisibility() {
         let hidden = likePillHidden
@@ -304,9 +303,9 @@ final class SnapChromeActionColumn {
     /// Share (#1999), on the same frame.
     func applySoundVisibility() {
         soundBubble.isHidden = soundFace == nil && !soundBubble.sharesPost
-        // On a media page ☆ and ↗ are the bottom bar's (#2779).
-        shareBubble.isHidden = !hasOwnShareBubble || actionsInFooter
-        saveBubble.isHidden = !hasOwnShareBubble || actionsInFooter
+        // On a media page ☆ and ↗ are the author line's (#3044).
+        shareBubble.isHidden = !hasOwnShareBubble || actionsOnAuthorLine
+        saveBubble.isHidden = !hasOwnShareBubble || actionsOnAuthorLine
         // The glass column stands what shows (#1872).
         host.setNeedsLayout()
     }
@@ -381,9 +380,9 @@ final class SnapChromeActionColumn {
     /// (#3044) — on the column's outer edge, ♥ there.
     private var authorLineEnds: (beforeColumn: NSLayoutConstraint, columnEdge: NSLayoutConstraint)?
 
-    /// The page's actions beside Follow (#3044), or back off the line
-    /// (nil): the line runs to the column's outer edge while it holds them.
-    func setActionsBesideFollow(_ group: SnapFooterActionGroup?) {
+    /// The page's actions on the author line (#3044), or off it (nil): the
+    /// line runs to the column's outer edge while it holds them.
+    func setLineActions(_ group: SnapAuthorLineActions?) {
         let line = authorLine
         line.setActions(group)
         guard let ends = authorLineEnds else { return }

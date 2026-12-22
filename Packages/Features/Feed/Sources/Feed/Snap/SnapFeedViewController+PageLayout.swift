@@ -6,9 +6,19 @@ import UIKit
 /// The screen's side of the page layout (#2651): what a page's chrome — a
 /// live cell's or the flight's replica — is told about it.
 extension SnapFeedViewController {
+    /// The strip's line this screen's media pages stop their picture under
+    /// (#2748, `SnapMediaArea`), the one its chromes draw: midway between the
+    /// caption and the comment field where the layout has the page's footer
+    /// (#3060), its own seat otherwise. Nil when the picture is the whole page.
+    var pictureAreaStrip: SnapMediaArea.StripLine? {
+        guard mediaAboveBar else { return nil }
+        return layout.hasPageFooter ? .midway(scale: traitCollection.displayScale) : .own
+    }
+
     /// The column and the footer for `model` under the screen's layout
-    /// (#2651): on a media page, the column's bubbles, the post's saved star
-    /// and its tap, the author line and the page's `[↗ ☆ 💬 ♥] │ emotes` bar.
+    /// (#2651): on a media page, the column's sound, the post's saved star
+    /// and its tap, the author line with ♥ ☆ ↗ (#3044) and the page's comment
+    /// row (#3056).
     /// Classic, the column is the classic one and nothing here shows.
     func applyColumnLayout(to chrome: SnapChromeView, for model: FeedItemDisplayModel) {
         chrome.actionColumn.setLayout(layout)
@@ -26,18 +36,15 @@ extension SnapFeedViewController {
             let page = activeSnapCell.map { SnapBarGround.mirrorPicture(in: $0.chrome).image } ?? nil
             SnapBarGround.mirrorPicture(in: chrome).image = page ?? flight.sourcePicture.flatMap(MediaBackdrop.blurred)
         }
-        // #3044: the actions beside Follow, the caption and the sound one row.
-        let besideFollow = footerShows && layoutBars.actionsBesideFollow
-        chrome.setActionsBesideFollow(besideFollow)
+        // #3044: the actions on the author line, the caption and the sound
+        // one row.
+        chrome.setActionsOnAuthorLine(footerShows)
         let id = model.id
         SnapPageFooter.apply(
             to: chrome, shows: footerShows, model: model, likeCount: viewModel.visibleLikeCount(for: model),
-            onEmote: { [weak self] emote in self?.layoutBars.react(with: emote, to: id) },
-            // 💬 (#2779), and the comment field beside Follow (#3056): the
-            // quick composer over the post.
+            // The comment field (#3056): the quick composer over the post.
             onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id) },
-            actionsBesideFollow: besideFollow,
-            // The comments item beside Follow (#3056): the sheet.
+            // The comments item (#3056): the sheet.
             onCommentsSheet: { [weak self] in self?.layoutBars.openCommentsSheet(for: id) }
         )
         // A page configured with the side list open takes its pose.

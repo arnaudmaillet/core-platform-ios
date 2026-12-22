@@ -800,11 +800,11 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// ticker, subtitle, shortcut rail) rides the page with structurally
     /// accurate bounds. Same doctrine as the flight replica's captured
     /// insets — one chrome scaffold, one inset authority. The picture area
-    /// too (#2748): the screen passes its `mediaAboveBar`; a bare cell, the page.
-    func applyChromeInsets(_ insets: UIEdgeInsets, mediaAboveBar: Bool = false) {
+    /// too (#2748): the screen passes its `pictureAreaStrip`; a bare cell, the page.
+    func applyChromeInsets(_ insets: UIEdgeInsets, pictureArea: SnapMediaArea.StripLine? = nil) {
         frozenInsets = insets
         chrome.setFixedInsets(insets)
-        mediaArea.isOn = mediaAboveBar
+        mediaArea.strip = pictureArea
         applyMediaArea()
     }
 
