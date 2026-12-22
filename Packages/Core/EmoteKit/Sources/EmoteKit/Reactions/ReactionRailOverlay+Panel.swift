@@ -189,8 +189,11 @@ extension ReactionRailOverlay {
     /// and no recent is kept.
     private func pick(_ emote: Emote, at indexPath: IndexPath) {
         guard isPresented, isExpanded, !isClosing, let card else { return }
-        let path = card.picker.leadingLikeIndexPath(of: emote) ?? indexPath
-        guard let item = card.picker.react(at: path, reducesMotion: reducesMotion()) else { return }
+        let mine = togglesReactions ? card.picker.leadingIndexPath(of: emote) : nil
+        let path = card.picker.leadingLikeIndexPath(of: emote) ?? mine ?? indexPath
+        guard let item = card.picker.react(at: path, reducesMotion: reducesMotion(), toggles: togglesReactions) else {
+            return
+        }
         if !item.isLike { recents.record(emote) }
         reacted(item)
     }

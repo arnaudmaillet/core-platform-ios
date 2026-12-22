@@ -124,6 +124,21 @@ public protocol CommentLiking: Sendable {
     /// The comments' likes, by id; a comment the server does not answer for
     /// is absent.
     func commentLikes(for commentIDs: [String]) async throws -> [String: CommentLikes]
+    /// Whether a comment's like can be taken back (#3084, one like per
+    /// viewer): a take-back reaches the server (`LikeTakingBack`).
+    var takesBackCommentLikes: Bool { get }
+    /// The viewer's `likes` on the comment taken back. Throws when it does
+    /// not land, `LikeTakeBackUnavailable` with no take-back at all.
+    func takeBackCommentLike(_ commentID: String, likes: Int) async throws
+}
+
+extension CommentLiking {
+    /// No take-back (backend#1012): a comment's like is final.
+    public var takesBackCommentLikes: Bool { false }
+
+    public func takeBackCommentLike(_ commentID: String, likes: Int) async throws {
+        throw LikeTakeBackUnavailable()
+    }
 }
 
 /// The server answered a like with a refusal: no point went on the post.
@@ -147,6 +162,9 @@ public actor FeedRepository: FeedProviding {
     /// Where a like is committed (`wallet.Stake`); nil outside the app, where
     /// a like throws.
     private let likeStaking: (any LikeStaking)?
+    /// Where a comment's like is taken back (#3084); nil while no take-back
+    /// reaches the server (backend#1012).
+    private nonisolated let likeTakingBack: (any LikeTakingBack)?
     private let authSession: any AuthSessionProviding
     /// The following timeline's pages on the device (#893): the first page a
     /// cold start opens on, the pages after it, and the cursor to go on.
@@ -179,6 +197,7 @@ public actor FeedRepository: FeedProviding {
         profileClient: any Profile_V1_ProfileServiceClientInterface,
         engagementClient: any Engagement_V1_EngagementServiceClientInterface,
         likeStaking: (any LikeStaking)? = nil,
+        likeTakingBack: (any LikeTakingBack)? = nil,
         authSession: any AuthSessionProviding,
         viewer: (any ViewerProviding)? = nil,
         localCache: FeedLocalCache? = nil,
@@ -189,6 +208,7 @@ public actor FeedRepository: FeedProviding {
         self.profileClient = profileClient
         self.engagementClient = engagementClient
         self.likeStaking = likeStaking
+        self.likeTakingBack = likeTakingBack
         self.authSession = authSession
         // Nil only outside the app (tests, previews): a session of its own,
         // resolving through this repository's profile client.
@@ -633,6 +653,23 @@ extension FeedRepository: EngagementProviding {
 extension FeedRepository: CommentLiking {
     public func likeComment(_ commentID: String) async throws {
         try await stakeOneLike(on: .comment(commentID), write: "likeComment")
+    }
+
+    public nonisolated var takesBackCommentLikes: Bool { likeTakingBack != nil }
+
+    /// The viewer's likes on the comment taken back (#3084), as the profile
+    /// that liked it, through the take-back the composition root gave.
+    public func takeBackCommentLike(_ commentID: String, likes: Int) async throws {
+        guard let likeTakingBack else { throw LikeTakeBackUnavailable() }
+        let profileID = try await resolveViewerProfileID(forWrite: "takeBackCommentLike")
+        let now = Date()
+        let batch = LikeOutbox.Batch(
+            target: .comment(commentID), likes: likes, usesStakeShot: false,
+            idempotencyKey: UUID().uuidString.replacingOccurrences(of: "-", with: ""),
+            firstTapAt: now, lastTapAt: now, isSealed: true,
+            accountID: nil, profileID: profileID.rawValue, takesBack: true
+        )
+        _ = try await likeTakingBack.takeBack(batch)
     }
 
     public func commentLikes(for commentIDs: [String]) async throws -> [String: CommentLikes] {

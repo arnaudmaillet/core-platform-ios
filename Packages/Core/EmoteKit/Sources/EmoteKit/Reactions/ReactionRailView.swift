@@ -215,15 +215,17 @@ public final class ReactionRailView: UIView {
     /// The tap's reaction on emote `index`: its count one more, the reacted
     /// tint, the pop (1 → 1.35 → 0.92 → 1 over 0.32 s, none under Reduce
     /// Motion) and a tick — on ❤️, the pop alone: the page's like plays its
-    /// own haptic. Nil for a slot that is not there.
+    /// own haptic. When a reaction is one per viewer (`toggles`, #3084), a
+    /// tap on the viewer's own takes it back: one fewer, the tint fading,
+    /// the tick and no pop. Nil for a slot that is not there.
     @discardableResult
-    public func react(at index: Int, reducesMotion: Bool) -> ReactionRailItem? {
+    public func react(at index: Int, reducesMotion: Bool, toggles: Bool = false) -> ReactionRailItem? {
         guard items.indices.contains(index), slots.indices.contains(index) else { return nil }
-        let item = items[index].reacted()
+        let item = toggles ? items[index].toggled() : items[index].reacted()
         items[index] = item
         slots[index].apply(item, animated: !reducesMotion)
         if !item.isLike { Haptics.play(.tick) }
-        guard !reducesMotion else { return item }
+        guard !reducesMotion, item.isMine else { return item }
         slots[index].tile.layer.add(Self.reactPop(), forKey: "react")
         return item
     }

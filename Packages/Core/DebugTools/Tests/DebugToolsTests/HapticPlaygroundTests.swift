@@ -31,7 +31,7 @@ struct HapticPlaygroundTests {
         playground.loadViewIfNeeded()
         let rows = playground.rows
         #expect(Set(rows.keys) == Set(HapticPlaygroundViewController.Section.allCases))
-        // The 12 roles, then "Reset all" and "Copy the catalog".
+        // The 13 roles, then "Reset all" and "Copy the catalog".
         #expect(rows[.roles]?.count == Haptic.allCases.count + 2)
         // 5 impact styles, the intensity slider, selection, 3 notifications.
         #expect(rows[.uikit]?.count == 10)

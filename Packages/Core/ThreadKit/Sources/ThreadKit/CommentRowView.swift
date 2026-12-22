@@ -673,14 +673,12 @@ public final class CommentRowView: UIView {
     @objc private func avatarTapped() { onAvatarTap?() }
     @objc private func rowTapped() { onReplyTap?() }
 
-    /// Renders the like control's state: the Points heart, the button's own
-    /// filled glyph in its colour, when liked (#1128; no overlay since
-    /// #1186); the quiet outline otherwise. The counter shows
-    /// only a real number (zero renders bare — no lying "0").
-    public func setLiked(_ liked: Bool, count: Int) {
+    /// Renders the like control's state: the Points heart, the button's own filled glyph in its colour,
+    /// when liked (#1128; no overlay since #1186); the quiet outline otherwise. The counter shows only a
+    /// real number (zero renders bare — no lying "0"). One per viewer (#3084): read as a toggle.
+    public func setLiked(_ liked: Bool, count: Int, readsAsToggle: Bool = false) {
         var config = likeButton.configuration
-        let glyph = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
-        config?.image = LikesSymbol.likeImage(staked: liked, glyph)
+        config?.image = LikesSymbol.likeImage(staked: liked, UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
         config?.baseForegroundColor = .secondaryLabel
         if count > 0 {
             var title = AttributedString(CountFormatter.compactString(for: count))
@@ -690,6 +688,7 @@ public final class CommentRowView: UIView {
             config?.attributedTitle = nil
         }
         likeButton.configuration = config
+        if readsAsToggle { likeButton.accessibilityTraits = liked ? [.button, .selected] : .button }
     }
 
     /// ⚠️ THE BODY'S WIDTH, TOLD TO IT (#2042). A multi-line label with no

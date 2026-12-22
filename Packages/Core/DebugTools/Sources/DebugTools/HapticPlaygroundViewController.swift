@@ -595,6 +595,7 @@ public final class HapticPlaygroundViewController: UIViewController, UIScrollVie
         case .drop: "the item lands in a new place"
         case .boundary: "a scrub, ruler or dial reaches its end or centre"
         case .toggleOn: "a state turned on: follow, repost, bookmark"
+        case .takeBack: "a like taken back by a second tap (-reaction-toggle)"
         case .commit: "a weighty action: a stake, the shutter, recording"
         case .success: "an action of the viewer's succeeded"
         case .warning: "it happened, with a catch"

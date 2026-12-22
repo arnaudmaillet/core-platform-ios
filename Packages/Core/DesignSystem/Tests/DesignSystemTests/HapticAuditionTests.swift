@@ -92,14 +92,14 @@ struct HapticAuditionTests {
 
     // MARK: - The export
 
-    /// The exported text lists the 12 roles with their values, and says
+    /// The exported text lists the 13 roles with their values, and says
     /// which are candidates.
     @Test func theExportListsEveryRoleWithItsValues() {
         let overrides = HapticOverrides(defaults: freshDefaults())
         overrides[.boundary] = .recipe(.impact(.heavy, intensity: 0.25))
         let text = HapticCatalogExport.text(overrides: overrides)
         let lines = text.split(separator: "\n").map(String.init)
-        #expect(lines.first == "Haptic catalog (12 roles)")
+        #expect(lines.first == "Haptic catalog (13 roles)")
         #expect(lines.count == 1 + Haptic.allCases.count)
         for role in Haptic.allCases {
             #expect(lines.contains { $0.hasPrefix("- \(role): ") }, "\(role)")

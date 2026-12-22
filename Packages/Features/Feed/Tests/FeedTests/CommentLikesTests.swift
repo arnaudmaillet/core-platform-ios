@@ -41,8 +41,30 @@ private final class FakeCommentLikes: EngagementProviding, CommentLiking, @unche
     private var holding = false
     private(set) var likeCalls: [String] = []
     private(set) var reads: [[String]] = []
+    /// Whether a like can be taken back (#3084), and the calls in order.
+    private let takesBack: Bool
+    private var toggleCalls: [String] = []
 
-    init(_ table: [String: CommentLikes]) { self.table = table }
+    init(_ table: [String: CommentLikes], takesBack: Bool = false) {
+        self.table = table
+        self.takesBack = takesBack
+    }
+
+    var takesBackCommentLikes: Bool { takesBack }
+    var toggles: [String] { lock.withLock { toggleCalls } }
+    func held(_ commentID: String) -> CommentLikes? { lock.withLock { table[commentID] } }
+
+    func takeBackCommentLike(_ commentID: String, likes: Int) async throws {
+        lock.withLock { toggleCalls.append("take back \(likes)") }
+        for _ in 0..<6_000 where lock.withLock({ holding }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        if lock.withLock({ refusing }) { throw LikeTakeBackUnavailable() }
+        lock.withLock {
+            let now = table[commentID] ?? CommentLikes(count: 0, mine: 0)
+            table[commentID] = CommentLikes(count: max(0, now.count - Int64(likes)), mine: max(0, now.mine - Int64(likes)))
+        }
+    }
 
     func refuse() { lock.withLock { refusing = true } }
     func hold() { lock.withLock { holding = true } }
@@ -54,7 +76,10 @@ private final class FakeCommentLikes: EngagementProviding, CommentLiking, @unche
     func likeCounts(for postIDs: [PostID]) async throws -> [PostID: Int64] { [:] }
 
     func likeComment(_ commentID: String) async throws {
-        lock.withLock { likeCalls.append(commentID) }
+        lock.withLock {
+            likeCalls.append(commentID)
+            toggleCalls.append("like")
+        }
         for _ in 0..<6_000 where lock.withLock({ holding }) {
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -179,6 +204,121 @@ struct CommentLikesTests {
 
         #expect(likes.reads.count == 1)
         #expect(Set(likes.reads.first ?? []) == ["a", "b"])
+    }
+}
+
+// MARK: - One like per viewer (#3084)
+
+/// A comment's ♥ under `-reaction-toggle`: a tap gives the like, a second
+/// takes it back; rapid taps settle on the last one, one call at a time;
+/// with no take-back reaching the server, a liked comment's tap does nothing.
+@MainActor
+struct CommentLikeToggleTests {
+    private final class Shown {
+        var models: [CommentDisplayModel] = []
+        func model(_ id: String) -> CommentDisplayModel? { models.first { $0.id == id } }
+    }
+
+    /// A look budget, not a wall-clock deadline.
+    private func settle(until condition: () -> Bool) async -> Bool {
+        for _ in 0..<6_000 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    private func load(_ likes: FakeCommentLikes) async -> (PostDetailViewModel, Shown) {
+        let viewModel = PostDetailViewModel(
+            postID: PostID("post-1"), repository: LikesFeedProvider(),
+            engagementProvider: likes, commentsProvider: LikesComments([comment("a")])
+        )
+        viewModel.togglesCommentLikes = true
+        let shown = Shown()
+        viewModel.onCommentsChange = {
+            guard case .loaded(let models) = $0 else { return }
+            shown.models = models
+        }
+        viewModel.viewDidLoad()
+        #expect(await settle { shown.model("a") != nil && likes.readCount > 0 && shown.model("a")?.likeCount == 4 })
+        return (viewModel, shown)
+    }
+
+    /// Give, then take back: the count and the heart follow at once, and
+    /// the server ends where the row says.
+    @Test func aTapGivesTheLikeAndASecondTakesItBack() async {
+        let likes = FakeCommentLikes(["a": CommentLikes(count: 4, mine: 0)], takesBack: true)
+        let (viewModel, shown) = await load(likes)
+        defer { withExtendedLifetime(viewModel) {} }
+
+        #expect(viewModel.likeComment(commentID: "a"), "the give is not told as turned on")
+        #expect(shown.model("a")?.likeCount == 5 && shown.model("a")?.isLiked == true)
+        #expect(await settle { likes.held("a") == CommentLikes(count: 5, mine: 1) && !viewModel.commentLikesInFlight.contains("a") })
+
+        #expect(!viewModel.likeComment(commentID: "a"), "the take-back is told as turned on")
+        #expect(shown.model("a")?.likeCount == 4 && shown.model("a")?.isLiked == false)
+        #expect(await settle { likes.held("a") == CommentLikes(count: 4, mine: 0) && !viewModel.commentLikesInFlight.contains("a") })
+        #expect(likes.toggles == ["like", "take back 1"])
+    }
+
+    /// Taps while a call is on its way are never dropped: the last tap's
+    /// intent stands, the count moves by one at most, one call at a time.
+    @Test func rapidTapsSettleOnTheLastTap() async {
+        let likes = FakeCommentLikes(["a": CommentLikes(count: 4, mine: 0)], takesBack: true)
+        let (viewModel, shown) = await load(likes)
+        defer { withExtendedLifetime(viewModel) {} }
+        likes.hold()
+
+        for _ in 0..<3 { viewModel.likeComment(commentID: "a") }
+        #expect(shown.model("a")?.likeCount == 5 && shown.model("a")?.isLiked == true)
+        likes.release()
+
+        #expect(await settle { !viewModel.commentLikesInFlight.contains("a") && likes.held("a")?.mine == 1 })
+        #expect(likes.held("a") == CommentLikes(count: 5, mine: 1))
+        #expect(shown.model("a")?.likeCount == 5)
+        #expect(likes.toggles == ["like"], "the taps that cancelled out were sent")
+
+        likes.hold()
+        for _ in 0..<2 { viewModel.likeComment(commentID: "a") }
+        viewModel.likeComment(commentID: "a")
+        viewModel.likeComment(commentID: "a")
+        #expect(shown.model("a")?.isLiked == true, "four taps from liked do not end liked")
+        viewModel.likeComment(commentID: "a")
+        #expect(shown.model("a")?.likeCount == 4 && shown.model("a")?.isLiked == false)
+        likes.release()
+        #expect(await settle { !viewModel.commentLikesInFlight.contains("a") && likes.held("a")?.mine == 0 })
+        #expect(likes.held("a") == CommentLikes(count: 4, mine: 0))
+    }
+
+    /// A take-back that does not land puts the like back on the row.
+    @Test func aFailedTakeBackPutsTheLikeBack() async {
+        let likes = FakeCommentLikes(["a": CommentLikes(count: 4, mine: 0)], takesBack: true)
+        let (viewModel, shown) = await load(likes)
+        defer { withExtendedLifetime(viewModel) {} }
+        viewModel.likeComment(commentID: "a")
+        #expect(await settle { likes.held("a")?.mine == 1 && !viewModel.commentLikesInFlight.contains("a") })
+        likes.refuse()
+
+        viewModel.likeComment(commentID: "a")
+        #expect(shown.model("a")?.isLiked == false)
+
+        #expect(await settle { shown.model("a")?.isLiked == true })
+        #expect(shown.model("a")?.likeCount == 5)
+    }
+
+    /// No take-back reaches the server (backend#1012): a liked comment's tap
+    /// does nothing, and asks nothing.
+    @Test func withNoTakeBackALikedCommentsTapDoesNothing() async {
+        let likes = FakeCommentLikes(["a": CommentLikes(count: 4, mine: 0)])
+        let (viewModel, shown) = await load(likes)
+        defer { withExtendedLifetime(viewModel) {} }
+        viewModel.likeComment(commentID: "a")
+        #expect(await settle { likes.held("a")?.mine == 1 && !viewModel.commentLikesInFlight.contains("a") })
+
+        #expect(!viewModel.likeComment(commentID: "a"))
+
+        #expect(shown.model("a")?.likeCount == 5 && shown.model("a")?.isLiked == true)
+        #expect(likes.toggles == ["like"])
     }
 }
 

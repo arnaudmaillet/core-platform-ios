@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import PostGrid
 import UIKit
 
 /// The media page's actions, on the author line after Follow (#3044, the
@@ -21,7 +22,9 @@ import UIKit
 ///   targets may overlap, and the slot whose centre is nearer takes the touch.
 /// - **The icons are controls** (#2777, role 1): outline at rest, filled when
 ///   on — the like's pink, the saved gold.
-/// - **VoiceOver** reads ♥ ☆ ↗, after the author and Follow.
+/// - **VoiceOver** reads ♥ ☆ ↗, after the author and Follow; with one like
+///   per viewer (#3084, `likeReadsAsToggle`), ♥ is "Like", a toggle,
+///   selected when liked.
 /// - **The ♥'s long press** is the reaction rail (#3077, `onLikeHold`): no
 ///   stake menu since #3076; VoiceOver offers it as "React". The rail's ❤️
 ///   is this ♥: its tap is this one's (`like()`).
@@ -69,6 +72,13 @@ final class SnapAuthorLineActions: UIView {
     private var isLiked = false
     private var isSaved = false
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
+    /// ♥ is the viewer's one like, given and taken back by its tap (#3084):
+    /// VoiceOver reads it as a toggle, and its tap plays no tick of its own —
+    /// the stake session plays the like's haptic, or the take-back's lighter
+    /// one (the owner, 2026-12-22).
+    var likeReadsAsToggle = ReactionToggle.isOn {
+        didSet { updateAccessibility() }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -217,7 +227,7 @@ final class SnapAuthorLineActions: UIView {
     }
 
     private func tapped(_ action: Action) {
-        Haptics.play(.tick)
+        if !(action == .like && likeReadsAsToggle) { Haptics.play(.tick) }
         onAction?(action)
     }
 
@@ -261,7 +271,9 @@ final class SnapAuthorLineActions: UIView {
         let height = max(Self.blockHeight, Self.minimumTarget)
         for element in actionElements {
             let action = element.action
-            element.accessibilityLabel = Self.label(for: action, liked: isLiked, saved: isSaved)
+            let toggles = action == .like && likeReadsAsToggle
+            element.accessibilityLabel = toggles ? "Like" : Self.label(for: action, liked: isLiked, saved: isSaved)
+            element.accessibilityTraits = toggles && isLiked ? [.button, .selected] : .button
             element.accessibilityValue = counts[action].flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil }
             element.accessibilityFrameInContainerSpace = CGRect(
                 x: restCentre(of: action) - target / 2, y: (bounds.midY - height / 2).rounded(),

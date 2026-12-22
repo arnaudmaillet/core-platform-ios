@@ -34,7 +34,12 @@ extension AppContainer {
             walletClient: Wallet_V1_WalletServiceClient(client: authenticatedRPCClient),
             viewer: viewerSession
         )
-        let sender = LikeOutboxSender(outbox: likeOutbox, wallet: store, staking: likeStaking)
+        // A committed like taken back (#3084, `-reaction-toggle`): the
+        // mock's take-back; the fleet has none yet (backend#1012), so there
+        // a like stays once its undo window has closed.
+        let takingBack = likeTakeBack
+        store.takesBackCommittedLikes = takingBack != nil
+        let sender = LikeOutboxSender(outbox: likeOutbox, wallet: store, staking: likeStaking, takingBack: takingBack)
         // A final failure is told (#1775): the shell says it over the screen
         // in front.
         sender.onLikesGivenBack = { [likesGivenBack] back in likesGivenBack.send(back.message) }
@@ -137,6 +142,16 @@ extension AppContainer {
         installer.presentSheetIfAskedAtLaunch()
         #endif
         return installer
+    }
+
+    /// Where a committed like is taken back (#3084): the mock backend's, in
+    /// mock mode; none on the fleet until wallet.v1 has one (backend#1012).
+    var likeTakeBack: (any LikeTakingBack)? {
+        #if MOCK_BACKEND
+        return makeMockLikeTakeBack()
+        #else
+        return nil
+        #endif
     }
 
     func makeLikeStaking() -> WalletLikeStaking {

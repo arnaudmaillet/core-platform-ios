@@ -45,6 +45,10 @@ public enum DebugFlags {
              detail: "The full-screen reader is dark on every post: a text post on a dark ground, the bars dark "
                 + "throughout, the sheets and the composer opened from it dark too (#2879)",
              appliesAtLaunch: false),
+        Flag(argument: "-reaction-toggle", title: "Reactions: one per viewer",
+             detail: "A tap on ♥ (a post's, a comment's) or on an emote of the reaction rail gives it, a second tap "
+                + "takes it back: one like and one of each emote per viewer; a reaction posts no comment (#3084)",
+             appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with too many tabs to fit: the scroll, the selection brought in (#2694, #2953)",

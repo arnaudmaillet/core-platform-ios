@@ -25,6 +25,9 @@ public struct MockBackend: Sendable {
     /// Held so the app can reach its clear (#1574), which the contract does
     /// not carry yet (backend #971).
     public let notificationService: MockNotificationService
+    /// Held so the app can reach its take-back (#3084), which the contract
+    /// does not carry yet (backend#1012).
+    public let walletService: MockWalletService
     public let bff: MockBFF
 
     /// `mediaCatalog` defaults to `.synthetic` so tests and previews stay
@@ -331,6 +334,7 @@ public struct MockBackend: Sendable {
         self.moderationService = moderationService
         self.socialServices = socialServices
         self.notificationService = notificationService
+        self.walletService = wallet
         self.bff = bff
     }
 
