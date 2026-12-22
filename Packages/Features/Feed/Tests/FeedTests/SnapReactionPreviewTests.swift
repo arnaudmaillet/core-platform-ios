@@ -163,9 +163,9 @@ struct SnapReactionPreviewTests {
             #expect(abs(rest.midX - window.bounds.midX) < 0.001 && rest.maxY < overlay.rail.frame.minY)
             #expect(abs(rest.width / rest.height - 9.0 / 16) < 0.001, "the preview is not the clip's shape")
             rail.close()
+            #expect(await settle { !rail.isOpen && rail.preview == nil }, "the copy was not given back")
             let home = try #require(overlay.debugPreviewPoses.last)
             #expect(Self.same(home.visible, lift.visible) && Self.same(home.whole, lift.whole) && home.corner == 0)
-            #expect(await settle { !rail.isOpen && rail.preview == nil }, "the copy was not given back")
             #expect(!pool.sharesPlayback(try #require(preview.mirror), with: card.renderView))
         }
     }

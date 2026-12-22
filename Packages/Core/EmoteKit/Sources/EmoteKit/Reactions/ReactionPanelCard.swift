@@ -7,7 +7,8 @@ import UIKit
 /// While it grows, the panel keeps its final size and the card's edges
 /// reveal it (`pickerOffset`): the first row stays on the rail's emotes as
 /// the top edge rises over the section title, and the bottom edge falls
-/// over the rows (`ReactionPanelGrowth`).
+/// over the rows (`ReactionPanelGrowth`); its shadow follows the frame each
+/// frame (`layoutSubviews`), as the swipe down runs it backward (#3088).
 @MainActor
 final class ReactionPanelCard: UIView {
     let picker: EmotePickerView
@@ -43,18 +44,6 @@ final class ReactionPanelCard: UIView {
         platter.layer.cornerRadius = cornerRadius
         picker.frame = CGRect(origin: pickerOffset, size: pickerSize)
         layer.shadowPath = ReactionRailShape.rounded(bounds, radius: cornerRadius)
-    }
-
-    /// The shadow follows the card's growth from `start` (its path then),
-    /// on the card's own spring: a `UIView` animation leaves it behind.
-    func animateShadow(from start: CGPath?, response: TimeInterval) {
-        guard let start else { return }
-        let spring = CASpringAnimation(perceptualDuration: response, bounce: 0)
-        spring.keyPath = "shadowPath"
-        spring.fromValue = start
-        spring.toValue = layer.shadowPath
-        spring.duration = spring.settlingDuration
-        layer.add(spring, forKey: "grow.shadow")
     }
 
     /// A still of `view` (the rail's chevron) at `frame` in the panel's

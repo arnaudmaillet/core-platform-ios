@@ -5,10 +5,11 @@ import Testing
 
 /// The pull from the rail into the full panel and the card's growth
 /// (#3078), held to the owner's Telegram recording (2026-12-21, 3×, 440 pt,
-/// 60 fps) and Telegram's code: the content follows the finger with a scroll
-/// view's resistance, both ways; the rail stretches after it, its top kept,
-/// the chevron a pill; past 30 pt of stretch the card grows on one spring
-/// (90 % at 0.18 s) and fits the screen by growing down, then up.
+/// 60 fps) and Telegram's code, turned up (#3088): the content follows the
+/// finger with a scroll view's resistance, both ways; the rail stretches
+/// after it, the chevron a pill led by its glyph; past 30 pt of stretch the
+/// card grows on the preview's one spring (99 % at 0.2 s) and fits the
+/// screen by growing down, then up.
 @Suite(.sharesMainThread)
 struct ReactionPanelPullTests {
     private static let screen: CGFloat = 956
@@ -69,11 +70,11 @@ struct ReactionPanelPullTests {
 
     // MARK: - The rail stretched
 
-    /// Telegram's code and frames: the capsule keeps its top and corners and
-    /// grows by the stretch; the emotes stay centred (half of it); the
-    /// chevron's disc keeps its top and becomes a pill, its glyph at the
-    /// bottom.
-    @Test func theRailStretchesFromItsTopTheChevronIntoAPill() throws {
+    /// Telegram's code and frames, turned up: the capsule keeps its corners
+    /// and grows by the stretch; the emotes stay centred (half of it); the
+    /// chevron's disc becomes a pill, its glyph at the top, leading the
+    /// finger.
+    @Test func theRailStretchesTheChevronIntoAPillLedByItsGlyph() throws {
         let layout = ReactionRailLayout(
             emoteCount: 7, showsExpand: true, countLineHeight: 13, availableWidth: 408
         )
@@ -90,7 +91,7 @@ struct ReactionPanelPullTests {
         let pill = layout.expandFrame(stretch: 24)
         #expect(pill.minY == disc.minY && pill.minX == disc.minX && pill.width == disc.width)
         #expect(pill.height == disc.height + 24)
-        #expect(layout.expandGlyphFrame(stretch: 24).maxY == pill.maxY, "the glyph left the pill's bottom")
+        #expect(layout.expandGlyphFrame(stretch: 24).minY == pill.minY, "the glyph left the pill's top")
         #expect(layout.expandGlyphFrame().midY == disc.midY)
     }
 
@@ -127,21 +128,19 @@ struct ReactionPanelPullTests {
         #expect(tiny.maxY == 400 - 34 - ReactionPanelGrowth.bottomMargin)
     }
 
-    /// One critically damped spring, the filmed one (the card 76 → 300 pt
-    /// from 2.8755 s, the best fit): 44 % at 0.074 s, 77 % at 0.124 s, 90 %
-    /// at 0.174 s, 98 % at 0.257 s; the rows top to bottom from 0.1 s, the
-    /// section bar last.
-    @Test func theGrowthIsTelegramsSpringAndOrder() {
+    /// One critically damped spring, the preview's pace (#3088): 99 % at
+    /// 0.2 s, the opening's; the rows top to bottom, the section bar last,
+    /// all of it in with the opening.
+    @Test func theGrowthIsOnThePaceInTelegramsOrder() {
         let response = ReactionPanelGrowth.response
-        let filmed: [(TimeInterval, Double)] = [(0.074, 0.443), (0.124, 0.765), (0.174, 0.901), (0.257, 0.976)]
-        for (time, fraction) in filmed {
-            let progress = ReactionRailUnfurl.progress(at: time, response: response)
-            #expect(abs(progress - fraction) < 0.05, "at \(time) s: \(progress) against \(fraction)")
-        }
+        let settled = ReactionRailUnfurl.progress(at: ReactionPace.open, response: response)
+        #expect(abs(settled - 0.99) < 0.002, "\(settled) at the opening's 0.2 s")
+        #expect(ReactionRailUnfurl.progress(at: 0.1, response: response) > 0.8, "not sharp")
         #expect(ReactionPanelGrowth.rowDelay(1) == ReactionPanelGrowth.firstRowDelay)
         #expect(ReactionPanelGrowth.rowDelay(3) > ReactionPanelGrowth.rowDelay(2))
         #expect(ReactionPanelGrowth.headerDelay < ReactionPanelGrowth.rowDelay(1))
         #expect(ReactionPanelGrowth.barDelay > ReactionPanelGrowth.rowDelay(2), "the bar is not last")
-        #expect(ReactionPanelGrowth.chevronFade == 0.2)
+        #expect(ReactionPanelGrowth.barDelay + ReactionPanelGrowth.barFade <= ReactionPace.open + 0.001)
+        #expect(ReactionPanelGrowth.chevronFade < ReactionPace.open)
     }
 }
