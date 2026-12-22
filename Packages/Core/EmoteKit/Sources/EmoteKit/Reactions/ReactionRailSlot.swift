@@ -7,11 +7,17 @@ import UIKit
 /// is its tap (#2665's rule: the emote and its count).
 @MainActor
 final class ReactionRailSlot: UIControl {
+    /// ⚠️ THE EVENT A FINGER'S TAP SENDS IT: `.touchUpInside`. A plain
+    /// `UIControl` never sends `.primaryActionTriggered` (only `UIButton`
+    /// and the system controls do): listening for it, the rail answered no
+    /// tap on the device (#3088).
+    static let tapEvent: UIControl.Event = .touchUpInside
+
     /// The reacted tint (#2665's capsule, the issue): the primary at 20 %
-    /// behind the emote and its count, the count in the primary, semibold.
+    /// behind the emote and its count, the count in the primary, semibold;
+    /// a vertical pill concentric with the rail's capsule (#3088, the owner:
+    /// `ReactionRailLayout.mineFrame`), on the rail and in the panel alike.
     static let mineGround = Palette.tint.withAlphaComponent(0.2)
-    static let mineInset: CGFloat = 2
-    static let mineCorner: CGFloat = 12
     /// What VoiceOver calls the like's slot (#3077), the page's ♥'s word.
     static let likeLabel = "Like"
 
@@ -24,8 +30,7 @@ final class ReactionRailSlot: UIControl {
     override init(frame: CGRect) {
         super.init(frame: frame)
         mine.backgroundColor = Self.mineGround
-        mine.layer.cornerRadius = Self.mineCorner
-        mine.layer.cornerCurve = .continuous
+        mine.layer.cornerCurve = .circular
         mine.isUserInteractionEnabled = false
         mine.isHidden = true
         addSubview(mine)
@@ -75,18 +80,18 @@ final class ReactionRailSlot: UIControl {
         accessibilityTraits = item.isMine ? [.button, .selected] : .button
     }
 
-    /// Lays the emote out in `emoteFrame`, the count in `countFrame` (slot
-    /// space), the tint round both.
-    func place(emote emoteFrame: CGRect, count countFrame: CGRect?) {
+    /// Lays out slot `index` of `layout` — its emote, its count and the
+    /// tint pill round both — moved `dx` across (from the capsule's space to
+    /// the slot's).
+    func place(_ layout: ReactionRailLayout, slot index: Int, dx: CGFloat) {
+        let emoteFrame = layout.emoteFrame(index).offsetBy(dx: dx, dy: 0)
+        let countFrame = layout.countFrame(index)?.offsetBy(dx: dx, dy: 0)
         let art = ReactionRailLayout.artSide
         tile.bounds = CGRect(x: 0, y: 0, width: art, height: art)
         tile.center = CGPoint(x: emoteFrame.midX, y: emoteFrame.midY)
         countLabel.frame = countFrame ?? .zero
         countLabel.isHidden = countFrame == nil
-        let bottom = countFrame?.maxY ?? emoteFrame.maxY
-        mine.frame = CGRect(
-            x: Self.mineInset, y: emoteFrame.minY - 4,
-            width: bounds.width - 2 * Self.mineInset, height: bottom - emoteFrame.minY + 6
-        )
+        mine.frame = layout.mineFrame(index).offsetBy(dx: dx, dy: 0)
+        mine.layer.cornerRadius = layout.mineCornerRadius
     }
 }

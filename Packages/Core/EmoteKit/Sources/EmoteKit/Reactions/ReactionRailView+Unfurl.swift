@@ -9,14 +9,14 @@ import UIKit
 /// where it ends, and each animation brings it from its start, held there
 /// (`fillMode = .backwards`) until its own moment.
 extension ReactionRailView {
-    /// Plays the entrance now; under Reduce Motion, a fade only.
+    /// Plays the entrance now; under Reduce Motion, nothing but the glass
+    /// materialising at once: the overlay fades the rail in with its
+    /// presence.
     public func playUnfurl(reducesMotion: Bool) {
         layoutIfNeeded()
+        dematerialiseExpandGlass()
         guard !reducesMotion else {
-            alpha = 0
-            UIView.animate(withDuration: ReactionRailUnfurl.fadeDuration, delay: 0, options: [.curveEaseOut]) {
-                self.alpha = 1
-            }
+            materialiseExpandGlass(after: 0)
             return
         }
         let now = layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -62,7 +62,7 @@ extension ReactionRailView {
             shape.add(
                 Self.spring(
                     "transform.scale", from: 0.01, to: 1, at: now + delay,
-                    response: ReactionRailUnfurl.tailResponse, bounce: 0.25
+                    response: ReactionRailUnfurl.tailResponse
                 ),
                 forKey: "unfurl.tail"
             )
@@ -70,7 +70,8 @@ extension ReactionRailView {
     }
 
     /// Each emote pops from a point as the edge reaches it, its count and
-    /// tint fading in with it; the chevron last.
+    /// tint fading in with it; the chevron last: its glass button
+    /// materialises, its glyph with it (#3088).
     private func popSlots(from begin: CFTimeInterval) {
         let delays = ReactionRailUnfurl.popDelays(layout: layout, tailX: tailX)
         for (index, slot) in slots.enumerated() where delays.indices.contains(index) {
@@ -82,8 +83,57 @@ extension ReactionRailView {
             }
         }
         guard layout.showsExpand, let last = delays.last else { return }
-        expandButton.layer.add(Self.pop(at: begin + last), forKey: "unfurl.pop")
-        expandButton.layer.add(Self.appear(at: begin + last), forKey: "unfurl.appear")
+        let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+        materialiseExpandGlass(after: begin + last - now)
+    }
+
+    /// The chevron's glass button materialises `delay` s from now, its glyph
+    /// with it: the system's own appearance for a glass configuration set
+    /// inside an animation block (`AuthorFollowGlassButton`, #2948).
+    ///
+    /// ⚠️ THE BLOCK RUNS AT THE MOMENT, WITH NO DELAY OF ITS OWN (filmed,
+    /// PLATFORM_TRAPS): a glass effect set in a delayed animation — a
+    /// `UIView.animate` delay, a property animator started after a delay —
+    /// shows at once, a flat grey disc past the still-widening capsule, and
+    /// only forms at the delay's end. So the main queue calls the block at
+    /// the chevron's moment (7 ms late in the simulator at the open, filmed;
+    /// a late main thread only makes the chevron late, never wrong).
+    func materialiseExpandGlass(after delay: TimeInterval) {
+        pendingGlassChange?.cancel()
+        pendingGlassChange = nil
+        guard delay > 0 else { return materialiseExpandGlassNow() }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.pendingGlassChange = nil
+                self?.materialiseExpandGlassNow()
+            }
+        }
+        pendingGlassChange = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func materialiseExpandGlassNow() {
+        guard window != nil, layout.showsExpand, !expandBubble.isHidden, !expandWearsGlass else { return }
+        expandWearsGlass = true
+        UIView.animate(
+            withDuration: ReactionRailUnfurl.glassDuration, delay: 0, options: [.curveEaseOut, .allowUserInteraction]
+        ) {
+            self.expandButton.configuration = Self.expandFace(glass: true)
+            self.expandButton.layoutIfNeeded()
+        }
+    }
+
+    /// The glass gone at once, and a materialising on its way called off,
+    /// for its next materialising.
+    func dematerialiseExpandGlass() {
+        pendingGlassChange?.cancel()
+        pendingGlassChange = nil
+        guard expandWearsGlass else { return }
+        expandWearsGlass = false
+        UIView.performWithoutAnimation {
+            self.expandButton.configuration = Self.expandFace(glass: false)
+            self.expandButton.layoutIfNeeded()
+        }
     }
 
     private static func pop(at begin: CFTimeInterval) -> CASpringAnimation {

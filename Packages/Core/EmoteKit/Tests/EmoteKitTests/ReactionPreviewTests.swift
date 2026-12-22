@@ -161,79 +161,77 @@ struct ReactionPreviewTests {
         try await presenting(content) { overlay, window in
             overlay.onDismiss = { dismissed += 1 }
             #expect(overlay.debugPreviewCopy === content.view, "the host's copy is not what lifts")
-            let poses = overlay.debugPreviewPoses
+            let lift = try #require(overlay.debugPreviewPoses.first)
+            #expect(Self.same(lift.visible, content.visibleFrame))
+            #expect(Self.same(lift.whole, content.pictureFrame))
+            #expect(lift.corner == 0, "the lift did not start on the page's corner")
+            overlay.debugSettle()
             let rest = try #require(overlay.debugPreviewRest)
-            try #require(poses.count == 2, "\(poses.count) poses")
-            #expect(Self.same(poses[0].visible, content.visibleFrame))
-            #expect(Self.same(poses[0].whole, content.pictureFrame))
-            #expect(poses[0].corner == 0, "the lift did not start on the page's corner")
-            #expect(Self.same(poses[1].visible, rest) && Self.same(poses[1].whole, rest) && poses[1].corner == 14)
+            let up = try #require(overlay.debugPreviewPoses.last)
+            #expect(Self.same(up.visible, rest) && Self.same(up.whole, rest) && up.corner == 14)
             #expect(rest.maxY < overlay.rail.frame.minY, "the preview is not over the rail")
             #expect(abs(rest.midX - window.bounds.midX) < 0.001)
-            // The model at rest, the picture on its way.
             #expect(Self.same(overlay.debugPreviewFrame, rest))
             overlay.debugTapOutside()
+            overlay.debugSettle()
             let home = try #require(overlay.debugPreviewPoses.last)
             #expect(Self.same(home.visible, content.visibleFrame) && Self.same(home.whole, content.pictureFrame),
                     "the close did not land on the page's picture")
             #expect(home.corner == 0, "the close did not land on the page's corner")
-            #expect(await settle { dismissed == 1 }, "the flight home never ended")
+            #expect(dismissed == 1, "the flight home never ended")
             #expect(overlay.debugPreviewCopy == nil, "the copy was not given back")
         }
     }
 
     /// A close caught mid-lift turns round from where the copy stands, at
     /// the speed it had: at the turn the copy is where the lift had it — not
-    /// at the lift's end (its model, ~70 pt lower here) nor back on the page
-    /// — and a moment later it is still moving the lift's way, slowing,
-    /// before it heads home. The overlay's clock is held still to read it.
+    /// at the lift's end nor back on the page — and a moment later it is
+    /// still moving the lift's way, slowing, before it heads home. The
+    /// overlay's clock is held still to read it.
     @Test func aCloseMidLiftTurnsRoundFromWhereTheCopyStandsAtItsSpeed() async throws {
         let window = UIWindow(frame: Self.bounds)
         window.isHidden = false
         let overlay = ReactionRailOverlay(engine: EmoteEngine(diskCache: nil))
         overlay.reducesMotion = { false }
-        let clock = overlay.debugHost.layer
-        clock.speed = 0
-        clock.timeOffset = 0
+        var now = CACurrentMediaTime()
+        overlay.debugHoldClock { now }
         defer {
-            clock.speed = 1
             overlay.dismiss(animated: false)
             window.subviews.forEach { $0.removeFromSuperview() }
             window.isHidden = true
         }
         let content = Self.tallClip()
         overlay.present(Self.emotes(12), from: .init(view: window, preview: content), in: window)
-        CATransaction.flush()
-        let preview = try #require(overlay.debugHost.subviews.first { $0 is ReactionPreviewView })
         let rest = try #require(overlay.debugPreviewRest)
-        // The lift's start on the held clock.
-        let lift = try #require(preview.layer.animationKeys()?.compactMap { preview.layer.animation(forKey: $0) }.first)
-        let zero = lift.beginTime
-        func standing(at time: CFTimeInterval) throws -> CGRect {
-            clock.timeOffset = zero + time
-            CATransaction.flush()
-            return try #require(preview.layer.presentation()?.frame)
+        func standing(after time: CFTimeInterval) throws -> CGRect {
+            now += time
+            overlay.debugTick()
+            return try #require(overlay.debugPreviewFrame)
         }
-        let start = try standing(at: 0)
+        let start = try standing(after: 0)
         #expect(abs(start.minY - content.visibleFrame.minY) < 0.5, "the lift did not start on the page: \(start)")
-        let before = try standing(at: 0.06)
-        try #require(before.minY > start.minY + 5 && before.minY < rest.minY - 10, "guard: mid-lift, \(before)")
+        let before = try standing(after: 0.03)
+        try #require(before.minY > start.minY + 5 && before.minY < rest.minY - 5, "guard: mid-lift, \(before)")
         overlay.dismiss()
-        CATransaction.flush()
-        let turn = try standing(at: 0.06)
+        let turn = try standing(after: 0)
         #expect(abs(turn.minY - before.minY) < 0.5 && abs(turn.height - before.height) < 0.5,
                 "the copy jumped at the turn: \(before) → \(turn)")
-        let carried = try standing(at: 0.066)
+        let carried = try standing(after: 0.004)
         #expect(carried.minY > turn.minY, "the copy lost its speed at the turn: \(turn) → \(carried)")
-        let home = try standing(at: 2)
+        now += 2
+        overlay.debugTick()
+        let home = try #require(overlay.debugPreviewPoses.last?.visible)
         #expect(abs(home.minY - content.visibleFrame.minY) < 0.5, "the copy did not go home: \(home)")
     }
 
     /// Reduce Motion: no flight; the preview fades in at its rest.
     @Test func reduceMotionFadesThePreviewInAtItsRest() async throws {
         try await presenting(Self.tallClip(), reducesMotion: true) { overlay, _ in
-            let poses = overlay.debugPreviewPoses
-            #expect(poses.count == 1 && Self.same(poses.first?.visible, overlay.debugPreviewRest), "it flew")
+            let rest = try #require(overlay.debugPreviewRest)
+            #expect(overlay.debugPreviewAlpha < 1, "it did not fade in")
+            overlay.debugSettle()
+            #expect(overlay.debugPreviewPoses.allSatisfy { Self.same($0.visible, rest) }, "it flew")
+            #expect(overlay.debugPreviewAlpha == 1)
         }
     }
 
@@ -249,6 +247,7 @@ struct ReactionPreviewTests {
             overlay.present(Self.emotes(12), from: .init(view: window, preview: content), in: window)
             let rest = try #require(overlay.debugPreviewRest)
             overlay.expand()
+            overlay.debugSettle()
             let card = try #require(overlay.debugPanelFrame)
             let pushed = try #require(overlay.debugPreviewPoses.last?.visible)
             #expect(pushed.maxY <= card.minY - ReactionPreviewLayout.panelGap + 0.001, "the preview is under the card")
