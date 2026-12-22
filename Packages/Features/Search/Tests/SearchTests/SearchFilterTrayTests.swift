@@ -77,11 +77,7 @@ struct SearchFilterTrayTests {
                 imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
                 presence: SectionPresenceStore(scope: StorageScope())
             )
-            // ⚠️ HELD DIRECTLY, not reached through the screen. Submitting
-            // REPLACES the search screen in the stack — that is the point of it
-            // — so `screen.navigationController` is nil from then on, and any
-            // helper that went through the screen would read nil for the
-            // results it was asked about.
+            // Held directly: a test puts the screen where it likes in it.
             navigation = UINavigationController(rootViewController: screen)
             if let tabs {
                 tabs.viewControllers = [navigation]
@@ -362,78 +358,25 @@ struct SearchFilterTrayTests {
 
     // MARK: - Where Back goes, and asking again
 
-    /// ⚠️ THE SEARCH SCREEN LEAVES THE STACK AS THE ANSWER ARRIVES, so Back on
-    /// the results screen reaches the ORIGIN. A viewer who has an answer is
-    /// done asking; walking them back through the question is a step nobody
-    /// wants.
-    @Test func submittingReplacesTheSearchScreenRatherThanStackingOnIt() async {
+    /// The search screen stays UNDER the answer (#3092), so ‹ on the results
+    /// comes back to the question. How it is left: `SearchLeavingTests`.
+    @Test func submittingPushesTheAnswerOverTheSearchScreen() async {
         let host = Host()
-        let origin = host.navigation.viewControllers.first
         await host.showResults("haddad")
 
         let stack = host.navigation.viewControllers
-        #expect(stack.count == 1)
-        #expect(stack.first is SearchResultsViewController)
-        // The screen that was pushed FROM is gone with it — this test's origin
-        // IS the search screen, so a stack of one proves the replacement.
-        #expect(origin === host.screen)
-        #expect(stack.contains { $0 === host.screen } == false)
+        #expect(stack.count == 2)
+        #expect(stack.first === host.screen)
+        #expect(stack.last is SearchResultsViewController)
     }
 
-    /// ⚠️ THE VIEW MODEL SURVIVES THE REPLACEMENT. The results screen holds it
-    /// with a `let`, so it is retained by the screen that stays rather than by
-    /// the one that goes — which is what lets a refine screen built later share
-    /// the same history, sort and scope.
-    @Test func theAnswerKeepsItsViewModelAfterTheSearchScreenLeaves() async {
+    /// The answer and the question share one view model, which is what lets a
+    /// refine screen built later share the same history, sort and scope.
+    @Test func theAnswerSharesTheSearchScreensViewModel() async {
         let host = Host()
         await host.showResults("haddad")
         host.viewModel.setSortOrder(.recency)
         #expect(host.filterGroups.first?.selectedID == SearchSortOrder.recency.rawValue)
-    }
-
-    /// `[ field ][ Cancel ]` — the inbox's searching bar, and the relationship
-    /// lists', on a screen that is pushed rather than morphed. ⚠️ IN BOTH
-    /// MODES: the origin screen used to be `[back][field]`, the one search
-    /// header in the app with a chevron, and Cancel pops it now.
-    @Test func originModeWearsTheInboxSearchingBar() {
-        let host = Host()
-        #expect(host.screen.navigationItem.hidesBackButton)
-        #expect(host.screen.navigationItem.rightBarButtonItems?.map(\.title) == ["Cancel"])
-        // ⚠️ THE TITLE SLOT, not a bar item: an item has to state a width and
-        // the budget left a 24pt hole at the leading edge; the slot is sized
-        // by UIKit to what is left, which is how the inbox's field reaches the
-        // 16pt margin.
-        #expect(host.screen.navigationItem.titleView is UITextField)
-    }
-
-    /// Cancel from the origin is a pop, and nothing else: there is no answer
-    /// underneath to restore, and the screen it lands on is the one the
-    /// magnifier was tapped on.
-    @Test func cancellingFromTheOriginPopsBackToWhereTheSearchWasOpened() {
-        let host = Host()
-        let origin = UIViewController()
-        host.navigation.setViewControllers([origin, host.screen], animated: false)
-        host.window.layoutIfNeeded()
-        let cancel = try? #require(host.screen.navigationItem.rightBarButtonItems?.first)
-        #expect(cancel?.title == "Cancel")
-        cancel?.primaryAction?.performWithSender(nil, target: nil)
-        // A pop updates the stack synchronously; only the slide is animated.
-        #expect(host.navigation.viewControllers.map { $0 === origin } == [true],
-                "the search screen left the stack and the origin is on top")
-    }
-
-    @Test func refineModeWearsTheInboxSearchingBar() {
-        let host = Host()
-        let refine = SearchViewController(
-            viewModel: host.viewModel,
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            presence: SectionPresenceStore(scope: StorageScope()),
-            mode: .refine
-        )
-        refine.loadViewIfNeeded()
-        #expect(refine.navigationItem.hidesBackButton)
-        #expect(refine.navigationItem.rightBarButtonItems?.map(\.title) == ["Cancel"])
-        #expect(refine.navigationItem.titleView is UITextField, "the field is the title view")
     }
 
     /// It exists to change an answer that already exists, so starting empty

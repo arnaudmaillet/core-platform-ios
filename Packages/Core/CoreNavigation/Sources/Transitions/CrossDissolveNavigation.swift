@@ -7,8 +7,8 @@ public extension UINavigationController {
     ///
     /// ## Why not `animated: true`
     ///
-    /// The global search screen arrives and leaves as a dissolve: it is a
-    /// field and a keyboard, not a place, and a slide reads as travel. UIKit's
+    /// The global search screen arrives as a dissolve, so that it reads as
+    /// instant; it leaves by UIKit's own slide (#3092). UIKit's
     /// navigation controller offers exactly one built-in transition, the
     /// slide, and every other look goes through a `UINavigationControllerDelegate`
     /// animator — a slot this app's tab stacks leave EMPTY at rest and lend to
@@ -28,7 +28,7 @@ public extension UINavigationController {
     /// ⚠️ THE OUTGOING SCREEN FADES AS A PICTURE, NOT AS LIVE VIEWS (#2246).
     /// `UIView.transition(…, .transitionCrossDissolve)` dissolved the live
     /// navigation view, and Liquid Glass bar elements are drawn live: filmed
-    /// at 60 fps on the search screen's Cancel, the field's glass refracted
+    /// at 60 fps on the search screen's Cancel (gone since), the field's glass refracted
     /// the map (the screen the pop had already put underneath) before the
     /// dissolve showed, its caret came back for the whole fade, and on a
     /// device the Cancel capsule morphed with its title clipped inside. So
