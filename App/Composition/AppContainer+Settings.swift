@@ -84,7 +84,8 @@ extension AppContainer {
             onGalleryRestored: { [unowned self] author in self.profileFeature.invalidateGallery(of: author) },
             onPostRestored: { [unowned self] id in self.entityStore.restorePost(id) },
             // The profile section follows a switch made anywhere (#2376).
-            viewerEvents: viewerEvents
+            viewerEvents: viewerEvents,
+            postPlaces: postPlaceDefaults
         ))
     }
 }

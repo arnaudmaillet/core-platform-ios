@@ -11,8 +11,8 @@ extension UploadFeatureBuilder {
     /// The Text Post screen, with every draft within reach.
     func makeTextPostScreen(attaching embed: PostEmbed?, openingDraft id: String?) -> UIViewController {
         textPostScreens().makeTextPostScreen(
-            // One per screen: its retries share a key and a place.
-            publisher: ComposerTextPostPublisher(composer: composer, places: PostPlaceKeeper(placeSuggestions)),
+            // One per screen: its retries share a key.
+            publisher: ComposerTextPostPublisher(composer: composer),
             attaching: embed,
             drafting: TextPostDrafting(openingDraftID: id) { [self] in try await makeDraftViewController($0) }
         )
@@ -63,7 +63,7 @@ extension UploadFeatureBuilder {
 
     private func restore(_ work: MediaDraftWork, isSaved: Bool) async throws -> MediaPostFlow.Restored {
         try await MediaPostFlow.restore(
-            work, library: makeLibrary(), places: placeSuggestions, isSaved: isSaved
+            work, library: makeLibrary(), places: placeChoosers, isSaved: isSaved
         )
     }
 

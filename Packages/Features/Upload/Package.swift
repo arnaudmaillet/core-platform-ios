@@ -12,6 +12,8 @@ let package = Package(
         // The Text Post screen is drawn by Feed. The INTERFACE only — Upload
         // hands it a publisher, the way Chat hands it a thread driver.
         .package(path: "../../FeatureInterfaces/FeedInterface"),
+        // The "On the map" row and its sheet are the map's (#3102).
+        .package(path: "../../FeatureInterfaces/MapsInterface"),
         // What the app opens from here (#2375): `UploadFeatureBuilding`.
         .package(path: "../../FeatureInterfaces/UploadInterface"),
         .package(path: "../../Kit/CoreContracts"),
@@ -44,6 +46,7 @@ let package = Package(
             dependencies: [
                 "AuthInterface",
                 "FeedInterface",
+                "MapsInterface",
                 "UploadInterface",
                 "CoreContracts",
                 "CoreModels",
@@ -79,6 +82,7 @@ let package = Package(
                 "CoreStorage",
                 "TestSupport",
                 "FeedInterface",
+                "MapsInterface",
                 // Declared because the tests import it: the editor's tests read
                 // what its category strip is wearing, and `PagedTabBar` is
                 // DesignSystem's. It would compile without this line — SwiftPM

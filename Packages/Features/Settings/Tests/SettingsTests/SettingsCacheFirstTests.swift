@@ -1,4 +1,5 @@
 import CoreModels
+import CoreStorage
 import Foundation
 import LocalStore
 import Testing
@@ -46,14 +47,14 @@ struct SettingsCacheFirstTests {
     @Test func aSettingsScreenOpensOnItsLastAnswerThenRevalidates() async throws {
         let manager = Location()
         let first = try launch()
-        let screen = LocationSharingViewController(manager: manager).cachingSettings(in: first)
+        let screen = LocationSharingViewController(manager: manager, postPlaces: PostPlaceDefaultStore(scope: StorageScope())).cachingSettings(in: first)
         screen.loadViewIfNeeded()
         #expect(screen.debugShownSettings == nil, "a cold device opened on settings")
         #expect(await settle { screen.debugShownSettings != nil })
         first.waitForPendingWrites()
 
         await manager.goOffline()
-        let again = LocationSharingViewController(manager: manager).cachingSettings(in: try launch())
+        let again = LocationSharingViewController(manager: manager, postPlaces: PostPlaceDefaultStore(scope: StorageScope())).cachingSettings(in: try launch())
         again.loadViewIfNeeded()
         #expect(again.debugShownSettings == LocationSharingSettings(ghost: true, cityLevel: true), "the first frame was a skeleton")
         #expect(await settle { await manager.reads == 2 }, "the stored answer was not revalidated")

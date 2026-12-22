@@ -4,7 +4,6 @@ import FeedInterface
 import Foundation
 import MediaPlayback
 import MediaPlaybackFixtures
-import Synchronization
 import Testing
 import TestSupport
 import UIKit
@@ -103,22 +102,19 @@ struct MediaDraftFlowTests {
     private let name = "media-flow-test-\(UUID().uuidString)"
     private let store: PostDraftStore
 
-    /// Where the phone is: moved between two attempts by the tests.
-    private final class Phone: Sendable {
-        let place = Mutex(PostPlace(latitude: 48.85, longitude: 2.35))
-    }
+    /// The "On the map" row's stand-in: its device place is where the phone
+    /// is, moved between two attempts by the tests.
+    private let choosers = FakePlaceChoosers()
 
-    private let phone = Phone()
-    private var suggestions: PostPlaceSuggestions {
-        PostPlaceSuggestions { [phone] in phone.place.withLock { $0 } }
+    init() {
+        store = PostDraftStore(name: name, scope: StorageScope())
+        choosers.devicePlace = PostPlace(latitude: 48.85, longitude: 2.35, origin: .device)
     }
-
-    init() { store = PostDraftStore(name: name, scope: StorageScope()) }
 
     private func builder(_ composer: Composer = Composer()) -> UploadFeatureBuilder {
         UploadFeatureBuilder(
             composer: composer, textPostScreens: { NoTextPosts() }, fakeLibraryClips: nil,
-            placeSuggestions: suggestions, drafts: store
+            placeChoosers: choosers, drafts: store
         )
     }
 
@@ -160,7 +156,7 @@ struct MediaDraftFlowTests {
 
     /// The drafts as another launch would find them.
     private func reopen(_ id: String, _ library: Library) async throws -> MediaPostFlow.Restored {
-        try await MediaPostFlow.restore(store.media.open(id), library: library, places: suggestions, isSaved: true)
+        try await MediaPostFlow.restore(store.media.open(id), library: library, places: choosers, isSaved: true)
     }
 
     // MARK: - Saved, then taken up again
@@ -243,6 +239,49 @@ struct MediaDraftFlowTests {
         #expect(camera.settings.filter == .noir)
     }
 
+    /// What the sheet was left at is what the row says when the draft is taken
+    /// up again (#3102), and "Save draft" writes it with the row on screen.
+    @Test func aDraftReopensOnThePlaceItsAuthorChose() async throws {
+        let uploads = builder()
+        let library = Library([Self.photo])
+        let (post, stack) = flow(uploads, library, items: [Self.photo])
+        let screen = uploads.makeFinalisation(for: post)
+        stack.pushViewController(screen, animated: false)
+        screen.loadViewIfNeeded()
+        let chosen = PostPlaceChoice(
+            place: PostPlace(name: "Bercy", latitude: 48.8386, longitude: 2.3785), level: .country
+        )
+        try #require(choosers.made.last).choose(chosen)
+        #expect(post.draft.placeChoice == chosen)
+        post.keeper.saveDraft()
+        #expect(await settle { store.media.drafts.count == 1 })
+
+        let restored = try await reopen(#require(store.media.drafts.first?.id), library)
+
+        #expect(restored.step == .details)
+        #expect(restored.flow.draft.placeChoice == chosen, "the place was not kept with the draft")
+        let again = uploads.makeFinalisation(for: restored.flow)
+        again.loadViewIfNeeded()
+        #expect(choosers.made.count == 2 && choosers.made.last?.choice == chosen, "the row says something else")
+    }
+
+    /// A post the phone placed is from where it was made, wherever its draft
+    /// is taken up.
+    @Test func aDraftStaysWhereItWasMade() async throws {
+        let uploads = builder()
+        let library = Library([Self.photo])
+        let (post, stack) = flow(uploads, library, items: [Self.photo])
+        let screen = uploads.makeFinalisation(for: post)
+        stack.pushViewController(screen, animated: false)
+        screen.loadViewIfNeeded()
+        await post.keeper.setAside()
+        choosers.devicePlace = PostPlace(latitude: 40.71, longitude: -74, origin: .device)
+
+        let restored = try await reopen(#require(store.media.drafts.first?.id), library)
+
+        #expect(restored.flow.draft.placeChoice?.place?.latitude == 48.85)
+    }
+
     /// A photograph shot in one place and posted later is still from there.
     @Test func aCaptureKeepsWhereItWasShot() async throws {
         let library = Library([])
@@ -252,7 +291,7 @@ struct MediaDraftFlowTests {
         let photo = flow.captures.register(shot, kind: .photo)
         flow.draft.items = [photo]
         await flow.keeper.setAside()
-        phone.place.withLock { $0 = PostPlace(latitude: 40.71, longitude: -74) }
+        choosers.devicePlace = PostPlace(latitude: 40.71, longitude: -74, origin: .device)
 
         let restored = try await reopen(#require(store.media.drafts.first?.id), library)
 
@@ -344,7 +383,7 @@ struct MediaDraftFlowTests {
         let next = PostDraftStore(name: name, scope: StorageScope())
         #expect(next.media.unfinished?.itemsText == "1 photo")
         let work = try #require(next.media.continueUnfinished())
-        let restored = try await MediaPostFlow.restore(work, library: library, places: suggestions, isSaved: false)
+        let restored = try await MediaPostFlow.restore(work, library: library, places: choosers, isSaved: false)
         #expect(restored.step == .editor)
         #expect(restored.flow.draft.edits["photo"]?.filter == .fade)
         #expect(restored.flow.keeper.hasUnsavedWork, "nobody saved it: leaving must ask")
@@ -458,7 +497,7 @@ struct MediaDraftFlowTests {
         #expect(await settle { store.media.drafts.count == 1 })
 
         // The author has moved since: the post is still from where it was made.
-        phone.place.withLock { $0 = PostPlace(latitude: 40.71, longitude: -74) }
+        choosers.devicePlace = PostPlace(latitude: 40.71, longitude: -74, origin: .device)
         let restored = try await reopen(#require(store.media.drafts.first?.id), library)
         let again = builder.makeFinalisation(for: restored.flow)
         again.loadViewIfNeeded()

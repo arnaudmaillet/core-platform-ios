@@ -40,9 +40,9 @@ struct StoredPost: Codable, Equatable, Sendable {
     var title: String?
     var caption: String?
     var settings: Settings?
-    /// The place its author picked and the level others see it at (#3100);
-    /// nil is the default, a neighbourhood anywhere known. The exact point may
-    /// be kept here: the draft never leaves the device (`PostPlace`).
+    /// Where the post stands on the map and the level others see it at, as
+    /// "On the map" said it (#3102); nil before that row was reached. The exact
+    /// point may be kept here: the draft never leaves the device (`PostPlace`).
     var place: PostPlaceChoice?
 
     struct Item: Codable, Equatable, Sendable {

@@ -20,6 +20,7 @@ import MediaUI
 import OSLog
 import PlaceInterface
 import ProfileData
+import SettingsInterface
 import UIKit
 import Wallet
 
@@ -63,7 +64,40 @@ extension AppContainer {
         )
     }
 
-    func makeMapsFeature() -> any MapsFeatureBuilding {
+    /// The composers' "On the map" choice (#3102): the map's own posts,
+    /// borders and position, and the posting profile's Location Sharing.
+    func makePostPlaceChoosers() -> any PostPlaceChooserBuilding {
+        PostPlaceChooserFactory(dependencies: .init(
+            repository: mapsRepository,
+            dressPins: mapsBuilder.dressPins,
+            imagePipeline: imagePipeline,
+            iconCatalog: Self.mapIconProvider,
+            previewCatalog: Self.mapPreviewProvider,
+            locator: currentCountry,
+            areas: Self.postPlaceAreas,
+            defaults: postPlaceDefaults,
+            // The same ceilings the publish reads (`PostPlaceGate`), so the
+            // row says what will be sent.
+            rules: { [profileRepository, teenProtections, environment] in
+                guard let sharing = try? await profileRepository.locationSharing() else { return nil }
+                return PostPlaceRules(
+                    isMinor: teenProtections.isMinor, isCityLevel: sharing.cityLevel, isGhost: sharing.ghost,
+                    serverKeepsLevels: environment.isMock
+                )
+            },
+            firstRules: { [teenProtections, environment] in
+                PostPlaceRules(
+                    isMinor: teenProtections.isMinor, isCityLevel: false, isGhost: false,
+                    serverKeepsLevels: environment.isMock
+                )
+            },
+            analyticsConsent: { [accountRepository] in await Self.analyticsConsent(from: accountRepository) },
+            viewerEvents: viewerEvents,
+            makeLocationSharing: { [unowned self] in self.settingsFeature.makeLocationSharingViewController() }
+        ))
+    }
+
+    func makeMapsFeature() -> MapsFeatureBuilder {
         let standIns = mapStandIns()
         return MapsFeatureBuilder(dependencies: .init(
             repository: mapsRepository,

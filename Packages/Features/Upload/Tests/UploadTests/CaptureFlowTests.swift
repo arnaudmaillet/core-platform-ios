@@ -658,7 +658,7 @@ struct CaptureFlowTests {
     @Test func theLibraryShortcutPushesThePickerWithAWayBack() throws {
         let builder = UploadFeatureBuilder(
             composer: RecordingComposer(), textPostScreens: { NoTextPosts() }, fakeLibraryClips: nil,
-            placeSuggestions: nil, drafts: .forTest()
+            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
         )
         let navigation = try #require(builder.makeCameraViewController() as? UINavigationController)
         let camera = try #require(navigation.viewControllers.first as? CaptureViewController)
@@ -673,7 +673,7 @@ struct CaptureFlowTests {
     @Test func theCameraNamesTheSoundItWasOpenedWith() throws {
         let builder = UploadFeatureBuilder(
             composer: RecordingComposer(), textPostScreens: { NoTextPosts() }, fakeLibraryClips: nil,
-            placeSuggestions: nil, drafts: .forTest()
+            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
         )
         let song = VideoSoundtrack(fileURL: URL(fileURLWithPath: "/tmp/song.m4a"), title: "Veridis Quo")
         let navigation = try #require(builder.makeCameraViewController(soundtrack: song) as? UINavigationController)
@@ -1056,7 +1056,7 @@ struct CaptureFlowTests {
         let builder = UploadFeatureBuilder(
 
             composer: RecordingComposer(), textPostScreens: { NoTextPosts() }, fakeLibraryClips: nil,
-            placeSuggestions: nil, drafts: .forTest()
+            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
 
         )
         _ = builder.makeCameraViewController()
@@ -1360,7 +1360,7 @@ struct CaptureFlowTests {
         let composer = RecordingComposer()
         let builder = UploadFeatureBuilder(
             composer: composer, textPostScreens: { NoTextPosts() }, fakeLibraryClips: nil,
-            placeSuggestions: nil, drafts: .forTest()
+            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
         )
         let navigation = try #require(builder.makeCameraViewController() as? UINavigationController)
         #expect(navigation.modalPresentationStyle == .fullScreen)
@@ -1403,7 +1403,7 @@ struct CaptureFlowTests {
     @Test func theEditorAndTheFinalisationScreenHoldTheCapturesFile() async throws {
         let builder = UploadFeatureBuilder(
             composer: RecordingComposer(), textPostScreens: { NoTextPosts() }, fakeLibraryClips: nil,
-            placeSuggestions: nil, drafts: .forTest()
+            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
         )
         let navigation = try #require(builder.makeCameraViewController() as? UINavigationController)
         let camera = try #require(navigation.viewControllers.first as? CaptureViewController)

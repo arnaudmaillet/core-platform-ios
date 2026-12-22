@@ -3,6 +3,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import CoreStorage
 import Foundation
 import Testing
 @testable import ProfileData
@@ -50,6 +51,21 @@ struct LocationSharingTests {
     @Test func theScreenExplains() {
         #expect(LocationSharingViewController.footer(.ghost).contains("leave everyone else's map"))
         #expect(LocationSharingViewController.footer(.precision).contains("never at the exact spot"))
-        #expect(LocationSharingViewController.planned == ["Who can see your location", "Add your location to new posts by default"])
+        #expect(LocationSharingViewController.planned == ["Who can see your location"])
+    }
+
+    /// "Add your location to new posts by default" (#3102): the composers' own
+    /// starting level, on this device, per profile.
+    @Test func theNewPostsSwitchIsTheComposersDefault() throws {
+        let defaults = try #require(UserDefaults(suiteName: "location-sharing-\(UUID().uuidString)"))
+        let scope = StorageScope(owner: .member(account: "a", profile: "one"))
+        let store = PostPlaceDefaultStore(defaults: defaults, scope: scope)
+        #expect(store.startsOnMap && store.level == .neighbourhood)
+        store.startsOnMap = false
+        #expect(store.level == .offMap)
+        #expect(LocationSharingViewController.newPosts == "Add your location to new posts by default")
+        #expect(LocationSharingViewController.footer(.newPosts).contains("around your neighbourhood"))
+        scope.owner = .member(account: "a", profile: "two")
+        #expect(store.startsOnMap, "another profile keeps its own")
     }
 }

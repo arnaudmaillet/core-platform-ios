@@ -42,7 +42,7 @@ struct UploadFeatureBuilderTests {
         let composer = RecordingComposer()
         let builder = UploadFeatureBuilder(
             composer: composer, textPostScreens: { screens }, fakeLibraryClips: nil,
-            placeSuggestions: nil, drafts: .forTest()
+            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
         )
 
         _ = builder.makeTextPostViewController()
@@ -64,7 +64,7 @@ struct UploadFeatureBuilderTests {
     @Test func theMediaEntryOpensThePickerFullScreen() throws {
         let builder = UploadFeatureBuilder(
             composer: RecordingComposer(), textPostScreens: { RecordingTextPostScreens() }, fakeLibraryClips: nil,
-            placeSuggestions: nil, drafts: .forTest()
+            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
         )
         let navigation = try #require(builder.makeMediaUploadViewController() as? UINavigationController)
         let root = try #require(navigation.viewControllers.first)
@@ -82,7 +82,7 @@ struct UploadFeatureBuilderTests {
     @Test func theCameraOpensFullScreenWithoutAStatusBar() throws {
         let builder = UploadFeatureBuilder(
             composer: RecordingComposer(), textPostScreens: { RecordingTextPostScreens() }, fakeLibraryClips: nil,
-            placeSuggestions: nil, drafts: .forTest()
+            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
         )
         let navigation = try #require(builder.makeCameraViewController() as? UINavigationController)
         #expect(navigation.modalPresentationStyle == .fullScreen)

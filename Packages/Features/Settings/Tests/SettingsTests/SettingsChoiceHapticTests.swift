@@ -1,5 +1,6 @@
 import AppPreferences
 import DesignSystem
+import CoreStorage
 import Foundation
 import Testing
 import UIKit
@@ -61,7 +62,7 @@ struct SettingsChoiceHapticTests {
     }
 
     @Test func locationSharingTicksPerChange() async throws {
-        let screen = LocationSharingViewController(manager: Location())
+        let screen = LocationSharingViewController(manager: Location(), postPlaces: PostPlaceDefaultStore(scope: StorageScope()))
         screen.loadViewIfNeeded()
         try #require(await settle { screen.debugShownSettings != nil })
         let played = ticks { next in

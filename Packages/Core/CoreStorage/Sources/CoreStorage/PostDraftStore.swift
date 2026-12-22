@@ -1,3 +1,4 @@
+import CoreModels
 import Foundation
 
 /// A post the viewer started and kept for later.
@@ -9,6 +10,9 @@ public struct PostDraft: Codable, Equatable, Sendable, Identifiable {
     /// The voice the post starts with, when it has one (#2209). A draft saved
     /// before voices decodes with none.
     public let voice: Voice?
+    /// Where the post stands on the map, and how precisely (#3102). A draft
+    /// saved before the choice decodes with none.
+    public let place: PostPlaceChoice?
 
     /// A kept take: its file, in the store's own folder, and what its paused
     /// bar shows without opening it.
@@ -26,7 +30,11 @@ public struct PostDraft: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
-    public init(id: String = UUID().uuidString, text: String, updatedAtMS: Int64, voice: Voice? = nil) {
+    public init(
+        id: String = UUID().uuidString, text: String, updatedAtMS: Int64, voice: Voice? = nil,
+        place: PostPlaceChoice? = nil
+    ) {
+        self.place = place
         self.id = id
         self.text = text
         self.updatedAtMS = updatedAtMS
@@ -135,7 +143,8 @@ public final class PostDraftStore {
     /// draft holds now.
     @discardableResult
     public func save(
-        _ text: String, voice: PostDraftVoiceTake? = nil, replacing id: String? = nil, now: Date = Date()
+        _ text: String, voice: PostDraftVoiceTake? = nil, place: PostPlaceChoice? = nil,
+        replacing id: String? = nil, now: Date = Date()
     ) -> PostDraft? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || voice != nil else { return nil }
@@ -152,7 +161,8 @@ public final class PostDraftStore {
             id: id ?? UUID().uuidString,
             text: trimmed,
             updatedAtMS: Int64(now.timeIntervalSince1970 * 1000),
-            voice: kept
+            voice: kept,
+            place: place
         )
         drafts.removeAll { $0.id == saved.id }
         drafts.insert(saved, at: 0)

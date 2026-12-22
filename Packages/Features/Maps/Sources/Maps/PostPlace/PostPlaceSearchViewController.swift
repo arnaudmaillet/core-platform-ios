@@ -1,20 +1,16 @@
 import CoreModels
 import DesignSystem
-import FeedInterface
 import MapKit
 import UIKit
 
-/// Where a showcase stands on the map (#2216): a search field and the places
-/// it finds, pushed on the Text Post sheet's stack as its Drafts list is.
+/// A post's place, found by its name (#2216, #3102): a search field and the
+/// places it finds, pushed on the "On the map" sheet's stack.
 ///
-/// ⚠️ **THE SMALLEST PLACE STEP, AND THE APP'S FIRST.** Nothing in the app
-/// picked a place before — the create request's `location` went unused —
-/// so this is MapKit's own search (`MKLocalSearchCompleter` for the rows,
-/// `MKLocalSearch` for the chosen one's point), with no map and no current
-/// location: a typed "Bercy skatepark" is the whole job. A richer picker
-/// (nearby places, a map to drop a pin on) can replace it behind
-/// `onPick` without touching the composer.
-final class ShowcasePlacePickerViewController: UIViewController {
+/// MapKit's own search (`MKLocalSearchCompleter` for the rows,
+/// `MKLocalSearch` for the chosen one's point), with no current location: a
+/// typed "Bercy skatepark" is the whole job. A point no name finds is touched
+/// on the sheet's map instead.
+final class PostPlaceSearchViewController: UIViewController {
     /// The place chosen: the host takes it and pops this screen.
     var onPick: ((PostPlace) -> Void)?
 
@@ -26,9 +22,9 @@ final class ShowcasePlacePickerViewController: UIViewController {
     /// The search resolving a chosen row, so a second tap waits for it.
     private var resolving: MKLocalSearch?
 
-    init() {
+    init(title: String) {
         super.init(nibName: nil, bundle: nil)
-        title = "Add a Place"
+        self.title = title
     }
 
     @available(*, unavailable)
@@ -36,7 +32,7 @@ final class ShowcasePlacePickerViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = Surface.sheet(Surface.page)
         completer.delegate = self
         // Places people go — a skatepark, a café, a street — not every
         // address a query could mean.
@@ -85,7 +81,7 @@ final class ShowcasePlacePickerViewController: UIViewController {
     }
 
     static let cellID = "place"
-    static let idleText = "Your post shows on the map at the place you choose."
+    static let idleText = "Marks where the post was made, not where you are."
     static let emptyText = "No places found."
     static let failedText = "Couldn't find that place. Try another search."
 
@@ -133,7 +129,7 @@ final class ShowcasePlacePickerViewController: UIViewController {
     }
 }
 
-extension ShowcasePlacePickerViewController: @preconcurrency MKLocalSearchCompleterDelegate {
+extension PostPlaceSearchViewController: @preconcurrency MKLocalSearchCompleterDelegate {
     func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         results = completer.results
         tableView.reloadData()
@@ -149,7 +145,7 @@ extension ShowcasePlacePickerViewController: @preconcurrency MKLocalSearchComple
     }
 }
 
-extension ShowcasePlacePickerViewController: UITableViewDataSource, UITableViewDelegate {
+extension PostPlaceSearchViewController: UITableViewDataSource, UITableViewDelegate {
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { results.count }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -173,6 +169,6 @@ extension ShowcasePlacePickerViewController: UITableViewDataSource, UITableViewD
 
 // MARK: - How it is left (#1144)
 
-extension ShowcasePlacePickerViewController: StackScreen {
+extension PostPlaceSearchViewController: StackScreen {
     var leaving: ScreenLeaving { .nativeBack }
 }

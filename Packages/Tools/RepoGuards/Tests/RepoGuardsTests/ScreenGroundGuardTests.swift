@@ -37,6 +37,7 @@ struct ScreenGroundGuardTests {
         "WalletSheetViewController": "a sheet",
         "ToastMessageSheet": "a sheet",
         "CountryUnlockSheetViewController": "a sheet",
+        "PostPlaceSheetViewController": "a sheet",
         "SoundSheetViewController": "a sheet",
         "SearchFilterSheetViewController": "a sheet",
         "AppealComposerViewController": "a sheet",

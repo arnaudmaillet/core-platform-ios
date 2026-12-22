@@ -8,4 +8,5 @@ import UIKit
 extension CountryShopViewController: GroundedScreen { public var ground: ScreenGround { .content } }
 /// Media: the map, full screen.
 extension MapsViewController: GroundedScreen { var ground: ScreenGround { .media } }
+extension PostPlaceSearchViewController: GroundedScreen { var ground: ScreenGround { .content } }
 extension ShopStorefrontViewController: GroundedScreen { public var ground: ScreenGround { .content } }

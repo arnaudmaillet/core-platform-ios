@@ -136,7 +136,7 @@ final class DraftKeeper: PostDraftKeeping {
         post.title = draft.title.isEmpty ? nil : draft.title
         post.caption = draft.caption.isEmpty ? nil : draft.caption
         post.settings = StoredPost.Settings(draft.settings)
-        post.place = draft.placeChoice == PostPlaceChoice() ? nil : draft.placeChoice
+        post.place = draft.placeChoice
         return (post, files)
     }
 
