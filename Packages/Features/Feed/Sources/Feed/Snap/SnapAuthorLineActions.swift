@@ -16,8 +16,8 @@ import UIKit
 ///   (`SnapAuthorLineView.setActions`); the three slots share it equally, so
 ///   the icons are evenly spread and the star stands on the half's axis.
 /// - **The order** (the owner, 2026-12-21): the heart first, by the name,
-///   then the star, then share. 💬 is not here: the page's comment row is
-///   (#3056, `SnapFooterCommentBar`).
+///   then the star, then share. 💬 is not here: it is the
+///   toolbar's read item (#3090, `SnapPageToolbar`).
 /// - **24 pt icons** in slots never narrower than a 44 pt target; two
 ///   targets may overlap, and the slot whose centre is nearer takes the touch.
 /// - **The icons are controls** (#2777, role 1): outline at rest, filled when

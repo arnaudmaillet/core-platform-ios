@@ -1,25 +1,24 @@
 import CoreGraphics
 import Foundation
 
-/// What a text page's toolbar shows (#2844, the owner 2026-12-11), the sound
-/// sheet's and someone's profile's layout:
+/// What a text page's toolbar shows of its stream (#2844, the owner
+/// 2026-12-11; one item per function since #3090):
 ///
 /// ```
-///   [↑↓]  [═══ 41 more comments ═══]  [💬]
+///   [↑↓]  [ Add a comment…            ]  [💬 12]
 /// ```
 ///
 /// - **The arrow** takes the reader to either end of what is loaded: ↓ while
 ///   they are in the list's upper part, ↑ once they have gone down. It is in
 ///   the bar only when it can be used (#3020, the owner 2026-12-18, which
 ///   reverses #2844's "greyed, never hidden"): the list unlocked
-///   (`TextPageScrollLock`) and taller than its room. Otherwise the bar is
-///   `[═══ 41 more comments ═══] [💬]`, and UIKit morphs it as the jump comes
-///   or goes (`SnapTextPageToolbar`).
-/// - **The centre** loads the next comments into the same list: Popular's
-///   next threads appended below, Recent's older page above.
-/// - **💬** is the composer's: it holds no state.
+///   (`TextPageScrollLock`) and taller than its room.
+/// - **The read item**, trailing, loads the next comments into the same list
+///   — Popular's next threads appended below, Recent's older page above — and
+///   counts those not shown yet; with none left, it leaves the bar.
+/// - **The field** is the composer's: it holds no state.
 ///
-/// Drawn by the screen's toolbar (`SnapTextPageToolbar`), dressed in place.
+/// Drawn by the screen's toolbar (`SnapPageToolbar`), dressed in place.
 struct TextPageToolbarState: Equatable {
     enum Arrow: Equatable {
         /// To the end of what is loaded.
@@ -31,21 +30,28 @@ struct TextPageToolbarState: Equatable {
     var arrow: Arrow
     /// The jump can be used — and so it is in the bar (#3020).
     var arrowEnabled: Bool
-    var moreTitle: String
+    /// The comments a tap on the read item shows: nil while unknown, 0 with
+    /// nothing left.
+    var moreCount: Int64?
+    /// The read item can be used.
     var moreEnabled: Bool
     /// The tap is waiting for a page still on its way: the bar's loader in
-    /// the word's glyph place, the word kept (#1775).
+    /// the glyph's place, the count kept (#1775).
     var moreBusy: Bool
+
+    /// Whether the read item is in the bar (#3090): only when it can be used,
+    /// and while the page its tap asked for is on its way.
+    var showsMore: Bool { moreEnabled || moreBusy }
 
     /// Before the page has said anything: nothing to scroll, nothing counted.
     static let resting = TextPageToolbarState(
-        arrow: .down, arrowEnabled: false, moreTitle: "More comments", moreEnabled: false, moreBusy: false
+        arrow: .down, arrowEnabled: false, moreCount: nil, moreEnabled: false, moreBusy: false
     )
 }
 
 /// The toolbar's arithmetic (#2844). Pure, for tests (`TextPageToolbarRuleTests`).
 enum TextPageToolbarRule {
-    /// About ten threads per tap of the centre item (the owner, 2026-12-11):
+    /// About ten threads per tap of the read item (the owner, 2026-12-11):
     /// the one place the number is set.
     static let threadsPerLoad = 10
 
@@ -66,28 +72,16 @@ enum TextPageToolbarRule {
         return (progress < 0.5 ? .down : .up, true)
     }
 
-    /// The centre's words: the post's known count less what the list shows.
+    /// What the read item counts: the post's known count less what the list
+    /// shows — nil while that is unknown, or behind what is shown.
     /// - Parameters:
     ///   - total: the post's comment count, nil while unknown.
     ///   - shown: the comments the list shows.
     ///   - hasMore: more can be loaded (held, or on the server).
-    ///   - hasLoadedMore: the reader loaded at least once already.
-    static func moreTitle(
-        total: Int64?, shown: Int, hasMore: Bool, hasLoadedMore: Bool
-    ) -> (title: String, enabled: Bool) {
-        let held = Int64(shown)
-        guard hasMore else {
-            let all = max(total ?? held, held)
-            switch all {
-            case ...0: return ("No comments", false)
-            case 1: return ("1 comment", false)
-            default: return ("All \(all.formatted()) comments", false)
-            }
-        }
-        guard let total, total > held else { return ("More comments", true) }
-        let left = total - held
-        guard !hasLoadedMore else { return ("Load more · \(left.formatted()) left", true) }
-        return (left == 1 ? "1 more comment" : "\(left.formatted()) more comments", true)
+    static func more(total: Int64?, shown: Int, hasMore: Bool) -> (count: Int64?, enabled: Bool) {
+        guard hasMore else { return (0, false) }
+        guard let total, total > Int64(shown) else { return (nil, true) }
+        return (total - Int64(shown), true)
     }
 
     /// Where the list lands after an append: the first new comment's top

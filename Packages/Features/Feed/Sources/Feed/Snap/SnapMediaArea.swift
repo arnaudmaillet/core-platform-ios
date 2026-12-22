@@ -13,7 +13,7 @@ import UIKit
 ///   │ picture  │  the area: the screen's top (under the status bar and ‹)
 ///   │          │  down to the strip's BOTTOM edge; framed in it
 ///   │══════════│  ← the page strip (#2252), drawn ON the picture
-///   │( Add… )💬│  ← the comment row on the picture's mirror (`SnapBarGround`)
+///   │( Add… )💬│  ← the toolbar over the picture's mirror (`SnapBarGround`)
 ///   └──────────┘
 /// ```
 ///
@@ -69,7 +69,7 @@ enum SnapMediaArea {
         let offset: CGFloat = switch strip {
         case .own: SnapChromeGeometry.pageBarCenterOffset()
         case let .midway(scale):
-            SnapChromeGeometry.midwayPageBarCenterOffset(safeAreaBottom: safeAreaBottom, scale: scale)
+            SnapChromeGeometry.midwayPageBarCenterOffset(scale: scale)
         }
         return marginsAboveBottom - offset - SnapMediaPageBarView.thickness / 2
     }

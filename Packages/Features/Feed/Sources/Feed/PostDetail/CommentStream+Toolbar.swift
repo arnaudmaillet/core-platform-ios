@@ -16,7 +16,7 @@ import UIKit
 ///   page above without moving what is on screen — the anchoring it has
 ///   (`renderCommentsNow`, `applyStream`'s hold, or its pinned end).
 /// - **While the list is locked** (`TextPageScrollLock`) the arrow is out
-///   of the bar (#3020), and the centre's tap unlocks it too: a page that already holds
+///   of the bar (#3020), and the read item's tap unlocks it too: a page that already holds
 ///   everything, more than its room shows, unlocks onto the first thread the
 ///   toolbar hides. The next ranked page is asked for ahead only once the
 ///   reader reads on: the opening asked for one screenful
@@ -41,14 +41,18 @@ extension CommentStream {
         let arrow = TextPageToolbarRule.arrow(
             offset: collectionView.contentOffset.y, top: top, tail: tailOffset, locked: locked
         )
-        let more = TextPageToolbarRule.moreTitle(
-            total: host.postCommentCount, shown: shownCommentCount, hasMore: hasMoreToLoad, hasLoadedMore: hasLoadedMore
+        var more = TextPageToolbarRule.more(
+            total: host.postCommentCount, shown: shownCommentCount, hasMore: hasMoreToLoad
         )
-        // Locked over rows the toolbar hides, the centre unlocks onto them.
-        let unlocksHidden = locked && !streamFitsItsRoom
+        // Locked over rows the toolbar hides, with nothing more to load, the
+        // read item unlocks onto them — and counts them.
+        if !more.enabled, locked, !streamFitsItsRoom {
+            let hidden = hiddenCommentCount
+            more = (hidden > 0 ? Int64(hidden) : nil, true)
+        }
         return TextPageToolbarState(
-            arrow: arrow.arrow, arrowEnabled: arrow.enabled, moreTitle: more.title,
-            moreEnabled: more.enabled || unlocksHidden, moreBusy: isLoadingMore
+            arrow: arrow.arrow, arrowEnabled: arrow.enabled, moreCount: more.count,
+            moreEnabled: more.enabled, moreBusy: isLoadingMore
         )
     }
 
@@ -66,10 +70,6 @@ extension CommentStream {
         }
     }
 
-    private var hasLoadedMore: Bool {
-        kind == .popular ? extraThreads > 0 : earlierPagesAsked > 0
-    }
-
     private var isLoadingMore: Bool {
         kind == .popular ? landsOnThread != nil : host.viewModel.olderCommentsLoad == .loading
     }
@@ -83,14 +83,13 @@ extension CommentStream {
         scrollGently(to: target)
     }
 
-    /// The centre: Popular's next threads below, Recent's older page above.
+    /// The read item: Popular's next threads below, Recent's older page above.
     /// `unlocking`: the tap unlocked the list — with nothing more to load,
     /// Popular lands on the first thread the toolbar hid.
     func loadMoreFromToolbar(unlocking: Bool = false) {
         switch kind {
         case .recent:
             guard host.viewModel.hasOlderComments, host.viewModel.olderCommentsLoad != .loading else { return }
-            earlierPagesAsked += 1
             host.viewModel.loadMoreComments()
         case .popular:
             guard landsOnThread == nil else { return }
@@ -135,6 +134,19 @@ extension CommentStream {
         return PopularCommentsCut.threads(of: rows) { item in
             if case .comment(let id) = item { return models[id]?.parentID == nil }
             return false
+        }
+    }
+
+    /// The comments of the rows that end below the room, under the toolbar.
+    private var hiddenCommentCount: Int {
+        let visibleEnd = collectionView.contentOffset.y + collectionView.bounds.height
+            - collectionView.adjustedContentInset.bottom
+        return streamDataSource.snapshot().itemIdentifiers.reduce(0) { sum, item in
+            let counted = Self.commentsCounted(by: item)
+            guard counted > 0, let path = streamDataSource.indexPath(for: item),
+                  let frame = collectionView.layoutAttributesForItem(at: path)?.frame,
+                  frame.maxY > visibleEnd + 0.5 else { return sum }
+            return sum + counted
         }
     }
 

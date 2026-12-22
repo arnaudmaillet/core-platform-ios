@@ -21,6 +21,8 @@ import UIKit
 /// - **R5 — wide items** are `stretched(…)`: a plain view whose bubble the
 ///   BAR draws (glass, press, `.prominent` tint), stretched to the free width
 ///   — never a `UIButton` with a glass of its own (`hidesSharedBackground`).
+///   A field that opens a composer is one too, its words leading
+///   (`field(…)`, #3090).
 /// - **R6 — complex containers** (a person pill, the wallet badge, a
 ///   selector strip, a search field) are `container(id:view:)`, and only
 ///   those: a view a stock item cannot draw.
@@ -107,6 +109,33 @@ public enum BarItems {
         return (item, label)
     }
 
+    /// A field that opens a composer (#3090): the bar's stretched item
+    /// reading as one — its placeholder leading, regular, in the bar's
+    /// secondary ink (`placeholderInk`). It never takes the keyboard itself.
+    ///
+    /// ⚠️ IT LEAVES THE SCREEN'S LEADING EDGE TO THE BACK SWIPE: the item
+    /// leads the bar, so on a narrow phone it reaches into the edge a back
+    /// swipe starts from (`StretchedBarLabel.backSwipeEdge`).
+    public static func field(
+        id: String, placeholder: String, height: CGFloat = bubbleHeight, action: @escaping () -> Void
+    ) -> (item: UIBarButtonItem, label: StretchedBarLabel) {
+        let label = StretchedBarLabel(title: placeholder, ink: placeholderInk, weight: .regular, action: action)
+        label.stretches = true
+        label.leadsItsWords = true
+        label.leavesBackSwipeEdge = true
+        let tall = label.heightAnchor.constraint(equalToConstant: height)
+        tall.priority = .init(999)
+        tall.isActive = true
+        let item = UIBarButtonItem(customView: label)
+        item.identifier = id
+        return (item, label)
+    }
+
+    /// A field's placeholder: the label's ink, stepped back. Not
+    /// `.secondaryLabel`, which the bar's glass dims once more: over black it
+    /// read about a third of white (the simulator, 2026-12-22).
+    static let placeholderInk = UIColor.label.withAlphaComponent(0.7)
+
     /// A kept stretched item's new state, IN PLACE (#2331): its word, its
     /// glyph, its loader, and its prominence — the bar's `.prominent` tint on
     /// the item, the ink on the label, as `stretched(…)` makes them. No new
@@ -138,7 +167,10 @@ public enum BarItems {
             title: title, image: image, ink: ink, textStyle: textStyle, weight: .regular, action: action
         )
         // As wide as its content and margins (`intrinsicContentSize`): a
-        // view with no width of its own is stretched by the bar.
+        // view with no width of its own is stretched by the bar. Its glyph
+        // alone (an empty word) stands in an icon's round bubble, the bar's
+        // glass running past the view on each side.
+        label.minimumWidth = bubbleHeight - 2 * SelectorCapsuleMetrics.platterOverhang
         label.setContentHuggingPriority(.required, for: .horizontal)
         let tall = label.heightAnchor.constraint(equalToConstant: height)
         tall.priority = .init(999)
@@ -418,6 +450,7 @@ public final class StretchedBarLabel: UIView {
         set {
             guard newValue != label.text else { return }
             label.text = newValue
+            label.isHidden = newValue.isEmpty
             accessibilityLabel = newValue
             invalidateIntrinsicContentSize()
         }
@@ -474,6 +507,42 @@ public final class StretchedBarLabel: UIView {
         }
     }
 
+    /// The least it is ever wide, margins included (`BarItems.labeled`: a
+    /// glyph whose word is gone, #3090).
+    var minimumWidth: CGFloat = 0 {
+        didSet {
+            guard minimumWidth != oldValue else { return }
+            invalidateIntrinsicContentSize()
+        }
+    }
+
+    /// Its words lead, as a field's (`BarItems.field`), instead of standing
+    /// centred.
+    public var leadsItsWords = false {
+        didSet {
+            guard leadsItsWords != oldValue else { return }
+            centred.isActive = !leadsItsWords
+            leading.isActive = leadsItsWords
+        }
+    }
+
+    private lazy var centred = content.centerXAnchor.constraint(equalTo: centerXAnchor)
+    private lazy var leading = content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.md)
+
+    /// Touches that start on the screen's leading edge are the back swipe's,
+    /// never this item's.
+    public var leavesBackSwipeEdge = false
+    /// How far in from the screen's leading edge a back swipe may start.
+    static let backSwipeEdge: CGFloat = 24
+
+    override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard super.point(inside: point, with: event) else { return false }
+        guard leavesBackSwipeEdge, let window else { return true }
+        let x = convert(point, to: nil).x
+        let fromLeading = effectiveUserInterfaceLayoutDirection == .rightToLeft ? window.bounds.width - x : x
+        return fromLeading >= Self.backSwipeEdge
+    }
+
     /// Off: dimmed, and a tap does nothing — as a disabled control.
     public var isEnabled = true {
         didSet {
@@ -493,6 +562,7 @@ public final class StretchedBarLabel: UIView {
         self.isBusy = busy
         super.init(frame: .zero)
         label.text = title
+        label.isHidden = title.isEmpty
         label.textColor = ink
         label.font = UIFont.scaledFont(forTextStyle: textStyle, weight: weight)
         label.adjustsFontForContentSizeCategory = true
@@ -512,11 +582,16 @@ public final class StretchedBarLabel: UIView {
         content.addArrangedSubview(label)
         content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(content)
-        NSLayoutConstraint.activate([
-            content.centerXAnchor.constraint(equalTo: centerXAnchor),
-            content.centerYAnchor.constraint(equalTo: centerYAnchor),
+        // The word's margins, which a glyph alone in a round bubble gives up
+        // (`intrinsicContentSize`).
+        let margins = [
             content.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: Spacing.md),
-        ])
+            content.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Spacing.md),
+        ]
+        margins.forEach { $0.priority = .init(999) }
+        NSLayoutConstraint.activate(
+            [centred, content.centerYAnchor.constraint(equalTo: centerYAnchor)] + margins
+        )
         isAccessibilityElement = true
         accessibilityLabel = title
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
@@ -563,7 +638,9 @@ public final class StretchedBarLabel: UIView {
     /// (a `stretched` one asks, at a higher priority than it hugs, for more).
     override public var intrinsicContentSize: CGSize {
         let fitted = content.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        let width = ceil(fitted.width) + 2 * Spacing.md
+        // A glyph alone takes its round bubble (`minimumWidth`), no margins.
+        let margins = label.isHidden && minimumWidth > 0 ? 0 : 2 * Spacing.md
+        let width = max(ceil(fitted.width) + margins, minimumWidth)
         return CGSize(width: min(width, maximumWidth ?? width), height: UIView.noIntrinsicMetric)
     }
 
@@ -590,5 +667,7 @@ public final class StretchedBarLabel: UIView {
     public func debugTap() { tapped() }
     /// Whether the loader turns, for tests.
     public var debugIsLoading: Bool { loader?.isAnimating ?? false }
+    /// Where the word stands in it, for tests.
+    var debugWordFrame: CGRect { label.convert(label.bounds, to: self) }
     #endif
 }

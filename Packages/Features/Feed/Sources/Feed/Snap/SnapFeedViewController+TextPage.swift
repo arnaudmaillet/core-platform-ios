@@ -9,7 +9,8 @@ import UIKit
 /// post drawn as its list card, wired to the page's own actions — the same
 /// stake, save, share and follow a media page's column and bars use, so a
 /// like on the card is the page's like. The page's bars carry no balance,
-/// and its toolbar is its own (#2844, `SnapTextPageToolbar`): no composer bar.
+/// and its toolbar reads on into its comments (#2844, `SnapPageToolbar`): no
+/// composer bar.
 extension SnapFeedViewController {
     /// The card `id`'s comments panel draws in place of its caption row, nil
     /// on a media page.
@@ -57,15 +58,10 @@ extension SnapFeedViewController {
     /// mounted (#2855). Its soft bottom edge is the page's own, sliding with
     /// it (`PostDetailEngagedLayout.pagePocket`): the screen's toolbar names
     /// no list for an edge of its own.
-    /// The text page's run changed (#3020): the jump came or went.
-    func textPageToolbarRunChanged() {
-        toolbarComposer.refreshTextPageRun()
-    }
-
     func followTextPageToolbar(of detail: PostDetailViewController?, for id: PostID) {
-        detail?.textPage.onToolbarChange = { [weak self] _ in self?.textPageToolbar.refresh(for: id) }
+        detail?.textPage.onToolbarChange = { [weak self] _ in self?.pageToolbar.refresh(for: id) }
         detail?.onVisibleStreamChange = { [weak detail] _ in detail?.syncTextPageToolbar() }
-        textPageToolbar.refresh(for: id)
+        pageToolbar.refresh(for: id)
     }
 
     /// The card's controls, the page's actions on `id`.
@@ -93,7 +89,7 @@ extension SnapFeedViewController {
             }
         }
         card.onShareTapped = { [weak self] in self?.presentShareSheet(for: id) }
-        // 💬: the quick composer, as the toolbar's (#2844) — the comments are this page.
+        // 💬: the quick composer, as the toolbar's field (#3090) — the comments are this page.
         card.onCommentsTapped = { [weak self] in self?.textPagePanel(for: id)?.textPage.openComposer() }
         card.authorMenuActions = { [weak self] in self?.captionCardMenuActions(for: id) ?? [] }
         bindCaptionCardAuthor(card, to: id)
@@ -154,4 +150,20 @@ extension SnapFeedViewController {
     }
 }
 
-extension SnapFeedViewController: SnapTextPageToolbarHost {}
+/// The page's toolbar (#3090): a media page's doors, its bars' own
+/// (`SnapLayoutBars`), and the run handed over again.
+extension SnapFeedViewController: SnapPageToolbarHost {
+    var takesVoiceComments: Bool { viewModel.acceptsVoiceComments }
+
+    func composeComment(on id: PostID, from field: UIView) {
+        layoutBars.openComments(for: id, from: field)
+    }
+
+    func holdVoiceComment(_ event: CommentsInputBar.VoiceHoldEvent, on id: PostID, field: UIView) {
+        layoutBars.quickComment.holdVoice(event, for: id, on: field)
+    }
+
+    func openCommentsSheet(for id: PostID) { layoutBars.openCommentsSheet(for: id) }
+
+    func pageToolbarRunChanged() { toolbarComposer.refreshRun() }
+}

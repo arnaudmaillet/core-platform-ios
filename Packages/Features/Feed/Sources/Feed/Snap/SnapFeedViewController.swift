@@ -280,8 +280,8 @@ final class SnapFeedViewController: UIViewController {
     /// front and the bar's presence (`SnapToolbarComposer`), the only writer of
     /// `toolbarItems`. Built on first use; building it does nothing else.
     private(set) lazy var toolbarComposer = SnapToolbarComposer(host: self)
-    /// A text page's toolbar items (`SnapTextPageToolbar`, #2844), which the composer hands over.
-    private(set) lazy var textPageToolbar = SnapTextPageToolbar(host: self)
+    /// The page's toolbar items (`SnapPageToolbar`, #2844, #3090), which the composer hands over.
+    private(set) lazy var pageToolbar = SnapPageToolbar(host: self)
     /// The author pill: the pill itself, its landing install, the follow,
     /// both bars' pill widths and the comments' day (`SnapAuthorBar`). Built
     /// on first use; building it does nothing else.
@@ -327,7 +327,7 @@ final class SnapFeedViewController: UIViewController {
     private(set) lazy var chromeThemeLender = SnapChromeThemeLender(host: self)
     /// The ♥'s reaction rail (#3077, `SnapReactionRail`). Built on first use.
     private(set) lazy var reactionRail = SnapReactionRail.simulated(host: self)
-    /// #2651's bars: the top bar alone, an empty toolbar (`SnapLayoutBars`).
+    /// #2651's bars: the top bar alone, and the comments' doors (`SnapLayoutBars`).
     private(set) lazy var layoutBars = SnapLayoutBars(host: self)
     /// The sound sheet: its sections and tiles, what it covers and pauses,
     /// and the post a tile brings to the screen (`SnapSoundSheetPresenter`).
@@ -1629,10 +1629,10 @@ final class SnapFeedViewController: UIViewController {
         }
     }
 
-    /// Comment streams land on exactly the cell showing that post; each
-    /// surface applies its own gate from there. A cell that's gone by now
-    /// re-pulls at reconfigure.
+    /// Comment streams land on exactly the cell showing that post (each surface applies its own gate;
+    /// a cell gone by now re-pulls at reconfigure), and on the toolbar's count.
     private func updateVisibleStreams(for id: PostID, streams: FeedViewModel.CommentStreams) {
+        pageToolbar.refresh(for: id)
         guard let indexPath = dataSource.indexPath(for: id),
               let cell = collectionView.cellForItem(at: indexPath) as? SnapFeedCell else { return }
         cell.updateCommentStreams(streams)
@@ -1984,10 +1984,10 @@ final class SnapFeedViewController: UIViewController {
         // The pill changes owner with the picture (#1791): one rule — the
         // page covering most of the screen — so the author and the clip
         // change hands on the same frame, in either direction — and the
-        // toolbar with them, gone over a text page (#2704). Drawn first, so
-        // the author's swap re-installs into the bar it set.
+        // toolbar's targets with them (#3090). Drawn first, so the author's
+        // swap re-installs into the bar it set.
         if let owner, orderedIDs.indices.contains(owner), let model = modelsByID[orderedIDs[owner]] {
-            toolbarComposer.refreshTextPage(for: model, animated: true)
+            toolbarComposer.refreshPage(for: model, animated: true)
             authorBar.showAuthor(model)
         }
     }
@@ -2931,10 +2931,6 @@ extension SnapFeedViewController: SnapPostActionsHost {}
 // MARK: - The warm planner's host (#2514)
 
 extension SnapFeedViewController: SnapWarmPlannerHost {}
-
-// MARK: - The chrome theme's host (#2514)
-
-extension SnapFeedViewController: SnapChromeThemeLenderHost {}
 
 // MARK: - The sound sheet's host (#2514)
 

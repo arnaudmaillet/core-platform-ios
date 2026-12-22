@@ -76,8 +76,8 @@ extension PostDetailViewController: PostDetailFeedPagingHost {
     var feedPage: FeedPage? { feedPaging.page }
 
     /// ⚠️ A TEXT PAGE IN ITS FEED HAS NO COMPOSER BAR (#2844): the screen's
-    /// toolbar stands in its place and loads the comments, and 💬 opens the
-    /// quick composer (`textPage`). The streams' bottom clears the toolbar
+    /// toolbar stands in its place, its field opening the quick composer and
+    /// its read item loading the comments (`textPage`, #3090). The streams' bottom clears the toolbar
     /// (`PostDetailEngagedLayout.engagedFooterClearance`).
     func joinFeed(_ page: FeedPage) {
         let clearance = engagedFooterClearance

@@ -107,15 +107,6 @@ enum SnapChromeTheme {
     }
 }
 
-/// What lending the page's theme to the shared bars asks of the screen
-/// (#2514): whether a bar change may animate now. The bars, the toolbar's
-/// items, the window and the screen's own style are the view controller's.
-@MainActor
-protocol SnapChromeThemeLenderHost: UIViewController {
-    /// On screen, and no transition or flight owns the bar's items.
-    var canAnimateBarItems: Bool { get }
-}
-
 /// Lends `SnapChromeTheme`'s style to the chrome the screen borrows (#2514):
 /// the navigation bar, the toolbar and its glass container, the window's
 /// status-band blur and the stack's bottom blur — and hands every piece back
@@ -131,9 +122,10 @@ protocol SnapChromeThemeLenderHost: UIViewController {
 /// departure.
 @MainActor
 final class SnapChromeThemeLender {
-    private unowned let host: any SnapChromeThemeLenderHost
+    /// The screen: its bars, its toolbar's items, its window and its style.
+    private unowned let host: UIViewController
 
-    init(host: any SnapChromeThemeLenderHost) {
+    init(host: UIViewController) {
         self.host = host
     }
 
@@ -192,17 +184,13 @@ final class SnapChromeThemeLender {
             previous.overrideUserInterfaceStyle = .unspecified
         }
         themedToolbarGlassHost = host
-        // A CHANGE between two settled pages dissolves instead of snapping.
-        // Filmed: paging from a text page to a photograph kept the light bars
-        // over the incoming dark page for the whole scroll (right — they
-        // follow the SETTLED page) and then turned them dark in one frame at
-        // the settle. A cross-dissolve on the two bar views is UIKit's own
-        // transition over their rendered content — no alpha is written on
-        // either bar — and it is skipped whenever nothing is changing, or
-        // while a presentation's own bar animation owns them.
-        let changes = nav.navigationBar.overrideUserInterfaceStyle != style
-            || nav.toolbar.overrideUserInterfaceStyle != style
-            || (host.map { $0.overrideUserInterfaceStyle != style } ?? false)
+        // ⚠️ IN ONE FRAME, NEVER DISSOLVED (#3090, the owner: nothing blinks).
+        // A cross-dissolve of a bar snapshots its glass, and the items' words
+        // are not in the picture: they went blank for two frames at every
+        // turn, then faded back in (filmed, 2026-12-23). Glass and ink turn
+        // together here; UIKit does not animate the change
+        // (`UIView.animate` looks the same).
+        //
         // ⚠️ AND PUSHED DOWN NOW (#2655). An override reaches a view's
         // subtree only at its next layout pass, and a bar is not laid out
         // during a present until its own item transition begins: traced on
@@ -210,30 +198,12 @@ final class SnapChromeThemeLender {
         // trait for 0.3–0.6 s after this ran at `viewWillAppear` — the map's
         // `[🔔] [+ 🔍]` stayed light over the flying card and ‹ morphed out of
         // them light. `updateTraitsIfNeeded` hands the style down at once.
-        let apply = {
-            nav.navigationBar.overrideUserInterfaceStyle = style
-            nav.toolbar.overrideUserInterfaceStyle = style
-            host?.overrideUserInterfaceStyle = style
-            nav.navigationBar.updateTraitsIfNeeded()
-            nav.toolbar.updateTraitsIfNeeded()
-            host?.updateTraitsIfNeeded()
-        }
-        if changes, self.host.canAnimateBarItems {
-            // Both transitions ride the one change: they are added in this
-            // turn, and the new style is what both layers commit with.
-            if let host {
-                UIView.transition(
-                    with: host, duration: 0.25,
-                    options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil
-                )
-            }
-            UIView.transition(
-                with: nav.navigationBar, duration: 0.25,
-                options: [.transitionCrossDissolve, .allowUserInteraction], animations: apply
-            )
-        } else {
-            apply()
-        }
+        nav.navigationBar.overrideUserInterfaceStyle = style
+        nav.toolbar.overrideUserInterfaceStyle = style
+        host?.overrideUserInterfaceStyle = style
+        nav.navigationBar.updateTraitsIfNeeded()
+        nav.toolbar.updateTraitsIfNeeded()
+        host?.updateTraitsIfNeeded()
         self.host.overrideUserInterfaceStyle = style
     }
 

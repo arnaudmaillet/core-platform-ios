@@ -28,10 +28,6 @@ extension SnapFeedViewController: SnapLayoutBarsHost {
         navigationBarComposer.refreshLayoutRuns(animated: animated)
     }
 
-    func refreshLayoutToolbar(animated: Bool) {
-        toolbarComposer.refreshLayoutItems(animated: animated)
-    }
-
     /// The post's comments sheet; `composing`: once it is up, the keyboard
     /// rises into its composer — the sheet's own field, edited over the keys
     /// (`SnapCommentsDetachedComposer`, #2308), never a field in a bar.

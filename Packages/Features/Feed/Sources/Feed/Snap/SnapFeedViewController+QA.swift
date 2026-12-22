@@ -26,14 +26,12 @@ import UIKit
 // MARK: - Bar
 
 extension SnapFeedViewController {
-    /// The quick composer up for `id` as its 💬 opens it (#2913): a text
-    /// page's own, or the media page's.
-    func debugOpenQuickComposer(for id: PostID) {
-        if let panel = textPagePanel(for: id) {
-            panel.textPage.openComposer()
-        } else {
-            layoutBars.openComments(for: id)
-        }
+    /// The quick composer up for the page in front as the toolbar's field
+    /// opens it (#2913, #3090): tapped, or `held` for a voice comment.
+    func debugOpenQuickComposer(held: Bool) {
+        if held { pageToolbar.debugHold(.began) } else { pageToolbar.debugWrite() }
+        print("[qa] -quick-composer-open: on \(pageToolbar.page?.id?.rawValue ?? "no page"),"
+            + " waits for the panel=\(pageToolbar.awaitedWrite != nil)")
     }
 
     func dumpBarHierarchy() {

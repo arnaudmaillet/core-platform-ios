@@ -238,9 +238,7 @@ struct SnapDarkReaderTests {
     }
 
     /// The screen lending its page's style, at rest.
-    private final class Host: UIViewController, SnapChromeThemeLenderHost {
-        var canAnimateBarItems: Bool { false }
-    }
+    private final class Host: UIViewController {}
 }
 
 /// No pages: the tests seed them.

@@ -1,19 +1,13 @@
 import UIKit
 
-/// The toolbar's zone in a media page's bottom safe area, held by the page
-/// itself while the stack's toolbar is hidden (#2667). A conversation, which
-/// has no toolbar either (#2677), centres its composer in the same zone, as
-/// the media page centres its footer: ThreadKit's, so both read one measure.
+/// The toolbar's zone in a full-screen page's bottom safe area, held by the
+/// page itself whenever UIKit does not give it (#2667). A conversation, which
+/// has no toolbar (#2677), centres its composer in the same zone: ThreadKit's,
+/// so both read one measure.
 ///
-/// ⚠️ A MEDIA PAGE HAS NO TOOLBAR ITEMS (#2651) AND NO TOOLBAR. Its footer is
-/// the page's (`SnapPageFooter`); #2651 kept the bar up anyway, with one
-/// invisible item, because a hidden bar takes its height out of the page's
-/// safe area. But a bar kept up over a page with nothing in it is a bar no
-/// one leaves: popping back from a profile, the profile's items stayed drawn
-/// over the post for the whole pop and went in one frame at its end (#2667,
-/// filmed). Hidden, the bar leaves WITH the profile, on UIKit's own clock —
-/// so the page keeps the zone itself, as `additionalSafeAreaInsets.bottom`,
-/// and its geometry is the one the invisible item gave it.
+/// The full-screen feed's bar is up on every page (#3090), but its zone comes
+/// a layout pass after the bar, and another screen may hide the shared bar as
+/// it leaves: the page's geometry must not follow either.
 ///
 /// ⚠️ SELF-CORRECTING, NOT PREDICTED. Whoever shows or hides the shared bar
 /// (this page, the profile leaving, a screen pushed over it), the page asks
@@ -30,7 +24,7 @@ public enum SnapToolbarZone {
 
     /// A composer standing as the bottom bar, in the toolbar's place: its
     /// input row's bottom over the home indicator's inset, centred in the
-    /// zone, as the media page's footer row (#2651) — the conversation's
+    /// zone, where the feed's toolbar draws its items — the conversation's
     /// (#2677) and a text post's page (#2704).
     @MainActor public static var composerRestingLift: CGFloat {
         (height - CommentsInputBar.ownBubbleSide) / 2
