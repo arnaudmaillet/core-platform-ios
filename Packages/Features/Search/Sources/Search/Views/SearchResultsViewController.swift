@@ -409,19 +409,14 @@ final class SearchResultsViewController: UIViewController {
     ///   draws no platter narrower than the touch target, and the wider of the
     ///   two measured gaps between it and the back button.
     /// - Parameter trailingSiblingWanted: the width of ONE other trailing item
-    ///   in its own platter, or 0 for none. It was called `walletWanted` while
-    ///   the badge was the only such item; the global search screen's Cancel is
-    ///   the second, and the arithmetic never cared which.
-    /// - Parameter hasBackButton: whether the bar carries a back chevron at
-    ///   all.
+    ///   in its own platter, or 0 for none.
+    /// - Parameter hasBackButton: whether the bar carries a back chevron.
     ///
     ///   ⚠️ **CHARGING ONE THAT IS NOT THERE LEAVES A HOLE.** The global
-    ///   search screen hid its back button and was still charged the 44pt
+    ///   search screen once hid its back button and was still charged the 44pt
     ///   chevron plus the 24pt gap to a leading group that did not exist —
     ///   68pt of empty bar at the LEADING edge, because the field is trailing
-    ///   and the shortfall collects behind it. (That screen's field is in the
-    ///   title slot now and no longer budgets at all; the parameter stays for
-    ///   the arithmetic's sake.)
+    ///   and the shortfall collects behind it.
     static func queryWidth(inBarOfWidth barWidth: CGFloat,
                            trailingSiblingWanted: CGFloat,
                            leadingWanted: CGFloat = 0,
@@ -787,8 +782,13 @@ final class SearchResultsViewController: UIViewController {
         // all, because `configureHeader` had already set the same value two
         // lines earlier.
         searchField.text = viewModel.submittedQueryText
-        render(viewModel.currentPhase)
-        showPosts(postState(for: viewModel.currentPhase))
+        // ⚠️ NOT UNDER A SWIPE FROM A REFINE SCREEN (#3092): it may be let go,
+        // and the phase is still that screen's typeahead. The answer stays as
+        // drawn; the completed pop puts it back (`restoreSubmittedAnswer`).
+        if transitionCoordinator?.isInteractive != true || viewModel.isShowingSearchResults {
+            render(viewModel.currentPhase)
+            showPosts(postState(for: viewModel.currentPhase))
+        }
         // Pushed in, or a plain screen popping off it (#1914): the posts start
         // once half of the screen is on display.
         _ = viewportShare.screenWillAppear(self)

@@ -430,15 +430,15 @@ public final class SearchViewModel {
     /// screen is pushed over the answer and shares this instance, so typing in
     /// it drives the phase to `.suggesting` — which is right for the screen
     /// being typed in and wrong for the one underneath, whose whole content is
-    /// an answer. Cancelling has to put back what the answer was, or the screen
-    /// it returns to renders a typeahead it never asked for.
+    /// an answer. Going back has to put back what the answer was, people AND
+    /// posts, or the screen beneath renders a typeahead it never asked for.
     ///
     /// ⚠️ NOT THE SAME AS RE-RUNNING. Nothing is fetched: the answer is still
-    /// held, and asking the engine again for a question already answered would
-    /// spend a round trip to arrive at the same rows.
+    /// held, and asking again would spend a round trip on the same rows.
     public func restoreSubmittedAnswer() {
         guard !submittedQuery.isEmpty else { return showExplore() }
         publishResults()
+        onPostResultsChange?(postResults)
     }
 
     /// Publishes `unfilteredResults` through the current scope.
@@ -481,7 +481,7 @@ public final class SearchViewModel {
     /// Whether the screen is showing (or fetching) the answer to a submitted
     /// search, as opposed to the history or the typeahead. A filter change is
     /// only a re-run when there is an answer for it to change.
-    private var isShowingSearchResults: Bool {
+    var isShowingSearchResults: Bool {
         switch phase {
         case .loading, .results, .empty, .failed: true
         case .explore, .suggesting: false
