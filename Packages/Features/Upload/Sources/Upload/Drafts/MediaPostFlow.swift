@@ -1,5 +1,6 @@
 import CoreModels
 import CoreStorage
+import MapsInterface
 import UIKit
 
 /// One presentation of the upload flow: the post being made, the libraries its
@@ -20,11 +21,11 @@ final class MediaPostFlow {
     let keeper: DraftKeeper
 
     convenience init(
-        library: any MediaLibraryRecalling, work: MediaDraftWork, places: PostPlaceSuggestions?
+        library: any MediaLibraryRecalling, work: MediaDraftWork, places: any PostPlaceChooserBuilding
     ) {
         self.init(
-            library: library, work: work, draft: PostDraft(placeSuggestions: places),
-            captures: CapturedMediaLibrary(places: places)
+            library: library, work: work, draft: PostDraft(placeChoosers: places),
+            captures: CapturedMediaLibrary(devicePlace: { places.devicePlace })
         )
     }
 
@@ -60,15 +61,15 @@ final class MediaPostFlow {
     ///
     /// `isSaved`: `work` is a copy of a draft from the list, unchanged so far.
     static func restore(
-        _ work: MediaDraftWork, library: any MediaLibraryRecalling, places: PostPlaceSuggestions?, isSaved: Bool
+        _ work: MediaDraftWork, library: any MediaLibraryRecalling, places: any PostPlaceChooserBuilding, isSaved: Bool
     ) async throws -> Restored {
         let folder = work.folder
         guard let data = try? folder.content() else { throw DraftOpenError.gone }
         let stored = try StoredPost.read(data)
         let found = try await recall(stored.items ?? [], from: library)
 
-        let draft = PostDraft(placeSuggestions: places)
-        let captures = CapturedMediaLibrary(places: places)
+        let draft = PostDraft(placeChoosers: places)
+        let captures = CapturedMediaLibrary(devicePlace: { places.devicePlace })
         var losses: Set<StoredPost.Loss> = []
         var missing = 0
         var items: [MediaLibraryItem] = []
@@ -105,7 +106,7 @@ final class MediaPostFlow {
         draft.title = stored.title ?? ""
         draft.caption = stored.caption ?? ""
         draft.settings = stored.settings?.settings ?? draft.settings
-        if let place = stored.place { draft.placeChoice = place }
+        draft.placeChoice = stored.place
         if let keys = folder.publishKeys() { draft.keys.restore(keys) }
 
         let flow = MediaPostFlow(library: library, work: work, draft: draft, captures: captures)

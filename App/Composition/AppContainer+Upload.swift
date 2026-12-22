@@ -46,19 +46,8 @@ extension AppContainer {
     var uploadBuilder: UploadFeatureBuilder {
         UploadFeatureBuilder(
             composer: postComposer, textPostScreens: { [unowned self] in self.feedFeature },
-            fakeLibraryClips: Self.fakeLibraryClips, placeSuggestions: placeSuggestions, drafts: postDraftStore
+            fakeLibraryClips: Self.fakeLibraryClips, placeChoosers: postPlaceChoosers, drafts: postDraftStore
         )
-    }
-
-    /// The place a post gets when its author picked none (#3100): its
-    /// pictures', else the device's. Mock mode only until the author sees it
-    /// before publishing (#3102, the "On the map" row): people allowed their
-    /// location for the map, and a real post must not place itself unseen.
-    private var placeSuggestions: PostPlaceSuggestions? {
-        guard environment.isMock else { return nil }
-        return PostPlaceSuggestions(device: { [currentCountry] in
-            currentCountry.currentPlace.map { PostPlace(latitude: $0.latitude, longitude: $0.longitude) }
-        })
     }
 
     /// The cities and countries a post's place becomes at those levels

@@ -97,6 +97,7 @@ let package = Package(
                 "DesignSystem",
                 "CoreModels",
                 "CoreNetworking",
+                "CoreStorage",
                 "CacheKit",
                 "LocalStore",
                 "PostGrid",

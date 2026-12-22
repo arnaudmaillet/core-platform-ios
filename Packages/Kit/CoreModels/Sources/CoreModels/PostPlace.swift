@@ -9,13 +9,26 @@ import Foundation
 /// Never log it, never ask a service to name it: name the point that may be
 /// sent instead.
 public struct PostPlace: Sendable, Equatable, Hashable, Codable {
+    /// Who said so. A place the author picked is kept until they change it;
+    /// the others follow the post's pictures and the device.
+    public enum Origin: String, Sendable, Codable {
+        /// The author: found by its name, or touched on the map.
+        case picked
+        /// The post's picture or clip: where it was taken, or shot.
+        case media
+        /// The device's position.
+        case device
+    }
+
     /// What the author picked, as the composer shows it: "Skatepark de
     /// Bercy". Nil for a point no one named.
     public let name: String?
     public let latitude: Double
     public let longitude: Double
+    public let origin: Origin
 
-    public init(name: String? = nil, latitude: Double, longitude: Double) {
+    public init(name: String? = nil, latitude: Double, longitude: Double, origin: Origin = .picked) {
+        self.origin = origin
         self.name = name
         self.latitude = latitude
         self.longitude = longitude

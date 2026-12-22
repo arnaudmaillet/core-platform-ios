@@ -751,7 +751,12 @@ final class AppContainer {
     /// (guest mode §3.1), never at launch. Opens that country for free.
     private(set) lazy var currentCountry: CurrentCountryProvider = makeCurrentCountry()
 
-    private(set) lazy var mapsFeature: any MapsFeatureBuilding = makeMapsFeature()
+    private(set) lazy var mapsBuilder: MapsFeatureBuilder = makeMapsFeature()
+    var mapsFeature: any MapsFeatureBuilding { mapsBuilder }
+    /// Every composer's "On the map" row and sheet (#3102).
+    private(set) lazy var postPlaceChoosers: any PostPlaceChooserBuilding = makePostPlaceChoosers()
+    /// Where the active profile's new posts start on the map.
+    private(set) lazy var postPlaceDefaults = PostPlaceDefaultStore(scope: storageScope)
 
     // MARK: - Profile
 

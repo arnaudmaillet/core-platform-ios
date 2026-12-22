@@ -1,6 +1,7 @@
 import CoreModels
 import CoreStorage
 import FeedInterface
+import MapsInterface
 import MediaCore
 import MediaCoreFixtures
 import PostGrid
@@ -12,7 +13,7 @@ import UIKit
 
 /// A channel's "Share as a Post" opens the Text Post screen with its card
 /// attached (#2216, part 3): the full card above the composer, removable —
-/// the words then publish as a plain text post — and an optional place that
+/// the words then publish as a plain text post — and a place on the map that
 /// goes with the card.
 @MainActor
 struct ShowcaseComposerTests {
@@ -50,7 +51,7 @@ struct ShowcaseComposerTests {
     /// Records which publish the screen asked for.
     private final class Publisher: TextPostPublishing, @unchecked Sendable {
         enum Call: Equatable {
-            case plain(String)
+            case plain(String, PostPlaceChoice)
             case showcase(String, PostEmbed, PostPlaceChoice)
         }
         private let lock = NSLock()
@@ -66,7 +67,13 @@ struct ShowcaseComposerTests {
         }
 
         func publishTextPost(_ text: String, as author: AuthorSummary?) async throws -> FeedEntry {
-            lock.withLock { recorded.append(.plain(text)) }
+            throw TextPostVoiceUnsupported()
+        }
+
+        func publishTextPost(
+            _ text: String, voice: TextPostVoice?, place: PostPlaceChoice, as author: AuthorSummary?
+        ) async throws -> FeedEntry {
+            lock.withLock { recorded.append(.plain(text, place)) }
             return entry(text, embed: nil, author: author)
         }
 
@@ -84,6 +91,26 @@ struct ShowcaseComposerTests {
         let composer: TextPostComposerViewController
         let panel: PostDetailViewController
         let publisher: Publisher
+        let place: Place
+    }
+
+    /// The map's row, stood in for.
+    private final class Place: PostPlaceChoosing, PostPlaceChooserBuilding {
+        var choice = PostPlaceChoice()
+        var onChange: ((PostPlaceChoice) -> Void)?
+        var devicePlace: PostPlace?
+        let row = UIView()
+
+        func makeRow(over host: UIViewController) -> UIView {
+            row.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            return row
+        }
+        func restore(_ choice: PostPlaceChoice?) { self.choice = choice ?? PostPlaceChoice() }
+        func postDidChange() {}
+        func choiceToPublish() -> PostPlaceChoice { choice }
+        func makeChooser(
+            for subject: PostPlaceSubject, startingAt choice: PostPlaceChoice?
+        ) -> any PostPlaceChoosing { self }
     }
 
     private let embed = PostEmbed.channel(ChannelEmbed(
@@ -94,6 +121,7 @@ struct ShowcaseComposerTests {
 
     private func openPage(attaching embed: PostEmbed?, showsEmbeds: Bool = true) throws -> Page {
         let publisher = Publisher()
+        let place = Place()
         let draftsFile = "showcase-drafts-test-\(UUID().uuidString)"
         let pile = PostBookmarkStore(
             defaults: UserDefaults(suiteName: "showcase.bookmarks.tests.\(UUID().uuidString)")!,
@@ -105,6 +133,7 @@ struct ShowcaseComposerTests {
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             postDrafts: PostDraftStore(name: draftsFile,
             scope: StorageScope()),
+            postPlaceChoosers: { place },
             bookmarks: PostBookmarkStore(scope: StorageScope()),
             viewHistory: PostViewHistoryStore(scope: StorageScope()),
             unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents()),
@@ -119,7 +148,7 @@ struct ShowcaseComposerTests {
         window.isHidden = false
         window.layoutIfNeeded()
         let panel = try #require(composer.children.first as? PostDetailViewController)
-        return Page(window: window, navigation: navigation, composer: composer, panel: panel, publisher: publisher)
+        return Page(window: window, navigation: navigation, composer: composer, panel: panel, publisher: publisher, place: place)
     }
 
     private func settle(until condition: () -> Bool) async throws {
@@ -138,57 +167,62 @@ struct ShowcaseComposerTests {
         #expect(attachment.card.debugNameText == "Daily light")
         #expect(!attachment.card.isUserInteractionEnabled, "the card's Open would leave the sheet")
         #expect(attachment.isDescendant(of: page.composer.view))
-        #expect(attachment.debugPlaceTitle == ShowcaseCopy.addPlace)
-        #expect(!attachment.debugShowsClearPlace)
-        #expect(attachment.debugPrecisionLine == nil, "no place, no line")
-        #expect(page.composer.debugDraftShowcase == DraftShowcase(embed: embed, place: nil))
+        #expect(page.composer.debugDraftShowcase == DraftShowcase(embed: embed))
+        // Its place is the page's row, under the card (#3102).
+        page.composer.view.layoutIfNeeded()
+        let row = page.place.row.convert(page.place.row.bounds, to: page.composer.view)
+        #expect(page.place.row.isDescendant(of: page.composer.view))
+        #expect(attachment.frame.maxY <= row.minY, "the card covers the row")
     }
 
     @Test func publishingSendsTheEmbedAndThePlace() async throws {
         let page = try openPage(attaching: embed)
-        page.composer.setShowcasePlace(bercy)
-        #expect(page.composer.showcaseAttachment?.debugPlaceTitle == "Skatepark de Bercy")
-        #expect(page.composer.showcaseAttachment?.debugShowsClearPlace == true)
+        page.place.choice = PostPlaceChoice(place: bercy, level: .city)
         page.panel.debugSend("The channel for tonight's light")
         try await settle { page.composer.debugIsPublished }
-        #expect(page.publisher.calls == [.showcase("The channel for tonight's light", embed, PostPlaceChoice(place: bercy))])
-        // The card is the post's now, drawn on its page: the attachment goes.
+        let place = PostPlaceChoice(place: bercy, level: .city)
+        #expect(page.publisher.calls == [.showcase("The channel for tonight's light", embed, place)])
+        // The card is the post's now, drawn on its page: the attachment goes,
+        // and so does the row.
         #expect(page.composer.showcaseAttachment == nil)
+        #expect(page.composer.placeRow == nil && page.place.row.window == nil)
     }
 
-    /// Under the place, one plain line (#2930): the post shows around its
-    /// neighbourhood, never at the exact spot — and the place it publishes
-    /// asks for no more.
-    @Test func aPlaceSaysItShowsAroundItsNeighbourhood() throws {
-        let page = try openPage(attaching: embed)
-        page.composer.setShowcasePlace(bercy)
-        #expect(page.composer.showcaseAttachment?.debugPrecisionLine == ShowcaseCopy.precisionLine)
-        #expect(PostPlaceChoice(place: bercy).level == .neighbourhood)
-        page.composer.showcaseAttachment?.debugClearPlace()
-        #expect(page.composer.showcaseAttachment?.debugPrecisionLine == nil)
-    }
-
-    @Test func clearingThePlacePublishesWithoutOne() async throws {
-        let page = try openPage(attaching: embed)
-        page.composer.setShowcasePlace(bercy)
-        page.composer.showcaseAttachment?.debugClearPlace()
-        page.panel.debugSend("No place")
+    /// Words alone are placed as a showcase is, by the same row (#3102).
+    @Test func aTextPostIsPlacedByTheSameRow() async throws {
+        let page = try openPage(attaching: nil)
+        #expect(page.place.row.isDescendant(of: page.composer.view))
+        page.place.choice = PostPlaceChoice(place: bercy, level: .precise)
+        page.panel.debugSend("Words")
         try await settle { page.composer.debugIsPublished }
-        #expect(page.publisher.calls == [.showcase("No place", embed, .offMap)])
+        #expect(page.publisher.calls == [.plain("Words", PostPlaceChoice(place: bercy, level: .precise))])
+    }
+
+    /// A text draft keeps its place and level (#3100), and opens on them.
+    @Test func aDraftKeepsItsPlace() throws {
+        let page = try openPage(attaching: nil)
+        let choice = PostPlaceChoice(place: bercy, level: .city)
+        page.place.choice = choice
+        let store = PostDraftStore(name: "place-draft-\(UUID().uuidString)", scope: StorageScope())
+        let saved = try #require(store.save("Kept", place: choice))
+        page.place.choice = PostPlaceChoice()
+        page.composer.open(saved)
+        #expect(page.place.choice == choice)
+        // One kept without a place takes none from the draft before it.
+        let older = try #require(store.save("Older"))
+        page.composer.open(older)
+        #expect(page.place.choice == PostPlaceChoice(), "another draft's place was carried over")
     }
 
     @Test func removingTheCardPublishesAPlainTextPost() async throws {
         let page = try openPage(attaching: embed)
-        page.composer.setShowcasePlace(bercy)
         page.composer.showcaseAttachment?.debugRemove()
         #expect(page.composer.showcaseAttachment == nil)
-        #expect(page.composer.debugDraftShowcase == nil, "the place went with the card")
-        // A place with no card means nothing: it is the card's.
-        page.composer.setShowcasePlace(bercy)
         #expect(page.composer.debugDraftShowcase == nil)
+        #expect(page.composer.placeRow != nil, "the row went with the card")
         page.panel.debugSend("Just words")
         try await settle { page.composer.debugIsPublished }
-        #expect(page.publisher.calls == [.plain("Just words")])
+        #expect(page.publisher.calls == [.plain("Just words", PostPlaceChoice())])
     }
 
     /// `-channels` off: the screen opens plain, as the "+" menu's.
@@ -198,7 +232,7 @@ struct ShowcaseComposerTests {
         #expect(page.composer.debugDraftShowcase == nil)
         page.panel.debugSend("Words")
         try await settle { page.composer.debugIsPublished }
-        #expect(page.publisher.calls == [.plain("Words")])
+        #expect(page.publisher.calls == [.plain("Words", PostPlaceChoice())])
     }
 
     /// The "+" menu's Text Post attaches nothing, flag on or off.
@@ -215,7 +249,7 @@ struct ShowcaseComposerTests {
 
     /// A draft with no showcase publisher ignores a showcase set on it.
     @Test func aDraftWithoutShowcasesPublishesPlainText() {
-        let draft = PostDetailDraft { text, _ in
+        let draft = PostDetailDraft { text, _, _ in
             FeedEntry(
                 post: Post(id: PostID("p"), authorID: ProfileID("a"), caption: text, attachments: [], publishedAt: Date()),
                 author: AuthorSummary(id: ProfileID("a"), handle: "a", displayName: "A", avatarURL: nil)

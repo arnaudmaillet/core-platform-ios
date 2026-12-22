@@ -929,9 +929,9 @@ struct NewPostTests {
         let screen = open(Self.items(1))
 
         // ⚠️ THE LAST OF THE THREE SETTINGS CARDS. Splitting the settings moved
-        // this footer from section 2 to section 4 — a test that pins an index
+        // this footer from section 2 to 4, "On the map" to 5 — a test that pins an index
         // has to move with the sections it names.
-        let settingsFooter = try #require(screen.post.debugFooterText(forSection: 4))
+        let settingsFooter = try #require(screen.post.debugFooterText(forSection: 5))
         #expect(settingsFooter.contains("aren't sent"), "got: \(settingsFooter)")
 
         let titleFooter = try #require(screen.post.debugFooterText(forSection: 1))
@@ -1814,13 +1814,14 @@ struct NewPostTests {
     @Test func theSettingsAreGroupedRatherThanStackedInOneCard() {
         let screen = open(Self.items(1))
 
-        #expect(screen.post.debugSectionCount == 6, "media, text, three settings cards and the device's")
-        #expect(screen.post.debugHeaderText(forSection: 2) == "Engagement")
-        #expect(screen.post.debugHeaderText(forSection: 3) == "Sharing")
-        #expect(screen.post.debugHeaderText(forSection: 4) == "Disclosure", "moved below Sharing")
-        #expect(screen.post.debugHeaderText(forSection: 5) == "On this device", "kept apart from what the server ignores")
-        #expect(screen.post.debugRowCount(inSection: 5) == 1, "save to Photos")
-        #expect(screen.post.debugRowCount(inSection: 2) == 4, "comments, points, reposts, bookmarks")
+        #expect(screen.post.debugSectionCount == 7, "media, text, the map, three settings cards and the device's")
+        #expect(screen.post.debugHeaderText(forSection: 2) == nil, "the map's row says its own name")
+        #expect(screen.post.debugHeaderText(forSection: 3) == "Engagement")
+        #expect(screen.post.debugHeaderText(forSection: 4) == "Sharing")
+        #expect(screen.post.debugHeaderText(forSection: 5) == "Disclosure", "moved below Sharing")
+        #expect(screen.post.debugHeaderText(forSection: 6) == "On this device", "kept apart from what the server ignores")
+        #expect(screen.post.debugRowCount(inSection: 6) == 1, "save to Photos")
+        #expect(screen.post.debugRowCount(inSection: 3) == 4, "comments, points, reposts, bookmarks")
         #expect(screen.post.debugHeaderText(forSection: 0) == nil, "the media wears no header")
     }
 

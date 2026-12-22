@@ -3,6 +3,7 @@
 import AVFoundation
 import CoreNetworking
 import LaunchArguments
+import MapsInterface
 import MediaPlayback
 import CoreModels
 import StickerKit
@@ -44,12 +45,10 @@ import UIKit
 /// - **The title is drawn and NOT sent** (`dev/BACKEND_GAPS.md` §21). Folding it
 ///   into the caption was rejected: it would publish a composite string no
 ///   reader could split apart again.
+/// - **"On the map" is real too** (#3102): the row says what is sent.
 /// - **The six settings are honoured by this screen and by nothing else**
-///   (§22). They are operable, they hold their state for the length of the
-///   compose, and they are deliberately NOT persisted anywhere — a preference
-///   that outlived this screen would imply a setting the fleet has never heard
-///   of. The footer says so in plain words, which is the privacy screen's rule
-///   (§13a): a local honour-system control is acceptable only while it admits it.
+///   (§22): never persisted, since a preference that outlived it would imply a
+///   setting the fleet has never heard of. The footer says so (§13a).
 ///
 /// ⚠️ **A VIDEO CARRIES ITS EDITS NOW, ALL OF THEM.** `MediaLibraryReading`
 /// grew `videoFile(for:)` and a chosen clip uploads, leads the carousel if it is
@@ -61,14 +60,12 @@ import UIKit
 /// editor's canvas plays — asked here WITH the overlays, which the canvas draws
 /// as views instead — so what was watched is what is published.
 final class NewPostViewController: UIViewController {
-    /// ⚠️ **THE SETTINGS ARE THREE SECTIONS, NOT ONE LIST.** Six switches in a
-    /// single card is a wall: nothing in it tells the reader that hiding a
-    /// count and disclosing AI are different kinds of decision. Grouped, each
-    /// card asks one question — what the post says about itself, how people may
-    /// engage with it, and what they may take away.
+    /// ⚠️ **THE SETTINGS ARE THREE SECTIONS, NOT ONE LIST** of six switches:
+    /// each card asks one question. Where the post lives comes before them.
     private enum Section: Int, CaseIterable {
         case media
         case text
+        case place
         case engagement
         case sharing
         case disclosure
@@ -83,6 +80,7 @@ final class NewPostViewController: UIViewController {
         case cover
         case title
         case caption
+        case place
         case aiDisclosure
         case comments
         case likes
@@ -94,10 +92,8 @@ final class NewPostViewController: UIViewController {
 
     /// Everything the author decides about the post, beyond its content.
     ///
-    /// ⚠️ **A PLAIN VALUE OWNED BY THE SCREEN, WITH NO STORE BEHIND IT.** Not
-    /// `UserDefaults`, not `CoreStorage`, nothing app-wide: none of these
-    /// choices can be transmitted (§22), so persisting one would turn a known
-    /// gap into a setting the viewer believes they have.
+    /// ⚠️ **A PLAIN VALUE OWNED BY THE SCREEN, WITH NO STORE BEHIND IT**: none
+    /// of these can be transmitted (§22), so none may look like a setting kept.
     struct Settings: Equatable {
         enum Comments: String, CaseIterable {
             case enabled, hidden, disabled
@@ -238,11 +234,13 @@ final class NewPostViewController: UIViewController {
     private var list: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, Row>!
 
+    /// "On the map" (#3102): the row, and what the post is published with.
+    private lazy var placeChooser = draft.makePlaceChooser(for: { [weak self] in self?.publishOrder ?? [] }, in: library)
+
     private lazy var postItem = BarItems.title(id: "upload.newPost.post", title: "Post") { [weak self] in
         self?.post()
     }
 
-    /// The editor's own item, so the push from it carries it.
     private lazy var saveDraftItem = SaveDraftItem.make { [weak self] in self?.draft.keeper?.saveDraft() }
 
     /// What will actually be published, in order: the cover first, then the rest
@@ -577,6 +575,10 @@ final class NewPostViewController: UIViewController {
                 self?.draft.caption = text
             }
         }
+        let place = UICollectionView.CellRegistration<NewPostPlaceCell, Row> { [weak self] cell, _, _ in
+            guard let self, let placeChooser else { return }
+            cell.show(placeChooser.makeRow(over: self))
+        }
         let comments = UICollectionView.CellRegistration<UICollectionViewListCell, Row> { [weak self] cell, _, _ in
             guard let self else { return }
             var content = UIListContentConfiguration.subtitleCell()
@@ -631,6 +633,7 @@ final class NewPostViewController: UIViewController {
             case .cover: view.dequeueConfiguredReusableCell(using: cover, for: indexPath, item: row)
             case .title: view.dequeueConfiguredReusableCell(using: title, for: indexPath, item: row)
             case .caption: view.dequeueConfiguredReusableCell(using: caption, for: indexPath, item: row)
+            case .place: view.dequeueConfiguredReusableCell(using: place, for: indexPath, item: row)
             case .comments: view.dequeueConfiguredReusableCell(using: comments, for: indexPath, item: row)
             case .aiDisclosure, .likes, .reposts, .bookmarks, .downloads, .saveToPhotos:
                 view.dequeueConfiguredReusableCell(using: toggle, for: indexPath, item: row)
@@ -671,7 +674,7 @@ final class NewPostViewController: UIViewController {
                 configuration = UICollectionLayoutListConfiguration(appearance: .plain)
                 configuration.backgroundColor = .clear
                 configuration.showsSeparators = false
-            case .text, .disclosure, .engagement, .sharing, .device:
+            case .text, .place, .disclosure, .engagement, .sharing, .device:
                 configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
             }
             // Asked for only where there is something to say: an empty header or
@@ -684,7 +687,7 @@ final class NewPostViewController: UIViewController {
 
     private func headerText(for section: Section) -> String? {
         switch section {
-        case .media, .text: nil
+        case .media, .text, .place: nil
         case .disclosure: "Disclosure"
         case .engagement: "Engagement"
         case .sharing: "Sharing"
@@ -698,7 +701,7 @@ final class NewPostViewController: UIViewController {
             nil
         case .text:
             "Titles aren't carried by the server yet, so only the caption is published."
-        case .engagement, .sharing:
+        case .place, .engagement, .sharing:
             nil
         case .disclosure:
             // ⚠️ ONE ADMISSION, ON THE LAST OF THE THREE CARDS — which is now
@@ -720,6 +723,7 @@ final class NewPostViewController: UIViewController {
         snapshot.appendSections(Section.allCases)
         snapshot.appendItems([.media, .cover], toSection: .media)
         snapshot.appendItems([.title, .caption], toSection: .text)
+        snapshot.appendItems(placeChooser == nil ? [] : [.place], toSection: .place)
         snapshot.appendItems([.comments, .likes, .reposts, .bookmarks], toSection: .engagement)
         snapshot.appendItems([.downloads], toSection: .sharing)
         snapshot.appendItems([.aiDisclosure], toSection: .disclosure)
@@ -807,6 +811,7 @@ final class NewPostViewController: UIViewController {
         // cover, so storing that would make "the author chose the first photo"
         // and "the author chose nothing" the same state on the way back.
         draft.coverID = id
+        placeChooser?.postDidChange()
         // ⚠️ **STOPPED BEFORE THE STRIP IS REDRAWN, STARTED AFTER.** Changing the
         // cover changes `publishOrder`, which changes the strip's signature,
         // which rebuilds every tile — including the one a player is bound to.
@@ -1125,15 +1130,11 @@ final class NewPostViewController: UIViewController {
         case .saveToPhotos:
             settings.savesToPhotos = isOn
             if isOn { confirmLibraryAccess() }
-        // ⚠️ `Row` CARRIES ELEVEN CASES AND ONLY SIX ARE SWITCHES. The rest —
-        // media, cover, title, caption, comments — never reach here, so leaving
-        // early is both the exhaustiveness the compiler wants and a refusal to
-        // rewrite the draft for a row that changed nothing.
+        // The other rows are no switches: the draft is not rewritten for them.
         default: return
         }
-        // ⚠️ THE SETTINGS TRAVEL TOO. The request was the creation PROCESS, not
-        // the text field: a switch flipped before stepping back to the editor
-        // would otherwise come back to its default.
+        // ⚠️ THE SETTINGS TRAVEL TOO: a switch flipped before stepping back to
+        // the editor would otherwise come back to its default.
         draft.settings = settings
     }
 
@@ -1151,8 +1152,7 @@ final class NewPostViewController: UIViewController {
     private func setComments(_ choice: Settings.Comments) {
         guard settings.comments != choice else { return }
         settings.comments = choice
-        // The comments choice has its own write site, separate from the toggles —
-        // missing it would carry four settings across the step back and drop one.
+        // The comments choice has its own write site, separate from the toggles.
         draft.settings = settings
         reconfigure([.comments])
     }
@@ -1296,7 +1296,7 @@ final class NewPostViewController: UIViewController {
                     media.append(.image(PickedImage(baked, uploadKey: key)))
                 }
                 let share = Self.preparationShare
-                let place = draft.place(for: order, in: library)
+                let place = placeChooser?.choiceToPublish() ?? .offMap
                 let key = draft.keys.postKey(for: Self.postContent(caption: caption, media: media, place: place))
                 // The keys and the place are on disk before anything goes out
                 // under them: a retry after a relaunch is the same post (#3106).

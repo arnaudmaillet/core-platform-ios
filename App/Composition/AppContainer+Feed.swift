@@ -125,6 +125,7 @@ extension AppContainer {
             // has nothing to say and hides itself, which is what it did.
             postCounters: postCounters,
             postDrafts: postDraftStore,
+            postPlaceChoosers: { [unowned self] in self.postPlaceChoosers },
             // The sound sheet's answers. Mock mode knows each clip's full sound;
             // the fleet's post contract carries no audio yet, so there every clip
             // is its own original sound (the feed's fallback).

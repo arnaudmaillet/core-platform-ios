@@ -1911,7 +1911,7 @@ final class CommentStream: NSObject {
             let risenRowBottom = view.bounds.height - covered - Spacing.sm
             composerTop = min(composerTop, risenRowBottom - CommentsInputBar.restingInputRowHeight(for: category))
         }
-        return StreamSpace(rowTop: rowTop, top: top, bottom: composerTop)
+        return StreamSpace(rowTop: rowTop, top: top, bottom: composerTop - host.roomOverComposer)
     }
 
     /// The empty page shown with no caption over it: a text post's draft.
@@ -1948,7 +1948,7 @@ final class CommentStream: NSObject {
         // The fit keeps the row `Spacing.lg` over the composer
         // (`currentEmptyPageFit`): so does the floor.
         let blockClearsComposer = rowTop + block + Spacing.lg + composerRestingGap + composerHeight
-            + restingBottomInset
+            + restingBottomInset + host.roomOverComposer
         return ceil(max(rowHoldsBlock, blockClearsComposer))
     }
 

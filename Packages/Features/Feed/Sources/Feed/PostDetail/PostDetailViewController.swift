@@ -273,14 +273,14 @@ final class PostDetailViewController: UIViewController {
 
     /// The one composer (#2308), on the comments' contract
     /// (`ComposerConfiguration.comments`, its default): a voice comment
-    /// where the source carries one (#2309, `commentsVoice`), no
-    /// attachments, the post's column. The sheet declares no column
-    /// (`setComposerBare`); a text post's draft declares a voice post's
-    /// voice (`TextPostComposerViewController`) until it is published.
+    /// where the source carries one (#2309, `commentsVoice`), no attachments,
+    /// the post's column. The sheet declares no column (`setComposerBare`); a
+    /// draft, a voice post's voice (`TextPostComposerViewController`).
     let composeBar = CommentsInputBar()
+    /// What a host's row over the composer takes ("On the map", #3102).
+    var roomOverComposer: CGFloat = 0
 
-    /// The post as last rendered — the caption row's model, kept so a
-    /// snapshot re-apply can rebuild item #0 without a refetch.
+    /// The post as last rendered: a snapshot re-apply rebuilds item #0 from it.
     var latestPost: PostDetailDisplayModel?
     /// The caption the opener already had, used until this screen's own post
     /// load returns.

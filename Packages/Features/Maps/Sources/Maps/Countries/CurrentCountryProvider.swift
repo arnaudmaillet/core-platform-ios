@@ -48,6 +48,8 @@ public extension Notification.Name {
     /// Posted by a `CurrentCountryLocating` when the country or the
     /// permission changed.
     static let currentCountryDidChange = Notification.Name("currentCountry.didChange")
+    /// The device's first position landed (#3102).
+    static let currentPlaceIsKnown = Notification.Name("currentCountry.placeIsKnown")
 }
 
 /// `CurrentCountryLocating` over Core Location.
@@ -201,8 +203,11 @@ extension CurrentCountryProvider: CLLocationManagerDelegate {
     nonisolated public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let coordinate = locations.last?.coordinate else { return }
         MainActor.assumeIsolated {
+            let isFirst = currentPlace == nil
             currentPlace = coordinate
             settle(on: resolve(coordinate))
+            // The first position, for a post waiting for one (#3102).
+            if isFirst { NotificationCenter.default.post(name: .currentPlaceIsKnown, object: self) }
         }
     }
 

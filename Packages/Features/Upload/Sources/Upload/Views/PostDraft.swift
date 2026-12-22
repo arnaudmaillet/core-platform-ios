@@ -1,7 +1,9 @@
 import CoreModels
 import CoreStorage
 import Foundation
+import MapsInterface
 import MediaPlayback
+import UIKit
 
 /// The post being made, as the flow's screens know it: what was chosen, what
 /// was done to it, and what was written about it.
@@ -47,22 +49,33 @@ final class PostDraft {
     /// Writes this post down as it is made. Weak: it holds the post.
     weak var keeper: (any PostDraftKeeping)?
 
-    /// Where the author wants the post on the map (#3100): the place they
-    /// picked, if any, and how precisely others see it. A neighbourhood,
-    /// anywhere known, until they say otherwise.
-    var placeChoice = PostPlaceChoice() { didSet { keeper?.draftChanged() } }
+    /// Where the post stands on the map, as the publish screen's row says it
+    /// (#3102). Nil until that screen is reached: the author's own default.
+    ///
+    /// ⚠️ THE PLACE IS KEPT, GIVEN BY THE PHONE OR NOT: the post is from where
+    /// it was made, and a retry from elsewhere is the same post (#3106).
+    var placeChoice: PostPlaceChoice? { didSet { keeper?.draftChanged() } }
 
-    /// The place of an author who picked none, kept for every retry: after a
-    /// relaunch too, with the keys it is part of (`PublishKeyring.places`).
-    private let places: PostPlaceKeeper
+    /// Makes the "On the map" row; nil on a flow that posts nothing.
+    private let placeChoosers: (any PostPlaceChooserBuilding)?
 
-    /// What a post of `items`, in their order, is published with: the
-    /// author's choice, its place filled in from the pictures or the device
-    /// when they picked none.
-    func place(for items: [MediaLibraryItem], in library: any MediaLibraryReading) -> PostPlaceChoice {
-        places.kept = keys.places
-        defer { keys.places = places.kept }
-        return places.resolved(placeChoice, items: items, in: library)
+    /// The row for a post of `items`, in their order as they are now,
+    /// starting where the author left it.
+    func makePlaceChooser(
+        for items: @escaping () -> [MediaLibraryItem], in library: any MediaLibraryReading
+    ) -> (any PostPlaceChoosing)? {
+        let subject = PostPlaceSubject(
+            picture: {
+                guard let first = items().first else { return nil }
+                return await library.thumbnail(for: first.id, size: CGSize(width: 240, height: 240))
+            },
+            mediaPlace: { items().lazy.compactMap { library.place(for: $0.id) }.first }
+        )
+        guard let chooser = placeChoosers?.makeChooser(for: subject, startingAt: placeChoice) else { return nil }
+        chooser.onChange = { [weak self] in self?.placeChoice = $0 }
+        // A draft opened and left alone has not changed.
+        if placeChoice != chooser.choice { placeChoice = chooser.choice }
+        return chooser
     }
 
     /// The songs the editor imported for this post — the files themselves.
@@ -82,9 +95,8 @@ final class PostDraft {
     /// does. See `CaptureFolder`.
     let captureFolder = CaptureFolder()
 
-    /// - Parameter placeSuggestions: nil places only what the author placed.
-    init(placeSuggestions: PostPlaceSuggestions? = nil) {
-        places = PostPlaceKeeper(placeSuggestions)
+    init(placeChoosers: (any PostPlaceChooserBuilding)? = nil) {
+        self.placeChoosers = placeChoosers
     }
 
     /// Takes what the editor has decided about `items`. Another item's edits

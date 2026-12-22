@@ -93,6 +93,8 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
         /// follows a switch made on any surface. Nil: it reads the active
         /// profile once.
         public var viewerEvents: ViewerEvents?
+        /// Where new posts start on the map (#3102), the composers' own.
+        public var postPlaces: PostPlaceDefaultStore
 
         public init(
             profile: any ProfileSettingsManaging,
@@ -115,8 +117,10 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
             makePasskeyAuthorizer: @escaping @MainActor () -> any PasskeyAuthorizing,
             onGalleryRestored: @escaping (ProfileID) -> Void,
             onPostRestored: @escaping @MainActor (PostID) -> Void,
-            viewerEvents: ViewerEvents?
+            viewerEvents: ViewerEvents?,
+            postPlaces: PostPlaceDefaultStore
         ) {
+            self.postPlaces = postPlaces
             self.profile = profile
             self.account = account
             self.security = security
@@ -163,6 +167,13 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
             onLogout: onLogout,
             viewerEvents: dependencies.viewerEvents
         )
+    }
+
+    /// Privacy → Location Sharing on its own (#3102): what the composers'
+    /// "On the map" sheet opens when the profile refuses a level.
+    public func makeLocationSharingViewController() -> UIViewController {
+        LocationSharingViewController(manager: dependencies.profile, postPlaces: dependencies.postPlaces)
+            .cachingSettings(in: settingsCache)
     }
 
     /// Settings for a guest (guest mode): only what works without an
@@ -344,7 +355,7 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
                         makeContactFriends: { makeContactFriends() }
                     ).cachingSettings(in: settingsCache)
                 },
-                makeLocationSharing: { LocationSharingViewController(manager: profile).cachingSettings(in: settingsCache) },
+                makeLocationSharing: { makeLocationSharingViewController() },
                 imagePipeline: imagePipeline
             )
         case .familyAndTeens:

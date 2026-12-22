@@ -2,6 +2,7 @@ import CoreModels
 import CoreNavigation
 import CoreStorage
 import EntityStore
+import MapsInterface
 import MediaCore
 import MediaPlayback
 import PostSurfaces
@@ -21,6 +22,7 @@ extension FeedFeatureBuilder.Dependencies {
         imagePipeline: ImagePipeline,
         videoPlayback: VideoPlaybackController? = nil,
         postDrafts: PostDraftStore,
+        postPlaceChoosers: (@MainActor () -> any PostPlaceChooserBuilding)? = nil,
         entities: (any EntityReading & EntityWriting)? = nil,
         bookmarks: PostBookmarkStore,
         viewHistory: PostViewHistoryStore,
@@ -47,6 +49,7 @@ extension FeedFeatureBuilder.Dependencies {
             followEvents: FollowGraphEvents(),
             postCounters: nil,
             postDrafts: postDrafts,
+            postPlaceChoosers: postPlaceChoosers,
             soundProvider: nil,
             useSound: nil,
             discovery: nil,

@@ -9,6 +9,7 @@ import ProfileInterface
 import CoreNavigation
 import Transitions
 import FeedInterface
+import MapsInterface
 import MediaPlayback
 import PostGrid
 import ShareSheet
@@ -72,6 +73,9 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         public var postCounters: (any PostCounterReading)?
         /// The Text Post page's drafts: the app's one store.
         public var postDrafts: PostDraftStore
+        /// The Text Post page's "On the map" row, the map's own (#3102). Nil
+        /// (a test): no row, and the post is off the map.
+        public var postPlaceChoosers: (@MainActor () -> any PostPlaceChooserBuilding)?
         /// Which sound a clip is set to, for the sound sheet. Nil on the
         /// local fleet, whose post contract carries no audio yet: every clip
         /// is its own "original sound".
@@ -121,6 +125,7 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
             followEvents: FollowGraphEvents,
             postCounters: (any PostCounterReading)?,
             postDrafts: PostDraftStore,
+            postPlaceChoosers: (@MainActor () -> any PostPlaceChooserBuilding)?,
             soundProvider: (any PostSoundProviding)?,
             useSound: (@MainActor (PostSound) -> Void)?,
             discovery: (any FeedProviding)?,
@@ -151,6 +156,7 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
             self.followEvents = followEvents
             self.postCounters = postCounters
             self.postDrafts = postDrafts
+            self.postPlaceChoosers = postPlaceChoosers
             self.soundProvider = soundProvider
             self.useSound = useSound
             self.discovery = discovery

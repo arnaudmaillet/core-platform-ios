@@ -1,4 +1,5 @@
 import CoreNetworking
+import CoreStorage
 import DesignSystem
 import ProfileData
 import UIKit
@@ -16,12 +17,13 @@ package final class LocationSharingViewController: UIViewController {
     }
 
     package enum Section: Hashable {
-        case ghost, precision, comingSoon
+        case ghost, precision, newPosts, comingSoon
     }
 
     private enum Item: Hashable {
         case ghost
         case precise, city
+        case newPosts
         case planned(String)
         case loading
         case failed
@@ -29,9 +31,13 @@ package final class LocationSharingViewController: UIViewController {
         case takingLonger
     }
 
-    package static let planned = ["Who can see your location", "Add your location to new posts by default"]
+    package static let planned = ["Who can see your location"]
+    package static let newPosts = "Add your location to new posts by default"
 
     private let manager: any LocationSharingManaging
+    /// Where new posts start on the map (#3102): this device's, the same
+    /// value the composers' "On the map" sheet keeps.
+    private let postPlaces: PostPlaceDefaultStore
     private var phase: Phase = .loading {
         didSet {
             // Every answer, a save's included, is the next visit's first
@@ -63,8 +69,9 @@ package final class LocationSharingViewController: UIViewController {
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
 
-    package init(manager: any LocationSharingManaging) {
+    package init(manager: any LocationSharingManaging, postPlaces: PostPlaceDefaultStore) {
         self.manager = manager
+        self.postPlaces = postPlaces
         super.init(nibName: nil, bundle: nil)
         title = "Location Sharing"
         hidesBottomBarWhenPushed = true
@@ -118,7 +125,7 @@ package final class LocationSharingViewController: UIViewController {
 
     package static func header(_ section: Section) -> String? {
         switch section {
-        case .ghost: nil
+        case .ghost, .newPosts: nil
         case .precision: "When Others See Your Location"
         case .comingSoon: "Coming Soon"
         }
@@ -130,6 +137,8 @@ package final class LocationSharingViewController: UIViewController {
             "When it's on, your posts leave everyone else's map and don't show where they were posted. You still see your own places. Applies to this profile."
         case .precision:
             "City Level shows only the city: on the map your posts appear only when zoomed out to the region, and never at the exact spot."
+        case .newPosts:
+            "New posts start around your neighbourhood on the map, never at the exact spot. You choose for each post, and off, they start off the map."
         case .comingSoon:
             "These need a server update and aren't available yet."
         }
@@ -168,6 +177,18 @@ package final class LocationSharingViewController: UIViewController {
                 if settings != nil, shown(.cityLevel, in: settings) == isCity {
                     cell.accessories = saves.isSaving(.cityLevel) ? [.busy(), .checkmark()] : [.checkmark()]
                 }
+            case .newPosts:
+                content = .cell()
+                content.text = Self.newPosts
+                let toggle = UISwitch()
+                toggle.isOn = postPlaces.startsOnMap
+                toggle.addAction(UIAction { [weak self] action in
+                    guard let toggle = action.sender as? UISwitch else { return }
+                    self?.postPlaces.startsOnMap = toggle.isOn
+                }, for: .valueChanged)
+                cell.accessories = [
+                    .customView(configuration: .init(customView: toggle, placement: .trailing(displayed: .always)))
+                ]
             case .planned(let title):
                 content = .cell()
                 content.text = title
@@ -231,11 +252,12 @@ package final class LocationSharingViewController: UIViewController {
             snapshot.appendSections([.ghost])
             snapshot.appendItems([.failed], toSection: .ghost)
         case .loaded:
-            snapshot.appendSections([.ghost, .precision, .comingSoon])
+            snapshot.appendSections([.ghost, .precision, .newPosts, .comingSoon])
             snapshot.appendItems([.ghost], toSection: .ghost)
             snapshot.appendItems([.precise, .city], toSection: .precision)
+            snapshot.appendItems([.newPosts], toSection: .newPosts)
             snapshot.appendItems(Self.planned.map(Item.planned), toSection: .comingSoon)
-            snapshot.reconfigureItems([.ghost, .precise, .city])
+            snapshot.reconfigureItems([.ghost, .precise, .city, .newPosts])
         }
         let animated = false
         if case .loading = phase {

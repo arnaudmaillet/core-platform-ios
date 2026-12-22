@@ -271,7 +271,7 @@ final class PhotosMediaLibrary: MediaLibraryRecalling {
     // MARK: - Places
 
     func place(for item: MediaLibraryItem.ID) -> PostPlace? {
-        PostPlace(assetsByID[item]?.location)
+        PostPlace(takenAt: assetsByID[item]?.location)
     }
 
     // MARK: - Video files

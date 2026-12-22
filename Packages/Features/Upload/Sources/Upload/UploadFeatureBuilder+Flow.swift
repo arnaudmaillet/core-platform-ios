@@ -10,7 +10,7 @@ extension UploadFeatureBuilder {
     /// A new post's flow. A post an earlier session left unfinished joins the
     /// drafts now (`MediaDraftStore.begin`).
     func makeFlow(library: any MediaLibraryRecalling) -> MediaPostFlow {
-        MediaPostFlow(library: library, work: drafts.media.begin(), places: placeSuggestions)
+        MediaPostFlow(library: library, work: drafts.media.begin(), places: placeChoosers)
     }
 
     /// The stack that carries `flow`, full screen.
