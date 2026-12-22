@@ -59,6 +59,28 @@ final class SnapChromeCommentSurfaces {
     private var scrimOverStream: NSLayoutConstraint?
     private weak var scrim: UIView?
 
+    /// The band's two ends (#3089): one md short of the emote rail's seat,
+    /// dissolving there, or the screen's edge, as its other end.
+    private var bandEndAtRail: NSLayoutConstraint?
+    private var bandEndAtEdge: NSLayoutConstraint?
+
+    func installBandEnds(railSeat: UIView, in chrome: UIView) {
+        bandEndAtRail = commentTicker.trailingAnchor.constraint(equalTo: railSeat.leadingAnchor, constant: -Spacing.md)
+        bandEndAtEdge = commentTicker.trailingAnchor.constraint(equalTo: chrome.trailingAnchor)
+        setBandMeetsRail(true)
+    }
+
+    /// The band follows the emote rail's presence (#3089): short of it while
+    /// it stands in the column (the classic layout), edge to edge without
+    /// it. Its speeds are in pt/s, so a wider band only carries a reaction
+    /// longer.
+    func setBandMeetsRail(_ meets: Bool) {
+        // Off before on: the two never stand together.
+        (meets ? bandEndAtEdge : bandEndAtRail)?.isActive = false
+        (meets ? bandEndAtRail : bandEndAtEdge)?.isActive = true
+        commentTicker.fadesTrailingEdge = meets
+    }
+
     /// The surfaces' seats over `caption` and the scrim's top: the caption
     /// block's, less the lead — lifted, on a one-surface page, to cover the
     /// surface on show (#2759: it starts its usual distance above it).

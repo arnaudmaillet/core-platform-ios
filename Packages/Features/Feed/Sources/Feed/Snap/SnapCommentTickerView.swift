@@ -216,10 +216,10 @@ final class SnapCommentTickerView: UIView {
     /// store; a test hands its own.
     var appearanceStore: MediaCommentPreferencesStore = .standard
 
-    /// The band's trailing end DISSOLVES instead of being cut (the owner,
-    /// 2026-10-15): no capsule clip, a progressive fade of the content over
-    /// `trailingFadeLength` instead — the band stops short of the rail, with
-    /// no glass to nest in (`SnapChromeView`).
+    /// The band's trailing end DISSOLVES (the owner, 2026-10-15): a
+    /// progressive fade of the content over `trailingFadeLength`, where the
+    /// band stops short of the emote rail. Off (#3089), the band runs to the
+    /// screen's edge and is cut there, square, as it is on the left.
     var fadesTrailingEdge = false {
         didSet {
             guard fadesTrailingEdge != oldValue else { return }
@@ -241,22 +241,10 @@ final class SnapCommentTickerView: UIView {
         bubbleHeight = Self.laneBubbleHeight
         super.init(frame: frame)
         isHidden = true
-        // CLIPPED at the band's own edges: the trailing edge is no longer
-        // the screen's (it sits at the shortcut rail's glass square, mid
-        // screen), and bubbles spawn just past it — clipping is what makes
-        // them materialize UNDER the frosted square and slide out of its
-        // seam instead of popping in over bare media. (A rightward scrub
-        // sends them back INTO the square the same way.) The clip's RIGHT
-        // corners mirror the square's rounding exactly, so the band can't
-        // peek past the glass's curved corners; the left corners stay
-        // square — that edge is full-bleed at the screen.
+        // CLIPPED at the band's own edges, square: bubbles spawn just past
+        // the trailing one, so they enter from beyond the screen's edge — or,
+        // where the emote rail shows, out of the fade that ends short of it.
         clipsToBounds = true
-        layer.cornerCurve = .continuous
-        layer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-        // Radius resolved in layoutSubviews: half the band's height, a
-        // CAPSULE end — the "+" anchor is a full-height circle, and a
-        // capsule end nests inside its curvature, so no clipped bubble
-        // sliver can peek out of the square zone's corner gaps.
 
         // Horizontal-only pan for the scrub. The delegate declares the
         // band's priority over other pans (the timeline slide-to-pop, the
@@ -415,8 +403,6 @@ final class SnapCommentTickerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // A capsule end (see init) — or none when the end fades instead.
-        layer.cornerRadius = fadesTrailingEdge ? 0 : bounds.height / 2
         if fadesTrailingEdge {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
