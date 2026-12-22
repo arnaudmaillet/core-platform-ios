@@ -124,6 +124,9 @@ public enum ComposeError: Error, Equatable, Sendable {
     /// The media could not be prepared or uploaded. `failure` keeps WHY an
     /// upload failed (#794); nil when it never reached the network.
     case media(String, failure: NetworkFailure? = nil)
+    /// A video that can not be uploaded as it is, with what to do about it
+    /// (#3114). Posting it again changes nothing.
+    case videoRefused(String)
     /// PST-1009: someone the post mentions doesn't allow mentions from the
     /// author ("Who Can Mention", #397). Nothing was created.
     case mentionRefused
@@ -146,7 +149,7 @@ extension ComposeError: NetworkFailureCarrying {
     public var networkFailure: NetworkFailure? {
         switch self {
         case .media(_, let failure), .transport(_, let failure), .unconfirmed(_, let failure): failure
-        case .notAuthenticated, .noViewerProfile, .emptyPost, .mentionRefused: nil
+        case .notAuthenticated, .noViewerProfile, .emptyPost, .mentionRefused, .videoRefused: nil
         }
     }
 }
@@ -559,6 +562,7 @@ public actor PostComposer: PostComposing {
         do {
             exported = try await videoExporter.export(picked.plan)
         } catch {
+            if let advice = (error as? VideoExportError)?.advice { throw ComposeError.videoRefused(advice) }
             throw ComposeError.media("couldn't prepare the video: \(error)")
         }
         let asset = try await uploadAsset(

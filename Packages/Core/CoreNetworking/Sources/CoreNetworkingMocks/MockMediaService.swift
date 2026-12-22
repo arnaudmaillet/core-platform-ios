@@ -1,5 +1,6 @@
 import Connect
 import CoreContracts
+import CoreModels
 import CoreNetworking
 import Foundation
 
@@ -135,10 +136,18 @@ public struct MockMediaUploadTransport: MediaUploadTransport {
 public final class MockMediaService: @unchecked Sendable {
     private let store: MockBlobStore
     private let maxSizeBytes: UInt64
+    private let maxVideoSizeBytes: UInt64
 
-    public init(store: MockBlobStore, maxSizeBytes: UInt64 = 25 * 1024 * 1024) {
+    /// The backend's own ceilings (`MediaUploadCeiling`), a picture's and a
+    /// video's. Told apart by the declared type, since the client sends no video
+    /// kind yet (`MediaAssetUploader.upload`).
+    public init(
+        store: MockBlobStore, maxSizeBytes: UInt64 = MediaUploadCeiling.picture,
+        maxVideoSizeBytes: UInt64 = MediaUploadCeiling.video
+    ) {
         self.store = store
         self.maxSizeBytes = maxSizeBytes
+        self.maxVideoSizeBytes = maxVideoSizeBytes
     }
 
     public func register(on bff: MockBFF) {
@@ -185,7 +194,7 @@ public final class MockMediaService: @unchecked Sendable {
         ticket.uploadURL = "mock://upload/\(assetID)"
         ticket.method = "PUT"
         ticket.requiredHeaders = ["Content-Type": request.declaredMimeType]
-        ticket.maxSizeBytes = maxSizeBytes
+        ticket.maxSizeBytes = request.declaredMimeType.hasPrefix("video/") ? maxVideoSizeBytes : maxSizeBytes
 
         var response = Media_V1_IssueUploadTicketResponse()
         response.assetID = assetID

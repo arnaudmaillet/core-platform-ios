@@ -1,4 +1,5 @@
 import AVFoundation
+import DesignSystem
 import LaunchArguments
 import MediaPlayback
 import UIKit
@@ -29,6 +30,8 @@ extension UploadFeatureBuilder {
         completion: @escaping @MainActor ([PickedSendMedia]) -> Void
     ) -> UIViewController {
         let root: UIViewController
+        // The sheet, once made: a refusal is said on the screen under it.
+        weak var sheet: UIViewController?
         // Exports a process that died mid-send left behind (#898).
         UploadMediaFile.sweepOrphans()
         switch source {
@@ -36,7 +39,8 @@ extension UploadFeatureBuilder {
             let library = makeSendLibrary()
             root = MediaPickerViewController(library: library, nextTitle: "Send") { chosen in
                 Task { @MainActor in
-                    completion(await Self.resolve(chosen, edits: [:], library: library))
+                    let selection = await Self.resolve(chosen, edits: [:], library: library)
+                    Self.handBack(selection, from: sheet, to: completion)
                 }
             }
         case .camera:
@@ -53,14 +57,15 @@ extension UploadFeatureBuilder {
                 // The capture's file lives in the draft's folder: resolved
                 // (and a clip exported) before the draft can go.
                 Task { @MainActor in
-                    let picked = await Self.resolve(items, edits: edits, library: captures)
-                    withExtendedLifetime(draft) { completion(picked) }
+                    let selection = await Self.resolve(items, edits: edits, library: captures)
+                    withExtendedLifetime(draft) { Self.handBack(selection, from: sheet, to: completion) }
                 }
                 return nil
             }
             root = camera
         }
         let navigation = UploadNavigationController(rootViewController: root)
+        sheet = navigation
         // Attaching to a thread is a task scoped to it: the picker stays a
         // sheet over the thread. Its camera is the camera, and opens full
         // screen as it does everywhere (#1904, the owner 2026-10-30).
@@ -77,14 +82,34 @@ extension UploadFeatureBuilder {
         return navigation
     }
 
+    /// What was picked, ready to send, and what to tell the viewer of a clip
+    /// that was left out.
+    struct SendSelection {
+        var picked: [PickedSendMedia] = []
+        var refusal: String?
+    }
+
+    /// Hands the selection to the caller, which takes the sheet down, then says
+    /// what was refused on the screen the sheet stood over (#3114): a clip too
+    /// long to send must not just be missing.
+    private static func handBack(
+        _ selection: SendSelection, from sheet: UIViewController?,
+        to completion: @MainActor ([PickedSendMedia]) -> Void
+    ) {
+        let screen = sheet?.presentingViewController
+        completion(selection.picked)
+        guard let refusal = selection.refusal, let screen else { return }
+        Feedback.failure(refusal, from: screen, length: .long)
+    }
+
     /// The items as they are sent: a photo at publish size with its edits
     /// baked, a clip exported for upload with its still. An item that cannot
     /// be read is skipped.
     static func resolve(
-        _ items: [MediaLibraryItem], edits: [String: MediaEdits], library: any MediaLibraryReading
-    ) async -> [PickedSendMedia] {
-        var picked: [PickedSendMedia] = []
-        let exporter = VideoExporter()
+        _ items: [MediaLibraryItem], edits: [String: MediaEdits], library: any MediaLibraryReading,
+        exporter: VideoExporter = VideoExporter()
+    ) async -> SendSelection {
+        var selection = SendSelection()
         for item in items {
             let edited = edits[item.id] ?? .untouched
             if item.isVideo {
@@ -94,14 +119,19 @@ extension UploadFeatureBuilder {
                 let plan = edited.exportPlan(
                     sourceURL: file, fileSeconds: length.isFinite ? length : 0, artwork: nil, includingOverlays: true
                 )
-                guard let exported = try? await exporter.export(plan) else { continue }
-                picked.append(.video(exported, poster: await exporter.posterImage(for: exported)))
+                do {
+                    let exported = try await exporter.export(plan)
+                    let poster = await exporter.posterImage(for: exported)
+                    selection.picked.append(.video(exported, poster: poster))
+                } catch {
+                    selection.refusal = (error as? VideoExportError)?.advice ?? selection.refusal
+                }
             } else {
                 guard let image = await library.thumbnail(for: item.id, size: sendPixels) else { continue }
-                picked.append(.photo(edited.applied(to: image, artwork: nil)))
+                selection.picked.append(.photo(edited.applied(to: image, artwork: nil)))
             }
         }
-        return picked
+        return selection
     }
 
     /// A message's photo is a post's size.
