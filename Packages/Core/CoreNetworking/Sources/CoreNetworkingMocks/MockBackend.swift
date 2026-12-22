@@ -166,7 +166,7 @@ public struct MockBackend: Sendable {
             case .mutuals: return socialGraph.isFollowing(author, target) && socialGraph.isFollowing(target, author)
             default: return true
             }
-        }).register(on: bff)
+        }, storedPost: { id in socialServices.storedPost(id) }).register(on: bff)
         // A profile whose owner turned off "Show Up in Search" is left out (#412),
         // and results are viewer-aware (#447, backend #693): no profile hidden
         // from the reader, no post by an author they may not see (a private

@@ -69,6 +69,9 @@ public final class MockPostStore: @unchecked Sendable {
     private var publishedNewestFirst: [String] = []
     /// "profile|key" → the post that key first created, and when (#795).
     private var keyed: [String: (postID: String, atMS: Int64)] = [:]
+    /// What `UpdatePost` wrote, by post (#3109): kept for the session, over the
+    /// seeded posts as over the authored ones.
+    private var edits: [String: PostEdit] = [:]
     /// How long a key names its first post (post.v1: 24 hours).
     static let keyWindowMS: Int64 = 24 * 60 * 60 * 1000
 
@@ -131,6 +134,14 @@ public final class MockPostStore: @unchecked Sendable {
         lock.withLock { drafts[postID] }
     }
 
+    func edit(for postID: String) -> PostEdit? {
+        lock.withLock { edits[postID] }
+    }
+
+    func setEdit(_ edit: PostEdit, for postID: String) {
+        lock.withLock { edits[postID] = edit }
+    }
+
     /// Published authored posts, newest first — prepended to the feed.
     var publishedRecords: [DraftRecord] {
         lock.withLock { publishedNewestFirst.compactMap { drafts[$0] } }
@@ -139,19 +150,25 @@ public final class MockPostStore: @unchecked Sendable {
 
 /// Fake of the post.v1 authoring path (CreatePost draft → PublishPost).
 public final class MockPostAuthoringService: @unchecked Sendable {
-    private let store: MockPostStore
-
     /// Whether `author` may mention the profile a handle names (backend
     /// #656): a post mentioning anyone who doesn't take it is refused
     /// (PST-1009) and nothing is stored.
-    private let mayMention: @Sendable (_ author: String, _ handle: String) -> Bool
+    let mayMention: @Sendable (_ author: String, _ handle: String) -> Bool
+    let store: MockPostStore
+    /// The post `UpdatePost` names, as it is stored, whoever wrote it: the
+    /// seeded posts are the social mock's. Nil: only this session's own.
+    let storedPost: @Sendable (String) -> Post_V1_PostView?
 
     public convenience init(store: MockPostStore) {
         self.init(store: store, mayMention: { _, _ in true })
     }
 
-    public init(store: MockPostStore, mayMention: @escaping @Sendable (_ author: String, _ handle: String) -> Bool) {
+    public init(
+        store: MockPostStore, mayMention: @escaping @Sendable (_ author: String, _ handle: String) -> Bool,
+        storedPost: @escaping @Sendable (String) -> Post_V1_PostView? = { _ in nil }
+    ) {
         self.mayMention = mayMention
+        self.storedPost = storedPost
         self.store = store
     }
 
@@ -161,6 +178,9 @@ public final class MockPostAuthoringService: @unchecked Sendable {
         }
         bff.register(path: "/post.v1.PostService/PublishPost") { [self] (request: Post_V1_PublishPostRequest) in
             publishPost(request)
+        }
+        bff.register(path: "/post.v1.PostService/UpdatePost") { [self] (request: Post_V1_UpdatePostRequest) in
+            updatePost(request)
         }
     }
 

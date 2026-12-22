@@ -108,6 +108,18 @@ public struct Post: Sendable, Equatable, Codable {
     }
 }
 
+public extension Post {
+    /// The same post saying `caption`: an edit made on this device (#3109),
+    /// before or after the server says it back. Media, voice, card, date: kept.
+    func replacingCaption(_ caption: String) -> Post {
+        guard caption != self.caption else { return self }
+        return Post(
+            id: id, authorID: authorID, caption: caption, attachments: attachments, publishedAt: publishedAt,
+            voice: voice, embed: embed
+        )
+    }
+}
+
 /// The author facts a feed cell renders; a subset of profile.v1.ProfileSummaryView.
 public struct AuthorSummary: Sendable, Equatable, Codable {
     public let id: ProfileID
@@ -155,6 +167,14 @@ public struct FeedEntry: Sendable, Equatable, Codable {
         author = try container.decode(AuthorSummary.self, forKey: .author)
         // Default keeps pre-existing snapshots decodable.
         likeCount = try container.decodeIfPresent(Int64.self, forKey: .likeCount) ?? 0
+    }
+}
+
+public extension FeedEntry {
+    /// The same row, its post saying `caption` (#3109).
+    func replacingCaption(_ caption: String) -> FeedEntry {
+        guard caption != post.caption else { return self }
+        return FeedEntry(post: post.replacingCaption(caption), author: author, likeCount: likeCount)
     }
 }
 

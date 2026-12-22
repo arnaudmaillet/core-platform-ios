@@ -25,6 +25,8 @@ let package = Package(
         .package(path: "../../Core/DesignSystem"),
         .package(path: "../../Core/MediaCore"),
         .package(path: "../../Core/MediaPlayback"),
+        // An edited caption shows on every screen at once (#3109).
+        .package(path: "../../Core/EntityStore"),
         // The stickers the editor lays over a picture — the catalogue Chat's
         // strip plays, moved where two features can share it.
         .package(path: "../../Core/StickerKit"),
@@ -32,7 +34,8 @@ let package = Package(
         .package(path: "../../Core/EmoteKit"),
         .package(path: "../../Core/CoreNetworking"),
         // A published clip moves into the device cache (#898).
-        .package(path: "../../Core/CacheKit")
+        .package(path: "../../Core/CacheKit"),
+        .package(path: "../../Tools/TestSupport")
     ],
     targets: [
         .target(
@@ -47,7 +50,9 @@ let package = Package(
                 "CoreNavigation",
                 "CoreNetworking",
                 "DesignSystem",
+                "EntityStore",
                 "MediaCore",
+                .product(name: "MediaUI", package: "MediaCore"),
                 "MediaPlayback",
                 "StickerKit",
                 "EmoteKit",
@@ -71,6 +76,8 @@ let package = Package(
                 .product(name: "MediaCoreFixtures", package: "MediaCore"),
                 .product(name: "MediaPlaybackFixtures", package: "MediaPlayback"),
                 "Upload",
+                "TestSupport",
+                "EntityStore",
                 "FeedInterface",
                 // Declared because the tests import it: the editor's tests read
                 // what its category strip is wearing, and `PagedTabBar` is

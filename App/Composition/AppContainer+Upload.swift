@@ -13,6 +13,7 @@ import MediaPlaybackFixtures
 import FeedInterface
 import Foundation
 import MediaCore
+import ProfileInterface
 import UIKit
 import Upload
 import UploadInterface
@@ -46,6 +47,19 @@ extension AppContainer {
         UploadFeatureBuilder(
             composer: postComposer, textPostScreens: { [unowned self] in self.feedFeature },
             fakeLibraryClips: Self.fakeLibraryClips
+        )
+    }
+
+    /// The "Edit post" sheet (#3109): built on demand, holding nothing.
+    var postEditor: EditPostAssembly {
+        EditPostAssembly(
+            editor: PostCaptionEditor(
+                postClient: Post_V1_PostServiceClient(client: authenticatedRPCClient), entities: entityStore
+            ),
+            imagePipeline: imagePipeline,
+            // Every open screen hears the store; the gallery kept for the next
+            // visit is read again.
+            onSaved: { [unowned self] author in self.profileFeature.invalidateGallery(of: author) }
         )
     }
 

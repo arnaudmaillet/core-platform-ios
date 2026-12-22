@@ -377,6 +377,21 @@ final class EntityDeviceBackingTests {
         #expect(nextLaunch.post(PostID("d1")) != nil)
     }
 
+    /// An edited caption reaches the device's copy (#3109): the next cold
+    /// start opens on the new words, everything else as it was.
+    @Test func aCaptionEditReachesTheDevicesCopy() throws {
+        try storeLastSession()
+        let entities = EntityStore()
+        let backing = EntityDeviceBacking(entities: entities, cache: try makeCache())
+
+        entities.editCaption("edited", of: PostID("shared"))
+        backing.waitForPendingWrites()
+
+        let page = try #require(try makeCache().firstPage(of: .gridDiscover))
+        #expect(page.entries.map(\.post.caption) == ["edited", "caption d1"])
+        #expect(page.counters[PostID("shared")]?.likes == 7)
+    }
+
     /// The viewer's facts are not rebuilt (they stay viewer-scoped), and
     /// someone else's device rows rebuild nothing at all.
     @Test func onlyTheViewersOwnContentIsRebuiltAndNoFacts() throws {

@@ -31,7 +31,9 @@ struct FeedHeldPosts {
                 if let entry { found[id] = entry }
             }
         }
-        return found.mapValues(DiscoverRepository.galleryPost(from:))
+        // The repository keeps a post as it was fetched: an edit made since is
+        // the store's (#3109).
+        return found.mapValues { DiscoverRepository.galleryPost(from: entities.withCaptionEdit($0)) }
     }
 
     @MainActor
@@ -43,6 +45,16 @@ struct FeedHeldPosts {
         return post
     }
 
+
+    /// What each post says now, each time its author edits it (#3109).
+    func observeCaptionEdits(_ handler: @escaping @MainActor (PostID, String) -> Void) -> EntityObservation {
+        entities.observePosts { [weak entities] change in
+            guard let entities, case .some(let ids) = change else { return }
+            for id in ids {
+                if let edit = entities.post(id)?.captionEdit { handler(id, edit.text) }
+            }
+        }
+    }
 
     /// `ids`' posts, loaded together and returned in `ids`' order; a post
     /// that cannot be loaded is left out (#1863).
@@ -63,7 +75,7 @@ struct FeedHeldPosts {
     func heldEntry(_ id: PostID) -> FeedEntry? {
         // A post deleted in this session is held by no one (#896).
         guard !entities.isDeleted(id) else { return nil }
-        if let entry = repository.peekPost(id) { return entry }
+        if let entry = repository.peekPost(id) { return entities.withCaptionEdit(entry) }
         return Self.entry(id, in: entities)
     }
 

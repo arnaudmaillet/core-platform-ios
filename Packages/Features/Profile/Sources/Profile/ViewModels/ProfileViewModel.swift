@@ -562,6 +562,9 @@ public final class ProfileViewModel {
     public var canDeletePosts: Bool { galleryFeed.canDeletePosts }
     public func deletePost(_ postID: PostID) { galleryFeed.deletePost(postID) }
 
+    /// "Edit post" on one of the viewer's own (#3109): the app's edit sheet.
+    public func editPost(_ postID: PostID) { router?.route(to: .editPost(postID)) }
+
     public func canReportPost(by authorID: ProfileID?) -> Bool { moderation.canReportPost(by: authorID) }
     public func reportPost(_ postID: PostID, reason: ReportReason) { moderation.reportPost(postID, reason: reason) }
 

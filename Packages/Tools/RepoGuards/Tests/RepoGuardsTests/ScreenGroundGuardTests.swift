@@ -36,6 +36,7 @@ struct ScreenGroundGuardTests {
         // ground, one step above the page (`Surface.sheet`).
         "WalletSheetViewController": "a sheet",
         "ToastMessageSheet": "a sheet",
+        "EditPostViewController": "a sheet",
         "CountryUnlockSheetViewController": "a sheet",
         "SoundSheetViewController": "a sheet",
         "SearchFilterSheetViewController": "a sheet",

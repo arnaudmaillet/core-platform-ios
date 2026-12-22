@@ -23,6 +23,7 @@ import Foundation
 /// - **Deletes go through.** A post deleted anywhere leaves the device's lists
 ///   (`FeedLocalCache.forgetPosts`), so the next cold start does not open on it
 ///   before the network has answered.
+/// - **So do caption edits** (#3109): `FeedLocalCache.rewriteCaptions`.
 public final class EntityDeviceBacking: Sendable {
     /// Posts rebuilt at most: under the store's speculative share (a fifth of
     /// its 2,000), so a rebuild never evicts itself. The device can hold far
@@ -44,8 +45,15 @@ public final class EntityDeviceBacking: Sendable {
             // the viewer: nothing was deleted.
             guard let entities, case .some(let ids) = change else { return }
             let deleted = ids.filter(entities.isDeleted)
-            guard !deleted.isEmpty else { return }
-            Self.queue.async { cache.forgetPosts(deleted) }
+            if !deleted.isEmpty { Self.queue.async { cache.forgetPosts(deleted) } }
+            let captions = Dictionary(uniqueKeysWithValues: ids.compactMap { id in
+                entities.post(id)?.captionEdit.map { (id, $0.text) }
+            })
+            guard !captions.isEmpty else { return }
+            // Whose edit it is, asked now: written after a switch, it is no
+            // one's.
+            let viewer = cache.viewer
+            Self.queue.async { cache.rewriteCaptions(captions, as: viewer) }
         }
     }
 

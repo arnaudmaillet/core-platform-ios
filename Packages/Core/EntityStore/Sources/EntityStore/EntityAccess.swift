@@ -48,6 +48,23 @@ public protocol PostEntityWriting: AnyObject, Sendable {
     func setSaved(_ isSaved: Bool, for id: PostID)
 }
 
+/// What the caption editor writes (#3109): the author's new words, and the old
+/// ones back when the server refuses them. Its own seam: nothing else edits.
+public protocol PostCaptionWriting: AnyObject, Sendable {
+    func editCaption(_ text: String, of id: PostID)
+    func revertCaption(to text: String, of id: PostID)
+}
+
+public extension PostEntityReading {
+    /// `entry` as its author left it (#3109): with the caption edited here,
+    /// when one was. For a copy that comes from anywhere but this store: a
+    /// repository's cache, a page on its way when the edit was made.
+    func withCaptionEdit(_ entry: FeedEntry) -> FeedEntry {
+        guard let edit = post(entry.post.id)?.captionEdit, edit.holds else { return entry }
+        return entry.replacingCaption(edit.text)
+    }
+}
+
 /// What a screen reads of the shared people and where the viewer stands with
 /// them, and how it hears them move.
 public protocol ProfileEntityReading: AnyObject, Sendable {
@@ -86,4 +103,5 @@ public typealias EntityWriting = PostEntityWriting & ProfileEntityWriting
 // on the concrete store ambiguous. A consumer through a protocol passes every
 // argument.
 
-extension EntityStore: PostEntityReading, PostEntityWriting, ProfileEntityReading, ProfileEntityWriting {}
+extension EntityStore: PostEntityReading, PostEntityWriting, PostCaptionWriting,
+    ProfileEntityReading, ProfileEntityWriting {}

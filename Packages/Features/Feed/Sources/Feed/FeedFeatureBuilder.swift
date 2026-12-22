@@ -252,6 +252,11 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         heldPosts.heldGalleryPost(id)
     }
 
+    @MainActor
+    public func observeCaptionEdits(_ handler: @escaping @MainActor (PostID, String) -> Void) -> AnyObject? {
+        heldPosts.observeCaptionEdits(handler)
+    }
+
     nonisolated static func loadConcurrently(_ ids: [PostID], from repository: any FeedProviding) async -> [FeedEntry] {
         await FeedHeldPosts.loadConcurrently(ids, from: repository)
     }

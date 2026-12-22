@@ -48,6 +48,9 @@ final class RouteResolver: Router {
     /// Upload's composer over Feed's screen, which Chat, the route's origin,
     /// can reach neither of. Nil: the route is dropped.
     private let makeShowcaseComposer: (PostEmbed) -> UIViewController?
+    /// The "Edit post" sheet (#3109), Upload's: the profile and the feed,
+    /// which offer it, can reach neither it nor each other.
+    private let makePostEditor: (PostID) -> UIViewController?
     private let logger = Logger(subsystem: "cn.wynn.core-platform-ios", category: "navigation")
     /// The profile the router pushed last — what turns a second tap on the
     /// same author into nothing while that profile is the top screen, or
@@ -63,8 +66,10 @@ final class RouteResolver: Router {
         chatFeature: @escaping () -> any ChatFeatureBuilding,
         lookupProfile: @escaping ProfileLookingUp = { _ in .unavailable },
         makePlacePage: @escaping (PlaceLink) -> UIViewController? = { _ in nil },
-        makeShowcaseComposer: @escaping (PostEmbed) -> UIViewController? = { _ in nil }
+        makeShowcaseComposer: @escaping (PostEmbed) -> UIViewController? = { _ in nil },
+        makePostEditor: @escaping (PostID) -> UIViewController? = { _ in nil }
     ) {
+        self.makePostEditor = makePostEditor
         self.makeShowcaseComposer = makeShowcaseComposer
         self.lookupProfile = lookupProfile
         self.makePlacePage = makePlacePage
@@ -376,6 +381,15 @@ final class RouteResolver: Router {
                 return
             }
             presentWhenAtRest(composer, using: navigator)
+
+        case .editPost(let postID):
+            // Over whatever is on top, once the menu or the share sheet it
+            // was asked from has closed.
+            guard let editor = makePostEditor(postID) else {
+                logger.debug("No post editor; dropping the route")
+                return
+            }
+            presentWhenAtRest(editor, using: navigator)
         }
     }
 }
@@ -423,7 +437,7 @@ extension RouteResolver {
         // of times — a presentation that never settles drops the route.
         guard presenter.presentedViewController == nil else {
             guard attempts < 20 else {
-                logger.info("route .composeShowcase: the presentation never settled")
+                logger.info("a presented route's screen never found a settled presentation")
                 return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak navigator] in
@@ -477,7 +491,7 @@ private extension AppRoute {
         case .supervisionInvite, .supervision:
             .supervision
         // Posting needs an account, as the "+" menu's does.
-        case .composeShowcase:
+        case .composeShowcase, .editPost:
             .create
         default:
             nil

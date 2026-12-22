@@ -87,6 +87,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | Paging with a server token | `TokenPager` | CoreModels | |
 | An entity's identifier | `TypedID` | CoreModels | |
 | A post or profile shown on several screens | `EntityStore` | EntityStore | |
+| A caption its author edits (#3109): shown everywhere at once, put back if refused; a surface drawing its own copy of the post reads each delivery through the edit | `EntityStore.editCaption` / `revertCaption`, `withCaptionEdit`, `PostCaptionEditShowing` | EntityStore, PostGrid | |
 | A cache with budgets, trims and release rules | `ManagedCache`, `CacheCoordinator`, `CacheBudgets` | CacheKit | |
 | A fetched image | `ImagePipeline` | MediaCore | `ImageCachesOutsidePipelineGuardTests`, `UnsizedImageDecodesGuardTests` |
 | Observing a store's changes | `StoreChanges` | CoreStorage | `NotificationNameGuardTests` |

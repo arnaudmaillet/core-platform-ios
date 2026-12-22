@@ -12,7 +12,7 @@ import LaunchArguments
 /// as against the real services.
 public final class MockSocialServices: @unchecked Sendable {
     private let dataset: MockSocialDataset
-    private let postStore: MockPostStore?
+    let postStore: MockPostStore?
     private let pageSizeCap: Int32
     /// Ranks the discovery pool by likes. Nil ranks it by publication.
     private let counters: MockCounterStore?
@@ -882,7 +882,7 @@ public final class MockSocialServices: @unchecked Sendable {
     /// author a deleted post still reads, as the tombstone it is.
     private func getPost(_ request: Post_V1_GetPostRequest, readers: [String]) -> Result<Post_V1_PostView, ConnectError> {
         let notFound = ConnectError(code: .notFound, message: "PST-1001: post \(request.postID) not found")
-        var result = windowlessPost(request)
+        var result = windowlessPost(request).map(asEdited)
         if case .success = result, !mayReadPost(request.postID, readers: readers, privacy: readers.isEmpty) {
             return .failure(notFound)
         }
@@ -899,7 +899,7 @@ public final class MockSocialServices: @unchecked Sendable {
         return result
     }
 
-    private func windowlessPost(_ request: Post_V1_GetPostRequest) -> Result<Post_V1_PostView, ConnectError> {
+    func windowlessPost(_ request: Post_V1_GetPostRequest) -> Result<Post_V1_PostView, ConnectError> {
         // Client-authored posts first, then the seeded dataset.
         if let draft = postStore?.record(for: request.postID) {
             var view = Post_V1_PostView()
