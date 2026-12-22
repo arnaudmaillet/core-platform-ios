@@ -1575,7 +1575,7 @@ final class NewPostViewController: UIViewController {
     /// an author who has to sign in again.
     static func isRetryable(_ error: Error) -> Bool {
         switch error as? ComposeError {
-        case .emptyPost?, .notAuthenticated?, .noViewerProfile?: false
+        case .emptyPost?, .notAuthenticated?, .noViewerProfile?, .videoRefused?: false
         default: true
         }
     }
@@ -1593,7 +1593,7 @@ final class NewPostViewController: UIViewController {
         return switch error {
         case .emptyPost: "Add a photo or write something first."
         case .notAuthenticated, .noViewerProfile: "Sign in again to post."
-        case .media(let why, _): why
+        case .media(let why, _), .videoRefused(let why): why
         case .mentionRefused: error.errorDescription ?? "Someone you mentioned doesn't allow mentions."
         case .transport(let why, _): why
         case .unconfirmed: ComposeError.unconfirmedMessage

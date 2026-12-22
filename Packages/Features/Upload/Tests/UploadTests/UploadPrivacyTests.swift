@@ -132,7 +132,7 @@ struct UploadPrivacyTests {
         let library = CapturedMediaLibrary()
         let items = [library.register(clip, kind: .video(duration: 2)), library.register(photo, kind: .photo)]
 
-        let picked = await UploadFeatureBuilder.resolve(items, edits: [:], library: library)
+        let picked = await UploadFeatureBuilder.resolve(items, edits: [:], library: library).picked
 
         guard picked.count == 2, case .video(let film, let poster) = picked[0], case .photo(let image) = picked[1]
         else {

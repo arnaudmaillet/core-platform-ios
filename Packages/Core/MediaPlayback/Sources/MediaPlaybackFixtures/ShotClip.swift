@@ -17,8 +17,14 @@ public enum ShotClip {
     static let device = "iPhone 99 Pro"
 
     /// Writes the clip to a file of its own: `seconds` at 30 frames a second,
-    /// 160 x 120 unless told otherwise.
-    public static func write(seconds: Int = 2, width: Int = 160, height: Int = 120) async throws -> URL {
+    /// 160 x 120 unless told otherwise. `upright` is a phone held up: the same
+    /// pixels, turned a quarter by the track's transform. `noisy` is a grain that
+    /// changes on every frame: heavy at an encoder's own rate, and still
+    /// something it can make lighter, which pixels wholly at random are not.
+    public static func write(
+        seconds: Int = 2, width: Int = 160, height: Int = 120, upright: Bool = false,
+        noisy: Bool = false
+    ) async throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("shot-\(UUID().uuidString).mov")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         writer.metadata = [
@@ -29,8 +35,12 @@ public enum ShotClip {
             item(.quickTimeMetadataModel, device)
         ]
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: noisy ? [AVVideoAverageBitRateKey: 30_000_000] : [:]
         ])
+        if upright {
+            video.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: CGFloat(height), ty: 0)
+        }
         video.metadata = [item(.quickTimeUserDataLocationISO6709, position)]
         let pictures = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -42,6 +52,8 @@ public enum ShotClip {
             mediaType: .metadata, outputSettings: nil, sourceFormatHint: try timedPositionFormat()
         ))
         writer.add(positions.assetWriterInput)
+
+        let grain = noisy ? Grain(bytes: width * height * 4 + 1_024 * height) : nil
 
         guard writer.startWriting() else { throw writer.error ?? VideoSynthesisError.writerUnavailable }
         writer.startSession(atSourceTime: .zero)
@@ -59,8 +71,10 @@ public enum ShotClip {
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
             guard let pixels = made else { throw VideoSynthesisError.encodingFailed }
             CVPixelBufferLockBaseAddress(pixels, [])
-            if let base = CVPixelBufferGetBaseAddress(pixels) {
-                memset(base, Int32(40 + frame % 160), CVPixelBufferGetDataSize(pixels))
+            if let grain {
+                grain.fill(pixels, frame: frame)
+            } else {
+                paint(pixels, shade: Int32(40 + frame % 80))
             }
             CVPixelBufferUnlockBaseAddress(pixels, [])
             pictures.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
@@ -88,6 +102,43 @@ public enum ShotClip {
     /// This clip's own words found as they are in `bytes`.
     public static func words(in bytes: Data) -> [String] {
         ["+48.8566", "2026-05-04", device].filter { bytes.range(of: Data($0.utf8)) != nil }.map { "bytes: \($0)" }
+    }
+
+    /// A mid grey with a grain of a few shades, made once: each frame takes it
+    /// from another place, which costs a copy instead of a million draws.
+    private struct Grain {
+        private static let shift = 4_096
+        private let shades: [UInt8]
+
+        init(bytes: Int) {
+            var random = [UInt8](repeating: 0, count: bytes + 64 * Self.shift)
+            arc4random_buf(&random, random.count)
+            shades = random.map { 112 + ($0 & 31) }
+        }
+
+        func fill(_ pixels: CVPixelBuffer, frame: Int) {
+            guard let base = CVPixelBufferGetBaseAddress(pixels) else { return }
+            let size = CVPixelBufferGetDataSize(pixels)
+            let start = (frame * 29 % 64) * Self.shift
+            shades.withUnsafeBytes { bytes in
+                guard let grain = bytes.baseAddress else { return }
+                memcpy(base, grain + start, min(size, bytes.count - start))
+            }
+        }
+    }
+
+    /// `shade` on the left half, a lighter one on the right, and the lightest
+    /// along the top quarter: a picture that shows which way up it is.
+    private static func paint(_ pixels: CVPixelBuffer, shade: Int32) {
+        guard let base = CVPixelBufferGetBaseAddress(pixels) else { return }
+        let row = CVPixelBufferGetBytesPerRow(pixels)
+        let half = CVPixelBufferGetWidth(pixels) / 2 * 4
+        let height = CVPixelBufferGetHeight(pixels)
+        for line in 0..<height {
+            let start = base + line * row
+            memset(start, line < height / 4 ? shade + 120 : shade, half)
+            memset(start + half, line < height / 4 ? shade + 120 : shade + 60, half)
+        }
     }
 
     private static func name(of item: AVMetadataItem) -> String {
