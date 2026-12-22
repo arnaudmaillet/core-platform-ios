@@ -168,7 +168,7 @@ extension PostGridListRowCell {
     public func updateCounts(from post: GalleryPost) {
         baseReactionCount = post.reactionCount
         applyReactionCount(animated: true)
-        applyCommentCount(showsShowcase ? nil : post.commentCount, animated: true)
+        applyCommentCount(post.commentCount, animated: true)
     }
 
     /// The likes: the post's count, and the heart turned to the points' red
