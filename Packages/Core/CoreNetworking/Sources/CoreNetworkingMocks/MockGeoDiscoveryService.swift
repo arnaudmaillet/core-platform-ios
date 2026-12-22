@@ -24,7 +24,7 @@ import LaunchArguments
 /// property no real corpus has: every post at a distinct point, so nothing ever
 /// clustered until the viewer zoomed out. See `venueAssignments`.
 public final class MockGeoDiscoveryService: @unchecked Sendable {
-    private let dataset: MockSocialDataset
+    let dataset: MockSocialDataset
     /// Posts pinned to a shared VENUE coordinate — see `venueAssignments`.
     private let venues: [String: Venue]
     private let antipodePositions: [String: (lat: Double, lng: Double)]
@@ -41,16 +41,24 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     /// The country that owns a coordinate, for a place asked by country code:
     /// the app's borders (`CountryAtlas`), which this package can't see.
     /// Without it, a country lists nothing.
-    private let countryOf: (@Sendable (Double, Double) -> String?)?
+    let countryOf: (@Sendable (Double, Double) -> String?)?
     /// The showcase a post is (#2216), its channel's card hydrated at the
     /// read: its pin carries it. Nil unless channels are seeded.
     private let showcase: (@Sendable (_ postID: String) -> PostEmbed?)?
     /// The posts published this session (#2216): one given a place stands
     /// on the map there, as the backend indexes a post by its `location`.
-    private let postStore: MockPostStore?
+    let postStore: MockPostStore?
     /// An authored showcase's embed, read for the viewer now (#2216) — the
     /// same hydration as its page's (`MockSocialServices.setEmbedHydration`).
-    private let hydrateEmbed: (@Sendable (PostEmbed) -> PostEmbed)?
+    let hydrateEmbed: (@Sendable (PostEmbed) -> PostEmbed)?
+    /// The cities and countries posts are grouped by (#3101).
+    let areas: PostPlaceAreas
+    /// The ceilings an author's profile puts on its posts' places (#398).
+    let rules: PlaceRules
+    /// Each seeded post's map level (`MockPostMapLevels`), by id.
+    let levels: [String: PostPlacePrecision]
+    /// Tokyo's posts past the tiles (`MockPlaceCrowd`).
+    let crowd: [MockSocialDataset.PostRecord]
 
     /// Central Paris — the map's default region centers here.
     private static let baseLat = 48.8566
@@ -79,8 +87,12 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         countryOf: (@Sendable (Double, Double) -> String?)? = nil,
         showcase: (@Sendable (_ postID: String) -> PostEmbed?)? = nil,
         postStore: MockPostStore? = nil,
-        hydrateEmbed: (@Sendable (PostEmbed) -> PostEmbed)? = nil
+        hydrateEmbed: (@Sendable (PostEmbed) -> PostEmbed)? = nil,
+        areas: PostPlaceAreas = MockWorldSeed.placeAreas,
+        rules: @escaping PlaceRules = MockGeoDiscoveryService.openRules
     ) {
+        self.areas = areas
+        self.rules = rules
         self.showcase = showcase
         self.postStore = postStore
         self.hydrateEmbed = hydrateEmbed
@@ -88,8 +100,16 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         self.spreadsHierarchy = spreadsHierarchy
         self.likeCount = likeCount
         self.countryOf = countryOf
-        self.venues = Self.venueAssignments(for: dataset.posts)
-        self.antipodePositions = Self.antipodePositions(in: dataset.posts)
+        let venues = Self.venueAssignments(for: dataset.posts)
+        self.venues = venues
+        let antipodePositions = Self.antipodePositions(in: dataset.posts)
+        self.antipodePositions = antipodePositions
+        self.crowd = MockPlaceCrowd.posts(in: dataset)
+        // The two antipodes are a navigation fixture: exact, whatever is forced.
+        self.levels = MockPostMapLevels.levels(
+            of: dataset, roles: Set(venues.keys),
+            travels: { spreadsHierarchy && Self.travels($0) }
+        ).merging(antipodePositions.mapValues { _ in .precise }) { _, exact in exact }
     }
 
     // MARK: - Venues
@@ -455,13 +475,13 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         return max(1, min(value, 40))
     }()
 
-    /// Where every post of the corpus stands — the same placement the tiles
-    /// answer with (a venue's shared address, or the post's own scatter). For
-    /// the mock's per-country standings, which the backend will own.
+    /// Where every post of the corpus on the map stands — the same placement
+    /// the tiles answer with, at the post's level; one that is not on the map
+    /// is not here (#3101). For the mock's per-country standings, which the
+    /// backend will own.
     public func placements() -> [(postID: String, latitude: Double, longitude: Double)] {
-        dataset.posts.enumerated().map { index, post in
-            let (lat, lng) = position(of: post, at: index)
-            return (post.postID, lat, lng)
+        dataset.posts.enumerated().compactMap { index, post in
+            shown(post, at: index, to: []).map { (post.postID, $0.latitude, $0.longitude) }
         }
     }
 
@@ -484,26 +504,15 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         return Dictionary(uniqueKeysWithValues: zip(photos.prefix(2).map(\.postID), points).map { ($0, $1) })
     }
 
-    /// Where a post stands: its own seeded location (the world seed), a
-    /// venue's shared address, or its scatter point — served, as the backend
-    /// will serve it (core-platform-backend#1007, #2930), at neighbourhood
-    /// precision: its cell's centre, never the point itself. The antipodes'
-    /// two posts (a navigation fixture) keep their exact points.
-    private func position(of post: MockSocialDataset.PostRecord, at index: Int) -> (lat: Double, lng: Double) {
+    /// Where a post was made: its own seeded location (the world seed), a
+    /// venue's shared address, or its scatter point.
+    ///
+    /// ⚠️ THE EXACT POINT, WHICH NO ANSWER CARRIES: what is served is
+    /// `shown(_:at:to:)`, at the post's level (#3101).
+    func position(of post: MockSocialDataset.PostRecord, at index: Int) -> (lat: Double, lng: Double) {
         if Self.antipodes, let point = antipodePositions[post.postID] { return point }
-        let exact: (lat: Double, lng: Double)
-        if let location = post.location {
-            exact = (location.latitude, location.longitude)
-        } else {
-            exact = venues[post.postID].map { ($0.lat, $0.lng) } ?? coordinate(forIndex: index, postID: post.postID)
-        }
-        return Self.neighbourhood(exact)
-    }
-
-    /// `point` at neighbourhood precision (#2930).
-    static func neighbourhood(_ point: (lat: Double, lng: Double)) -> (lat: Double, lng: Double) {
-        let centre = NeighbourhoodCell.centre(latitude: point.lat, longitude: point.lng)
-        return (centre.latitude, centre.longitude)
+        if let location = post.location { return (location.latitude, location.longitude) }
+        return venues[post.postID].map { ($0.lat, $0.lng) } ?? coordinate(forIndex: index, postID: post.postID)
     }
 
     public func register(on bff: MockBFF) {
@@ -520,40 +529,50 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
             return .success(response)
         }
         bff.register(path: "/geo_discovery.v1.GeoDiscoveryService/QueryTile") { [self] (request: GeoDiscovery_V1_QueryTileRequest, headers: Headers) in
-            queryTile(request, filter: headers[Self.filterHeader]?.first)
+            queryTile(request, filter: headers[Self.filterHeader]?.first, readers: readers(headers))
         }
-        bff.register(path: "/geo_discovery.v1.GeoDiscoveryService/ListPlacePosts") { [self] (request: GeoDiscovery_V1_ListPlacePostsRequest) in
-            listPlacePosts(request)
+        bff.register(path: "/geo_discovery.v1.GeoDiscoveryService/ListPlacePosts") { [self] (request: GeoDiscovery_V1_ListPlacePostsRequest, headers: Headers) in
+            listPlacePosts(request, readers: readers(headers))
         }
+    }
+
+    /// The profiles reading a call: the demo account's, none for a guest.
+    private func readers(_ headers: Headers) -> [String] {
+        MockEdgePolicy.readers(from: headers, in: dataset)
     }
 
     // MARK: - Place posts
 
     /// One place's posts, a page at a time (#643): a country by its code, a
-    /// city by the posts within `spread` of its marker's centre (the reach of
-    /// the scatter, so central Paris is one city). POPULAR ranks by likes,
-    /// newest first between equals; RECENT is newest first. The token is the
-    /// next page's offset. A raw H3 cell is not modelled: nothing.
+    /// city by its centre (`isIn(cityAt:)`) — every post on the map there for
+    /// `readers`, City and Country ones and the session's own included
+    /// (#3101), as `placeCounts` counts them. POPULAR ranks by likes, newest
+    /// first between equals; RECENT is newest first. The token is the next
+    /// page's offset. A raw H3 cell is not modelled: nothing.
     func listPlacePosts(
-        _ request: GeoDiscovery_V1_ListPlacePostsRequest
+        _ request: GeoDiscovery_V1_ListPlacePostsRequest, readers: [String] = []
     ) -> Result<GeoDiscovery_V1_ListPlacePostsResponse, ConnectError> {
-        let member: (Double, Double) -> Bool
+        let member: (PostPlacePoint) -> Bool
         switch request.place {
         case .countryCode(let code)?:
             let code = code.uppercased()
-            member = { [countryOf] lat, lng in countryOf?(lat, lng) == code }
+            var known: [String: Bool] = [:]
+            member = { [self] point in
+                let spot = "\(point.latitude),\(point.longitude)"
+                if let answer = known[spot] { return answer }
+                let answer = countryCode(at: point) == code
+                known[spot] = answer
+                return answer
+            }
         case .point(let point)?:
-            member = { lat, lng in abs(lat - point.lat) <= Self.spread && abs(lng - point.lng) <= Self.spread }
+            member = { Self.isIn(cityAt: point.lat, point.lng, $0) }
         case .h3Cell?:
-            member = { _, _ in false }
+            member = { _ in false }
         case nil:
             return .failure(ConnectError(code: .invalidArgument, message: "a place is required"))
         }
-        let posts = dataset.posts.enumerated().compactMap { index, post -> MockSocialDataset.PostRecord? in
-            let (lat, lng) = position(of: post, at: index)
-            return member(lat, lng) ? post : nil
-        }
-        let ranked: [MockSocialDataset.PostRecord]
+        let posts = shownPosts(to: readers).filter { member($0.point) }
+        let ranked: [ShownPost]
         if request.sort == .popular {
             let likes = Dictionary(uniqueKeysWithValues: posts.map { ($0.postID, likeCount($0.postID)) })
             ranked = posts.sorted {
@@ -570,12 +589,10 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         response.cards = ranked[start..<end].map { post in
             var card = GeoDiscovery_V1_MapPostCard()
             card.postID = post.postID
-            card.authorID = post.authorProfileID
+            card.authorID = post.authorID
             card.publishedAtMs = post.publishedAtMS
             card.caption = post.caption
-            card.thumbnailURL = post.media.map {
-                Self.pinURL(forMediaURL: $0.url, catalog: dataset.mediaCatalog)
-            } ?? ""
+            card.thumbnailURL = post.thumbnailURL
             return card
         }
         response.nextPageToken = end < ranked.count ? String(end) : ""
@@ -605,7 +622,8 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
 
     private func queryTile(
         _ request: GeoDiscovery_V1_QueryTileRequest,
-        filter: String?
+        filter: String?,
+        readers: [String]
     ) -> Result<GeoDiscovery_V1_QueryTileResponse, ConnectError> {
         let viewport = request.viewport
         #if DEBUG
@@ -623,11 +641,11 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         let pins = dataset.posts.enumerated().compactMap { index, post -> GeoDiscovery_V1_RadarPin? in
             // A venue's members share ONE coordinate exactly, so they cluster
             // at every zoom; a world post stands where it was published;
-            // everything else keeps its own scattered point.
+            // everything else keeps its own scattered point — each at its
+            // author's level, and only at that level's scale (#3101).
             if Self.antipodes, antipodePositions[post.postID] == nil { return nil }
-            let (lat, lng) = position(of: post, at: index)
-            guard Self.contains(viewport: viewport, lat: lat, lng: lng),
-                  matches(filter: filter, post: post)
+            guard matches(filter: filter, post: post),
+                  let point = shown(post, at: index, to: readers), Self.shows(point, in: viewport)
             else { return nil }
 
             #if DEBUG
@@ -641,14 +659,11 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
                 // The URL too: "this marker is empty" and "this marker was
                 // given a picture it cannot render" look identical on screen.
                 print("[pins] \(post.postID) \(kind) "
-                      + "\(venues[post.postID]?.name ?? "scatter") "
+                      + "\(venues[post.postID]?.name ?? "scatter") \(point.level.rawValue) "
                       + "url=\(post.media.map { Self.pinURL(forMediaURL: $0.url, catalog: dataset.mediaCatalog) } ?? "-")")
             }
             #endif
-            var pin = GeoDiscovery_V1_RadarPin()
-            pin.postID = post.postID
-            pin.lat = lat
-            pin.lng = lng
+            var pin = Self.pin(post.postID, at: point)
             // A text-only post is indexed like any other, with an EMPTY
             // thumbnail — the only way the wire can say "no cover" (`RadarPin`
             // has no media kind). The client reads that as `MapPin.Kind.text`
@@ -670,36 +685,12 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         // it here would silently thin the very field the flag exists to build.
         // The session's own placed posts come first (#2216), so the cut,
         // made in order, never drops the post the viewer just published.
-        let replicated = Self.replicated(authoredPins(in: viewport, filter: filter) + pins, across: viewport)
+        let authored = authoredPins(in: viewport, filter: filter, readers: readers)
+        let replicated = Self.replicated(authored + pins, across: viewport)
         response.pins = Array(replicated.prefix(Self.density > 1 ? replicated.count : Self.topK))
         // Stand-in tile count: scales with how wide the viewport is.
         response.tileCount = Int32(max(1, pins.count / 12 + 1))
         return .success(response)
-    }
-
-    /// The posts published this session with a place, inside `viewport`
-    /// (#2216): a showcase published "at the Bercy skatepark" is found on the
-    /// map there, its pin carrying its card. Text only — an authored media
-    /// post carries no place yet. A person's filter leaves them out, but the
-    /// author's own (`profile:<id>`).
-    func authoredPins(in viewport: GeoDiscovery_V1_Viewport, filter: String?) -> [GeoDiscovery_V1_RadarPin] {
-        guard let postStore, !Self.antipodes else { return [] }
-        return postStore.publishedRecords.compactMap { record -> GeoDiscovery_V1_RadarPin? in
-            // At neighbourhood precision (#2930), whatever the request sent.
-            guard record.media == nil, let exact = record.location else { return nil }
-            let location = Self.neighbourhood((exact.latitude, exact.longitude))
-            guard Self.contains(viewport: viewport, lat: location.lat, lng: location.lng) else { return nil }
-            if let filter, filter != "all", filter != "profile:\(record.profileID)" { return nil }
-            var pin = GeoDiscovery_V1_RadarPin()
-            pin.postID = record.postID
-            pin.lat = location.lat
-            pin.lng = location.lng
-            // An empty thumbnail: the wire's "no cover", a text marker.
-            pin.thumbnailURL = ""
-            if let voice = record.voice { PostVoiceWire.write(voice, to: &pin) }
-            if let embed = record.embed { PostEmbedWire.write(hydrateEmbed?(embed) ?? embed, to: &pin) }
-            return pin
-        }
     }
 
     /// Spreads `density` copies of each pin over the viewport.
@@ -824,6 +815,10 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         (51.5074, -0.1278, 0.10), // London (city)
     ]
 
+    /// Whether the corpus's post at `index` stands at an anchor rather than
+    /// in Paris, once the hierarchy is spread.
+    static func travels(_ index: Int) -> Bool { index % 3 == 2 }
+
     /// Deterministic scatter: two coprime strides over the index fan posts out
     /// across the box without randomness, so runs are reproducible. Under the
     /// hierarchy flag, every third post is re-anchored across Europe instead —
@@ -853,7 +848,7 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         hash ^= hash >> 33
         let latFraction = Double(hash >> 40) / 16777216.0
         let lngFraction = Double((hash >> 16) & 0xFF_FFFF) / 16777216.0
-        if spreadsHierarchy, index % 3 == 2 {
+        if spreadsHierarchy, Self.travels(index) {
             let anchor = Self.hierarchyAnchors[(index / 3) % Self.hierarchyAnchors.count]
             return (
                 anchor.lat + (latFraction * 2 - 1) * anchor.jitter,
@@ -865,7 +860,7 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         return (lat, lng)
     }
 
-    private static func contains(viewport: GeoDiscovery_V1_Viewport, lat: Double, lng: Double) -> Bool {
+    static func contains(viewport: GeoDiscovery_V1_Viewport, lat: Double, lng: Double) -> Bool {
         lat >= viewport.swLat && lat <= viewport.neLat
             && lng >= viewport.swLng && lng <= viewport.neLng
     }

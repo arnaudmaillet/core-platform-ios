@@ -22,9 +22,25 @@ public final class MockPostStore: @unchecked Sendable {
         /// conversation it points to, re-read for the viewer at every read
         /// (`MockSocialServices.setEmbedHydration`).
         var embed: PostEmbed? = nil
-        /// Where the author placed the post (#2216, `location` on the create
-        /// request): served back on the post, and its pin on the map.
-        var location: (latitude: Double, longitude: Double)? = nil
+        /// The media's poster, from the create request: a clip's pin wears it.
+        var thumbnailURL = ""
+        /// Where the post stands on the map and at which level (#3101), its
+        /// point never finer than that level. Nil: not on the map.
+        var place: PostPlacePoint?
+
+        /// What the post's pin wears: its poster, else its picture; empty for
+        /// a text post.
+        var coverURL: String { thumbnailURL.isEmpty ? media?.url ?? "" : thumbnailURL }
+
+        /// The place as the post itself carries it.
+        var sharedLocation: Post_V1_GeoPoint? {
+            place.map { place in
+                var point = Post_V1_GeoPoint()
+                point.lat = place.latitude
+                point.lng = place.longitude
+                return point
+            }
+        }
     }
 
     /// The viewer's own profile, so hydration of their authored posts resolves.
@@ -87,7 +103,7 @@ public final class MockPostStore: @unchecked Sendable {
     /// in flight has no window here: a mock call is answered whole.)
     func create(
         profileID: String, caption: String, media: (url: String, width: Int, height: Int)?,
-        voice: PostVoice? = nil, embed: PostEmbed? = nil, location: (latitude: Double, longitude: Double)? = nil,
+        thumbnailURL: String = "", voice: PostVoice? = nil, embed: PostEmbed? = nil, place: PostPlacePoint? = nil,
         idempotencyKey: String = ""
     ) -> String {
         lock.withLock {
@@ -100,7 +116,7 @@ public final class MockPostStore: @unchecked Sendable {
             drafts[postID] = DraftRecord(
                 postID: postID, profileID: profileID, caption: caption,
                 media: media, createdAtMS: nowMS, published: false, voice: voice,
-                embed: embed, location: location
+                embed: embed, thumbnailURL: thumbnailURL, place: place
             )
             if !idempotencyKey.isEmpty { keyed[scope] = (postID, nowMS) }
             return postID
@@ -145,12 +161,18 @@ public final class MockPostAuthoringService: @unchecked Sendable {
     /// #656): a post mentioning anyone who doesn't take it is refused
     /// (PST-1009) and nothing is stored.
     private let mayMention: @Sendable (_ author: String, _ handle: String) -> Bool
+    /// The cities and countries a post's place becomes at those levels.
+    private let areas: PostPlaceAreas
 
     public convenience init(store: MockPostStore) {
         self.init(store: store, mayMention: { _, _ in true })
     }
 
-    public init(store: MockPostStore, mayMention: @escaping @Sendable (_ author: String, _ handle: String) -> Bool) {
+    public init(
+        store: MockPostStore, areas: PostPlaceAreas = MockWorldSeed.placeAreas,
+        mayMention: @escaping @Sendable (_ author: String, _ handle: String) -> Bool
+    ) {
+        self.areas = areas
         self.mayMention = mayMention
         self.store = store
     }
@@ -179,12 +201,18 @@ public final class MockPostAuthoringService: @unchecked Sendable {
         let media = attachment.map { (url: $0.cdnURL, width: Int($0.width), height: Int($0.height)) }
         let postID = store.create(
             profileID: request.profileID, caption: request.caption, media: media,
+            thumbnailURL: attachment?.thumbnailURL ?? "",
             // A voice post keeps its voice (#2206): a text post, no attachment.
             voice: PostVoiceWire.voice(in: request),
-            // A showcase keeps its embed (#2216), never as an attachment, and
-            // the place its author gave it, if any.
+            // A showcase keeps its embed (#2216), never as an attachment.
             embed: PostEmbedWire.embed(in: request),
-            location: request.hasLocation ? (request.location.lat, request.location.lng) : nil,
+            // Any post keeps its place, at the level it was sent with and no
+            // finer, whatever point came (#3101); a neighbourhood's when the
+            // request says no level (#2930, backend#1007).
+            place: request.hasLocation ? areas.point(
+                latitude: request.location.lat, longitude: request.location.lng,
+                at: PostPlaceWire.level(in: request) ?? .standard
+            ) : nil,
             idempotencyKey: request.idempotencyKey
         )
 

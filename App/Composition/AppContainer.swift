@@ -117,7 +117,9 @@ final class AppContainer {
             seedsSharedPosts: true,
             // Each video page of a shared gallery wears its own clip's
             // preview sheet, as the map's annotations do (#2820).
-            previewSheets: Self.mapPreviewCatalog.ids
+            previewSheets: Self.mapPreviewCatalog.ids,
+            // City and Country posts, by the app's own borders (#3101).
+            placeAreas: Self.postPlaceAreas
         )
         backend.bff.faults = mockNetworkFaults
         #if DEBUG

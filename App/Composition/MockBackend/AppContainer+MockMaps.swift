@@ -119,8 +119,9 @@ extension AppContainer {
 }
 
 /// Where each person's posts stand, by author (#2703): every post of the
-/// mock corpus where the tiles place it (`MockGeoDiscoveryService.placements`)
-/// and when it was published — the stand-in for the endpoint asked of the
+/// mock corpus that stands at a point, where the tiles place it
+/// (`MockGeoDiscoveryService.placements`; a City or Country post has no spot
+/// to fly to, #3101), and when it was published — the stand-in for the endpoint asked of the
 /// backend in arnaudmaillet/core-platform-backend#999. Read once, at
 /// composition: plain values from then on.
 struct MockMapAuthorPosts: MapAuthorPostLocating {
@@ -132,7 +133,7 @@ struct MockMapAuthorPosts: MapAuthorPostLocating {
             uniquingKeysWith: { first, _ in first }
         )
         var byAuthor: [ProfileID: [MapAuthorPost]] = [:]
-        for post in backend.dataset.posts {
+        for post in backend.dataset.posts where backend.geoDiscovery.standsAtAPoint(post.postID) {
             guard let place = places[post.postID] else { continue }
             byAuthor[ProfileID(post.authorProfileID), default: []].append(MapAuthorPost(
                 latitude: place.0, longitude: place.1,

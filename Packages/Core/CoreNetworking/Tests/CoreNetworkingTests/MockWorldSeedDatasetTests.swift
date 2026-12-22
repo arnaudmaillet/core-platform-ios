@@ -53,19 +53,21 @@ struct MockWorldSeedDatasetTests {
 
     /// Each featured city's trending post leads it clearly — no tie at the
     /// top — and the geo mock puts every world post where the seed says, at
-    /// neighbourhood precision (#2930): its cell's centre, never the point.
+    /// its own level (#3101): off the map, nowhere.
     @Test func everyCityHasOneTrendingPostAndItsPlace() {
         for city in MockWorldSeed.featuredCountries.flatMap(\.cities) {
             let likes = city.posts.map(\.likes).sorted(by: >)
             #expect(likes.count >= 2 && likes[0] > likes[1], "\(city.name) has no clear trending post")
         }
-        let placed = Dictionary(
-            uniqueKeysWithValues: MockGeoDiscoveryService(dataset: world).placements().map { ($0.postID, $0) }
-        )
+        let service = MockGeoDiscoveryService(dataset: world)
+        let placed = Dictionary(uniqueKeysWithValues: service.placements().map { ($0.postID, $0) })
         for placement in MockWorldSeed.placements {
-            let served = MockGeoDiscoveryService.neighbourhood((placement.latitude, placement.longitude))
-            #expect(placed[placement.postID]?.latitude == served.lat)
-            #expect(placed[placement.postID]?.longitude == served.lng)
+            let served = service.areas.point(
+                latitude: placement.latitude, longitude: placement.longitude,
+                at: service.levels[placement.postID] ?? .standard
+            )
+            #expect(placed[placement.postID]?.latitude == served?.latitude)
+            #expect(placed[placement.postID]?.longitude == served?.longitude)
         }
     }
 

@@ -57,7 +57,8 @@ public struct MockBackend: Sendable {
         drawsVoicePosts: Bool = false,
         groupGoesPrivateAfter: TimeInterval? = nil,
         seedsSharedPosts: Bool = false,
-        previewSheets: [String] = []
+        previewSheets: [String] = [],
+        placeAreas: PostPlaceAreas = MockWorldSeed.placeAreas
     ) {
         // The world beyond France (`MockWorldSeed`) rides the same decision
         // as the European seed: it is what the map's places are for.
@@ -161,7 +162,7 @@ public struct MockBackend: Sendable {
         MockMediaService(store: blobStore).register(on: bff)
         // A post mentioning someone outside their "Who Can Mention" is
         // refused (#397), as a comment outside "Who Can Comment" is.
-        MockPostAuthoringService(store: postStore, mayMention: { author, handle in
+        MockPostAuthoringService(store: postStore, areas: placeAreas, mayMention: { author, handle in
             guard let target = socialServices.profileID(forHandle: handle), target != author else { return true }
             switch socialServices.mentionAudience(of: target) {
             case .noOne: return false
@@ -316,7 +317,19 @@ public struct MockBackend: Sendable {
             showcase: pinShowcase,
             // The session's own placed posts stand on the map (#2216).
             postStore: postStore,
-            hydrateEmbed: hydrateEmbed
+            hydrateEmbed: hydrateEmbed,
+            areas: placeAreas,
+            // The author's own Location Sharing, and the under-18 rule, on
+            // top of each post's level (#3101).
+            rules: { profileID in
+                let settings = socialServices.storedLocationSettings(of: profileID)
+                let isOwn = dataset.profileIDs(inAccount: MockAuthService.accountID).contains(profileID)
+                return PostPlaceRules(
+                    isMinor: isOwn && (accountLifecycle.viewerAge ?? 18) < 18,
+                    isCityLevel: settings?.precision == .city, isGhost: settings?.ghost ?? false,
+                    serverKeepsLevels: true
+                )
+            }
         )
         geoDiscovery.register(on: bff)
         moderationService.register(on: bff)
