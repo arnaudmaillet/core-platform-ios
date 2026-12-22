@@ -4,38 +4,27 @@ import PostSurfaces
 import ThreadKit
 import UIKit
 
-/// The media page's footer, drawn BY THE PAGE (#2651, the owner): under the
-/// page strip, on the dark band (`SnapBarGround`), where the bottom bar's
-/// items stood — the comment row (#3056, `SnapFooterCommentBar`), two drops
-/// of glass: the field "Add a comment…", whose tap opens the quick composer,
-/// and the comments item with the count, whose tap opens the comments sheet.
-/// It also binds the post's actions, ♥ ☆ ↗, which stand on the author line
-/// (#3044, `SnapAuthorLineActions`). No emote reaction on the page: the
-/// emotes move elsewhere later (the owner, 2026-12-20).
+/// The media page's foot, drawn BY THE PAGE (#2651, the owner), over the
+/// stack's toolbar (`SnapPageToolbar`): the page strip across the screen, on
+/// the dark band (`SnapBarGround`), and the post's actions, ♥ ☆ ↗, bound here
+/// and standing on the author line (#3044, `SnapAuthorLineActions`). No emote
+/// reaction on the page (the owner, 2026-12-20).
 ///
 /// ```
 ///   (◉) name  ( Follow )         ♥     ☆     ↗
 ///   caption …                                  (♪)
 ///     ══════════ page strip, 16 pt from each edge ══════════
-///   ( Add a comment…                ) ( 💬→ 2 )
+///   ( Add a comment…                ) ( 💬→ 2 )      ← the toolbar's
 /// ```
 ///
-/// ⚠️ WHY NOT THE TOOLBAR: hosted as bar items, the footer was placed by the
-/// bar — at x 0, then 25, 27 and 33 pt in through a map present, scaled with
-/// the card — and either jumped at the landing (the owner's seventh check)
-/// or, held back until the bar stopped moving it, showed ~0.5 s after it (the
-/// eighth). As the page's own views, like the caption and the strip, it
-/// flies inside the card from the first frame — the flight's replica carries
-/// it (`SnapZoomDestination.configureFlightChrome`) — and nothing is handed
-/// over at the landing.
-///
-/// - **Its line**: the bar's items were centred in the bar's zone, between
-///   the page's bottom margin (the toolbar's top) and the home indicator's
-///   inset; the footer centres its row there, from the page's own insets.
+/// - **The comment row left the page for the toolbar** (#3090, the owner
+///   2026-12-22), so it stays put while the pages scroll under it and is the
+///   text page's too. A flight's replica carries the strip and the band, and
+///   UIKit brings the bar in alongside.
 /// - **The page strip stands 16 pt from each screen edge** on these pages,
 ///   Instagram's (#3012; it ran edge to edge, #2291), midway between the
-///   caption's letters and the field's top (the owner, 2026-12-21,
-///   `alignPageBar`); the footer fades as the side list opens
+///   caption's letters and the toolbar's glass (the owner, 2026-12-21,
+///   `alignPageBar`); the band fades as the side list opens
 ///   (`SnapFooterReveal`).
 @MainActor
 enum SnapPageFooter {
@@ -45,15 +34,12 @@ enum SnapPageFooter {
     ///
     /// - Parameters:
     ///   - likeCount: the post's like count, the ♥'s.
-    ///   - onCommentsTap: the field's tap: the quick composer over the post.
-    ///   - onCommentsSheet: the comments item's tap: the comments sheet.
     ///   - shareCount: the post's share count when the server sends one.
     ///   - onLikeHold: the ♥'s long press (#3077), from the author line's
     ///     actions: the reaction rail.
     static func apply(
         to chrome: SnapChromeView, shows: Bool, model: FeedItemDisplayModel, likeCount: Int64?,
-        onCommentsTap: @escaping () -> Void = {}, onCommentsSheet: @escaping () -> Void = {}, shareCount: Int64? = nil,
-        onLikeHold: ((SnapAuthorLineActions) -> Void)? = nil
+        shareCount: Int64? = nil, onLikeHold: ((SnapAuthorLineActions) -> Void)? = nil
     ) {
         let existing = installed(in: chrome)
         guard shows || existing != nil else { return }
@@ -65,9 +51,6 @@ enum SnapPageFooter {
         footer.setShowsActions(shows, column: chrome.actionColumn)
         footer.alignPageBar()
         guard shows else { return }
-        footer.commentBar.onCompose = onCommentsTap
-        footer.commentBar.onOpenComments = onCommentsSheet
-        footer.commentBar.setCount(model.cardMetrics?.comments.map { Int(clamping: $0) })
         bindActions(of: footer.actionGroup, on: chrome, model: model, likeCount: likeCount, shareCount: shareCount)
         let group = footer.actionGroup
         group.onLikeHold = onLikeHold.map { hold -> () -> Void in
@@ -117,11 +100,10 @@ enum SnapPageFooter {
         chrome.subviews.lazy.compactMap { $0 as? SnapPageFooterView }.first
     }
 
-    /// From the strip's bottom to the page's bottom, over everything the page
-    /// draws there (the dark band included), touch-transparent but for its
-    /// comment row.
+    /// From the strip's bottom to the page's bottom; it takes no touches, the
+    /// toolbar over it does.
     private static func install(in chrome: SnapChromeView) -> SnapPageFooterView {
-        let footer = SnapPageFooterView(caption: chrome.captionLabel)
+        let footer = SnapPageFooterView()
         footer.translatesAutoresizingMaskIntoConstraints = false
         chrome.addSubview(footer)
         NSLayoutConstraint.activate([
@@ -134,26 +116,18 @@ enum SnapPageFooter {
     }
 }
 
-/// The footer's view (`SnapPageFooter`): the comment row, and the actions'
-/// group it lends the author line.
+/// The foot's view (`SnapPageFooter`): the strip's placement, and the
+/// actions' group it lends the author line. It draws nothing itself.
 final class SnapPageFooterView: UIView {
     /// ♥ ☆ ↗, bound here, standing on the author line (#3044).
     let actionGroup = SnapAuthorLineActions()
-    /// The comment row (#3056).
-    let commentBar = SnapFooterCommentBar()
-    /// The page's caption, whose leading edge the row starts on.
-    private weak var caption: UIView?
     /// Whether ♥ ☆ ↗ stand on the author line now.
     private(set) var showsActions = false
 
-    init(caption: UIView) {
-        self.caption = caption
+    init() {
         super.init(frame: .zero)
         accessibilityIdentifier = "feed.snap.page-footer"
-        addSubview(commentBar)
-        // VoiceOver: the field, then the comments (the icons are read on the
-        // author line, after Follow).
-        accessibilityElements = [commentBar.field, commentBar.commentsItem]
+        isUserInteractionEnabled = false
     }
 
     @available(*, unavailable)
@@ -169,7 +143,7 @@ final class SnapPageFooterView: UIView {
 
     /// The views whose touches are the page's controls, not playback's
     /// (`SnapChromeView.interactionRoots`).
-    var interactionRoots: [UIView] { [actionGroup, commentBar.field, commentBar.commentsItem] }
+    var interactionRoots: [UIView] { [actionGroup] }
 
     /// The like's and the save's states, drawn by the ♥ and the ☆ (#2779).
     func setStaked(_ staked: Bool) {
@@ -178,12 +152,6 @@ final class SnapPageFooterView: UIView {
 
     func setSaved(_ saved: Bool) {
         actionGroup.setSaved(saved)
-    }
-
-    /// The post's comment count once its comments loaded: the comments
-    /// item's.
-    func setCommentCount(_ count: Int) {
-        commentBar.setCount(count)
     }
 
     /// The side list's last progress this footer was posed at
@@ -240,48 +208,16 @@ final class SnapPageFooterView: UIView {
         actionGroup.setCount(count.map { Int(clamping: $0) }, for: .like)
     }
 
-    /// The row's centre line in this view (`rowCenterFromBottom`), from the
-    /// page's frozen safe-area bottom.
-    var rowCenterY: CGFloat {
-        guard let page = superview as? SnapChromeView else { return bounds.midY }
-        return bounds.height - Self.rowCenterFromBottom(safeAreaBottom: page.marginsSafeAreaBottom)
-    }
-
-    /// The row's centre above the page's bottom: the bar's zone, between the
-    /// toolbar's top (the frozen safe-area bottom) and the home indicator's
-    /// inset under the zone the page holds (`SnapToolbarZone`), as the bar
-    /// centred its items. From the frozen insets alone, never the window's:
-    /// the midway strip (`SnapChromeGeometry.midwayPageBarCenterOffset`) and
-    /// the picture area under it read the same line, a page off screen too.
-    static func rowCenterFromBottom(safeAreaBottom: CGFloat) -> CGFloat {
-        let toolbarTop = max(0, safeAreaBottom)
-        let indicator = max(0, toolbarTop - SnapToolbarZone.height)
-        return (toolbarTop + indicator) / 2
-    }
-
-    /// The caption's leading edge in this view: the row's.
-    private var leading: CGFloat {
-        caption.map { $0.convert($0.bounds, to: self).minX } ?? Spacing.lg
-    }
-
     override func layoutSubviews() {
         super.layoutSubviews()
-        // The comment row, from the caption's edge to the author line's end,
-        // on the row's line.
-        let height = SnapFooterCommentBar.frameHeight
-        let frame = CGRect(
-            x: leading, y: (rowCenterY - height / 2).rounded(),
-            width: max(0, bounds.width - SnapActionColumn.trailingInset - leading), height: height
-        )
-        if commentBar.frame != frame { commentBar.frame = frame }
         alignPageBar()
     }
 
     /// Whether the page strip stands midway now (`alignPageBar`).
     private var centresPageBar = false
 
-    /// The page strip midway between the caption's letters and the comment
-    /// field's top (the owner, 2026-12-21: « centrer verticalement la barre
+    /// The page strip midway between the caption's letters and the toolbar's
+    /// field (the owner, 2026-12-21: « centrer verticalement la barre
     /// de progression entre le input des commentaires du bas et le caption
     /// du haut »); back on its own line while the footer is away.
     func alignPageBar() {
@@ -290,12 +226,5 @@ final class SnapPageFooterView: UIView {
         guard centres || centresPageBar else { return }
         centresPageBar = centres
         chrome.centrePageBar(centres)
-    }
-
-    /// Only the comment row takes touches; the rest falls through to the
-    /// page.
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let hit = super.hitTest(point, with: event)
-        return hit === self ? nil : hit
     }
 }

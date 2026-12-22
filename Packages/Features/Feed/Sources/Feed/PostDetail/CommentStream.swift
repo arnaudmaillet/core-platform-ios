@@ -1322,8 +1322,6 @@ final class CommentStream: NSObject {
     /// The thread the list lands on once it is in (an append past what was
     /// held waits for the next ranked page); nil when none is awaited.
     var landsOnThread: Int?
-    /// Recent's older pages the reader asked for from the toolbar.
-    var earlierPagesAsked = 0
     #if DEBUG
     /// Every offset the toolbar scrolled the list to, in order: a test host
     /// runs no animated scroll to its end. Tests.

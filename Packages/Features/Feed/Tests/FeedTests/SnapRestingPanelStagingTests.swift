@@ -459,7 +459,7 @@ struct SnapRestingPanelStagingTests {
         #expect(drawn.commentCount == 2, "the stand-in's card has no count")
     }
 
-    /// Its toolbar's centre is the panel's: the rule the stream follows, on
+    /// Its toolbar's read item is the panel's: the rule the stream follows, on
     /// the comments the stand-in shows — here two bones for a post of two.
     @Test func theStandInsToolbarSaysWhatThePanelsWill() throws {
         let turns = Turns()
@@ -469,8 +469,8 @@ struct SnapRestingPanelStagingTests {
         try settle(feed, on: 1)
 
         let state = try #require(feed.standInToolbarState(for: PostID("b")))
-        #expect(state.moreTitle == "All 2 comments", "the stand-in's toolbar says \(state.moreTitle)")
-        #expect(!state.moreEnabled)
+        #expect(state.moreCount == 0, "the stand-in's toolbar counts \(String(describing: state.moreCount))")
+        #expect(!state.showsMore)
     }
 
     /// The rows a stand-in drew are its held comments, as they show.

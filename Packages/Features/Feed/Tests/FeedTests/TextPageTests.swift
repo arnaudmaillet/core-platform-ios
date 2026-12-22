@@ -102,10 +102,11 @@ struct TextPageTests {
 
     // MARK: - The bars
 
-    /// The text page's own toolbar (#2844), each in its own bubble, in place
-    /// of its composer bar: as a page opens — locked — `[══ centre ══] [💬]`,
-    /// the jump out of the bar until it can be used (#3020).
-    private static let textPageItems = [SnapTextPageToolbar.ID.more, SnapTextPageToolbar.ID.comment]
+    /// The text page's own toolbar (#2844, #3090), in place of its composer
+    /// bar: as this page opens — locked, its comments not known — the field
+    /// alone, the jump and the read item out of the bar until they can be used
+    /// (#3020).
+    private static let textPageItems = [SnapPageToolbar.ID.write]
 
     private func identifiers(_ feed: SnapFeedViewController) -> [String] {
         (feed.toolbarItems ?? []).compactMap(\.identifier)
@@ -115,15 +116,8 @@ struct TextPageTests {
         let feed = makeFeed([text("a"), media("b")])
         try settle(feed, on: 0)
         #expect(identifiers(feed) == Self.textPageItems, "a text page's toolbar: \(identifiers(feed))")
-        // Opened, locked: the centre leads, then its separator and 💬 (#3020).
-        #expect(feed.toolbarItems?.count == 3, "the items share a bubble: \(feed.toolbarItems?.count ?? 0)")
-        let centre = feed.toolbarItems?[0].customView as? StretchedBarLabel
-        #expect(centre?.stretches == true, "the centre does not stretch")
-        // 💬 is the comment glyph, the action row's — not the private messages' (#2844).
-        let comment = feed.toolbarItems?.first { $0.identifier == SnapTextPageToolbar.ID.comment }
-        let glyph = comment?.image?.pngData()
-        #expect(glyph != nil && glyph == AppSymbol.comment.image()?.pngData(), "💬 is not the comment glyph")
-        #expect(glyph != AppSymbol.message.image()?.pngData(), "💬 is the private messages' glyph")
+        let field = feed.toolbarItems?[0].customView as? StretchedBarLabel
+        #expect(field?.stretches == true && field?.title == "Add a comment…", "the field does not stretch")
         // The fade under it is the page's own (#2844): the bar names no list.
         #expect(feed.contentScrollView(for: .bottom) == nil, "the toolbar draws an edge of its own")
         #expect(feed.walletBadgeItem == nil, "a text page wears the balance")

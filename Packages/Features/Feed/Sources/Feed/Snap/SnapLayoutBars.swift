@@ -12,9 +12,6 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
     /// The navigation bar's runs as the bars stand, handed over again
     /// (`SnapNavigationBarComposer`, their only writer).
     func refreshLayoutNavigationRuns(animated: Bool)
-    /// The toolbar as the bars stand, handed over again
-    /// (`SnapToolbarComposer`, its only writer).
-    func refreshLayoutToolbar(animated: Bool)
     /// The post's comments sheet; `composing`: the keyboard up in its
     /// composer once the sheet is on screen.
     func presentComments(for id: PostID, composing: Bool)
@@ -26,25 +23,16 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
 ///
 /// ```
 ///   TOP     [‹] alone
-///   BOTTOM  no bar: the comment row is the PAGE's (`SnapPageFooter`,
-///           #3056), ♥ ☆ ↗ the author line's, ◉ the column's, alone
-///   text page: the classic bars
+///   BOTTOM  [ Add a comment… ][💬→ 27], the page's toolbar on every kind of
+///           page (`SnapPageToolbar`, #3090); ♥ ☆ ↗ are the author line's,
+///           ◉ the column's, alone
+///   text page: the classic top bar
 /// ```
 ///
-/// ⚠️ THE FOOTER LEFT THE TOOLBAR (the owner's eighth device check). Hosted
-/// as bar items, the footer's views were placed by the bar —
-/// at x 0, then 25, 27 and 33 pt in through a map present, scaled with the
-/// card — and either jumped at the landing or showed ~0.5 s after it. Drawn
-/// by the page, like the caption and the strip, they fly inside the card
-/// from the first frame and nothing is handed over.
-///
-/// ⚠️ NO ITEMS, AND NO BAR (#2667). The stack's toolbar is hidden over a
-/// media page (`SnapToolbarComposer.presentToolbar`). A hidden bar takes its
-/// height out of the page's safe area (measured on the iOS 27.2 simulator:
-/// 86 → 34 pt, the caption and the strip dropped, the footer sat on the home
-/// indicator), so the page holds the zone itself (`SnapToolbarZone`). #2651
-/// kept the bar up with one invisible item instead: a bar no one left, so a
-/// profile popped off the post kept its items over it to the pop's end.
+/// ⚠️ THE COMMENT ROW IS THE STACK'S TOOLBAR AGAIN (#3090, the owner
+/// 2026-12-22), after #2651 had drawn it in the page: a bar that stays put
+/// while the pages scroll under it, one component for a text page and a media
+/// page, and no hide and show between the two (#2667, #2855).
 @MainActor
 final class SnapLayoutBars {
     private unowned let host: any SnapLayoutBarsHost
@@ -62,25 +50,6 @@ final class SnapLayoutBars {
     /// the layout's from the first frame, never swapped in mid-transition.
     var wearsLayout: Bool {
         host.layout.hasPageFooter && (pageModel.map { $0.mediaURL != nil } ?? true)
-    }
-
-    /// Over a media page, the footer is #2651's: no items.
-    var ownsToolbar: Bool { wearsLayout }
-
-    /// The toolbar over a media page under the default layout: no items, so
-    /// no bar (#2667); nil otherwise. Over `model` when given: the page the
-    /// viewport hands the bar to, before it settles (#2855, the owner's
-    /// device check: the settled TEXT page answered nil, and the classic
-    /// bar showed over the media page arriving).
-    func toolbarItems(over model: FeedItemDisplayModel? = nil) -> [UIBarButtonItem]? {
-        ownsToolbar(over: model) ? [] : nil
-    }
-
-    /// Whether the layout's footer owns the bar over `model` — the page the
-    /// bar is handed to — or, with none, over the settled page (`ownsToolbar`).
-    func ownsToolbar(over model: FeedItemDisplayModel?) -> Bool {
-        guard let model else { return ownsToolbar }
-        return host.layout.hasPageFooter && model.mediaURL != nil
     }
 
     /// The settled page (`SnapSettledPageChrome.updateBarChrome`).
@@ -137,11 +106,10 @@ final class SnapLayoutBars {
         return pageCounter.item
     }
 
-    /// After the toolbar's post actions: the footer, then the top bar (no
-    /// balance over a media page).
+    /// After the toolbar's post actions: the top bar (no balance over a media
+    /// page).
     func settleBars() {
         guard host.layout.hasPageFooter else { return }
-        host.refreshLayoutToolbar(animated: host.canAnimateBarItems)
         refreshNavigationRuns()
     }
 
@@ -159,17 +127,17 @@ final class SnapLayoutBars {
     /// The quick comment over the post (#2760), in its tray (#2783).
     private(set) lazy var quickComment = SnapQuickComment(host: host)
 
-    /// The comment field (`SnapPageFooter`, #3056): the quick composer over
-    /// the post, in its dark tray on the keys (#2783, the owner 2026-12-07);
-    /// its "View comments" opens the sheet at rest.
-    func openComments(for id: PostID) {
+    /// The toolbar's field (#3056, #3090): the quick composer over the post,
+    /// out of `field` (#2783, the owner 2026-12-07); its "View comments" opens
+    /// the sheet at rest.
+    func openComments(for id: PostID, from field: UIView? = nil) {
         #if DEBUG
         debugCommentOpenings.append(id)
         #endif
-        quickComment.open(for: id)
+        quickComment.open(for: id, from: field)
     }
 
-    /// The comment row's comments item (#3056): the comments sheet at rest,
+    /// The toolbar's read item (#3056, #3090): the comments sheet at rest,
     /// the top comment's path (`SnapCommentsCoordinator.presentComments`).
     func openCommentsSheet(for id: PostID) {
         #if DEBUG
@@ -185,8 +153,7 @@ final class SnapLayoutBars {
     /// Every opening of the quick composer from the bar, in order. Tests.
     private(set) var debugCommentOpenings: [PostID] = []
 
-    /// Every opening of the comments sheet from the comment row, in order.
-    /// Tests.
+    /// Every opening of the comments sheet from the bar, in order. Tests.
     private(set) var debugSheetOpenings: [PostID] = []
     #endif
 }

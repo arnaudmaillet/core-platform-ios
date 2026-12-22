@@ -8,9 +8,9 @@ import UIKit
 @testable import Feed
 
 /// The media page under the default layout (#3044, #3056, the only one since
-/// #3060): ♥ ☆ ↗ on the author line after Follow, a comment row of glass at
-/// the bottom — the field and the comments item —, the caption and the sound
-/// bubble one 40 pt row.
+/// #3060): ♥ ☆ ↗ on the author line after Follow, the caption and the sound
+/// bubble one 40 pt row. The comment row is the stack's toolbar
+/// (`SnapPageToolbarTests`, #3090).
 @MainActor
 struct SnapMediaPageActionsTests {
     typealias Fit = SnapAuthorLineFit
@@ -172,14 +172,14 @@ struct SnapMediaPageActionsTests {
     // MARK: - The page
 
     /// The icons stand on the author line, at its trailing end, after
-    /// Follow; the footer holds the comment row alone.
+    /// Follow; the footer draws nothing under the toolbar.
     @Test func theActionsStandOnTheAuthorLine() throws {
         let (chrome, footer) = Self.page()
         let line = chrome.actionColumn.authorLine
         let group = try #require(line.actions)
         #expect(group === footer.actionGroup, "a second group: its bindings are the footer's")
         #expect(group.superview === line)
-        #expect(footer.subviews.map(ObjectIdentifier.init) == [ObjectIdentifier(footer.commentBar)])
+        #expect(footer.subviews.isEmpty && !footer.isUserInteractionEnabled)
         #expect(chrome.actionColumn.actionsOnAuthorLine)
         // The group on the screen's right half, past the line's end (2026-12-21).
         let lineFrame = chrome.debugFrame(of: line)
@@ -272,18 +272,6 @@ struct SnapMediaPageActionsTests {
         #expect(Actions.label(for: .save, liked: false, saved: true) == "Saved")
     }
 
-    /// The comments item shows the loaded comment count on the page that has
-    /// the row: the one-surface page (#2759), whose path returned before the
-    /// count reached the bar (the owner, on the device, 2026-12-07).
-    @Test func theCommentCountReachesTheRowOnTheOneSurfacePage() {
-        let (chrome, footer) = Self.page(comments: 0)
-        chrome.commentSurfaces.setOnePerPage(true, above: chrome.actionColumn.authorLine)
-        chrome.updateCommentStreams(FeedViewModel.CommentStreams(
-            reactions: [], subtitles: [], commentCount: 27, isLoaded: true, everyCue: [], upNextID: nil
-        ))
-        #expect(footer.commentBar.countText == "27")
-    }
-
     // MARK: - Follow's round face
 
     /// Folded, Follow is the round person-plus glyph on the same glass, and
@@ -329,7 +317,7 @@ struct SnapMediaPageActionsTests {
     /// Every action's target is at least 44 pt each way, and VoiceOver reads
     /// the author, Follow, then ♥ ☆ ↗ — no 💬 (#3056).
     @Test func targetsAre44AndVoiceOverReadsTheLineInOrder() throws {
-        let (chrome, footer) = Self.page()
+        let (chrome, _) = Self.page()
         let line = chrome.actionColumn.authorLine
         line.drawAuthorFollow(.follow, animated: false)
         let group = try #require(line.actions)
@@ -346,95 +334,9 @@ struct SnapMediaPageActionsTests {
         let labels = elements.dropFirst(2).compactMap { ($0 as? NSObject)?.accessibilityLabel }
         #expect(labels == ["Like", "Save", "Share"])
         #expect((group.accessibilityElements ?? []).count == 3, "the group reads more than ♥ ☆ ↗")
-        #expect((footer.accessibilityElements ?? []).count == 2, "the footer reads more than its comment row")
     }
 
-    // MARK: - The comment row (#3056)
-
-    /// The bottom of the page is the comment row: the field "Add a comment…"
-    /// (no count) and the comments item trailing,
-    /// together the span from the caption's edge to the author line's end,
-    /// centred on the bar's line; the item hugs its content, a 44 pt target
-    /// at least; both are the page's controls, not playback's.
-    @Test(arguments: [375, 393, 440] as [CGFloat])
-    func theCommentRowIsThePagesBottom(_ width: CGFloat) throws {
-        let (chrome, footer) = Self.page(width: width)
-        let bar = footer.commentBar
-        #expect(bar.superview === footer && !bar.isHidden)
-        bar.layoutIfNeeded()
-        #expect(bar.field.text == "Add a comment…", "the field reads more than its words")
-        #expect(bar.countText == "2")
-        let field = chrome.debugFrame(of: bar.field)
-        let item = chrome.debugFrame(of: bar.commentsItem)
-        let line = chrome.debugFrame(of: chrome.actionColumn.authorLine)
-        #expect(abs(field.minX - chrome.debugCaptionFrame.minX) < 0.5, "the field is off the caption's edge")
-        #expect(abs(item.maxX - line.maxX) < 0.5, "the item does not end with the author line")
-        #expect(abs(item.minX - field.maxX - SnapFooterCommentBar.Metrics.gap) < 0.5, "not one gap between the drops")
-        #expect(abs(field.width + SnapFooterCommentBar.Metrics.gap + item.width - (line.maxX - field.minX)) < 0.5)
-        #expect(field.height == SnapFooterCommentBar.Metrics.height && item.height == field.height)
-        #expect(item.width >= 44 && item.width < field.width, "the item does not hug its content: \(item)")
-        #expect(abs(field.midY - item.midY) < 0.5)
-        #expect(abs(chrome.debugFrame(of: bar).midY - chrome.debugFrame(of: footer).minY - footer.rowCenterY) <= 0.5,
-                "off the bar's line")
-        for drop in [bar.field, bar.commentsItem] {
-            #expect(footer.interactionRoots.contains { $0 === drop }, "a tap on a drop toggles playback")
-            #expect(chrome.interactionRoots.contains { $0 === drop })
-            // 44 pt tall to the touch, inside the row's frame.
-            #expect(drop.point(inside: CGPoint(x: drop.bounds.width - 2, y: -1.5), with: nil))
-        }
-        #expect(!bar.wearsGlass, "the glass was made off screen")
-    }
-
-    /// The item's count: compact, none at 0 (the glyph alone, a 44 pt
-    /// circle); the comments loaded update it; the field shows none.
-    @Test func theCommentsItemsCountIsCompactAndHiddenAtZero() throws {
-        let (_, footer) = Self.page(comments: 0)
-        let bar = footer.commentBar
-        #expect(bar.countText == nil && bar.commentsItem.accessibilityValue == nil)
-        #expect(bar.commentsItemWidth == 44)
-        footer.setCommentCount(1_240)
-        let text = CountFormatter.compactString(for: 1_240)
-        #expect(bar.countText == text && bar.commentsItem.accessibilityValue == "\(text) comments")
-        #expect(bar.commentsItemWidth > 44)
-        footer.setCommentCount(1)
-        #expect(bar.countText == "1" && bar.commentsItem.accessibilityValue == "1 comment")
-        #expect(bar.field.text == "Add a comment…" && bar.field.accessibilityValue == nil)
-    }
-
-    /// The field's tap is the quick composer's, the item's the sheet's —
-    /// once each, never crossed; VoiceOver's activation does the same.
-    @Test func theFieldComposesAndTheItemOpensTheSheet() throws {
-        var composes = 0
-        var sheets = 0
-        let (_, footer) = Self.page(
-            onCommentsTap: { composes += 1 }, onCommentsSheet: { sheets += 1 }
-        )
-        let bar = footer.commentBar
-        bar.field.debugTap()
-        #expect(composes == 1 && sheets == 0)
-        bar.commentsItem.debugTap()
-        #expect(composes == 1 && sheets == 1)
-        _ = bar.field.accessibilityActivate()
-        _ = bar.commentsItem.accessibilityActivate()
-        #expect(composes == 2 && sheets == 2)
-    }
-
-    /// VoiceOver: "Add a comment" (button), then "Comments" (button, the
-    /// count as its value) — the footer's only elements, in that order.
-    @Test func voiceOverReadsTheFieldThenTheComments() throws {
-        let (_, footer) = Self.page()
-        let bar = footer.commentBar
-        let elements = footer.accessibilityElements ?? []
-        #expect(elements.count == 2)
-        #expect(elements.first as? SnapFooterGlassDrop === bar.field)
-        #expect(elements.last as? SnapFooterGlassDrop === bar.commentsItem)
-        for drop in [bar.field, bar.commentsItem] {
-            #expect(drop.isAccessibilityElement && drop.accessibilityTraits.contains(.button))
-        }
-        #expect(bar.field.accessibilityLabel == "Add a comment" && bar.field.accessibilityValue == nil)
-        #expect(bar.commentsItem.accessibilityLabel == "Comments")
-        #expect(bar.commentsItem.accessibilityValue == "2 comments")
-    }
+    // MARK: - The top comment
 
     /// The top comment above the author line still opens the comments (the
     /// sheet's path, `onCommentsTapped`): the band's tap and the
@@ -498,18 +400,18 @@ struct SnapMediaPageActionsTests {
     }
 
     /// The page strip stands midway between the caption's letters and the
-    /// comment field's top; without the footer it keeps its own line.
+    /// top of the toolbar's glass, the comment field's (#3090); without the
+    /// footer it keeps its own line.
     @Test(arguments: [375, 440] as [CGFloat])
     func thePageStripIsMidwayBetweenTheCaptionAndTheField(_ width: CGFloat) throws {
         let (chrome, footer) = Self.page(width: width)
         chrome.layoutIfNeeded()
         footer.layoutIfNeeded()
         chrome.layoutIfNeeded()
-        let bar = footer.commentBar
         let strip = chrome.debugFrame(of: chrome.mediaPageBar)
         let caption = chrome.debugFrame(of: chrome.captionLabel)
         let letters = caption.maxY - SnapChromeGeometry.captionLetterDrop
-        let fieldTop = chrome.debugFrame(of: bar.field).minY
+        let fieldTop = chrome.layoutMarginsGuide.layoutFrame.maxY + SnapActionColumn.glassBelowMargins()
         #expect(abs((strip.midY - letters) - (fieldTop - strip.midY)) <= 1, "strip \(strip.midY), letters \(letters), field \(fieldTop)")
         SnapPageFooter.apply(to: chrome, shows: false, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
         chrome.layoutIfNeeded()
@@ -520,8 +422,7 @@ struct SnapMediaPageActionsTests {
     /// A media page's chrome under #2651's layout, its footer applied as the
     /// screen applies it.
     private static func page(
-        width: CGFloat = 393, name: String = "Bruno Costa", comments: Int64 = 2,
-        onCommentsTap: @escaping () -> Void = {}, onCommentsSheet: @escaping () -> Void = {}
+        width: CGFloat = 393, name: String = "Bruno Costa", comments: Int64 = 2
     ) -> (SnapChromeView, SnapPageFooterView) {
         let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: width, height: 852))
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
@@ -530,10 +431,7 @@ struct SnapMediaPageActionsTests {
         chrome.configure(with: model)
         chrome.actionColumn.authorLine.setAuthor(model, pipeline: nil)
         chrome.setActionsOnAuthorLine(true)
-        SnapPageFooter.apply(
-            to: chrome, shows: true, model: model, likeCount: 309, onCommentsTap: onCommentsTap,
-            onCommentsSheet: onCommentsSheet
-        )
+        SnapPageFooter.apply(to: chrome, shows: true, model: model, likeCount: 309)
         chrome.layoutIfNeeded()
         let footer = SnapPageFooter.installed(in: chrome)!
         footer.layoutIfNeeded()

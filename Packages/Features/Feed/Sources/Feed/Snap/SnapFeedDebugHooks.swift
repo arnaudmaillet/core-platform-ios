@@ -35,8 +35,8 @@ protocol SnapFeedDebugHooksHost: UIViewController {
     func debugDrivePageSwipe(steps: Int, distance: CGFloat)
     func debugFlingPages(_ remaining: Int, back: Int)
     func dumpBarHierarchy()
-    /// The quick composer up for `id`, as its 💬 opens it (#2913).
-    func debugOpenQuickComposer(for id: PostID)
+    /// The quick composer up, as the toolbar's field opens it (#2913).
+    func debugOpenQuickComposer(held: Bool)
     /// `id`'s ♥ held, as a long press opens the reaction rail (#3077).
     func debugOpenReactionRail(for id: PostID)
     var reactionRail: SnapReactionRail { get }
@@ -339,9 +339,8 @@ final class SnapFeedDebugHooks {
                     guard let self, let index = self.host.lifecycle.activeIndex else { return false }
                     return self.host.orderedIDs.indices.contains(index)
                 }) { [weak self] in
-                    guard let self, let index = self.host.lifecycle.activeIndex,
-                          self.host.orderedIDs.indices.contains(index) else { return }
-                    self.host.debugOpenQuickComposer(for: self.host.orderedIDs[index])
+                    let held = LaunchArgument.quickComposerOpen.value(in: arguments) == "hold"
+                    self?.host.debugOpenQuickComposer(held: held)
                 }
             }
         }

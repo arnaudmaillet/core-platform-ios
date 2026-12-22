@@ -2,17 +2,17 @@ import DesignSystem
 import UIKit
 
 /// The page foot (#2651, the owner) as the side list opens over the
-/// page (`SnapSideListController`, the leftward swipe, #1425): everything
-/// under the page strip — the dark band and the footer (the comment row,
-/// #3056) — fades out; the strip stays 16 pt in from each edge, at rest as
-/// open (#3012). Driven
+/// page (`SnapSideListController`, the leftward swipe, #1425): the dark band
+/// under the page strip fades out; the strip stays 16 pt in from each edge, at
+/// rest as open (#3012), and the stack's toolbar stays up, the card and the
+/// list between the bars (#1509, #3090). Driven
 /// by the list's own progress, so it follows the finger and runs back with
 /// it; fully gone by `fadeEnd` of the reveal, so nothing lingers half
 /// transparent while the card shrinks.
 ///
 /// ```
 ///   progress   0 ─────── 0.35 ───────────────── 1
-///   footer     1 ╲smooth╱ 0 ───────────────────── 0     (alpha, no touches at 0)
+///   band       1 ╲smooth╱ 0 ───────────────────── 0     (alpha)
 /// ```
 ///
 /// - A release or a tap that springs the list (`settle`) applies its end
@@ -44,9 +44,7 @@ enum SnapFooterReveal {
         footer.revealProgress = progress
         let amount = amount(progress)
         let ground = chrome.subviews.lazy.compactMap { $0 as? SnapBarGround.GroundView }.first
-        footer.isUserInteractionEnabled = amount < 1
         let pose = {
-            footer.alpha = 1 - amount
             ground?.alpha = 1 - amount
             // A constant against the chrome's own edges marks only ITS
             // superview: the chrome is told itself.

@@ -25,8 +25,8 @@ protocol SnapQuickCommentHost: UIViewController {
     func react(_ text: String, to id: PostID)
 }
 
-/// The bar's 💬 (#2760, opened from 💬 since #2783): a quick comment, no sheet — the
-/// shared composer (`QuickComposer`, ThreadKit) docked on the keys over the
+/// The toolbar's field over a media page (#2760, #3090): a quick comment, no
+/// sheet — the shared composer (`QuickComposer`, ThreadKit) docked on the keys over the
 /// post, the clip playing on at full brightness (no veil, #3040). Reading is
 /// the sheet's, opened at rest from the stream or the danmaku (#2759), or
 /// from "View comments".
@@ -35,8 +35,9 @@ protocol SnapQuickCommentHost: UIViewController {
 /// - **Send:** the comment joins the post's comments at once (the surface on
 ///   show plays it next, #2759), and "Comment posted · View" says so — its
 ///   View opens the sheet. A failure keeps the words in the composer.
-/// - **Voice:** where the source takes a voice comment, the field's hold
-///   records one (#2309), sent the same way.
+/// - **Voice:** where the source takes a voice comment, the composer's
+///   hold records one (#2309), and so does the toolbar's field held
+///   (`holdVoice`, #3090), as on a text page (`PostDetailTextPage`).
 @MainActor
 final class SnapQuickComment {
     private unowned let host: any SnapQuickCommentHost
@@ -62,17 +63,36 @@ final class SnapQuickComment {
     }
 
     /// The composer up for `id`, behind the member gate, with the post's
-    /// emotes on its rail and the viewer's face leading it (#2913).
-    func open(for id: PostID) {
+    /// emotes on its rail and the viewer's face leading it (#2913) — grown
+    /// out of `field`, the toolbar's, when that is what was tapped.
+    func open(for id: PostID, from field: UIView? = nil) {
         MemberGates.perform(.comment, from: host) { [weak self] in
-            guard let self, let window = host.view.window else { return }
-            attachVoice(for: id)
-            showViewer()
-            composer.setEmotes(Self.emotes(for: id))
-            // Hosted in the window, which the reader's style does not reach.
-            composer.surface.overrideUserInterfaceStyle = host.readerTheme.presentedStyle
-            composer.present(for: id.rawValue, commentCount: host.commentCount(for: id), in: window)
+            self?.present(for: id, from: field)
         }
+    }
+
+    private func present(for id: PostID, from field: UIView? = nil, raisesKeys: Bool = true) {
+        guard let window = host.view.window, !composer.isPresented else { return }
+        attachVoice(for: id)
+        showViewer()
+        composer.setEmotes(Self.emotes(for: id))
+        // Hosted in the window, which the reader's style does not reach.
+        composer.surface.overrideUserInterfaceStyle = host.readerTheme.presentedStyle
+        composer.present(
+            for: id.rawValue, commentCount: host.commentCount(for: id), in: window, from: field, raisesKeys: raisesKeys
+        )
+    }
+
+    /// The toolbar's field held over `id`'s page (#3090): a voice comment —
+    /// slide to cancel, up to lock, let go to send. A guest gets the member
+    /// gate; a source that takes no voice, nothing.
+    func holdVoice(_ event: CommentsInputBar.VoiceHoldEvent, for id: PostID, on field: UIView) {
+        if event == .began {
+            guard host.viewModel.acceptsVoiceComments, !composer.isPresented else { return }
+            guard !MemberGates.isGuest(host) else { return MemberGates.perform(.comment, from: host) {} }
+            present(for: id, from: field, raisesKeys: false)
+        }
+        composer.relayVoiceHold(event)
     }
 
     /// The rail's emotes (#2783, #2913): the post's emotes, most counted
@@ -129,6 +149,14 @@ final class SnapQuickComment {
         recorder.onSend = { [weak self] take in
             self?.sendVoice(CommentVoiceTake(fileURL: take.fileURL, duration: take.duration, waveform: take.waveform),
                             to: id)
+        }
+        recorder.onHint = { [weak self] hint in
+            guard let self else { return }
+            Feedback.info(hint, symbol: AppSymbol.mic.rawValue, from: host)
+        }
+        // A take held from the toolbar ends with its composer.
+        recorder.onPhaseChange = { [weak self] phase in
+            if phase == .idle { self?.composer.voiceTakeEnded() }
         }
         recorder.offersMicrophoneSettings(from: host, message: "Allow microphone access to record voice comments.")
         recorder.attach(to: composer.bar, host: composer.surface)

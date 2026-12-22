@@ -156,6 +156,75 @@ struct QuickComposerTests {
         #expect(field.alpha == 1 && composer.bar.alpha == 1, "the field or the composer stayed hidden")
     }
 
+    /// A field further in than the composer's margin — a bar's, #3090 — is
+    /// where the ghost starts, never where the composer stands.
+    @Test func aBarsFieldLeavesTheComposerItsMargins() throws {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let field = UIView(frame: CGRect(x: 88, y: 790, width: 200, height: 48))
+        window.addSubview(field)
+        let composer = Self.composer()
+        composer.present(for: "p1", commentCount: 3, in: window, from: field)
+        #expect(composer.debugGhost?.frame == field.frame)
+        composer.debugKeys(up: true)
+        #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
+        #expect(abs(window.bounds.width - composer.bar.frame.maxX - Spacing.lg) < 0.5)
+    }
+
+    /// ⚠️ NO KEYS CAME (a hardware keyboard): grown out of a field, it does
+    /// not wait for them unseen — it shows, over the field, which gets its
+    /// words back. Keys that came change nothing.
+    @Test func withNoKeysItShowsOverTheField() {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let field = UIView(frame: CGRect(x: 28, y: 780, width: 260, height: 48))
+        window.addSubview(field)
+        let composer = Self.composer()
+        composer.present(for: "p1", commentCount: 3, in: window, from: field)
+        #expect(composer.bar.alpha == 0, "it does not grow out of the field")
+        composer.debugNoKeysCame()
+        #expect(composer.bar.alpha == 1 && composer.debugGhost?.alpha == 0 && field.alpha == 1)
+        #expect(composer.bar.frame.maxY <= field.frame.minY - Spacing.md + 0.5, "it covers the field")
+        #expect(abs(window.bounds.width - composer.bar.frame.maxX - Spacing.lg) < 0.5)
+        composer.dismiss()
+        #expect(!composer.isPresented && field.alpha == 1)
+
+        composer.present(for: "p1", commentCount: 3, in: window, from: field)
+        composer.debugKeys(up: true)
+        composer.debugNoKeysCame()
+        #expect(field.alpha == 0, "the field came back under the keys")
+        composer.dismiss()
+        composer.debugKeysDidHide()
+    }
+
+    /// Up without its keys for a voice hold begun elsewhere (#2844, #3090): the
+    /// finger's events reach the field's recorder, and the composer goes with
+    /// the take. Opened to write, it takes no relayed hold.
+    @Test func aRelayedHoldComesAndGoesWithItsTake() {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let composer = Self.composer()
+        var heard: [CommentsInputBar.VoiceHoldEvent] = []
+        composer.bar.onVoiceHold = { heard.append($0) }
+        composer.present(for: "p1", commentCount: 3, in: window)
+        composer.relayVoiceHold(.began)
+        composer.voiceTakeEnded()
+        #expect(heard.isEmpty && composer.isPresented && !composer.isUpForHold)
+        composer.dismiss()
+
+        // Over the field held, which stays in place under the finger.
+        let field = UIView(frame: CGRect(x: 28, y: 780, width: 260, height: 48))
+        window.addSubview(field)
+        composer.present(for: "p1", commentCount: 3, in: window, from: field, raisesKeys: false)
+        #expect(composer.isUpForHold)
+        #expect(composer.debugGhost == nil && field.alpha == 1 && composer.bar.alpha == 1)
+        #expect(composer.bar.frame.maxY <= field.frame.minY - Spacing.md + 0.5, "it covers the field held")
+        composer.relayVoiceHold(.began)
+        #expect(heard == [.began])
+        composer.voiceTakeEnded()
+        #expect(!composer.isPresented && !composer.isUpForHold)
+    }
+
     /// No rail slot over the post: the field runs to the end's button, the
     /// composer's end at the same margin as its start (the owner on the
     /// device, 2026-12-06).

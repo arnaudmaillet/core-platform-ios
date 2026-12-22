@@ -17,8 +17,8 @@ extension SnapFeedViewController {
 
     /// The column and the footer for `model` under the screen's layout
     /// (#2651): on a media page, the column's sound, the post's saved star
-    /// and its tap, the author line with ♥ ☆ ↗ (#3044) and the page's comment
-    /// row (#3056).
+    /// and its tap, the author line with ♥ ☆ ↗ (#3044). The comment row is the
+    /// stack's toolbar (`SnapPageToolbar`, #3090).
     /// Classic, the column is the classic one and nothing here shows.
     func applyColumnLayout(to chrome: SnapChromeView, for model: FeedItemDisplayModel) {
         chrome.actionColumn.setLayout(layout)
@@ -42,10 +42,6 @@ extension SnapFeedViewController {
         let id = model.id
         SnapPageFooter.apply(
             to: chrome, shows: footerShows, model: model, likeCount: viewModel.visibleLikeCount(for: model),
-            // The comment field (#3056): the quick composer over the post.
-            onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id) },
-            // The comments item (#3056): the sheet.
-            onCommentsSheet: { [weak self] in self?.layoutBars.openCommentsSheet(for: id) },
             // ♥ held (#3077): the reaction rail.
             onLikeHold: { [weak self] group in self?.openReactionRail(for: id, from: group) }
         )
