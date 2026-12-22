@@ -27,7 +27,7 @@ import UIKit
 /// behind `-seed-photo-albums` CREATES albums and files existing assets into
 /// them — the only way to get user albums onto a simulator. In release builds
 /// the seeder does not exist and this type still only reads.
-final class PhotosMediaLibrary: MediaLibraryReading {
+final class PhotosMediaLibrary: MediaLibraryRecalling {
     private let images = PHCachingImageManager()
 
     /// The collections the last `albums()` found, so an album id resolves
@@ -134,6 +134,14 @@ final class PhotosMediaLibrary: MediaLibraryReading {
         return scan.items
     }
 
+    func recall(_ ids: [MediaLibraryItem.ID]) async -> [MediaLibraryItem] {
+        let scan = await Task.detached(priority: .userInitiated) {
+            Self.scan(PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil))
+        }.value
+        assetsByID.merge(scan.assets) { _, new in new }
+        return scan.items
+    }
+
     // MARK: - Enumeration, off the main actor
 
     /// ⚠️ **THE WALKS BELOW RUN IN A DETACHED TASK, AND THAT IS THE WHOLE
@@ -207,7 +215,10 @@ final class PhotosMediaLibrary: MediaLibraryReading {
     }
 
     nonisolated private static func scanItems(in collection: PHAssetCollection) -> ItemScan {
-        let fetched = PHAsset.fetchAssets(in: collection, options: contents)
+        scan(PHAsset.fetchAssets(in: collection, options: contents))
+    }
+
+    nonisolated private static func scan(_ fetched: PHFetchResult<PHAsset>) -> ItemScan {
         var items: [MediaLibraryItem] = []
         var assets: [String: PHAsset] = [:]
         items.reserveCapacity(fetched.count)

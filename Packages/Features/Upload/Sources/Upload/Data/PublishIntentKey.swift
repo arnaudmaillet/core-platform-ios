@@ -12,10 +12,19 @@ import Foundation
 /// key. And once a post is up, the same content again is a deliberate second
 /// post, so a success forgets the key.
 final class PublishIntentKey: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current: (content: String, key: String)?
+    /// The key of an attempt not settled yet, and what it was made for.
+    struct Held: Codable, Equatable, Sendable {
+        let content: String
+        let key: String
+    }
 
-    init() {}
+    private let lock = NSLock()
+    private var current: Held?
+
+    /// `held` is an earlier process's, read back beside its post (#3106).
+    init(held: Held? = nil) { current = held }
+
+    var held: Held? { lock.withLock { current } }
 
     /// The key for a publish of `content`: the one the last unsettled
     /// attempt at the same content used, or a new one.
@@ -23,7 +32,7 @@ final class PublishIntentKey: @unchecked Sendable {
         lock.withLock {
             if let held = current, held.content == content { return held.key }
             let minted = IdempotencyKey.mint()
-            current = (content, minted)
+            current = Held(content: content, key: minted)
             return minted
         }
     }

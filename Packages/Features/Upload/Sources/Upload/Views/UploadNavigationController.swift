@@ -75,6 +75,41 @@ final class UploadNavigationController: UINavigationController {
         holdTheBackSwipeToTheEdge()
     }
 
+    // MARK: - What keeps the post (#3106)
+
+    /// Keeps the post this stack is making on disk, for as long as the stack
+    /// is up.
+    private(set) var keeper: DraftKeeper?
+
+    func carry(_ keeper: DraftKeeper) {
+        self.keeper = keeper
+        keeper.navigation = self
+    }
+
+    /// Another post in the same stack: a draft opened from the picker's list.
+    func turn(to screens: [UIViewController], keeper: DraftKeeper) {
+        screens.forEach(dressGround)
+        carry(keeper)
+        setViewControllers(screens, animated: true)
+        sayTheNotice()
+    }
+
+    /// What a draft did not bring back, once, over the screen it opened on.
+    private func sayTheNotice() {
+        guard let notice = keeper?.notice, viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+        keeper?.notice = nil
+        let alert = UIAlertController(title: "Some of it is missing", message: notice, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+
+    /// Closed by something other than its author (a route, a sign-out): what
+    /// they were doing is written now, and offered back at the next "+".
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if presentingViewController == nil || isBeingDismissed { keeper?.writeNow() }
+    }
+
     /// The step on screen says whether the status bar shows: hidden on the
     /// camera, as the system's Camera app (#1904); shown elsewhere.
     override var childForStatusBarHidden: UIViewController? { topViewController }
@@ -104,6 +139,7 @@ final class UploadNavigationController: UINavigationController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         holdTheBackSwipeToTheEdge()
+        sayTheNotice()
     }
 
     /// ⚠️ **IDENTITY, NOT CLASS NAME** — "a pan on the stack's view that is not

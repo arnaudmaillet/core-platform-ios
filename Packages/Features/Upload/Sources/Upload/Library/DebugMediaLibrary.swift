@@ -15,7 +15,7 @@ import UIKit
 ///
 /// Each tile carries its own number, so the order a selection ended up in is
 /// legible in a still picture.
-final class DebugMediaLibrary: MediaLibraryReading {
+final class DebugMediaLibrary: MediaLibraryRecalling {
     private let items: [MediaLibraryItem]
     private let albumList: [MediaLibraryAlbum]
     /// What each album actually holds, built once — see the note in `init`.
@@ -159,6 +159,13 @@ final class DebugMediaLibrary: MediaLibraryReading {
     func items(in album: MediaLibraryAlbum.ID) async -> [MediaLibraryItem] {
         try? await Task.sleep(for: latency)
         return contents[album] ?? items
+    }
+
+    /// `-upload-fake-missing <index>` leaves that item out, as Photos does with
+    /// one that has been deleted since a draft was saved (#3106).
+    func recall(_ ids: [MediaLibraryItem.ID]) async -> [MediaLibraryItem] {
+        let missing = LaunchArgument.uploadFakeMissing.intValue(in: ProcessInfo.processInfo.arguments)
+        return items.filter { ids.contains($0.id) && Self.index(of: $0.id) != missing }
     }
 
     /// ⚠️ **A STAND-IN MUST NOT BE THE SHAPE OF WHATEVER ASKED FOR IT.** This

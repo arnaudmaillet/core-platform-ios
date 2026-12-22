@@ -16,9 +16,8 @@ import Synchronization
 /// returns, on a queue of its own, so the copy has to happen there — and the
 /// bag is what it is copied into.
 ///
-/// ⚠️ **NOTHING HERE IS A DRAFT STORE.** A media draft that outlived the sheet
-/// would have to copy these into Application Support; the temporary directory
-/// is right only for a session.
+/// ⚠️ **NOTHING HERE IS A DRAFT STORE.** The temporary directory is right only
+/// for a session: a draft copies the song into its own folder (`DraftKeeper`).
 final class TempFileBag: Sendable {
     /// Where the copies go.
     static var folder: URL {

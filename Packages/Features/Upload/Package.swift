@@ -31,8 +31,12 @@ let package = Package(
         // The caption field's emote panel and `:query` suggestions.
         .package(path: "../../Core/EmoteKit"),
         .package(path: "../../Core/CoreNetworking"),
+        // The drafts, and the safety copy of the post being made (#3106).
+        .package(path: "../../Core/CoreStorage"),
         // A published clip moves into the device cache (#898).
-        .package(path: "../../Core/CacheKit")
+        .package(path: "../../Core/CacheKit"),
+        // Tests only: `settle(until:)`.
+        .package(path: "../../Tools/TestSupport")
     ],
     targets: [
         .target(
@@ -46,6 +50,7 @@ let package = Package(
                 "LaunchArguments",
                 "CoreNavigation",
                 "CoreNetworking",
+                "CoreStorage",
                 "DesignSystem",
                 "MediaCore",
                 "MediaPlayback",
@@ -71,6 +76,8 @@ let package = Package(
                 .product(name: "MediaCoreFixtures", package: "MediaCore"),
                 .product(name: "MediaPlaybackFixtures", package: "MediaPlayback"),
                 "Upload",
+                "CoreStorage",
+                "TestSupport",
                 "FeedInterface",
                 // Declared because the tests import it: the editor's tests read
                 // what its category strip is wearing, and `PagedTabBar` is

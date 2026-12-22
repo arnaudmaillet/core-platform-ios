@@ -457,6 +457,7 @@ final class MediaEditorViewController: UIViewController {
     /// change the screen has, and `editsWereRestored` is how a mode that is
     /// showing its own controls learns to state them again.
     private func showRestored(_ kind: MediaEditKind, on id: String) {
+        onEditsChange?(session.edits)
         editsDidChange(id, kind)
         refreshTimelineTrackIfShowing()
         for mode in modes { mode.editsWereRestored(for: id) }
@@ -622,6 +623,7 @@ final class MediaEditorViewController: UIViewController {
     /// the rules — and re-lights the arrows once it is a step.
     func change(_ id: String, settling: Bool = true, _ mutate: (inout MediaEdits) -> Void) {
         session.change(id, settling: settling, mutate)
+        onEditsChange?(session.edits)
         guard settling else { return }
         refreshHistoryItems()
     }
@@ -810,28 +812,11 @@ final class MediaEditorViewController: UIViewController {
         return pill
     }()
 
-    /// ⚠️ DRAWN AND INERT TOO, and for a nearer reason: media drafts do not
-    /// exist. `MediaDraftsViewController` is an empty list waiting for the
-    /// notion, so there is nothing for this to save into yet.
-    /// ⚠️ **AN ICON, NOT THE WORDS "Save draft" — AND THE REASON IS THE BAR'S
-    /// WIDTH BUDGET.** A navigation bar lays its leading items out from the
-    /// chevron inwards and collapses what will not fit into a `•••` overflow;
-    /// `navbar-leading-selector-collapse` records this screen family losing a
-    /// control to exactly that on an SE. Two words cost more than sixty points
-    /// beside a chevron and a reset arrow, which is more than a small phone has
-    /// to give. `square.and.arrow.down.badge.clock` is the system's own drawing
-    /// for "put this away for later" and was verified against the RUNTIME, not a
-    /// catalogue — a symbol that does not exist draws an empty capsule that still
-    /// takes taps, which reads as a rendering fault on somebody's phone.
-    private lazy var saveDraftItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(
-            image: AppSymbol.draftScheduled.image(role: .control),
-            style: .plain, target: nil, action: nil
-        )
-        item.accessibilityLabel = "Save draft"
-        item.identifier = ItemID.saveDraft
-        return item
-    }()
+    /// "Save draft", and every decision as it is made: the flow keeps them
+    /// (`DraftKeeper`, #3106). Set before the screen is shown.
+    var onSaveDraft: (() -> Void)?
+    var onEditsChange: (([String: MediaEdits]) -> Void)?
+    private lazy var saveDraftItem = SaveDraftItem.make { [weak self] in self?.onSaveDraft?() }
 
     init(
         items: [MediaLibraryItem],

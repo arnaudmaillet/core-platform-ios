@@ -26,6 +26,17 @@ public extension UIViewController {
         return true
     }
 
+    /// Closes the presentation this screen is part of and presents `screen`
+    /// from the same presenter once it has gone: one flow handing over to
+    /// another (a media draft opened from the text composer, #3106). Nothing
+    /// is presented when there was nothing to close.
+    func replacePresentation(with screen: UIViewController) {
+        var presented: UIViewController = self
+        while let parent = presented.parent { presented = parent }
+        guard let presenter = presented.presentingViewController else { return }
+        closePresentation { [weak presenter] in presenter?.present(screen, animated: true) }
+    }
+
     /// Dismisses `presented` only while it is the one this controller
     /// presents. ⚠️ `dismiss` on a controller presenting nothing dismisses
     /// that controller itself — a picker's late completion once closed the

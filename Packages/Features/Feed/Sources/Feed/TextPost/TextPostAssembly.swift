@@ -71,12 +71,20 @@ struct TextPostAssembly {
         makeTextPostScreen(publisher: publisher, bookmarks: bookmarks, attaching: embed)
     }
 
+    /// Either one, with the drafts of every kind within reach (#3106).
+    func makeTextPostScreen(
+        publisher: any TextPostPublishing, attaching embed: PostEmbed?, drafting: TextPostDrafting
+    ) -> UIViewController {
+        makeTextPostScreen(publisher: publisher, bookmarks: bookmarks, attaching: embed, drafting: drafting)
+    }
+
     /// The same, over `bookmarks` — the app's one pile outside tests.
     /// `showsEmbeds`: whether a card can be attached (`-channels`);
     /// `recordsVoice`: whether the first message can be a voice
     /// (`-voice-posts`).
     func makeTextPostScreen(
         publisher: any TextPostPublishing, bookmarks: PostBookmarkStore, attaching embed: PostEmbed? = nil,
+        drafting: TextPostDrafting? = nil,
         showsEmbeds: Bool = PostEmbeds.areDrawn, recordsVoice: Bool = VoicePosts.areDrawn
     ) -> UIViewController {
         let repository = repository
@@ -145,6 +153,7 @@ struct TextPostAssembly {
             bookmarks: bookmarks,
             attaching: attached
         )
+        composer.drafting = drafting
         let navigation = UINavigationController(rootViewController: composer)
         navigation.modalPresentationStyle = .pageSheet
         if let sheet = navigation.sheetPresentationController {
@@ -158,5 +167,12 @@ struct TextPostAssembly {
             if attached != nil { sheet.selectedDetentIdentifier = .large }
         }
         return navigation
+    }
+
+    /// The Drafts list on its own, for the media picker (#3106).
+    func makeDraftsScreen(
+        open: @escaping @MainActor (PostDraftChoice) async throws -> Void
+    ) -> UIViewController {
+        PostDraftsViewController(store: postDrafts, listsMedia: true, open: open)
     }
 }

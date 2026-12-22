@@ -28,7 +28,9 @@ public struct PostPlaceSuggestions: Sendable {
 @MainActor
 final class PostPlaceKeeper {
     private let suggestions: PostPlaceSuggestions?
-    private var kept: [String: PostPlace?] = [:]
+    /// The places given so far. A stored post keeps them beside its keys and
+    /// hands them back (`PostDraft.place(for:in:)`, #3106).
+    var kept: [String: PostPlace?] = [:]
 
     nonisolated init(_ suggestions: PostPlaceSuggestions?) {
         self.suggestions = suggestions

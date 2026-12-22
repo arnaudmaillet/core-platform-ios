@@ -7,7 +7,6 @@ import UIKit
 
 /// Media: the camera.
 extension CaptureViewController: GroundedScreen { var ground: ScreenGround { .media } }
-extension MediaDraftsViewController: GroundedScreen { var ground: ScreenGround { .content } }
 /// Media: a photo or a clip being edited, full bleed.
 extension MediaEditorViewController: GroundedScreen { var ground: ScreenGround { .media } }
 extension MediaPickerViewController: GroundedScreen { var ground: ScreenGround { .content } }

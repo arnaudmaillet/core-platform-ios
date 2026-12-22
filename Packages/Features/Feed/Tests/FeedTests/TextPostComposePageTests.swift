@@ -661,12 +661,12 @@ struct TextPostComposePageTests {
     @Test func theDraftsListSaysAVoiceAndItsLength() {
         let saved = Date(timeIntervalSince1970: 0)
         let voice = PostDraft(text: "", updatedAtMS: 0, voice: .init(fileName: "x.m4a", duration: 42.8, waveform: []))
-        let line = TextPostDraftsViewController.secondLine(for: voice, saved: saved, now: saved)
+        let line = PostDraftsViewController.secondLine(for: voice, saved: saved, now: saved)
         #expect(line.hasPrefix("Voice 42\u{2033} \u{00B7} Saved "), "\(line)")
         let full = PostDraft(text: "", updatedAtMS: 0, voice: .init(fileName: "x.m4a", duration: 60, waveform: []))
-        #expect(TextPostDraftsViewController.secondLine(for: full, saved: saved, now: saved).hasPrefix("Voice 60\u{2033} "))
+        #expect(PostDraftsViewController.secondLine(for: full, saved: saved, now: saved).hasPrefix("Voice 60\u{2033} "))
         let words = PostDraft(text: "Hi", updatedAtMS: 0)
-        #expect(TextPostDraftsViewController.secondLine(for: words, saved: saved, now: saved).hasPrefix("Saved "))
+        #expect(PostDraftsViewController.secondLine(for: words, saved: saved, now: saved).hasPrefix("Saved "))
     }
 
     /// A draft opens in the composer, and publishing it removes it from the list.
