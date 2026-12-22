@@ -27,6 +27,7 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         // now, so nothing of it starts.
         if let snapCell = cell as? SnapFeedCell, let id = snapCell.representedPostID {
             snapCell.setPostUnavailable(unavailablePostIDs.contains(id))
+            showStanding(on: snapCell)
         }
         // A page coming on while the side list is open wears its pose (#1509).
         (cell as? SnapFeedCell)?.setSideListOverlayOffset(sideListSession.sideListOverlayOffset)

@@ -69,14 +69,19 @@ extension MockSocialServices {
         var request = Post_V1_GetPostRequest()
         request.postID = postID
         guard case .success(let view) = windowlessPost(request) else { return nil }
-        return asEdited(view)
+        return asServed(view)
     }
 
-    /// `view` as its author last left it (`UpdatePost`): the caption and the
-    /// attachments the edit sent, nothing else.
-    func asEdited(_ view: Post_V1_PostView) -> Post_V1_PostView {
-        guard let edit = postStore?.edit(for: view.postID) else { return view }
+    /// `view` as it stands now: under moderation's restriction, and as its
+    /// author last left it (`UpdatePost`: the caption and the attachments the
+    /// edit sent, nothing else).
+    ///
+    /// ⚠️ THE RESTRICTION GOES TO EVERY READER, as post.v1 sends it: hiding it
+    /// from anyone but the author is the app's job (#3112).
+    func asServed(_ view: Post_V1_PostView) -> Post_V1_PostView {
         var view = view
+        view.moderation = postStore?.moderation(of: view.postID) ?? .none
+        guard let edit = postStore?.edit(for: view.postID) else { return view }
         view.caption = edit.caption
         view.attachments = edit.attachments.map { input in
             var attachment = Post_V1_MediaAttachmentView()

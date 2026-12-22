@@ -151,6 +151,10 @@ public actor FeedRepository: FeedProviding {
     /// The following timeline's pages on the device (#893): the first page a
     /// cold start opens on, the pages after it, and the cursor to go on.
     private nonisolated let localCache: FeedLocalCache?
+    /// Told what moderation imposes on each post read (#3112): kept for the
+    /// viewer's own, dropped for anyone else's. Never on `Post`, which these
+    /// caches hold and the device keeps.
+    private let standings: (any OwnPostStandingRecording)?
     private let pageSize: Int32
     private let logger = Logger(subsystem: "cn.wynn.core-platform-ios", category: "feed")
 
@@ -182,8 +186,10 @@ public actor FeedRepository: FeedProviding {
         authSession: any AuthSessionProviding,
         viewer: (any ViewerProviding)? = nil,
         localCache: FeedLocalCache? = nil,
+        standings: (any OwnPostStandingRecording)? = nil,
         pageSize: Int32 = 20
     ) {
+        self.standings = standings
         self.timelineClient = timelineClient
         self.postClient = postClient
         self.profileClient = profileClient
@@ -336,6 +342,7 @@ public actor FeedRepository: FeedProviding {
         guard let view = response.message else {
             throw FeedError.transport(message: response.error?.message ?? "post \(id) unavailable", failure: response.error.map { NetworkFailure($0) })
         }
+        await standings?.saw(PostStanding(view.moderation), of: id, by: ProfileID(view.profileID))
         return Self.makePost(from: view)
     }
 
@@ -490,6 +497,7 @@ public actor FeedRepository: FeedProviding {
         }
 
         let client = postClient
+        let standings = standings
         let fetched = await withTaskGroup(of: (Int, Post?, Bool).self) { group in
             for (index, item) in items.enumerated() {
                 group.addTask {
@@ -497,6 +505,9 @@ public actor FeedRepository: FeedProviding {
                     request.postID = item.postID
                     let response = await client.getPost(request: request, headers: [:])
                     guard let view = response.message else { return (index, nil, response.error?.code == .notFound) }
+                    await standings?.saw(
+                        PostStanding(view.moderation), of: PostID(view.postID), by: ProfileID(view.profileID)
+                    )
                     return (index, Self.makePost(from: view), false)
                 }
             }

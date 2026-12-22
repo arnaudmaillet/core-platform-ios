@@ -57,6 +57,11 @@ extension PostGridListRowCell {
         authorBand.setContextLine(line, animated: animated)
     }
 
+    /// What moderation imposes on the viewer's own post, on the band (#3112).
+    public func showStanding(_ standing: PostStanding?, of post: PostID) {
+        authorBand.setStanding(standing, of: post)
+    }
+
     /// The rows the band's "..." offers, asked for when it is pressed. Nil
     /// hides the control — see `PostAuthorBandView.menuActions`.
     public var authorMenuActions: (() -> [PostCardMenuAction])? {
@@ -273,3 +278,5 @@ extension PostGridListRowCell {
         (!repostAction.isHidden, !bookmarkAction.isHidden, !shareAction.isHidden, isBookmarked)
     }
 }
+
+extension PostGridListRowCell: PostStandingShowing {}

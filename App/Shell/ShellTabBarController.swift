@@ -1,6 +1,7 @@
 import CoreModels
 import CoreNavigation
 import DesignSystem
+import PostGrid
 import UIKit
 
 /// The shell's tab bar controller, with two additions: it reports its layout
@@ -87,9 +88,17 @@ final class ShellTabBarController: UITabBarController, StakeShopOpening, MemberG
         }
     }
 
+    /// Opens why one of the viewer's posts is limited (#3112), set by the shell.
+    var openStanding: ((_ standing: PostStanding, _ post: PostID) -> Void)?
+
+    func openPostStanding(_ standing: PostStanding, of post: PostID) {
+        openStanding?(standing, post)
+    }
+
     /// `@` and `#` completions for every composer up this chain (#524), set
     /// by the shell.
     var textCompletions: (any TextCompletionProviding)?
 }
 
 extension ShellTabBarController: TextCompletionSource {}
+extension ShellTabBarController: PostStandingOpening {}

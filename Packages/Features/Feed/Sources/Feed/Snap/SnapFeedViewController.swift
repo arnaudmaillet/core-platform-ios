@@ -484,7 +484,7 @@ final class SnapFeedViewController: UIViewController {
         // on a card, in the comments bar or on this rail, a realtime tick —
         // whoever moved it, the page showing the post re-draws it.
         viewModel.onEngagementChange = { [weak self] id, _ in
-            self?.refreshLikeCount(for: id)
+            self?.postEntityChanged(id)
         }
         viewModel.onCommentStreamsChange = { [weak self] id, streams in
             self?.updateVisibleStreams(for: id, streams: streams)
@@ -1837,7 +1837,7 @@ final class SnapFeedViewController: UIViewController {
     }
 
     /// Re-draws the like count of the visible page showing `id`.
-    private func refreshLikeCount(for id: PostID) {
+    func refreshLikeCount(for id: PostID) {
         guard let model = modelsByID[id] else { return }
         for case let cell as SnapFeedCell in collectionView.visibleCells where cell.representedPostID == id {
             cell.setPostLikeCount(viewModel.visibleLikeCount(for: model))

@@ -95,6 +95,7 @@ extension SnapFeedViewController {
         card.onCommentsTapped = { [weak self] in self?.textPagePanel(for: id)?.textPage.openComposer() }
         card.authorMenuActions = { [weak self] in self?.captionCardMenuActions(for: id) ?? [] }
         bindCaptionCardAuthor(card, to: id)
+        card.showStanding(viewModel.standing(of: id), of: id)
         // The bell (#2715), now that the post is known: a page engaged
         // before its model arrived composed its bar without one (seen on the
         // simulator, `-open-post` on a text post).

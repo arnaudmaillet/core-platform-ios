@@ -72,6 +72,8 @@ public final class MockPostStore: @unchecked Sendable {
     /// What `UpdatePost` wrote, by post (#3109): kept for the session, over the
     /// seeded posts as over the authored ones.
     private var edits: [String: PostEdit] = [:]
+    /// What moderation imposes, by post (#3112); absent, nothing.
+    private var moderations: [String: Post_V1_ModerationRestriction] = [:]
     /// How long a key names its first post (post.v1: 24 hours).
     static let keyWindowMS: Int64 = 24 * 60 * 60 * 1000
 
@@ -140,6 +142,15 @@ public final class MockPostStore: @unchecked Sendable {
 
     func setEdit(_ edit: PostEdit, for postID: String) {
         lock.withLock { edits[postID] = edit }
+    }
+
+    func moderation(of postID: String) -> Post_V1_ModerationRestriction {
+        lock.withLock { moderations[postID] } ?? .none
+    }
+
+    /// Under a restriction, or, with `.none`, out of one: a decision reversed.
+    public func setModeration(_ moderation: Post_V1_ModerationRestriction, for postID: String) {
+        lock.withLock { moderations[postID] = moderation }
     }
 
     /// Published authored posts, newest first — prepended to the feed.

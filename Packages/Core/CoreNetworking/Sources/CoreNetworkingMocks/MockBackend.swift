@@ -67,9 +67,14 @@ public struct MockBackend: Sendable {
         // `-mock-account-restricted` puts one active restriction on the viewer's
         // account, so Settings → Account Status can be seen in both states;
         // `-mock-report-history` gives the viewer past reports, one per outcome.
+        // Three of the viewer's posts are limited, kept for adults and removed
+        // (#3112); `-mock-no-post-standings` gives them back a clean record.
+        let postStandings = LaunchArgument.mockNoPostStandings.isPassed() ? [] : MockPostStanding.seeds
+        postStore.setStandings(postStandings)
         let moderationService = MockModerationService(
             seedsViewerRestriction: LaunchArgument.mockAccountRestricted.isPassed(),
-            seedsReportHistory: LaunchArgument.mockReportHistory.isPassed()
+            seedsReportHistory: LaunchArgument.mockReportHistory.isPassed(),
+            postStandings: postStandings
         )
 
         let bff = MockBFF()
@@ -95,6 +100,8 @@ public struct MockBackend: Sendable {
             drawsVoicePosts: drawsVoicePosts
         )
         socialServices.register(on: bff)
+        // Its author alone reads a removed post (backend #688).
+        for standing in postStandings where standing.moderation == .removed { socialServices.takeDown(standing.postID) }
         // Following a private profile asks (backend #655); profile.v1 owns
         // who is private. `-mock-follow-requests` seeds the viewer's inbox.
         let socialGraph = MockSocialGraphService(

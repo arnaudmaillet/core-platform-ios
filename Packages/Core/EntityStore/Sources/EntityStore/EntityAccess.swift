@@ -103,5 +103,5 @@ public typealias EntityWriting = PostEntityWriting & ProfileEntityWriting
 // on the concrete store ambiguous. A consumer through a protocol passes every
 // argument.
 
-extension EntityStore: PostEntityReading, PostEntityWriting, PostCaptionWriting,
+extension EntityStore: PostEntityReading, PostEntityWriting, PostCaptionWriting, PostStandingKeeping,
     ProfileEntityReading, ProfileEntityWriting {}

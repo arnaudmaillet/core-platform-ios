@@ -16,6 +16,8 @@ protocol ProfilePostOpeningHost: UIViewController {
     var makeGridPage: ProfileGridPageFactory { get }
     var currentHandle: String? { get }
     var lastGallerySnapshot: ProfileViewModel.GallerySnapshot? { get }
+    /// What binds the pages' tiles to the app's store.
+    var staking: PostCardStaking? { get }
 }
 
 /// Opening a gallery post, and the media gallery "View all" pushes, out of
@@ -57,6 +59,10 @@ final class ProfilePostOpening {
         let gallery = ProfileMediaGalleryViewController(
             handle: host.currentHandle, title: mediaGalleryTitle
         ) { [makeGridPage] style in makeGridPage(style, savesPosts) }
+        // Bound to the app's store like the profile's own pages: a tile here
+        // draws the live count, the caption its author just edited (#3109) and
+        // what moderation imposes on the author's own post (#3112).
+        gallery.grid.staking = host.staking
         gallery.loadViewIfNeeded()
         gallery.render(host.lastGallerySnapshot?.media ?? .loading)
         gallery.onOpen = { [weak self, weak gallery] post, stream, showingComments in

@@ -882,7 +882,7 @@ public final class MockSocialServices: @unchecked Sendable {
     /// author a deleted post still reads, as the tombstone it is.
     private func getPost(_ request: Post_V1_GetPostRequest, readers: [String]) -> Result<Post_V1_PostView, ConnectError> {
         let notFound = ConnectError(code: .notFound, message: "PST-1001: post \(request.postID) not found")
-        var result = windowlessPost(request).map(asEdited)
+        var result = windowlessPost(request).map(asServed)
         if case .success = result, !mayReadPost(request.postID, readers: readers, privacy: readers.isEmpty) {
             return .failure(notFound)
         }

@@ -135,4 +135,25 @@ struct ProfileLiveCountTests {
         let standIn = try #require(page.makeDismissStandIn(for: PostID("p0")) as? PostGridTileStandInView)
         #expect(standIn.debugCounterText == "41")
     }
+
+    /// "View all"'s mosaic is bound to the store like the profile's pages
+    /// (#3112): unbound, it drew a stale count, the old caption, and nothing on
+    /// a restricted post.
+    @Test func theMediaGalleryIsBoundToTheStoreToo() throws {
+        let staking = PostCardStaking(
+            wallet: Self.wallet(), entities: EntityStore(), saves: PostBookmarkStore(scope: StorageScope())
+        )
+        let screen = ProfileViewController(
+            viewModel: ProfileViewModel(repository: NoProfiles(), gallery: NoGallery(), source: .currentUser),
+            imagePipeline: ImagePipeline(fetcher: SilentFetcher()),
+            makeGridPage: TestGridPages.factory(), presence: SectionPresenceStore(scope: StorageScope()),
+            onLogout: nil
+        )
+        screen.staking = staking
+        let navigation = UINavigationController(rootViewController: screen)
+        screen.loadViewIfNeeded()
+        screen.pushMediaGallery()
+        let gallery = try #require(navigation.viewControllers.last as? ProfileMediaGalleryViewController)
+        #expect(gallery.grid.staking === staking)
+    }
 }

@@ -314,6 +314,9 @@ final class MainTabCoordinator: NSObject, Coordinator {
         tabBarController.openHashtag = { [weak container] tag in container?.router.route(to: .hashtag(tag)) }
         // ...and completes them while they are typed, in every composer.
         tabBarController.textCompletions = container.textCompletions
+        tabBarController.openStanding = { [weak self] standing, post in
+            self?.container.router.route(to: .ownPostStanding(post, standing))
+        }
         // The gate every write asks before it runs, found up the chain.
         tabBarController.memberGate = container.memberGate
         // The badged bell and tabs are bitmaps baked for the window's traits
