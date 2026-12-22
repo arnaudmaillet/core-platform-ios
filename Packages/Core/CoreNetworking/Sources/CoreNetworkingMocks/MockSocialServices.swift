@@ -45,9 +45,9 @@ public final class MockSocialServices: @unchecked Sendable {
     private var accountTypes: [String: (kind: Profile_V1_ProfileKind, business: Profile_V1_BusinessInfo?)] = [
         "prof-6": (.professional, nil)
     ]
-    /// `SetLocationSettings` writes, by profile (backend #717); absent is
-    /// not ghosted, precise. Stored only: the viewer is always the reader
-    /// here, and the author's own reads are never filtered.
+    /// `SetLocationSettings` writes, by profile (backend #717); absent is not
+    /// ghosted, precise. Others read the profile's posts through them, on the
+    /// map (`MockGeoDiscoveryService.rules`); the author's own reads never.
     private var locationSettings: [String: Profile_V1_LocationSettings] = [:]
     /// `SetDiscoverySettings` writes, by profile (backend #726); absent is
     /// everything on.
@@ -814,6 +814,11 @@ public final class MockSocialServices: @unchecked Sendable {
         MockEdgePolicy.readers(from: headers, in: dataset)
     }
 
+    /// The location settings a profile chose (#398); nil before it did.
+    func storedLocationSettings(of profileID: String) -> Profile_V1_LocationSettings? {
+        lock.withLock { locationSettings[profileID] }
+    }
+
     // MARK: - Hidden profiles and takedowns (#447)
 
     /// Profiles no one but their owner reads (backend #689): one a moderator
@@ -922,12 +927,7 @@ public final class MockSocialServices: @unchecked Sendable {
                 let hydrate = lock.withLock { embedHydration }
                 PostEmbedWire.write(hydrate?(embed) ?? embed, to: &view)
             }
-            if let location = draft.location {
-                var point = Post_V1_GeoPoint()
-                point.lat = location.latitude
-                point.lng = location.longitude
-                view.location = point
-            }
+            if let location = draft.sharedLocation { view.location = location }
             return .success(view)
         }
 

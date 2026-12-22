@@ -64,8 +64,16 @@ extension AppContainer {
     /// The cities and countries a post's place becomes at those levels
     /// (#3100): the countries from the app's borders. City level is offered
     /// by the mock alone, so the known cities are the mock's.
-    static let postPlaceAreas = PostPlaceAreas(cities: []) { latitude, longitude in
+    static let postPlaceAreas = PostPlaceAreas(cities: knownCities) { latitude, longitude in
         CountryAtlas.shared.postArea(latitude: latitude, longitude: longitude)
+    }
+
+    private static var knownCities: [PostPlaceArea] {
+        #if MOCK_BACKEND
+        return MockWorldSeed.placeCities
+        #else
+        return []
+        #endif
     }
 
     /// `-upload-fake-library`'s clips (DEBUG): the mock's synthesised ones

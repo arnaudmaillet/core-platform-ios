@@ -110,12 +110,19 @@ struct MockWorldSeedTests {
         #expect(MapMockPlaces.ladder(for: pin(lat: 0.0, lng: -30.0)).isEmpty, "the open sea is no country")
     }
 
-    /// The world framing's ONE query brings every world post — the geo
-    /// mock's per-response cap must not cut the dataset's tail, where the
-    /// world sits — and each seeded country holds exactly its seeded posts:
-    /// a one-post country exactly one post of any kind, corpus included.
+    /// The world framing's ONE query brings every world post on the map — the
+    /// geo mock's per-response cap must not cut the dataset's tail, where the
+    /// world sits — and each seeded country holds exactly its seeded posts,
+    /// less the ones its authors kept off the map (#3101): a one-post country
+    /// exactly one post of any kind, corpus included.
     @Test func theWorldFramingReceivesEveryCountrysPosts() async throws {
-        let backend = MockBackend(seedsMapHierarchy: true)
+        let backend = MockBackend(
+            seedsMapHierarchy: true,
+            placeAreas: PostPlaceAreas(cities: MockWorldSeed.placeCities) { latitude, longitude in
+                CountryAtlas.shared.postArea(latitude: latitude, longitude: longitude)
+            }
+        )
+        let onMap = Set(backend.geoDiscovery.placements().map(\.postID))
         let client = backend.makeRPCClient()
         let repository = GeoDiscoveryRepository(
             geoClient: GeoDiscovery_V1_GeoDiscoveryServiceClient(client: client),
@@ -125,7 +132,7 @@ struct MockWorldSeedTests {
             centerLat: 0, centerLng: 0, latitudeSpan: 170, longitudeSpan: 360
         ))
         let world = result.pins.filter { $0.postID.rawValue.hasPrefix(MockWorldSeed.postIDPrefix) }
-        #expect(Set(world.map(\.postID.rawValue)) == Set(MockWorldSeed.placements.map(\.postID)))
+        #expect(Set(world.map(\.postID.rawValue)) == onMap.intersection(MockWorldSeed.placements.map(\.postID)))
 
         var perCountry: [String: (world: Int, all: Int)] = [:]
         for pin in result.pins {
@@ -138,7 +145,9 @@ struct MockWorldSeedTests {
         let withPosts = MockWorldSeed.countries.filter { (perCountry[$0.code]?.world ?? 0) > 0 }
         #expect(withPosts.count >= 100)
         for country in MockWorldSeed.featuredCountries {
-            #expect(perCountry[country.code]?.world == country.cities.flatMap(\.posts).count, "\(country.name)")
+            let seeded = MockWorldSeed.placements.filter { $0.countryCode == country.code && onMap.contains($0.postID) }
+            #expect(perCountry[country.code]?.world == seeded.count, "\(country.name)")
+            #expect(seeded.count >= 3, "\(country.name) emptied by its levels")
         }
         for country in MockWorldSeed.onePostCountries {
             #expect(perCountry[country.code]?.all == 1, "\(country.name)")
