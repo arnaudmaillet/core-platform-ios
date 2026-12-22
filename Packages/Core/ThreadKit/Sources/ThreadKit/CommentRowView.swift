@@ -77,7 +77,7 @@ public final class CommentRowView: UIView {
     /// The app's avatar (#943): the initials, then the picture over them, on
     /// the loading ladder — which cancels and identity-guards a recycled
     /// row's late picture by itself.
-    private let avatarView: AvatarView
+    let avatarView: AvatarView
     /// Whether this is a post's caption row (#2300): its header's name is the
     /// post's author's and wears the friends mark its host binds (#2603).
     /// A comment's row wears none: commenters stay bare, as on a media post.
@@ -91,7 +91,9 @@ public final class CommentRowView: UIView {
     let authorFollowButton: AuthorFollowButton?
     /// Whether this row is a reply — kept so a Dynamic Type change can restate
     /// the indent, which is sized from the same type as the avatar.
-    private var isReplyRow = false
+    var isReplyRow = false
+    /// Whether the face and the name line show: not inside a run (#3029, `CommentRowView+Run.swift`).
+    var showsRunHeader = true
     /// The reply indent, restated per configure — a reused row can switch
     /// depth between a top-level comment and a reply.
     private var rowLeading: NSLayoutConstraint?
@@ -294,7 +296,7 @@ public final class CommentRowView: UIView {
         effect.playDisappear(on: container, completion: completion)
     }
 
-    private var headerRow: UIStackView?
+    var headerRow: UIStackView?
     /// Keeps its own tap, as the avatar does (see the gesture delegate).
     private weak var headerAccessory: UIView?
 
@@ -342,13 +344,13 @@ public final class CommentRowView: UIView {
 
     /// Restates everything sized from the text: the disc's diameter and a
     /// reply's indent.
-    private func refreshTypeDrivenGeometry() {
+    func refreshTypeDrivenGeometry() {
         let side = Self.avatarSize(for: traitCollection)
         avatarView.setDiameter(side)
         // Decoded at the avatar's own size (it follows Dynamic Type), not at
         // 1200 px (#894).
         avatarView.pictureSize = ImageBucket(fitting: CGSize(width: side, height: side), scale: traitCollection.displayScale)
-        rowLeading?.constant = isReplyRow ? Self.replyIndent(for: traitCollection) : 0
+        rowLeading?.constant = rowInset(for: traitCollection)
     }
 
     /// Points the row at the POST — the thread's first message.
@@ -457,6 +459,7 @@ public final class CommentRowView: UIView {
         onReport = nil
         onReview = nil
         variant = .comment
+        setRunHeader(shown: true)
         resetDelivery()
     }
 
@@ -468,7 +471,7 @@ public final class CommentRowView: UIView {
     /// kind — a voice is the shared `VoiceView`; an image or a short video
     /// (#2310) will be another view in the same place. Hidden, it takes no
     /// room and no spacing.
-    private let attachmentSlot = UIView()
+    let attachmentSlot = UIView()
     /// What the slot holds now, nil when it is empty.
     private weak var attachmentContent: UIView?
     /// The attachment drawn, nil for none.
@@ -655,17 +658,14 @@ public final class CommentRowView: UIView {
     /// for. Every failure path (no URL, cancelled, decode error, recycled
     /// row) simply leaves the monogram, which is already on screen.
     /// - Parameter id: the comment the fetch belongs to, or `nil` for the
-    ///   caption, which is not one. The guard is the same either way: what a
-    ///   recycled row must never do is paint a picture fetched for the row it
-    ///   used to be.
+    ///   caption. Either way a recycled row never paints a picture fetched for
+    ///   the row it used to be.
     /// ⚠️ NO EMPTY FRAME FOR A PICTURE ALREADY IN HAND (#743). The row used to
     /// clear its picture and fetch it again on every configure — even when
     /// the same picture was on screen, or in the pipeline's memory — so a new
     /// cell (a delivered message taking its pending row's place) blinked to
     /// its monogram for a frame. The same picture stays; a cached one lands
     /// at once; only a picture not in memory is fetched.
-    /// The picture over the initials: the same one again is kept (#743), a
-    /// recycled row's late one lands nowhere — both the avatar's own rules.
     private func loadAvatar(_ url: URL?, for id: String?, using pipeline: ImagePipeline?) {
         avatarView.setPicture(url, pipeline: pipeline)
     }
@@ -710,7 +710,7 @@ public final class CommentRowView: UIView {
     /// is the row's less the indent, the disc and the gap.
     public override func layoutSubviews() {
         let width = Self.bodyWidth(
-            rowWidth: bounds.width, indent: rowLeading?.constant ?? 0,
+            rowWidth: bounds.width, indent: replyInset(for: traitCollection),
             avatar: Self.avatarSize(for: traitCollection)
         )
         if width > 0, abs(bodyLabel.preferredMaxLayoutWidth - width) > 0.5 {
@@ -745,8 +745,8 @@ public final class CommentRowView: UIView {
     /// a freshly dequeued row has no frame of its own yet. Nil lays out the row.
     public weak var layoutHost: UIView?
 
-    private let sendingSpinner = AppLoaderView(size: .medium)
-    private let failedMark = UIImageView(image: AppSymbol.warningCircle.image(role: .mark))
+    let sendingSpinner = AppLoaderView(size: .medium)
+    let failedMark = UIImageView(image: AppSymbol.warningCircle.image(role: .mark))
 
     /// The spinner is drawn at the time's size, not a control's (#725).
     public static let spinnerScale = CGAffineTransform(scaleX: 0.6, y: 0.6)
@@ -988,7 +988,7 @@ public final class CommentRowView: UIView {
     }
 
     /// The time while it bounces in, drawn over its own place in the line.
-    private let timeReveal = UILabel()
+    let timeReveal = UILabel()
     private var timeRevealLeading: NSLayoutConstraint?
 
     /// ⚠️ THE LINE KEEPS ITS FULL WIDTH WHILE THE TIME IS AWAY (#753). With
