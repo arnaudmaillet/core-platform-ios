@@ -38,6 +38,16 @@ public struct ReactionRailItem: Hashable, Sendable {
         ReactionRailItem(emote: emote, count: (count ?? 0) + 1, isMine: true, isLike: isLike)
     }
 
+    /// The count after the viewer's tap when a reaction is one per viewer
+    /// (#3084, `-reaction-toggle`): given, one more and the tint; the
+    /// viewer's already, taken back — one fewer, the tint gone. The like's
+    /// too, at once, until the host says what its like made of it.
+    public func toggled() -> ReactionRailItem {
+        guard isMine else { return reacted() }
+        let left = max(0, (count ?? 0) - 1)
+        return ReactionRailItem(emote: emote, count: count == nil ? nil : left, isMine: false, isLike: isLike)
+    }
+
     /// The like as the page's stands: its count and the viewer's like.
     public func liked(count: Int?, isMine: Bool) -> ReactionRailItem {
         ReactionRailItem(emote: emote, count: count, isMine: isMine, isLike: isLike)

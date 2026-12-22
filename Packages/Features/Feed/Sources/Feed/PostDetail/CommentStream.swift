@@ -2164,7 +2164,7 @@ final class CommentStream: NSObject {
         // stakes a point and re-emits, and the row is reconfigured in place
         // (`renderComments`) — re-ranking waits for the next sort, never
         // yanking the row from under the finger.
-        row.setLiked(model.isLiked, count: model.likeCount)
+        row.setLiked(model.isLiked, count: model.likeCount, readsAsToggle: viewModel.togglesCommentLikes)
         row.onLikeTap = { [weak self] in
             guard let self else { return }
             MemberGates.perform(.comment, from: self.host) { [weak self] in

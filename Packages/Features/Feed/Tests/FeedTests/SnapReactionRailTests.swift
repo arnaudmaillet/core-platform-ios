@@ -187,6 +187,54 @@ struct SnapReactionRailTests {
         }
     }
 
+    /// One per viewer (#3084, `-reaction-toggle`): a tap gives the emote and
+    /// posts NO comment; on the next opening, a tap on it takes it back. Off
+    /// the flag, the same tap posts the emote as a comment, as before.
+    @Test func oneReactionPerViewerPostsNoCommentAndASecondTapTakesItBack() async throws {
+        try await hosting { window in
+            let screen = Screen()
+            window.rootViewController = screen
+            let pressed = UIView(frame: CGRect(x: 250, y: 760, width: 44, height: 44))
+            screen.view.addSubview(pressed)
+            let held = ReactionRailOverlay.Source(view: pressed, lift: pressed.bounds, anchor: pressed.bounds)
+            let source = Self.source(counts: [:])
+            let rail = SnapReactionRail(
+                host: screen, source: source, engine: .shared, recents: Self.recents(), togglesReactions: true
+            )
+            rail.reducesMotion = { true }
+            rail.open(for: PostID("p"), from: held) {}
+            let overlay = try #require(rail.debugOverlay)
+            let index = try #require(overlay.rail.items.firstIndex { !$0.isLike })
+            let emote = overlay.rail.items[index].emote
+            overlay.rail.debugTap(index)
+            #expect(screen.reactions.isEmpty, "a reaction was posted as a comment")
+            #expect(source.rail(for: PostID("p")).contains { $0.emote == emote && $0.isMine && $0.count == 1 })
+            #expect(await settle { !rail.isOpen })
+
+            rail.open(for: PostID("p"), from: held) {}
+            let again = try #require(rail.debugOverlay)
+            let mine = try #require(again.rail.items.firstIndex { $0.emote == emote })
+            #expect(again.rail.items[mine].isMine, "the viewer's emote is not tinted on the next opening")
+            again.rail.debugTap(mine)
+            #expect(again.rail.items[mine].isMine == false && again.rail.items[mine].count == 0)
+            #expect(!source.rail(for: PostID("p")).contains { $0.emote == emote && $0.isMine }, "it was not taken back")
+            #expect(screen.reactions.isEmpty)
+            #expect(await settle { !rail.isOpen })
+
+            let before = SnapReactionRail(
+                host: screen, source: Self.source(counts: [:]), engine: .shared, recents: Self.recents(),
+                togglesReactions: false
+            )
+            before.reducesMotion = { true }
+            before.open(for: PostID("p"), from: held) {}
+            let old = try #require(before.debugOverlay)
+            let first = try #require(old.rail.items.firstIndex { !$0.isLike })
+            old.rail.debugTap(first)
+            #expect(screen.reactions == ["\(old.rail.items[first].emote.insertionText)→p"], "off the flag, no comment")
+            #expect(await settle { !before.isOpen })
+        }
+    }
+
     // MARK: - ❤️, the page's like
 
     /// ❤️ leads the rail's slots as the page's like — the like count and the

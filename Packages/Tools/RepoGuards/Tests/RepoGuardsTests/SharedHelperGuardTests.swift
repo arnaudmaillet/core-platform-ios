@@ -16,7 +16,8 @@ import Testing
 ///   button's failed action. The feed rail, the comments bar and the list
 ///   card each shook their own way until #2529.
 /// - Staking likes with an undo toast is PostGrid's `StakeSession` (#2532,
-///   ADR 0017): only it takes a stake back (`.undoBoost(`), commits one
+///   ADR 0017): only it takes a stake back (`.undoBoost(`, and the one
+///   like per viewer's `.takeBackStake(`, #3084), commits one
 ///   (`.commitStakes(`), raises the stake's undo toast or numbers its
 ///   bursts. The post detail, the Snap page and the cards each staked their
 ///   own way until #2532.
@@ -42,7 +43,8 @@ struct SharedHelperGuardTests {
     static func stakesByHand(_ text: String) -> Bool {
         let code = EmptyActionGuardTests.strippingLineComments(text)
             .replacingOccurrences(of: #""(?:[^"\\\n]|\\.)*""#, with: "\"\"", options: .regularExpression)
-        return [".undoBoost(", ".commitStakes(", "StakeMenu.undoToast(", "StakeMenu.Burst("].contains { code.contains($0) }
+        return [".undoBoost(", ".takeBackStake(", ".commitStakes(", "StakeMenu.undoToast(", "StakeMenu.Burst("]
+            .contains { code.contains($0) }
     }
 
     /// Whether `text`, comments left out, animates a horizontal shake.
@@ -121,6 +123,7 @@ struct SharedHelperGuardTests {
 
     @Test func theStakePatternSeesACopyAndNotACommentOrAString() {
         #expect(Self.stakesByHand("_ = wallet.undoBoost(targetID: key, amount: 1)"))
+        #expect(Self.stakesByHand("_ = wallet.takeBackStake(on: key)"))
         #expect(Self.stakesByHand("wallet?.commitStakes(on: id.rawValue)"))
         #expect(Self.stakesByHand("let burst = StakeMenu.Burst()"))
         #expect(Self.stakesByHand("toast = StakeMenu.undoToast(staked: 1, on: key, from: self) {}"))

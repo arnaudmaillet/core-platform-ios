@@ -9,7 +9,7 @@ import SwiftProtobuf
 /// counter mock. One source of truth so optimistic UI, reconcile reads, and
 /// live ticks all agree.
 public final class MockCounterStore: @unchecked Sendable {
-    private let lock = NSLock()
+    let lock = NSLock()
     private var likeCounts: [String: Int64] = [:]
     /// Views and comments are read-only projections (no mock mutates them):
     /// deterministic, varied, and shaped like reality — views a magnitude
@@ -62,7 +62,7 @@ public final class MockCounterStore: @unchecked Sendable {
     /// A comment's like count: the sum of its likes (comments have no seed).
     private var commentLikes: [String: Int64] = [:]
     /// The posts each account first staked on, newest last (#411).
-    private var likedPostsInOrder: [String: [String]] = [:]
+    var likedPostsInOrder: [String: [String]] = [:]
 
     /// The posts `account` liked, newest first: what `ListLikesByProfile`
     /// lists (#411).
@@ -390,9 +390,9 @@ public final class MockWalletService: @unchecked Sendable {
     /// Positions settle a day after their first stake (backend #886).
     static let settlementDelay: TimeInterval = 24 * 3_600
 
-    private let store: MockCounterStore
+    let store: MockCounterStore
     private let dataset: MockSocialDataset
-    private let now: @Sendable () -> Date
+    let now: @Sendable () -> Date
     private let startingLikes: Int64
     private let persistence: UserDefaults?
     /// Posts a new wallet opens with stakes on, some settled — so the
@@ -404,8 +404,8 @@ public final class MockWalletService: @unchecked Sendable {
     private let keepsDemoStakesActive: Bool
     /// How many stakes the app's mock keeps active.
     public static let demoActiveFloor = 3
-    private let lock = NSLock()
-    private var accounts: [String: Account] {
+    let lock = NSLock()
+    var accounts: [String: Account] {
         didSet {
             guard let persistence, let data = try? JSONEncoder().encode(accounts) else { return }
             persistence.set(data, forKey: Self.persistenceKey)
@@ -712,7 +712,7 @@ public final class MockWalletService: @unchecked Sendable {
 
     // MARK: The wallet
 
-    private func accountLocked(_ id: String) -> Account {
+    func accountLocked(_ id: String) -> Account {
         if let account = accounts[id] { return account }
         var opened = Account(likes: startingLikes, gems: debugGems ?? Self.starterGems)
         // The wallet opens with its starter gems — and, in the mock, its

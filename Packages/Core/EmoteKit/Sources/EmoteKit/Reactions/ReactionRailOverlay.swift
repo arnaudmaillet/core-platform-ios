@@ -70,6 +70,9 @@ public final class ReactionRailOverlay {
     public var onDismiss: (() -> Void)?
     /// The chevron, and the pull into the full panel (#3078).
     public var showsExpandButton = false
+    /// A reaction is one per viewer (#3084, `-reaction-toggle`): a tap on an
+    /// emote the viewer gave takes it back, on the rail and in the panel.
+    public var togglesReactions = false
     /// The post's reactions with their counts, `limit` at most, in the
     /// rail's order: the panel's first row is the rail's slots as they stand
     /// (❤️ among them), then the next of these (`leadingRow`); the rail's
@@ -221,7 +224,8 @@ public final class ReactionRailOverlay {
 
     private func select(_ index: Int) {
         guard isPresented, !isClosing, !isExpanded,
-              let item = rail.react(at: index, reducesMotion: reducesMotion()) else { return }
+              let item = rail.react(at: index, reducesMotion: reducesMotion(), toggles: togglesReactions)
+        else { return }
         reacted(item)
     }
 

@@ -8,11 +8,30 @@ import SwiftProtobuf
 import UIKit
 
 /// How a batch of likes reaches the server (#676): `wallet.v1.WalletService/
-/// Stake`. A like is a point; there is no unlike.
+/// Stake`. A like is a point; taking one back is `LikeTakingBack`'s.
 public protocol LikeStaking: Sendable {
     /// Commits one batch. Throws on a transport failure — the batch is then
     /// retried with the same key; any answer, refusals included, is final.
     func stake(_ batch: LikeOutbox.Batch) async throws -> LikeStakeAnswer
+}
+
+/// How a committed like is taken back on the server (#3084, one like per
+/// viewer under `-reaction-toggle`): a post's like from the outbox's take-back
+/// batch (`LikeOutbox.recordTakeBack`), a comment's at once.
+///
+/// ⚠️ THE FLEET HAS NO TAKE-BACK YET (backend#1012): the mock backend's is the
+/// only one (`App/Composition/MockBackend`). Without one, the composition
+/// root says so to the wallet (`WalletStore.takesBackCommittedLikes` false)
+/// and to the comments (`FeedRepository`), and a committed like stays: only
+/// the taps still inside their undo window come back. A real one plugs in
+/// here, the wallet's take-back RPC, with the batch's key.
+public protocol LikeTakingBack: Sendable {
+    /// Takes up to `batch.likes` of the viewer's likes on `batch.target`
+    /// back; answers how many came back (0: none were held), and holds none
+    /// of them after. Throws on a transport failure — the batch is then
+    /// retried with the same key — and `LikeStakeRejected` on a refusal,
+    /// the like still held.
+    func takeBack(_ batch: LikeOutbox.Batch) async throws -> Int
 }
 
 /// The server's word on a batch.
@@ -56,6 +75,12 @@ public struct LikeStakeAnswer: Equatable, Sendable {
 public struct LikeStakeRejected: Error, Equatable, Sendable {
     public let reason: String
     public init(reason: String) { self.reason = reason }
+}
+
+/// No take-back reaches the server (#3084, backend#1012): a committed like
+/// stays.
+public struct LikeTakeBackUnavailable: Error, Equatable, Sendable {
+    public init() {}
 }
 
 /// A batch that cannot go AS THE CURRENT VIEWER (#796): signed out, or taken
@@ -157,6 +182,9 @@ public final class LikeOutboxSender {
     private let outbox: LikeOutbox
     private let wallet: any WalletStaking
     private let staking: any LikeStaking
+    /// Where a take-back batch goes (#3084); nil: none reaches the server,
+    /// and a take-back queued anyway is answered "none came back".
+    private let takingBack: (any LikeTakingBack)?
     /// Waits after a failed commit, the last repeated.
     private let retryDelays: [TimeInterval]
     private(set) var failures = 0
@@ -176,11 +204,12 @@ public final class LikeOutboxSender {
 
     public init(
         outbox: LikeOutbox, wallet: any WalletStaking, staking: any LikeStaking,
-        retryDelays: [TimeInterval] = [2, 5, 15, 60]
+        takingBack: (any LikeTakingBack)? = nil, retryDelays: [TimeInterval] = [2, 5, 15, 60]
     ) {
         self.outbox = outbox
         self.wallet = wallet
         self.staking = staking
+        self.takingBack = takingBack
         self.retryDelays = retryDelays
     }
 
@@ -260,13 +289,23 @@ public final class LikeOutboxSender {
         var parked = false
         for batch in outbox.takeDue() {
             do {
-                let answer = try await staking.stake(batch)
-                outbox.complete(batch.idempotencyKey)
-                settle(batch, with: answer)
+                if batch.takesBack {
+                    try await takeBack(batch)
+                    outbox.complete(batch.idempotencyKey)
+                    settleTakeBack(batch, stillHeld: 0)
+                } else {
+                    let answer = try await staking.stake(batch)
+                    outbox.complete(batch.idempotencyKey)
+                    settle(batch, with: answer)
+                }
                 failures = 0
             } catch is LikeStakeRejected {
                 outbox.complete(batch.idempotencyKey)
-                settle(batch, with: LikeStakeAnswer(outcome: .unknown, spent: 0, myTotal: 0))
+                if batch.takesBack {
+                    settleTakeBack(batch, stillHeld: batch.likes)
+                } else {
+                    settle(batch, with: LikeStakeAnswer(outcome: .unknown, spent: 0, myTotal: 0))
+                }
             } catch is LikeStakeNotNow {
                 parked = true
             } catch {
@@ -298,6 +337,21 @@ public final class LikeOutboxSender {
         } else {
             schedule()
         }
+    }
+
+    /// A take-back batch, through the server's take-back (#3084); with none,
+    /// refused for good.
+    private func takeBack(_ batch: LikeOutbox.Batch) async throws {
+        guard let takingBack else { throw LikeStakeRejected(reason: "no take-back reaches the server (backend#1012)") }
+        _ = try await takingBack.takeBack(batch)
+    }
+
+    /// An answered take-back leaves nothing on the post, whatever came back
+    /// (the server held no more); a refused one leaves all of it, back on
+    /// the device's stake, silently — the viewer's heart fills again (#3084).
+    private func settleTakeBack(_ batch: LikeOutbox.Batch, stillHeld: Int) {
+        guard case .post(let postID) = batch.target else { return }
+        wallet.settleTakeBack(targetID: postID, asked: batch.likes, stillHeld: stillHeld)
     }
 
     /// What the server did not spend leaves the post's stake and returns to

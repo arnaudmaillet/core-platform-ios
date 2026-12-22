@@ -4,6 +4,7 @@ import CoreNavigation
 import CoreNetworking
 import EntityStore
 import Foundation
+import PostGrid
 import ThreadKit
 
 /// The comments' two orders (#2007): Recent, the server's chronology; Popular,
@@ -221,13 +222,16 @@ public final class PostDetailViewModel {
     /// post's, read with engagement's `BatchGetLikes` as comments arrive and
     /// moved optimistically by the viewer's taps. Living in the VIEW MODEL,
     /// likes are part of the data pipeline: every row reads one truth.
-    private var commentLikes: [String: CommentLikes] = [:]
+    var commentLikes: [String: CommentLikes] = [:]
     /// The comments whose likes were asked for — once each.
     private var commentLikesAsked: Set<String> = []
     /// The comments with a like on its way — one at a time each.
-    private var commentLikesInFlight: Set<String> = []
+    var commentLikesInFlight: Set<String> = []
     /// Comment likes are a capability of the engagement provider.
-    private var commentLiking: (any CommentLiking)? { engagementProvider as? any CommentLiking }
+    var commentLiking: (any CommentLiking)? { engagementProvider as? any CommentLiking }
+    /// A comment's like is one per viewer, given and taken back by the same
+    /// tap (#3084, `ReactionToggle`; `+CommentLikes`).
+    var togglesCommentLikes = ReactionToggle.isOn
     /// Held comments whose review is on its way to the server.
     private var reviewing: Set<String> = []
     private(set) var isComposing = false
@@ -1221,7 +1225,7 @@ public final class PostDetailViewModel {
         }
     }
 
-    private func emitComments() {
+    func emitComments() {
         // ⚠️ RECENT IS A CONVERSATION (#2007): the server's chronology, the
         // viewer's threads in it — they lead Popular instead
         // (`RankedCommentsStream`).
@@ -1308,36 +1312,6 @@ public final class PostDetailViewModel {
                 self.onReviewFailed?(approve)
             }
         }
-    }
-
-    // MARK: - Comment likes
-
-    /// One like on a comment (#637): a point staked on it, shown at once and
-    /// taken back if it does not land — final, like a post's. One in flight
-    /// per comment. Re-emits so the row shows it; nothing re-ranks on a tap —
-    /// Popular is the server's.
-    /// Whether the like was taken: the point added, its call on its way.
-    @discardableResult
-    public func likeComment(commentID: String) -> Bool {
-        guard let commentLiking, !commentLikesInFlight.contains(commentID), !isUnavailable else { return false }
-        let before = commentLikes[commentID] ?? CommentLikes(count: 0, mine: 0)
-        commentLikes[commentID] = CommentLikes(count: before.count + 1, mine: before.mine + 1)
-        commentLikesInFlight.insert(commentID)
-        emitComments()
-        Task { [weak self] in
-            let landed = (try? await commentLiking.likeComment(commentID)) != nil
-            guard let self else { return }
-            self.commentLikesInFlight.remove(commentID)
-            guard !landed, let now = self.commentLikes[commentID] else { return }
-            self.commentLikes[commentID] = CommentLikes(count: max(0, now.count - 1), mine: max(0, now.mine - 1))
-            self.emitComments()
-        }
-        return true
-    }
-
-    /// Whether the viewer has a point on the comment.
-    public func isCommentLiked(_ commentID: String) -> Bool {
-        (commentLikes[commentID]?.mine ?? 0) > 0
     }
 
     private func setComposing(_ composing: Bool) {

@@ -15,6 +15,11 @@ protocol PostReactionSource: AnyObject {
     func reactions(for post: PostID, limit: Int) -> [ReactionRailItem]
     /// The viewer gave `emote` to `post`.
     func didReact(_ emote: Emote, on post: PostID)
+    /// One reaction per emote per viewer (#3084, `-reaction-toggle`): the
+    /// viewer's tap on `emote` gives it to `post`, or takes it back when they
+    /// gave it already. Whether they hold it now.
+    @discardableResult
+    func toggleReaction(_ emote: Emote, on post: PostID) -> Bool
 }
 
 extension PostReactionSource {
@@ -38,7 +43,8 @@ extension PostReactionSource {
 /// - **Fewer than seven counted**: the viewer's recents (`EmoteRecents`),
 ///   then the pool's own order, with no count.
 /// - **The viewer's own** wear the reacted tint, for the page's life: one
-///   more on the count each time.
+///   more on the count each time — or, one per viewer (#3084,
+///   `toggleReaction`), one more while they hold it, none once taken back.
 @MainActor
 final class SimulatedPostReactions: PostReactionSource {
     private let catalog: EmoteCatalog
@@ -95,5 +101,18 @@ final class SimulatedPostReactions: PostReactionSource {
             mine.append((emote.id, 1))
         }
         given[post] = mine
+    }
+
+    @discardableResult
+    func toggleReaction(_ emote: Emote, on post: PostID) -> Bool {
+        var mine = given[post] ?? []
+        let holds = mine.contains { $0.id == emote.id }
+        if holds {
+            mine.removeAll { $0.id == emote.id }
+        } else {
+            mine.append((emote.id, 1))
+        }
+        given[post] = mine.isEmpty ? nil : mine
+        return !holds
     }
 }

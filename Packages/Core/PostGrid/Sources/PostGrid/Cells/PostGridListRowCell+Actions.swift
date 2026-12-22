@@ -189,7 +189,9 @@ extension PostGridListRowCell {
         // touch is the card's, and opens the post.
         likesAction.isUserInteractionEnabled = stakes
         likesAction.holdFreezesScrolling = stakes
-        likesAction.accessibilityLabel = stakes ? "Like, stakes \(StakeMenu.likes(stakeTapAmount))" : "Likes"
+        // One like per viewer (#3084): "Like", selected when liked (`AppControl`).
+        let label = ReactionToggle.isOn ? "Like" : "Like, stakes \(StakeMenu.likes(stakeTapAmount))"
+        likesAction.accessibilityLabel = stakes ? label : "Likes"
         applyReactionCount(animated: false)
         // A count-less post's heart may have just appeared at the line's end,
         // and the end hangs by what is there.

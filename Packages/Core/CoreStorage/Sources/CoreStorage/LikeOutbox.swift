@@ -16,6 +16,10 @@ import Foundation
 ///   server credits it once. A batch whose first tap is over 24 h old comes
 ///   back `EXPIRED`.
 /// - A ×100 shot is a batch of its own, sealed at once.
+/// - A like taken back after it was committed (#3084, `-reaction-toggle`) is
+///   a batch of its own too, sealed at once (`recordTakeBack`): it goes in
+///   order, after the stakes queued before it, through the sender's
+///   take-back (`LikeTakingBack`, backend#1012).
 ///
 /// Persisted (UserDefaults, JSON), so taps survive a relaunch or a lost
 /// connection. Each batch remembers the account and profile that made it, so
@@ -45,6 +49,9 @@ public final class LikeOutbox: @unchecked Sendable {
         /// member scope.
         public let accountID: String?
         public let profileID: String?
+        /// Set on a take-back's batch only (#3084): optional, so the batches
+        /// kept before it decode, and a stake's batch is stored as before.
+        private let takeBackMark: Bool?
 
         /// ⚠️ THE STORED KEYS ARE TODAY'S (#1397): batches are kept as JSON
         /// and read back with `try?`, so a renamed key would drop every
@@ -54,11 +61,13 @@ public final class LikeOutbox: @unchecked Sendable {
             case target
             case likes = "points"
             case usesStakeShot, idempotencyKey, firstTapAt, lastTapAt, isSealed, accountID, profileID
+            case takeBackMark = "takesBack"
         }
 
         public init(
             target: Target, likes: Int, usesStakeShot: Bool, idempotencyKey: String,
-            firstTapAt: Date, lastTapAt: Date, isSealed: Bool, accountID: String?, profileID: String?
+            firstTapAt: Date, lastTapAt: Date, isSealed: Bool, accountID: String?, profileID: String?,
+            takesBack: Bool = false
         ) {
             self.target = target
             self.likes = likes
@@ -69,7 +78,12 @@ public final class LikeOutbox: @unchecked Sendable {
             self.isSealed = isSealed
             self.accountID = accountID
             self.profileID = profileID
+            takeBackMark = takesBack ? true : nil
         }
+
+        /// The batch takes `likes` committed likes back rather than staking
+        /// them (#3084).
+        public var takesBack: Bool { takeBackMark == true }
     }
 
     /// How long after a target's last tap its batch is committed.
@@ -122,9 +136,21 @@ public final class LikeOutbox: @unchecked Sendable {
         }
     }
 
+    /// `likes` already committed on the target, to be taken back (#3084): a
+    /// batch of its own, sealed at once, sent after every batch queued
+    /// before it — so a take-back never overtakes the stake it takes back.
+    public func recordTakeBack(likes: Int, on target: Target) {
+        guard likes > 0 else { return }
+        mutate { batches in
+            var batch = makeBatch(target: target, likes: likes, shot: false, at: now(), takesBack: true)
+            batch.isSealed = true
+            batches.append(batch)
+        }
+    }
+
     /// Takes back up to `likes` taps not yet committed on the target — the
-    /// only undo there is: a committed like is final. Returns how many were
-    /// taken back.
+    /// only undo there is without a take-back (`recordTakeBack`). Returns
+    /// how many were taken back.
     @discardableResult
     public func cancel(likes: Int, on target: Target) -> Int {
         var taken = 0
@@ -194,7 +220,7 @@ public final class LikeOutbox: @unchecked Sendable {
 
     // MARK: - Storage
 
-    private func makeBatch(target: Target, likes: Int, shot: Bool, at moment: Date) -> Batch {
+    private func makeBatch(target: Target, likes: Int, shot: Bool, at moment: Date, takesBack: Bool = false) -> Batch {
         let owner = scope.owner
         var account: String?
         var profile: String?
@@ -205,7 +231,7 @@ public final class LikeOutbox: @unchecked Sendable {
         return Batch(
             target: target, likes: likes, usesStakeShot: shot,
             idempotencyKey: Self.newKey(), firstTapAt: moment, lastTapAt: moment,
-            isSealed: false, accountID: account, profileID: profile
+            isSealed: false, accountID: account, profileID: profile, takesBack: takesBack
         )
     }
 
