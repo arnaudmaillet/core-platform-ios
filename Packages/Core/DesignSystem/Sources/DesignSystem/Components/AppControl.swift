@@ -133,6 +133,12 @@ open class AppControl: UIButton {
         didSet { isContextMenuInteractionEnabled = menuProvider != nil }
     }
 
+    /// A long press that is the host's own action (the like's reaction
+    /// rail, #3077), nil for none: recognised after `Metrics.holdDuration`,
+    /// it plays `held` and takes the finger — the lift is no tap — then
+    /// calls this. No held wash: what it opens is the feedback.
+    public var onHold: (() -> Void)? { didSet { syncHold() } }
+
     /// Whether a finger has held the button past `Metrics.holdDuration`.
     public private(set) var isHolding = false
     private var isHeldInside = false
@@ -414,7 +420,7 @@ open class AppControl: UIButton {
     private func prepareHaptic() {
         if let haptic { Haptics.prepare(haptic) }
         // The hold's own (`held`), ahead of it.
-        if holdFreezesScrolling, menuProvider == nil { Haptics.prepare(.held) }
+        if holdFreezesScrolling || onHold != nil, menuProvider == nil { Haptics.prepare(.held) }
     }
 
     private func tapped() {
@@ -432,31 +438,40 @@ open class AppControl: UIButton {
     // MARK: - Hold
 
     private func syncHold() {
-        if holdFreezesScrolling, hold == nil {
+        let holds = holdFreezesScrolling || onHold != nil
+        if holds, hold == nil {
             let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(holdChanged(_:)))
             recognizer.minimumPressDuration = Metrics.holdDuration
             // Shares the finger with the button's OWN recognisers — its menu's
             // — and with nothing above: the scrollers, a pager, the back swipe
             // are exactly what a recognised hold is meant to stop.
             recognizer.delegate = holdDelegate
-            // ⚠️ FALSE: the hold only exists to be RECOGNISED — a recognised
-            // long press stops the scroller's pan from ever beginning — while
-            // the button keeps tracking the same finger, so its press stays
-            // held and a lift inside is still its tap.
-            recognizer.cancelsTouchesInView = false
+            // ⚠️ NOT CANCELLING, unless the host holds (`onHold`, below): the
+            // hold only exists to be RECOGNISED — a recognised long press
+            // stops the scroller's pan from ever beginning — while the button
+            // keeps tracking the same finger, so its press stays held and a
+            // lift inside is still its tap.
             recognizer.delaysTouchesEnded = false
             addGestureRecognizer(recognizer)
             hold = recognizer
-        } else if !holdFreezesScrolling, let hold {
+        } else if !holds, let hold {
             removeGestureRecognizer(hold)
             self.hold = nil
         }
+        // The host's hold takes the finger: its lift is not this tap.
+        hold?.cancelsTouchesInView = onHold != nil
     }
 
     /// The hold recognised: the held wash, and `held` — "the screen is
     /// yours" (#1881). A button with a menu is about to get the menu's own;
     /// two in half a second is one too many.
     private func beginHold() {
+        if let onHold {
+            Haptics.play(.held)
+            record(.haptic(.held))
+            onHold()
+            return
+        }
         isHolding = true
         isHeldInside = true
         applyWash()

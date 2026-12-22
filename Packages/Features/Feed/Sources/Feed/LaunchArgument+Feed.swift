@@ -42,6 +42,15 @@ extension LaunchArgument {
     /// `-quick-composer-open` (#2913): the active page's quick composer up,
     /// as its 💬 opens it — the media page's, or the text page's.
     static let quickComposerOpen = LaunchArgument("-quick-composer-open")
+    /// `-reaction-rail-demo [delay] [react|like|close|stay]` (#3077): the
+    /// active page's ♥ held after `delay` (2.5 s), as a long press opens the
+    /// rail; 1.6 s later its first emote tapped (`react`), its ❤️ tapped — the
+    /// page's like (`like`) — a tap outside (`close`, the default), or nothing
+    /// (`stay`).
+    static let reactionRailDemo = LaunchArgument("-reaction-rail-demo")
+    /// `-reaction-rail-chevron` (#3077): the rail's chevron shown, inert, as
+    /// #3078 will show it — for the frame comparison with Telegram's.
+    static let reactionRailChevron = LaunchArgument("-reaction-rail-chevron")
     static let richMedia = LaunchArgument("-rich-media")
     static let saveElsewhere = LaunchArgument("-save-elsewhere")
     static let scrimWhitePage = LaunchArgument("-scrim-white-page")

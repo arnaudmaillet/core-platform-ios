@@ -36,6 +36,10 @@ struct StackCloseGuardTests {
         "ToastView.swift": "the toast's own dismiss",
         "PendingFeedback.swift": "the loading toast's own dismiss",
         "StakeMenu.swift": "the toast's own dismiss",
+        // The reaction rail (#3077): an overlay view's own close, and the
+        // feed's call to it; no controller is presented.
+        "ReactionRailOverlay.swift": "the reaction rail overlay's own dismiss",
+        "SnapReactionRail.swift": "calls the reaction rail overlay's own dismiss",
     ]
 
     static let patterns = ["popViewController(", "dismiss(animated:"]

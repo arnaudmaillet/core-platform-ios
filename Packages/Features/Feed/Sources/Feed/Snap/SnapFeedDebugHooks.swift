@@ -37,6 +37,9 @@ protocol SnapFeedDebugHooksHost: UIViewController {
     func dumpBarHierarchy()
     /// The quick composer up for `id`, as its 💬 opens it (#2913).
     func debugOpenQuickComposer(for id: PostID)
+    /// `id`'s ♥ held, as a long press opens the reaction rail (#3077).
+    func debugOpenReactionRail(for id: PostID)
+    var reactionRail: SnapReactionRail { get }
 }
 
 /// The full-screen feed's launch-argument hooks (#2514): what `viewDidAppear`
@@ -60,6 +63,7 @@ final class SnapFeedDebugHooks {
     private var didDebugScrollDemo = false
     private var didDebugCommentsDemo = false
     private var didDebugQuickComposer = false
+    private var didDebugReactionRail = false
     private var didDebugShareDemo = false
     /// `-snap-start-paused`: pauses the active cell shortly after appearing so
     /// the pause glyph can be screenshotted (taps can't be injected in the sim).
@@ -342,6 +346,7 @@ final class SnapFeedDebugHooks {
             }
         }
         armShareDemo(arguments)
+        armReactionRailDemo(arguments)
         // `-dump-bars`: prints the navigation view hierarchy (class, frame,
         // alpha, hidden) plus each toolbar item's superview chain ~5s after
         // appear — the tool that pins down WHERE iOS 26 hosts the Liquid
@@ -359,6 +364,39 @@ final class SnapFeedDebugHooks {
                   let cell = self.host.collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? SnapFeedCell
             else { return }
             cell.togglePlayback()
+        }
+    }
+
+    /// `-reaction-rail-demo [delay] [react|like|close|stay]` (#3077): the
+    /// active page's ♥ held once a page is active, then its first emote
+    /// tapped, its ❤️ tapped (the page's like), a tap outside or nothing —
+    /// the rail filmed without an injected touch.
+    private func armReactionRailDemo(_ arguments: [String]) {
+        guard !didDebugReactionRail, LaunchArgument.reactionRailDemo.isPassed(in: arguments) else { return }
+        didDebugReactionRail = true
+        let delay = LaunchArgument.reactionRailDemo.doubleValue(in: arguments) ?? 2.5
+        let then = LaunchArgument.reactionRailDemo.value(at: 2, in: arguments) ?? "close"
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            QAWait.until("-reaction-rail-demo", { [weak self] in
+                guard let self, let index = self.host.lifecycle.activeIndex else { return false }
+                return self.host.orderedIDs.indices.contains(index)
+            }) { [weak self] in
+                guard let self, let index = self.host.lifecycle.activeIndex,
+                      self.host.orderedIDs.indices.contains(index) else { return }
+                self.host.debugOpenReactionRail(for: self.host.orderedIDs[index])
+                print("[qa] -reaction-rail-demo: held, open=\(self.host.reactionRail.isOpen)")
+                guard then != "stay" else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                    guard let overlay = self?.host.reactionRail.debugOverlay else { return }
+                    switch then {
+                    case "react": overlay.rail.debugTap(overlay.rail.likeIndex == 0 ? 1 : 0)
+                    case "like": overlay.rail.debugTap(overlay.rail.likeIndex ?? 0)
+                    default: overlay.debugTapOutside()
+                    }
+                    guard let like = overlay.rail.likeIndex.map({ overlay.rail.items[$0] }) else { return }
+                    print("[qa] -reaction-rail-demo: \(then), ❤️ \(like.count ?? 0) mine=\(like.isMine)")
+                }
+            }
         }
     }
 

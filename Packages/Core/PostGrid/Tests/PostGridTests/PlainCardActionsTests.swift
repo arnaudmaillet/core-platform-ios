@@ -247,6 +247,39 @@ struct PlainCardActionsTests {
         #expect(likes.isContextMenuInteractionEnabled)
     }
 
+    /// The like chip's long press is the host's (#3077, the text page's
+    /// reaction rail): the chip's own hold takes the finger and calls it,
+    /// VoiceOver offers it as "React", and a row whose stake goes (a
+    /// recycled one) drops it.
+    @Test func theLikesHoldIsTheHostsAndARowWithoutAStakeDropsIt() throws {
+        let cell = row()
+        var held = 0
+        cell.onLikeHold = { held += 1 }
+        let likes = try #require(actions(in: cell).last)
+        #expect(likes.debugHoldRecognizer?.cancelsTouchesInView == true, "the lift after the hold still likes")
+        let react = try #require(likes.accessibilityCustomActions?.first)
+        #expect(react.name == "React")
+        _ = react.actionHandler?(react)
+        likes.debugHold(liftInside: false)
+        #expect(held == 2)
+        #expect(cell.likeHoldSource.view === likes)
+        cell.onStake = nil
+        #expect(cell.onLikeHold == nil, "a row without a stake kept the hold")
+        #expect(likes.accessibilityCustomActions == nil)
+    }
+
+    /// The chip's tap as a finger's (#3077: the reaction rail's ❤️ is this
+    /// heart): one stake of the tap's amount through the host — whose stake
+    /// plays the like's haptic and receipts — through the chip's own action.
+    @Test func theLikesTapAsAFingersStakesOnceThroughTheHost() throws {
+        let cell = row()
+        var stakes: [Int] = []
+        cell.stakeTapAmount = 3
+        cell.onStake = { stakes.append($0) }
+        cell.like()
+        #expect(stakes == [3], "the rail's ❤️ did not stake once, as the chip's tap")
+    }
+
     /// A saved post's star is the full-screen post's gold (#1182, #1188 —
     /// the reference); unsaved, it keeps the line's one ink.
     @Test func aSavedStarIsTheSaveGold() throws {
