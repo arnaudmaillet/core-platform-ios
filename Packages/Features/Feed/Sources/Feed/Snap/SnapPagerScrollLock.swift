@@ -2,11 +2,12 @@ import UIKit
 
 /// The one owner of the full-screen feed's pager `isScrollEnabled` (#2387).
 ///
-/// Three things hold the pager still, each for a reason of its own:
+/// Four things hold the pager still, each for a reason of its own:
 /// - **the comments sheet**, for as long as it is up (#2087);
 /// - **a text page's resting panel**, once its page has settled: its own
 ///   stream would chain with the pager (see `ScrollLock`);
-/// - **a dismissal grab**, for the length of the gesture.
+/// - **a dismissal grab**, for the length of the gesture;
+/// - **the reaction rail** (#3077), for as long as it is up.
 ///
 /// The pager scrolls only while nobody holds it. A release lets go of its
 /// own hold and of nothing else, so a sheet that ends during a grab, or an
@@ -26,6 +27,7 @@ final class SnapPagerScrollLock {
         case sheet
         case restingPanel
         case dismissal
+        case reactionRail
     }
 
     /// Asked at every write, never kept: the lock can be built before the

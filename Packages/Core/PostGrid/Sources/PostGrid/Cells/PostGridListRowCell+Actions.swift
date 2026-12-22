@@ -145,9 +145,42 @@ extension PostGridListRowCell {
     public var debugReactionCount: Int64? { baseReactionCount }
     #endif
 
+    /// The like chip's long press (#3077: the text page's reaction rail),
+    /// nil for none: the chip's own hold (`AppControl.onHold`) — `held`, the
+    /// finger taken, no like on the lift — and VoiceOver's "React". Only on
+    /// a chip that stakes; a recycled row drops it with its stake.
+    public var onLikeHold: (() -> Void)? {
+        get { likesAction.onHold }
+        set {
+            likesAction.onHold = newValue
+            likesAction.accessibilityCustomActions = newValue.map { hold in
+                [UIAccessibilityCustomAction(name: "React") { _ in
+                    hold()
+                    return true
+                }]
+            }
+        }
+    }
+
+    /// The like chip's tap, as a finger's: its haptic and its stake — the
+    /// reaction rail's ❤️ (#3077, the owner: the same heart as the chip).
+    public func like() {
+        likesAction.sendActions(for: .primaryActionTriggered)
+    }
+
+    /// What the reaction rail lifts sharp and points at (#3077): the like
+    /// chip, and its glyph, in the chip's own space.
+    public var likeHoldSource: (view: UIView, anchor: CGRect) {
+        let glyph = likesAction.imageView
+            .map { $0.convert($0.bounds, to: likesAction) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        return (likesAction, glyph ?? likesAction.bounds)
+    }
+
     func applyStakeWiring() {
         let stakes = onStake != nil
         likesKeepsGlyph = stakes
+        if !stakes, onLikeHold != nil { onLikeHold = nil }
         // A counter until the host stakes through it: with no stake the
         // touch is the card's, and opens the post.
         likesAction.isUserInteractionEnabled = stakes

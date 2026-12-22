@@ -72,13 +72,18 @@ extension SnapFeedViewController {
     private func bindCaptionCard(_ card: PostGridListRowCell, to id: PostID) {
         // ♥: the page's stake (`performBoost`) and its readout — the
         // viewer's stake on the heart, the count rolling. Its long press
-        // raises no stake menu since #3076.
+        // raises no stake menu since #3076: the reaction rail (#3077).
         card.stakeTapAmount = WalletStore.Policy.defaultStakeAmount
         card.onStake = { [weak self, weak card] amount in
             self?.performBoost(on: id, spend: .likes(amount), from: card)
         }
         stakes?.bind(card, to: id)
         if let model = modelsByID[id], let count = viewModel.visibleLikeCount(for: model) { card.showLikeCount(count) }
+        // ♥ held (#3077): the reaction rail over the card's chip.
+        card.onLikeHold = { [weak self, weak card] in
+            guard let self, let card else { return }
+            openReactionRail(for: id, from: card)
+        }
         // ☆ and ↗: the page's save and the post's share sheet.
         card.isBookmarked = bookmarks.isSaved(id.rawValue)
         card.onBookmarkTapped = { [weak self, weak card] in

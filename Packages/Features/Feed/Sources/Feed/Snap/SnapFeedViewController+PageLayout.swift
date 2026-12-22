@@ -45,7 +45,9 @@ extension SnapFeedViewController {
             // The comment field (#3056): the quick composer over the post.
             onCommentsTap: { [weak self] in self?.layoutBars.openComments(for: id) },
             // The comments item (#3056): the sheet.
-            onCommentsSheet: { [weak self] in self?.layoutBars.openCommentsSheet(for: id) }
+            onCommentsSheet: { [weak self] in self?.layoutBars.openCommentsSheet(for: id) },
+            // ♥ held (#3077): the reaction rail.
+            onLikeHold: { [weak self] group in self?.openReactionRail(for: id, from: group) }
         )
         // A page configured with the side list open takes its pose.
         SnapFooterReveal.apply(sideList?.progress ?? 0, to: chrome)

@@ -174,7 +174,7 @@ Sub-screens are ordinary `.nativeBack` pushes. Some lists carry native row swipe
 | **P** plain push | `pushSnapFeed`, text map markers, Reduce Motion, `-no-text-reveal` | Slide: → scrubs the pop 1:1; ↓/↑ is a **pull** with an indicator, past a threshold (`SnapPagerDrive.pullToClose`) |
 | **R** route push | Notification, deep link (`App/RouteResolver.swift:290-325`, `ownsInteractiveDismissal: false`) | → is UIKit's **full-surface pop** gated by `ContentPopGating` (`:2818`). ↓ on the first post and ↑ on the last: **block** (the pager yields, no driver) |
 
-Default layout (`authorOnTop`, #2651), side list closed unless said.
+Default layout (`authorOnTop`, #2651), side list closed unless said. While the reaction rail is up (the ♥'s long press, #3077; no stake menu since #3076), no slot below reaches the page: the rail's overlay covers the window and the pager is held (§16).
 
 | Slot | Today | Decided by | Equivalent | Flags |
 |---|---|---|---|---|
@@ -187,7 +187,7 @@ Default layout (`authorOnTop`, #2651), side list closed unless said.
 
 ### 9. Text post page
 
-The same feed, on a text post: the pager is off (`isScrollEnabled = false`) and pages move by the drive (`Snap/SnapPagerDrive.swift`); comments are a resting `PD/PostDetailViewController.swift` with Popular · Recent tabs. Openings as in §8. No layout flag: #2704's page is unconditional; `-snap-layout-classic` does not touch text pages.
+The same feed, on a text post: the pager is off (`isScrollEnabled = false`) and pages move by the drive (`Snap/SnapPagerDrive.swift`); comments are a resting `PD/PostDetailViewController.swift` with Popular · Recent tabs. Openings as in §8. No layout flag: #2704's page is unconditional; `-snap-layout-classic` does not touch text pages. The card's ♥ long press raises the reaction rail (#3077) as on a media page: no slot reaches the page while it is up (§16).
 
 | Slot | Today | Decided by | Equivalent | Flags |
 |---|---|---|---|---|
@@ -310,6 +310,7 @@ Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurface
 | Thread video | `ThreadMediaViewer.swift:27` | `AVPlayerViewController` | ? AVKit's own | AVKit's |
 | Profile switcher | `Packages/Features/Profile/Sources/Profile/Views/ProfileSwitcherMenuView.swift:68` | overFullScreen | ? not settled | VO escape (`:217`) |
 | Quick composer | `TK/QuickComposer.swift:146` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside | **None**; no VO escape found |
+| Reaction rail (#3077, the ♥'s long press on a media or text page) | `Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionRailOverlay.swift`, `Snap/SnapReactionRail.swift` | overlay in the window, the page blurred and dimmed under it, the ♥ lifted; the pager held (`SnapPagerScrollLock`, `.reactionRail`) | No: every swipe on it does nothing (#3078 adds the pull into the full panel); a tap outside the rail closes, as a reaction does — and as a tap on its ❤️, the page's like (the ♥'s own tap) | A tap outside; VO escape (the overlay is modal) |
 | Toast | `DS/ToastView.swift:1319, 1728` | overlay at the top | O pan: **↑ dismisses**, other directions band | VO "Dismiss" + escape only |
 
 Search results (pushed, Posts/Users pager): a finger on the selector suspends page and stack pans (`SearchResultsViewController.swift:664-761`) unless `-search-no-gesture-gate`; the same probe is in `HeroPageViewController.swift:723-748`. Search entry is `.controlsOnly`: no back swipe.

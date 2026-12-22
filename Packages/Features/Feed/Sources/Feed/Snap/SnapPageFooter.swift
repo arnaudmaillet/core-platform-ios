@@ -48,9 +48,12 @@ enum SnapPageFooter {
     ///   - onCommentsTap: the field's tap: the quick composer over the post.
     ///   - onCommentsSheet: the comments item's tap: the comments sheet.
     ///   - shareCount: the post's share count when the server sends one.
+    ///   - onLikeHold: the ♥'s long press (#3077), from the author line's
+    ///     actions: the reaction rail.
     static func apply(
         to chrome: SnapChromeView, shows: Bool, model: FeedItemDisplayModel, likeCount: Int64?,
-        onCommentsTap: @escaping () -> Void = {}, onCommentsSheet: @escaping () -> Void = {}, shareCount: Int64? = nil
+        onCommentsTap: @escaping () -> Void = {}, onCommentsSheet: @escaping () -> Void = {}, shareCount: Int64? = nil,
+        onLikeHold: ((SnapAuthorLineActions) -> Void)? = nil
     ) {
         let existing = installed(in: chrome)
         guard shows || existing != nil else { return }
@@ -66,6 +69,12 @@ enum SnapPageFooter {
         footer.commentBar.onOpenComments = onCommentsSheet
         footer.commentBar.setCount(model.cardMetrics?.comments.map { Int(clamping: $0) })
         bindActions(of: footer.actionGroup, on: chrome, model: model, likeCount: likeCount, shareCount: shareCount)
+        let group = footer.actionGroup
+        group.onLikeHold = onLikeHold.map { hold -> () -> Void in
+            { [weak group] in
+                if let group { hold(group) }
+            }
+        }
     }
 
     /// The post's actions (#2779, on the author line since #3044): each
