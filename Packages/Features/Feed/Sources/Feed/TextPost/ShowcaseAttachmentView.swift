@@ -24,8 +24,8 @@ import UIKit
 /// - **The card is a preview here:** it takes no touch — its Open would
 ///   leave the sheet for the channel the author is sharing — so only the ✕
 ///   and the place answer.
-/// - **The place is the showcase's:** removing the card removes it too, as a
-///   text post carries no place (`TextPostPlace`).
+/// - **The place is the showcase's:** removing the card removes it too, as
+///   this screen shows a plain text post no place yet (#3102).
 /// - **Under a place, one plain line** (#2930): the post shows around its
 ///   neighbourhood, never at the exact spot (`PostPlacePrecision`). Fixed
 ///   for everyone today — a teen's always is; an adult's "Precise location"
@@ -46,7 +46,7 @@ final class ShowcaseAttachmentView: UIView {
     private let clearPlaceButton = AppIconButton(style: .glyph, content: .symbol(AppSymbol.closeCircle.rawValue))
     private let precisionLine = UILabel()
     private let stack = UIStackView()
-    private(set) var place: TextPostPlace?
+    private(set) var place: PostPlace?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -110,7 +110,7 @@ final class ShowcaseAttachmentView: UIView {
     }
 
     /// Shows `place`, or the invitation to add one.
-    func setPlace(_ place: TextPostPlace?) {
+    func setPlace(_ place: PostPlace?) {
         self.place = place
         let content = AppButton.Content(title: place?.name ?? ShowcaseCopy.addPlace, symbol: AppSymbol.mappinGround.rawValue)
         placeButton.setContent(content, animated: window != nil)

@@ -32,7 +32,7 @@ struct ShowcasePostPublishTests {
         let composer: PostComposer
     }
 
-    private func rig(isMinor: Bool = false) -> Rig {
+    private func rig() -> Rig {
         let bff = MockBFF()
         let blobStore = MockBlobStore()
         let postStore = MockPostStore()
@@ -50,7 +50,7 @@ struct ShowcasePostPublishTests {
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             composedChannel: ComposedPostChannel(),
             publishedVideos: PublishedVideoFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)),
-            isMinor: { isMinor }
+            isMinor: { false }
         )
         return Rig(bff: bff, client: client, composer: composer)
     }
@@ -58,7 +58,7 @@ struct ShowcasePostPublishTests {
     private let embed = PostEmbed.channel(ChannelEmbed(
         conversationID: ConversationID("ch-daily"), name: "Daily light", subscriberCount: 820, viewerState: .member
     ))
-    private let bercy = TextPostPlace(name: "Skatepark de Bercy", latitude: 48.8349, longitude: 2.3814)
+    private let bercy = PostPlace(name: "Skatepark de Bercy", latitude: 48.8349, longitude: 2.3814)
 
     private func served(_ id: PostID, on rig: Rig) async throws -> Post_V1_PostView {
         var get = Post_V1_GetPostRequest()
@@ -69,7 +69,7 @@ struct ShowcasePostPublishTests {
     @Test func aShowcaseCarriesItsEmbedAndItsPlace() async throws {
         let rig = rig()
         let publisher = ComposerTextPostPublisher(composer: rig.composer)
-        let entry = try await publisher.publishTextPost("The channel for tonight's light", embed: embed, place: bercy, as: nil)
+        let entry = try await publisher.publishTextPost("The channel for tonight's light", embed: embed, place: PostPlaceChoice(place: bercy), as: nil)
         // A text post, the card on it at once.
         #expect(entry.post.attachments.isEmpty && entry.post.voice == nil)
         #expect(entry.post.embed == embed)
@@ -89,37 +89,10 @@ struct ShowcasePostPublishTests {
         #expect(abs(view.location.lat - 48.83) < 1e-9 && abs(view.location.lng - 2.395318040012) < 1e-9)
     }
 
-    // MARK: - Neighbourhood precision (#2930)
-
-    /// The place as sent: the create request's `location`, as the mock
-    /// stored it.
-    private func sentLocation(_ place: TextPostPlace, isMinor: Bool) async throws -> (lat: Double, lng: Double) {
-        let rig = rig(isMinor: isMinor)
-        let entry = try await rig.composer.publishShowcasePost(
-            caption: "Here", embed: embed, place: place, as: nil, idempotencyKey: "showcase-key-\(UUID().uuidString)"
-        )
-        let view = try await served(entry.post.id, on: rig)
-        return (view.location.lat, view.location.lng)
-    }
-
-    @Test func aTeensPlaceIsAlwaysTheNeighbourhoods() async throws {
-        let precise = TextPostPlace(name: "Gate", latitude: 48.8349, longitude: 2.3814, precision: .precise)
-        let sent = try await sentLocation(precise, isMinor: true)
-        #expect(abs(sent.lat - 48.83) < 1e-9 && abs(sent.lng - 2.395318040012) < 1e-9)
-    }
-
-    @Test func anAdultsPlaceIsTheNeighbourhoodsByDefaultAndPreciseOnlyWhenAsked() async throws {
-        let byDefault = try await sentLocation(bercy, isMinor: false)
-        #expect(abs(byDefault.lat - 48.83) < 1e-9 && abs(byDefault.lng - 2.395318040012) < 1e-9)
-        let precise = TextPostPlace(name: "Gate", latitude: 48.8349, longitude: 2.3814, precision: .precise)
-        let asked = try await sentLocation(precise, isMinor: false)
-        #expect(asked.lat == 48.8349 && asked.lng == 2.3814)
-    }
-
     @Test func withoutAPlaceTheRequestCarriesNone() async throws {
         let rig = rig()
         let entry = try await rig.composer.publishShowcasePost(
-            caption: "Join", embed: embed, place: nil, as: nil, idempotencyKey: "showcase-key-0001"
+            caption: "Join", embed: embed, place: PostPlaceChoice(), as: nil, idempotencyKey: "showcase-key-0001"
         )
         let view = try await served(entry.post.id, on: rig)
         #expect(PostEmbedWire.embed(in: view) != nil)
@@ -128,10 +101,12 @@ struct ShowcasePostPublishTests {
 
     /// Several showcases may point to one channel; a new place is a new post.
     @Test func theKeyCoversTheChannelAndThePlace() {
-        let plain = ComposerTextPostPublisher.showcaseContent("Join", embed: embed, place: nil, author: nil)
-        let placed = ComposerTextPostPublisher.showcaseContent("Join", embed: embed, place: bercy, author: nil)
+        let plain = ComposerTextPostPublisher.showcaseContent("Join", embed: embed, place: .offMap, author: nil)
+        let placed = ComposerTextPostPublisher.showcaseContent(
+            "Join", embed: embed, place: PostPlaceChoice(place: bercy), author: nil
+        )
         let other = ComposerTextPostPublisher.showcaseContent(
-            "Join", embed: .channel(ChannelEmbed(conversationID: ConversationID("ch-harbour"))), place: nil, author: nil
+            "Join", embed: .channel(ChannelEmbed(conversationID: ConversationID("ch-harbour"))), place: .offMap, author: nil
         )
         #expect(plain != placed)
         #expect(plain != other)
@@ -150,7 +125,7 @@ struct ShowcasePostPublishTests {
         }
         let embed = embed
         await #expect(throws: TextPostEmbedUnsupported.self) {
-            _ = try await TextOnly().publishTextPost("Join", embed: embed, place: nil, as: nil)
+            _ = try await TextOnly().publishTextPost("Join", embed: embed, place: .offMap, as: nil)
         }
     }
 }

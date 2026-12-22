@@ -278,7 +278,7 @@ final class TextPostComposerViewController: UIViewController {
 
     /// The place the showcase stands at on the map, or none. Internal for
     /// tests.
-    func setShowcasePlace(_ place: TextPostPlace?) {
+    func setShowcasePlace(_ place: PostPlace?) {
         guard showcaseAttachment != nil, panel.viewModel.draftShowcase != nil else { return }
         panel.viewModel.draftShowcase?.place = place
         showcaseAttachment?.setPlace(place)

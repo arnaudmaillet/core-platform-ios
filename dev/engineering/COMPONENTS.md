@@ -94,6 +94,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A handoff of a just-composed post | `ComposedPostChannel` | CoreModels | |
 | Who holds the sound | `AudioFocus` | CoreModels | |
 | A clip or a track that loops: no hole, a 25 ms fade each side of the seam (#3009) | `SeamlessLoop` (an `AVQueuePlayer` and a twin item) | MediaPlayback | |
+| A post's place on the map: the author's five levels, the ceilings above them (under 18, City Level, Ghost Mode), what a server can hold, and the only point that may leave the device (#3100) | `PostPlaceChoice`, `PostPlacePrecision`, `PostPlaceRules`, `PostPlaceAreas`; every publish path goes through `PostPlaceGate` (Upload) | CoreModels | |
 | Rewriting a media host | `HostRewrite` | CoreModels | `SharedHelperGuardTests` |
 | Notification observer tokens | `NotificationTokens` | CoreModels | `SharedHelperGuardTests` |
 | A launch argument | `LaunchArgument` | LaunchArguments | `LaunchArgumentReadGuardTests` |

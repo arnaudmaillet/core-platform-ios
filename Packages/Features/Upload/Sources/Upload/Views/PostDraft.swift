@@ -1,3 +1,4 @@
+import CoreModels
 import Foundation
 
 /// What the author has written and chosen, kept for as long as they are still in
@@ -37,6 +38,21 @@ final class PostDraft {
     /// and the screen falls back to its own default when this is empty.
     var coverID: String?
 
+    /// Where the author wants the post on the map (#3100): the place they
+    /// picked, if any, and how precisely others see it. A neighbourhood,
+    /// anywhere known, until they say otherwise.
+    var placeChoice = PostPlaceChoice()
+
+    /// The place of an author who picked none, kept for every retry.
+    private let places: PostPlaceKeeper
+
+    /// What a post of `items`, in their order, is published with: the
+    /// author's choice, its place filled in from the pictures or the device
+    /// when they picked none.
+    func place(for items: [MediaLibraryItem], in library: any MediaLibraryReading) -> PostPlaceChoice {
+        places.resolved(placeChoice, items: items, in: library)
+    }
+
     /// The songs the editor imported for this post — the files themselves.
     ///
     /// ⚠️ **HERE, AND NOT IN THE EDITOR, SO THEY OUTLIVE PUBLISHING.** The
@@ -54,5 +70,8 @@ final class PostDraft {
     /// does. See `CaptureFolder`.
     let captureFolder = CaptureFolder()
 
-    init() {}
+    /// - Parameter placeSuggestions: nil places only what the author placed.
+    init(placeSuggestions: PostPlaceSuggestions? = nil) {
+        places = PostPlaceKeeper(placeSuggestions)
+    }
 }

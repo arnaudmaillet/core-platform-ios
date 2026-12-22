@@ -1215,8 +1215,7 @@ final class NewPostViewController: UIViewController {
     /// `MediaEdits.applied(to:artwork:)` on this screen for a picture,
     /// `VideoCompositor` inside the export for a clip.
     ///
-    /// The title and the six settings are NOT sent: nothing in the contract
-    /// carries them (§21, §22).
+    /// The title and the six settings are NOT sent: no contract field (§21, §22).
     private func post() {
         guard !isPublishing else { return }
         isPublishing = true
@@ -1336,9 +1335,10 @@ final class NewPostViewController: UIViewController {
                     media.append(.image(PickedImage(baked, uploadKey: uploadKey(for: item.id))))
                 }
                 let share = Self.preparationShare
+                let place = draft.place(for: order, in: library)
                 let entry = try await composer.publish(
-                    media: media, caption: caption, as: nil,
-                    idempotencyKey: postKey.key(for: Self.postContent(caption: caption, media: media)),
+                    media: media, caption: caption, as: nil, place: place,
+                    idempotencyKey: postKey.key(for: Self.postContent(caption: caption, media: media, place: place)),
                     progress: { [weak self] fraction in
                         Task { @MainActor in self?.setPublishProgress(share + (1 - share) * fraction) }
                     }
@@ -1382,22 +1382,22 @@ final class NewPostViewController: UIViewController {
     }
 
     /// What a publish sends, as far as its CreatePost key is concerned (see
-    /// `postKey`): the caption as published, and each piece of media that
-    /// actually goes, by its upload key, in carousel order.
+    /// `postKey`): the caption and place, and each media sent, by its upload key.
     ///
     /// ⚠️ **WHAT IS SENT, NOT WHAT WAS CHOSEN.** A photo the library could
     /// not read is skipped, so two attempts at the same chosen items can send
     /// different carousels — and under one key the second would be answered
     /// with the first's post. The upload key names a picture with its edits
     /// (fixed for this screen's life); the title and settings are not sent.
-    static func postContent(caption: String, media: [ComposeMedia]) -> String {
+    static func postContent(caption: String, media: [ComposeMedia], place: PostPlaceChoice) -> String {
         let pieces = media.map { piece in
             switch piece {
             case .image(let picked): picked.uploadKey
             case .video(let picked): picked.uploadKey
             }
         }
-        return ([caption.trimmingCharacters(in: .whitespacesAndNewlines)] + pieces).joined(separator: "\u{1F}")
+        let words = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ([words, place.intentContent] + pieces).joined(separator: "\u{1F}")
     }
 
     /// The item's upload key: the one an earlier attempt used, or a new one

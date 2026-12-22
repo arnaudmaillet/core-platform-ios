@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreModels
 import Foundation
 import UIKit
 
@@ -98,6 +99,10 @@ protocol MediaLibraryReading: AnyObject {
     /// the long edge.
     func thumbnail(for item: MediaLibraryItem.ID, size: CGSize) async -> UIImage?
 
+    /// Where the item was taken, when it says (#3100): read on the device,
+    /// for the items a post is made of alone.
+    func place(for item: MediaLibraryItem.ID) -> PostPlace?
+
     /// A plain local file holding a video item, or nil when it could not be
     /// read. Photos only — a still answers nil.
     ///
@@ -137,4 +142,9 @@ extension MediaLibraryReading {
     /// test double — inherits the two no-ops rather than writing them out.
     func startCaching(_ items: [MediaLibraryItem.ID], size: CGSize) {}
     func stopCaching(_ items: [MediaLibraryItem.ID], size: CGSize) {}
+}
+
+extension MediaLibraryReading {
+    /// A library that knows no places (stand-ins).
+    func place(for item: MediaLibraryItem.ID) -> PostPlace? { nil }
 }

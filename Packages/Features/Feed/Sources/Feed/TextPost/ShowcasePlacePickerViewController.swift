@@ -1,3 +1,4 @@
+import CoreModels
 import DesignSystem
 import FeedInterface
 import MapKit
@@ -15,7 +16,7 @@ import UIKit
 /// `onPick` without touching the composer.
 final class ShowcasePlacePickerViewController: UIViewController {
     /// The place chosen: the host takes it and pops this screen.
-    var onPick: ((TextPostPlace) -> Void)?
+    var onPick: ((PostPlace) -> Void)?
 
     private let completer = MKLocalSearchCompleter()
     private let field = UISearchTextField()
@@ -128,7 +129,7 @@ final class ShowcasePlacePickerViewController: UIViewController {
             statusLabel.isHidden = false
             return
         }
-        onPick?(TextPostPlace(name: name, latitude: latitude, longitude: longitude))
+        onPick?(PostPlace(name: name, latitude: latitude, longitude: longitude))
     }
 }
 

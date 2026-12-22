@@ -20,35 +20,19 @@ public protocol TextPostPublishing: Sendable {
     /// `text` (possibly empty) under it. The voice is uploaded, then the post
     /// is created with it — never as an attachment, never as its sound.
     func publishTextPost(_ text: String, voice: TextPostVoice?, as author: AuthorSummary?) async throws -> FeedEntry
-    /// A showcase (#2216): a text post whose caption's place is `embed`'s
-    /// card — a channel's — with `text` above it, standing at `place` on the
-    /// map when the author gave one. The embed rides the create request
-    /// (`PostEmbedWire`), never as an attachment: the post stays a text post.
+    /// The same — words, or a voice with its words — on the map as `place`
+    /// says (#3100). A choice naming no place is the publisher's to fill in,
+    /// or to leave off the map.
     func publishTextPost(
-        _ text: String, embed: PostEmbed, place: TextPostPlace?, as author: AuthorSummary?
+        _ text: String, voice: TextPostVoice?, place: PostPlaceChoice, as author: AuthorSummary?
     ) async throws -> FeedEntry
-}
-
-/// Where a showcase stands on the map (#2216): a place the author picked in
-/// the text composer — "the Bercy skatepark's channel". Its name is the
-/// composer's, the point is what the create request carries
-/// (`CreatePostRequest.location`) — at `precision` (#2930): the
-/// neighbourhood's, unless an adult opted into precise.
-public struct TextPostPlace: Sendable, Equatable, Hashable {
-    /// What the author picked, as the composer shows it: "Skatepark de Bercy".
-    public let name: String
-    public let latitude: Double
-    public let longitude: Double
-    /// How precisely the post shows there (#2930). A neighbourhood by
-    /// default; a teen's always is (`PostPlacePrecision.published`).
-    public let precision: PostPlacePrecision
-
-    public init(name: String, latitude: Double, longitude: Double, precision: PostPlacePrecision = .neighbourhood) {
-        self.name = name
-        self.latitude = latitude
-        self.longitude = longitude
-        self.precision = precision
-    }
+    /// A showcase (#2216): a text post whose caption's place is `embed`'s
+    /// card — a channel's — with `text` above it, on the map as `place`
+    /// says. The embed rides the create request (`PostEmbedWire`), never as
+    /// an attachment: the post stays a text post.
+    func publishTextPost(
+        _ text: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?
+    ) async throws -> FeedEntry
 }
 
 /// A publisher that sends no embed (fakes, previews): it refuses a showcase
@@ -68,8 +52,15 @@ public extension TextPostPublishing {
         return try await publishTextPost(text, as: author)
     }
 
+    /// A publisher that places nothing (fakes, previews).
     func publishTextPost(
-        _ text: String, embed: PostEmbed, place: TextPostPlace?, as author: AuthorSummary?
+        _ text: String, voice: TextPostVoice?, place: PostPlaceChoice, as author: AuthorSummary?
+    ) async throws -> FeedEntry {
+        try await publishTextPost(text, voice: voice, as: author)
+    }
+
+    func publishTextPost(
+        _ text: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?
     ) async throws -> FeedEntry {
         throw TextPostEmbedUnsupported()
     }

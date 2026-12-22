@@ -179,7 +179,7 @@ How it works:
 | --- | --- |
 | Ask | Never at launch. The system prompt only comes after the person taps something: the map's locate button, or a card on the map ("See posts around you", shown to anyone with no unlocked country). Apple 5.1.1 expects permission in context. |
 | Precision | Approximate location is enough (`kCLLocationAccuracyReduced`; `NSLocationDefaultAccuracyReduced = YES`). Country borders are kilometres wide. |
-| On device | The coordinate becomes a country code through the bundled borders (`CountryAtlas.shared.country(owning:)`). **Only the ISO code leaves the device, never the coordinate.** |
+| On device | The coordinate becomes a country code through the bundled borders (`CountryAtlas.shared.country(owning:)`). **For this, only the ISO code leaves the device, never the coordinate.** (A post sends its own place, at the level its author chose: #3100.) |
 | Unlock | `CountryAccess` gains `currentCountry: String?`. `isUnlocked(code)` = home, purchased, or current. The map refreshes through the existing `.countryAccessDidChange` notification. |
 | Refresh | Re-read at each app foreground and on significant location change. Travelling unlocks the new country; the previous one locks again unless it is home or purchased (decision 10). |
 | Denied or unavailable | No country is unlocked from location, and there is no storefront fallback (decision 9). The card stays on the map and links to iOS Settings. Members keep their home country. |

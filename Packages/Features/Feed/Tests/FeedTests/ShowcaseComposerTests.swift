@@ -51,7 +51,7 @@ struct ShowcaseComposerTests {
     private final class Publisher: TextPostPublishing, @unchecked Sendable {
         enum Call: Equatable {
             case plain(String)
-            case showcase(String, PostEmbed, TextPostPlace?)
+            case showcase(String, PostEmbed, PostPlaceChoice)
         }
         private let lock = NSLock()
         private var recorded: [Call] = []
@@ -71,7 +71,7 @@ struct ShowcaseComposerTests {
         }
 
         func publishTextPost(
-            _ text: String, embed: PostEmbed, place: TextPostPlace?, as author: AuthorSummary?
+            _ text: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?
         ) async throws -> FeedEntry {
             lock.withLock { recorded.append(.showcase(text, embed, place)) }
             return entry(text, embed: embed, author: author)
@@ -90,7 +90,7 @@ struct ShowcaseComposerTests {
         conversationID: ConversationID("ch-daily"), name: "Daily light", description: "Tonight's light.",
         subscriberCount: 820, viewerState: .member
     ))
-    private let bercy = TextPostPlace(name: "Skatepark de Bercy", latitude: 48.8349, longitude: 2.3814)
+    private let bercy = PostPlace(name: "Skatepark de Bercy", latitude: 48.8349, longitude: 2.3814)
 
     private func openPage(attaching embed: PostEmbed?, showsEmbeds: Bool = true) throws -> Page {
         let publisher = Publisher()
@@ -151,7 +151,7 @@ struct ShowcaseComposerTests {
         #expect(page.composer.showcaseAttachment?.debugShowsClearPlace == true)
         page.panel.debugSend("The channel for tonight's light")
         try await settle { page.composer.debugIsPublished }
-        #expect(page.publisher.calls == [.showcase("The channel for tonight's light", embed, bercy)])
+        #expect(page.publisher.calls == [.showcase("The channel for tonight's light", embed, PostPlaceChoice(place: bercy))])
         // The card is the post's now, drawn on its page: the attachment goes.
         #expect(page.composer.showcaseAttachment == nil)
     }
@@ -163,7 +163,7 @@ struct ShowcaseComposerTests {
         let page = try openPage(attaching: embed)
         page.composer.setShowcasePlace(bercy)
         #expect(page.composer.showcaseAttachment?.debugPrecisionLine == ShowcaseCopy.precisionLine)
-        #expect(bercy.precision == .neighbourhood)
+        #expect(PostPlaceChoice(place: bercy).level == .neighbourhood)
         page.composer.showcaseAttachment?.debugClearPlace()
         #expect(page.composer.showcaseAttachment?.debugPrecisionLine == nil)
     }
@@ -174,7 +174,7 @@ struct ShowcaseComposerTests {
         page.composer.showcaseAttachment?.debugClearPlace()
         page.panel.debugSend("No place")
         try await settle { page.composer.debugIsPublished }
-        #expect(page.publisher.calls == [.showcase("No place", embed, nil)])
+        #expect(page.publisher.calls == [.showcase("No place", embed, .offMap)])
     }
 
     @Test func removingTheCardPublishesAPlainTextPost() async throws {
