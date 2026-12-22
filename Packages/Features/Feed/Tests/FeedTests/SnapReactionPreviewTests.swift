@@ -173,7 +173,8 @@ struct SnapReactionPreviewTests {
     // MARK: - The text page
 
     /// The text page's card lifts whole, on the page's ground, never larger
-    /// than the page shows it, with a card's corner; its like moving draws
+    /// than the page shows it, with the media's corner (the owner,
+    /// 2026-12-22: every preview has the same corners); its like moving draws
     /// its copy again.
     @Test func theTextPagesCardLiftsWholeOnThePagesGround() async throws {
         try await hosting { window in
@@ -187,7 +188,8 @@ struct SnapReactionPreviewTests {
             #expect(preview.content.visibleFrame == card.convert(card.bounds, to: nil))
             #expect(preview.content.pictureFrame == preview.content.visibleFrame)
             #expect(!preview.content.growsPastPage, "the card's type may grow")
-            #expect(preview.content.restCornerRadius == Surface.cardCornerRadius)
+            #expect(preview.content.restCornerRadius == Surface.mediaCornerRadius)
+            #expect(preview.content.restCornerRadius == SnapReactionPreview.cornerRadius)
             let copy = try #require(preview.content.view as? UIImageView)
             let still = copy.image
             card.text = "words, liked"

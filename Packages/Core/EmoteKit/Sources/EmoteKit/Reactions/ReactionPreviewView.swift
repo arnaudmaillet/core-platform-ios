@@ -23,7 +23,7 @@ public struct ReactionPreviewContent {
     /// The corner the page shows it with.
     public let cornerRadius: CGFloat
     /// The preview's corner at rest: the media cards' (`Surface
-    /// .mediaCornerRadius`) for a media, a card's for a card.
+    /// .mediaCornerRadius`), for a media and for a card alike.
     public let restCornerRadius: CGFloat
     /// Whether the preview may be larger than the page shows it: a media
     /// may, a card of text keeps its type's size.

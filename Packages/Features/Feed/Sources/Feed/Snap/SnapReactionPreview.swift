@@ -23,8 +23,14 @@ import UIKit
 ///   whole picture, from the card's framing (`currentFraming`): a filling
 ///   picture is seen through the whole page and runs past it; a fitted one
 ///   is seen whole.
+/// - **Its corner at rest**: the media cards' (`cornerRadius`), for every
+///   preview, the text page's card too (the owner, 2026-12-22).
 @MainActor
 final class SnapReactionPreview {
+    /// Every preview's corner at rest, a media's or a card's: the media
+    /// cards' (`Surface.mediaCornerRadius`).
+    static let cornerRadius = Surface.mediaCornerRadius
+
     let content: ReactionPreviewContent
     /// The copy's surface on the page's player, for a clip.
     let mirror: VideoRenderView?
@@ -81,11 +87,10 @@ final class SnapReactionPreview {
               let aspect = card.currentFramingAspect ?? still?.size, aspect.width > 0, aspect.height > 0
         else { return nil }
         let frames = pictureFrames(aspect: aspect, framing: card.currentFraming, in: page)
-        let corner = Surface.mediaCornerRadius
         func content(_ view: UIView) -> ReactionPreviewContent {
             ReactionPreviewContent(
                 view: view, visibleFrame: card.convert(frames.visible, to: nil),
-                pictureFrame: card.convert(frames.whole, to: nil), restCornerRadius: corner
+                pictureFrame: card.convert(frames.whole, to: nil), restCornerRadius: cornerRadius
             )
         }
         if let surface, let pool {
@@ -103,7 +108,7 @@ final class SnapReactionPreview {
     }
 
     /// The text page's `card`, lifted whole on the page's ground: never
-    /// larger than the page shows it, a card's corner.
+    /// larger than the page shows it, the media's corner.
     static func card(_ card: UIView) -> SnapReactionPreview? {
         guard card.window != nil, card.bounds.width > 0, card.bounds.height > 0 else { return nil }
         let ground = pageGround(behind: card)
@@ -112,7 +117,7 @@ final class SnapReactionPreview {
         let frame = card.convert(card.bounds, to: nil)
         let content = ReactionPreviewContent(
             view: view, visibleFrame: frame, pictureFrame: frame,
-            restCornerRadius: Surface.cardCornerRadius, growsPastPage: false
+            restCornerRadius: cornerRadius, growsPastPage: false
         )
         return SnapReactionPreview(content: content, still: view, redraw: draw)
     }
