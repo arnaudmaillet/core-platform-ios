@@ -541,8 +541,8 @@ public final class ShareSheetViewController: UIViewController {
             }
         ] + configuration.extraActions.map { extra in
             // The screen's own actions, after the two every share has (#1710).
-            ShareActionChip(title: extra.title, symbol: extra.symbol, prominent: false) { [weak self] in
-                self?.perform(extra)
+            ShareActionChip(title: extra.title, symbol: extra.symbol, prominent: false, progress: extra.progress) {
+                [weak self] in self?.perform(extra)
             }
         })
         actions.axis = .horizontal

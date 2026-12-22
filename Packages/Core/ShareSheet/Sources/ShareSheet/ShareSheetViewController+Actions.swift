@@ -38,6 +38,8 @@ extension ShareSheetViewController {
     /// A screen's extra action: run in place, or once the sheet is gone when
     /// it leaves (`dismissesSheet`).
     func perform(_ action: ShareSheetAction) {
+        // Under way, its chip is a stop button (#3111).
+        if let progress = action.progress, progress.isRunning { return progress.stop() }
         guard action.dismissesSheet else { return action.handler() }
         closeSheet { action.handler() }
     }

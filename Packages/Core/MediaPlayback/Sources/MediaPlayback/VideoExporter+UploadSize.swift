@@ -15,3 +15,13 @@ extension VideoExporter {
     static let uploadLongestSide: CGFloat = 1_920
     static let uploadShortestSide: CGFloat = 1_080
 }
+
+extension VideoExportPlan {
+    /// The largest picture this plan draws: the upload's, or the film's own size
+    /// (nil) for a plan that asks for the highest quality. A copy a reader saves
+    /// is as large as what they are served (#3111).
+    var longestSide: CGFloat? { keepsItsSize ? nil : VideoExporter.uploadLongestSide }
+    var shortestSide: CGFloat? { keepsItsSize ? nil : VideoExporter.uploadShortestSide }
+
+    private var keepsItsSize: Bool { preset == AVAssetExportPresetHighestQuality }
+}

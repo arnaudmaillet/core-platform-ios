@@ -105,7 +105,8 @@ public enum GalleryPostProjection {
             voice: post.voice,
             // A showcase opens with its card (#2216): the tile knew it.
             embed: post.embed,
-            publishedAt: post.publishedAt
+            publishedAt: post.publishedAt,
+            allowsSaving: post.allowsSaving
         )
     }
 }

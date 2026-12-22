@@ -78,12 +78,21 @@ public struct Post: Sendable, Equatable, Codable {
     /// channel's showcase. Optional, so a snapshot stored before it decodes
     /// with none; the post stays a text post.
     public let embed: PostEmbed?
+    /// Whether this reader may save the post's media (#3111): the author's
+    /// word (`downloads_disabled`), always yes for the author. ⚠️ Nil when
+    /// nobody said (a snapshot stored before it, a post built from parts):
+    /// read it as no — a surface offers a save only to a yes.
+    public let allowsSaving: Bool?
+    /// The reusable sound the post is linked to (`audio_ref`), when it names
+    /// one: whose sound its video plays is only known from it.
+    public let soundReference: PostSoundReference?
     // No "likes hidden" (#1713, the owner): a post's likes always show — the
     // client honours no hiding, and an old snapshot's key is ignored.
 
     public init(
         id: PostID, authorID: ProfileID, caption: String, attachments: [MediaAttachment], publishedAt: Date,
-        voice: PostVoice? = nil, embed: PostEmbed? = nil
+        voice: PostVoice? = nil, embed: PostEmbed? = nil,
+        allowsSaving: Bool? = nil, soundReference: PostSoundReference? = nil
     ) {
         self.id = id
         self.authorID = authorID
@@ -92,6 +101,8 @@ public struct Post: Sendable, Equatable, Codable {
         self.publishedAt = publishedAt
         self.voice = voice
         self.embed = embed
+        self.allowsSaving = allowsSaving
+        self.soundReference = soundReference
     }
 
     public init(from decoder: any Decoder) throws {
@@ -105,17 +116,19 @@ public struct Post: Sendable, Equatable, Codable {
         // An embed this build can't read (a later case, a later state) is
         // none: the post still reads, as the text post it is (#2216).
         embed = (try? container.decodeIfPresent(PostEmbed.self, forKey: .embed)) ?? nil
+        allowsSaving = try container.decodeIfPresent(Bool.self, forKey: .allowsSaving)
+        soundReference = (try? container.decodeIfPresent(PostSoundReference.self, forKey: .soundReference)) ?? nil
     }
 }
 
 public extension Post {
     /// The same post saying `caption`: an edit made on this device (#3109),
-    /// before or after the server says it back. Media, voice, card, date: kept.
+    /// before or after the server says it back. All else is kept.
     func replacingCaption(_ caption: String) -> Post {
         guard caption != self.caption else { return self }
         return Post(
             id: id, authorID: authorID, caption: caption, attachments: attachments, publishedAt: publishedAt,
-            voice: voice, embed: embed
+            voice: voice, embed: embed, allowsSaving: allowsSaving, soundReference: soundReference
         )
     }
 }

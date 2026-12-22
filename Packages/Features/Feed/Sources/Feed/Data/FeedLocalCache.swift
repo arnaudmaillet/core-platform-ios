@@ -341,6 +341,9 @@ public final class FeedLocalCache: Sendable {
         // …and a showcase its card (#2216): written back, or a cold launch
         // reads the post off the device as a plain text post.
         if let embed = post.embed { PostEmbedWire.write(embed, to: &view) }
+        // Not known to be allowed is kept as refused (#3111).
+        view.downloadsDisabled = post.allowsSaving != true
+        if let sound = post.soundReference { view.audioRef = PostSoundWire.message(for: sound) }
         return view
     }
 

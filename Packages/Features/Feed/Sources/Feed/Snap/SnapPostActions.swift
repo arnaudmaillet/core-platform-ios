@@ -34,6 +34,8 @@ protocol SnapPostActionsHost: UIViewController {
     var commentBell: SnapCommentBell { get }
     /// The reader's theme: a dark reader's sheets are dark (#2879).
     var readerTheme: SnapReaderTheme { get }
+    /// The post's page on screen, if it has one: the picture in front (#3111).
+    func snapCell(for id: PostID) -> SnapFeedCell?
 }
 
 /// The full-screen feed's actions on a post (#2514): its share sheet — the
@@ -135,7 +137,8 @@ final class SnapPostActions {
     }
 
     /// The post sheet's own chips, after Share and Copy Link: Repost (#1710,
-    /// Shots only since #1728), then Not interested and Report (#1712) — the
+    /// Shots only since #1728), Save to Photos where its author allows it
+    /// (#3111, `SnapPostSaving`), then Not interested and Report (#1712) — the
     /// old ⋯ menu's two, which live only here now: neither on a post no one
     /// may read (#1409), Report only with somewhere to file it. Both leave
     /// the sheet first.
@@ -152,6 +155,10 @@ final class SnapPostActions {
         }
         guard !host.unavailablePostIDs.contains(id) else { return actions }
         if let edit = editAction(for: id) { actions.append(edit) }
+        if let model = host.modelsByID[id] {
+            let page = host.snapCell(for: id)?.currentMediaPage ?? 0
+            actions += SnapPostSaving.actions(for: model, page: page, on: host)
+        }
         // The author line's Follow never undoes itself (#2651) — Unfollow is
         // here, and on the profile.
         if let unfollow = unfollowAction(for: id) { actions.append(unfollow) }

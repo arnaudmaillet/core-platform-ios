@@ -381,6 +381,7 @@ package struct HydratedPost {
         built.voice = PostVoiceWire.voice(in: view)
         // …and a showcase's card (#2216): the tile stays `.text`.
         built.embed = PostEmbedWire.embed(in: view)
+        built.allowsSaving = !view.downloadsDisabled
         post = built
         authorProfileID = ProfileID(view.profileID)
     }

@@ -3,7 +3,6 @@ import CoreMedia
 import CoreModels
 import CryptoKit
 import Foundation
-import OSLog
 import UIKit
 
 /// An exported, upload-ready video plus the metadata the media.v1 upload-ticket
@@ -97,10 +96,14 @@ public struct VideoExportPlan: Sendable {
     /// overlays as views.
     public let artwork: (any OverlayArtwork)?
 
+    /// False leaves the film's own sound out: the file has no sound track at
+    /// all, rather than one turned down (#3111).
+    public let keepsSound: Bool
+
     public init(
         sourceURL: URL, segments: [VideoExportSegment] = [], preset: String? = nil,
         finish: FrameFinish = .none, soundtrack: VideoSoundtrack? = nil,
-        artwork: (any OverlayArtwork)? = nil
+        artwork: (any OverlayArtwork)? = nil, keepsSound: Bool = true
     ) {
         self.sourceURL = sourceURL
         self.segments = segments
@@ -108,6 +111,7 @@ public struct VideoExportPlan: Sendable {
         self.finish = finish
         self.soundtrack = soundtrack
         self.artwork = artwork
+        self.keepsSound = keepsSound
     }
 
     /// One piece, at the rate it was shot — the shape a trim has.
@@ -271,13 +275,14 @@ public struct VideoExporter: Sendable {
     }
 
     /// Whether a plan needs a composition at all: its pieces do, or something
-    /// is drawn over the finished film, or a song is laid under it.
+    /// is drawn over the finished film, a song is laid under it, or its sound
+    /// is left out.
     ///
     /// ⚠️ **A FINISH OR A SONG ON AN UNCUT CLIP STILL NEEDS ONE.** Otherwise the
     /// clip leaves by `timeRange` or passthrough, and both draw nothing — a
     /// filtered video would publish as shot, with no error anywhere.
     static func needsComposition(for plan: VideoExportPlan) -> Bool {
-        needsComposition(for: plan.segments) || !plan.finish.isNone || plan.soundtrack != nil
+        needsComposition(for: plan.segments) || !plan.finish.isNone || plan.soundtrack != nil || !plan.keepsSound
     }
 
     /// How long a transition's two pieces OVERLAP, in played seconds: the
@@ -628,12 +633,13 @@ public struct VideoExporter: Sendable {
     static func arrangement(
         of asset: AVURLAsset, cut segments: [VideoExportSegment], orientation: OrientationRule,
         longestSide: CGFloat? = nil, shortestSide: CGFloat? = nil, soundtrack: VideoSoundtrack? = nil,
-        finish: FrameFinish = .none, artwork: (any OverlayArtwork)? = nil, live: VideoLiveLook? = nil
+        finish: FrameFinish = .none, artwork: (any OverlayArtwork)? = nil, live: VideoLiveLook? = nil,
+        keepsSound: Bool = true
     ) async throws -> Arrangement {
         guard let source = try? await asset.loadTracks(withMediaType: .video).first else {
             throw VideoExportError.noVideoTrack
         }
-        let sourceAudio = try? await asset.loadTracks(withMediaType: .audio).first
+        let sourceAudio = keepsSound ? (try? await asset.loadTracks(withMediaType: .audio).first) : nil
         let preferred = (try? await source.load(.preferredTransform)) ?? .identity
         let natural = (try? await source.load(.naturalSize)) ?? .zero
         let shortestFrame = (try? await source.load(.minFrameDuration)) ?? .invalid
@@ -646,7 +652,7 @@ public struct VideoExporter: Sendable {
         )
         let drawing = Drawing(canvas: canvas, finish: finish, artwork: artwork, live: live)
 
-        if segments.isEmpty, soundtrack == nil {
+        if segments.isEmpty, soundtrack == nil, keepsSound {
             guard upright || dressed else {
                 return Arrangement(asset: asset, videoComposition: nil, audioMix: nil, windows: [])
             }
@@ -971,27 +977,21 @@ public struct VideoExporter: Sendable {
     static func exportArrangement(of asset: AVURLAsset, for plan: VideoExportPlan) async throws -> Arrangement? {
         guard needsComposition(for: plan) else { return nil }
         return try await arrangement(
-            of: asset, cut: plan.segments, orientation: .whenComposited, longestSide: uploadLongestSide,
-            shortestSide: uploadShortestSide, soundtrack: plan.soundtrack, finish: plan.finish, artwork: plan.artwork
+            of: asset, cut: plan.segments, orientation: .whenComposited, longestSide: plan.longestSide,
+            shortestSide: plan.shortestSide, soundtrack: plan.soundtrack, finish: plan.finish, artwork: plan.artwork,
+            keepsSound: plan.keepsSound
         )
     }
 
-    /// Names why a session failed (#1012): `.exportFailed` alone says nothing,
-    /// and a failure seen once, on a loaded machine or in the field, is only
-    /// worth anything with its cause. Its status, its error and the error
-    /// under it, in the unified log (and the console under a debugger).
-    static func logFailure(of session: AVAssetExportSession) {
-        let failure = session.error as NSError?
-        let underlying = failure?.userInfo[NSUnderlyingErrorKey] as? NSError
-        let status: Int = session.status.rawValue
-        let reason: String = failure.map { "\($0.domain) \($0.code) \($0.localizedDescription)" } ?? "no error"
-        let cause: String = underlying.map { "\($0.domain) \($0.code)" } ?? "none"
-        exportLog.error("export failed: status \(status) \(reason, privacy: .public) under \(cause, privacy: .public)")
+    public func export(_ plan: VideoExportPlan) async throws -> ExportedVideo {
+        try await export(plan, progress: nil)
     }
 
-    private static let exportLog = Logger(subsystem: "cn.wynn.core-platform-ios", category: "video-export")
-
-    public func export(_ plan: VideoExportPlan) async throws -> ExportedVideo {
+    /// Exports `plan`. `progress` hears how far the export is, 0 to 1, a few
+    /// times a second; a cancelled task cancels the export (`run`).
+    public func export(
+        _ plan: VideoExportPlan, progress: (@Sendable (Double) -> Void)?
+    ) async throws -> ExportedVideo {
         let asset = AVURLAsset(url: plan.sourceURL)
         guard (try? await asset.loadTracks(withMediaType: .video).first) != nil else {
             throw VideoExportError.noVideoTrack
@@ -1023,7 +1023,7 @@ public struct VideoExporter: Sendable {
         }
 
         let film = Film(asset: subject, arranged: arranged, plan: plan, output: outputURL)
-        try await write(film, preset: presetName)
+        try await write(film, preset: presetName, progress: progress)
 
         // Natural size, transform-corrected so portrait clips report portrait.
         // ⚠️ **READ FROM THE OUTPUT, NOT THE SOURCE.** A crop changes how big

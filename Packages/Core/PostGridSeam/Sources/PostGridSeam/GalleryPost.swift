@@ -136,6 +136,9 @@ public struct GalleryPost: Equatable, Sendable {
     /// What the post shows as a card in its caption's place (#2216): a
     /// channel's showcase stays `.text` — only its caption becomes the card.
     public var embed: PostEmbed?
+    /// Whether the viewer may save its media (#3111, `Post.allowsSaving`).
+    /// Nil when the projection didn't say: no save is offered.
+    public var allowsSaving: Bool?
 
     public init(
         id: PostID,

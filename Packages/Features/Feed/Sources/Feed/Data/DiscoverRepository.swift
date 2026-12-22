@@ -303,6 +303,7 @@ extension DiscoverRepository {
         post.voice = entry.post.voice
         // …and a showcase's card (#2216): the tile stays `.text`.
         post.embed = entry.post.embed
+        post.allowsSaving = entry.post.allowsSaving
         return post
     }
 }

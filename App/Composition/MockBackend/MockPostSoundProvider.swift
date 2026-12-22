@@ -103,6 +103,18 @@ struct MockPostSoundProvider: PostSoundProviding {
         return clips.clip(id: id).map { sound(clip: $0) }
     }
 
+    /// The link `postID` names (`audio_ref`, #3111): its own original sound, or
+    /// one it took from somewhere else. Nil for a post with no sound.
+    ///
+    /// ⚠️ A clip with a TITLED sound plays a known song: it is linked to it, not
+    /// said to have made it, so a reader's saved copy goes without it.
+    func reference(forPost postID: String) -> PostSoundReference? {
+        let id = PostID(postID)
+        guard let sound = sound(forPost: id) else { return nil }
+        let isItsOwn = sound.isOriginal && originals[sound.id] == id
+        return PostSoundReference(id: sound.id, origin: isItsOwn ? .original : .reused)
+    }
+
     /// How many posts a sound needs before the mock backend gives it a
     /// "Popular" section. Under it, "popular" among a handful of posts means
     /// nothing, and the sound page goes from the sound straight to "Recent".

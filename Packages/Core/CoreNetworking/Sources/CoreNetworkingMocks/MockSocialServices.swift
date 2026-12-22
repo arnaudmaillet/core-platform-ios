@@ -61,14 +61,11 @@ public final class MockSocialServices: @unchecked Sendable {
     /// `SetInteractionSettings` writes, by profile (backend #714). prof-13 —
     /// public, and not followed by the viewer — takes comments from its
     /// followers only, so a refused comment can be seen without setup. (It
-    /// no longer hides its like counts: likes always show, #1713.)
-    private var interactionSettings: [String: Profile_V1_InteractionSettings] = [
-        "prof-13": {
-            var settings = MockSocialServices.defaultInteractionSettings
-            settings.comments = .followers
-            return settings
-        }()
-    ]
+    /// no longer hides its like counts: likes always show, #1713.) A few
+    /// others keep their posts from being saved (#3111).
+    private var interactionSettings = MockPostRights.seededInteractionSettings
+    /// What a reader may do with a post, and the sound it is linked to (#3111).
+    public let postRights = MockPostRights()
     /// Posts deleted this session, with when (backend #663: a tombstone,
     /// restorable for 30 days). Guarded by `lock`.
     private var deletedPosts: [String: Date] = [:]
@@ -901,7 +898,10 @@ public final class MockSocialServices: @unchecked Sendable {
         }
         // No "Show Like Counts" hiding (#1713, the owner): a post's likes
         // always show, so the mock serves no `like_counts_hidden`.
-        return result
+        return result.map { view in
+            let allowed = storedInteractionSettings(for: view.profileID).allowDownloads
+            return postRights.applied(to: view, readers: readers, allowsSaving: allowed)
+        }
     }
 
     func windowlessPost(_ request: Post_V1_GetPostRequest) -> Result<Post_V1_PostView, ConnectError> {

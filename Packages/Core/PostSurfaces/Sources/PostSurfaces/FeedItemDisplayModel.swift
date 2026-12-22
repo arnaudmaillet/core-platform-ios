@@ -101,6 +101,9 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
     /// What the post shows as a card in its caption's place (#2216): a
     /// showcase is a TEXT post — `mediaURL` stays nil.
     public let embed: PostEmbed?
+    /// Whether the viewer may save its media (#3111, `Post.allowsSaving`):
+    /// nil, not known, offers nothing.
+    public let allowsSaving: Bool?
 
     init(
         id: PostID,
@@ -122,8 +125,10 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
         avatarFrameID: String? = nil,
         voice: PostVoice? = nil,
         embed: PostEmbed? = nil,
-        publishedAt: Date? = nil
+        publishedAt: Date? = nil,
+        allowsSaving: Bool? = nil
     ) {
+        self.allowsSaving = allowsSaving
         self.publishedAt = publishedAt
         self.voice = voice
         self.embed = embed
@@ -254,7 +259,8 @@ public struct FeedDisplayModelBuilder: Sendable {
             avatarFrameID: entry.author.avatarFrameID,
             voice: entry.post.voice,
             embed: entry.post.embed,
-            publishedAt: entry.post.publishedAt
+            publishedAt: entry.post.publishedAt,
+            allowsSaving: entry.post.allowsSaving
         )
     }
 }
