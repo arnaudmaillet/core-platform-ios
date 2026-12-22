@@ -75,12 +75,18 @@ public final class PostDraftStore {
     /// removed with it. Every profile's in the same folder; the names are
     /// unique, and only the list that names a file removes it.
     public let voiceDirectory: URL
+    /// The drafts of posts with photos and videos (#3106), which the author
+    /// sees in the same list as these.
+    public let media: MediaDraftStore
+    /// Every draft the active profile keeps on this device, of either kind.
+    public var count: Int { drafts.count + media.drafts.count }
 
     /// `name` is the file the drafts live in; the default is the app's one
     /// list. A test passes its own, so it never reads the app's drafts.
     public init(name: String = "post-drafts", scope: StorageScope) {
         self.name = name
         self.scope = scope
+        media = MediaDraftStore(name: name, scope: scope)
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         voiceDirectory = base.appending(path: "PostDraftVoices/\(name)", directoryHint: .isDirectory)
@@ -159,6 +165,65 @@ public final class PostDraftStore {
         drafts.removeAll { $0.id == id }
         if let voice = gone.voice { removeVoice(voice) }
         persist()
+    }
+
+    // MARK: - Deleting with a way back (#3106)
+
+    /// Drafts just taken off the list, while "Undo" is on offer.
+    public struct Removal {
+        fileprivate let fileName: String
+        fileprivate let taken: [(index: Int, draft: PostDraft)]
+        /// The voices, by name, waiting in the temporary directory: an app
+        /// killed before the answer leaves them to the system's own purge.
+        fileprivate let voices: [String: URL]
+    }
+
+    /// Takes drafts off the list, voices included. `restore` puts them back,
+    /// `forget` frees their files; the caller does one of the two.
+    public func remove(_ ids: [String]) -> Removal {
+        let taken = drafts.enumerated().filter { ids.contains($0.element.id) }.map { ($0.offset, $0.element) }
+        var voices: [String: URL] = [:]
+        for voice in taken.compactMap(\.1.voice) {
+            let aside = FileManager.default.temporaryDirectory.appending(path: "removed-" + voice.fileName)
+            if (try? FileManager.default.moveItem(at: voiceURL(voice), to: aside)) != nil {
+                voices[voice.fileName] = aside
+            }
+        }
+        drafts.removeAll { ids.contains($0.id) }
+        persist()
+        return Removal(fileName: Self.fileName(name, scope: scope), taken: taken, voices: voices)
+    }
+
+    /// ⚠️ BACK INTO THE LIST THEY LEFT, which is another profile's when the
+    /// viewer changed while "Undo" was up.
+    public func restore(_ removal: Removal) {
+        for (name, aside) in removal.voices {
+            try? FileManager.default.moveItem(
+                at: aside, to: voiceDirectory.appending(path: name, directoryHint: .notDirectory)
+            )
+        }
+        let home = CodableFileStore<[PostDraft]>(name: removal.fileName)
+        let isCurrent = removal.fileName == Self.fileName(name, scope: scope)
+        var list = isCurrent ? drafts : ((try? home.load()) ?? [])
+        for (index, draft) in removal.taken { list.insert(draft, at: min(index, list.count)) }
+        guard isCurrent else {
+            try? home.save(list)
+            return
+        }
+        drafts = list
+        persist()
+    }
+
+    public func forget(_ removal: Removal) {
+        for aside in removal.voices.values { try? FileManager.default.removeItem(at: aside) }
+    }
+
+    /// What the text drafts' voices take on the device.
+    public var voiceByteCount: Int64 {
+        drafts.compactMap(\.voice).reduce(0) { total, voice in
+            let size = (try? FileManager.default.attributesOfItem(atPath: voiceURL(voice).path))?[.size] as? Int64
+            return total + (size ?? 0)
+        }
     }
 
     /// The file a draft's voice is kept in.

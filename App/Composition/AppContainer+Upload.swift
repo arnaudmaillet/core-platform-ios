@@ -46,7 +46,7 @@ extension AppContainer {
     var uploadBuilder: UploadFeatureBuilder {
         UploadFeatureBuilder(
             composer: postComposer, textPostScreens: { [unowned self] in self.feedFeature },
-            fakeLibraryClips: Self.fakeLibraryClips, placeSuggestions: placeSuggestions
+            fakeLibraryClips: Self.fakeLibraryClips, placeSuggestions: placeSuggestions, drafts: postDraftStore
         )
     }
 

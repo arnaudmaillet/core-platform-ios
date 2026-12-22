@@ -33,7 +33,8 @@ public final class CreateBarItem {
     /// Whether it is a guest's "Sign in" rather than the "+".
     public private(set) var isSignIn = false
 
-    private let menu: UIMenu
+    private let rows: [UIAction]
+    private var unfinished: UnfinishedOffer?
     private let signInAction: UIAction
 
     /// - Parameters:
@@ -45,8 +46,8 @@ public final class CreateBarItem {
         signIn: @escaping @MainActor () -> Void
     ) {
         self.destinations = destinations
-        let menu = UIMenu(children: Self.actions(destinations, open: open))
-        self.menu = menu
+        rows = Self.actions(destinations, open: open)
+        let menu = UIMenu(children: rows)
         // No image on the action: a `UIAction`'s image is re-applied to its
         // item when it fires (R7).
         signInAction = UIAction { _ in signIn() }
@@ -70,7 +71,7 @@ public final class CreateBarItem {
             item.primaryAction = signInAction
         } else {
             item.primaryAction = nil
-            item.menu = menu
+            item.menu = makeMenu()
         }
         item.title = nil
         // ⚠️ Through `AppSymbol`: `UIImage(systemName:)` never finds the
@@ -80,6 +81,58 @@ public final class CreateBarItem {
         // Said outright: a bar item does not refresh everything one change
         // touches (the #547 family), and VoiceOver read a stale name.
         item.accessibilityLabel = signIn ? Self.signInLabel : Self.createLabel
+    }
+
+    // MARK: - "Continue your post?" (#3106)
+
+    /// A post left unfinished, offered back at the top of the menu: a section
+    /// of its own, whose title asks, and whose rows are the three answers.
+    ///
+    /// In the menu rather than in an alert over it: the author who opened "+"
+    /// for something else reads past it, and nothing is lost by that: the post
+    /// then joins their drafts.
+    public struct UnfinishedOffer {
+        /// What it is: "3 items · Sunday at the market".
+        let detail: String
+        let resume: @MainActor () -> Void
+        let keep: @MainActor () -> Void
+        let discard: @MainActor () -> Void
+
+        public init(
+            detail: String, resume: @escaping @MainActor () -> Void,
+            keep: @escaping @MainActor () -> Void, discard: @escaping @MainActor () -> Void
+        ) {
+            self.detail = detail
+            self.resume = resume
+            self.keep = keep
+            self.discard = discard
+        }
+    }
+
+    /// Offers `post` back, or stops offering one. A guest's Sign in is left
+    /// as it is.
+    public func offer(_ post: UnfinishedOffer?) {
+        unfinished = post
+        if !isSignIn { item.menu = makeMenu() }
+    }
+
+    static let unfinishedTitle = "Continue your post?"
+
+    private func makeMenu() -> UIMenu {
+        guard let unfinished else { return UIMenu(children: rows) }
+        let section = UIMenu(title: Self.unfinishedTitle, options: .displayInline, children: [
+            UIAction(
+                title: "Continue", subtitle: unfinished.detail,
+                image: AppSymbol.continueArrow.image(role: .control)
+            ) { _ in unfinished.resume() },
+            UIAction(title: "Save to Drafts", image: AppSymbol.draftScheduled.image(role: .control)) { _ in
+                unfinished.keep()
+            },
+            UIAction(
+                title: "Discard", image: AppSymbol.trash.image(role: .control), attributes: .destructive
+            ) { _ in unfinished.discard() },
+        ])
+        return UIMenu(children: [section, UIMenu(options: .displayInline, children: rows)])
     }
 
     /// One action per destination, each opening its own.

@@ -111,7 +111,7 @@ Reach with `-open-feed` and `-snap-start-index N` (`:1125`); the Shots tab went 
 - post | PostDetailViewController | author | tap | push profile | `didTapAuthor` `PostDetailViewModel.swift:420`, sync | –
 - post | PostDetailViewController | like | tap | optimistic | `PostDetailViewModel.swift:~395-416` (`Task` after state) | –
 - text | TextPostComposerViewController | Cancel | tap | action sheet if a draft exists, else close | `cancelTapped` `TextPostComposerViewController.swift:322-346` | `-open-create text`, `-text-post-type <t>`
-- text | TextPostComposerViewController | Drafts | tap | push TextPostDraftsViewController | `:263` → `showDrafts` `:372` | same
+- text | TextPostComposerViewController | Drafts | tap | push PostDraftsViewController | `showDrafts` (`TextPostComposerViewController+Drafts.swift`) | same
 - text | TextPostComposerViewController | send (publish) | tap | composer "sending"; **page becomes the published post after `await draft.publish`** (+ `await viewerIdentity` if no author has been shown yet) | `PostDetailViewModel.publish` `:478-498` | `-text-post-send <t>`, `-text-post-comment <t>`
 - text | TextPostComposerViewController | who-can-see menu / ⋯ / close / wallet / share | tap | UIMenu / close / sheet / activity | `:286`, `:555`, `:529`, `:611` → `:654`, `:681` | –
 

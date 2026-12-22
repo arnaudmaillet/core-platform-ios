@@ -7,4 +7,4 @@ import UIKit
 
 extension ShowcasePlacePickerViewController: GroundedScreen { var ground: ScreenGround { .content } }
 extension SoundSheetGalleryViewController: GroundedScreen { var ground: ScreenGround { .content } }
-extension TextPostDraftsViewController: GroundedScreen { var ground: ScreenGround { .content } }
+extension PostDraftsViewController: GroundedScreen { var ground: ScreenGround { .content } }

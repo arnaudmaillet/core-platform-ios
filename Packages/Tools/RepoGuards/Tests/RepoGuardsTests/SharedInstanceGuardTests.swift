@@ -60,7 +60,7 @@ struct SharedInstanceGuardTests {
         "Packages/Core/VoiceKit/Sources/VoiceKitUI/VoicePlaybackHub.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/MediaPlaybackPolicy.swift": 1,
         "Packages/Features/Maps/Sources/Maps/Countries/CountryAtlas.swift": 1,
-        "Packages/Features/Upload/Sources/Upload/Views/MediaPickerViewController.swift": 1,
+        "Packages/Features/Upload/Sources/Upload/Views/BenchFrameTimer.swift": 1,
     ]
 
     /// `shared` instances allowed on purpose: a process-wide resource with no

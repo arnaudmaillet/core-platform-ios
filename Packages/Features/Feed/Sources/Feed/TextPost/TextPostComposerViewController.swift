@@ -35,7 +35,10 @@ import VoiceKitUI
 /// keyboard guide was made stops following the keyboard.
 final class TextPostComposerViewController: UIViewController {
     private let panel: PostDetailViewController
-    private let drafts: PostDraftStore
+    let drafts: PostDraftStore
+    /// The draft to open on, and the way to a media draft (#3106); nil lists
+    /// the text drafts alone. See `TextPostComposerViewController+Drafts`.
+    var drafting: TextPostDrafting?
     private let imagePipeline: ImagePipeline
     private let router: (any Router)?
     private let wallet: (any WalletReading)?
@@ -312,6 +315,7 @@ final class TextPostComposerViewController: UIViewController {
         observeKeyboard()
         installVoiceComposer()
         installShowcase()
+        openTheFirstDraft()
         // The invitation grows with the text size, and so may the least the
         // sheet rests at.
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
@@ -524,7 +528,7 @@ final class TextPostComposerViewController: UIViewController {
     /// Saves what is on screen — the words, and the bar's take when there is
     /// one (#2209) — over the draft being edited, then `done`. A take is
     /// closed first, which may take a moment when two parts are being joined.
-    private func saveDraft(then done: @escaping () -> Void) {
+    func saveDraft(then done: @escaping () -> Void) {
         let text = composerText
         let id = editingDraftID
         guard let composer = voiceComposer else {
@@ -558,13 +562,9 @@ final class TextPostComposerViewController: UIViewController {
 
     // MARK: - Drafts
 
-    private func showDrafts() {
-        // A post on its way still belongs to the draft it came from.
-        guard publishedModel == nil, !panel.isPublishing else { return }
-        let list = TextPostDraftsViewController(store: drafts)
-        list.onSelect = { [weak self] draft in self?.open(draft) }
-        navigationController?.pushViewController(list, animated: true)
-    }
+    /// Whether the page still takes a draft: a post on its way belongs to the
+    /// draft it came from, and a published one is a page of its own.
+    var takesDrafts: Bool { publishedModel == nil && !panel.isPublishing }
 
     /// Opens `draft` in the composer. What was being written is not lost: it
     /// is kept as a draft of its own before the other takes its place.

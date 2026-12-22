@@ -9,10 +9,12 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../../Kit/LaunchArguments"),
-        .package(path: "../../Kit/CoreModels")
+        .package(path: "../../Kit/CoreModels"),
+        // Tests only: `settle(until:)`.
+        .package(path: "../../Tools/TestSupport")
     ],
     targets: [
         .target(name: "CoreStorage", dependencies: ["LaunchArguments", "CoreModels"]),
-        .testTarget(name: "CoreStorageTests", dependencies: ["CoreStorage", "CoreModels"])
+        .testTarget(name: "CoreStorageTests", dependencies: ["CoreStorage", "CoreModels", "TestSupport"])
     ]
 )

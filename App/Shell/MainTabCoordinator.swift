@@ -181,12 +181,16 @@ final class MainTabCoordinator: NSObject, Coordinator {
     }
     /// The "+" beside the map's search, a menu of ways to make a post; a
     /// guest's Sign in in its place (#2489). See `CreateBarItem`.
-    private lazy var createItem = CreateBarItem(
+    /// Internal for `MainTabCoordinator+UnfinishedPost`.
+    lazy var createItem = CreateBarItem(
         // "New Channel" with the channels on (#2230).
         destinations: CreateDestination.offered(channels: DebugFlags.isOn("-channels")),
         open: { [weak self] destination in self?.openCreate(destination) },
         signIn: { [weak self] in self?.onSignIn() }
     )
+
+    /// Kept to go on hearing of the post left unfinished (#3106).
+    var unfinishedPostObservation: AnyObject?
 
     /// Tabs paired with their `AppTab`, in bar order — the lookup `selectTab`
     /// resolves against. Every bar button is in here.
@@ -235,6 +239,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
 
     func start() {
         container.onUseSound = { [weak self] sound in self?.openCamera(with: sound) }
+        followUnfinishedPost()
         // A switch broadcasts this; reload the avatar so the Profile tab's icon
         // reflects whoever is now active.
         activeProfileSubscription = container.viewerEvents.onActiveProfileChange { [weak self] _ in

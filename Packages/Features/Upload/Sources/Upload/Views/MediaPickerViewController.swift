@@ -65,7 +65,35 @@ final class MediaPickerViewController: UIViewController {
     /// merged, never replaced, because a selection made in one album keeps its
     /// thumbnails in the tray after the viewer moves to another.
     private var itemsByID: [String: MediaLibraryItem] = [:]
-    private var selection = MediaPickerSelection()
+    private var selection = MediaPickerSelection() {
+        didSet { if selection != oldValue { onSelectionChange?(chosenItems) } }
+    }
+    private var chosenItems: [MediaLibraryItem] { selection.ids.compactMap { itemsByID[$0] } }
+
+    /// The flow's (#3106): the selection as it changes, Cancel, and "Drafts".
+    /// Without them (the send mode) Cancel asks on its own.
+    var onSelectionChange: (([MediaLibraryItem]) -> Void)?
+    var onCancel: (() -> Void)?
+    var onOpenDrafts: (() -> Void)?
+
+    /// A draft's pictures, chosen again. Before the screen is shown.
+    func restore(_ items: [MediaLibraryItem]) {
+        for item in items {
+            itemsByID[item.id] = item
+            if selection.order(of: item.id) == nil { selection.toggle(item.id) }
+        }
+        updateNextItem()
+    }
+
+    /// "Drafts (3)": a new item for each count, as "Next" is.
+    var draftCountObservation: DraftCountObservation?
+    var draftCount = 0 {
+        didSet {
+            guard draftCount != oldValue else { return }
+            draftsItem = makeDraftsItem()
+            setOwnTrailingBarItems(trailingItems, animated: viewIfLoaded?.window != nil)
+        }
+    }
 
     /// One page per album, in `albums` order. Built when the albums land,
     /// because `HorizontalPagerView` takes its pages at construction.
@@ -130,8 +158,10 @@ final class MediaPickerViewController: UIViewController {
         return item
     }
 
-    private lazy var draftsItem = BarItems.title(id: ItemID.drafts, title: "Drafts") { [weak self] in
-        self?.openDrafts()
+    private lazy var draftsItem = makeDraftsItem()
+    private func makeDraftsItem() -> UIBarButtonItem {
+        let title = draftCount == 0 ? "Drafts" : "Drafts (\(draftCount))"
+        return BarItems.title(id: ItemID.drafts, title: title) { [weak self] in self?.onOpenDrafts?() }
     }
 
     /// Right-to-left: the first item is the RIGHTMOST, so "Next" sits at the
@@ -183,6 +213,7 @@ final class MediaPickerViewController: UIViewController {
         configureTray()
         emptyState.isHidden = true
         emptyState.pin(to: view)
+        if !selection.isEmpty { settle(changed: nil, capChanged: false, animated: false) }
 
         // ⚠️ **THE WAIT IS NOT ALWAYS SHORT, AND IT IS NOT ALWAYS OURS.**
         // Reading the library takes a moment on a full device, and when the
@@ -347,6 +378,7 @@ final class MediaPickerViewController: UIViewController {
     /// is confirmed before it goes — full screen, there is no drag to stop
     /// at, and Cancel is the only way out.
     func cancel() {
+        if let onCancel { return onCancel() }
         guard !selection.isEmpty else {
             closePresentation()
             return
@@ -388,17 +420,13 @@ final class MediaPickerViewController: UIViewController {
         let title = selection.isEmpty ? nextTitle : "\(nextTitle) (\(selection.count))"
         if nextItem.title != title {
             nextItem = makeNextItem(title: title)
-            setOwnTrailingBarItems(trailingItems, animated: view.window != nil)
+            setOwnTrailingBarItems(trailingItems, animated: viewIfLoaded?.window != nil)
         }
         nextItem.isEnabled = !selection.isEmpty
     }
 
-    private func openDrafts() {
-        navigationController?.pushViewController(MediaDraftsViewController(), animated: true)
-    }
-
     private func goNext() {
-        let chosen = selection.ids.compactMap { itemsByID[$0] }
+        let chosen = chosenItems
         guard !chosen.isEmpty else { return }
         if let onChoose {
             nextItem.isEnabled = false
@@ -1143,63 +1171,6 @@ extension MediaPickerViewController {
     private func benchStamp(_ what: String) {
         let stamp = String(format: "%.3f", ProcessInfo.processInfo.systemUptime)
         FileHandle.standardError.write(Data("[bench] t=\(stamp) \(what)\n".utf8))
-    }
-}
-
-/// Per-frame intervals across a benched window.
-///
-/// ⚠️ **THIS EXISTS BECAUSE CUMULATIVE CPU MEASURED NOTHING.** App CPU and
-/// render-server CPU over the identical album walk came back 1.82s with the
-/// arrival animation against 2.04s without — the animated run LOWER — inside a
-/// run-to-run spread of 1.41-2.84s. The effect under investigation is GPU work
-/// (group opacity forcing an offscreen composite, path-less shadows, squircle
-/// masks), and on a simulator that lands on the Mac's GPU where those counters
-/// do not look. Frame duration is agnostic: a long frame is a long frame
-/// whichever unit produced it.
-///
-/// `NSObject` because `#selector` requires it; `@MainActor` because a
-/// `static let shared` of a non-Sendable class is an error under strict
-/// concurrency — and a display link's callbacks belong on the main run loop.
-@MainActor
-final class BenchFrameTimer: NSObject {
-    static let shared = BenchFrameTimer()
-
-    private var link: CADisplayLink?
-    private var last: CFTimeInterval = 0
-    private var deltas: [Double] = []
-
-    func start() {
-        link?.invalidate()
-        deltas.removeAll(keepingCapacity: true)
-        deltas.reserveCapacity(4096)
-        last = 0
-        let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-    }
-
-    @objc private func tick(_ link: CADisplayLink) {
-        if last > 0 { deltas.append(link.timestamp - last) }
-        last = link.timestamp
-    }
-
-    /// ⚠️ **THE DENOMINATOR IS IN THE LINE.** `frames=0` is a display link that
-    /// never ticked — a broken instrument — not a run with nothing to draw, and
-    /// the two must never read alike. An empty instrument has already passed for
-    /// a clean result four times on this branch.
-    func stop() -> String {
-        link?.invalidate()
-        link = nil
-        guard deltas.count > 1 else { return "frames=\(deltas.count) VOID-no-ticks" }
-        let sorted = deltas.sorted()
-        let mean = deltas.reduce(0, +) / Double(deltas.count)
-        let p95 = sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))]
-        let nominal = 1.0 / 60.0
-        let long = deltas.filter { $0 > nominal * 1.5 }.count
-        return String(
-            format: "frames=%ld mean=%.2fms p95=%.2fms max=%.2fms long=%ld",
-            deltas.count, mean * 1000, p95 * 1000, sorted[sorted.count - 1] * 1000, long
-        )
     }
 }
 #endif

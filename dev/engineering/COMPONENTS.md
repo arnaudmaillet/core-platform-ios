@@ -91,6 +91,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A fetched image | `ImagePipeline` | MediaCore | `ImageCachesOutsidePipelineGuardTests`, `UnsizedImageDecodesGuardTests` |
 | Observing a store's changes | `StoreChanges` | CoreStorage | `NotificationNameGuardTests` |
 | A cache of the viewer's data | `ViewerScoped` | AuthInterface | `ViewerScopedGuardTests` |
+| The author's drafts, of every kind, per profile and on this device: words and voices, and posts with media, whose folder holds the post, its files and its publish keys (#3106) | `PostDraftStore`, and `PostDraftStore.media` (`MediaDraftStore`, `MediaDraftWork`); a post in the making as it is stored: `StoredPost`, read with no view by `MediaPostFlow.restore`, written by `DraftKeeper` (Upload) | CoreStorage; Upload | `ViewerStoreGuardTests`; `StoredPostEditsTests` |
 | A handoff of a just-composed post | `ComposedPostChannel` | CoreModels | |
 | Who holds the sound | `AudioFocus` | CoreModels | |
 | A clip or a track that loops: no hole, a 25 ms fade each side of the seam (#3009) | `SeamlessLoop` (an `AVQueuePlayer` and a twin item) | MediaPlayback | |
@@ -130,6 +131,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A page with a hero header | HeroPage | HeroPage | `HeroPageArithmeticGuardTests` |
 | A round control in the banner's bottom-right corner, on the bar's margin line and concentric with the card, the name centred on it (the own profile's ✎, #2914); the band's identity row and foot radius follow the same line | `HeroHeaderView.setTrailingCornerAccessory(_:side:)`, `marginLine(forWidth:)`, `bandFootCornerRadius(forWidth:)` (`HeroHeaderCornerSlot`) | HeroPage | |
 | A card | `Surface.dressCard` | DesignSystem | `CardContractGuardTests` |
+| The Drafts list, one for every kind of draft (#3106) | `PostDraftsViewController`, through `TextPostScreenBuilding.makeDraftsScreen` | Feed | |
 | A toast | `Feedback` | DesignSystem | `ToastGuardTests` |
 | A loading state | `AppLoaderView`, `AppRefreshControl`, skeleton rows | DesignSystem | `StockSpinnerGuardTests`, `LoadingTextGuardTests` |
 | A button | `AppButton`, `AppIconButton` | DesignSystem | |

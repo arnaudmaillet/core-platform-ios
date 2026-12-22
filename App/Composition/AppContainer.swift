@@ -674,7 +674,8 @@ final class AppContainer {
     /// gallery read their counters through it.
     private(set) lazy var postCounters = PostCounterReader(client: Counter_V1_CounterServiceClient(client: authenticatedRPCClient))
 
-    /// The Text Post page's drafts: ONE store for the app's lifetime.
+    /// The drafts, of every kind (#3106): ONE store for the app's lifetime,
+    /// which the text composer, the upload flow and the "+" menu share.
     ///
     /// ⚠️ Built once here and handed to the feed builder, because
     /// `PostDraftStore()` reads and decodes its file in its init, and the

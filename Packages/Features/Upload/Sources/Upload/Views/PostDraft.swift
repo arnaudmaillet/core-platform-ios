@@ -1,56 +1,68 @@
 import CoreModels
+import CoreStorage
 import Foundation
+import MediaPlayback
 
-/// What the author has written and chosen, kept for as long as they are still in
-/// the flow.
+/// The post being made, as the flow's screens know it: what was chosen, what
+/// was done to it, and what was written about it.
 ///
-/// ⚠️ **THE FINALISATION SCREEN IS REBUILT EVERY TIME "NEXT" IS PRESSED.**
-/// `UploadFeatureBuilder` hands the editor a closure that constructs a fresh
-/// `NewPostViewController(items:fits:library:composer:)`, so going back pops that
-/// screen and destroys it, and coming forward again builds a new one. A caption
-/// typed before stepping back was never lost — it had nowhere to survive.
+/// ⚠️ **THE FINALISATION SCREEN IS REBUILT EVERY TIME "NEXT" IS PRESSED**, and
+/// so is the editor. What the author decided on either is written here at the
+/// same moment as on the screen, so stepping back and forward again finds it.
 ///
-/// ⚠️ **A REFERENCE TYPE, AND WRITTEN AS THE AUTHOR TYPES.** The alternative —
-/// snapshotting state in `viewWillDisappear` — misses every disappearance that is
-/// not a clean transition, which is the exact path that breaks today. The screen
-/// writes here at the same moments it writes its own properties, so there is no
-/// second source of truth to keep in step.
+/// ⚠️ **ONE PER FLOW, MADE WHERE THE FLOW'S CLOSURES ARE BUILT.** Inside a
+/// closure it would be made again at every "Next".
 ///
-/// ⚠️ **SESSION-SCOPED ON PURPOSE.** One instance is made where the flow's
-/// closures are built, so it lives exactly as long as the sheet and dies with it.
-/// Nothing is written to disk and nothing is held globally — "keep the state
-/// locally, do not store it at the application level" was the standing
-/// instruction, and a draft that outlived the sheet would break it.
-///
-/// `PostDraftStore` is a different thing entirely and must not be confused with
-/// this: it holds TEXT posts, and the "Save draft" button on this screen is drawn
-/// and inert because media drafts do not exist yet.
+/// ⚠️ **EVERY WRITE REACHES THE DISK (#3106).** `keeper` hears each change and
+/// writes the safety copy: a crash offers the post back, and "Save draft" is
+/// the same copy given a place in the list. `StoredPost` is its shape there.
 @MainActor
 final class PostDraft {
-    var title = ""
-    var caption = ""
-    var settings = NewPostViewController.Settings()
+    /// What was chosen, in the order it was chosen.
+    var items: [MediaLibraryItem] = [] { didSet { keeper?.draftChanged() } }
+    /// What the editor did to each of them; absent means untouched.
+    private(set) var edits: [String: MediaEdits] = [:] { didSet { keeper?.draftChanged() } }
+    /// The clips the camera holds, and what they are handed over wearing.
+    var take = DraftTake() { didSet { keeper?.draftChanged() } }
+    /// The sound the camera was opened with ("Use this sound").
+    var presetSound: VideoSoundtrack?
+
+    var title = "" { didSet { keeper?.draftChanged() } }
+    var caption = "" { didSet { keeper?.draftChanged() } }
+    var settings = NewPostViewController.Settings() { didSet { keeper?.draftChanged() } }
 
     /// ⚠️ **`nil` MEANS "THE AUTHOR NEVER CHOSE", NOT "NO COVER".** The screen's
     /// initialiser picks the first photo as a default, so a draft that stored
     /// that default could not be told apart from a real choice — and restoring it
     /// would be indistinguishable either way. Only an explicit pick is recorded,
     /// and the screen falls back to its own default when this is empty.
-    var coverID: String?
+    var coverID: String? { didSet { keeper?.draftChanged() } }
+
+    /// The post is on its way: closing the flow is not leaving work behind.
+    var isPublishing = false
+
+    /// The keys its publish goes out under, kept with it.
+    let keys = PublishKeyring()
+
+    /// Writes this post down as it is made. Weak: it holds the post.
+    weak var keeper: (any PostDraftKeeping)?
 
     /// Where the author wants the post on the map (#3100): the place they
     /// picked, if any, and how precisely others see it. A neighbourhood,
     /// anywhere known, until they say otherwise.
-    var placeChoice = PostPlaceChoice()
+    var placeChoice = PostPlaceChoice() { didSet { keeper?.draftChanged() } }
 
-    /// The place of an author who picked none, kept for every retry.
+    /// The place of an author who picked none, kept for every retry: after a
+    /// relaunch too, with the keys it is part of (`PublishKeyring.places`).
     private let places: PostPlaceKeeper
 
     /// What a post of `items`, in their order, is published with: the
     /// author's choice, its place filled in from the pictures or the device
     /// when they picked none.
     func place(for items: [MediaLibraryItem], in library: any MediaLibraryReading) -> PostPlaceChoice {
-        places.resolved(placeChoice, items: items, in: library)
+        places.kept = keys.places
+        defer { keys.places = places.kept }
+        return places.resolved(placeChoice, items: items, in: library)
     }
 
     /// The songs the editor imported for this post — the files themselves.
@@ -58,7 +70,7 @@ final class PostDraft {
     /// ⚠️ **HERE, AND NOT IN THE EDITOR, SO THEY OUTLIVE PUBLISHING.** The
     /// export reads a song while "Post" is working, and the sheet — with this
     /// draft — is dismissed only once the post is out. The files are deleted
-    /// when the draft goes.
+    /// when the draft goes; a stored copy has its own.
     let soundtrackFiles = TempFileBag()
 
     /// What the camera captured for this post — photographs, clips and the
@@ -74,4 +86,34 @@ final class PostDraft {
     init(placeSuggestions: PostPlaceSuggestions? = nil) {
         places = PostPlaceKeeper(placeSuggestions)
     }
+
+    /// Takes what the editor has decided about `items`. Another item's edits
+    /// stay: chosen again, it comes back as it was left.
+    func adopt(_ decided: [String: MediaEdits], for items: [MediaLibraryItem]) {
+        var next = edits
+        for item in items { next[item.id] = decided[item.id] }
+        if next != edits { edits = next }
+    }
+}
+
+/// A take in progress: its clips, and the look and the shape they are handed to
+/// the editor with.
+struct DraftTake: Equatable, Sendable {
+    var clips: [CaptureClip] = []
+    var ratio: CaptureRatio = .tall
+    var filter: MediaFilter = .original
+}
+
+/// Who writes a post down while it is made (`DraftKeeper`).
+@MainActor
+protocol PostDraftKeeping: AnyObject {
+    /// Something about the post changed.
+    func draftChanged()
+    /// "Save draft": the post joins the drafts, and the flow closes.
+    func saveDraft()
+    /// Waits until the post, and its keys, are on disk as they are now.
+    func flush() async
+    /// The publish failed once the flow had closed. Whether the post is kept
+    /// in the drafts, to be found there.
+    func publishFailedAfterClosing() -> Bool
 }

@@ -148,3 +148,13 @@ extension MediaLibraryReading {
     /// A library that knows no places (stand-ins).
     func place(for item: MediaLibraryItem.ID) -> PostPlace? { nil }
 }
+
+/// A library that can be asked for items it has not listed yet: what a draft
+/// kept by reference is opened from (#3106).
+@MainActor
+protocol MediaLibraryRecalling: MediaLibraryReading {
+    /// The items behind these identifiers, in no particular order, ready to be
+    /// asked for their pictures and files. One that has been deleted, or that
+    /// the viewer does not share with the app, is left out.
+    func recall(_ ids: [MediaLibraryItem.ID]) async -> [MediaLibraryItem]
+}
