@@ -91,7 +91,7 @@ struct SnapAuthorFollowTests {
         (.mutual, .friends, "Friends"),
         (.viewer, .handle, "@prof-2"),
         (.blocked, .handle, "@prof-2"),
-        (.requested, .handle, "@prof-2"),
+        (.requested, .requested, "Requested"),
     ])
     func eachRelationDrawsItsOwnLine(
         _ relation: FollowRelation, _ line: AuthorContextLine, _ words: String
