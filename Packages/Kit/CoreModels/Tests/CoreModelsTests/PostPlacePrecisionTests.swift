@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import CoreModels
 
-/// Posts placed at neighbourhood precision (#2930): a 13–17 member's always,
-/// everyone's by default; a place snaps to its neighbourhood's centre, never
-/// more than a cell's half-diagonal away, and a centre is its own.
+/// Posts placed at neighbourhood precision (#2930): a place snaps to its
+/// neighbourhood's centre, never more than a cell's half-diagonal away, and a
+/// centre is its own. Who gets which level is `PostPlaceRulesTests`'.
 struct PostPlacePrecisionTests {
     /// Metres between two points (haversine).
     private static func metres(
@@ -24,25 +24,6 @@ struct PostPlacePrecisionTests {
         let snapped = NeighbourhoodCell.centre(latitude: point.latitude, longitude: point.longitude)
         #expect(abs(snapped.latitude - centre.latitude) < 1e-9, "\(point) latitude \(snapped.latitude)")
         #expect(abs(snapped.longitude - centre.longitude) < 1e-9, "\(point) longitude \(snapped.longitude)")
-    }
-
-    // MARK: - The rule
-
-    @Test func aTeenAlwaysGetsNeighbourhoodPrecision() {
-        #expect(PostPlacePrecision.published(requested: .neighbourhood, isMinor: true) == .neighbourhood)
-        #expect(PostPlacePrecision.published(requested: .precise, isMinor: true) == .neighbourhood)
-    }
-
-    @Test func anAdultGetsNeighbourhoodByDefaultAndWhatTheyAskedOtherwise() {
-        #expect(PostPlacePrecision.published(requested: .neighbourhood, isMinor: false) == .neighbourhood)
-        #expect(PostPlacePrecision.published(requested: .precise, isMinor: false) == .precise)
-    }
-
-    @Test func precisePassesThePointAndNeighbourhoodSnapsIt() {
-        let eiffel = PostPlacePrecision.precise.point(latitude: 48.8584, longitude: 2.2945)
-        #expect(eiffel.latitude == 48.8584 && eiffel.longitude == 2.2945)
-        let snapped = PostPlacePrecision.neighbourhood.point(latitude: 48.8584, longitude: 2.2945)
-        #expect(abs(snapped.latitude - 48.85) < 1e-9 && abs(snapped.longitude - 2.285800671534) < 1e-9)
     }
 
     // MARK: - The cell, at known places

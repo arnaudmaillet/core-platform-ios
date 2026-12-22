@@ -83,10 +83,13 @@ struct TextPostAssembly {
         let commentsProvider = commentsProvider
         // A showcase (#2216): the same priming as a text post's; none
         // without `-channels`.
-        let publishShowcase: (@Sendable (String, PostEmbed, TextPostPlace?, AuthorSummary?) async throws -> FeedEntry)?
+        let publishShowcase: (@Sendable (String, PostEmbed, PostPlace?, AuthorSummary?) async throws -> FeedEntry)?
         if showsEmbeds {
             publishShowcase = { text, embed, place, author in
-                let entry = try await publisher.publishTextPost(text, embed: embed, place: place, as: author)
+                // The screen shows the place, or that there is none: with
+                // none the post is off the map, never placed on its own.
+                let choice = place.map { PostPlaceChoice(place: $0) } ?? .offMap
+                let entry = try await publisher.publishTextPost(text, embed: embed, place: choice, as: author)
                 await repository.remember(entry)
                 commentsProvider?.seedTopComments([], for: entry.post.id)
                 return entry

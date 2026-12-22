@@ -12,6 +12,7 @@ import MediaPlaybackFixtures
 #endif
 import FeedInterface
 import Foundation
+import Maps
 import MediaCore
 import UIKit
 import Upload
@@ -45,8 +46,26 @@ extension AppContainer {
     var uploadBuilder: UploadFeatureBuilder {
         UploadFeatureBuilder(
             composer: postComposer, textPostScreens: { [unowned self] in self.feedFeature },
-            fakeLibraryClips: Self.fakeLibraryClips
+            fakeLibraryClips: Self.fakeLibraryClips, placeSuggestions: placeSuggestions
         )
+    }
+
+    /// The place a post gets when its author picked none (#3100): its
+    /// pictures', else the device's. Mock mode only until the author sees it
+    /// before publishing (#3102, the "On the map" row): people allowed their
+    /// location for the map, and a real post must not place itself unseen.
+    private var placeSuggestions: PostPlaceSuggestions? {
+        guard environment.isMock else { return nil }
+        return PostPlaceSuggestions(device: { [currentCountry] in
+            currentCountry.currentPlace.map { PostPlace(latitude: $0.latitude, longitude: $0.longitude) }
+        })
+    }
+
+    /// The cities and countries a post's place becomes at those levels
+    /// (#3100): the countries from the app's borders. City level is offered
+    /// by the mock alone, so the known cities are the mock's.
+    static let postPlaceAreas = PostPlaceAreas(cities: []) { latitude, longitude in
+        CountryAtlas.shared.postArea(latitude: latitude, longitude: longitude)
     }
 
     /// `-upload-fake-library`'s clips (DEBUG): the mock's synthesised ones
@@ -98,7 +117,12 @@ extension AppContainer {
                 // The author's just-published clips (#898): the app's one.
                 publishedVideos: publishedVideos,
                 // A teen's place is a neighbourhood's, always (#2930).
-                isMinor: { [teenProtections] in teenProtections.isMinor }
+                isMinor: { [teenProtections] in teenProtections.isMinor },
+                placeAreas: Self.postPlaceAreas,
+                // The server holds a post's point, not its level, until
+                // core-platform-backend#1014: City and Country exist in mock
+                // mode only (`PostPlaceRules.offered`).
+                serverKeepsPlaceLevels: environment.isMock
             )
             cachedPostComposer = composer
             return composer

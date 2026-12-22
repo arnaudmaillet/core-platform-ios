@@ -55,11 +55,12 @@ public extension Notification.Name {
 /// - **Approximate on purpose**: `kCLLocationAccuracyReduced` (and
 ///   `NSLocationDefaultAccuracyReduced` in the Info.plist) — borders are
 ///   kilometres wide, and a precise fix is more than the question needs.
-/// - **Only the code leaves**: the coordinate is turned into a country on the
-///   device (`CountryAtlas.country(owning:)`). Nothing here sends anything
-///   anywhere. The last (approximate) fix stays in memory only, for the map
-///   to open on the viewer's own area after a long absence (#2938): never
-///   stored, never sent.
+/// - **Only the code leaves for the map**: the coordinate is turned into a
+///   country on the device (`CountryAtlas.country(owning:)`). Nothing here
+///   sends anything anywhere. The last (approximate) fix stays in memory
+///   only, never stored: for the map to open on the viewer's own area after a
+///   long absence (#2938), and for a post its author placed nowhere, sent
+///   then at that post's level and no finer (#3100, `PostPlaceRules.sent`).
 /// - **Kept current**: re-read at every foreground and on significant
 ///   location changes, so travelling opens the new country and the one left
 ///   behind closes again (decision 10) — the current country is never

@@ -35,8 +35,8 @@ public typealias FakeLibraryClips = @Sendable (_ seconds: Double) -> any VideoSo
 /// settings — which publishes through `PostComposer`.
 ///
 /// ⚠️ **THAT LAST SCREEN DRAWS MORE THAN THE CONTRACT CARRIES, ON PURPOSE.**
-/// Of what it offers, only the media, their ORDER (the cover) and the caption
-/// reach the server; the title and the six settings are honoured by the screen
+/// Of what it offers, only the media, their ORDER (the cover), the caption and
+/// the post's place on the map reach the server; the title and the six settings are honoured by the screen
 /// alone and say so on it (`dev/BACKEND_GAPS.md` §21, §22). Read that screen's
 /// own comment before wiring anything there to a field that does not exist.
 @MainActor
@@ -49,12 +49,17 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
     /// The made-up library's clips; nil outside the mock. Internal: the send
     /// picker's library (`UploadFeatureBuilder+Send`) reads it too.
     let fakeLibraryClips: FakeLibraryClips?
+    /// Where a post stands when its author picked no place (#3100); nil in a
+    /// build whose screens don't show it yet.
+    private let placeSuggestions: PostPlaceSuggestions?
 
     public init(
         composer: any PostComposing,
         textPostScreens: @escaping () -> any TextPostScreenBuilding,
-        fakeLibraryClips: FakeLibraryClips?
+        fakeLibraryClips: FakeLibraryClips?,
+        placeSuggestions: PostPlaceSuggestions?
     ) {
+        self.placeSuggestions = placeSuggestions
         self.composer = composer
         self.textPostScreens = textPostScreens
         self.fakeLibraryClips = fakeLibraryClips
@@ -82,7 +87,7 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
         // again on every call and would reproduce the very bug it fixes while
         // looking exactly like the fix. It lives as long as this sheet and dies
         // with it — session-scoped, nothing on disk, nothing global.
-        let draft = PostDraft()
+        let draft = PostDraft(placeSuggestions: placeSuggestions)
         let picker = makePicker(library: library, draft: draft)
         // ⚠️ NOT A PLAIN `UINavigationController`: UIKit's full-width back-swipe
         // would let a drag anywhere on the screen leave the flow, and this one is
@@ -120,12 +125,12 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
     ///   every clip the author takes, in the editor they land on; they can
     ///   still change or remove it there.
     public func makeCameraViewController(soundtrack: VideoSoundtrack? = nil) -> UIViewController {
-        let draft = PostDraft()
+        let draft = PostDraft(placeSuggestions: placeSuggestions)
         // Captures left by a process that died with a camera sheet up — this
         // draft's own folder is already registered, so it is spared.
         CaptureFolder.sweepOrphans()
         UploadMediaFile.sweepOrphans()
-        let captures = CapturedMediaLibrary()
+        let captures = CapturedMediaLibrary(places: placeSuggestions)
         let recents = makeLibrary()
         let composer = self.composer
         let camera = CaptureViewController(
@@ -222,7 +227,7 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
 
     /// "Text Post" — a post with no media, written on its own page.
     public func makeTextPostViewController() -> UIViewController {
-        textPostScreens().makeTextPostScreen(publisher: ComposerTextPostPublisher(composer: composer))
+        textPostScreens().makeTextPostScreen(publisher: makeTextPostPublisher())
     }
 
     /// "Share as a Post" on a channel (#2216): the same Text Post screen,
@@ -230,8 +235,13 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
     /// pipeline — the card and an optional place ride the create request.
     public func makeShowcaseComposer(attaching embed: PostEmbed) -> UIViewController {
         textPostScreens().makeTextPostScreen(
-            publisher: ComposerTextPostPublisher(composer: composer), attaching: embed
+            publisher: makeTextPostPublisher(), attaching: embed
         )
+    }
+
+    /// One per screen: its retries share a key and a place.
+    private func makeTextPostPublisher() -> ComposerTextPostPublisher {
+        ComposerTextPostPublisher(composer: composer, places: PostPlaceKeeper(placeSuggestions))
     }
 
     private static func pendingMessage(for chosen: [MediaLibraryItem]) -> String {

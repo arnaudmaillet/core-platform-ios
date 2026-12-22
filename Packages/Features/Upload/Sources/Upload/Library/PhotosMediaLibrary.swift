@@ -1,6 +1,7 @@
 // `AVURLAsset`, `AVAssetExportPresetPassthrough` — what a picked video is
 // flattened into a file with. Photos re-exports neither.
 import AVFoundation
+import CoreModels
 // `UploadMediaFile`: what a flattened clip is written into, and owned by (#898).
 import MediaPlayback
 import Photos
@@ -254,6 +255,12 @@ final class PhotosMediaLibrary: MediaLibraryReading {
             }
         }
         return boxed?.image
+    }
+
+    // MARK: - Places
+
+    func place(for item: MediaLibraryItem.ID) -> PostPlace? {
+        PostPlace(assetsByID[item]?.location)
     }
 
     // MARK: - Video files
