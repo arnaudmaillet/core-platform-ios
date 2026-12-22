@@ -20,9 +20,12 @@ extension MockSocialDataset {
         return Self.seededVoice(rank: rank)
     }
 
+    /// Whether the text post at `rank` speaks.
+    static func speaks(rank: Int) -> Bool { rank % 5 == 2 }
+
     /// The pick itself, for the text post at `rank`.
     static func seededVoice(rank: Int) -> (voice: PostVoice, keepsText: Bool)? {
-        guard rank % 5 == 2 else { return nil }
+        guard speaks(rank: rank) else { return nil }
         let turn = rank / 5
         let ids = MockVoiceCatalog.postVoiceIDs
         guard let voice = MockVoiceCatalog.shared.postVoice(id: ids[turn % ids.count]) else { return nil }

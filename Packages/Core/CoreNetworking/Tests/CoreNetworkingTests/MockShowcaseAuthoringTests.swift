@@ -85,7 +85,9 @@ struct MockShowcaseAuthoringTests {
         let channel = try #require(PostEmbedWire.embed(in: view)?.channel)
         #expect(channel.conversationID == ConversationID("ch-harbour"))
         #expect(view.hasLocation)
-        #expect(view.location.lat == Self.bercy.lat && view.location.lng == Self.bercy.lng)
+        // Created with no level: a neighbourhood's (#3101), on the post as on
+        // the map, whatever point the request sent.
+        #expect(view.location.lat == Self.bercyCell.lat && view.location.lng == Self.bercyCell.lng)
     }
 
     /// Served hydrated, as a seeded showcase is: the card shows the viewer's
@@ -143,10 +145,10 @@ struct MockShowcaseAuthoringTests {
         #expect(!view.hasLocation)
     }
 
-    /// The map's posts, the seeded ones too, are served at neighbourhood
-    /// precision (#2930, core-platform-backend#1007): every pin stands on its
-    /// cell's centre, never on the point it was made at.
-    @Test func everyPinIsServedAtNeighbourhoodPrecision() async throws {
+    /// Every pin whose author chose nothing finer stands on its
+    /// neighbourhood's centre (#2930, core-platform-backend#1007), never on
+    /// the point it was made at. The other levels: `MockPostMapLevelTests`.
+    @Test func everyNeighbourhoodPinIsServedAtItsCell() async throws {
         let backend = backend()
         var request = GeoDiscovery_V1_QueryTileRequest()
         var box = GeoDiscovery_V1_Viewport()
@@ -158,6 +160,7 @@ struct MockShowcaseAuthoringTests {
         request.zoomLevel = 2
         let pins = try await GeoDiscovery_V1_GeoDiscoveryServiceClient(client: backend.makeRPCClient())
             .queryTile(request: request, headers: [:]).result.get().pins
+            .filter { PostPlaceWire.level(in: $0) == .neighbourhood }
         #expect(!pins.isEmpty)
         for pin in pins {
             let cell = NeighbourhoodCell.centre(latitude: pin.lat, longitude: pin.lng)
