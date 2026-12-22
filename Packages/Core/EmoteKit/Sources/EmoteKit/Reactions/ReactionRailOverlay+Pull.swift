@@ -3,11 +3,12 @@ import UIKit
 
 /// The pull into the full panel (#3078), Telegram's (`ReactionPanelPull`
 /// has the measures): a downward drag — the long press's finger carrying
-/// on, or a new touch on the dimmed page or on the rail — moves the ♥ down
-/// with the scroll view's resistance and stretches the rail after it, both
-/// ways, 1:1 with the finger; past the threshold the card grows, lifted
-/// short of it everything springs back. Reduce Motion: nothing stretches;
-/// the threshold's travel cross-fades the rail into the panel.
+/// on, or a new touch on the dimmed page or on the rail — stretches the
+/// rail down with the scroll view's resistance, both ways, 1:1 with the
+/// finger (the preview above it stays: nothing stands under the rail since
+/// #3086); past the threshold the card grows, lifted short of it the rail
+/// springs back. Reduce Motion: nothing stretches; the threshold's travel
+/// cross-fades the rail into the panel.
 extension ReactionRailOverlay {
     /// A pull may start: the rail is up, offers the panel, and the panel is
     /// not up yet.
@@ -105,14 +106,13 @@ extension ReactionRailOverlay {
         }
     }
 
-    /// The rail stretched `offset` down and the ♥ moved with it.
+    /// The rail stretched `offset` down, its top kept.
     func applyStretch(_ offset: CGFloat) {
         rail.setStretch(offset)
         rail.frame.size = rail.railSize
-        lifted.frame = liftedRest.offsetBy(dx: 0, dy: max(0, offset))
     }
 
-    /// Lifted short of the threshold: the rail and the ♥ spring back.
+    /// Lifted short of the threshold: the rail springs back.
     private func springBackToRest() {
         pullTravel = 0
         let from = rail.stretch

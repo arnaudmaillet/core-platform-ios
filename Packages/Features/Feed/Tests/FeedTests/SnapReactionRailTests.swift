@@ -14,9 +14,10 @@ import UIKit
 
 /// The post pages' reaction rail (#3077): a long press on ♥ — the media
 /// page's author line, the text page's card — opens it for the page's post;
-/// it shows the post's most used emotes with their counts, completed by the
-/// viewer's recents and the default list; a tap reacts once, the page's way,
-/// and the pager is held while it is up. Its ❤️ is the page's ♥ (the owner,
+/// its row (#3086) is ❤️, then every emote counted at least once, most
+/// counted first, then the viewer's recents and the default list to fill
+/// it; a tap reacts once, the page's way, and the pager is held while it is
+/// up. Its ❤️ is the page's ♥ (the owner,
 /// 2026-12-21): the like count, the viewer's like, the ♥'s own tap. The full
 /// panel (#3078): offered by the chevron and the pull, the hold's finger
 /// handed over, the post's reactions leading it (the rail's slots, ❤️ in
@@ -106,37 +107,39 @@ struct SnapReactionRailTests {
 
     // MARK: - What it shows
 
-    /// The post's most used emotes, most counted first (ties keep the
-    /// wheel's order), each with its count; no ❤️ — the page's ♥ is the like.
-    @Test func theRailShowsThePostsMostUsedEmotesFirstWithTheirCounts() {
+    /// Every emote the post was given, most counted first (ties keep the
+    /// wheel's order), each with its count — no limit since #3086, the row
+    /// scrolls; no ❤️ — the like leads the row on its own.
+    @Test func theRowShowsEveryCountedEmoteMostCountedFirst() {
         let pool = SnapShortcutRailView.reactionPool().filter { $0.id != SnapQuickComment.heartID }
         let counts = [
             pool[4].id: 900, pool[1].id: 30, pool[2].id: 30, pool[9].id: 1_200, SnapQuickComment.heartID: 5_000,
         ]
         var allCounted: [String: Int] = [:]
         for (index, emote) in pool.enumerated() { allCounted[emote.id] = 100 - index }
-        let rail = Self.source(counts: counts).rail(for: PostID("p"))
-        #expect(rail.prefix(4).map(\.emote.id) == [pool[9].id, pool[4].id, pool[1].id, pool[2].id])
-        #expect(rail.prefix(4).map(\.count) == [1_200, 900, 30, 30])
-        #expect(!rail.contains { $0.emote.id == SnapQuickComment.heartID }, "the ❤️ sits beside the ♥")
-        let full = Self.source(counts: allCounted).rail(for: PostID("p"))
-        #expect(full.count == ReactionRailLayout.maxEmotes, "more than seven, or fewer")
-        #expect(full.map(\.emote.id) == pool.prefix(7).map(\.id))
+        let row = Self.source(counts: counts).reactions(for: PostID("p"), filling: 8)
+        #expect(row.prefix(4).map(\.emote.id) == [pool[9].id, pool[4].id, pool[1].id, pool[2].id])
+        #expect(row.prefix(4).map(\.count) == [1_200, 900, 30, 30])
+        #expect(!row.contains { $0.emote.id == SnapQuickComment.heartID }, "❤️ among the reactions")
+        let full = Self.source(counts: allCounted).reactions(for: PostID("p"), filling: 8)
+        #expect(full.count == pool.count, "the row is cut: \(full.count) of \(pool.count) counted")
+        #expect(full.map(\.emote.id) == pool.map(\.id))
+        #expect(full.allSatisfy { ($0.count ?? 0) >= 1 }, "a filler among more counted than the row's places")
     }
 
-    /// Fewer than seven used: the viewer's recents, then the default list,
-    /// with no count, each emote once.
+    /// Fewer counted than the row's places: the viewer's recents, then the
+    /// default list, with no count, each emote once — as before #3086.
     @Test func freeSlotsTakeTheRecentsThenTheDefaultsWithNoCount() {
         let pool = SnapShortcutRailView.reactionPool().filter { $0.id != SnapQuickComment.heartID }
         let recent = "noto:1f62e"
-        let rail = Self.source(counts: [pool[3].id: 8], recents: Self.recents([recent, pool[3].id]))
-            .rail(for: PostID("p"))
-        #expect(rail.count == ReactionRailLayout.maxEmotes)
-        #expect(rail[0].emote.id == pool[3].id && rail[0].count == 8)
-        #expect(rail[1].emote.id == recent && rail[1].count == nil, "the recent did not take the first free slot")
-        #expect(Array(rail.dropFirst(2).map(\.emote.id)) == pool.filter { $0.id != pool[3].id }.prefix(5).map(\.id))
-        #expect(Set(rail.map(\.emote.id)).count == rail.count, "an emote shows twice")
-        #expect(rail.dropFirst().allSatisfy { $0.count == nil })
+        let row = Self.source(counts: [pool[3].id: 8], recents: Self.recents([recent, pool[3].id]))
+            .reactions(for: PostID("p"), filling: 8)
+        #expect(row.count == 8)
+        #expect(row[0].emote.id == pool[3].id && row[0].count == 8)
+        #expect(row[1].emote.id == recent && row[1].count == nil, "the recent did not take the first free slot")
+        #expect(Array(row.dropFirst(2).map(\.emote.id)) == pool.filter { $0.id != pool[3].id }.prefix(6).map(\.id))
+        #expect(Set(row.map(\.emote.id)).count == row.count, "an emote shows twice")
+        #expect(row.dropFirst().allSatisfy { $0.count == nil })
     }
 
     /// A reaction counts one more and wears the viewer's tint on the next
@@ -145,13 +148,16 @@ struct SnapReactionRailTests {
         let pool = SnapShortcutRailView.reactionPool().filter { $0.id != SnapQuickComment.heartID }
         let source = Self.source(counts: [pool[0].id: 4, pool[1].id: 4])
         source.didReact(pool[1], on: PostID("p"))
-        let rail = source.rail(for: PostID("p"))
-        #expect(rail[0].emote == pool[1] && rail[0].count == 5 && rail[0].isMine)
-        #expect(rail[1].emote == pool[0] && !rail[1].isMine)
+        let row = source.reactions(for: PostID("p"), filling: 8)
+        #expect(row[0].emote == pool[1] && row[0].count == 5 && row[0].isMine)
+        #expect(row[1].emote == pool[0] && !row[1].isMine)
         let other = try #require(EmoteCatalog.shared.emote(id: "noto:1f62e"))
         source.didReact(other, on: PostID("p"))
-        #expect(source.rail(for: PostID("p")).contains { $0.emote == other && $0.count == 1 && $0.isMine })
-        #expect(source.rail(for: PostID("q")).allSatisfy { !$0.isMine }, "a reaction reached another post")
+        #expect(source.reactions(for: PostID("p"), filling: 8).contains {
+            $0.emote == other && $0.count == 1 && $0.isMine
+        })
+        let elsewhere = source.reactions(for: PostID("q"), filling: 8)
+        #expect(elsewhere.allSatisfy { !$0.isMine }, "a reaction reached another post")
     }
 
     // MARK: - Reacting
@@ -168,9 +174,8 @@ struct SnapReactionRailTests {
             let source = Self.source(counts: [:])
             let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: Self.recents())
             rail.reducesMotion = { true }
-            let held = ReactionRailOverlay.Source(view: pressed, lift: pressed.bounds, anchor: pressed.bounds)
             var liked = 0
-            rail.open(for: PostID("p"), from: held) { liked += 1 }
+            rail.open(for: PostID("p"), from: pressed) { liked += 1 }
             #expect(rail.isOpen)
             #expect(screen.pagerScrollLock.holders.contains(.reactionRail), "the page can swipe under the rail")
             let overlay = try #require(rail.debugOverlay)
@@ -180,7 +185,7 @@ struct SnapReactionRailTests {
             overlay.rail.debugTap(index)
             #expect(liked == 0, "a reaction liked the post")
             #expect(screen.reactions == ["\(first.emote.insertionText)→p"], "the tap did not react exactly once")
-            #expect(source.rail(for: PostID("p")).contains { $0.emote == first.emote && $0.isMine })
+            #expect(source.reactions(for: PostID("p"), filling: 8).contains { $0.emote == first.emote && $0.isMine })
             #expect(await settle { !rail.isOpen }, "the rail did not close after the reaction")
             // Let go once the rail's fade has ended.
             #expect(await settle { !screen.pagerScrollLock.holders.contains(.reactionRail) }, "the pager stays held")
@@ -196,28 +201,29 @@ struct SnapReactionRailTests {
             window.rootViewController = screen
             let pressed = UIView(frame: CGRect(x: 250, y: 760, width: 44, height: 44))
             screen.view.addSubview(pressed)
-            let held = ReactionRailOverlay.Source(view: pressed, lift: pressed.bounds, anchor: pressed.bounds)
             let source = Self.source(counts: [:])
             let rail = SnapReactionRail(
                 host: screen, source: source, engine: .shared, recents: Self.recents(), togglesReactions: true
             )
             rail.reducesMotion = { true }
-            rail.open(for: PostID("p"), from: held) {}
+            rail.open(for: PostID("p"), from: pressed) {}
             let overlay = try #require(rail.debugOverlay)
             let index = try #require(overlay.rail.items.firstIndex { !$0.isLike })
             let emote = overlay.rail.items[index].emote
             overlay.rail.debugTap(index)
             #expect(screen.reactions.isEmpty, "a reaction was posted as a comment")
-            #expect(source.rail(for: PostID("p")).contains { $0.emote == emote && $0.isMine && $0.count == 1 })
+            let given = source.reactions(for: PostID("p"), filling: 8)
+            #expect(given.contains { $0.emote == emote && $0.isMine && $0.count == 1 })
             #expect(await settle { !rail.isOpen })
 
-            rail.open(for: PostID("p"), from: held) {}
+            rail.open(for: PostID("p"), from: pressed) {}
             let again = try #require(rail.debugOverlay)
             let mine = try #require(again.rail.items.firstIndex { $0.emote == emote })
             #expect(again.rail.items[mine].isMine, "the viewer's emote is not tinted on the next opening")
             again.rail.debugTap(mine)
             #expect(again.rail.items[mine].isMine == false && again.rail.items[mine].count == 0)
-            #expect(!source.rail(for: PostID("p")).contains { $0.emote == emote && $0.isMine }, "it was not taken back")
+            let taken = source.reactions(for: PostID("p"), filling: 8)
+            #expect(!taken.contains { $0.emote == emote && $0.isMine }, "it was not taken back")
             #expect(screen.reactions.isEmpty)
             #expect(await settle { !rail.isOpen })
 
@@ -226,7 +232,7 @@ struct SnapReactionRailTests {
                 togglesReactions: false
             )
             before.reducesMotion = { true }
-            before.open(for: PostID("p"), from: held) {}
+            before.open(for: PostID("p"), from: pressed) {}
             let old = try #require(before.debugOverlay)
             let first = try #require(old.rail.items.firstIndex { !$0.isLike })
             old.rail.debugTap(first)
@@ -237,23 +243,34 @@ struct SnapReactionRailTests {
 
     // MARK: - ❤️, the page's like
 
-    /// ❤️ leads the rail's slots as the page's like — the like count and the
-    /// viewer's like, the host's — with the post's six most used emotes; no
-    /// other ❤️.
-    @Test func theRailsHeartIsThePagesLikeBesideSixEmotes() async throws {
+    /// The row (#3086): ❤️ first as the page's like — the like count and
+    /// the viewer's like, the host's — then every counted emote, however
+    /// many, then the fillers up to the panel's row; no other ❤️.
+    @Test func theRowIsTheLikeThenEveryCountedEmoteThenTheFillers() async throws {
         try await hosting { window in
             let screen = Screen()
             window.rootViewController = screen
             screen.like = SnapReactionRail.LikeState(count: 1_240, liked: true)
+            let pool = SnapShortcutRailView.reactionPool().filter { $0.id != SnapQuickComment.heartID }
+            var counts: [String: Int] = [:]
+            for (index, emote) in pool.prefix(12).enumerated() { counts[emote.id] = 50 - index }
             let rail = SnapReactionRail(
-                host: screen, source: Self.source(counts: [:]), engine: .shared, recents: Self.recents()
+                host: screen, source: Self.source(counts: counts), engine: .shared, recents: Self.recents()
             )
-            let items = rail.items(for: PostID("p"))
-            #expect(items.count == ReactionRailLayout.maxEmotes)
+            let columns = ReactionRailLayout.columns(availableWidth: 440 - 2 * ReactionRailLayout.screenMargin)
+            let items = rail.items(for: PostID("p"), columns: columns)
             let like = try #require(items.first)
             #expect(like.isLike && like.emote.id == SnapQuickComment.heartID)
             #expect(like.count == 1_240 && like.isMine, "❤️ is not the page's like")
+            #expect(items.count == 13, "not every counted emote: \(items.count)")
+            #expect(items.dropFirst().map(\.count) == (0..<12).map { Optional(50 - $0) }, "not most counted first")
             #expect(items.dropFirst().allSatisfy { !$0.isLike && $0.emote.id != SnapQuickComment.heartID })
+            let few = SnapReactionRail(
+                host: screen, source: Self.source(counts: [pool[5].id: 3]), engine: .shared, recents: Self.recents()
+            ).items(for: PostID("p"), columns: columns)
+            #expect(few.count == columns, "the fillers do not complete the row")
+            #expect(few[1].emote == pool[5] && few[1].count == 3)
+            #expect(few.dropFirst(2).allSatisfy { $0.count == nil })
         }
     }
 
@@ -271,9 +288,8 @@ struct SnapReactionRailTests {
                 host: screen, source: Self.source(counts: [:]), engine: .shared, recents: Self.recents()
             )
             rail.reducesMotion = { true }
-            let held = ReactionRailOverlay.Source(view: pressed, lift: pressed.bounds, anchor: pressed.bounds)
             var liked = 0
-            rail.open(for: PostID("p"), from: held) {
+            rail.open(for: PostID("p"), from: pressed) {
                 liked += 1
                 screen.like = SnapReactionRail.LikeState(count: 15, liked: true)
             }
@@ -359,6 +375,10 @@ struct SnapReactionRailTests {
             feed.reactionRail.reducesMotion = { true }
             hold()
             #expect(feed.reactionRail.debugOpenings == [PostID("t")])
+            // The card lifts (#3086): its still, from where the page shows it.
+            let lifted = try #require(feed.reactionRail.preview, "the card did not lift")
+            #expect(lifted.content.visibleFrame == cell.card.convert(cell.card.bounds, to: nil))
+            #expect(feed.reactionRail.debugOverlay?.debugPreviewCopy is UIImageView)
             // ❤️'s tap is the chip's: one stake of its amount.
             let overlay = try #require(feed.reactionRail.debugOverlay)
             overlay.rail.debugTap(try #require(overlay.rail.likeIndex))
@@ -371,8 +391,8 @@ struct SnapReactionRailTests {
     // MARK: - The full panel (#3078)
 
     /// The rail offers the panel — the chevron, the pull — and the panel's
-    /// first section is the post's reactions, a row of them, the rail's
-    /// seven leading in the same order, ❤️ in its place among them.
+    /// first row is the rail's row (#3086): the same emotes in the same
+    /// order, ❤️ first.
     @Test func theRailOffersThePanelWithThePostsReactionsLeadingIt() async throws {
         try await hosting { window in
             let screen = Screen()
@@ -383,16 +403,15 @@ struct SnapReactionRailTests {
             let source = Self.source(counts: [pool[2].id: 40, pool[5].id: 9])
             let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: Self.recents())
             rail.reducesMotion = { true }
-            rail.open(for: PostID("p"), from: ReactionRailOverlay.Source(
-                view: pressed, lift: pressed.bounds, anchor: pressed.bounds
-            )) {}
+            rail.open(for: PostID("p"), from: pressed) {}
             let overlay = try #require(rail.debugOverlay)
             #expect(overlay.showsExpandButton && overlay.rail.debugExpandShown, "no chevron, no pull")
-            let row = overlay.leadingRow(limit: 8)
-            #expect(Array(row.prefix(7)) == overlay.rail.items, "the rail's emotes do not lead the panel")
-            #expect(row.count == 8 && row.filter(\.isLike).count == 1, "❤️ is not in the panel's row, once")
-            let reactions = source.reactions(for: PostID("p"), limit: 7)
-            #expect(row.filter { !$0.isLike } == reactions, "the post's reactions are not the row's, in order")
+            let row = overlay.leadingRow()
+            #expect(row == overlay.rail.items, "the panel's first row is not the rail's")
+            #expect(row.first?.isLike == true && row.filter(\.isLike).count == 1, "❤️ does not lead the row, once")
+            let columns = overlay.rail.layout.slotCount
+            let reactions = source.reactions(for: PostID("p"), filling: columns - 1)
+            #expect(Array(row.dropFirst()) == reactions, "the post's reactions are not the row's, in order")
             #expect(reactions.first?.emote == pool[2] && reactions.first?.count == 40)
             rail.close(animated: false)
             #expect(await settle { !rail.isOpen })
@@ -412,15 +431,13 @@ struct SnapReactionRailTests {
             let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: recents)
             rail.reducesMotion = { true }
             var liked = 0
-            rail.open(for: PostID("p"), from: ReactionRailOverlay.Source(
-                view: pressed, lift: pressed.bounds, anchor: pressed.bounds
-            )) { liked += 1 }
+            rail.open(for: PostID("p"), from: pressed) { liked += 1 }
             let overlay = try #require(rail.debugOverlay)
             overlay.expand()
             #expect(overlay.isExpanded)
             #expect(overlay.debugPanel != nil)
-            // The panel's first section is the rail's row, then the source's next.
-            let row = overlay.leadingRow(limit: 8)
+            // The panel's first section is the rail's row.
+            let row = overlay.leadingRow()
             let index = try #require(row.indices.dropFirst(2).first { !row[$0].isLike })
             let picked = row[index].emote
             overlay.debugPick(at: IndexPath(item: index, section: 0))
@@ -447,9 +464,7 @@ struct SnapReactionRailTests {
             )
             rail.reducesMotion = { true }
             var liked = 0
-            rail.open(for: PostID("p"), from: ReactionRailOverlay.Source(
-                view: pressed, lift: pressed.bounds, anchor: pressed.bounds
-            )) {
+            rail.open(for: PostID("p"), from: pressed) {
                 liked += 1
                 screen.like = SnapReactionRail.LikeState(count: 15, liked: true)
             }

@@ -130,7 +130,9 @@ struct SimulatedReactionToggleTests {
         let source = self.source()
         let pool = source.pool
         let post = PostID("p")
-        func item(_ emote: Emote) -> ReactionRailItem? { source.rail(for: post).first { $0.emote == emote } }
+        func item(_ emote: Emote) -> ReactionRailItem? {
+            source.reactions(for: post, filling: 8).first { $0.emote == emote }
+        }
 
         #expect(source.toggleReaction(pool[0], on: post))
         #expect(source.toggleReaction(pool[1], on: post))
@@ -144,6 +146,7 @@ struct SimulatedReactionToggleTests {
         source.toggleReaction(pool[0], on: post)
         source.toggleReaction(pool[0], on: post)
         #expect(item(pool[0])?.count == 5 && item(pool[0])?.isMine == true)
-        #expect(source.rail(for: PostID("q")).allSatisfy { !$0.isMine }, "a reaction reached another post")
+        let elsewhere = source.reactions(for: PostID("q"), filling: 8)
+        #expect(elsewhere.allSatisfy { !$0.isMine }, "a reaction reached another post")
     }
 }

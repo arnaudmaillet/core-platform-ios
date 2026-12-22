@@ -82,13 +82,13 @@ public struct ReactionPanelPull: Equatable, Sendable {
 /// | the category bar last (+0.16 s), sliding 7 pt as it fades in | the section bar (`barDelay`, `barFade`, `barSlide`) |
 /// | a tap outside: the card fades, the blur lifts, the content returns (0.17–0.18 s) | `ReactionRailUnfurl.closeDuration` |
 ///
-/// **Where it stands** (the issue: our ♥ sits low, unlike a message in mid
-/// chat): the card keeps the rail's left edge and width, and its first row
-/// stays where the rail's emotes are — its top grows up by the title above
-/// them. It grows down from there; once its bottom would pass the bottom
-/// safe area less 16 pt, it grows up instead, the first row moving up with
-/// it, so the whole panel always fits; it is never taller than the room
-/// under the top safe area.
+/// **Where it stands** (the issue: our rail sits low, unlike Telegram's in
+/// mid chat): the card keeps the rail's left edge and width — the screen's
+/// since #3086 — and its first row stays where the rail's emotes are: its
+/// top grows up by the title above them. It grows down from there; once its
+/// bottom would pass the bottom safe area less 16 pt, it grows up instead,
+/// the first row moving up with it, so the whole panel always fits; it is
+/// never taller than the room under the top safe area.
 public enum ReactionPanelGrowth {
     public static let response: TimeInterval = 0.29
     /// Released short of the threshold: the rail and the ♥ spring back
@@ -112,8 +112,6 @@ public enum ReactionPanelGrowth {
     /// The card's margins: above its bottom safe area, under its top one.
     public static let bottomMargin: CGFloat = 16
     public static let topMargin: CGFloat = 8
-    /// The ♥, pushed under the card, this far below its bottom edge.
-    public static let liftGap: CGFloat = 4
 
     /// When row `row` below the first (1, 2, …) starts coming in.
     public static func rowDelay(_ row: Int) -> TimeInterval {

@@ -26,8 +26,12 @@ public struct EmotePanelEmbedding: Equatable, Sendable {
 ///   keyboard's sections — recent, house, Noto — with their tiles and the
 ///   floating section bar.
 /// - **The grid cut as the rail**: as many columns as the rail has slots,
-///   its pitch and its 2 pt ends; the first section's rows as tall as the
+///   its pitch and its 2 pt ends; the first section's row as tall as the
 ///   rail's capsule, its counts included.
+/// - **The first section is ONE ROW that scrolls sideways** (#3086, the
+///   owner's answer): the rail's row, the same emotes in the same order,
+///   scrolled as far as the rail's was when it grew into the panel
+///   (`setLeadingRowOffset`).
 extension EmotePickerView {
     /// The panel outside the keyboard, cut and led as `embedding` says.
     public convenience init(engine: EmoteEngine, embedding: EmotePanelEmbedding) {
@@ -91,8 +95,8 @@ extension EmotePickerView {
     }
 
     /// The grid as the rail cuts it: `rail.slotCount` columns of
-    /// `rail.pitch`, 2 pt ends; the first section's rows the capsule's
-    /// height when it `leads`.
+    /// `rail.pitch`, 2 pt ends; when it `leads`, the first section one row
+    /// the capsule's height, scrolling sideways (#3086).
     static func makeLayout(_ rail: ReactionRailLayout, leads: Bool) -> UICollectionViewCompositionalLayout {
         UICollectionViewCompositionalLayout { index, _ in
             let leading = leads && index == 0
@@ -100,11 +104,17 @@ extension EmotePickerView {
             let item = NSCollectionLayoutItem(layoutSize: .init(
                 widthDimension: .absolute(rail.pitch), heightDimension: .absolute(height)
             ))
-            let group = NSCollectionLayoutGroup.horizontal(
-                layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(height)),
-                repeatingSubitem: item, count: max(1, rail.slotCount)
-            )
+            let group = leading
+                ? NSCollectionLayoutGroup.horizontal(
+                    layoutSize: .init(widthDimension: .absolute(rail.pitch), heightDimension: .absolute(height)),
+                    subitems: [item]
+                )
+                : NSCollectionLayoutGroup.horizontal(
+                    layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(height)),
+                    repeatingSubitem: item, count: max(1, rail.slotCount)
+                )
             let section = NSCollectionLayoutSection(group: group)
+            if leading { section.orthogonalScrollingBehavior = .continuous }
             let end = ReactionRailLayout.endPadding
             section.contentInsets = NSDirectionalEdgeInsets(
                 top: 0, leading: end, bottom: leading ? 0 : 8, trailing: end
@@ -183,9 +193,44 @@ extension EmotePickerView {
     }
 
     /// Where the tile at `indexPath` stands, in the panel's space, once
-    /// laid out; nil off the grid.
+    /// laid out; nil off the grid. The first section's as its row is
+    /// scrolled.
     func frameOfItem(at indexPath: IndexPath) -> CGRect? {
+        if let cell = collectionView.cellForItem(at: indexPath) { return cell.convert(cell.bounds, to: self) }
         guard let attributes = collectionView.layoutAttributesForItem(at: indexPath) else { return nil }
         return collectionView.convert(attributes.frame, to: self)
+    }
+
+    /// Scrolls the first section's row to `offset` (#3086): the rail's, as
+    /// it grows into the panel, so its emotes stay where they were. Past the
+    /// row's end too — the rail's window is a column shorter — so nothing
+    /// moves; the row's own scrolling settles it at the next touch.
+    func setLeadingRowOffset(_ offset: CGFloat) {
+        guard isLeadingSection(0) else { return }
+        layoutIfNeeded()
+        collectionView.layoutIfNeeded()
+        guard let row = leadingRow else { return }
+        row.contentOffset = CGPoint(x: max(0, offset) - row.adjustedContentInset.left, y: row.contentOffset.y)
+        collectionView.layoutIfNeeded()
+    }
+
+    /// How far the first section's row is scrolled.
+    var leadingRowOffset: CGFloat {
+        guard let row = leadingRow else { return 0 }
+        return row.contentOffset.x + row.adjustedContentInset.left
+    }
+
+    /// The first section's own scroll view: UIKit hosts an orthogonal
+    /// section's cells in one, between them and the grid.
+    private var leadingRow: UIScrollView? {
+        let cells = collectionView.indexPathsForVisibleItems.filter { $0.section == 0 }
+        for indexPath in cells {
+            var view = collectionView.cellForItem(at: indexPath)?.superview
+            while let current = view, current !== collectionView {
+                if let row = current as? UIScrollView { return row }
+                view = current.superview
+            }
+        }
+        return nil
     }
 }

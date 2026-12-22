@@ -84,7 +84,7 @@ struct ReactionRailToggleTests {
             ReactionRailItem(emote: emotes[0], count: 9),
             ReactionRailItem(emote: emotes[1], count: 4, isMine: true),
         ]
-        overlay.present(items, from: .init(view: source, lift: source.bounds, anchor: source.bounds), in: window)
+        overlay.present(items, from: .init(view: source), in: window)
 
         overlay.rail.debugTap(1)
 

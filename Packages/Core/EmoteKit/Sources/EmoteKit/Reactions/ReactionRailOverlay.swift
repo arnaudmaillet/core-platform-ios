@@ -2,19 +2,22 @@ import DesignSystem
 import UIKit
 
 /// The reaction rail over the page (#3077), as Telegram raises its rail on
-/// a long-pressed message: the page blurs and dims at once, the pressed
-/// control stays sharp above the blur, the rail unfurls from its tail over
-/// it, and a tap outside closes it all in ~0.2 s.
+/// a long-pressed message — the message lifting out of the blurred chat —
+/// turned round (#3086, the owner): the post's media lifts into a preview
+/// centred on the screen, and the rail stands under it.
 ///
 /// ```
 ///   ┌───────────────────────────────┐
-///   │ page, blurred and dimmed      │ ← plays on under the blur; a tap here closes
-///   │   ╭─────────────────────────╮ │
-///   │   │ 😆 🔥 👏 😊 ⚡ ⭐ 🎉  (⌄) │ │ ← the rail (`ReactionRailView`)
-///   │   │ 1.2K 340 12 …           │ │
-///   │   ╰──────────────╮●╭────────╯ │
-///   │                  ○            │
-///   │                  ♥ 309        │ ← the pressed ♥, sharp (a still of it)
+///   │ page, blurred and dimmed      │ ← plays on under the blur, its media
+///   │     ╭───────────────────╮     │   included; a tap here closes
+///   │     │  the post's media │     │ ← the preview: a copy, in step with
+///   │     │  (or its card)    │     │   the page's (`ReactionPreviewContent`)
+///   │     ╰───────────────────╯     │
+///   │    ○                          │
+///   │ ╭─●─────────────────────────╮ │
+///   │ │ ❤️ 😆 🔥 👏 😊 ⚡ …   (⌄) │ │ ← the rail (`ReactionRailView`): one
+///   │ │ 309 1.2K 340 12 …         │ │   row that scrolls sideways
+///   │ ╰───────────────────────────╯ │
 ///   └───────────────────────────────┘
 /// ```
 ///
@@ -22,37 +25,37 @@ import UIKit
 ///   reaches the page while it is up.
 /// - **Its look follows the pressed control's**: dark over the media page,
 ///   which is always dark; the text page's Light or Dark Mode.
+/// - **The preview flies** (`+Preview`): from exactly where the page shows
+///   the picture to the centre as the blur and the dim come in, and back
+///   onto it as they go, handing over with no jump; on one spring, taken
+///   from where it stands, so an interruption carries on.
 /// - **❤️ is the page's like** (the owner, 2026-12-21): handed among the
-///   items (`ReactionRailItem.isLike`), it stands in the slot right over the
-///   pressed ♥, at the tail, and keeps that place in the panel's first row,
-///   which is the rail's (`leadingRow`); its tap — on the rail, or on any ❤️
-///   in the panel — goes to `onSelect` like any (the host likes) and closes
-///   like any; `setLike` keeps its count and tint the page's.
+///   items (`ReactionRailItem.isLike`), first; its tap — on the rail, or on
+///   any ❤️ in the panel — goes to `onSelect` like any (the host likes) and
+///   closes like any; `setLike` keeps its count and tint the page's.
 /// - **The full panel** (#3078, `showsExpandButton`): a pull down — the
 ///   long press's own finger carrying on, or a new touch on the page or the
-///   rail — stretches the rail with the ♥ following, and past Telegram's
-///   threshold grows it into the emote keyboard's panel, the rail's emotes
-///   its first row (`+Pull`, `+Panel`); the chevron opens it in one go.
+///   rail — stretches the rail, and past Telegram's threshold grows it into
+///   the emote keyboard's panel, the rail's row its first row, the preview
+///   making room (`+Pull`, `+Panel`); the chevron opens it in one go.
 /// - **Closing**: a tap outside the rail or the panel, VoiceOver's escape,
 ///   a reaction (`onSelect`, then the close once its pop has played), or a
 ///   downward swipe on the panel scrolled to its top.
 @MainActor
 public final class ReactionRailOverlay {
-    /// What was pressed: `view`, the part of it lifted sharp (`lift`) and
-    /// what the tail points at (`anchor`), both in `view`'s space; and the
-    /// press's own recogniser (`finger`), still down, whose carrying on
-    /// downward pulls the panel open (#3078).
+    /// What was pressed: `view`, whose look the overlay takes; the press's
+    /// own recogniser (`finger`), still down, whose carrying on downward
+    /// pulls the panel open (#3078); and what lifts into the preview
+    /// (#3086), nil for none.
     public struct Source {
         public let view: UIView
-        public let lift: CGRect
-        public let anchor: CGRect
         public let finger: UIGestureRecognizer?
+        public let preview: ReactionPreviewContent?
 
-        public init(view: UIView, lift: CGRect, anchor: CGRect, finger: UIGestureRecognizer? = nil) {
+        public init(view: UIView, finger: UIGestureRecognizer? = nil, preview: ReactionPreviewContent? = nil) {
             self.view = view
-            self.lift = lift
-            self.anchor = anchor
             self.finger = finger
+            self.preview = preview
         }
     }
 
@@ -73,11 +76,6 @@ public final class ReactionRailOverlay {
     /// A reaction is one per viewer (#3084, `-reaction-toggle`): a tap on an
     /// emote the viewer gave takes it back, on the rail and in the panel.
     public var togglesReactions = false
-    /// The post's reactions with their counts, `limit` at most, in the
-    /// rail's order: the panel's first row is the rail's slots as they stand
-    /// (❤️ among them), then the next of these (`leadingRow`); the rail's
-    /// alone when nil.
-    public var panelReactions: ((_ limit: Int) -> [ReactionRailItem])?
     public var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
     public private(set) var isPresented = false
     /// The full panel is up (#3078).
@@ -90,15 +88,15 @@ public final class ReactionRailOverlay {
     let recents: EmoteRecents
     /// The panel's height: the keyboard's.
     var heights: EmoteKeyboardHeight = .shared
-    private let blur = ProgressBlurView(style: .systemUltraThinMaterial)
-    private let dim = UIView()
-    let lifted = UIImageView()
-    /// The ♥'s still where it stands at rest; a pull moves it from there.
-    var liftedRest: CGRect = .zero
-    /// What the still is drawn from, to draw it again once the like moved.
-    private weak var liftedSource: UIView?
-    private var liftedRect: CGRect = .zero
+    let blur = ProgressBlurView(style: .systemUltraThinMaterial)
+    let dim = UIView()
     var isClosing = false
+
+    /// The lifted preview (#3086) and what it holds: the host's copy, where
+    /// the page shows it, where it rests, where it stands with the panel up.
+    let preview = ReactionPreviewView()
+    var previewContent: ReactionPreviewContent?
+    var previewRest: CGRect?
 
     /// The card the rail grows into, built once and kept for the next
     /// opening (`+Panel`).
@@ -126,9 +124,7 @@ public final class ReactionRailOverlay {
         dim.backgroundColor = Self.dimColor
         dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         dim.isUserInteractionEnabled = false
-        lifted.isUserInteractionEnabled = false
-        lifted.accessibilityElementsHidden = true
-        [blur, dim, lifted, rail].forEach(host.addSubview)
+        [blur, dim, preview, rail].forEach(host.addSubview)
         host.rail = rail
         host.onTapOutside = { [weak self] in self?.dismiss() }
         host.onEscape = { [weak self] in self?.dismiss() }
@@ -139,7 +135,7 @@ public final class ReactionRailOverlay {
         rail.onExpand = { [weak self] in self?.expand(fromPull: false) }
     }
 
-    /// The rail of `items` over `source`, in `window`.
+    /// The rail of `items` under `source`'s preview, in `window`.
     public func present(_ items: [ReactionRailItem], from source: Source, in window: UIWindow) {
         guard !isPresented else { return }
         isPresented = true
@@ -151,19 +147,27 @@ public final class ReactionRailOverlay {
         source.view.updateTraitsIfNeeded()
         host.overrideUserInterfaceStyle = source.view.traitCollection.userInterfaceStyle
         window.addSubview(host)
-        lift(source, in: window)
         let width = window.bounds.width - 2 * ReactionRailLayout.screenMargin
         rail.configure(items: items, showsExpand: showsExpandButton, availableWidth: width)
-        let anchor = source.view.convert(source.anchor, to: window)
-        let placement = place(over: anchor, in: window, availableWidth: width)
-        rail.frame = CGRect(origin: placement.capsule.origin, size: rail.railSize)
-        rail.setTail(x: placement.tailX - placement.capsule.minX, extendsLeading: placement.extendsLeading)
+        let content = source.preview
+        let rest = ReactionPreviewLayout.rest(
+            picture: content?.pictureFrame.size,
+            largest: content.flatMap { $0.growsPastPage ? nil : $0.visibleFrame.size },
+            railSize: rail.railSize, in: window.bounds,
+            safeTop: window.safeAreaInsets.top, safeBottom: window.safeAreaInsets.bottom
+        )
+        rail.frame = rest.rail
+        let tailX = ReactionPreviewLayout.tailX(
+            under: rest.preview, rail: rest.rail, capsuleHeight: rail.layout.size.height
+        )
+        rail.setTail(x: tailX, extendsLeading: false)
         rail.alpha = 1
         let reduces = reducesMotion()
         let backdrop = reduces ? ReactionRailUnfurl.fadeDuration : ReactionRailUnfurl.backdropDuration
         blur.tween(to: 1, duration: backdrop)
         dim.alpha = 0
         UIView.animate(withDuration: backdrop, delay: 0, options: [.curveEaseOut]) { self.dim.alpha = 1 }
+        lift(content, to: rest.preview, reducesMotion: reduces)
         rail.playUnfurl(reducesMotion: reduces)
         if showsExpandButton {
             if let finger = source.finger { follow(finger) }
@@ -173,53 +177,12 @@ public final class ReactionRailOverlay {
         UIAccessibility.post(notification: .screenChanged, argument: rail.accessibilityElements?.first)
     }
 
-    /// Where the rail stands over `anchor`: with ❤️, the page's like, in the
-    /// slot right over it (its items reordered to put it there); else
-    /// Telegram's place.
-    private func place(over anchor: CGRect, in window: UIWindow, availableWidth: CGFloat) -> ReactionRailPlacement {
-        let bounds = window.bounds
-        let safeTop = window.safeAreaInsets.top
-        guard let like = rail.likeIndex else {
-            return ReactionRailPlacement.place(rail.layout.size, pointingAt: anchor, in: bounds, safeTop: safeTop)
-        }
-        let pinned = ReactionRailPlacement.place(rail.layout, pinningASlotOver: anchor, in: bounds, safeTop: safeTop)
-        if pinned.slot != like {
-            var items = rail.items
-            items.insert(items.remove(at: like), at: pinned.slot)
-            rail.configure(items: items, showsExpand: rail.layout.showsExpand, availableWidth: availableWidth)
-        }
-        return pinned.placement
-    }
-
     /// ❤️ as the page's like stands now: the post's like count and whether
     /// the viewer likes it (the host's, after its like and whenever it moves).
     public func setLike(count: Int?, isMine: Bool) {
         guard isPresented else { return }
         rail.setLike(count: count, isMine: isMine)
         card?.picker.setLike(count: count, isMine: isMine)
-        // The page's ♥ moved with it: its still drawn again, so both read
-        // the same number.
-        if let view = liftedSource, let window = host.window { lifted.image = still(of: view, liftedRect, in: window) }
-    }
-
-    /// The pressed control, sharp above the blur: a still of it, drawn from
-    /// its model (no press state, no animation caught mid-way).
-    private func lift(_ source: Source, in window: UIWindow) {
-        liftedSource = source.view
-        liftedRect = source.lift
-        lifted.image = still(of: source.view, source.lift, in: window)
-        lifted.frame = source.view.convert(source.lift, to: window)
-        liftedRest = lifted.frame
-    }
-
-    private func still(of view: UIView, _ rect: CGRect, in window: UIWindow) -> UIImage {
-        let renderer = UIGraphicsImageRenderer(bounds: rect, format: {
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = window.traitCollection.displayScale
-            format.opaque = false
-            return format
-        }())
-        return renderer.image { context in view.layer.render(in: context.cgContext) }
     }
 
     private func select(_ index: Int) {
@@ -240,8 +203,8 @@ public final class ReactionRailOverlay {
         }
     }
 
-    /// Closes it: the rail or the panel fades, the blur lifts and the ♥
-    /// returns to its place in ~0.2 s, Telegram's; at once when not
+    /// Closes it: the rail or the panel fades, the blur lifts and the
+    /// preview flies back onto the page (`+Preview`); at once when not
     /// `animated`.
     public func dismiss(animated: Bool = true) {
         guard isPresented, !isClosing else { return }
@@ -258,18 +221,16 @@ public final class ReactionRailOverlay {
         // The panel's art no one will see now: what is baked stays baked.
         panelPrefetch.cancelAll()
         pullBase = nil
-        let duration = animated ? ReactionRailUnfurl.closeDuration : 0
-        blur.tween(to: 0, duration: duration)
-        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) {
+        let fade = animated ? ReactionRailUnfurl.closeDuration : 0
+        UIView.animate(withDuration: fade, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) {
             self.rail.alpha = 0
-            self.dim.alpha = 0
             self.card?.alpha = 0
-            self.lifted.frame = self.liftedRest
-        } completion: { [weak self] _ in
+        }
+        land(animated: animated) { [weak self] in
             guard let self, !isPresented else { return }
             host.removeFromSuperview()
             putCardAway()
-            lifted.image = nil
+            releasePreview()
             isClosing = false
             isExpanded = false
             onDismiss?()
@@ -283,10 +244,6 @@ public final class ReactionRailOverlay {
     public func debugTapOutside() { host.onTapOutside?() }
     /// VoiceOver's escape. Tests.
     public func debugEscape() -> Bool { host.accessibilityPerformEscape() }
-    /// The still of the pressed control and where it stands. Tests.
-    public var debugLiftedFrame: CGRect { lifted.frame }
-    public var debugHasLiftedImage: Bool { lifted.image != nil }
-    public var debugLiftedImage: UIImage? { lifted.image }
     public var debugHost: UIView { host }
     #endif
 }

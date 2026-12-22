@@ -2,12 +2,12 @@ import CoreGraphics
 import Testing
 @testable import EmoteKit
 
-/// The reaction rail's numbers, placement and timeline (#3077), held to the
-/// owner's Telegram recording (2026-12-21, measured at 3× on a 440 pt phone):
-/// a 45 pt capsule of seven 30 pt emotes every 44 pt and a 30 pt chevron,
-/// 356 pt wide; a tail of 16 and 8.5 pt circles; a critically damped unfurl
-/// from the tail, the emotes popping as its edge reaches them, the chevron
-/// last.
+/// The reaction rail's numbers and timeline (#3077), held to the owner's
+/// Telegram recording (2026-12-21, measured at 3× on a 440 pt phone): 45 pt
+/// capsule, 30 pt emotes about every 44 pt, a 30 pt chevron; a tail of 16
+/// and 8.5 pt circles; a critically damped unfurl from the tail, the emotes
+/// popping as its edge reaches them, the chevron last. Since #3086 the rail
+/// is the screen's width, one row that scrolls sideways, its tail on top.
 @Suite(.sharesMainThread)
 struct ReactionRailLayoutTests {
     private static let wide: CGFloat = 440 - 2 * ReactionRailLayout.screenMargin
@@ -16,15 +16,39 @@ struct ReactionRailLayoutTests {
         ReactionRailLayout(emoteCount: emotes, showsExpand: chevron, countLineHeight: countLine, availableWidth: wide)
     }
 
-    @Test func sevenEmotesAndTheChevronAreTelegramsRail() {
+    /// The whole width between the margins, cut into columns as near
+    /// Telegram's 44 pt as a whole number allows, 2 pt ends; the chevron in
+    /// the last column.
+    @Test func theRailIsTheScreensWidthInColumnsOfTelegramsPitch() {
         let layout = Self.layout(7, chevron: true)
-        #expect(layout.size == CGSize(width: 356, height: 45))
-        #expect(layout.slotCentreX(0) == 24, "the first emote's centre stands 24 pt in, Telegram's")
-        #expect(layout.slotCentreX(1) - layout.slotCentreX(0) == 44)
+        #expect(layout.size == CGSize(width: Self.wide, height: 45))
+        #expect(layout.slotCount == 9 && abs(layout.pitch - 404.0 / 9) < 0.001)
+        #expect(abs(layout.slotCentreX(0) - (2 + layout.pitch / 2)) < 0.001)
+        #expect(abs(layout.slotCentreX(1) - layout.slotCentreX(0) - layout.pitch) < 0.001)
         #expect(layout.emoteFrame(3).size == CGSize(width: 30, height: 30))
         #expect(layout.emoteFrame(3).midY == 22.5)
-        #expect(layout.expandFrame == CGRect(x: 317, y: 7.5, width: 30, height: 30))
+        #expect(abs(layout.expandFrame.midX - (Self.wide - 2 - layout.pitch / 2)) < 0.001, "the chevron left the end")
+        #expect(layout.visibleEmoteSlots == 8 && !layout.scrolls)
         #expect(layout.countFrame(0) == nil, "no count line, no count")
+        for width: CGFloat in [343, 370, 408] {
+            let cut = ReactionRailLayout(emoteCount: 3, showsExpand: true, countLineHeight: nil, availableWidth: width)
+            #expect(abs(cut.size.width - width) < 0.001, "the rail is not \(width) pt wide")
+            #expect(cut.pitch >= ReactionRailLayout.minimumPitch && abs(cut.pitch - 44) < 4)
+        }
+    }
+
+    /// Every emote handed is in the row, however many (#3086: the seven
+    /// slots went); past the columns before the chevron the row scrolls, its
+    /// window ending at the chevron's column.
+    @Test func theRowHoldsEveryEmoteAndScrollsPastItsWindow() {
+        let layout = Self.layout(20, chevron: true)
+        #expect(layout.emoteCount == 20 && layout.scrolls)
+        #expect(abs(layout.emoteViewport.maxX - (layout.expandFrame.midX - layout.pitch / 2)) < 0.001)
+        #expect(abs(layout.contentWidth - (2 + 20 * layout.pitch)) < 0.001)
+        #expect(layout.contentWidth > layout.emoteViewport.width)
+        let bare = Self.layout(20, chevron: false)
+        #expect(bare.emoteViewport.width == bare.size.width, "no chevron, the window is the whole capsule")
+        #expect(!Self.layout(9, chevron: false).scrolls && Self.layout(10, chevron: false).scrolls)
     }
 
     @Test func theCountsGrowTheCapsuleByTheirLineAndMoveNothingElse() throws {
@@ -40,78 +64,21 @@ struct ReactionRailLayoutTests {
         #expect(counted.expandFrame.midY == counted.size.height / 2, "the chevron left the end's centre")
     }
 
-    @Test func aNarrowPhoneTightensTheSlotsToKeepTheMargins() {
-        let narrow: CGFloat = 375 - 2 * ReactionRailLayout.screenMargin
+    /// A narrow phone keeps the margins: fewer columns, never under the
+    /// minimum pitch.
+    @Test func aNarrowPhoneKeepsTheMargins() {
+        let narrow: CGFloat = 320 - 2 * ReactionRailLayout.screenMargin
         let layout = ReactionRailLayout(emoteCount: 7, showsExpand: true, countLineHeight: nil, availableWidth: narrow)
-        #expect(layout.size.width <= narrow)
-        #expect(layout.pitch < ReactionRailLayout.pitch && layout.pitch >= ReactionRailLayout.minimumPitch)
-        let wide = Self.layout(7, chevron: false)
-        #expect(wide.pitch == 44, "a rail that fits keeps Telegram's pitch")
+        #expect(abs(layout.size.width - narrow) < 0.001)
+        #expect(layout.pitch >= ReactionRailLayout.minimumPitch)
+        #expect(ReactionRailLayout.columns(availableWidth: narrow) == layout.slotCount)
     }
 
-    /// The ♥ in the screen's right half (the media page's author line): the
-    /// rail runs leftward from it, inside the margins, its tail over the ♥,
-    /// just above it.
-    @Test func theRailStandsAboveTheHeartItsTailOverIt() {
-        let bounds = CGRect(x: 0, y: 0, width: 440, height: 956)
-        let heart = CGRect(x: 245, y: 760, width: 24, height: 24)
-        let size = CGSize(width: 312, height: 58)
-        let placement = ReactionRailPlacement.place(size, pointingAt: heart, in: bounds, safeTop: 62)
-        #expect(placement.extendsLeading)
-        #expect(placement.capsule.minX >= 16 && placement.capsule.maxX <= 424)
-        #expect(placement.tailX == heart.midX)
-        #expect(placement.capsule.maxY == heart.minY - ReactionRailLayout.anchorGap - ReactionRailLayout.tailDepth)
-        #expect(placement.smallTailCentre.x < placement.largeTailCentre.x, "the small circle sits leading, as filmed")
-        #expect(placement.smallTailCentre.y + ReactionRailLayout.smallTailDiameter / 2 <= heart.minY)
-    }
-
-    /// Near the trailing edge (the text page's chip), the rail is shifted
-    /// inside the margin and the tail stays inside the straight part; in the
-    /// leading half, the rail runs trailing.
-    @Test func theRailIsShiftedInsideTheMarginsAndTheTailStaysOnTheEdge() {
-        let bounds = CGRect(x: 0, y: 0, width: 440, height: 956)
-        let size = CGSize(width: 312, height: 58)
-        let edge = ReactionRailPlacement.place(
-            size, pointingAt: CGRect(x: 410, y: 600, width: 24, height: 24), in: bounds, safeTop: 62
-        )
-        #expect(edge.capsule.maxX == 424)
-        #expect(edge.tailX == edge.capsule.maxX - size.height / 2, "the tail left the straight edge")
-        let leading = ReactionRailPlacement.place(
-            size, pointingAt: CGRect(x: 40, y: 600, width: 24, height: 24), in: bounds, safeTop: 62
-        )
-        #expect(!leading.extendsLeading)
-        #expect(leading.capsule.minX == 16)
-        #expect(leading.smallTailCentre.x > leading.largeTailCentre.x)
-    }
-
-    /// ❤️, the page's ♥ in the rail (the owner, 2026-12-21), stands in the
-    /// slot right over the pressed ♥, at the tail: on the media page's ♥ the
-    /// nearest slot of Telegram's place is already over it (within the
-    /// tolerance) and nothing moves; near the trailing edge (the text page's
-    /// chip) the rail moves just enough for a slot to stand on the ♥, inside
-    /// the margins, the tail on the straight edge.
-    @Test func aSlotStandsRightOverTheHeartAtTheTail() {
-        let bounds = CGRect(x: 0, y: 0, width: 440, height: 956)
-        let layout = Self.layout(7, chevron: false, countLine: 14)
-        for heart in [CGRect(x: 245, y: 760, width: 24, height: 24), CGRect(x: 365, y: 600, width: 20, height: 20)] {
-            let natural = ReactionRailPlacement.place(layout.size, pointingAt: heart, in: bounds, safeTop: 62)
-            let pinned = ReactionRailPlacement.place(layout, pinningASlotOver: heart, in: bounds, safeTop: 62)
-            let capsule = pinned.placement.capsule
-            let slotX = capsule.minX + layout.slotCentreX(pinned.slot)
-            let tolerance = ReactionRailPlacement.pinTolerance
-            #expect(abs(slotX - heart.midX) <= tolerance, "no slot over the ♥ at \(heart.midX)")
-            #expect(abs(pinned.placement.tailX - heart.midX) <= tolerance + 1)
-            #expect(capsule.minX >= 16 && capsule.maxX <= 424, "the rail left the margins")
-            #expect(capsule.minY == natural.capsule.minY, "the rail left Telegram's height")
-            let shift = abs(capsule.minX - natural.capsule.minX)
-            #expect(shift <= layout.pitch, "the rail moved more than a slot for ❤️")
-            #expect(pinned.placement.tailX >= capsule.minX + capsule.height / 2)
-            #expect(pinned.placement.tailX <= capsule.maxX - capsule.height / 2, "the tail left the straight edge")
-        }
-        let media = CGRect(x: 245, y: 760, width: 24, height: 24)
-        let kept = ReactionRailPlacement.place(layout, pinningASlotOver: media, in: bounds, safeTop: 62)
-        let natural = ReactionRailPlacement.place(layout.size, pointingAt: media, in: bounds, safeTop: 62)
-        #expect(kept.placement == natural, "Telegram's place moved for a slot already over the ♥")
+    /// The panel built for one rail serves another of the same cut, whatever
+    /// its number of emotes.
+    @Test func twoRailsOfOneCutShareThePanel() {
+        #expect(Self.layout(7, chevron: true).sharesCut(with: Self.layout(19, chevron: true)))
+        #expect(!Self.layout(7, chevron: true).sharesCut(with: Self.layout(7, chevron: true, countLine: 14)))
     }
 
     /// The capsule's spring fits the recording's widths (normalised: 0.33 at
@@ -128,24 +95,27 @@ struct ReactionRailLayoutTests {
 
     /// The emotes pop as the widening edge reaches them: nearest the tail
     /// first, outward on each side, the chevron last — the recording's order
-    /// on its own geometry (tail 121 pt into a 356 pt rail: the 3rd emote
-    /// first, then the 4th, the 1st and 7th last, then the chevron).
+    /// on our full-width geometry (the tail near the leading end: the 1st
+    /// emote first, then outward to the 8th, then the chevron).
     @Test func theEmotesPopFromTheTailOutwardAndTheChevronLast() {
         let layout = Self.layout(7, chevron: true)
         let delays = ReactionRailUnfurl.popDelays(layout: layout, tailX: 121.3)
-        #expect(delays.count == 8)
+        #expect(delays.count == layout.slotCount)
         #expect(delays[2] == 0, "the emote over the tail circle is not there at once")
         #expect(delays[3] > 0 && delays[3] < delays[4] && delays[4] < delays[5] && delays[5] < delays[6])
         #expect(delays[1] < delays[0])
-        #expect(delays[7] > delays.dropLast().max() ?? 0, "the chevron is not last")
-        #expect(delays[7] < 0.2, "the chevron came later than the recording's ~0.15 s")
+        let chevron = layout.slotCount - 1
+        #expect(delays[chevron] > delays.dropLast().max() ?? 0, "the chevron is not last")
+        #expect(delays[chevron] < 0.25, "the chevron came later than the recording's")
     }
 
-    @Test func theTailWebIsTheLargeCircleOnTheEdgeWithItsFillets() {
+    /// The tail's web is Telegram's turned up (#3086): the large circle on
+    /// the capsule's TOP edge, its fillets meeting it, reaching 1 pt inside.
+    @Test func theTailWebIsTheLargeCircleOnTheTopEdgeWithItsFillets() {
         let web = ReactionRailShape.tailWeb(centreX: 100, edgeY: 45).boundingBoxOfPath
         let half = ReactionRailShape.tailWebHalfWidth
         #expect(abs(web.minX - (100 - half)) < 0.01 && abs(web.maxX - (100 + half)) < 0.01)
-        #expect(abs(web.maxY - (45 + ReactionRailLayout.largeTailDiameter / 2)) < 0.01)
-        #expect(web.minY < 45, "the web does not overlap the capsule")
+        #expect(abs(web.minY - (45 - ReactionRailLayout.largeTailDiameter / 2)) < 0.01)
+        #expect(web.maxY > 45, "the web does not overlap the capsule")
     }
 }
