@@ -1523,7 +1523,7 @@ struct NewPostTests {
         let saved = screen.photoLibrary.saved
         let calls = await screen.composer.calls
         let clip = try #require(calls.first?.videos.first)
-        guard saved.count == 3, case .photo(let first) = saved[0], case .video(let file) = saved[1],
+        guard saved.count == 3, case .photo(let first) = saved[0], case .video(let file, _) = saved[1],
               case .photo = saved[2]
         else {
             Issue.record("copied \(saved)")

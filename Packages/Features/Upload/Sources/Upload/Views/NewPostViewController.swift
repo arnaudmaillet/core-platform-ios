@@ -1558,10 +1558,10 @@ final class NewPostViewController: UIViewController {
             switch piece {
             case .image(let picked):
                 return picked.image.jpegData(compressionQuality: 0.95).map(PhotoLibraryCopy.photo)
-            case .video:
+            case .video(let picked):
                 guard attachments.indices.contains(index), let file = attachments[index].url, file.isFileURL
                 else { return nil }
-                return .video(file)
+                return .clip(file, of: picked)
             }
         }
     }

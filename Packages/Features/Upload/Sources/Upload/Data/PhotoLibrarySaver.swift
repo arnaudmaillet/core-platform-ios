@@ -1,3 +1,4 @@
+import MediaPlayback
 import Photos
 import UIKit
 
@@ -11,8 +12,21 @@ import UIKit
 enum PhotoLibraryCopy: Equatable, Sendable {
     /// Encoded picture bytes.
     case photo(Data)
-    /// A local video file.
-    case video(URL)
+    /// A local video file, and the author's clip it takes its place and date
+    /// from in the library, if any (`clip(_:of:)`).
+    case video(URL, shotAs: URL?)
+
+    /// The copy of a published clip: the exported file.
+    ///
+    /// ⚠️ **THE LIBRARY KEEPS WHAT THE UPLOAD MAY NOT CARRY (#3099).** The
+    /// exported file of a clip nobody cut used to hold its position and its date,
+    /// and the author's copy took its place in the library from them. The file
+    /// says neither any more, so the copy names the clip they are read from. A
+    /// clip put together from pieces, or under a song, never held them: its copy
+    /// is still a film made today.
+    static func clip(_ exported: URL, of picked: PickedVideo) -> PhotoLibraryCopy {
+        .video(exported, shotAs: VideoExporter.exportsTheFileItself(picked.plan) ? picked.sourceURL : nil)
+    }
 }
 
 /// Puts copies of a published post's media into the author's photo library.
@@ -43,22 +57,31 @@ struct PhotoLibrarySaver: PhotoLibrarySaving {
 
     func save(_ copies: [PhotoLibraryCopy]) async throws {
         guard !copies.isEmpty else { return }
-        try await Self.add(copies)
+        var records: [URL: ShotRecord] = [:]
+        for case .video(_, let source?) in copies {
+            records[source] = await ShotRecord.read(from: source)
+        }
+        try await Self.add(copies, records: records)
     }
 
     /// ⚠️ **NONISOLATED, AND THE BLOCK `@Sendable`.** Photos runs the change
     /// block on a queue of its own; a block that inherited main-actor
     /// isolation compiles and traps the moment Photos calls it
     /// (`photos-handler-isolation-trap`).
-    private nonisolated static func add(_ copies: [PhotoLibraryCopy]) async throws {
+    private nonisolated static func add(
+        _ copies: [PhotoLibraryCopy], records: [URL: ShotRecord]
+    ) async throws {
         try await PHPhotoLibrary.shared().performChanges { @Sendable in
             for copy in copies {
                 let request = PHAssetCreationRequest.forAsset()
                 switch copy {
                 case .photo(let data):
                     request.addResource(with: .photo, data: data, options: nil)
-                case .video(let file):
+                case .video(let file, let source):
                     request.addResource(with: .video, fileURL: file, options: nil)
+                    guard let record = source.flatMap({ records[$0] }) else { continue }
+                    if let location = record.location { request.location = location }
+                    if let moment = record.moment { request.creationDate = moment }
                 }
             }
         }
