@@ -61,7 +61,7 @@ public final class FeedViewModel {
     let commentsProvider: (any CommentsProviding)?
     private let realtime: (any FeedRealtimeSubscribing)?
     private let composedPosts: ComposedPostChannel?
-    private let router: (any Router)?
+    let router: (any Router)?
     private let now: @Sendable () -> Date
 
     private var phase: Phase = .loading
@@ -69,7 +69,7 @@ public final class FeedViewModel {
     /// The monitor whose recoveries reload a failed timeline — the shared
     /// one; a test hands its own (the shared one is process-wide).
     var connectivity: ConnectivityMonitor = .shared
-    private var items: [FeedItemDisplayModel] = []
+    var items: [FeedItemDisplayModel] = []
     /// The viewer's own like per post, and the count a post had when it was
     /// loaded — the fallback for a post the store no longer holds.
     private var engagement: [PostID: EngagementState] = [:]
@@ -77,7 +77,7 @@ public final class FeedViewModel {
     /// realtime ticks, the reconciles, and every point the viewer stakes,
     /// from any screen. The view model writes what it loads and re-draws
     /// what changed, whoever changed it.
-    private let entities: any EntityReading & EntityWriting
+    let entities: any EntityReading & EntityWriting
     private var entityObservation: EntityObservation?
     /// Keeps the active page's post in the store, whatever a memory trim
     /// takes: a stake on it needs a count to move.
@@ -283,8 +283,7 @@ public final class FeedViewModel {
     /// pages showing it re-draw their count, and a post deleted anywhere
     /// leaves the feed.
     private func entitiesDidChange(_ change: EntityChange<PostID>) {
-        // `.everything` is a viewer change wiping the viewer's facts: no
-        // count moved.
+        // `.everything` is a viewer change wiping its facts: no count moved.
         guard case .some(let ids) = change else { return }
         let shown = Set(items.map(\.id)).intersection(ids)
         guard !shown.isEmpty else { return }
@@ -295,6 +294,7 @@ public final class FeedViewModel {
             if items.isEmpty, phase == .content { phase = .empty }
             emit()
         }
+        applyCaptionEdits(to: shown.subtracting(deleted))
         for id in shown.subtracting(deleted) {
             onEngagementChange?(id, engagementState(for: id))
         }
@@ -947,7 +947,7 @@ public final class FeedViewModel {
         // Text measurement runs off the main actor by design.
         return await Task.detached(priority: .userInitiated) {
             builder.build(entries, relativeTo: now)
-        }.value
+        }.value.map(withCaptionEdit)
     }
 
     /// Every page's way in: each post once, at its first place (#3025), none
@@ -991,7 +991,7 @@ public final class FeedViewModel {
         if !gone.isEmpty { unavailablePosts.insert(gone); learntGoneIDs.formUnion(gone) }
     }
 
-    private func emit() {
+    func emit() {
         onStateChange?(RenderState(
             phase: phase, items: items, isColdRefreshing: isColdRefreshing, pagination: pagination
         ))

@@ -136,7 +136,7 @@ public final class PostDetailViewModel {
     private let engagementProvider: (any EngagementProviding)?
     private let commentsProvider: (any CommentsProviding)?
     private let router: (any Router)?
-    private let now: @Sendable () -> Date
+    let now: @Sendable () -> Date
 
     private var comments: [CommentEntry] = [] {
         didSet { forgetUnsentIfItLanded() }
@@ -240,16 +240,14 @@ public final class PostDetailViewModel {
     /// The monitor whose recoveries reload this store — the shared one; a
     /// test hands its own (the shared one is process-wide).
     var connectivity: ConnectivityMonitor = .shared
-    private var phase: Phase = .loading {
-        didSet { onPhaseChange?(phase) }
-    }
+    var phase: Phase = .loading { didSet { onPhaseChange?(phase) } }
     /// The viewer's own like, and the count the post was loaded with — the
     /// fallback for a post the store no longer holds.
     private var engagement = EngagementState(likeCount: 0, isLiked: false)
     /// The post's live count (#896): a like placed in the feed, on a card or
     /// in this page's own comments bar, and every realtime tick, all reach
     /// this page through it.
-    private let entities: any EntityReading & EntityWriting
+    let entities: any EntityReading & EntityWriting
     private var entityObservation: EntityObservation?
     private var likeInFlight = false
     private var authorID: ProfileID?
@@ -334,6 +332,7 @@ public final class PostDetailViewModel {
         entityObservation = entities.observePost(id) { [weak self] changed in
             guard let self, changed == self.postID else { return }
             self.onEngagementChange?(self.engagementState)
+            self.showEditedCaption()
         }
     }
 
@@ -844,7 +843,8 @@ public final class PostDetailViewModel {
         }
     }
 
-    private func show(_ entry: FeedEntry) {
+    private func show(_ loaded: FeedEntry) {
+        let entry = entities.withCaptionEdit(loaded)
         let couldReview = isViewerPostOwner
         authorID = entry.author.id
         if isViewerPostOwner != couldReview, comments.contains(where: \.isHeld) { emitComments() }

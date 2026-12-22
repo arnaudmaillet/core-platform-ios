@@ -100,5 +100,9 @@ public enum AppRoute: Equatable, Sendable {
     /// it from a channel's creation and info screens; the app opens Upload's
     /// composer, which Chat can't reach (no feature imports another).
     case composeShowcase(PostEmbed)
+    /// "Edit post" on one of the viewer's own posts (#3109): a sheet over
+    /// whatever is on top, with the post's words. Emitted by a menu that has
+    /// checked whose post it is; the server refuses anyone else's.
+    case editPost(PostID)
 }
 

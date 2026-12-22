@@ -324,6 +324,7 @@ final class ProfileRelationActions {
         ProfileMenuBuilder.galleryMenuActions(
             isViewerPost: host.viewModel.isViewerPost(by: context.authorID),
             canReport: host.viewModel.canReportPost(by: context.authorID),
+            onEdit: { [weak self] in self?.host.viewModel.editPost(context.post.id) },
             // At once, with Undo in the toast (#957) — no confirmation sheet.
             onDelete: { [weak self] in self?.host.viewModel.deletePost(context.post.id) },
             onReport: { [weak self] in self?.presentPostReportReasons(for: context) }

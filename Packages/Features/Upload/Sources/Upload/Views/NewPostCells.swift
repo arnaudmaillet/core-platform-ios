@@ -934,8 +934,8 @@ final class NewPostCaptionCell: UICollectionViewListCell {
 
     /// Plays its emotes in place while composing (#699); read and written
     /// through `plainText`, the emoji and `:code:`s that are posted.
-    private let field = EmoteTextView()
-    private let placeholder = UILabel()
+    let field = EmoteTextView()
+    let placeholder = UILabel()
     /// The emote panel and the inline `:query` strip. Its smiley sits in the
     /// caption's bottom trailing corner; the text wraps short of it.
     private lazy var emotes = EmoteKeyboard(textView: field)

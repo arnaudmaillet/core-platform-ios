@@ -27,6 +27,8 @@ let package = Package(
         .package(path: "../../Core/DesignSystem"),
         .package(path: "../../Core/MediaCore"),
         .package(path: "../../Core/MediaPlayback"),
+        // An edited caption shows on every screen at once (#3109).
+        .package(path: "../../Core/EntityStore"),
         // The stickers the editor lays over a picture — the catalogue Chat's
         // strip plays, moved where two features can share it.
         .package(path: "../../Core/StickerKit"),
@@ -55,7 +57,9 @@ let package = Package(
                 "CoreNetworking",
                 "CoreStorage",
                 "DesignSystem",
+                "EntityStore",
                 "MediaCore",
+                .product(name: "MediaUI", package: "MediaCore"),
                 "MediaPlayback",
                 "StickerKit",
                 "EmoteKit",
@@ -81,6 +85,7 @@ let package = Package(
                 "Upload",
                 "CoreStorage",
                 "TestSupport",
+                "EntityStore",
                 "FeedInterface",
                 "MapsInterface",
                 // Declared because the tests import it: the editor's tests read

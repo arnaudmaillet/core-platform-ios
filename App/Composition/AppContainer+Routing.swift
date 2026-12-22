@@ -12,6 +12,7 @@ import ProfileInterface
 import SearchInterface
 import SettingsInterface
 import UIKit
+import Upload
 import UploadInterface
 import Wallet
 
@@ -35,7 +36,10 @@ extension AppContainer {
             },
             // A channel's "Share as a Post" (#2216): the Text Post screen with
             // its card, publishing through the one pipeline.
-            makeShowcaseComposer: { [unowned self] embed in self.uploadFeature.makeShowcaseComposer(attaching: embed) }
+            makeShowcaseComposer: { [unowned self] embed in self.uploadFeature.makeShowcaseComposer(attaching: embed) },
+            // "Edit post" (#3109): the caption, saved through the app's one
+            // store so every screen shows it.
+            makePostEditor: { [unowned self] id in self.postEditor.makeEditor(for: id) }
         )
     }
 }

@@ -40,7 +40,7 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
     public let avatarURL: URL?
     /// The author's avatar frame (#943); nil for none.
     public let avatarFrameID: String?
-    public let caption: String?
+    public private(set) var caption: String?
     public let mediaURL: URL?
     public let mediaKind: MediaKind
     /// Poster/thumbnail; for a video it's shown under the player until the first
@@ -144,6 +144,15 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
         self.timestampText = timestampText
         self.cardMetrics = cardMetrics
         self.extraMedia = extraMedia
+    }
+
+    /// The same page saying `caption` (#3109): as the builder reads one, an
+    /// empty caption is none.
+    public func replacingCaption(_ caption: String) -> FeedItemDisplayModel {
+        let trimmed = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        var copy = self
+        copy.caption = trimmed.isEmpty ? nil : trimmed
+        return copy
     }
 
     /// Every page of the post, head included — what a carousel is built from.

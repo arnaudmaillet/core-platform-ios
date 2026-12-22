@@ -239,6 +239,27 @@ public final class FeedLocalCache: Sendable {
         }
     }
 
+    /// The device's copies of posts whose caption was edited (#3109), so the
+    /// next cold start opens on the new words. A post the device does not
+    /// hold, or that already says so, is left alone.
+    public func rewriteCaptions(_ captions: [PostID: String], as viewer: LocalStoreViewer?) {
+        let keys = captions.keys.map { LocalEntityKey(type: EntityType.post, id: $0.rawValue) }
+        let writes = store.entities(keys, countsAsUse: false).values.compactMap { entity -> LocalEntityWrite? in
+            guard let post = Self.post(from: entity), let caption = captions[post.id], caption != post.caption
+            else { return nil }
+            return Self.write(
+                EntityType.post, post.id.rawValue, Self.postView(from: post.replacingCaption(caption)),
+                lifetime: LocalStorePolicy.postLifetime
+            )
+        }
+        guard !writes.isEmpty else { return }
+        do {
+            try store.write(writes, as: viewer)
+        } catch {
+            logger.error("feed cache caption rewrite failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
     // MARK: - Relations
 
     /// Where the viewer stood with each of `authors` when last asked.
