@@ -256,7 +256,7 @@ struct SoundtrackCompositionTests {
         _ arranged: VideoExporter.Arrangement, to output: URL, stalledFor stall: Double
     ) async throws -> Outcome {
         guard let session = AVAssetExportSession(
-            asset: arranged.asset, presetName: AVAssetExportPreset1280x720
+            asset: arranged.asset, presetName: VideoExporter.uploadPreset
         ) else { return .failed("no session") }
         session.videoComposition = arranged.videoComposition
         session.audioMix = arranged.audioMix
