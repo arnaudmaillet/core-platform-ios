@@ -35,7 +35,70 @@ import UIKit
 /// - **The icons are controls on the black bar** (#2777, role 1): outline at
 ///   rest, filled when on — the like's pink, the saved gold.
 /// - **VoiceOver** reads ↗ ☆ 💬 ♥, as shown, folded or not, before the emotes.
+/// - **Beside Follow** (#3044, `-media-actions-beside-follow`): the same four
+///   on the author line, no separator and no fold, in the RIGHT HALF of the
+///   line, the slots sharing it equally (the owner, 2026-12-20: « réserver la
+///   moitié de l'écran en largeur et répartir équitablement les icônes »):
+///   24 pt icons (`Metrics.authorLine`), each slot a quarter of the group,
+///   never under a 44 pt target. The host gives the width
+///   (`SnapAuthorLineView.Metrics.actionsShare`).
 final class SnapFooterActionGroup: UIView {
+    /// The group's sizes: the bottom bar's (#2779) or the author line's
+    /// (#3044).
+    struct Metrics: Equatable {
+        /// The icon's square, and the gap between two: a slot is one `pitch`.
+        var iconSide: CGFloat
+        var gap: CGFloat
+        /// The glyph's point size in its square.
+        var glyphPointSize: CGFloat
+        /// The bar's separator and fold (#2779); none beside Follow.
+        var folds: Bool
+        var pitch: CGFloat { iconSide + gap }
+        /// Icon, gap and count.
+        var blockHeight: CGFloat { iconSide + SnapFooterEmoteStrip.countGap + SnapFooterEmoteStrip.countHeight }
+        var glyphConfiguration: UIImage.SymbolConfiguration {
+            UIImage.SymbolConfiguration(pointSize: glyphPointSize, weight: .semibold)
+        }
+
+        /// The bottom bar's (#2779).
+        @MainActor static let bar = Metrics(iconSide: SnapFooterEmoteStrip.iconSide, gap: Spacing.xl, glyphPointSize: 21, folds: true)
+        /// Beside Follow (#3044): 24 pt icons; the slots share the group's
+        /// width equally (`slotPitch`), `gap` only its least.
+        static let authorLine = Metrics(iconSide: 24, gap: 14, glyphPointSize: 19, folds: false)
+    }
+
+    /// The smallest a tap's target is, each way (#3044: the slots beside
+    /// Follow are narrower, their targets are not).
+    static let minimumTarget: CGFloat = 44
+
+    /// The sizes in use (`Metrics.bar` unless told).
+    var metrics = Metrics.bar {
+        didSet {
+            guard metrics != oldValue else { return }
+            if !metrics.folds { fold = 0 }
+            separator.isHidden = !metrics.folds
+            applyGlyphs()
+            invalidateIntrinsicContentSize()
+            setNeedsLayout()
+        }
+    }
+
+    /// Beside Follow, the group is its four slots, as tall as a target; in
+    /// the bar, the bar frames it.
+    override var intrinsicContentSize: CGSize {
+        guard !metrics.folds else { return super.intrinsicContentSize }
+        // The host gives the width (half the line, #3044); the height is a
+        // target's.
+        return CGSize(width: UIView.noIntrinsicMetric, height: max(Self.minimumTarget, metrics.blockHeight))
+    }
+
+    /// A slot's width: the bar's pitch, or beside Follow a quarter of the
+    /// group's width, never under the icons' own pitch.
+    private var slotPitch: CGFloat {
+        guard !metrics.folds, bounds.width > 0 else { return metrics.pitch }
+        return max(metrics.pitch, bounds.width / CGFloat(Action.allCases.count))
+    }
+
     enum Action: Int, CaseIterable {
         case share, save, comments, like
     }
@@ -47,8 +110,8 @@ final class SnapFooterActionGroup: UIView {
     /// An icon's side, the emotes', and the gap between two icons: wider
     /// than the emotes' (the owner, on the device, 2026-12-07: 16 read
     /// cramped). An icon's slot is one `pitch`, a notch of the fold.
-    static let iconSide = SnapFooterEmoteStrip.iconSide
-    static let gap: CGFloat = Spacing.xl
+    static let iconSide = Metrics.bar.iconSide
+    static let gap: CGFloat = Metrics.bar.gap
     static var pitch: CGFloat { iconSide + gap }
     /// From the separator to the first emote: room for the strip's leading
     /// fade (`SnapFooterEmoteStrip.fadeLength`) and the widest count's
@@ -56,7 +119,7 @@ final class SnapFooterActionGroup: UIView {
     /// was, 8 pt from the separator: the owner, 2026-12-07).
     static let emotesGap: CGFloat = Spacing.xl
     /// The glyph's size inside the icon's square.
-    static let glyphConfiguration = UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)
+    static let glyphConfiguration = Metrics.bar.glyphConfiguration
     /// What a leaving icon shrinks to before it is gone.
     static let foldedScale: CGFloat = 0.6
     /// The order the icons leave in: the heart, the star, then share.
@@ -155,9 +218,10 @@ final class SnapFooterActionGroup: UIView {
         }
     }
 
-    /// Follows the strip's offset (every frame it moves).
+    /// Follows the strip's offset (every frame it moves); beside Follow,
+    /// nothing folds.
     func setFold(forOffset offset: CGFloat) {
-        let fold = Self.fold(forOffset: offset)
+        let fold = metrics.folds ? Self.fold(forOffset: offset) : 0
         guard fold != self.fold else { return }
         self.fold = fold
         setNeedsLayout()
@@ -171,14 +235,14 @@ final class SnapFooterActionGroup: UIView {
     }
 
     /// The group's width at the current fold: its icons' slots.
-    var currentWidth: CGFloat { CGFloat(Action.allCases.count) * Self.pitch - fold * Self.pitch }
+    var currentWidth: CGFloat { CGFloat(Action.allCases.count) * metrics.pitch - fold * metrics.pitch }
 
     /// How far the separator has closed in on the icons: none at rest (a
     /// `gap` after ♥), `gap − leading` folded, so 💬 alone stands centred
     /// between the screen's edge and the separator (the owner, on the
     /// device, 2026-12-07). Grows with the fold, as the finger moves.
     var separatorShift: CGFloat {
-        max(0, Self.gap - leading) * fold / CGFloat(Self.leaving.count)
+        max(0, metrics.gap - leading) * fold / CGFloat(Self.leaving.count)
     }
 
     /// The separator's centre at the current fold, in this view: a `gap`
@@ -189,46 +253,58 @@ final class SnapFooterActionGroup: UIView {
     /// fold: the strip's leading inset (`SnapFooterEmoteStrip.leadingInset`),
     /// which follows the separator's shift.
     var emotesLeadingInset: CGFloat {
-        leading + CGFloat(Action.allCases.count) * Self.pitch + Self.emotesGap - separatorShift
+        leading + CGFloat(Action.allCases.count) * metrics.pitch + Self.emotesGap - separatorShift
     }
 
     // MARK: - Layout
 
+    /// Where the first slot's icon starts and the row's centre line: the
+    /// host's in the bar, the group's own beside Follow.
+    private var layoutLeading: CGFloat { metrics.folds ? leading : metrics.gap / 2 }
+    /// Where the first slot starts: the bar's, or beside Follow the group's
+    /// leading edge.
+    private var slotOrigin: CGFloat { metrics.folds ? layoutLeading - metrics.gap / 2 : 0 }
+    private var layoutCenterY: CGFloat { metrics.folds ? centerY : bounds.midY }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let side = Self.iconSide
-        let block = SnapFooterEmoteStrip.blockHeight
-        let iconY = (centerY - block / 2).rounded()
-        var x = leading - Self.gap / 2
+        let side = metrics.iconSide
+        let pitch = slotPitch
+        let block = metrics.blockHeight
+        let iconY = (layoutCenterY - block / 2).rounded()
+        var x = slotOrigin
         var slots: [Action: CGFloat] = [:]
         for action in Action.allCases {
             slots[action] = x
-            x += Self.pitch * (1 - progress(of: action))
+            x += pitch * (1 - progress(of: action))
         }
-        let commentCentre = (slots[.comments] ?? 0) + Self.pitch / 2
+        let commentCentre = (slots[.comments] ?? 0) + pitch / 2
         let still = reducesMotion()
         for action in Action.allCases {
             guard let button = buttons[action], let label = countLabels[action] else { continue }
             let t = progress(of: action)
-            let ownCentre = (slots[action] ?? 0) + Self.pitch / 2
+            let ownCentre = (slots[action] ?? 0) + pitch / 2
             // Reduce Motion: the icon fades where it stood at rest. Left of
             // 💬, an icon shrinks and fades where its slot stands while the
             // others come over it (the owner, on the device, 2026-12-07);
             // right of 💬, ♥ slides under it.
-            let restCentre = Self.restCentre(of: action, leading: leading)
+            let restCentre = restCentre(of: action)
             let leftOfComments = action.rawValue < Action.comments.rawValue
             let centre = still ? restCentre
                 : leftOfComments ? ownCentre : ownCentre + (commentCentre - ownCentre) * t
             let scale = still ? 1 : 1 - (1 - Self.foldedScale) * t
-            // The slot's width, tall enough to take a tap on the count too.
-            button.bounds = CGRect(x: 0, y: 0, width: Self.pitch, height: block + Self.gap)
+            // The slot's width, tall enough to take a tap on the count too,
+            // and never under a target's 44 pt (#3044).
+            button.bounds = CGRect(
+                x: 0, y: 0, width: max(pitch, Self.minimumTarget), height: max(block + metrics.gap, Self.minimumTarget)
+            )
             button.center = CGPoint(x: centre, y: iconY + side / 2)
             button.transform = CGAffineTransform(scaleX: scale, y: scale)
             button.alpha = 1 - t
             button.isUserInteractionEnabled = t < 0.5
             label.frame = CGRect(
-                x: centre - Self.pitch / 2, y: iconY + side + SnapFooterEmoteStrip.countGap,
-                width: Self.pitch, height: SnapFooterEmoteStrip.countHeight
+                x: centre - pitch / 2, y: iconY + side + SnapFooterEmoteStrip.countGap,
+                width: pitch, height: SnapFooterEmoteStrip.countHeight
             )
             label.alpha = max(0, 1 - 2 * t)
         }
@@ -239,15 +315,31 @@ final class SnapFooterActionGroup: UIView {
         updateAccessibility()
     }
 
+    /// An icon's centre at rest, in this group's sizes.
+    func restCentre(of action: Action) -> CGFloat {
+        slotOrigin + CGFloat(action.rawValue) * slotPitch + slotPitch / 2
+    }
+
     /// An icon's centre at rest.
     static func restCentre(of action: Action, leading: CGFloat) -> CGFloat {
         leading - gap / 2 + CGFloat(action.rawValue) * pitch + pitch / 2
     }
 
-    /// Only the icons take touches.
+    /// Only the icons take touches: beside Follow, two 44 pt targets
+    /// overlap, and the slot whose centre is nearer takes the touch.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        return hit === self || hit === separator ? nil : hit
+        guard hit is UIButton, !metrics.folds else { return hit === self || hit === separator ? nil : hit }
+        let nearest = buttons.values
+            .filter { $0.isUserInteractionEnabled && !$0.isHidden && $0.frame.contains(point) }
+            .min { abs($0.center.x - point.x) < abs($1.center.x - point.x) }
+        return nearest ?? hit
+    }
+
+    /// Beside Follow, a target reaches past the group's height.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event)
+            || (!metrics.folds && buttons.values.contains { $0.isUserInteractionEnabled && $0.frame.contains(point) })
     }
 
     // MARK: - Glyphs
@@ -277,17 +369,19 @@ final class SnapFooterActionGroup: UIView {
         let coloured = (action == .like && isLiked) || (action == .save && isSaved)
         face.symbolContentTransition = animated && !coloured && !reducesMotion()
             ? UISymbolContentTransition(.replace) : nil
-        face.image = Self.image(for: action, liked: isLiked, saved: isSaved)
+        face.image = Self.image(for: action, liked: isLiked, saved: isSaved, metrics.glyphConfiguration)
         button.configuration = face
         updateAccessibility()
     }
 
-    static func image(for action: Action, liked: Bool, saved: Bool) -> UIImage? {
+    static func image(
+        for action: Action, liked: Bool, saved: Bool, _ configuration: UIImage.SymbolConfiguration = glyphConfiguration
+    ) -> UIImage? {
         switch action {
-        case .like: LikesSymbol.likeImage(staked: liked, glyphConfiguration)
-        case .comments: AppSymbol.comment.image(glyphConfiguration)
-        case .save: SaveStar.image(saved: saved, glyphConfiguration)
-        case .share: UIImage.symbol(named: PostActionSymbol.share, configuration: glyphConfiguration)
+        case .like: LikesSymbol.likeImage(staked: liked, configuration)
+        case .comments: AppSymbol.comment.image(configuration)
+        case .save: SaveStar.image(saved: saved, configuration)
+        case .share: UIImage.symbol(named: PostActionSymbol.share, configuration: configuration)
         }
     }
 
@@ -309,10 +403,11 @@ final class SnapFooterActionGroup: UIView {
             let action = element.action
             element.accessibilityLabel = Self.label(for: action, liked: isLiked, saved: isSaved)
             element.accessibilityValue = counts[action].flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil }
+            let target = max(metrics.pitch, Self.minimumTarget)
             element.accessibilityFrameInContainerSpace = CGRect(
-                x: Self.restCentre(of: action, leading: leading) - Self.pitch / 2,
-                y: (centerY - SnapFooterEmoteStrip.blockHeight / 2).rounded(),
-                width: Self.pitch, height: SnapFooterEmoteStrip.blockHeight
+                x: restCentre(of: action) - target / 2,
+                y: (layoutCenterY - max(metrics.blockHeight, Self.minimumTarget) / 2).rounded(),
+                width: target, height: max(metrics.blockHeight, Self.minimumTarget)
             )
         }
         accessibilityElements = actionElements

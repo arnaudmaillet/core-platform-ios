@@ -42,4 +42,16 @@ enum SnapPageLayout: Equatable {
 
     /// The emote wheel stands in the column: the classic layout only.
     var showsEmoteWheel: Bool { self == .classic }
+
+    /// `-media-actions-beside-follow` (#3044, DEBUG): on the default layout's
+    /// media pages, ↗ ☆ 💬 ♥ beside Follow on the author line, the bottom
+    /// strip the emotes alone, the caption and the sound one row. Off, the
+    /// page is #2779's.
+    static func actionsBesideFollowFromFlags() -> Bool {
+        #if DEBUG
+        DebugFlags.isOn("-media-actions-beside-follow")
+        #else
+        false
+        #endif
+    }
 }

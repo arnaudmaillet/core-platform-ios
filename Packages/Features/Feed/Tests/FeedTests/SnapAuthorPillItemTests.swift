@@ -167,29 +167,46 @@ struct SnapAuthorPillItemTests {
         #expect(short < 100, "a two-letter name kept a wide pill: \(short)")
     }
 
-    /// ⚠️ THE MARK IS AFTER THE NAME, NEVER ON THE FACE (#2603): the face
-    /// neither moves nor wears anything, the pill keeps its height, and the
-    /// two people stand after the name, inside the pill.
-    @Test func theMarkFollowsTheNameAndTheFaceStays() throws {
+    /// ⚠️ THE RELATION IS THE LINE UNDER THE NAME, NEVER ON THE FACE (#2603,
+    /// #3041): the face neither moves nor wears anything, the pill keeps its
+    /// height, the name wears no mark, and a friend's line carries the two
+    /// people before "Friends", inside the pill.
+    @Test func theRelationIsTheLineAndTheFaceStays() throws {
         let pill = SnapAuthorIdentityView()
         pill.setAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"),
                        pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), animated: false)
         pill.frame.size = pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         pill.layoutIfNeeded()
+        #expect(pill.debugShownLines == ["Ada Lovelace", "@ada"])
         let avatar = try #require(Self.firstView(of: MonogramAvatarView.self, in: pill))
         let face = avatar.convert(avatar.bounds, to: pill)
         let height = pill.bounds.height
 
-        pill.setRelationMark(.friends)
+        pill.setContextLine(.friends)
         pill.frame.size = pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         pill.layoutIfNeeded()
-        #expect(avatar.convert(avatar.bounds, to: pill) == face, "the face moved for the mark")
-        #expect(abs(pill.bounds.height - height) < 0.5, "the mark made the pill taller")
-        let name = pill.debugNameLabel
-        #expect(name.debugShowsGlyph)
-        let glyph = name.convert(name.debugGlyphFrame, to: pill)
-        #expect(glyph.minX >= face.maxX, "the glyph is on the face")
-        #expect(glyph.maxX <= pill.bounds.maxX + 0.5, "the glyph runs past the pill")
+        #expect(pill.debugShownLines == ["Ada Lovelace", "Friends"])
+        #expect(avatar.convert(avatar.bounds, to: pill) == face, "the face moved for the line")
+        #expect(abs(pill.bounds.height - height) < 0.5, "the line made the pill taller")
+        #expect(!pill.debugNameLabel.debugShowsGlyph, "the name wears a mark")
+        let line = pill.debugContextLine
+        #expect(line.debugShowsGlyph)
+        let frame = line.convert(line.bounds, to: pill)
+        #expect(frame.minX >= face.maxX, "the line is on the face")
+        #expect(frame.maxX <= pill.bounds.maxX + 0.5, "the line runs past the pill")
+    }
+
+    /// The sound on the second line (#2409) stands where the person's line
+    /// would: words, no relation drawn over them.
+    @Test func theSoundLineIsNoPersonsLine() {
+        let pill = SnapAuthorIdentityView()
+        pill.setContextLine(.followsYou)
+        pill.setAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"),
+                       pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), secondLine: "♪ Song", animated: false)
+        #expect(pill.debugShownLines == ["Ada Lovelace", "♪ Song"])
+        pill.setAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"),
+                       pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), animated: false)
+        #expect(pill.debugShownLines == ["Ada Lovelace", "Follows you"])
     }
 
     private static func firstView<T: UIView>(of type: T.Type, in view: UIView) -> T? {

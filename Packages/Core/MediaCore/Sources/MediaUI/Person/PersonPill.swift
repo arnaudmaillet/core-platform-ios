@@ -1,14 +1,14 @@
+import CoreModels
 import DesignSystem
 import MediaCore
 import UIKit
 
-/// The app's ONE person pill (#1277): a face, a name over a handle, and the
-/// friends mark after a friend's name (#2603), drawn inside a bar item's
-/// glass.
+/// The app's ONE person pill (#1277): a face, a name over who the person is
+/// to the viewer (#3041, #3035's rule), drawn inside a bar item's glass.
 ///
 /// ```
-///   [ (MH) Marcus Holt 👥 ]
-///          @marcus.holt
+///   [ (MH) Marcus Holt ]      [ (TL) Tessa Lima ]     [ (RM) Rita Moreno ]
+///          👥 Friends                Follows you              @rita.moreno
 /// ```
 ///
 /// It is the post page's toolbar pill, the conversation's bar and the text
@@ -22,10 +22,13 @@ import UIKit
 /// - It takes its content's width, at most its cap (`setWidthBudget`): the
 ///   name truncates first, the handle only once the name has nothing left to
 ///   give (`BarIdentityStyle`).
-/// - The face is whole: no badge, no cutout (#2603). A friend's name carries
-///   the two people (`FriendsNameLabel`), which never truncate: the name
-///   gives way first, and the mark fades in or out when the relation lands
-///   or changes — never a blur of the pill.
+/// - The face is whole: no badge, no cutout (#2603), and the name wears no
+///   mark (#3041): a PERSON's second line says who they are to the viewer —
+///   "👥 Friends", "Follows you" or "@handle" (`AuthorContextLine`, the one
+///   mapping; `AuthorContextLineView`, the one drawing, the media page's and
+///   the lists' band's) — cross-faded when the relation lands or changes,
+///   never a blur of the pill (`setContextLine`). A group's subtitle and the
+///   post's sound (#2409) are plain words in its place (`setName`).
 /// - Until a person is set it shows redaction bars, at a plausible floor
 ///   width (`coldWidth`), so the first person is a small glide, not a pop.
 public final class PersonPill: UIView {
@@ -54,6 +57,8 @@ public final class PersonPill: UIView {
     private let handleLabel = UILabel()
     /// The handle's line, which may scroll (#2409): it hosts `handleLabel`.
     private lazy var handleLine = PersonPillScrollingLine(label: handleLabel)
+    /// A person's second line in `handleLine`'s place (#3041).
+    private let contextLineView = AuthorContextLineView()
     /// Redacted stand-ins shown where the labels will be until the first
     /// person is set — the system placeholder idiom.
     private let namePlaceholder = PersonPill.makeRedactionBar(width: 96, height: 12)
@@ -91,14 +96,22 @@ public final class PersonPill: UIView {
         // The bars' one identity look (`BarIdentityStyle`): the name at a bar
         // item's title size over the handle, the name giving way first.
         BarIdentityStyle.apply(name: nameLabel, handle: handleLabel)
-        for label in [nameLabel, handleLabel] {
+        // The person's line in the handle's type and ink, outranking the
+        // name as the handle does: the name gives way first.
+        contextLineView.font = handleLabel.font
+        contextLineView.textColor = handleLabel.textColor
+        contextLineView.setContentCompressionResistancePriority(
+            handleLabel.contentCompressionResistancePriority(for: .horizontal), for: .horizontal
+        )
+        contextLineView.isHidden = true
+        for label in [nameLabel, handleLabel, contextLineView] as [UIView] {
             label.layer.shadowColor = UIColor.black.cgColor
             label.layer.shadowOpacity = 0
             label.layer.shadowRadius = 3
             label.layer.shadowOffset = .zero
         }
 
-        for view in [nameLabel, namePlaceholder, handleLine, handlePlaceholder] {
+        for view in [nameLabel, namePlaceholder, handleLine, contextLineView, handlePlaceholder] {
             labelsStack.addArrangedSubview(view)
         }
         labelsStack.axis = .vertical
@@ -141,7 +154,7 @@ public final class PersonPill: UIView {
         }
         setRedacted(true)
 
-        // ONE element (#1277): "Name, friend, @handle" (#2603).
+        // ONE element (#1277): "Name, follows you" (#3041).
         isAccessibilityElement = true
         accessibilityTraits = .button
         tapRecognizer.isEnabled = false
@@ -154,7 +167,8 @@ public final class PersonPill: UIView {
 
     // MARK: - Person
 
-    /// The name and the handle line, as shown. An empty handle leaves the
+    /// The name and the second line's words, as shown — the line itself
+    /// once a person's is set (`setContextLine`). An empty handle leaves the
     /// name alone on the pill. Clears the redaction bars.
     public func setName(_ name: String, handle: String) {
         setRedacted(false)
@@ -189,6 +203,38 @@ public final class PersonPill: UIView {
     public var name: String? { nameLabel.text }
     public var handle: String? { handleLabel.text }
 
+    // MARK: - A person's line (#3041)
+
+    /// The person's line under the name; nil while the second line is plain
+    /// words (a group's subtitle, the post's sound).
+    public private(set) var contextLine: AuthorContextLine?
+
+    /// Draws a PERSON's second line (#3041, #3035's rule): `line` for
+    /// `handle` (without its "@") — "👥 Friends", "Follows you" or
+    /// "@handle". A change of line for the same handle cross-fades when
+    /// `animated` and on screen (#2419's rule); anything else is drawn at
+    /// once. Nil gives the place back to the words `setName` set.
+    public func setContextLine(_ line: AuthorContextLine?, handle: String, animated: Bool) {
+        let shown = contextLine != nil
+        contextLine = line
+        if let line {
+            if shown, handle == contextLineView.handle {
+                contextLineView.setLine(line, animated: animated)
+            } else {
+                contextLineView.configure(line: line, handle: handle, age: nil)
+            }
+        }
+        applySecondLine()
+        updateAccessibility()
+    }
+
+    /// The words, or the person's line, under the name.
+    private func applySecondLine() {
+        let showsLine = contextLine != nil && !isRedacted
+        contextLineView.isHidden = !showsLine
+        handleLine.isHidden = isRedacted || contextLine != nil
+    }
+
     /// Whether the redaction bars show: no person set yet.
     public private(set) var isRedacted = true
 
@@ -196,7 +242,7 @@ public final class PersonPill: UIView {
         isRedacted = redacted
         nameLabel.isHidden = redacted
         namePlaceholder.isHidden = !redacted
-        handleLine.isHidden = redacted
+        applySecondLine()
         handlePlaceholder.isHidden = !redacted
         // The stand-in bars need a gap of their own; label line-heights carry
         // it once hydrated.
@@ -338,21 +384,11 @@ public final class PersonPill: UIView {
         return view
     }
 
-    // MARK: - The friends mark (#2603)
-
-    /// The mark after the name now.
-    public var relationMark: PersonRelationMark { nameLabel.mark }
-
-    /// Draws `mark` after the name: faded in or out when `animated` and on
-    /// screen, at once otherwise. The face never wears it.
-    public func setRelationMark(_ mark: PersonRelationMark, animated: Bool) {
-        nameLabel.setMark(mark, animated: animated)
-        updateAccessibility()
-    }
-
     #if DEBUG
-    /// The name's label, with its mark. Tests.
+    /// The name's label. Tests.
     public var debugNameLabel: FriendsNameLabel { nameLabel }
+    /// The person's line (#3041). Tests.
+    public var debugContextLine: AuthorContextLineView { contextLineView }
     /// Whether anything is drawn on or round the face — a badge, a ring, a
     /// mask: never (#2082, #2603). Tests.
     public var drawsAnythingOnTheFace: Bool {
@@ -364,9 +400,9 @@ public final class PersonPill: UIView {
 
     /// The labels' SHADOW, for a pill floating over an arbitrary photo with
     /// no background of its own. The colours are semantic and resolve from
-    /// the bar's theme; the friends mark wears the name's (#2656).
+    /// the bar's theme; the friends glyph wears its line's (#2656).
     public func setOverMedia(_ overMedia: Bool) {
-        for label in [nameLabel, handleLabel] {
+        for label in [nameLabel, handleLabel, contextLineView] as [UIView] {
             label.layer.shadowOpacity = overMedia ? 0.5 : 0
         }
     }
@@ -376,8 +412,13 @@ public final class PersonPill: UIView {
     @objc private func tapped() { onTap?() }
 
     private func updateAccessibility() {
-        let lines = [nameLabel.text.map { _ in nameLabel.spokenName }, handleLabel.text].compactMap { $0 }.filter { !$0.isEmpty }
-        accessibilityLabel = lines.joined(separator: ", ")
+        let name = nameLabel.text.map { _ in nameLabel.spokenName } ?? ""
+        // A person: "Noah Brandt, follows you" (`AuthorContextLine.spoken`).
+        guard contextLine == nil else {
+            accessibilityLabel = contextLineView.spokenIdentity(name: name, spokenAge: nil)
+            return
+        }
+        accessibilityLabel = [name, handleLabel.text ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     private static func makeRedactionBar(width: CGFloat, height: CGFloat) -> UIView {
@@ -397,7 +438,14 @@ public final class PersonPill: UIView {
     #if DEBUG
     /// The lines the pill shows, top to bottom.
     public var debugShownLines: [String] {
-        [nameLabel, handleLabel].filter { !$0.isHidden && $0.superview?.isHidden != true }.compactMap(\.text)
+        guard !labelsStack.isHidden else { return [] }
+        var second: String?
+        if !contextLineView.isHidden {
+            second = contextLineView.text
+        } else if !handleLine.isHidden {
+            second = handleLabel.text
+        }
+        return [nameLabel.isHidden ? nil : nameLabel.text, second].compactMap { $0 }.filter { !$0.isEmpty }
     }
     public var debugNameFont: UIFont { nameLabel.font }
     public var debugHandleFont: UIFont { handleLabel.font }
