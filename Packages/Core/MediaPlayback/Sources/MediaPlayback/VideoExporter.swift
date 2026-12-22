@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import CoreModels
 import CryptoKit
 import Foundation
 import OSLog
@@ -228,6 +229,10 @@ public enum VideoExportError: Error, Equatable {
     case unreadable
     case exportFailed
     case noVideoTrack
+    /// The film can not fit in an upload with a decent picture (#3114).
+    case tooLong(maximumSeconds: Int)
+    /// The file came out too heavy, or without its end, however it was asked.
+    case tooHeavy
 }
 
 /// Normalizes a picked video for upload: transcodes to a capped-resolution MP4
@@ -238,13 +243,19 @@ public struct VideoExporter: Sendable {
     private let preset: String
     /// Where exports are written (`UploadMediaFile`).
     private let folder: URL
+    /// How heavy a file may be (#3114).
+    let budget: VideoFileBudget
 
-    /// `AVAssetExportPreset1280x720` by default — a sensible upload cap.
+    /// `uploadPreset` by default: up to 1080p, under what the backend takes.
     /// `folder` is where the files go, `tmp/UploadMedia` unless a test keeps
     /// its own.
-    public init(preset: String = AVAssetExportPreset1280x720, folder: URL = UploadMediaFile.folder) {
+    public init(
+        preset: String = VideoExporter.uploadPreset, folder: URL = UploadMediaFile.folder,
+        largestFile: UInt64 = MediaUploadCeiling.video
+    ) {
         self.preset = preset
         self.folder = folder
+        self.budget = VideoFileBudget(ceiling: largestFile)
     }
 
     /// Whether a plan can be served by a `timeRange` alone.
@@ -603,9 +614,9 @@ public struct VideoExporter: Sendable {
     /// has no compositor to hand the next look to, and the author's first
     /// filter would reach the poster and never the playing picture.
     ///
-    /// `longestSide` caps the composed picture — the preview's, which a phone
-    /// screen shows at a fraction of a 4K frame's pixels. Nil composes at the
-    /// source's own size, which is what an export must do.
+    /// `longestSide` and `shortestSide` cap the composed picture: the preview's
+    /// at what a phone screen shows, an export's at what is uploaded
+    /// (`uploadLongestSide`). Nil composes at the source's own size.
     ///
     /// ⚠️ **AN UNCUT CLIP IS THE FILE ITSELF, UNLESS A SONG GOES UNDER IT.**
     /// Something drawn over it needs only a video composition over the file's
@@ -616,7 +627,7 @@ public struct VideoExporter: Sendable {
     /// `applySoundtrack`.
     static func arrangement(
         of asset: AVURLAsset, cut segments: [VideoExportSegment], orientation: OrientationRule,
-        longestSide: CGFloat? = nil, soundtrack: VideoSoundtrack? = nil,
+        longestSide: CGFloat? = nil, shortestSide: CGFloat? = nil, soundtrack: VideoSoundtrack? = nil,
         finish: FrameFinish = .none, artwork: (any OverlayArtwork)? = nil, live: VideoLiveLook? = nil
     ) async throws -> Arrangement {
         guard let source = try? await asset.loadTracks(withMediaType: .video).first else {
@@ -631,7 +642,7 @@ public struct VideoExporter: Sendable {
         let dressed = !finish.isNone || live != nil
         let canvas = Canvas(
             preferred: preferred, natural: natural, shortestFrame: shortestFrame,
-            longestSide: longestSide, crop: finish.crop
+            longestSide: longestSide, shortestSide: shortestSide, crop: finish.crop
         )
         let drawing = Drawing(canvas: canvas, finish: finish, artwork: artwork, live: live)
 
@@ -718,8 +729,8 @@ public struct VideoExporter: Sendable {
         let frame: CMTime
 
         init(
-            preferred: CGAffineTransform, natural: CGSize, shortestFrame: CMTime, longestSide: CGFloat?,
-            crop: FrameCrop
+            preferred: CGAffineTransform, natural: CGSize, shortestFrame: CMTime,
+            longestSide: CGFloat?, shortestSide: CGFloat?, crop: FrameCrop
         ) {
             let bounds = CGRect(origin: .zero, size: natural).applying(preferred)
             let full = CGSize(width: abs(bounds.width).rounded(), height: abs(bounds.height).rounded())
@@ -729,8 +740,8 @@ public struct VideoExporter: Sendable {
             let rendered = crop.isUntouched ? full : crop.outputSize(forUpright: full)
             // ⚠️ SCALED DOWN, NEVER UP, AND TO EVEN PIXELS — a 4:2:0 encoder and
             // the sample-buffer layer both want whole chroma samples.
-            let longest = max(rendered.width, rendered.height)
-            let factor = longestSide.map { longest > $0 && longest > 0 ? $0 / longest : 1 } ?? 1
+            let long = max(rendered.width, rendered.height, 1), short = max(min(rendered.width, rendered.height), 1)
+            let factor = min(1, (longestSide ?? .infinity) / long, (shortestSide ?? .infinity) / short)
             let size = factor < 1
                 ? CGSize(
                     width: max(2, (full.width * factor / 2).rounded() * 2),
@@ -960,8 +971,8 @@ public struct VideoExporter: Sendable {
     static func exportArrangement(of asset: AVURLAsset, for plan: VideoExportPlan) async throws -> Arrangement? {
         guard needsComposition(for: plan) else { return nil }
         return try await arrangement(
-            of: asset, cut: plan.segments, orientation: .whenComposited,
-            soundtrack: plan.soundtrack, finish: plan.finish, artwork: plan.artwork
+            of: asset, cut: plan.segments, orientation: .whenComposited, longestSide: uploadLongestSide,
+            shortestSide: uploadShortestSide, soundtrack: plan.soundtrack, finish: plan.finish, artwork: plan.artwork
         )
     }
 
@@ -969,7 +980,7 @@ public struct VideoExporter: Sendable {
     /// and a failure seen once, on a loaded machine or in the field, is only
     /// worth anything with its cause. Its status, its error and the error
     /// under it, in the unified log (and the console under a debugger).
-    private static func logFailure(of session: AVAssetExportSession) {
+    static func logFailure(of session: AVAssetExportSession) {
         let failure = session.error as NSError?
         let underlying = failure?.userInfo[NSUnderlyingErrorKey] as? NSError
         let status: Int = session.status.rawValue
@@ -997,7 +1008,6 @@ public struct VideoExporter: Sendable {
         // wrong for a result that is identical. The composition exists for what
         // a `timeRange` CANNOT say: several pieces, a rate other than as-shot, a
         // look, something drawn over the film or a song under it.
-        let needsComposition = Self.needsComposition(for: plan)
         let arranged = try await Self.exportArrangement(of: asset, for: plan)
         let subject: AVAsset = arranged?.asset ?? asset
         // ⚠️ **PASSTHROUGH DRAWS NOTHING, AND SAYS NOTHING.** It ignores a video
@@ -1009,50 +1019,11 @@ public struct VideoExporter: Sendable {
         let drawsOrMixes = arranged?.videoComposition != nil || arranged?.audioMix != nil
             || plan.soundtrack != nil
         if drawsOrMixes, presetName == AVAssetExportPresetPassthrough {
-            presetName = preset == AVAssetExportPresetPassthrough ? AVAssetExportPreset1280x720 : preset
+            presetName = preset == AVAssetExportPresetPassthrough ? Self.uploadPreset : preset
         }
 
-        guard let session = AVAssetExportSession(asset: subject, presetName: presetName) else {
-            throw VideoExportError.exportFailed
-        }
-        session.videoComposition = arranged?.videoComposition
-        session.audioMix = arranged?.audioMix
-        session.outputURL = outputURL
-        // MP4, and nothing in it of who, where or when (#3099).
-        Self.writeForUpload(session)
-        // ⚠️ **PITCH IS SPECTRAL BY DEFAULT, WHICH IS WHAT A SPEED CHANGE WANTS**
-        // — a voice sped up keeps its pitch instead of turning into a chipmunk.
-        // Stated rather than left implicit because it is one algorithm for the
-        // WHOLE export: a timeline mixing 0.5x and 2x gets one treatment, not one
-        // per piece.
-        session.audioTimePitchAlgorithm = .spectral
-        // ⚠️ **ASSIGNED ONLY WHEN THERE IS ONE, AND NEVER OVER A COMPOSITION.**
-        // The composition already holds only the film that is kept; a range on
-        // top of it would cut the cut. Setting a range that happens to cover the
-        // whole clip is also not the same as setting none — the session re-encodes
-        // either way, and every untouched video would pay for a feature it is not
-        // using.
-        if !needsComposition, let only = plan.segments.first {
-            session.timeRange = CMTimeRange(
-                start: CMTime(seconds: only.start, preferredTimescale: 600),
-                end: CMTime(seconds: only.end, preferredTimescale: 600)
-            )
-        } else if let arranged {
-            // ⚠️ **A COMPOSITION IS BOUND TO ITS OWN LENGTH — WHICH CUTS NONE OF
-            // ITS FILM, AND ENDS THE SOUND WITH THE PICTURES.** The time-pitch
-            // pass hands a rated piece's sound back with a tail past the end of
-            // its edit, and unbound the writer kept it: a 0.5x piece ending the
-            // film published 160–165ms of silence after the last picture (and a
-            // plain rated export 35–55ms), which a looping feed holds on a still
-            // frame every time round.
-            session.timeRange = CMTimeRange(start: .zero, duration: try await arranged.asset.load(.duration))
-        }
-
-        await session.export()
-        guard session.status == .completed else {
-            Self.logFailure(of: session)
-            throw VideoExportError.exportFailed
-        }
+        let film = Film(asset: subject, arranged: arranged, plan: plan, output: outputURL)
+        try await write(film, preset: presetName)
 
         // Natural size, transform-corrected so portrait clips report portrait.
         // ⚠️ **READ FROM THE OUTPUT, NOT THE SOURCE.** A crop changes how big
@@ -1071,16 +1042,13 @@ public struct VideoExporter: Sendable {
 
         let duration = try await output.load(.duration)
 
-        let attrs = try FileManager.default.attributesOfItem(atPath: outputURL.path)
-        let byteSize = (attrs[.size] as? UInt64) ?? 0
-
         return ExportedVideo(
             fileURL: outputURL,
             mimeType: "video/mp4",
             pixelWidth: width,
             pixelHeight: height,
             durationSeconds: duration.seconds.isFinite ? duration.seconds : 0,
-            byteSize: byteSize,
+            byteSize: try Self.byteSize(of: outputURL),
             sha256Hex: try Self.sha256Hex(of: outputURL),
             transitionWindows: arranged?.windows ?? [],
             file: outputFile

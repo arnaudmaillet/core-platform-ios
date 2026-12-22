@@ -241,6 +241,22 @@ struct PostComposerTests {
         #expect(try await AVURLAsset(url: clip).loadTracks(withMediaType: .video).isEmpty == false)
     }
 
+    /// A video too long for an upload is refused before anything is sent, in
+    /// words the author can act on (#3114).
+    @Test func aVideoTooLongToUploadSaysSoAndSendsNothing() async throws {
+        let harness = makeHarness(videoExporter: VideoExporter(largestFile: 1_000))
+        let source = try await PlaceholderVideoFetcher(durationSeconds: 1.0)
+            .playableURL(for: URL(string: "mock://video/toolong?w=240&h=320")!)
+
+        await #expect(throws: ComposeError.videoRefused(
+            "This video is too long to upload. Trim it to 1 second or less."
+        )) {
+            try await harness.composer.publish(media: .video(PickedVideo(sourceURL: source)), caption: "long")
+        }
+
+        #expect(harness.ticketCount == 0)
+    }
+
     /// ⚠️ **A DECORATION MUST NEVER LOSE THE AUTHOR'S VIDEO.** The poster is
     /// best-effort, and this is the branch a real exporter can never reach —
     /// which is exactly why it is injected.
