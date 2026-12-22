@@ -17,6 +17,7 @@ extension LaunchArgument {
     static let mockBirthdate = LaunchArgument("-mock-birthdate")
     static let mockFollowRequests = LaunchArgument("-mock-follow-requests")
     static let mockHeldComments = LaunchArgument("-mock-held-comments")
+    static let mockNoPostStandings = LaunchArgument("-mock-no-post-standings")
     static let mockOffline = LaunchArgument("-mock-offline")
     static let mockPostCount = LaunchArgument("-mock-post-count")
     static let mockReportHistory = LaunchArgument("-mock-report-history")

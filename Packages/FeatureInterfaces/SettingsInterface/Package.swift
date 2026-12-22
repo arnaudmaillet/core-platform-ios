@@ -11,7 +11,10 @@ let package = Package(
     products: [
         .library(name: "SettingsInterface", targets: ["SettingsInterface"])
     ],
+    dependencies: [
+        .package(path: "../../Kit/CoreModels")
+    ],
     targets: [
-        .target(name: "SettingsInterface")
+        .target(name: "SettingsInterface", dependencies: ["CoreModels"])
     ]
 )

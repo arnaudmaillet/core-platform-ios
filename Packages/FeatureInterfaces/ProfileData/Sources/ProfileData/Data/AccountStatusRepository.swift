@@ -1,6 +1,7 @@
 import AuthInterface
 import Connect
 import CoreContracts
+import CoreModels
 import CoreNetworking
 import Foundation
 
@@ -18,8 +19,13 @@ public struct AccountRestriction: Hashable, Sendable {
     /// The decision that imposed it: the key for its statement of reasons and
     /// its appeal. Nil when the server sent none.
     public let decisionID: String?
+    /// The post it is on; nil when it is on the account, or on anything else.
+    public let postID: PostID?
 
-    public init(id: String, kind: Kind, since: Date?, until: Date?, decisionID: String? = nil) {
+    public init(
+        id: String, kind: Kind, since: Date?, until: Date?, decisionID: String? = nil, postID: PostID? = nil
+    ) {
+        self.postID = postID
         self.id = id
         self.kind = kind
         self.since = since
@@ -43,6 +49,20 @@ public struct AccountRestriction: Hashable, Sendable {
 /// Settings → Safety → Account Status (#390, DSA Art. 17/20).
 public protocol AccountStatusProviding: Sendable {
     func activeRestrictions() async throws -> [AccountRestriction]
+}
+
+public extension AccountStatusProviding {
+    /// What was decided about one of the viewer's posts (#3112), with the
+    /// decision its reasons and its appeal are read by; nil when the account's
+    /// restrictions name none.
+    ///
+    /// The server lists an account's enforcements with what each is on
+    /// (`EnforcementView.subject`), its posts included: that is the way from a
+    /// post to its decision, until a post carries it itself
+    /// (core-platform-backend#1015).
+    func restriction(on post: PostID) async throws -> AccountRestriction? {
+        try await activeRestrictions().first { $0.postID == post && $0.decisionID != nil }
+    }
 }
 
 public enum AccountStatusError: Error, Equatable {
@@ -106,7 +126,8 @@ public actor AccountStatusRepository: AccountStatusProviding {
                     kind: kind,
                     since: view.hasAppliedAt ? date(view.appliedAt.seconds, view.appliedAt.nanos) : nil,
                     until: view.hasExpiresAt ? date(view.expiresAt.seconds, view.expiresAt.nanos) : nil,
-                    decisionID: view.decisionID.isEmpty ? nil : view.decisionID
+                    decisionID: view.decisionID.isEmpty ? nil : view.decisionID,
+                    postID: view.subject.entityType == .post ? PostID(view.subject.entityID) : nil
                 )
             }
             .sorted { ($0.since ?? .distantPast) > ($1.since ?? .distantPast) }

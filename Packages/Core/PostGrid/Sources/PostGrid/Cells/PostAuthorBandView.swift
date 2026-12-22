@@ -192,7 +192,7 @@ public final class PostAuthorBandView: UIView, TimeTicking {
 
     private func syncShape() {
         let isBare = model.map { !$0.showsIdentity } ?? false
-        let collapsed = isBare && menuButton.isHidden
+        let collapsed = isBare && menuButton.isHidden && standingLabel.isHidden
         guard collapsed != isCollapsed else { return }
         isCollapsed = collapsed
         bareHeightConstraint.constant = collapsed ? 0 : Self.bareHeight
@@ -212,6 +212,9 @@ public final class PostAuthorBandView: UIView, TimeTicking {
     /// The author's Follow, just left of the "..." (#2419): "Follow" for a
     /// follower, since the line says "Follows you" (#3036).
     private let followButton = AuthorFollowButton(wording: .follow)
+    /// What moderation imposes on the viewer's own post (#3112), left of the
+    /// "...", where Follow stands on anyone else's: never the two at once.
+    private let standingLabel = PostStandingLabel(ground: .page)
     /// The trailing controls: Follow, then the "...". A stack, so a control
     /// that comes or goes closes its gap, and the name takes the room back.
     private let trailingControls = UIStackView()
@@ -306,6 +309,7 @@ public final class PostAuthorBandView: UIView, TimeTicking {
         addSubview(identityControl)
         // The controls keep their size: the name truncates first (#2419).
         menuButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        trailingControls.addArrangedSubview(standingLabel)
         trailingControls.addArrangedSubview(followButton)
         trailingControls.addArrangedSubview(menuButton)
         trailingControls.axis = .horizontal
@@ -347,6 +351,7 @@ public final class PostAuthorBandView: UIView, TimeTicking {
             // which on a bare band is the band itself.
             trailingControls.topAnchor.constraint(equalTo: topAnchor),
             menuButton.heightAnchor.constraint(equalToConstant: PostMetaPillView.height),
+            standingLabel.heightAnchor.constraint(equalToConstant: PostStandingLabel.height),
             // Follow at the band's pill height, the "..."'s (#2419).
             followButton.heightAnchor.constraint(equalToConstant: PostMetaPillView.height)
         ])
@@ -377,6 +382,18 @@ public final class PostAuthorBandView: UIView, TimeTicking {
             contextLineView.setLine(shown, animated: animated)
             applyAccessibility()
         }
+    }
+
+    // MARK: - The author's own (#3112)
+
+    /// Says what moderation imposes on the viewer's own post, or nothing: what
+    /// the host's binding read of the app's store.
+    public func setStanding(_ standing: PostStanding?, of post: PostID?) {
+        model = model?.withStanding(standing)
+        guard standing != standingLabel.standing || standingLabel.isHidden != (standing == nil) else { return }
+        standingLabel.show(standing, of: post)
+        syncShape()
+        setNeedsLayout()
     }
 
     // MARK: - Follow (#2419)
@@ -420,6 +437,8 @@ public final class PostAuthorBandView: UIView, TimeTicking {
 
     public func configure(with model: Model, imagePipeline: ImagePipeline?) {
         self.model = model
+        // A stand-in copies the row's reading; a row's own binding comes after.
+        standingLabel.show(model.standing, of: nil)
         // The age stays alive while it counts from the post (#3028).
         if model.publishedAt == nil { MinuteClock.shared.unfollow(self) } else { MinuteClock.shared.follow(self) }
 

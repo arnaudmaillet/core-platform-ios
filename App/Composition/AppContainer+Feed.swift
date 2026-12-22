@@ -56,7 +56,8 @@ extension AppContainer {
             likeTakingBack: commentLikeTakingBack,
             authSession: sessionManager,
             viewer: viewerSession,
-            localCache: feedLocalCache
+            localCache: feedLocalCache,
+            standings: ownPostStandings
         )
     }
 

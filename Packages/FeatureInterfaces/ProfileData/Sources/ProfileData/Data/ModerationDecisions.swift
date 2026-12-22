@@ -6,6 +6,16 @@ import Foundation
 /// Why a restriction was imposed: the decision's Statement of Reasons
 /// (DSA Art. 17), as Account Status shows it.
 public struct DecisionStatement: Equatable, Sendable {
+    /// Whether the decision can still be appealed (DSA Art. 20: six months at
+    /// least), as the server says it.
+    public enum AppealWindow: Equatable, Sendable {
+        case open
+        /// The time has passed.
+        case closed
+        /// The policy allows none (a legally required removal).
+        case none
+    }
+
     public let decisionID: String
     /// The policy broken, e.g. "Harassment or bullying".
     public let policy: String
@@ -19,11 +29,14 @@ public struct DecisionStatement: Equatable, Sendable {
     /// Taken by an automated system rather than a person (Art. 17(3)(c)).
     public let automated: Bool
     public let decidedAt: Date?
+    public let appealWindow: AppealWindow
 
     public init(
         decisionID: String, policy: String, action: AccountRestriction.Kind?, facts: String,
-        legalGround: String, policyVersion: String, automated: Bool, decidedAt: Date?
+        legalGround: String, policyVersion: String, automated: Bool, decidedAt: Date?,
+        appealWindow: AppealWindow = .open
     ) {
+        self.appealWindow = appealWindow
         self.decisionID = decisionID
         self.policy = policy
         self.action = action
@@ -34,7 +47,7 @@ public struct DecisionStatement: Equatable, Sendable {
         self.decidedAt = decidedAt
     }
 
-    public init(_ statement: Moderation_V1_StatementOfReasons) {
+    public init(_ statement: Moderation_V1_StatementOfReasons, now: Date = Date()) {
         self.init(
             decisionID: statement.decisionID,
             policy: PolicyCategoryText.title(statement.category),
@@ -43,7 +56,9 @@ public struct DecisionStatement: Equatable, Sendable {
             legalGround: statement.legalGround,
             policyVersion: statement.policyVersion,
             automated: statement.automated,
-            decidedAt: statement.hasDecidedAt ? statement.decidedAt.date : nil
+            decidedAt: statement.hasDecidedAt ? statement.decidedAt.date : nil,
+            appealWindow: statement.hasAppealableUntil
+                ? (statement.appealableUntil.date > now ? .open : .closed) : .none
         )
     }
 }

@@ -33,6 +33,10 @@ public struct PostAuthorBandModel: Equatable, Sendable {
     /// the reveal's stand-in draws the button exactly as the row does.
     public private(set) var followOffer: AuthorFollowOffer = .none
 
+    /// What moderation imposes on the viewer's own post (#3112): what the
+    /// host's binding drew, nil from a post alone. Carried for the same reason.
+    public private(set) var standing: PostStanding?
+
     /// Whether the band draws a person at all.
     public var showsIdentity: Bool { name != nil }
 
@@ -69,6 +73,7 @@ public struct PostAuthorBandModel: Equatable, Sendable {
         var model = PostAuthorBandModel(name: name, handle: handle, avatarURL: avatarURL, monogram: monogram, age: age)
         model.contextLine = contextLine
         model.followOffer = followOffer
+        model.standing = standing
         return model
     }
 
@@ -83,6 +88,7 @@ public struct PostAuthorBandModel: Equatable, Sendable {
         )
         model.contextLine = contextLine
         model.followOffer = followOffer
+        model.standing = standing
         return model
     }
 
@@ -99,6 +105,13 @@ public struct PostAuthorBandModel: Equatable, Sendable {
     public func withFollowOffer(_ offer: AuthorFollowOffer) -> PostAuthorBandModel {
         var model = self
         model.followOffer = showsIdentity ? offer : .none
+        return model
+    }
+
+    /// The same band saying `standing` (#3112).
+    public func withStanding(_ standing: PostStanding?) -> PostAuthorBandModel {
+        var model = self
+        model.standing = standing
         return model
     }
 

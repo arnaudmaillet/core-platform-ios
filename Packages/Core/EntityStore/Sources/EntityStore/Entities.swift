@@ -18,6 +18,9 @@ public struct PostEntity: Sendable, Equatable {
     /// post nobody edited. What a screen drawing its OWN copy of the post
     /// reads to know that copy is out of date.
     public internal(set) var captionEdit: CaptionEdit?
+    /// What moderation imposes on it, for one of the viewer's own posts only
+    /// (#3112, `OwnPostStandings`): nil on anyone else's, whatever its state.
+    public internal(set) var standing: PostStanding?
 
     public init(id: PostID, post: Post? = nil, likeCount: Int64? = nil, commentCount: Int64? = nil) {
         self.id = id

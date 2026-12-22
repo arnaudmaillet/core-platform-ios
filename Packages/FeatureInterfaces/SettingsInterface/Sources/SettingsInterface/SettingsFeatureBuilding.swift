@@ -1,3 +1,4 @@
+import CoreModels
 import UIKit
 
 /// Entry point contract for the Settings feature (#2382). The app shell and
@@ -24,6 +25,10 @@ public protocol SettingsFeatureBuilding {
     /// `otherAccountID` once the page has it (#1106) — a supervision
     /// notification's destination.
     func makeFamilyAndTeensViewController(openingSupervisionWith otherAccountID: String?) -> UIViewController
+
+    /// Why one of the viewer's own posts is limited, age-restricted or removed
+    /// (#3112): the decision's statement of reasons, and its appeal.
+    func makePostDecisionViewController(for post: PostID, standing: PostStanding) -> UIViewController
 
     /// Edit Profile → Account Type (personal, creator, business).
     func makeAccountTypeViewController() -> UIViewController

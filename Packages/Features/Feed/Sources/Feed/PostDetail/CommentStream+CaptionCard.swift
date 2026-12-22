@@ -58,6 +58,12 @@ extension CommentStream {
         host.captionCard?.bind(cell.card)
     }
 
+    /// The post's card, while its row is on screen.
+    var captionCardOnScreen: PostGridListRowCell? {
+        guard let indexPath = streamDataSource?.indexPath(for: .caption) else { return nil }
+        return (collectionView.cellForItem(at: indexPath) as? TextPageCardCell)?.card
+    }
+
     /// The caption's cell on screen is the wrong kind for what is asked (the
     /// card asked for after the row was drawn): drawn again, as the other
     /// kind. A reload, since a reconfigure keeps the cell it has.

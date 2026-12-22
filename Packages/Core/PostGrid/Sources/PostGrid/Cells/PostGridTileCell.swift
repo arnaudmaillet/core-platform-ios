@@ -258,6 +258,11 @@ public final class PostGridTileCell: UICollectionViewCell {
         chip.isHidden = false
     }
 
+    /// What moderation imposes on the viewer's own post (#3112).
+    private lazy var standing = PostTileStanding(cell: self)
+
+    public func showStanding(_ standing: PostStanding?, of post: PostID) { self.standing.show(standing) }
+
     private func makeRibbon() -> TileRibbonView {
         let chip = TileRibbonView()
         chip.translatesAutoresizingMaskIntoConstraints = false
@@ -284,6 +289,7 @@ public final class PostGridTileCell: UICollectionViewCell {
         super.prepareForReuse()
         // The mark was this post's; the next host says whether it wants one.
         ribbon?.isHidden = true
+        standing.show(nil)
         // A recycled cell must come back VISIBLE. A hero flight hides the tile
         // it is flying from, and that hide lives on the cell — so a cell
         // recycled while hidden carries the invisibility to whatever post it is
@@ -766,3 +772,5 @@ public final class PostGridTileCell: UICollectionViewCell {
 extension PostGridTileCell: GridPlaybackCell {}
 
 extension PostGridTileCell: PostCardLikeReadout {}
+
+extension PostGridTileCell: PostStandingShowing {}

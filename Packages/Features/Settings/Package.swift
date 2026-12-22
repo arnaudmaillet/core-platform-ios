@@ -39,7 +39,8 @@ let package = Package(
         // Settings → App Preferences measures and clears the video cache it
         // names (`VideoSourceCache`).
         .package(path: "../../Core/MediaPlayback"),
-        .package(path: "../../Core/PostGrid")
+        .package(path: "../../Core/PostGrid"),
+        .package(path: "../../Tools/TestSupport")
     ],
     targets: [
         .target(
@@ -75,6 +76,7 @@ let package = Package(
                 // Mock media (#2516): the offline fetchers the suites draw with.
                 .product(name: "MediaCoreFixtures", package: "MediaCore"),
                 "Settings",
+                "TestSupport",
                 "SettingsInterface",
                 "ProfileData",
                 "AppPreferences",

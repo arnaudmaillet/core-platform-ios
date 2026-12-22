@@ -216,6 +216,12 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
         return page
     }
 
+    public func makePostDecisionViewController(for post: PostID, standing: PostStanding) -> UIViewController {
+        DecisionDetailViewController(
+            post: post, standing: standing, status: dependencies.accountStatus, reviewer: dependencies.accountStatus
+        )
+    }
+
     /// A family supervision invite opened from a link (#417): the code filled
     /// in, nothing linked until the viewer taps Link. Once linked, the screen
     /// steps back and says so.

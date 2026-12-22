@@ -90,8 +90,15 @@ extension AppContainer {
             profileClient: Profile_V1_ProfileServiceClient(client: authenticatedRPCClient),
             // The Liked tab and another profile's Saved tab (#411, #837).
             engagementClient: Engagement_V1_EngagementServiceClient(client: authenticatedRPCClient),
+            standings: ownPostStandings,
             pageLimit: Self.galleryPageSize
         )
+    }
+
+    /// What moderation imposes on the viewer's own posts (#3112), kept in the
+    /// app's one store, viewer-scoped. Holds nothing: built when asked.
+    var ownPostStandings: OwnPostStandings {
+        OwnPostStandings(entities: entityStore) { [viewerSession] in try? await viewerSession.activeProfileID() }
     }
 
     /// Posts per profile gallery page (#634).
