@@ -1,8 +1,9 @@
 import DesignSystem
 import UIKit
 
-/// The rail growing into the full panel (#3078), in Telegram's order and on
-/// its spring (`ReactionPanelGrowth` has the measures):
+/// The rail growing into the full panel (#3078), in Telegram's order, on
+/// the preview's one spring (#3088, `ReactionPace`; `ReactionPanelGrowth`
+/// has the rest of the measures):
 ///
 /// - **The card is the emote keyboard's panel** (`EmotePickerView`,
 ///   embedded), on the rail's own platter (`ReactionPanelCard`), the
@@ -16,21 +17,43 @@ import UIKit
 ///   (`ReactionRailView.yieldToPanel`), and grows from it — up over the
 ///   section title, down over the rows, then up if its bottom would pass the
 ///   bottom safe area (`cardFrame`).
-/// - **The preview makes room** (#3086), on the card's spring: where it
-///   rested if it clears the card, else shrunk onto it
-///   (`ReactionPreviewLayout.abovePanel`), as Telegram moves its message.
+/// - **One share** (`panelShare`, 0 the rail, 1 grown): the card's frame,
+///   the panel's place in it and the preview making room (#3086,
+///   `ReactionPreviewLayout.abovePanel`) follow it frame by frame, so the
+///   swipe down closes the panel in step with the finger (#3088, `+Back`)
+///   and the same frames run backward: the card's top edge comes down onto
+///   the rail, which takes the row back.
 /// - **Reduce Motion**: no growth; the rail cross-fades into the panel.
 extension ReactionRailOverlay {
+    /// The two ends of the panel's growth, in the overlay's space.
+    struct PanelPose {
+        /// The card on the rail's capsule, and grown.
+        var from: CGRect
+        let to: CGRect
+        /// Where the panel's top stands for its first row to lie on the
+        /// rail's emotes (the card's start).
+        var pickerTop: CGFloat
+        /// The panel's first row's top in the panel.
+        let rowOffset: CGFloat
+        /// The preview on the rail, and out of the card's way.
+        var previewFrom: CGRect?
+        let previewTo: CGRect?
+        /// How far the first row is scrolled: the rail's, handed back to it
+        /// when the panel closes (#3088).
+        var rowScroll: CGFloat
+    }
+
     /// Opens the full panel: the chevron's tap (in one go), the pull past
     /// its threshold, VoiceOver's "All emotes".
     public func expand() { expand(fromPull: false) }
 
     func expand(fromPull: Bool) {
-        guard isPresented, !isClosing, !isExpanded, showsExpandButton, let window = host.window else { return }
-        isExpanded = true
-        springBack.stop()
+        guard isPresented, !isClosing, !isExpanded, showsExpandButton, backSwipe == nil,
+              let window = host.window else { return }
+        stretchBack.stop()
         stopFollowingFinger()
         pullBase = nil
+        dragMode = nil
         let card = preparePanel()
         let capsule = rail.convert(rail.capsuleFrame, to: host)
         let row = CGRect(
@@ -51,12 +74,24 @@ extension ReactionRailOverlay {
         )
         card.pickerSize = final.size
         card.layoutIfNeeded()
+        let previewFrom = previewUp
+        panelPose = PanelPose(
+            from: motionReduced ? final : capsule, to: final, pickerTop: row.minY - rowOffset, rowOffset: rowOffset,
+            previewFrom: previewFrom, previewTo: previewFrame(abovePanel: final), rowScroll: rail.rowOffset
+        )
         card.picker.setLeadingRowOffset(rail.rowOffset)
-        if reducesMotion() {
-            crossFade(card, to: final)
-        } else {
-            grow(card, from: capsule, keeping: row.minY - rowOffset, to: final)
+        isExpanded = true
+        panelShare.set(0)
+        if !motionReduced {
+            if let ghost = rail.expandBubble.snapshotView(afterScreenUpdates: false) {
+                let frame = rail.expandBubble.convert(rail.expandBubble.bounds, to: card.picker)
+                card.fadeOut(ghost, at: frame, duration: ReactionPanelGrowth.chevronFade)
+            }
+            let shown = rail.convert(rail.rowViewport, to: card.picker)
+            rail.yieldToPanel()
+            card.playEntrance(railShown: shown)
         }
+        panelShare.run(to: 1, duration: ReactionPace.open)
         if fromPull { Haptics.play(.armed) }
         let first = card.picker.collectionView.cellForItem(at: IndexPath(item: 0, section: 0))
         UIAccessibility.post(notification: .screenChanged, argument: first ?? card.picker)
@@ -76,63 +111,73 @@ extension ReactionRailOverlay {
         return card.picker.frameOfItem(at: IndexPath(item: 0, section: 0))?.minY ?? 0
     }
 
-    /// The card grows from the stretched capsule (`from`) to `final`, the
-    /// panel's first row starting on the rail's emotes (`keeping`: where the
-    /// panel's top then stands, window space).
-    private func grow(_ card: ReactionPanelCard, from capsule: CGRect, keeping pickerTop: CGFloat, to final: CGRect) {
-        card.frame = capsule
-        card.pickerOffset = CGPoint(x: 0, y: pickerTop - capsule.minY)
-        card.layoutIfNeeded()
-        let startShadow = card.layer.shadowPath
-        if let ghost = rail.expandButton.snapshotView(afterScreenUpdates: false) {
-            let frame = rail.expandButton.convert(rail.expandButton.bounds, to: card.picker)
-            card.fadeOut(ghost, at: frame, duration: ReactionPanelGrowth.chevronFade)
-        }
-        let shown = rail.convert(rail.rowViewport, to: card.picker)
-        rail.yieldToPanel()
-        card.playEntrance(railShown: shown)
-        UIView.animate(
-            springDuration: ReactionPanelGrowth.response, bounce: 0, initialSpringVelocity: 0, delay: 0,
-            options: [.allowUserInteraction, .beginFromCurrentState]
-        ) {
-            card.frame = final
-            card.pickerOffset = .zero
-            card.layoutIfNeeded()
-        }
-        makeRoomForPanel(at: final, animated: true)
-        card.animateShadow(from: startShadow, response: ReactionPanelGrowth.response)
-        UIView.animate(withDuration: ReactionPanelGrowth.tailFade, delay: 0, options: [.curveEaseOut]) {
-            self.rail.alpha = 0
-        }
-    }
-
-    /// Reduce Motion: the panel fades in where it ends, the rail out.
-    private func crossFade(_ card: ReactionPanelCard, to final: CGRect) {
-        card.frame = final
-        card.pickerOffset = .zero
-        card.layoutIfNeeded()
-        card.alpha = 0
-        UIView.animate(withDuration: ReactionRailUnfurl.fadeDuration, delay: 0, options: [.curveEaseInOut]) {
-            card.alpha = 1
-            self.rail.alpha = 0
-        }
-        makeRoomForPanel(at: final, animated: false)
-    }
-
-    /// The preview out of the card's way (#3086): on the card's spring, or
-    /// at once.
-    private func makeRoomForPanel(at final: CGRect, animated: Bool) {
-        guard previewContent != nil, let frame = previewFrame(abovePanel: final) else { return }
-        guard animated else {
-            poseAtRest(frame)
+    /// The card and the tail as `panelShare` says, `shown` the rail's
+    /// share of the presence: the card grows from the capsule (its first
+    /// row on the rail's emotes) to its frame; the tail fades as it does.
+    /// Reduce Motion: the card where it ends, cross-fading with the rail.
+    func renderPanel(shown: CGFloat) {
+        guard isExpanded, let card, let pose = panelPose else {
+            rail.alpha = shown
             return
         }
-        UIView.animate(
-            springDuration: ReactionPanelGrowth.response, bounce: 0, initialSpringVelocity: 0, delay: 0,
-            options: [.allowUserInteraction]
-        ) {
-            self.poseAtRest(frame)
+        let share = panelShare.value
+        guard !motionReduced else {
+            rail.alpha = shown * (1 - share)
+            card.alpha = shown * share
+            if card.frame != pose.to {
+                card.frame = pose.to
+                card.pickerOffset = .zero
+                card.layoutIfNeeded()
+            }
+            return
         }
+        rail.alpha = shown * (1 - ReactionPresence.ramp(share / ReactionPanelGrowth.tailFadeShare))
+        card.alpha = shown
+        let frame = ReactionPresence.mix(pose.from, pose.to, share)
+        let top = pose.pickerTop + (pose.to.minY - pose.pickerTop) * share
+        card.frame = frame
+        card.pickerOffset = CGPoint(x: 0, y: top - frame.minY)
+        card.layoutIfNeeded()
+    }
+
+    /// The panel's way back to the rail starts from the rail at rest: no
+    /// stretch, the preview where it rests, the card onto the rest capsule.
+    func prepareCollapse() {
+        guard var pose = panelPose else { return }
+        rail.setStretch(0)
+        layoutRail(dropped: 0)
+        let capsule = rail.convert(rail.capsuleFrame, to: host)
+        pose.from = motionReduced ? pose.to : capsule
+        pose.pickerTop = capsule.minY - pose.rowOffset
+        pose.previewFrom = previewRest
+        // The row as the viewer left it, scrolled or not.
+        if let card { pose.rowScroll = max(0, card.picker.leadingRowOffset) }
+        panelPose = pose
+    }
+
+    /// The panel closes back into the rail (a swipe down's release, the
+    /// grid pulled down from its top), at `velocity`.
+    func collapsePanel(velocity: CGFloat? = nil) {
+        guard isPresented, !isClosing, isExpanded else { return }
+        prepareCollapse()
+        panelShare.run(to: 0, duration: ReactionPace.close, velocity: velocity) { [weak self] in
+            self?.panelClosed()
+        }
+    }
+
+    /// The card has come down onto the rail: the rail takes its row back,
+    /// scrolled as far — `rowScroll`, the scroll the pose holds, never read
+    /// off the panel's row as it closes (#3088: read there, a row UIKit had
+    /// moved on the way handed the rail the wrong scroll, ❤️ 2 pt from the
+    /// end on the device) — and the card goes.
+    func panelClosed() {
+        guard isExpanded, let pose = panelPose else { return }
+        let offset = pose.rowScroll
+        isExpanded = false
+        putCardAway()
+        rail.reclaimFromPanel(animated: true)
+        rail.setRowOffset(offset)
+        render()
     }
 
     // MARK: - The panel
@@ -162,7 +207,9 @@ extension ReactionRailOverlay {
                 engine: engine, embedding: EmotePanelEmbedding(rail: layout, leadingTitle: Self.panelTitle)
             )
             picker.onPick = { [weak self] emote, indexPath in self?.pick(emote, at: indexPath) }
-            picker.onPullDownAtTop = { [weak self] in self?.dismiss() }
+            // Pulled down past its top in a scroll that began lower: the
+            // panel closes back into the rail (#3088).
+            picker.onPullDownAtTop = { [weak self] in self?.collapsePanel() }
             card = ReactionPanelCard(picker: picker)
             self.card = card
         }
@@ -198,7 +245,7 @@ extension ReactionRailOverlay {
     /// page's like (the owner, 2026-12-21): the first row's ❤️ takes the tap,
     /// and no recent is kept.
     private func pick(_ emote: Emote, at indexPath: IndexPath) {
-        guard isPresented, isExpanded, !isClosing, let card else { return }
+        guard isPresented, isExpanded, !isClosing, backSwipe == nil, let card else { return }
         let mine = togglesReactions ? card.picker.leadingIndexPath(of: emote) : nil
         let path = card.picker.leadingLikeIndexPath(of: emote) ?? mine ?? indexPath
         guard let item = card.picker.react(at: path, reducesMotion: reducesMotion(), toggles: togglesReactions) else {
@@ -215,13 +262,17 @@ extension ReactionRailOverlay {
         card.removeFromSuperview()
         card.alpha = 1
         host.card = nil
+        panelPose = nil
+        panelShare.set(0)
     }
 
     #if DEBUG
     /// The panel on show (nil before the first pull). Tests, the demo.
     public var debugPanel: EmotePickerView? { isExpanded ? card?.picker : nil }
-    /// The card, in the window's space. Tests.
-    public var debugPanelFrame: CGRect? { isExpanded ? card?.frame : nil }
+    /// The card grown, in the window's space. Tests.
+    public var debugPanelFrame: CGRect? { isExpanded ? panelPose?.to : nil }
+    /// The card where it stands now. Tests.
+    public var debugPanelCurrentFrame: CGRect? { isExpanded ? card?.frame : nil }
     /// A tap on the panel's tile at `indexPath`, as a finger's. Tests, the demo.
     public func debugPick(at indexPath: IndexPath) {
         guard let picker = debugPanel else { return }

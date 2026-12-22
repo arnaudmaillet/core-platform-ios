@@ -27,7 +27,9 @@ public struct EmotePanelEmbedding: Equatable, Sendable {
 ///   floating section bar.
 /// - **The grid cut as the rail**: as many columns as the rail has slots,
 ///   its pitch and its 2 pt ends; the first section's row as tall as the
-///   rail's capsule, its counts included.
+///   rail's capsule, its counts included; every section starting where
+///   the rail's row starts (`ReactionRailLayout.rowStart`, #3088), so the
+///   first row stands on the grid and nothing moves as the panel grows.
 /// - **The first section is ONE ROW that scrolls sideways** (#3086, the
 ///   owner's answer): the rail's row, the same emotes in the same order,
 ///   scrolled as far as the rail's was when it grew into the panel
@@ -115,9 +117,8 @@ extension EmotePickerView {
                 )
             let section = NSCollectionLayoutSection(group: group)
             if leading { section.orthogonalScrollingBehavior = .continuous }
-            let end = ReactionRailLayout.endPadding
             section.contentInsets = NSDirectionalEdgeInsets(
-                top: 0, leading: end, bottom: leading ? 0 : 8, trailing: end
+                top: 0, leading: rail.rowStart, bottom: leading ? 0 : 8, trailing: ReactionRailLayout.endPadding
             )
             let header = NSCollectionLayoutBoundarySupplementaryItem(
                 layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(26)),
@@ -180,6 +181,12 @@ extension EmotePickerView {
         if !item.isLike { Haptics.play(.tick) }
         if !reducesMotion, item.isMine { tile?.layer.add(ReactionRailView.reactPop(), forKey: "react") }
         return item
+    }
+
+    /// Whether the grid stands at its top: a swipe down from here closes
+    /// the reaction panel in step with the finger (#3088).
+    var isScrolledToTop: Bool {
+        collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 0.5
     }
 
     /// A drag let go: past the top, pulled far enough or flicked down, the

@@ -5,14 +5,14 @@ import Testing
 import UIKit
 @testable import EmoteKit
 
-/// The rail pulled into the full panel (#3078), over a window: the pull
-/// stretches the rail with the finger and gives back when it goes back or
-/// lifts short; past the threshold the card — the emote keyboard's own
-/// panel, the post's reactions first — grows with the rail's row as its
-/// first row (#3086: the same scrolling row, scrolled as far), fitting the
-/// screen, the preview making room; a tap in it reacts once and closes; a
-/// tap outside or a downward swipe at its top closes; the chevron opens it
-/// in one go; Reduce Motion cross-fades.
+/// The rail pulled into the full panel (#3078), over a window: the pull —
+/// UP since #3088 — stretches the rail with the finger and gives back when
+/// it goes back or lifts short; past the threshold the card — the emote
+/// keyboard's own panel, the post's reactions first — grows with the rail's
+/// row as its first row (#3086: the same scrolling row, scrolled as far),
+/// fitting the screen, the preview making room; a tap in it reacts once and
+/// closes; a tap outside closes; pulled down past its top it closes back
+/// into the rail; the chevron opens it in one go; Reduce Motion cross-fades.
 @MainActor
 @Suite(.serialized, .sharesMainThread)
 struct ReactionPanelTests {
@@ -122,15 +122,18 @@ struct ReactionPanelTests {
 
     // MARK: - The pull
 
-    /// The finger's travel, both ways: the rail's bottom follows with the
-    /// scroll view's resistance; the rail keeps its top, the chevron becomes
-    /// a pill, the emotes stay centred; the preview above stays put.
-    @Test func aPullStretchesTheRailWithTheFingerBothWays() async throws {
+    /// The finger's travel up, both ways: the rail's top follows with the
+    /// scroll view's resistance, its bottom kept; the chevron becomes a pill
+    /// led by its glyph, the emotes stay centred; the preview above rises
+    /// with it.
+    @Test func aPullUpStretchesTheRailWithTheFingerBothWays() async throws {
         let overlay = makeOverlay()
         try await presenting(overlay) { window, _ in
+            overlay.debugSettle()
             let rail = overlay.rail
+            let bottom = rail.frame.maxY
             let top = rail.frame.minY
-            let preview = overlay.debugPreviewFrame
+            let preview = try #require(overlay.debugPreviewFrame)
             let restHeight = rail.capsuleFrame.height
             let disc = rail.debugExpandDiscFrame
             let emote = rail.debugEmoteFrame(2)
@@ -138,12 +141,14 @@ struct ReactionPanelTests {
             overlay.debugPull(by: 24)
             let stretch = model.offset(forTravel: 24)
             #expect(abs(rail.stretch - stretch) < 0.001)
-            #expect(rail.frame.minY == top, "the rail's top moved")
+            #expect(abs(rail.frame.maxY - bottom) < 0.001, "the rail's bottom moved")
+            #expect(abs(rail.frame.minY - (top - stretch)) < 0.001, "the rail's top did not rise with the finger")
             #expect(abs(rail.capsuleFrame.height - (restHeight + stretch)) < 0.001)
-            #expect(overlay.debugPreviewFrame == preview, "the preview moved with the pull")
+            let risen = try #require(overlay.debugPreviewFrame)
+            #expect(abs(risen.minY - (preview.minY - stretch)) < 0.001, "the preview did not rise with the pull")
             #expect(abs(rail.debugExpandDiscFrame.height - (disc.height + stretch)) < 0.001)
-            #expect(abs(rail.debugExpandDiscFrame.minY - disc.minY) < 0.001, "the pill did not keep its top")
-            #expect(abs(rail.debugExpandGlyphFrame.maxY - rail.debugExpandDiscFrame.maxY) < 0.001)
+            #expect(abs(rail.debugExpandGlyphFrame.minY - rail.debugExpandDiscFrame.minY) < 0.001,
+                    "the glyph does not lead the pill")
             #expect(abs(rail.debugEmoteFrame(2).midY - (emote.midY + stretch / 2)) < 0.001)
             overlay.debugPull(by: 8)
             #expect(abs(rail.stretch - model.offset(forTravel: 8)) < 0.001, "going back did not give back")
@@ -165,20 +170,32 @@ struct ReactionPanelTests {
         }
     }
 
-    /// The press's own finger, carrying on downward, is the pull.
-    @Test func theLongPresssFingerCarryingOnPulls() async throws {
+    /// The press's own finger, carrying on UP, is the pull; carrying on
+    /// down, it is the way back to the post.
+    @Test func theLongPresssFingerCarryingOnUpPullsAndDownGoesBack() async throws {
         let overlay = makeOverlay()
         try await presenting(overlay) { _, _ in
+            overlay.debugSettle()
             let finger = HeldFinger(y: 500)
             overlay.follow(finger)
-            finger.y = 520
+            finger.y = 480
             overlay.fingerChanged(finger)
             let expected = ReactionPanelPull(dimension: 956).offset(forTravel: 20)
             #expect(abs(overlay.rail.stretch - expected) < 0.001, "the finger did not pull")
-            finger.y = 500 + overlay.debugThresholdTravel + 1
+            finger.y = 500 - overlay.debugThresholdTravel - 1
             overlay.fingerChanged(finger)
             #expect(overlay.isExpanded, "the finger past the threshold did not open the panel")
             #expect(overlay.debugExpansions == 1)
+        }
+        let back = makeOverlay()
+        try await presenting(back) { _, _ in
+            back.debugSettle()
+            let finger = HeldFinger(y: 500)
+            back.follow(finger)
+            finger.y = 560
+            back.fingerChanged(finger)
+            #expect(back.debugIsSwipingBack && back.debugPresence < 1, "the finger down did not go back")
+            #expect(back.rail.stretch == 0 && !back.isExpanded)
         }
     }
 
@@ -245,6 +262,16 @@ struct ReactionPanelTests {
                 picker.collectionView.cellForItem(at: $0).map { Int($0.convert($0.bounds, to: window).midY.rounded()) }
             })
             #expect(rows.count == 1, "the first section is not one row: \(rows)")
+            // Grown, the row stands on the grid's columns, as it did on the
+            // rail (#3088, the owner: one start, nothing moves).
+            overlay.debugSettle()
+            #expect(abs(picker.leadingRowOffset - 4 * rail.layout.pitch) < 0.5, "the row's scroll moved")
+            let grid = try #require((1..<picker.collectionView.numberOfSections).first {
+                picker.collectionView.numberOfItems(inSection: $0) > 0
+            })
+            let column = try #require(picker.frameOfItem(at: IndexPath(item: 0, section: grid)))
+            let first = try #require(picker.frameOfItem(at: IndexPath(item: 4, section: 0)))
+            #expect(abs(first.midX - column.midX) < 0.5, "the grown row is off the grid: \(first) over \(column)")
         }
     }
 
@@ -257,6 +284,7 @@ struct ReactionPanelTests {
             let before = railEmotes(overlay, in: window)
             let rest = try #require(overlay.debugPreviewRest)
             overlay.expand()
+            overlay.debugSettle()
             let card = try #require(overlay.debugPanelFrame)
             let bottom = window.bounds.maxY - window.safeAreaInsets.bottom - ReactionPanelGrowth.bottomMargin
             #expect(abs(card.maxY - bottom) < 0.01, "\(card.maxY) against \(bottom)")
@@ -341,26 +369,33 @@ struct ReactionPanelTests {
         }
     }
 
-    /// A tap outside the card closes; so does a downward swipe once the
-    /// grid is at its top — not one in the middle of the grid.
-    @Test func aTapOutsideOrADownwardSwipeAtTheTopCloses() async throws {
+    /// A tap outside the card closes; a grid pulled down past its top in a
+    /// scroll that began lower closes the panel back into the rail (#3088:
+    /// the way down goes through the rail) — not one in the middle of the
+    /// grid.
+    @Test func aTapOutsideClosesAndAPullPastTheTopClosesThePanel() async throws {
         let overlay = makeOverlay()
         try await presenting(overlay, lift: .wide) { window, source in
             overlay.expand()
             overlay.debugTapOutside()
             #expect(!overlay.isPresented, "a tap outside did not close")
+            overlay.debugSettle()
             let pressed = ReactionRailOverlay.Source(view: source, preview: Lift.wide.content(in: window.bounds))
             overlay.present(Array(Self.reactions(7)), from: pressed, in: window)
+            overlay.debugSettle()
             overlay.expand()
+            overlay.debugSettle()
             let picker = try #require(overlay.debugPanel)
             let grid = picker.collectionView
             grid.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
+            #expect(!picker.isScrolledToTop)
             picker.endDragging(velocity: CGPoint(x: 0, y: -3))
-            #expect(overlay.isPresented, "a swipe in the middle of the grid closed it")
+            #expect(overlay.isExpanded, "a swipe in the middle of the grid closed the panel")
             grid.setContentOffset(CGPoint(x: 0, y: -grid.adjustedContentInset.top - 60), animated: false)
             picker.endDragging(velocity: .zero)
-            #expect(!overlay.isPresented || overlay.debugPanel == nil, "the swipe at the top did not close")
-            #expect(await settle { !overlay.isPresented })
+            overlay.debugSettle()
+            #expect(!overlay.isExpanded && overlay.isPresented, "the pull past the top did not close the panel")
+            #expect(overlay.rail.debugDrawsCapsule)
         }
     }
 
@@ -388,8 +423,10 @@ struct ReactionPanelTests {
             #expect(overlay.rail.stretch == 0 && overlay.debugPreviewFrame == rest, "it stretched")
             overlay.debugPull(by: overlay.debugThresholdTravel + 1)
             #expect(overlay.isExpanded)
+            overlay.debugSettle()
             #expect(overlay.rail.debugDrawsCapsule, "the rail grew instead of fading")
             #expect(overlay.rail.alpha == 0, "the rail did not fade out")
+            #expect(overlay.debugPanelCurrentFrame == overlay.debugPanelFrame, "the card grew")
         }
     }
 

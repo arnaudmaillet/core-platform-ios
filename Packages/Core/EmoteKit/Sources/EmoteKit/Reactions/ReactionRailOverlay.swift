@@ -15,7 +15,7 @@ import UIKit
 ///   │     ╰───────────────────╯     │
 ///   │    ○                          │
 ///   │ ╭─●─────────────────────────╮ │
-///   │ │ ❤️ 😆 🔥 👏 😊 ⚡ …   (⌄) │ │ ← the rail (`ReactionRailView`): one
+///   │ │ ❤️ 😆 🔥 👏 😊 ⚡ …   (⌃) │ │ ← the rail (`ReactionRailView`): one
 ///   │ │ 309 1.2K 340 12 …         │ │   row that scrolls sideways
 ///   │ ╰───────────────────────────╯ │
 ///   └───────────────────────────────┘
@@ -27,20 +27,28 @@ import UIKit
 ///   which is always dark; the text page's Light or Dark Mode.
 /// - **The preview flies** (`+Preview`): from exactly where the page shows
 ///   the picture to the centre as the blur and the dim come in, and back
-///   onto it as they go, handing over with no jump; on one spring, taken
-///   from where it stands, so an interruption carries on.
+///   onto it as they go, handing over with no jump.
+/// - **One pace** (#3088, `ReactionPace`, the app's sheet pace): every
+///   part — the copy, the rail, the panel, the backdrop, the page's
+///   interface under the copy — is a function of one share on one spring
+///   (`presence`, `ReactionPresence`): open in 0.2 s, closed in 0.16 s, and
+///   taken over by a finger at any frame.
 /// - **❤️ is the page's like** (the owner, 2026-12-21): handed among the
 ///   items (`ReactionRailItem.isLike`), first; its tap — on the rail, or on
 ///   any ❤️ in the panel — goes to `onSelect` like any (the host likes) and
 ///   closes like any; `setLike` keeps its count and tint the page's.
-/// - **The full panel** (#3078, `showsExpandButton`): a pull down — the
-///   long press's own finger carrying on, or a new touch on the page or the
-///   rail — stretches the rail, and past Telegram's threshold grows it into
-///   the emote keyboard's panel, the rail's row its first row, the preview
-///   making room (`+Pull`, `+Panel`); the chevron opens it in one go.
+/// - **Up opens the full panel** (#3078, #3088, `showsExpandButton`): a
+///   swipe up — the long press's own finger carrying on, or a new touch on
+///   the page or the rail — stretches the rail toward the preview, which
+///   follows, and past Telegram's threshold grows it into the emote
+///   keyboard's panel, the rail's row its first row, the preview making
+///   room (`+Pull`, `+Panel`); the chevron (⌃) opens it in one go.
+/// - **Down goes back to the post** (#3088, `+Back`): in step with the
+///   finger, finished or sprung back at the release; with the panel up, it
+///   closes the panel first, then goes home.
 /// - **Closing**: a tap outside the rail or the panel, VoiceOver's escape,
-///   a reaction (`onSelect`, then the close once its pop has played), or a
-///   downward swipe on the panel scrolled to its top.
+///   a reaction (`onSelect`, then the close once its pop has played), or
+///   the swipe down.
 @MainActor
 public final class ReactionRailOverlay {
     /// What was pressed: `view`, whose look the overlay takes; the press's
@@ -77,7 +85,7 @@ public final class ReactionRailOverlay {
     /// emote the viewer gave takes it back, on the rail and in the panel.
     public var togglesReactions = false
     public var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
-    public private(set) var isPresented = false
+    public internal(set) var isPresented = false
     /// The full panel is up (#3078).
     public internal(set) var isExpanded = false
 
@@ -91,6 +99,24 @@ public final class ReactionRailOverlay {
     let blur = ProgressBlurView(style: .systemUltraThinMaterial)
     let dim = UIView()
     var isClosing = false
+    /// A close a new swipe may still catch: one a swipe's release started.
+    var closeIsCatchable = false
+    /// Reduce Motion, as it stood when the rail opened: fades, no flight.
+    var motionReduced = false
+
+    /// THE share everything shows (#3088): 0 the post on its page, 1 the
+    /// preview up (`render`).
+    let presence = ReactionMotion(value: 0)
+    /// The full panel's growth: 0 the rail, 1 the card grown (`+Panel`).
+    let panelShare = ReactionMotion(value: 0)
+    /// A pull let go short of its threshold, springing back (`+Pull`).
+    let stretchBack = ReactionMotion(value: 0)
+    /// The rail's frame at rest, unstretched: a pull and the way home move
+    /// it from there.
+    var railRest: CGRect = .zero
+    /// Where the card and the preview stand at either end of the panel's
+    /// growth.
+    var panelPose: PanelPose?
 
     /// The lifted preview (#3086) and what it holds: the host's copy, where
     /// the page shows it, where it rests, where it stands with the panel up.
@@ -113,7 +139,11 @@ public final class ReactionRailOverlay {
     weak var followedFinger: UIGestureRecognizer?
     var fingerStartY: CGFloat = 0
     var fingerSamples: [(y: CGFloat, time: CFTimeInterval)] = []
-    let springBack = ReactionSpring()
+    /// What the vertical drag under way does: pull the panel open (up) or
+    /// go back to the post (down); nil before it has moved far enough.
+    var dragMode: DragMode?
+    /// The swipe back to the post under way (`+Back`).
+    var backSwipe: BackSwipe?
 
     public init(engine: EmoteEngine, recents: EmoteRecents = .shared) {
         self.engine = engine
@@ -130,17 +160,26 @@ public final class ReactionRailOverlay {
         host.onEscape = { [weak self] in self?.dismiss() }
         host.onPan = { [weak self] pan in self?.panChanged(pan) }
         host.onFinger = { [weak self] finger in self?.fingerChanged(finger) }
-        host.canPull = { [weak self] in self?.canPull == true }
+        host.canDrag = { [weak self] upward in self?.canDrag(upward: upward) == true }
+        host.cardIsAtTop = { [weak self] in self?.card?.picker.isScrolledToTop ?? false }
         rail.onSelect = { [weak self] index in self?.select(index) }
         rail.onExpand = { [weak self] in self?.expand(fromPull: false) }
+        presence.onChange = { [weak self] _ in self?.render() }
+        panelShare.onChange = { [weak self] _ in self?.render() }
+        stretchBack.onChange = { [weak self] value in self?.applyStretch(value) }
     }
 
     /// The rail of `items` under `source`'s preview, in `window`.
     public func present(_ items: [ReactionRailItem], from source: Source, in window: UIWindow) {
         guard !isPresented else { return }
+        // A panel still fading with a close cut short goes now.
+        putCardAway()
         isPresented = true
         isClosing = false
+        closeIsCatchable = false
         isExpanded = false
+        backSwipe = nil
+        dragMode = nil
         host.frame = window.bounds
         // The pressed control's look, as it stands now (a just-set override
         // reaches its traits at their next update).
@@ -156,19 +195,19 @@ public final class ReactionRailOverlay {
             railSize: rail.railSize, in: window.bounds,
             safeTop: window.safeAreaInsets.top, safeBottom: window.safeAreaInsets.bottom
         )
+        railRest = rest.rail
         rail.frame = rest.rail
         let tailX = ReactionPreviewLayout.tailX(
             under: rest.preview, rail: rest.rail, capsuleHeight: rail.layout.size.height
         )
         rail.setTail(x: tailX, extendsLeading: false)
-        rail.alpha = 1
-        let reduces = reducesMotion()
-        let backdrop = reduces ? ReactionRailUnfurl.fadeDuration : ReactionRailUnfurl.backdropDuration
-        blur.tween(to: 1, duration: backdrop)
-        dim.alpha = 0
-        UIView.animate(withDuration: backdrop, delay: 0, options: [.curveEaseOut]) { self.dim.alpha = 1 }
-        lift(content, to: rest.preview, reducesMotion: reduces)
-        rail.playUnfurl(reducesMotion: reduces)
+        motionReduced = reducesMotion()
+        hold(content, at: rest.preview)
+        // From where the share stands: 0 from the page, or a close caught
+        // on its way home turning round.
+        render()
+        rail.playUnfurl(reducesMotion: motionReduced)
+        presence.run(to: 1, duration: ReactionPace.open)
         if showsExpandButton {
             if let finger = source.finger { follow(finger) }
             warmPanelArt()
@@ -186,7 +225,7 @@ public final class ReactionRailOverlay {
     }
 
     private func select(_ index: Int) {
-        guard isPresented, !isClosing, !isExpanded,
+        guard isPresented, !isClosing, !isExpanded, backSwipe == nil,
               let item = rail.react(at: index, reducesMotion: reducesMotion(), toggles: togglesReactions)
         else { return }
         reacted(item)
@@ -204,37 +243,53 @@ public final class ReactionRailOverlay {
     }
 
     /// Closes it: the rail or the panel fades, the blur lifts and the
-    /// preview flies back onto the page (`+Preview`); at once when not
-    /// `animated`.
+    /// preview flies back onto the page, on the close's pace; at once when
+    /// not `animated`.
     public func dismiss(animated: Bool = true) {
         guard isPresented, !isClosing else { return }
         isClosing = true
         close(animated: animated)
     }
 
-    private func close(animated: Bool) {
+    /// The way home: from where the share stands, at `velocity` (a swipe's
+    /// release; the share's own speed when nil, so a close caught mid-lift
+    /// turns round at the speed it had); a close a swipe started stays
+    /// `catchable` by the next one.
+    func close(animated: Bool, velocity: CGFloat? = nil, catchable: Bool = false) {
         guard isPresented else { return }
         isPresented = false
+        isClosing = true
+        closeIsCatchable = catchable && animated
         stopFollowingFinger()
-        springBack.stop()
+        backSwipe = nil
+        dragMode = nil
+        stretchBack.stop()
+        panelShare.stop()
         panelPreparation?.cancel()
         // The panel's art no one will see now: what is baked stays baked.
         panelPrefetch.cancelAll()
         pullBase = nil
-        let fade = animated ? ReactionRailUnfurl.closeDuration : 0
-        UIView.animate(withDuration: fade, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) {
-            self.rail.alpha = 0
-            self.card?.alpha = 0
+        guard animated else {
+            presence.set(0)
+            finishClose()
+            return
         }
-        land(animated: animated) { [weak self] in
-            guard let self, !isPresented else { return }
-            host.removeFromSuperview()
-            putCardAway()
-            releasePreview()
-            isClosing = false
-            isExpanded = false
-            onDismiss?()
+        presence.run(to: 0, duration: ReactionPace.close, velocity: velocity) { [weak self] in
+            self?.finishClose()
         }
+    }
+
+    /// Home: the overlay off the window, the copy given back.
+    private func finishClose() {
+        guard !isPresented else { return }
+        host.removeFromSuperview()
+        putCardAway()
+        releasePreview()
+        rail.setStretch(0)
+        isClosing = false
+        closeIsCatchable = false
+        isExpanded = false
+        onDismiss?()
     }
 
     #if DEBUG
@@ -245,64 +300,18 @@ public final class ReactionRailOverlay {
     /// VoiceOver's escape. Tests.
     public func debugEscape() -> Bool { host.accessibilityPerformEscape() }
     public var debugHost: UIView { host }
+    /// The share on show (0 the page, 1 the preview up). Tests.
+    public var debugPresence: CGFloat { presence.value }
+    /// Every motion put at its end at once, its completion run. Tests.
+    public func debugSettle() {
+        for motion in [panelShare, stretchBack, presence] { motion.debugSettle() }
+    }
+    /// The motions' clock, held by a test, and one frame of each. Tests.
+    public func debugHoldClock(_ clock: @escaping () -> CFTimeInterval) {
+        for motion in [presence, panelShare, stretchBack] { motion.clock = clock }
+    }
+    public func debugTick() {
+        for motion in [presence, panelShare, stretchBack] { motion.tick() }
+    }
     #endif
-}
-
-/// The overlay's view, over the window: a tap outside the rail and the
-/// panel closes; a downward pan pulls the panel open (#3078); VoiceOver
-/// stays inside it and its escape closes.
-@MainActor
-final class ReactionRailOverlayView: UIView, UIGestureRecognizerDelegate {
-    var onTapOutside: (() -> Void)?
-    var onEscape: (() -> Void)?
-    var onPan: ((UIPanGestureRecognizer) -> Void)?
-    /// The press's own recogniser moved (`ReactionRailOverlay.follow`).
-    var onFinger: ((UIGestureRecognizer) -> Void)?
-    /// Whether a pull may start now.
-    var canPull: (() -> Bool)?
-    private let tap = UITapGestureRecognizer()
-    let pan = UIPanGestureRecognizer()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        accessibilityIdentifier = "reaction-rail.overlay"
-        accessibilityViewIsModal = true
-        tap.addTarget(self, action: #selector(tapped))
-        tap.delegate = self
-        addGestureRecognizer(tap)
-        pan.addTarget(self, action: #selector(panned(_:)))
-        pan.delegate = self
-        addGestureRecognizer(pan)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    @objc private func tapped() { onTapOutside?() }
-    @objc private func panned(_ pan: UIPanGestureRecognizer) { onPan?(pan) }
-    @objc func fingerChanged(_ finger: UIGestureRecognizer) { onFinger?(finger) }
-
-    /// The rail, whose own touches are its slots' (a pull may start there).
-    weak var rail: UIView?
-    /// The panel, whose touches are all its own.
-    weak var card: UIView?
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let view = touch.view else { return true }
-        if let card, view.isDescendant(of: card) { return false }
-        if gestureRecognizer === tap, let rail, view.isDescendant(of: rail) { return false }
-        return true
-    }
-
-    /// The pull: a downward drag, more down than sideways.
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === pan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
-        let velocity = pan.velocity(in: self)
-        return canPull?() == true && velocity.y > abs(velocity.x)
-    }
-
-    override func accessibilityPerformEscape() -> Bool {
-        onEscape?()
-        return true
-    }
 }

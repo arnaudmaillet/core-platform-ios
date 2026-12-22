@@ -82,7 +82,9 @@ struct ReactionRailViewTests {
     }
 
     /// Every emote handed is in one row that scrolls sideways (#3086): its
-    /// window ends at the chevron, which stays put while the row scrolls.
+    /// window ends at the chevron, which stays put while the row scrolls;
+    /// the row runs on behind the chevron, whose glass button (#3088) stands
+    /// over it.
     @Test func theRowScrollsSidewaysUnderAFixedChevron() throws {
         let emotes = self.emotes(16)
         let rail = ReactionRailView(engine: warmEngine(emotes))
@@ -91,18 +93,89 @@ struct ReactionRailViewTests {
         rail.layoutIfNeeded()
         #expect(rail.slots.count == 16, "the row lost emotes")
         #expect(rail.layout.scrolls && rail.row.alwaysBounceHorizontal)
-        #expect(abs(rail.rowViewport.maxX - (rail.debugExpandDiscFrame.midX - rail.layout.pitch / 2)) < 0.01)
+        #expect(abs(rail.rowViewport.maxX - (rail.capsuleFrame.maxX - 2 - rail.layout.pitch)) < 0.01)
         let chevron = rail.debugExpandDiscFrame
         let first = rail.debugEmoteFrame(0)
+        // The pitch is fractional (the columns fill the width, #3088): the
+        // scroll view rounds its offset to its own grid, a tenth of a point.
         rail.debugScrollRow(to: 3 * rail.layout.pitch)
-        #expect(abs(rail.rowOffset - 3 * rail.layout.pitch) < 0.01)
-        #expect(abs(rail.debugEmoteFrame(3).midX - first.midX) < 0.01, "the row did not scroll by three slots")
+        #expect(abs(rail.rowOffset - 3 * rail.layout.pitch) < 0.1)
+        #expect(abs(rail.debugEmoteFrame(3).midX - first.midX) < 0.1, "the row did not scroll by three slots")
         #expect(rail.debugExpandDiscFrame == chevron, "the chevron scrolled with the row")
         rail.debugScrollRow(to: .greatestFiniteMagnitude)
         let end = rail.debugEmoteFrame(15).maxX
         #expect(abs(end - rail.rowViewport.maxX) < rail.layout.pitch, "the end is out of reach")
         // A drag on an emote is the row's: its touch gives way.
         #expect(rail.row.touchesShouldCancel(in: rail.slots[2]))
+        #expect(rail.row.frame == rail.capsuleFrame, "the row stops short of the chevron")
+    }
+
+    /// The emotes pass behind the chevron in a Liquid Glass button (#3088,
+    /// the owner: no blur, then « part of the glass »): UIKit's own glass
+    /// button, the glyph its configuration's image in the system's ink, in
+    /// front of the row in an unclipped holder; its whole column its touch;
+    /// plain and empty off the window, its glass materialising at the
+    /// chevron's moment of the unfurl and when the panel gives the row back.
+    @Test func theChevronIsTheSystemsGlassButtonAboveTheEmoteRow() throws {
+        let emotes = self.emotes(16)
+        let rail = ReactionRailView(engine: warmEngine(emotes))
+        rail.configure(items: items(emotes), showsExpand: true, availableWidth: 408)
+        rail.frame = CGRect(origin: .zero, size: rail.railSize)
+        rail.layoutIfNeeded()
+        let order = rail.subviews
+        let rowIndex = try #require(order.firstIndex { $0.subviews.contains { $0 === rail.row } })
+        let glassIndex = try #require(order.firstIndex { $0 === rail.expandBubble })
+        #expect(rowIndex < glassIndex, "the chevron is under the emotes")
+        #expect(rail.expandButton.superview === rail.expandBubble && !rail.expandBubble.clipsToBounds)
+        let glass = rail.debugExpandDiscFrame
+        #expect(glass.size == CGSize(width: ReactionRailLayout.artSide, height: ReactionRailLayout.artSide))
+        #expect(rail.expandButton.frame.size == glass.size)
+        #expect(rail.capsuleFrame.insetBy(dx: 4, dy: 4).contains(glass), "the button is not inside the end")
+        // At rest the emote past the window stands under the glass; scrolled
+        // to its end, the last one comes out from under it.
+        #expect(rail.debugEmoteFrame(rail.layout.visibleEmoteSlots).intersects(glass), "no emote behind the chevron")
+        rail.debugScrollRow(to: .greatestFiniteMagnitude)
+        #expect(!rail.debugEmoteFrame(15).intersects(glass), "the last emote is out of reach")
+        #expect(rail.debugHit(at: CGPoint(x: glass.midX, y: glass.midY)) === rail.expandButton)
+        // Beside the glass, in its column: still the button.
+        let column = rail.rowViewport.maxX + 1
+        #expect(rail.debugHit(at: CGPoint(x: column, y: rail.capsuleFrame.minY + 2)) === rail.expandButton)
+        #expect(rail.debugHit(at: CGPoint(x: rail.rowViewport.maxX - 4, y: glass.midY)) !== rail.expandButton)
+        // The glass's face: the glyph its own image, no ink of ours.
+        let face = ReactionRailView.expandFace(glass: true)
+        #expect(face.image != nil && face.baseForegroundColor == nil && face.cornerStyle == .capsule)
+        #expect(face.contentInsets.bottom == 2 * ReactionRailView.expandGlyphLift, "the glyph is not lifted")
+        #expect(ReactionRailView.expandFace(glass: false).image == nil, "a glyph shows before its glass")
+        // Centred in the circle at rest (the owner on the device: laid from
+        // the top, it sat high); leading the pill from its top under a pull.
+        #expect(rail.expandButton.contentVerticalAlignment == .center, "the glyph is not centred at rest")
+        rail.setStretch(20)
+        #expect(rail.expandButton.contentVerticalAlignment == .top, "the glyph does not lead the pill")
+        rail.setStretch(0)
+        #expect(rail.expandButton.contentVerticalAlignment == .center, "the glyph stayed at the top")
+        #expect(!rail.expandWearsGlass && rail.expandButton.configuration?.image == nil, "glass built off screen")
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 400))
+        window.addSubview(rail)
+        #expect(!rail.expandWearsGlass, "the glass came before the unfurl")
+        // The unfurl: the glass waits for the chevron's moment (a delayed
+        // animation would show it at once), then materialises, its
+        // configuration set in an animation block.
+        rail.playUnfurl(reducesMotion: false)
+        #expect(!rail.expandWearsGlass, "the glass came before the chevron's moment")
+        let moment = try #require(rail.pendingGlassChange, "no materialising at the chevron's moment")
+        // Run at once, its queued run called off.
+        moment.perform()
+        moment.cancel()
+        #expect(rail.expandWearsGlass && rail.expandButton.configuration?.image != nil, "no glass on the unfurl")
+        // Yielded to the panel, it goes; given the row back, it materialises
+        // again at once.
+        rail.yieldToPanel()
+        #expect(!rail.expandWearsGlass && !rail.debugExpandShown)
+        rail.reclaimFromPanel(animated: true)
+        #expect(rail.expandWearsGlass && rail.debugExpandShown, "the glass did not come back")
+        rail.removeFromSuperview()
+        #expect(!rail.expandWearsGlass, "the glass stayed off the window")
+        #expect(rail.pendingGlassChange == nil)
     }
 
     @Test func aTapCountsOneMoreAndTintsTheEmote() {

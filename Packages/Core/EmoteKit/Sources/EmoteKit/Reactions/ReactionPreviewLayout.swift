@@ -18,7 +18,7 @@ import Foundation
 ///   │     ╰──────────────────╯     │
 ///   │      ○  4 pt                 │ ← the rail's tail, toward the preview
 ///   │ ╭──●───────────────────────╮ │
-///   │ │ ❤️ 😆 🔥 👏 …         (⌄) │ │ ← the rail: the screen's width less
+///   │ │ ❤️ 😆 🔥 👏 …         (⌃) │ │ ← the rail: the screen's width less
 ///   │ ╰──────────────────────────╯ │   its 16 pt margins
 ///   │ bottom safe area + 16 pt     │
 ///   └──────────────────────────────┘

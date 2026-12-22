@@ -18,14 +18,33 @@ import UIKit
 ///   playing as in the keyboard), so #3078 can grow the rail into the panel
 ///   with the same art in place.
 /// - **One row that scrolls sideways** (#3086): every emote handed, in a
-///   horizontal scroll view (`row`) whose window is the columns before the
-///   chevron; the chevron stays at the end. A drag on an emote scrolls the
-///   row; a downward one is the overlay's pull.
-/// - **The chevron** (⌄, `expandButton`) is the door to the full panel
-///   (#3078): timed last; a pull stretches it into a pill (`stretch`).
-/// - **The pull** (#3078): `setStretch(_:)` grows the capsule down, its top
-///   kept, as Telegram's does (`ReactionRailLayout`'s stretched frames);
-///   past the threshold the panel's card takes over (`yieldToPanel()`).
+///   horizontal scroll view (`row`) under the whole capsule; the chevron
+///   stays at the end, and the emotes pass behind it (#3088). A sideways
+///   drag on an emote scrolls the row; a vertical one is the overlay's (up
+///   the pull, down the way back).
+/// - **A tap is the slot's `.touchUpInside`** (#3088): ⚠️ A PLAIN `UIControl`
+///   NEVER SENDS `.primaryActionTriggered` — only `UIButton` and the system
+///   controls do — so a slot listening for it answered no finger on the
+///   device, while the tests, sending the event themselves, passed.
+/// - **The chevron** (⌃, `expandButton`) is the door to the full panel
+///   (#3078, up since #3088): timed last; a pull stretches it into a pill
+///   (`stretch`). It is UIKit's own Liquid Glass button (#3088, the owner:
+///   no blur; then « part of the glass, not laid on top of it »): a
+///   `UIButton` on `UIButton.Configuration.glass()`, the glyph its
+///   configuration's image in the system's adaptive ink, so it moves and
+///   scales with the glass's swell under the finger — the emotes scrolling
+///   under it showing through, its whole column its touch (`hitTest`). The
+///   capsule is a plain fill, never glass, so the button is the rail's one
+///   glass and needs no container. The glass is never faded nor
+///   transformed (`HoldRingDiscView`'s rules): it comes in by the system's
+///   own materialising — the glass configuration set inside an animation
+///   (`AuthorFollowGlassButton`'s, #2948) — at the chevron's moment of the
+///   unfurl and when the panel gives the row back
+///   (`ReactionRailView+Unfurl`).
+/// - **The pull** (#3078): `setStretch(_:)` grows the capsule by the
+///   stretch (`ReactionRailLayout`'s stretched frames) — the overlay keeps
+///   the rail's bottom, so its top rises with the finger; past the threshold
+///   the panel's card takes over (`yieldToPanel()`).
 /// - **❤️ is the page's like** (`ReactionRailItem.isLike`, the owner,
 ///   2026-12-21): its slot shows the post's like count and the viewer's like
 ///   (`setLike`), and its tap is the host's like, whose own feedback plays.
@@ -34,13 +53,6 @@ public final class ReactionRailView: UIView {
     /// The platter's fill.
     public static let platterFill = UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 0.17, alpha: 0.92) : UIColor(white: 1, alpha: 0.6)
-    }
-    /// The chevron's disc and glyph (measured: 186 on the 245 platter).
-    static let expandDisc = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 0, alpha: 0.24)
-    }
-    static let expandInk = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.85) : .white
     }
     static let shadowOpacity: Float = 0.14
     static let shadowRadius: CGFloat = 10
@@ -75,9 +87,18 @@ public final class ReactionRailView: UIView {
     /// The row of emotes, scrolling sideways under the capsule (#3086).
     let row = ReactionRailRow()
     private(set) var slots: [ReactionRailSlot] = []
-    let expandButton = UIButton(type: .custom)
-    private let expandDiscView = UIView()
-    private let expandGlyph = UIImageView()
+    /// The glass button's plain holder, unclipped: what the panel's ghost
+    /// snapshots — a snapshot of a glass view itself mirrors its content
+    /// alone, never its material (filmed: the glyph without its glass).
+    let expandBubble = UIView()
+    /// The chevron's Liquid Glass button (#3088): plain and empty until its
+    /// glass materialises on the window (`materialiseExpandGlass`), over the
+    /// emotes passing under it; its tap and VoiceOver's "All emotes".
+    let expandButton = UIButton(configuration: .plain())
+    /// Whether the button wears its glass now.
+    var expandWearsGlass = false
+    /// The glass's materialising, waiting for the chevron's moment.
+    var pendingGlassChange: DispatchWorkItem?
 
     /// The count's caption: 11 pt semibold, the author line's, scaled with
     /// the app's text size up to 14 pt (a capsule's fixed chrome).
@@ -116,21 +137,61 @@ public final class ReactionRailView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// The chevron over the row, outside the capsule's mask (glass under a
+    /// masked ancestor renders wrong), in its unclipped holder: a clip
+    /// shaves the glass, drawn a little past its bounds, and cuts its swell
+    /// (`CapsuleGlassView`). Its glyph centred in the circle at rest; under
+    /// a pull it leads the pill from its top (`leadExpandGlyph`).
     private func installExpandButton() {
-        expandDiscView.backgroundColor = Self.expandDisc
-        expandDiscView.isUserInteractionEnabled = false
-        expandGlyph.image = UIImage.symbol(
-            named: "core.chevron.down", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        )?.withRenderingMode(.alwaysTemplate)
-        expandGlyph.tintColor = Self.expandInk
-        expandGlyph.contentMode = .center
-        expandGlyph.isUserInteractionEnabled = false
-        expandButton.addSubview(expandDiscView)
-        expandButton.addSubview(expandGlyph)
+        expandButton.contentVerticalAlignment = .center
+        expandButton.contentHorizontalAlignment = .center
         expandButton.accessibilityLabel = "All emotes"
         expandButton.accessibilityIdentifier = "reaction-rail.expand"
         expandButton.addAction(UIAction { [weak self] _ in self?.onExpand?() }, for: .primaryActionTriggered)
-        content.addSubview(expandButton)
+        expandButton.configuration = Self.expandFace(glass: false)
+        expandBubble.addSubview(expandButton)
+        addSubview(expandBubble)
+    }
+
+    /// The chevron's glyph: core.chevron.up, 15 pt semibold.
+    static let expandSymbol = UIImage.symbol(
+        named: "core.chevron.up", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+    )
+
+    /// The chevron's face: the system's glass with the glyph — no ink of
+    /// ours, the glass's own adaptive one — or, before its glass, plain and
+    /// empty. Its glyph centred in the circle (#3088, the owner on the
+    /// device: a glyph laid from the top sat high — the glass sizes the
+    /// symbol its own way), `top` pt from the top instead under a pull.
+    static func expandFace(glass: Bool, top: CGFloat? = nil) -> UIButton.Configuration {
+        var face: UIButton.Configuration = glass ? .glass() : .plain()
+        face.cornerStyle = .capsule
+        face.image = glass ? expandSymbol : nil
+        face.contentInsets = NSDirectionalEdgeInsets(
+            top: top ?? 0, leading: 0, bottom: top == nil ? 2 * expandGlyphLift : 0, trailing: 0
+        )
+        return face
+    }
+
+    /// How far the glyph is lifted from the circle's centre (#3088, measured
+    /// at 3×): centred by its box, the chevron's ink stood 0.7 pt under the
+    /// centre; lifted by as much, its ink stands on the circle's centre
+    /// (the owner asked for it centred, 2026-12-22).
+    static let expandGlyphLift: CGFloat = 0.75
+
+    /// The glyph's lead under a pull: centred in the circle at rest; once
+    /// stretched, held where it stood at rest, at the pill's top, so the
+    /// pill grows under it. Set when the stretch leaves or comes back to 0,
+    /// never per frame; `restTop` is where the glyph stood, measured before
+    /// the stretch.
+    func leadExpandGlyph(restTop: CGFloat?) {
+        let lead = stretch > 0 ? restTop : nil
+        expandButton.contentVerticalAlignment = lead == nil ? .center : .top
+        guard expandButton.configuration?.image != nil else { return }
+        UIView.performWithoutAnimation {
+            expandButton.configuration = Self.expandFace(glass: expandWearsGlass, top: lead)
+            expandButton.layoutIfNeeded()
+        }
     }
 
     // MARK: - Content
@@ -147,19 +208,22 @@ public final class ReactionRailView: UIView {
             countLineHeight: hasCounts ? ceil(font.lineHeight) : nil, availableWidth: availableWidth
         )
         stretch = 0
+        leadExpandGlyph(restTop: nil)
         reclaimFromPanel()
         slots.forEach { $0.removeFromSuperview() }
         slots = self.items.enumerated().map { index, item in
             let slot = ReactionRailSlot()
             slot.configure(item, engine: engine, font: font)
             slot.accessibilityIdentifier = "reaction-rail.emote.\(index)"
-            slot.addAction(UIAction { [weak self] _ in self?.select(index) }, for: .primaryActionTriggered)
+            // ⚠️ `.touchUpInside`: a plain control never sends
+            // `.primaryActionTriggered` (see the type's doc).
+            slot.addAction(UIAction { [weak self] _ in self?.select(index) }, for: ReactionRailSlot.tapEvent)
             row.addSubview(slot)
             return slot
         }
         row.contentOffset = .zero
         row.alwaysBounceHorizontal = layout.scrolls
-        expandButton.isHidden = !showsExpand
+        expandBubble.isHidden = !showsExpand
         accessibilityElements = slots + (showsExpand ? [expandButton] : [])
         setNeedsLayout()
     }
@@ -177,7 +241,11 @@ public final class ReactionRailView: UIView {
     public func setStretch(_ value: CGFloat) {
         let value = max(0, value)
         guard value != stretch else { return }
+        let leaves = stretch == 0 && value > 0
+        let returns = stretch > 0 && value == 0
+        let restTop = leaves ? expandButton.imageView?.frame.minY : nil
         stretch = value
+        if leaves || returns { leadExpandGlyph(restTop: restTop) }
         setNeedsLayout()
         layoutIfNeeded()
     }
@@ -186,23 +254,39 @@ public final class ReactionRailView: UIView {
     /// its emotes and the chevron go at once — the card draws them now —
     /// and only the tail is left, for its host to fade.
     public func yieldToPanel() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        capsuleMask.isHidden = true
-        shadowCapsule.isHidden = true
-        content.isHidden = true
-        CATransaction.commit()
+        setDrawsCapsule(false)
     }
 
-    /// The rail whole again, for its next opening.
-    private func reclaimFromPanel() {
+    /// The rail whole again: for its next opening, or the panel closed back
+    /// into it (#3088), the chevron's glass materialising again when
+    /// `animated`.
+    func reclaimFromPanel(animated: Bool = false) {
+        let yielded = content.isHidden
+        setDrawsCapsule(true)
+        alpha = 1
+        guard animated, yielded else { return }
+        materialiseExpandGlass(after: 0)
+    }
+
+    /// Off the window the glass goes (never built off screen), so the next
+    /// opening materialises it again.
+    override public func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window == nil else { return }
+        dematerialiseExpandGlass()
+    }
+
+    private func setDrawsCapsule(_ draws: Bool) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        capsuleMask.isHidden = false
-        shadowCapsule.isHidden = false
-        content.isHidden = false
+        capsuleMask.isHidden = !draws
+        shadowCapsule.isHidden = !draws
+        content.isHidden = !draws
+        expandBubble.isHidden = !draws || !layout.showsExpand
         CATransaction.commit()
-        alpha = 1
+        // Yielded (its ghost already taken), the glass goes with the capsule,
+        // to materialise again when the row comes back.
+        if !draws { dematerialiseExpandGlass() }
     }
 
     /// The pixel side the rail's tiles draw their art at, for a host that
@@ -228,7 +312,19 @@ public final class ReactionRailView: UIView {
 
     /// The row's window — the columns before the chevron — in the rail's
     /// space.
-    public var rowViewport: CGRect { row.frame }
+    public var rowViewport: CGRect {
+        let viewport = layout.emoteViewport
+        let capsule = capsuleFrame
+        return CGRect(x: viewport.minX, y: capsule.minY, width: viewport.width, height: capsule.height)
+    }
+
+    /// The row scrolled to `offset`, within its range: the panel's first row
+    /// handing it back (#3088).
+    func setRowOffset(_ offset: CGFloat) {
+        layoutIfNeeded()
+        let end = max(0, row.contentSize.width - row.bounds.width)
+        row.contentOffset = CGPoint(x: min(max(0, offset), end), y: 0)
+    }
 
     private func select(_ index: Int) {
         onSelect?(index)
@@ -318,36 +414,50 @@ public final class ReactionRailView: UIView {
         )
     }
 
-    /// The row's window under the capsule, the slots on it at their rest
+    /// The row under the whole capsule, the slots on it at their rest
     /// frames, lowered by half a pull's stretch (centred in the taller
-    /// capsule); the chevron's pill grows from its top.
+    /// capsule); the chevron's glass over its end, a pill growing from its
+    /// top.
     private func layoutSlots() {
         let height = layout.size.height
         let capsule = capsuleFrame
-        let viewport = layout.emoteViewport
-        row.frame = CGRect(x: viewport.minX, y: capsule.minY, width: viewport.width, height: capsule.height)
-        row.contentSize = CGSize(width: layout.contentWidth, height: capsule.height)
+        row.frame = capsule
+        row.contentSize = CGSize(width: layout.rowContentWidth, height: capsule.height)
         for (index, slot) in slots.enumerated() {
             let minX = layout.slotCentreX(index) - layout.pitch / 2
             let frame = CGRect(x: minX, y: stretch / 2, width: layout.pitch, height: height)
             slot.frame = frame
-            let emote = layout.emoteFrame(index).offsetBy(dx: -frame.minX, dy: 0)
-            slot.place(emote: emote, count: layout.countFrame(index)?.offsetBy(dx: -frame.minX, dy: 0))
+            slot.place(layout, slot: index, dx: -frame.minX)
         }
-        let disc = layout.expandFrame(stretch: stretch)
-        let button = CGRect(
-            x: disc.midX - layout.pitch / 2, y: capsule.minY, width: layout.pitch, height: capsule.height
-        )
-        expandButton.frame = button
-        expandDiscView.frame = disc.offsetBy(dx: -button.minX, dy: 0)
-        expandDiscView.layer.cornerRadius = disc.width / 2
-        expandGlyph.frame = layout.expandGlyphFrame(stretch: stretch).offsetBy(dx: -button.minX, dy: 0)
+        // The glass grows by its frame, never a transform: a circle, a pill
+        // under a pull, concentric with the capsule's round end; the button
+        // its whole content, the glyph at its top.
+        let glass = layout.expandFrame(stretch: stretch).offsetBy(dx: 0, dy: capsule.minY)
+        expandBubble.frame = glass
+        expandButton.frame = expandBubble.bounds
+    }
+
+    /// The chevron's column, the button's touch: its whole height, from the
+    /// row's window to the capsule's end, in the rail's space.
+    private var expandColumnFrame: CGRect {
+        layout.expandColumn(stretch: stretch).offsetBy(dx: 0, dy: capsuleFrame.minY)
     }
 
     /// Touches: the capsule's, a little past its edge; the rest is the
     /// overlay's (a tap there closes).
     override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         capsuleFrame.insetBy(dx: -4, dy: -4).contains(point)
+    }
+
+    /// A touch anywhere in the chevron's column is its button's, inside the
+    /// glass, so the glass hears it and swells (#3088) — on the glass or
+    /// beside it, over an emote passing under.
+    override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit != nil, layout.showsExpand, !expandBubble.isHidden, expandButton.isUserInteractionEnabled,
+              expandColumnFrame.insetBy(dx: 0, dy: -4).contains(point)
+        else { return hit }
+        return expandButton
     }
 
     // MARK: - Debug
@@ -358,10 +468,11 @@ public final class ReactionRailView: UIView {
         let end = max(0, row.contentSize.width - row.bounds.width)
         row.setContentOffset(CGPoint(x: min(max(0, offset), end), y: 0), animated: animated)
     }
-    /// Taps emote `index` as a finger would. Tests, the demo.
+    /// Taps emote `index` as a finger lifted on it would: the event UIKit
+    /// sends a plain control. Tests, the demo.
     public func debugTap(_ index: Int) {
         guard slots.indices.contains(index) else { return }
-        slots[index].sendActions(for: .primaryActionTriggered)
+        slots[index].sendActions(for: .touchUpInside)
     }
     /// Slot `index`'s frame (in the rail's space, as the row is scrolled)
     /// and its count's text. Tests.
@@ -370,18 +481,25 @@ public final class ReactionRailView: UIView {
     /// Slot `index`, as VoiceOver reads it. Tests.
     public func debugSlot(_ index: Int) -> UIView { slots[index] }
     public func debugEmoteFrame(_ index: Int) -> CGRect { slots[index].convert(slots[index].tile.frame, to: self) }
-    public var debugExpandShown: Bool { !expandButton.isHidden }
-    /// The chevron's disc (a pill under a pull) and its glyph. Tests.
-    public var debugExpandDiscFrame: CGRect { expandButton.convert(expandDiscView.frame, to: self) }
-    public var debugExpandGlyphFrame: CGRect { expandButton.convert(expandGlyph.frame, to: self) }
+    public var debugExpandShown: Bool { !expandBubble.isHidden }
+    /// The chevron's glass button (a pill under a pull) and its glyph. Tests.
+    public var debugExpandDiscFrame: CGRect { expandBubble.frame }
+    /// Where the glyph is laid: the disc's square at the pill's top.
+    public var debugExpandGlyphFrame: CGRect {
+        layout.expandGlyphFrame(stretch: stretch).offsetBy(dx: 0, dy: capsuleFrame.minY)
+    }
     /// Whether the capsule still draws (not yet yielded to the card). Tests.
     public var debugDrawsCapsule: Bool { !capsuleMask.isHidden && !content.isHidden }
+    /// The view a finger at `point` (the rail's space) lands on. Tests.
+    public func debugHit(at point: CGPoint) -> UIView? { hitTest(point, with: nil) }
     #endif
 }
 
 /// The rail's row (#3086): one line of emotes scrolling sideways, Telegram's
-/// bar's. A drag that starts on an emote scrolls it (the emote's touch is
-/// cancelled, as a list's); a tap shows at once.
+/// bar's. A sideways drag that starts on an emote scrolls it (the emote's
+/// touch is cancelled, as a list's); a vertical one is never the row's but
+/// the overlay's (#3088: up the pull, down the way back); a tap shows at
+/// once.
 @MainActor
 final class ReactionRailRow: UIScrollView {
     override init(frame: CGRect) {
@@ -399,4 +517,14 @@ final class ReactionRailRow: UIScrollView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func touchesShouldCancel(in view: UIView) -> Bool { true }
+
+    /// The row's own pan begins only sideways: a vertical drag on it goes
+    /// to the overlay's.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer {
+            let velocity = panGestureRecognizer.velocity(in: self)
+            guard abs(velocity.x) >= abs(velocity.y) else { return false }
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
 }

@@ -2,26 +2,26 @@ import CoreGraphics
 import Foundation
 
 /// The rail's timeline (#3077), measured on the owner's Telegram recording
-/// (2026-12-21, 60 fps), from the moment the long press is recognised.
+/// (2026-12-21, 60 fps), from the moment the long press is recognised —
+/// brought onto the preview's one pace (#3088, `ReactionPace`: settled in
+/// the opening's 0.2 s, no lead-in, no bounce but the emotes' pop).
 ///
 /// | Telegram | Here |
 /// |---|---|
-/// | 0.00–0.17 s: the page blurs and dims, a third of it in the first frame | `backdropDuration` |
-/// | +0.10 s: a 45 pt circle at the tail, the small circle just before it | `capsuleDelay`, `smallTailDelay`, `largeTailDelay` |
-/// | the capsule widens from the tail to both ends in ~0.19 s, critically damped (its width matches a spring of 0.2 s response within 0.05 at every frame) | `capsuleResponse` |
+/// | 0.00–0.17 s: the page blurs and dims, a third of it in the first frame | the presence's share (`ReactionPresence.backdrop`) |
+/// | +0.10 s: a 45 pt circle at the tail, the small circle just before it | at once (`capsuleDelay`, `smallTailDelay`, `largeTailDelay`) |
+/// | the capsule widens from the tail to both ends in ~0.19 s, critically damped (its width matches a spring of 0.2 s response within 0.05 at every frame) | the pace's spring (`capsuleResponse`) |
 /// | each emote pops as the widening edge reaches it, the nearest the tail first, ~0.03 s to show | `popDelays`, `popResponse` |
 /// | the chevron last, ~0.15 s after the circle | `expandLag` |
-/// | settled ~0.30 s after the press | |
+/// | settled ~0.30 s after the press | settled in 0.2 s, the last pop's tail aside |
 ///
-/// Reduce Motion: none of it; the rail fades in (`fadeDuration`), the
-/// backdrop on the same time.
+/// Reduce Motion: none of it; the rail fades in with the presence.
 public enum ReactionRailUnfurl {
-    public static let backdropDuration: TimeInterval = 0.17
-    public static let capsuleDelay: TimeInterval = 0.1
-    public static let capsuleResponse: TimeInterval = 0.2
-    public static let smallTailDelay: TimeInterval = 0.09
-    public static let largeTailDelay: TimeInterval = 0.11
-    public static let tailResponse: TimeInterval = 0.22
+    public static let capsuleDelay: TimeInterval = 0.01
+    public static var capsuleResponse: TimeInterval { ReactionPace.openResponse }
+    public static let smallTailDelay: TimeInterval = 0
+    public static let largeTailDelay: TimeInterval = 0.01
+    public static var tailResponse: TimeInterval { ReactionPace.openResponse }
     /// An emote's pop: from a fifth of its size to it, a little overshoot,
     /// near full within ~0.06 s (filmed: small, then whole two frames on).
     public static let popResponse: TimeInterval = 0.12
@@ -29,11 +29,8 @@ public enum ReactionRailUnfurl {
     public static let popFromScale: CGFloat = 0.2
     /// The chevron never before the last emote, and this after it.
     public static let expandLag: TimeInterval = 0.03
-    /// Reduce Motion's fade, in and out.
-    public static let fadeDuration: TimeInterval = 0.2
-    /// Closing, Telegram's: the rail fades and the blur lifts in 0.18 s,
-    /// eased in and out (filmed: the page's light back from 5.17 to 5.35 s).
-    public static let closeDuration: TimeInterval = 0.18
+    /// The chevron's glass materialising (#3088), from the chevron's moment.
+    public static let glassDuration: TimeInterval = 0.3
     /// A tap's pop (`ComposerReactionRail`'s, the issue): 1 → 1.35 → 0.92 → 1.
     public static let reactPopValues: [CGFloat] = [1, 1.35, 0.92, 1]
     public static let reactPopKeyTimes: [Double] = [0, 0.35, 0.7, 1]

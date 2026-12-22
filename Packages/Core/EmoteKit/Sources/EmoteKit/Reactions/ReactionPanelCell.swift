@@ -47,9 +47,7 @@ final class ReactionPanelCell: UICollectionViewCell {
     private func placeSlot() {
         guard let rail else { return }
         slot.frame = contentView.bounds
-        let shift = rail.pitch / 2 - rail.slotCentreX(0)
-        let count = rail.countFrame(0)?.offsetBy(dx: shift, dy: 0)
-        slot.place(emote: rail.emoteFrame(0).offsetBy(dx: shift, dy: 0), count: count)
+        slot.place(rail, slot: 0, dx: rail.pitch / 2 - rail.slotCentreX(0))
     }
 
     /// The tap's reaction: one more on the count, the reacted tint.
