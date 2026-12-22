@@ -68,16 +68,41 @@ struct ReactionRailViewTests {
         let emote = rail.debugEmoteFrame(3)
         // The art's square, a little past the emote's 30 pt (Noto's margin).
         #expect(abs(emote.midX - rail.layout.slotCentreX(3)) < 0.01 && emote.width == ReactionRailLayout.artSide)
-        #expect(abs(emote.midY - rail.layout.emoteCentreY) < 0.01)
+        // Under the tail (#3086), on Telegram's line.
+        #expect(abs(emote.midY - (ReactionRailLayout.tailDepth + rail.layout.emoteCentreY)) < 0.01)
     }
 
-    @Test func aRailOfNoCountsIsTelegramsHeight() {
+    @Test func aRailOfNoCountsIsTelegramsHeightAndTheScreensWidth() {
         let emotes = self.emotes(7)
         let rail = ReactionRailView(engine: warmEngine(emotes))
         let bare = emotes.map { ReactionRailItem(emote: $0, count: nil) }
         rail.configure(items: bare, showsExpand: true, availableWidth: 408)
-        #expect(rail.layout.size == CGSize(width: 356, height: 45))
+        #expect(rail.layout.size == CGSize(width: 408, height: 45))
         #expect(rail.accessibilityElements?.count == 8, "the chevron is not read")
+    }
+
+    /// Every emote handed is in one row that scrolls sideways (#3086): its
+    /// window ends at the chevron, which stays put while the row scrolls.
+    @Test func theRowScrollsSidewaysUnderAFixedChevron() throws {
+        let emotes = self.emotes(16)
+        let rail = ReactionRailView(engine: warmEngine(emotes))
+        rail.configure(items: items(emotes), showsExpand: true, availableWidth: 408)
+        rail.frame = CGRect(origin: .zero, size: rail.railSize)
+        rail.layoutIfNeeded()
+        #expect(rail.slots.count == 16, "the row lost emotes")
+        #expect(rail.layout.scrolls && rail.row.alwaysBounceHorizontal)
+        #expect(abs(rail.rowViewport.maxX - (rail.debugExpandDiscFrame.midX - rail.layout.pitch / 2)) < 0.01)
+        let chevron = rail.debugExpandDiscFrame
+        let first = rail.debugEmoteFrame(0)
+        rail.debugScrollRow(to: 3 * rail.layout.pitch)
+        #expect(abs(rail.rowOffset - 3 * rail.layout.pitch) < 0.01)
+        #expect(abs(rail.debugEmoteFrame(3).midX - first.midX) < 0.01, "the row did not scroll by three slots")
+        #expect(rail.debugExpandDiscFrame == chevron, "the chevron scrolled with the row")
+        rail.debugScrollRow(to: .greatestFiniteMagnitude)
+        let end = rail.debugEmoteFrame(15).maxX
+        #expect(abs(end - rail.rowViewport.maxX) < rail.layout.pitch, "the end is out of reach")
+        // A drag on an emote is the row's: its touch gives way.
+        #expect(rail.row.touchesShouldCancel(in: rail.slots[2]))
     }
 
     @Test func aTapCountsOneMoreAndTintsTheEmote() {
@@ -92,9 +117,9 @@ struct ReactionRailViewTests {
         #expect(rail.react(at: 9, reducesMotion: true) == nil)
     }
 
-    /// Up over the window: the ♥ lifted where it stands, the rail just above
-    /// it inside the margins; a tap on an emote reacts ONCE, counted, then
-    /// the overlay closes.
+    /// Up over the window: the rail the screen's width, centred with nothing
+    /// lifted; a tap on an emote reacts ONCE, counted, then the overlay
+    /// closes.
     @Test func aTapReactsOnceAndCloses() async throws {
         let emotes = self.emotes(5)
         let overlay = ReactionRailOverlay(engine: warmEngine(emotes))
@@ -104,17 +129,12 @@ struct ReactionRailViewTests {
         overlay.onSelect = { reactions.append($0) }
         overlay.onDismiss = { dismissed += 1 }
         try await hosting { window, source in
-            let pressed = ReactionRailOverlay.Source(
-                view: source, lift: source.bounds, anchor: CGRect(x: 10, y: 10, width: 24, height: 24)
-            )
-            overlay.present(items(emotes), from: pressed, in: window)
+            overlay.present(items(emotes), from: .init(view: source), in: window)
             #expect(overlay.isPresented)
             #expect(overlay.debugHost.superview === window)
-            #expect(overlay.debugHasLiftedImage)
-            #expect(overlay.debugLiftedFrame == source.frame, "the ♥ is not lifted where it stands")
+            #expect(overlay.debugPreviewFrame == nil, "a preview with nothing lifted")
             let rail = overlay.rail.frame
-            #expect(rail.minX >= 16 && rail.maxX <= 424)
-            #expect(rail.maxY <= source.frame.minY + 10, "the rail does not stand above the ♥")
+            #expect(rail.minX == 16 && rail.maxX == 424, "the rail is not the screen's width")
             overlay.rail.debugTap(1)
             overlay.rail.debugTap(1)
             overlay.rail.debugTap(3)
@@ -133,7 +153,7 @@ struct ReactionRailViewTests {
         var selected = 0
         overlay.onSelect = { _ in selected += 1 }
         try await hosting { window, source in
-            let pressed = ReactionRailOverlay.Source(view: source, lift: source.bounds, anchor: source.bounds)
+            let pressed = ReactionRailOverlay.Source(view: source)
             overlay.present(items(emotes), from: pressed, in: window)
             overlay.debugTapOutside()
             #expect(!overlay.isPresented, "a tap outside did not close")
@@ -154,7 +174,7 @@ struct ReactionRailViewTests {
         overlay.reducesMotion = { true }
         try await hosting { window, source in
             source.overrideUserInterfaceStyle = .dark
-            let pressed = ReactionRailOverlay.Source(view: source, lift: source.bounds, anchor: source.bounds)
+            let pressed = ReactionRailOverlay.Source(view: source)
             overlay.present(items(emotes), from: pressed, in: window)
             #expect(overlay.debugHost.overrideUserInterfaceStyle == .dark)
             overlay.dismiss(animated: false)
@@ -188,11 +208,10 @@ struct ReactionRailViewTests {
         #expect(rail.items.filter(\.isLike).count == 1)
     }
 
-    /// Up over the window, ❤️ stands in the slot right over the pressed ♥ —
-    /// the tail's — the other emotes keeping their order around it; a tap on
-    /// it is the like (`onSelect`, once), and the rail closes as after any
-    /// reaction. The page's like then moves ❤️ and the ♥'s still with it.
-    @Test func theLikeStandsOverThePressedHeartAndItsTapIsTheLike() async throws {
+    /// Up over the window, ❤️ leads the row as handed — the other emotes in
+    /// their order after it; a tap on it is the like (`onSelect`, once), and
+    /// the rail closes as after any reaction. The page's like then moves ❤️.
+    @Test func theLikeLeadsTheRowAndItsTapIsTheLike() async throws {
         let emotes = self.emotes(7)
         let overlay = ReactionRailOverlay(engine: warmEngine(emotes))
         overlay.reducesMotion = { true }
@@ -203,21 +222,14 @@ struct ReactionRailViewTests {
         try await hosting { window, source in
             let like = ReactionRailItem(emote: emotes[0], count: 14, isMine: false, isLike: true)
             let others = items(Array(emotes.dropFirst()))
-            let pressed = ReactionRailOverlay.Source(
-                view: source, lift: source.bounds, anchor: CGRect(x: 10, y: 10, width: 24, height: 24)
-            )
-            overlay.present([like] + others, from: pressed, in: window)
+            overlay.present([like] + others, from: .init(view: source), in: window)
             let rail = overlay.rail
-            let index = try #require(rail.likeIndex)
-            let slotX = rail.convert(CGPoint(x: rail.layout.slotCentreX(index), y: 0), to: window).x
-            #expect(abs(slotX - (source.frame.minX + 22)) <= ReactionRailPlacement.pinTolerance, "❤️ is not over the ♥")
-            #expect(rail.items.filter { !$0.isLike } == others, "the emotes lost their order")
-            let still = overlay.debugLiftedImage
+            #expect(rail.likeIndex == 0, "❤️ does not lead the row")
+            #expect(Array(rail.items.dropFirst()) == others, "the emotes lost their order")
             overlay.setLike(count: 15, isMine: true)
-            #expect(rail.debugCountText(index) == "15")
-            #expect(overlay.debugLiftedImage !== still, "the ♥'s still kept the old like")
-            rail.debugTap(index)
-            rail.debugTap(index)
+            #expect(rail.debugCountText(0) == "15")
+            rail.debugTap(0)
+            rail.debugTap(0)
             #expect(selected.count == 1 && selected.first?.isLike == true, "the like was not told once")
             #expect(await settle { dismissed == 1 }, "the like did not close the rail")
         }

@@ -5,26 +5,30 @@ import UIKit
 
 /// The screen's side of the reaction rail (#3077): a long press on ♥ — the
 /// media page's author line, the text page's card chip — raises it for the
-/// page's post (`SnapReactionRail`). Its ❤️ is that ♥ (the owner,
-/// 2026-12-21): its count and tint the page's like, its tap the ♥'s own.
+/// page's post (`SnapReactionRail`), the post lifted into its preview
+/// (#3086): the page's media, or the text page's card. Its ❤️ is that ♥
+/// (the owner, 2026-12-21): its count and tint the page's like, its tap the
+/// ♥'s own.
 extension SnapFeedViewController: SnapReactionRailHost {
-    /// The media page's ♥ held: the rail over the author line's ♥ and its
-    /// count; the hold's finger, still down, may pull the panel (#3078).
+    /// The media page's ♥ held: the page's media lifted — a copy on the
+    /// page's own player for a clip — over the rail; the hold's finger,
+    /// still down, may pull the panel (#3078).
     func openReactionRail(for id: PostID, from group: SnapAuthorLineActions) {
-        let rects = group.likeHoldRects
-        let pressed = ReactionRailOverlay.Source(
-            view: group, lift: rects.lift, anchor: rects.anchor, finger: group.likeHoldFinger
-        )
-        reactionRail.open(for: id, from: pressed) { [weak group] in group?.like() }
+        let cell = snapCell(for: id)
+        let preview = cell.flatMap { cell in
+            SnapReactionPreview.media(of: cell.mediaCard, surface: cell.audibleSurface, pool: cell.videoPlayback)
+        }
+        reactionRail.open(for: id, from: group, finger: group.likeHoldFinger, preview: preview) { [weak group] in
+            group?.like()
+        }
     }
 
-    /// The text page's card ♥ held: the rail over the chip.
+    /// The text page's card ♥ held: the card lifted over the rail.
     func openReactionRail(for id: PostID, from card: PostGridListRowCell) {
-        let chip = card.likeHoldSource
-        let pressed = ReactionRailOverlay.Source(
-            view: chip.view, lift: chip.view.bounds, anchor: chip.anchor, finger: card.likeHoldFinger
-        )
-        reactionRail.open(for: id, from: pressed) { [weak card] in card?.like() }
+        reactionRail.open(
+            for: id, from: card.likeHoldSource.view, finger: card.likeHoldFinger,
+            preview: SnapReactionPreview.card(card)
+        ) { [weak card] in card?.like() }
     }
 
     /// The post's like as both pages' ♥ draw it: the store's live count

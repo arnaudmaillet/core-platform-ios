@@ -22,9 +22,14 @@ protocol SnapReactionRailHost: UIViewController {
 /// The post pages' reaction rail (#3077, epic #3075): a long press on ♥ — the
 /// media page's author line (`SnapAuthorLineActions`), the text page's card
 /// chip — raises Telegram's rail over the page (`ReactionRailOverlay`,
-/// EmoteKit): the post's most used emotes with a count under each
+/// EmoteKit): the post's emotes with a count under each
 /// (`PostReactionSource`).
 ///
+/// - **The post lifts** (#3086): its media — or its card, on a text page —
+///   flies into a preview centred over the rail, a copy kept in step with the
+///   page under the blur (`SnapReactionPreview`); the rail under it is the
+///   screen's width, one row that scrolls sideways: ❤️, every emote counted
+///   at least once, then the fillers.
 /// - **A tap reacts**: the count one more with the pop and a tick, then the
 ///   rail closes; the reaction goes the page's way (the emote posted as a
 ///   comment), behind the member gate.
@@ -64,6 +69,8 @@ final class SnapReactionRail {
     private var overlay: ReactionRailOverlay?
     /// The post the rail is up for.
     private(set) var postID: PostID?
+    /// The copy lifted for it (#3086), given back at the close.
+    private(set) var preview: SnapReactionPreview?
     /// The pressed ♥'s own tap, the page's like.
     private var liking: (() -> Void)?
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
@@ -101,21 +108,29 @@ final class SnapReactionRail {
     /// on its ♥ finds every emote drawn (filmed without it: half the slots
     /// still a skeleton 0.5 s after the press, on a first opening).
     func warm(for post: PostID) {
-        prefetch.warm(items(for: post).map(\.emote.insertionText), pixelSide: ReactionRailView.artPixelSide)
+        let items = items(for: post, columns: columns(in: host.view.window ?? host.view))
+        prefetch.warm(items.map(\.emote.insertionText), pixelSide: ReactionRailView.artPixelSide)
     }
 
-    /// The rail for `post` over `pressed`, the long-pressed ♥, whose own tap
-    /// is `liking`.
-    func open(for post: PostID, from pressed: ReactionRailOverlay.Source, liking: @escaping () -> Void) {
-        guard !isOpen, let window = pressed.view.window ?? host.view.window else { return }
+    /// The rail for `post` under `preview`, the page's post lifted (#3086),
+    /// raised by `pressed`, the long-pressed ♥ — its look, its finger — whose
+    /// own tap is `liking`.
+    func open(
+        for post: PostID, from pressed: UIView, finger: UIGestureRecognizer? = nil,
+        preview: SnapReactionPreview? = nil, liking: @escaping () -> Void
+    ) {
+        guard !isOpen, let window = pressed.window ?? host.view.window else { return }
         let overlay = self.overlay ?? makeOverlay()
         self.overlay = overlay
+        // A copy still flying home from a close cut short goes now.
+        self.preview?.release()
+        self.preview = preview
         postID = post
         self.liking = liking
         overlay.reducesMotion = reducesMotion
-        overlay.panelReactions = { [weak self] limit in self?.source.reactions(for: post, limit: limit) ?? [] }
         host.pagerScrollLock.hold(.reactionRail)
-        overlay.present(items(for: post), from: pressed, in: window)
+        let source = ReactionRailOverlay.Source(view: pressed, finger: finger, preview: preview?.content)
+        overlay.present(items(for: post, columns: columns(in: window)), from: source, in: window)
         #if DEBUG
         debugOpenings.append(post)
         #endif
@@ -126,11 +141,17 @@ final class SnapReactionRail {
         overlay?.dismiss(animated: animated)
     }
 
-    /// The rail's slots: ❤️, the page's like, and the post's six most used
-    /// emotes (the overlay puts ❤️ over the ♥).
-    func items(for post: PostID) -> [ReactionRailItem] {
-        guard let like = likeItem(for: post) else { return source.rail(for: post) }
-        return [like] + source.reactions(for: post, limit: ReactionRailLayout.maxEmotes - 1)
+    /// The rail's row (#3086): ❤️, the page's like, first; then every emote
+    /// the post was given, most counted first; then, short of `columns` in
+    /// all — the panel's row on show at once — the fillers.
+    func items(for post: PostID, columns: Int) -> [ReactionRailItem] {
+        guard let like = likeItem(for: post) else { return source.reactions(for: post, filling: columns) }
+        return [like] + source.reactions(for: post, filling: columns - 1)
+    }
+
+    /// The columns a row has on `view`'s width (`ReactionRailLayout`).
+    private func columns(in view: UIView) -> Int {
+        ReactionRailLayout.columns(availableWidth: view.bounds.width - 2 * ReactionRailLayout.screenMargin)
     }
 
     /// ❤️ as the page's ♥ stands for `post`.
@@ -146,6 +167,8 @@ final class SnapReactionRail {
         guard isOpen, post == postID else { return }
         let state = host.likeState(for: post)
         overlay?.setLike(count: state.count, isMine: state.liked)
+        // The text page's card drew its like again: so does its copy.
+        preview?.refresh()
     }
 
     private func makeOverlay() -> ReactionRailOverlay {
@@ -157,6 +180,8 @@ final class SnapReactionRail {
             guard let self else { return }
             postID = nil
             liking = nil
+            preview?.release()
+            preview = nil
             host.pagerScrollLock.release(.reactionRail)
         }
         return overlay

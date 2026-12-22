@@ -2,9 +2,10 @@ import DesignSystem
 import UIKit
 
 /// The reaction rail (#3077, epic #3075): Telegram's frosted capsule of
-/// emotes over a "thought bubble" tail, with our one difference, a count
+/// emotes under a "thought bubble" tail, with our one difference, a count
 /// under each emote. Its numbers and its timeline are `ReactionRailLayout`
-/// and `ReactionRailUnfurl`; where it stands, `ReactionRailPlacement`.
+/// and `ReactionRailUnfurl`; where it stands, `ReactionPreviewLayout`
+/// (#3086: under the lifted preview, the screen's width).
 ///
 /// - **Over a blurred page**: the overlay blurs and dims what is behind
 ///   (`ReactionRailOverlay`), so the platter is a plain fill — white at 60 %
@@ -16,6 +17,10 @@ import UIKit
 /// - **The emotes** are the emote panel's own tiles (`EmoteTileView`,
 ///   playing as in the keyboard), so #3078 can grow the rail into the panel
 ///   with the same art in place.
+/// - **One row that scrolls sideways** (#3086): every emote handed, in a
+///   horizontal scroll view (`row`) whose window is the columns before the
+///   chevron; the chevron stays at the end. A drag on an emote scrolls the
+///   row; a downward one is the overlay's pull.
 /// - **The chevron** (⌄, `expandButton`) is the door to the full panel
 ///   (#3078): timed last; a pull stretches it into a pill (`stretch`).
 /// - **The pull** (#3078): `setStretch(_:)` grows the capsule down, its top
@@ -67,6 +72,8 @@ public final class ReactionRailView: UIView {
     /// The emotes and the chevron, clipped by the capsule alone.
     private let content = UIView()
     let contentMask = CALayer()
+    /// The row of emotes, scrolling sideways under the capsule (#3086).
+    let row = ReactionRailRow()
     private(set) var slots: [ReactionRailSlot] = []
     let expandButton = UIButton(type: .custom)
     private let expandDiscView = UIView()
@@ -102,6 +109,7 @@ public final class ReactionRailView: UIView {
         contentMask.backgroundColor = UIColor.black.cgColor
         content.layer.mask = contentMask
         addSubview(content)
+        content.addSubview(row)
         installExpandButton()
     }
 
@@ -127,10 +135,11 @@ public final class ReactionRailView: UIView {
 
     // MARK: - Content
 
-    /// The rail's emotes, at most `ReactionRailLayout.maxEmotes`, the
-    /// chevron when `showsExpand`, sized for `availableWidth`.
+    /// The rail's emotes, all of them, in one row that scrolls sideways
+    /// (#3086), the chevron when `showsExpand`, the capsule `availableWidth`
+    /// wide; the row back at its start.
     public func configure(items: [ReactionRailItem], showsExpand: Bool, availableWidth: CGFloat) {
-        self.items = Array(items.prefix(ReactionRailLayout.maxEmotes))
+        self.items = items
         let font = Self.countFont()
         let hasCounts = self.items.contains { ($0.count ?? 0) > 0 }
         layout = ReactionRailLayout(
@@ -145,16 +154,18 @@ public final class ReactionRailView: UIView {
             slot.configure(item, engine: engine, font: font)
             slot.accessibilityIdentifier = "reaction-rail.emote.\(index)"
             slot.addAction(UIAction { [weak self] _ in self?.select(index) }, for: .primaryActionTriggered)
-            content.insertSubview(slot, belowSubview: expandButton)
+            row.addSubview(slot)
             return slot
         }
+        row.contentOffset = .zero
+        row.alwaysBounceHorizontal = layout.scrolls
         expandButton.isHidden = !showsExpand
         accessibilityElements = slots + (showsExpand ? [expandButton] : [])
         setNeedsLayout()
     }
 
     /// Where the tail stands along the rail, and which side the small
-    /// circle takes (`ReactionRailPlacement`).
+    /// circle takes (`ReactionPreviewLayout.tailX`).
     public func setTail(x: CGFloat, extendsLeading: Bool) {
         tailX = x
         self.extendsLeading = extendsLeading
@@ -198,15 +209,26 @@ public final class ReactionRailView: UIView {
     /// warms it ahead of an opening (`EmotePrefetch`): the panel's own.
     public static var artPixelSide: Int { EmoteTileView.pixelSide }
 
-    /// The rail's whole size: the capsule, stretched by a pull, and the
-    /// tail under it.
+    /// The rail's whole size: the tail, and the capsule under it,
+    /// stretched by a pull.
     public var railSize: CGSize {
         let capsule = layout.capsuleSize(stretch: stretch)
         return CGSize(width: capsule.width, height: capsule.height + ReactionRailLayout.tailDepth)
     }
 
-    /// The capsule, stretched by a pull, in the rail's space.
-    public var capsuleFrame: CGRect { CGRect(origin: .zero, size: layout.capsuleSize(stretch: stretch)) }
+    /// The capsule, stretched by a pull, in the rail's space: under the
+    /// tail.
+    public var capsuleFrame: CGRect {
+        CGRect(origin: CGPoint(x: 0, y: ReactionRailLayout.tailDepth), size: layout.capsuleSize(stretch: stretch))
+    }
+
+    /// How far the row is scrolled (#3086): the panel's first row takes it
+    /// over as the rail grows into it (#3078).
+    public var rowOffset: CGFloat { row.contentOffset.x }
+
+    /// The row's window — the columns before the chevron — in the rail's
+    /// space.
+    public var rowViewport: CGRect { row.frame }
 
     private func select(_ index: Int) {
         onSelect?(index)
@@ -256,9 +278,9 @@ public final class ReactionRailView: UIView {
 
     private func layoutShapes() {
         let capsule = capsuleFrame
-        let web = CGPoint(x: tailX, y: capsule.maxY)
+        let web = CGPoint(x: tailX, y: capsule.minY)
         let dot = dotCentre
-        let webPath = ReactionRailShape.tailWeb(centreX: tailX, edgeY: capsule.maxY)
+        let webPath = ReactionRailShape.tailWeb(centreX: tailX, edgeY: capsule.minY)
         let dotPath = ReactionRailShape.dot(at: dot)
         platter.frame = bounds
         content.frame = bounds
@@ -292,14 +314,19 @@ public final class ReactionRailView: UIView {
     private var dotCentre: CGPoint {
         let offset = ReactionRailLayout.smallTailOffset
         return CGPoint(
-            x: tailX + (extendsLeading ? -offset.width : offset.width), y: capsuleFrame.maxY + offset.height
+            x: tailX + (extendsLeading ? -offset.width : offset.width), y: capsuleFrame.minY - offset.height
         )
     }
 
-    /// The slots keep their rest frames, lowered by half a pull's stretch
-    /// (centred in the taller capsule); the chevron's pill grows from its top.
+    /// The row's window under the capsule, the slots on it at their rest
+    /// frames, lowered by half a pull's stretch (centred in the taller
+    /// capsule); the chevron's pill grows from its top.
     private func layoutSlots() {
         let height = layout.size.height
+        let capsule = capsuleFrame
+        let viewport = layout.emoteViewport
+        row.frame = CGRect(x: viewport.minX, y: capsule.minY, width: viewport.width, height: capsule.height)
+        row.contentSize = CGSize(width: layout.contentWidth, height: capsule.height)
         for (index, slot) in slots.enumerated() {
             let minX = layout.slotCentreX(index) - layout.pitch / 2
             let frame = CGRect(x: minX, y: stretch / 2, width: layout.pitch, height: height)
@@ -308,7 +335,9 @@ public final class ReactionRailView: UIView {
             slot.place(emote: emote, count: layout.countFrame(index)?.offsetBy(dx: -frame.minX, dy: 0))
         }
         let disc = layout.expandFrame(stretch: stretch)
-        let button = CGRect(x: disc.midX - layout.pitch / 2, y: 0, width: layout.pitch, height: capsuleFrame.height)
+        let button = CGRect(
+            x: disc.midX - layout.pitch / 2, y: capsule.minY, width: layout.pitch, height: capsule.height
+        )
         expandButton.frame = button
         expandDiscView.frame = disc.offsetBy(dx: -button.minX, dy: 0)
         expandDiscView.layer.cornerRadius = disc.width / 2
@@ -324,13 +353,19 @@ public final class ReactionRailView: UIView {
     // MARK: - Debug
 
     #if DEBUG
+    /// Scrolls the row to `offset`, as a finger would. Tests, the demo.
+    public func debugScrollRow(to offset: CGFloat, animated: Bool = false) {
+        let end = max(0, row.contentSize.width - row.bounds.width)
+        row.setContentOffset(CGPoint(x: min(max(0, offset), end), y: 0), animated: animated)
+    }
     /// Taps emote `index` as a finger would. Tests, the demo.
     public func debugTap(_ index: Int) {
         guard slots.indices.contains(index) else { return }
         slots[index].sendActions(for: .primaryActionTriggered)
     }
-    /// Slot `index`'s frame and its count's text. Tests.
-    public func debugSlotFrame(_ index: Int) -> CGRect { slots[index].frame }
+    /// Slot `index`'s frame (in the rail's space, as the row is scrolled)
+    /// and its count's text. Tests.
+    public func debugSlotFrame(_ index: Int) -> CGRect { slots[index].convert(slots[index].bounds, to: self) }
     public func debugCountText(_ index: Int) -> String? { slots[index].countLabel.text }
     /// Slot `index`, as VoiceOver reads it. Tests.
     public func debugSlot(_ index: Int) -> UIView { slots[index] }
@@ -342,4 +377,26 @@ public final class ReactionRailView: UIView {
     /// Whether the capsule still draws (not yet yielded to the card). Tests.
     public var debugDrawsCapsule: Bool { !capsuleMask.isHidden && !content.isHidden }
     #endif
+}
+
+/// The rail's row (#3086): one line of emotes scrolling sideways, Telegram's
+/// bar's. A drag that starts on an emote scrolls it (the emote's touch is
+/// cancelled, as a list's); a tap shows at once.
+@MainActor
+final class ReactionRailRow: UIScrollView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        alwaysBounceVertical = false
+        delaysContentTouches = false
+        scrollsToTop = false
+        contentInsetAdjustmentBehavior = .never
+        accessibilityIdentifier = "reaction-rail.row"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
 }

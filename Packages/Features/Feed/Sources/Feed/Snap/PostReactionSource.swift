@@ -8,11 +8,12 @@ import EmoteKit
 /// touching the rail.
 @MainActor
 protocol PostReactionSource: AnyObject {
-    /// `post`'s reactions: its most used emotes, most counted first, then
-    /// the free places filled; `limit` at most. The rail shows the first
-    /// seven, the full panel's first section a row (#3078): the same order,
-    /// so the rail's emotes lead the panel's.
-    func reactions(for post: PostID, limit: Int) -> [ReactionRailItem]
+    /// `post`'s reactions (#3086): EVERY emote given at least once, most
+    /// counted first — no limit, the rail's row scrolls — then, while there
+    /// are fewer than `minimum`, the free places filled with emotes no one
+    /// gave yet, without a count. The rail's row and the full panel's first
+    /// row (#3078) are this one list.
+    func reactions(for post: PostID, filling minimum: Int) -> [ReactionRailItem]
     /// The viewer gave `emote` to `post`.
     func didReact(_ emote: Emote, on post: PostID)
     /// One reaction per emote per viewer (#3084, `-reaction-toggle`): the
@@ -20,13 +21,6 @@ protocol PostReactionSource: AnyObject {
     /// gave it already. Whether they hold it now.
     @discardableResult
     func toggleReaction(_ emote: Emote, on post: PostID) -> Bool
-}
-
-extension PostReactionSource {
-    /// The rail for `post`: at most `ReactionRailLayout.maxEmotes`.
-    func rail(for post: PostID) -> [ReactionRailItem] {
-        reactions(for: post, limit: ReactionRailLayout.maxEmotes)
-    }
 }
 
 /// The rail's data SIMULATED (the owner, 2026-12-21: « Continue à simuler
@@ -39,9 +33,10 @@ extension PostReactionSource {
 ///   (`SnapReactionRail`, the owner 2026-12-21) — plus what the viewer
 ///   gave this session.
 /// - **The order**: most counted first; ties keep the pool's order
-///   (`SnapQuickComment.ordered`).
-/// - **Fewer than seven counted**: the viewer's recents (`EmoteRecents`),
-///   then the pool's own order, with no count.
+///   (`SnapQuickComment.ordered`). Every counted one, however many (#3086).
+/// - **Fewer counted than the row's places**: the viewer's recents
+///   (`EmoteRecents`), then the pool's own order, with no count — as before
+///   #3086 (the owner's answer).
 /// - **The viewer's own** wear the reacted tint, for the page's life: one
 ///   more on the count each time — or, one per viewer (#3084,
 ///   `toggleReaction`), one more while they hold it, none once taken back.
@@ -68,7 +63,7 @@ final class SimulatedPostReactions: PostReactionSource {
         SnapShortcutRailView.reactionPool(in: catalog).filter { $0.id != SnapQuickComment.heartID }
     }
 
-    func reactions(for post: PostID, limit: Int) -> [ReactionRailItem] {
+    func reactions(for post: PostID, filling minimum: Int) -> [ReactionRailItem] {
         let pool = self.pool
         let mine = given[post] ?? []
         let poolIDs = Set(pool.map(\.id))
@@ -81,12 +76,12 @@ final class SimulatedPostReactions: PostReactionSource {
             return base + (mine.first { $0.id == emote.id }?.times ?? 0)
         }
         let counted = SnapQuickComment.ordered(candidates.filter { count(of: $0) > 0 }, by: count(of:))
-        var items = counted.prefix(limit).map { emote in
+        var items = counted.map { emote in
             ReactionRailItem(emote: emote, count: count(of: emote), isMine: mine.contains { $0.id == emote.id })
         }
         var shown = Set(items.map(\.emote.id))
         let fillers = recents.emotes(in: catalog) + pool
-        for emote in fillers where items.count < limit && emote.id != SnapQuickComment.heartID {
+        for emote in fillers where items.count < minimum && emote.id != SnapQuickComment.heartID {
             guard shown.insert(emote.id).inserted else { continue }
             items.append(ReactionRailItem(emote: emote, count: nil))
         }
