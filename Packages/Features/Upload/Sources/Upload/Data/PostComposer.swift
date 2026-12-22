@@ -205,21 +205,30 @@ public protocol PostComposing: Sendable {
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry
 
+    /// The same, standing on the map as `place` says (#3100): what the
+    /// author chose, or was given. The ones above send no place.
+    @discardableResult
+    func publish(
+        media: [ComposeMedia], caption: String, as author: AuthorSummary?, place: PostPlaceChoice,
+        idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> FeedEntry
+
     /// A voice post (#2209): `voice` uploaded as an audio asset, then a TEXT
     /// post created with it as its caption's voice and `caption` (possibly
-    /// empty) as its words — no attachment, no `audio_ref`.
+    /// empty) as its words — no attachment, no `audio_ref` — on the map as
+    /// `place` says.
     @discardableResult
     func publishVoicePost(
-        caption: String, voice: TextPostVoice, as author: AuthorSummary?, idempotencyKey: String
+        caption: String, voice: TextPostVoice, place: PostPlaceChoice, as author: AuthorSummary?,
+        idempotencyKey: String
     ) async throws -> FeedEntry
 
     /// A showcase (#2216): a TEXT post carrying `embed` — a channel's card —
-    /// with `caption` above it, at `place` on the map when one is given. No
-    /// attachment, no `audio_ref`: the embed and the place ride the create
-    /// request.
+    /// with `caption` above it, on the map as `place` says. No attachment,
+    /// no `audio_ref`: the embed and the place ride the create request.
     @discardableResult
     func publishShowcasePost(
-        caption: String, embed: PostEmbed, place: TextPostPlace?, as author: AuthorSummary?, idempotencyKey: String
+        caption: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?, idempotencyKey: String
     ) async throws -> FeedEntry
 }
 
@@ -227,7 +236,8 @@ public extension PostComposing {
     /// Composers that send no voice (fakes).
     @discardableResult
     func publishVoicePost(
-        caption: String, voice: TextPostVoice, as author: AuthorSummary?, idempotencyKey: String
+        caption: String, voice: TextPostVoice, place: PostPlaceChoice, as author: AuthorSummary?,
+        idempotencyKey: String
     ) async throws -> FeedEntry {
         throw TextPostVoiceUnsupported()
     }
@@ -235,7 +245,7 @@ public extension PostComposing {
     /// Composers that send no embed (fakes).
     @discardableResult
     func publishShowcasePost(
-        caption: String, embed: PostEmbed, place: TextPostPlace?, as author: AuthorSummary?, idempotencyKey: String
+        caption: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?, idempotencyKey: String
     ) async throws -> FeedEntry {
         throw TextPostEmbedUnsupported()
     }
@@ -257,6 +267,17 @@ public extension PostComposing {
         let entry = try await publish(media: media, caption: caption, as: author, idempotencyKey: idempotencyKey)
         progress(1)
         return entry
+    }
+
+    /// Composers that send no place (fakes).
+    @discardableResult
+    func publish(
+        media: [ComposeMedia], caption: String, as author: AuthorSummary?, place: PostPlaceChoice,
+        idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> FeedEntry {
+        try await publish(
+            media: media, caption: caption, as: author, idempotencyKey: idempotencyKey, progress: progress
+        )
     }
 
     /// One item, or none — what the text-post path and every caller before the
@@ -298,9 +319,8 @@ public actor PostComposer: PostComposing {
     private let publishedVideos: PublishedVideoFiles
     private let uploader: MediaAssetUploader
     private let now: @Sendable () -> Date
-    /// Whether the author is 13–17 (#2930, `TeenProtections`): their place
-    /// is a neighbourhood's, whatever was asked.
-    private let isMinor: @Sendable () -> Bool
+    /// What every post's place goes through before it is sent (#3100).
+    private let places: PostPlaceGate
     /// The waits before a keyed CreatePost asks again while its first call
     /// is still in flight on the server (ABORTED, PST-1010).
     private let inFlightRetryDelays: [Duration]
@@ -333,9 +353,13 @@ public actor PostComposer: PostComposing {
         resolvePollSeconds: Double = 1,
         now: @escaping @Sendable () -> Date = { Date() },
         inFlightRetryDelays: [Duration] = IdempotencyKey.inFlightRetryDelays,
-        isMinor: @escaping @Sendable () -> Bool = { true }
+        isMinor: @escaping @Sendable () -> Bool = { true },
+        placeAreas: PostPlaceAreas = PostPlaceAreas(cities: [], country: { _, _ in nil }),
+        serverKeepsPlaceLevels: Bool = false
     ) {
-        self.isMinor = isMinor
+        self.places = PostPlaceGate(
+            profileClient: profileClient, isMinor: isMinor, serverKeepsLevels: serverKeepsPlaceLevels, areas: placeAreas
+        )
         self.inFlightRetryDelays = inFlightRetryDelays
         self.postClient = postClient
         self.profileClient = profileClient
@@ -376,6 +400,17 @@ public actor PostComposer: PostComposing {
     public func publish(
         media: [ComposeMedia], caption: String, as author: AuthorSummary?, idempotencyKey: String,
         progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> FeedEntry {
+        try await publish(
+            media: media, caption: caption, as: author, place: .offMap, idempotencyKey: idempotencyKey,
+            progress: progress
+        )
+    }
+
+    @discardableResult
+    public func publish(
+        media: [ComposeMedia], caption: String, as author: AuthorSummary?, place: PostPlaceChoice,
+        idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry {
         // The steps (#1775): each attachment, then the post's creation and
         // publication as one.
@@ -429,6 +464,7 @@ public actor PostComposer: PostComposing {
             caption: trimmedCaption,
             attachments: attachmentInputs,
             hasMedia: !serverAttachments.isEmpty,
+            place: place,
             idempotencyKey: idempotencyKey
         )
         try await publishDraft(postID: postID, profileID: viewer.author.id)
@@ -461,7 +497,8 @@ public actor PostComposer: PostComposing {
     // MARK: - Voice posts (#2209)
 
     public func publishVoicePost(
-        caption: String, voice: TextPostVoice, as author: AuthorSummary?, idempotencyKey: String
+        caption: String, voice: TextPostVoice, place: PostPlaceChoice, as author: AuthorSummary?,
+        idempotencyKey: String
     ) async throws -> FeedEntry {
         guard voice.duration > 0 else { throw ComposeError.emptyPost }
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -483,7 +520,7 @@ public actor PostComposer: PostComposing {
         let served = PostVoice(assetID: asset.assetID, url: asset.url, duration: duration, waveform: voice.waveform)
         let postID = try await createDraft(
             profileID: viewer.author.id, caption: trimmedCaption, attachments: [], hasMedia: false,
-            idempotencyKey: idempotencyKey, voice: served
+            place: place, idempotencyKey: idempotencyKey, voice: served
         )
         try await publishDraft(postID: postID, profileID: viewer.author.id)
         // The author's own voice plays at once, from the take (#2209).
@@ -503,14 +540,14 @@ public actor PostComposer: PostComposing {
     // MARK: - Showcases (#2216)
 
     public func publishShowcasePost(
-        caption: String, embed: PostEmbed, place: TextPostPlace?, as author: AuthorSummary?, idempotencyKey: String
+        caption: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?, idempotencyKey: String
     ) async throws -> FeedEntry {
         // The card is the post's content: the words above it may be empty.
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         let viewer = try await resolveViewer(as: author)
         let postID = try await createDraft(
             profileID: viewer.author.id, caption: trimmedCaption, attachments: [], hasMedia: false,
-            idempotencyKey: idempotencyKey, embed: embed, place: place
+            place: place, idempotencyKey: idempotencyKey, embed: embed
         )
         try await publishDraft(postID: postID, profileID: viewer.author.id)
         // The card as the author's screen knew it, until the next read
@@ -694,7 +731,7 @@ public actor PostComposer: PostComposing {
     /// wait fails like any other.
     private func createDraft(
         profileID: ProfileID, caption: String, attachments: [Post_V1_MediaAttachmentInput], hasMedia: Bool,
-        idempotencyKey: String, voice: PostVoice? = nil, embed: PostEmbed? = nil, place: TextPostPlace? = nil
+        place: PostPlaceChoice, idempotencyKey: String, voice: PostVoice? = nil, embed: PostEmbed? = nil
     ) async throws -> PostID {
         var request = Post_V1_CreatePostRequest()
         request.profileID = profileID.rawValue
@@ -706,19 +743,11 @@ public actor PostComposer: PostComposing {
         // #994: never an attachment, never `audio_ref`.
         if let voice { PostVoiceWire.write(voice, to: &request) }
         // A showcase's embed (#2216), on the proposed field until backend
-        // #995 — never an attachment — and the place it stands at on the map.
+        // #995 — never an attachment.
         if let embed { PostEmbedWire.write(embed, to: &request) }
-        // Never more precise than a neighbourhood for anyone else (#2930):
-        // a teen's always, everyone's by default — the server's rule
-        // (backend#1007), and nothing more precise leaves the device.
-        if let place {
-            let precision = PostPlacePrecision.published(requested: place.precision, isMinor: isMinor())
-            let sent = precision.point(latitude: place.latitude, longitude: place.longitude)
-            var point = Post_V1_GeoPoint()
-            point.lat = sent.latitude
-            point.lng = sent.longitude
-            request.location = point
-        }
+        // Where it stands on the map (#3100), whatever its kind: never finer
+        // than the author's level and the ceilings above it.
+        await places.write(place, by: profileID, to: &request)
 
         var waits = inFlightRetryDelays[...]
         while true {

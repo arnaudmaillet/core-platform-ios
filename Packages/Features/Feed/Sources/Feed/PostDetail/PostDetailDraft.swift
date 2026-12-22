@@ -17,14 +17,14 @@ struct PostDetailDraft: Sendable {
     /// attached card and the place the author gave it. Nil: the draft
     /// publishes no embed (`-channels` off).
     var publishShowcase: (@Sendable (
-        _ text: String, _ embed: PostEmbed, _ place: TextPostPlace?, _ author: AuthorSummary?
+        _ text: String, _ embed: PostEmbed, _ place: PostPlace?, _ author: AuthorSummary?
     ) async throws -> FeedEntry)?
 
     init(
         publish: @escaping @Sendable (_ text: String, _ author: AuthorSummary?) async throws -> FeedEntry,
         publishVoice: (@Sendable (_ text: String, _ voice: TextPostVoice, _ author: AuthorSummary?) async throws -> FeedEntry)? = nil,
         publishShowcase: (@Sendable (
-            _ text: String, _ embed: PostEmbed, _ place: TextPostPlace?, _ author: AuthorSummary?
+            _ text: String, _ embed: PostEmbed, _ place: PostPlace?, _ author: AuthorSummary?
         ) async throws -> FeedEntry)? = nil
     ) {
         self.publish = publish
@@ -37,5 +37,5 @@ struct PostDetailDraft: Sendable {
 /// composer opened with, and the place the author picked, if any.
 struct DraftShowcase: Sendable, Equatable {
     var embed: PostEmbed
-    var place: TextPostPlace?
+    var place: PostPlace?
 }

@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import CoreModels
 import ImageIO
 import UIKit
 
@@ -18,6 +19,7 @@ final class CapturedMediaLibrary: MediaLibraryReading {
     private struct Entry {
         let url: URL
         let kind: MediaLibraryItem.Kind
+        let place: PostPlace?
     }
 
     private var entries: [MediaLibraryItem.ID: Entry] = [:]
@@ -30,7 +32,12 @@ final class CapturedMediaLibrary: MediaLibraryReading {
         init(_ object: AnyObject) { self.object = object }
     }
 
-    init() {}
+    /// Where the device is as a capture is taken (#3100); nil records none.
+    private let places: PostPlaceSuggestions?
+
+    init(places: PostPlaceSuggestions? = nil) {
+        self.places = places
+    }
 
     /// Records that `holder` reads the files behind `items` for as long as it
     /// lives — the editor a capture was handed to, and the finalisation screen
@@ -65,11 +72,14 @@ final class CapturedMediaLibrary: MediaLibraryReading {
     /// Registers a file and returns the item that stands for it.
     func register(_ url: URL, kind: MediaLibraryItem.Kind) -> MediaLibraryItem {
         let item = MediaLibraryItem(id: "capture-\(UUID().uuidString)", kind: kind)
-        entries[item.id] = Entry(url: url, kind: kind)
+        entries[item.id] = Entry(url: url, kind: kind, place: places?.device())
         return item
     }
 
     func url(for item: MediaLibraryItem.ID) -> URL? { entries[item]?.url }
+
+    /// Where it was shot: the device's position then, not at publish.
+    func place(for item: MediaLibraryItem.ID) -> PostPlace? { entries[item]?.place }
 
     /// Captures need no permission of their own: they are this session's files.
     var access: MediaLibraryAccess { .granted }

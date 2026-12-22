@@ -51,7 +51,9 @@ struct VoicePostPublishTests {
             publishedVideos: PublishedVideoFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
         )
         let voice = try take()
-        let entry = try await composer.publishVoicePost(caption: "", voice: voice, as: nil, idempotencyKey: "voice-post-key-1")
+        let entry = try await composer.publishVoicePost(
+            caption: "", voice: voice, place: .offMap, as: nil, idempotencyKey: "voice-post-key-1"
+        )
         // A voice alone is a post; it stays text.
         #expect(entry.post.attachments.isEmpty)
         #expect(entry.post.caption.isEmpty)

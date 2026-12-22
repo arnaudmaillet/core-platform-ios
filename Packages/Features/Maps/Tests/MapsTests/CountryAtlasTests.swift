@@ -143,4 +143,24 @@ struct CountryAtlasTests {
     @Test func aFlagIsTheRegionalIndicatorPair() {
         #expect(atlas.country(code: "FR")?.flag == "🇫🇷")
     }
+
+    /// A post at Country level stands at its country's label (#3100): a point
+    /// that is its own country's again, or the server would file it next door.
+    @Test func aCountrysPostAreaIsInThatCountry() throws {
+        for country in atlas.countries {
+            // Two countries never own a place: the Vatican is Italy's outline
+            // too, and Western Sahara is a disputed area. No post is theirs.
+            guard let area = atlas.postArea(latitude: country.label.latitude, longitude: country.label.longitude),
+                  area.countryCode == country.code else {
+                #expect(["VA", "EH"].contains(country.code), "\(country.name) stands outside itself")
+                continue
+            }
+            #expect(area.name == country.name)
+        }
+        let france = try #require(atlas.postArea(latitude: 48.8349, longitude: 2.3814))
+        #expect(france.id == "country:fr" && france.name == "France" && france.kind == .country)
+        #expect(france.latitude == atlas.country(code: "FR")?.label.latitude)
+        #expect(atlas.postArea(latitude: 35, longitude: -40) == nil, "the open sea")
+        #expect(atlas.postArea(latitude: 44.9521, longitude: 34.1024) == nil, "a disputed area")
+    }
 }
