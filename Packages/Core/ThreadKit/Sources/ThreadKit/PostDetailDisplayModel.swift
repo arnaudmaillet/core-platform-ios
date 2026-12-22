@@ -35,10 +35,6 @@ public struct PostDetailDisplayModel: Sendable, Equatable {
     /// Whether the stream leads with a caption row: words, a voice, or a card.
     public var showsCaptionRow: Bool { hasCaption || voice != nil || embed != nil }
 
-    /// Whether the post takes comments (#2216): a showcase takes none — the
-    /// conversation is the channel (#2211). Likes and Share stay.
-    public var takesComments: Bool { embed == nil }
-
     public init(
         entry: FeedEntry, now: Date = Date(), showsVoice: Bool = VoicePosts.areDrawn,
         showsEmbed: Bool = PostEmbeds.areDrawn

@@ -481,9 +481,6 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// on a shelf's fixed card. Its action button takes its own tap; the rest
     /// of it is the card's, which opens the post.
     let embedCard = PostEmbedView()
-    /// Whether the card shows a showcase's embed: it then draws no comment
-    /// count (#2216).
-    var showsShowcase = false
     /// The card hangs off the caption; while it shows, the closing line (or
     /// the card's foot) hangs off the card instead of the caption.
     var embedFollowsCaption: NSLayoutConstraint!
@@ -1273,11 +1270,9 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         baseReactionCount = post.reactionCount
         configuredReactionCount = post.reactionCount
         applyReactionCount(animated: false)
-        // A number the post does not have draws no action at all — nor does
-        // a showcase, which takes no comments (#2216: the conversation is
-        // the channel), whatever count the post carries.
-        showsShowcase = embedSize != nil
-        applyCommentCount(showsShowcase ? nil : post.commentCount, animated: false)
+        // A number the post does not have draws no action at all. A showcase
+        // draws its count as any text post does (#3116).
+        applyCommentCount(post.commentCount, animated: false)
         // ⚠️ THE COUNT IS A CONTROL ON EVERY CARD, TEXT POSTS INCLUDED.
         //
         // It used to be switched off on a text post, on the argument that its

@@ -5,8 +5,9 @@ import UIKit
 @testable import Feed
 @testable import PostSurfaces
 
-/// A channel showcase's menu (#2216): no Comment row, since a showcase takes
-/// no comments; every other row as for any text post.
+/// A channel showcase's menu (#3116, reversing #2216's no-comments rule): a
+/// showcase takes comments and reactions as any text post does, so its menu
+/// offers the same rows — Comment, Like, Share and the rest.
 @MainActor
 struct ShowcaseMenuRowsTests {
     private func post(embed: PostEmbed?) -> GalleryPost {
@@ -21,24 +22,15 @@ struct ShowcaseMenuRowsTests {
 
     private let harbour = PostEmbed.channel(ChannelEmbed(conversationID: ConversationID("ch-harbour"), name: "Harbour notes"))
 
-    private func hasComment(_ rows: [PostCardMenuAction]) -> Bool {
-        rows.contains { if case .comment = $0 { true } else { false } }
-    }
+    /// The rows' titles, in order (`PostCardMenuAction.title`).
+    private func titles(_ rows: [PostCardMenuAction]) -> [String] { rows.map(\.title) }
 
-    @Test func aShowcaseOffersNoComment() {
-        let menu = PostMenuRows(comment: {}, showsEmbeds: true)
-        let rows = menu.rows(for: post(embed: harbour), anchor: UIView())
-        #expect(!hasComment(rows))
-        #expect(rows.contains { if case .share = $0 { true } else { false } }, "Share stays")
-    }
-
-    @Test func aPlainTextPostStillOffersComment() {
-        let menu = PostMenuRows(comment: {}, showsEmbeds: true)
-        #expect(hasComment(menu.rows(for: post(embed: nil), anchor: UIView())))
-    }
-
-    @Test func withTheSwitchOffAShowcaseIsAPlainTextPost() {
-        let menu = PostMenuRows(comment: {}, showsEmbeds: false)
-        #expect(hasComment(menu.rows(for: post(embed: harbour), anchor: UIView())))
+    @Test func aShowcaseOffersCommentAndShareAsATextPostDoes() {
+        let menu = PostMenuRows(comment: {})
+        let showcase = titles(menu.rows(for: post(embed: harbour), anchor: UIView()))
+        #expect(showcase.contains("Comment"), "a showcase's menu offered no Comment")
+        #expect(showcase.contains("Share"), "a showcase's menu offered no Share")
+        #expect(showcase == titles(menu.rows(for: post(embed: nil), anchor: UIView())),
+                "a showcase's menu differs from a text post's: \(showcase)")
     }
 }

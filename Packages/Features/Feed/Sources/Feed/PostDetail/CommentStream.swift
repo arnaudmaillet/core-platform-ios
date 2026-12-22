@@ -116,14 +116,10 @@ final class CommentStream: NSObject {
     private var seededVoice: PostVoice? { host.seededVoice }
     /// The seeded caption's card (#2216), when showcases are drawn.
     private var seededEmbed: PostEmbed? { host.seededEmbed }
-    /// Whether the post is a channel's showcase (#2216): it takes no
-    /// comments, so the stream is its caption row alone — no bones, no
-    /// failed row, no threads. The hydrated post decides once it has
-    /// landed; the opener's seed until then.
-    /// The hydrated post's card, behind the switch like the seed's: off, a
-    /// showcase is the text post it is, comments and all.
+    /// The hydrated post's card, behind the switch like the seed's. A
+    /// showcase's stream is any text post's: its card in the caption row,
+    /// its comments under it (#3116).
     private var latestEmbed: PostEmbed? { PostEmbeds.shown(latestPost?.embed) }
-    private var isShowcase: Bool { latestPost == nil ? seededEmbed != nil : latestEmbed != nil }
     private var seededAuthor: (name: String, monogram: String, avatarURL: URL?)? { host.seededAuthor }
     private var knownCommentCount: Int64? { host.knownCommentCount }
     private var expandedReplyParents: Set<String> {
@@ -1270,8 +1266,6 @@ final class CommentStream: NSObject {
     }
 
     private func streamItems() -> [StreamItem] {
-        // A showcase's page is its caption and its card (#2216).
-        if isShowcase { return [.caption] }
         var items: [StreamItem] = []
         // The caption leads the stream — item #0, above the skeletons as well
         // as above the comments, so it is on screen from the first frame and
@@ -1411,8 +1405,7 @@ final class CommentStream: NSObject {
     /// Popular cut again when its room changed since the last cut, or is known
     /// at last (#2298). Cheap when nothing has: the host asks on every layout pass.
     func refitCut() {
-        guard cutsToRoom, kind == .popular, hasAppliedStream, commentsLoaded, !latestComments.isEmpty,
-              !isShowcase else { return }
+        guard cutsToRoom, kind == .popular, hasAppliedStream, commentsLoaded, !latestComments.isEmpty else { return }
         let room = popularRoom
         let width = streamRowWidth
         guard room > 0, width > 0 else { return }

@@ -59,6 +59,21 @@ struct MockChannelShowcaseTests {
         #expect(!view.hasAudioRef)
     }
 
+    /// A showcase takes comments as any text post does (#3116): every seeded
+    /// one serves some, and its counter says it has some.
+    @Test func everyShowcaseHasCommentsAndACount() async throws {
+        let backend = backend()
+        let counters = MockCounterStore(dataset: backend.dataset)
+        let client = Comment_V1_CommentServiceClient(client: backend.makeRPCClient())
+        for postID in backend.dataset.channelShowcases().keys.sorted() {
+            var request = Comment_V1_ListTopLevelRequest()
+            request.postID = postID
+            let page = try await client.listTopLevel(request: request, headers: [:]).result.get()
+            #expect(!page.comments.isEmpty, "showcase \(postID) serves no comment")
+            #expect(counters.commentCount(for: postID) > 0, "showcase \(postID) counts no comment")
+        }
+    }
+
     @Test func eachChannelReadsInItsState() async throws {
         let backend = backend()
         func action(_ channel: String) async throws -> ChannelEmbed {

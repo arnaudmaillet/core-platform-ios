@@ -92,20 +92,19 @@ struct PostEmbedSurfaceTests {
         #expect(cell.debugCaptionText?.isEmpty ?? true, "a compact card keeps no words")
     }
 
-    /// A showcase takes no comments (#2216), so its card draws no comment
-    /// count, whatever the post carries — seen on a profile's list card
-    /// ("130") on the simulator.
-    @Test func aShowcasesCardDrawsNoCommentCount() {
+    /// A showcase takes comments as any text post does (#3116, reversing
+    /// #2216's none), so its card draws its comment count, a refresh too.
+    @Test func aShowcasesCardDrawsItsCommentCount() {
         var showcase = post()
         showcase.commentCount = 130
-        #expect(!listCard(showcase).debugShowsCommentCount)
+        #expect(listCard(showcase).debugShowsCommentCount, "a showcase's card hid its comments")
         var plain = post(embed: nil)
         plain.commentCount = 130
         #expect(listCard(plain).debugShowsCommentCount)
-        // A count refresh keeps it away.
+        // A count refresh keeps it.
         let cell = listCard(showcase)
         cell.updateCounts(from: showcase)
-        #expect(!cell.debugShowsCommentCount)
+        #expect(cell.debugShowsCommentCount, "a refresh took a showcase's count away")
     }
 
     @Test func theSwitchOffShowsTodaysCard() {
