@@ -100,7 +100,7 @@ struct ZoomReservedLiveMediaTests {
         let built = flight(card, page: page)
         built.poseAtSource()
         let animator = UIViewPropertyAnimator(
-            duration: 0.8, timingParameters: HeroTiming.timing()
+            duration: 0.8, timingParameters: HeroTiming.timing(.open)
         )
         animator.addAnimations { built.poseAsPage(cornerRadius: 55) }
         animator.startAnimation()

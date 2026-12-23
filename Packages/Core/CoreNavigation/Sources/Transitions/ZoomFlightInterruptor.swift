@@ -61,7 +61,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
     var flightCard: () -> (any ZoomFlightCard)? = { nil }
     /// The staged flight's endpoint rects in animation order, for recovering
     /// the caught fraction from the card's presentation size, and the progress
-    /// at which the card reaches `end` (`ZoomLandingBounce.arrival`). Same
+    /// at which the card reaches `end` (`ZoomLandingBounce.travelShare`). Same
     /// wiring and same degradation as `flightCard`.
     var flightEndpoints: () -> (start: CGRect, end: CGRect, arrival: CGFloat)? = { nil }
 
@@ -166,7 +166,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
                 #endif
                 // Resume on every leg's curve (`HeroTiming`) from rest: a
                 // motionless hold has no velocity to hand on.
-                timingCurve = HeroTiming.timing()
+                timingCurve = HeroTiming.timing(leg)
                 continueOverFullSpring(fromProgress: percentComplete, towardEnd: true)
                 finish()
             }
@@ -269,7 +269,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
             // moment of release. Hand it the hero's curve instead, seeded
             // with the hand's velocity, so a caught flight lands the way a
             // grab-from-rest release does.
-            timingCurve = HeroTiming.timing(initialVelocity: release.springVelocity)
+            timingCurve = HeroTiming.timing(leg, initialVelocity: release.springVelocity)
             continueOverFullSpring(
                 fromProgress: min(handoff.fraction(forVerticalTranslation: translation.y), scrubCeiling),
                 towardEnd: release.completes
@@ -279,6 +279,9 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
             break
         }
     }
+
+    /// The leg this driver scrubs, for `HeroTiming`.
+    private var leg: HeroTiming.Leg { advancesOnDownwardDrag ? .close : .open }
 
     /// How far a hand may scrub a dismissal: to the landing's arrival, where
     /// the card is on its source. The progress past it is the bounce, which
@@ -355,7 +358,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
     /// tile in a tenth of a second: no time for the spring to breathe, which
     /// reads as a rigid snap rather than the elastic settling every other
     /// dismissal lands with. Every non-caught release in this transition runs
-    /// the whole `HeroTiming.duration` regardless of remaining distance
+    /// its whole leg (`HeroTiming.Leg`) regardless of remaining distance
     /// (the grab-from-rest release is a fixed-duration animator), so the
     /// caught one does too: `completionSpeed` divides the remaining time,
     /// making it the full duration again.
@@ -364,7 +367,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
     }
 
     /// The `completionSpeed` that makes a flight caught at `progress` end in
-    /// one `HeroTiming.duration`.
+    /// one duration of its leg.
     ///
     /// ⚠️ THE DRIVER'S REMAINING IS TIME, NOT PROGRESS (#3004). UIKit
     /// continues for (1 − the animator's TIME fraction) × duration ÷
@@ -397,7 +400,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
         grabbedCard = nil
         let offset = card.transform
         guard offset != .identity else { return }
-        let home = HeroTiming.animator(initialVelocity: ZoomFlightGrabHandoff.freeChannelReturnVelocity(
+        let home = HeroTiming.animator(leg, initialVelocity: ZoomFlightGrabHandoff.freeChannelReturnVelocity(
             offset: CGPoint(x: offset.tx, y: offset.ty), handVelocity: velocity
         ))
         home.addAnimations { card.transform = .identity }
@@ -434,7 +437,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
                 // Zero velocity, but the SAME curve a hand's release hands
                 // over — the scripted path must exercise the physics it
                 // stands in for.
-                self.timingCurve = HeroTiming.timing()
+                self.timingCurve = HeroTiming.timing(self.leg)
                 if mode == "cancel" { self.cancel() } else { self.finish() }
             }
         }

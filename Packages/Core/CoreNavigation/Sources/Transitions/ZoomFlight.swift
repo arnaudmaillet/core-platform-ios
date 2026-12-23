@@ -17,14 +17,14 @@ import UIKit
 /// morphing card on every frame ("lockstep" is a property of the math, not of
 /// synchronized clocks).
 /// The flight's timing, for anything OUTSIDE this module that has to move with
-/// it: its duration (`HeroTiming`, #3005).
+/// it: how long a close takes (`HeroTiming`, #3005, #3130).
 ///
 /// ⚠️ ONE SOURCE, deliberately. A feature that opens a window on the same beat
 /// as a flight needs the same duration, and a second copy agrees on the day it
 /// is written and drifts from the first correction onward.
 @MainActor
 public enum ZoomFlightSpring {
-    public static var duration: TimeInterval { HeroTiming.duration }
+    public static var closeDuration: TimeInterval { HeroTiming.closeDuration }
 }
 
 #if DEBUG
@@ -334,10 +334,10 @@ struct ZoomFlight {
     nonisolated static let minimumGrabScale: CGFloat = 0.6
 
     // ⚠️ EVERY LEG MOVES ON `HeroTiming` (#3005): the present, the tap-back,
-    // a grab's release either way and a caught flight let go — one duration,
-    // one cubic, the hand's velocity only tilting its departure. Nothing
-    // passes its mark (#2934: the critically damped spring it replaced was
-    // there because 0.82's hair of overshoot showed inside a fitted page).
+    // a grab's release either way and a caught flight let go — one cubic, one
+    // duration each way (#3130), the hand's velocity only tilting its
+    // departure. Nothing passes its mark (#2934: the critically damped spring
+    // it replaced was there because 0.82's overshoot showed in a fitted page).
     // A landing on the source keeps its travel and its optional bounce apart
     // (`ZoomLandingBounce`, #2646).
 

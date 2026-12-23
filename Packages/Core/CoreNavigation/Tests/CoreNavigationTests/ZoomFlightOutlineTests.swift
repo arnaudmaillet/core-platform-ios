@@ -107,7 +107,7 @@ struct ZoomFlightOutlineTests {
         let mask = try #require(window.mask as? ZoomOutlineMaskView)
         #expect(mask.frame == CGRect(origin: .zero, size: heard))
 
-        let animator = HeroTiming.animator()
+        let animator = HeroTiming.animator(.close)
         animator.addAnimations { flight.poseAsPage(cornerRadius: 55) }
         animator.startAnimation()
         defer { animator.stopAnimation(true) }

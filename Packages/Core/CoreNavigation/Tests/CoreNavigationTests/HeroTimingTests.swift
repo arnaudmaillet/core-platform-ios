@@ -4,8 +4,8 @@ import UIKit
 @testable import Transitions
 
 /// Every hero leg's one timing (#3005): Instagram's, as the owner measured
-/// it (about 0.3 s, a quick start), a long ease into place, never past the
-/// end, and a hand's velocity only tilting its departure.
+/// it (about 0.3 s to open, a quick start), a close as fast as that open looks
+/// (#3130), a long ease into place, never past the end, and a hand's velocity only tilting its departure.
 ///
 /// ⚠️ THE TIMING IS A MEASURE, and the measure is checked against what it
 /// replaced: the present's spring (0.42 s, 90 % of its travel in about 0.13 s
@@ -49,17 +49,32 @@ struct HeroTimingTests {
     }
 
     /// The values the owner validated on the iPhone (2026-12-18):
-    /// `-hero-duration 0.3 -hero-curve 0.2 0.5 0.2 1`.
-    @Test func everyLegTakesThreeTenthsOfASecondOnTheStandardCurve() {
+    /// `-hero-duration 0.3 -hero-curve 0.2 0.5 0.2 1`; and the close's, asked
+    /// on 2026-12-23 (#3130): 0.22 s at most from the release to rest.
+    @Test func eachWayHasOneDurationOnTheStandardCurve() {
         #expect(HeroTiming.standardDuration == 0.3)
+        #expect(HeroTiming.standardCloseDuration == 0.22)
         #expect(HeroTiming.standardCurve == (CGPoint(x: 0.2, y: 0.5), CGPoint(x: 0.2, y: 1)))
         // No launch argument in a test run: the shipped values.
         #expect(HeroTiming.duration == HeroTiming.standardDuration)
+        #expect(HeroTiming.closeDuration == HeroTiming.standardCloseDuration)
         #expect(HeroTiming.curve == HeroTiming.standardCurve)
-        let animator = HeroTiming.animator()
-        #expect(animator.duration == HeroTiming.duration)
-        let timing = animator.timingParameters as? UICubicTimingParameters
-        #expect(timing?.controlPoint1 == HeroTiming.curve.0 && timing?.controlPoint2 == HeroTiming.curve.1)
+        for (leg, duration) in [(HeroTiming.Leg.open, HeroTiming.duration), (.close, HeroTiming.closeDuration)] {
+            let animator = HeroTiming.animator(leg)
+            #expect(animator.duration == duration && leg.duration == duration)
+            let timing = animator.timingParameters as? UICubicTimingParameters
+            #expect(timing?.controlPoint1 == HeroTiming.curve.0 && timing?.controlPoint2 == HeroTiming.curve.1)
+        }
+    }
+
+    /// #3130: what UIKit is told of each leg — the bars' own animation runs
+    /// over it — is the leg's duration.
+    @Test func everyCloseTellsUIKitTheOneCloseDuration() {
+        let source = StillSource(), page = StillPage()
+        #expect(ZoomAnimator(isPresenting: true, source: source, destination: page)
+            .transitionDuration(using: nil) == HeroTiming.duration)
+        #expect(ZoomAnimator(isPresenting: false, source: source, destination: page)
+            .transitionDuration(using: nil) == HeroTiming.closeDuration)
     }
 
     /// A quick start and a long ease into place: the measure holds for the
@@ -82,7 +97,7 @@ struct HeroTimingTests {
     /// never goes back, never passes 1, and ends exactly at 1.
     @Test(arguments: [0, 0.3, 1, 3, 12] as [CGFloat])
     func aLegNeverPassesItsEnd(velocity: CGFloat) {
-        let curve = HeroTiming.seededCurve(initialVelocity: velocity)
+        let curve = HeroTiming.seededCurve(initialVelocity: velocity, duration: HeroTiming.duration)
         var previous: CGFloat = 0
         for step in 0...400 {
             let progress = HeroTiming.progress(atTime: CGFloat(step) / 400, curve: curve)
@@ -98,15 +113,15 @@ struct HeroTimingTests {
     ///
     /// The curve leaves quickly itself (a slope of 2.5): a slower hand leaves
     /// it as it is, never slower.
-    @Test(arguments: [0.5, 3, 10, 15] as [CGFloat])
-    func aReleaseLeavesAtTheHandsSpeed(velocity: CGFloat) {
-        let curve = HeroTiming.seededCurve(initialVelocity: velocity)
+    @Test(arguments: [0.5, 3, 10, 15] as [CGFloat], [HeroTiming.Leg.open, .close])
+    func aReleaseLeavesAtTheHandsSpeed(velocity: CGFloat, leg: HeroTiming.Leg) {
+        let curve = HeroTiming.seededCurve(initialVelocity: velocity, duration: leg.duration)
         let instant: CGFloat = 0.0005
         let slope = HeroTiming.progress(atTime: instant, curve: curve) / instant
         let own = HeroTiming.curve.0.y / HeroTiming.curve.0.x
-        let expected = max(velocity * CGFloat(HeroTiming.duration), own)
+        let expected = max(velocity * CGFloat(leg.duration), own)
         #expect(abs(slope - expected) / expected < 0.05, "leaves at \(slope), the hand at \(expected)")
-        #expect(HeroTiming.seededCurve(initialVelocity: 0) == HeroTiming.curve)
+        #expect(HeroTiming.seededCurve(initialVelocity: 0, duration: leg.duration) == HeroTiming.curve)
         // A faster hand leaves faster, the curve otherwise unchanged.
         #expect(curve.1 == HeroTiming.curve.1 && curve.0.x == HeroTiming.curve.0.x)
     }
@@ -114,7 +129,7 @@ struct HeroTimingTests {
     /// A hand moving away carries on for a beat and is reeled back, as the
     /// spring did — still never past the end.
     @Test func aHandMovingAwayIsCarriedThenReeledBack() {
-        let curve = HeroTiming.seededCurve(initialVelocity: -3)
+        let curve = HeroTiming.seededCurve(initialVelocity: -3, duration: HeroTiming.duration)
         let samples = (0...400).map { HeroTiming.progress(atTime: CGFloat($0) / 400, curve: curve) }
         let lowest = samples.min() ?? 0
         #expect(lowest < -0.01 && lowest > -0.2, "dips to \(lowest)")
@@ -148,4 +163,20 @@ struct HeroTimingTests {
         #expect(HeroTiming.trialCurve(argument, in: ["app", "-hero-curve", "0.4", "0"]) == nil)
         #expect(HeroTiming.trialCurve(argument, in: ["app"]) == nil)
     }
+}
+
+private final class StillSource: NSObject, ZoomTransitionSource {
+    func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect { .zero }
+    var zoomSourceIsOnScreen: Bool { true }
+    func makeZoomFlightCard() -> any ZoomFlightCard { fatalError("no flight is staged") }
+    func setZoomSourceHidden(_ hidden: Bool) {}
+}
+
+private final class StillPage: NSObject, ZoomTransitionDestination {
+    func zoomTargetFrame(in container: UICoordinateSpace) -> CGRect { .zero }
+    func zoomFlightChrome() -> UIView? { nil }
+    func setZoomContentHidden(_ hidden: Bool) {}
+    func zoomTransitionDidEnd() {}
+    var isReadyForInteractiveDismissal: Bool { true }
+    func setContentScrollEnabled(_ enabled: Bool) {}
 }

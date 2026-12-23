@@ -37,8 +37,8 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     private let source: any ZoomTransitionSource
     private weak var destination: (any ZoomTransitionDestination)?
     /// Every leg's one timing (`HeroTiming`, #3005), shared with the
-    /// interactive grab: present, tap-back and released grabs move alike.
-    private let duration = HeroTiming.duration
+    /// interactive grab: every close moves alike, chevron or hand.
+    private var duration: TimeInterval { (isPresenting ? HeroTiming.Leg.open : .close).duration }
 
     /// The dismissal's animator, kept so it can be paused and scrubbed.
     ///
@@ -62,7 +62,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
     /// The staged flight's endpoint rects in ANIMATION order (`start` the tile
     /// on a present, the page on a dismiss) and the progress at which the card
-    /// reaches `end` (`ZoomLandingBounce.arrival`). A mid-air catch recovers
+    /// reaches `end` (`ZoomLandingBounce.travelShare`). A mid-air catch recovers
     /// its fraction from the card's presented size against these: the percent
     /// driver's synced fraction is time-based and wrong for a spring.
     private(set) var stagedFlightEndpoints: (start: CGRect, end: CGRect, arrival: CGFloat)?
@@ -413,7 +413,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // and the canvas receding land as a single settle. The card lands
         // flush with the device's own display corners, so the reveal of the
         // (screen-clipped) feed underneath is seamless.
-        let animator = HeroTiming.animator()
+        let animator = HeroTiming.animator(.open)
         // ⚠️ THE LATE PICTURE IS NOT ADDED TO THIS ANIMATION (#2033). An
         // animation added to a running property animator starts the curve
         // again, from now and from rest, over the time left: the picture
@@ -1204,7 +1204,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // The clip-morph home — card, ring, shadow, chrome, dim, map — on the hero's curve (`HeroTiming`),
         // travel and bounce apart, the completion (the hand-off) at exactly the source's size
         // (`ZoomLandingBounce`). A property animator, so the flight can be paused and scrubbed; its clock on the flight (`HeroPacer`).
-        let animator = HeroTiming.animator(durationScale: bounce.durationScale)
+        let animator = HeroTiming.animator(.close)
         HeroPacer.pace(animator, in: dim)
         #if DEBUG
         // Per frame like the present and the grab: the take-off (a donated
