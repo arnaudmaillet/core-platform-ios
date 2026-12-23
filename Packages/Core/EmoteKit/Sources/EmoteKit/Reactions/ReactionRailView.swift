@@ -146,6 +146,8 @@ public final class ReactionRailView: UIView {
         expandButton.contentVerticalAlignment = .center
         expandButton.contentHorizontalAlignment = .center
         expandButton.accessibilityLabel = "All emotes"
+        // Said here: with Xcode 26, the button's own trait came back empty in tests.
+        expandButton.accessibilityTraits = .button
         expandButton.accessibilityIdentifier = "reaction-rail.expand"
         expandButton.addAction(UIAction { [weak self] _ in self?.onExpand?() }, for: .primaryActionTriggered)
         expandButton.configuration = Self.expandFace(glass: false)
