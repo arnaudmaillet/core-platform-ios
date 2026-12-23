@@ -132,13 +132,15 @@ final class MapboxMarkerStore {
     /// own leaving, no fade (the owner).
     func remove(_ markers: [any MapMarker]) {
         var drawn: [String] = []
+        var gone: Set<String> = []
         for marker in markers {
             guard let id = id(of: marker), let entry = entries.removeValue(forKey: id) else { continue }
             idsByObject[ObjectIdentifier(marker)] = nil
-            order.removeAll { $0 == id }
-            queue.remove(id)
+            gone.insert(id)
             if entry.inSource { drawn.append(id) }
         }
+        order.removeAll { gone.contains($0) }
+        queue.remove(gone)
         layer.remove(drawn)
     }
 
@@ -153,6 +155,17 @@ final class MapboxMarkerStore {
     }
 
     // MARK: - Pictures
+
+    #if DEBUG || LOAD_SUITE
+    /// What the store holds alive (#3128): an entry and its model view a
+    /// marker, the queue, the loop that watches their pictures.
+    var heldCounts: [String: Int] {
+        [
+            "markers.entries": entries.count, "markers.order": order.count, "markers.byObject": idsByObject.count,
+            "markers.queued": queue.pending.count, "markers.link": ticker == nil ? 0 : 1,
+        ]
+    }
+    #endif
 
     /// The bitmap `entry`'s marker shows: its model view drawn, shadow and
     /// all, centred on the coordinate (the pad is even on every side).
@@ -210,7 +223,7 @@ final class MapboxMarkerStore {
         ticker = link
     }
 
-    fileprivate func step(at now: CFTimeInterval) {
+    func step(at now: CFTimeInterval) {
         tick += 1
         // Every few frames, the watched markers whose picture changed queue.
         if tick % 4 == 0 { look(now: now) }

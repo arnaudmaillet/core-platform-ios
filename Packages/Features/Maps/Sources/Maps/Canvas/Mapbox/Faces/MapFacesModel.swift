@@ -83,6 +83,22 @@ struct MapFaceRecord {
     var hasPicture: Bool { cell != MapFaceInstance.noCell }
 }
 
+/// How many records a frame's steps walk (#3128): the faces' cost, counted
+/// rather than timed. It must follow the faces drawn, which are capped, never
+/// the posts received. Counts nothing in a shipping build.
+final class MapFaceWork: @unchecked Sendable {
+    #if DEBUG || LOAD_SUITE
+    // Main thread only, as the model.
+    private(set) var walked = 0
+    #endif
+
+    func walk(_ records: Int) {
+        #if DEBUG || LOAD_SUITE
+        walked += records
+        #endif
+    }
+}
+
 /// Where a face or dot is on screen now: what a tap, VoiceOver and the hero
 /// read (the layout model).
 struct MapFaceSlot: Equatable {
@@ -226,9 +242,19 @@ struct MapFacesModel {
     var springs: MapFaceSpringConfig
     var reduceMotion: Bool
     private(set) var records: [String: MapFaceRecord] = [:]
-    /// Bottom first: what the layout left out, then the layout from its
-    /// lowest priority up.
+    /// The records each frame walks (#3128).
+    let work = MapFaceWork()
+    /// Bottom first: what the layout left out and still springs out, then the
+    /// layout from its lowest priority up.
+    ///
+    /// ⚠️ ONLY WHAT CAN DRAW (#3128). Every frame walks it, and the layout is
+    /// capped where the posts received are not: a record with no place, once
+    /// sprung out, is in `records` alone.
     private(set) var drawOrder: [String] = []
+    /// The faces a transition's twin stands for: the sheets wait for it.
+    private(set) var concealed: Set<String> = []
+    /// The faces whose seat opens or closes, in the draw order or not.
+    private var easing: Set<String> = []
     /// The faces the halo lifts over every other (#2814), bottom first:
     /// `belowHalo` under the halo's pass (a handoff's face being left, till
     /// the drop has cleared it), `aboveHalo` over it (the face wearing it,
@@ -293,7 +319,6 @@ struct MapFacesModel {
                 offset: .zero, scale: 0, opacity: 0, dot: 1, corner: corner, config: springs
             ), current: hidden
         )
-        drawOrder.insert(id, at: 0)
         return true
     }
 
@@ -304,6 +329,11 @@ struct MapFacesModel {
         record.tier = nil
         records[id] = record
         retarget(id, at: time)
+        // ⚠️ STEPPED EVEN WITH NOTHING TO SPRING (#3128). A post that had no
+        // place any more had sprung out already: it is where it is going,
+        // `retarget` moves nothing, and only a step lets a leaver go. Kept,
+        // every frame after walked it, for as long as the app ran.
+        active.insert(id)
     }
 
     /// `id` shows the picture in `cell`, drawn at `aspect` (#2785): a top
@@ -361,6 +391,7 @@ struct MapFacesModel {
         var changed: [String] = []
         for (other, record) in records where record.seats != (other == id) {
             records[other]?.seats = other == id
+            easing.insert(other)
             changed.append(other)
         }
         return changed
@@ -371,12 +402,20 @@ struct MapFacesModel {
     @discardableResult
     mutating func stepMarks(at time: Double) -> Bool {
         var moving = false
-        for (id, record) in records {
+        // Each once: a second look at a seat just arrived would end its clock.
+        let stepped = easing.union(drawOrder)
+        work.walk(stepped.count)
+        for id in stepped {
+            guard let record = records[id] else {
+                easing.remove(id)
+                continue
+            }
             let seatTarget = record.seats ? 1.0 : 0.0
             let growthTarget = heardGrowth(of: record)
             let fades = reduceMotion && (record.markEase.growth != nil || growthTarget > 0)
             guard record.markEase.open != seatTarget || fades else {
                 if record.markEase.time != nil { records[id]?.markEase.time = nil }
+                easing.remove(id)
                 continue
             }
             var ease = record.markEase
@@ -396,6 +435,7 @@ struct MapFacesModel {
             }
             ease.time = time
             records[id]?.markEase = ease
+            easing.insert(id)
             moving = moving || ease.open != seatTarget || (ease.growth.map { $0 != growthTarget } ?? false)
         }
         return moving
@@ -455,7 +495,9 @@ struct MapFacesModel {
     }
 
     mutating func setConcealed(_ concealed: Bool, for id: String) {
+        guard records[id] != nil else { return }
         records[id]?.isConcealed = concealed
+        if concealed { self.concealed.insert(id) } else { self.concealed.remove(id) }
     }
 
     mutating func setHighlighted(_ id: String?) {
@@ -474,6 +516,7 @@ struct MapFacesModel {
         records[entry.id]?.tier = entry.tier
         records[entry.id]?.offset = entry.offset
         records[entry.id]?.diameter = entry.diameter
+        if !drawOrder.contains(entry.id) { drawOrder.append(entry.id) }
         retarget(entry.id, at: time)
     }
 
@@ -494,8 +537,11 @@ struct MapFacesModel {
             records[entry.id]?.offset = entry.offset
             records[entry.id]?.diameter = entry.diameter
         }
-        for (id, record) in records where !placed.contains(id) && record.tier != nil {
-            before.updateValue(record.tier, forKey: id)
+        // A record with a place is in the draw order; the others have none to
+        // lose, and nothing to spring to.
+        for id in drawOrder where !placed.contains(id) {
+            guard let tier = records[id]?.tier else { continue }
+            before.updateValue(tier, forKey: id)
             records[id]?.tier = nil
         }
         var after: [String: PlacementTier?] = [:]
@@ -505,7 +551,7 @@ struct MapFacesModel {
             retarget(id, at: time, startingAt: time + Double(step) * Self.topStagger)
         }
         let changed = Set(staggered)
-        for id in records.keys where !changed.contains(id) { retarget(id, at: time) }
+        for id in before.keys where !changed.contains(id) { retarget(id, at: time) }
         let laidOut = layout.entries.map(\.id).filter { placed.contains($0) }
         let rest = drawOrder.filter { !placed.contains($0) && records[$0] != nil }
         drawOrder = rest + laidOut.reversed()
@@ -639,6 +685,7 @@ struct MapFacesModel {
         guard !active.isEmpty else { return 0 }
         let moving = active.count
         var gone: [String] = []
+        var sprungOut: Set<String> = []
         for id in active {
             guard var record = records[id] else { continue }
             record.current = record.motion.sample(at: time)
@@ -646,16 +693,17 @@ struct MapFacesModel {
                 record.current = record.motion.target
                 active.remove(id)
                 if record.tier == nil, record.current.scale <= 0.001 || record.current.opacity <= 0.001 {
+                    sprungOut.insert(id)
                     if record.isLeaving { gone.append(id) }
                 }
             }
             records[id] = record
         }
-        if !gone.isEmpty {
-            let leaving = Set(gone)
-            for id in gone { records[id] = nil }
-            drawOrder.removeAll { leaving.contains($0) }
+        for id in gone {
+            records[id] = nil
+            concealed.remove(id)
         }
+        if !sprungOut.isEmpty { drawOrder.removeAll { sprungOut.contains($0) } }
         return moving
     }
 
@@ -684,6 +732,7 @@ struct MapFacesModel {
         out.reserveCapacity(drawOrder.count)
         let order = layeredOrder
         let split = order.count - liftedAbove.count
+        work.walk(order.count)
         var aboveHalo = 0
         for (index, id) in order.enumerated() {
             if index == split { aboveHalo = out.count }
@@ -713,6 +762,7 @@ struct MapFacesModel {
         let above = liftedAbove
         let below = lifted.belowHalo.filter { records[$0] != nil && !above.contains($0) }
         let raised = Set(above + below)
+        work.walk(drawOrder.count)
         return drawOrder.filter { !raised.contains($0) } + below + above
     }
 

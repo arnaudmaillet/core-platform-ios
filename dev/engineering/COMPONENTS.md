@@ -105,6 +105,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | Rewriting a media host | `HostRewrite` | CoreModels | `SharedHelperGuardTests` |
 | Notification observer tokens | `NotificationTokens` | CoreModels | `SharedHelperGuardTests` |
 | A launch argument | `LaunchArgument` | LaunchArguments | `LaunchArgumentReadGuardTests` |
+| How many of an object are alive: what must not pile up registers a source, and the tests, the endurance journey and the debug dashboard read the same counts (#3128). Debug, or Release with `LOAD_SUITE` | `LiveCensus`; how to run the load suite: [dev/performance](../performance/README.md) | CoreNavigation / `Instrumentation` | |
 | Closing a screen | `StackArbiter`, `closeScreen()` | CoreNavigation, DesignSystem | `StackCloseGuardTests` |
 | A hero's timing: every leg's curve and its duration each way, 0.3 s to open, 0.22 s to close whatever the source and any bounce included (#3130), the hand's velocity tilting its departure (#3005); a close's small bounce on its source, asked by the source, off by default (#3006) | `HeroTiming`; `ZoomTransitionSource.zoomLanding` (`HeroLanding`) | CoreNavigation / `Transitions` | |
 | A hero landing's clock: on a view of the flight, never on the page or the screen it carries, so their own animations cannot end it (#3004) | `HeroPacer.pace(_:in:)`, first on every animator that lands through keyframes (the grab's landing, the tap-back) | CoreNavigation / `Transitions` | |

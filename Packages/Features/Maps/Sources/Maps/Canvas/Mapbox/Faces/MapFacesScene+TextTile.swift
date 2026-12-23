@@ -111,6 +111,7 @@ extension MapFacesScene {
     /// grown at all — the render binds it before it draws.
     func stepTextTile(at now: CFTimeInterval) {
         var growths: [String: Double] = [:]
+        model.work.walk(textTiles.tiles.count)
         for (id, tile) in textTiles.tiles {
             guard let record = model.records[id], model.isDrawn(record), record.tier != nil else { continue }
             growths[id] = MapTextTileFade.growth(aspect: record.drawn.aspect, ratio: tile.ratio)

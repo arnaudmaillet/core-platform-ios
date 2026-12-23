@@ -30,10 +30,13 @@ struct MapUsageTests {
         return calendar
     }
 
-    private func makeRecorder(consent: ConsentSwitch, clock: Clock, defaults: UserDefaults) -> MapUsageRecorder {
+    private func makeRecorder(
+        consent: ConsentSwitch, clock: Clock, defaults: UserDefaults,
+        writer: DispatchQueue = DispatchQueue(label: "MapUsageTests")
+    ) -> MapUsageRecorder {
         MapUsageRecorder(
             consent: { consent.given }, defaults: defaults, scope: StorageScope(), now: { clock.now },
-            calendar: Self.calendar()
+            calendar: Self.calendar(), writer: writer
         )
     }
 
@@ -92,6 +95,24 @@ struct MapUsageTests {
         let again = makeRecorder(consent: ConsentSwitch(true), clock: Clock(), defaults: defaults)
         await startSession(again)
         #expect(again.archive.log.count == 4)
+    }
+
+    /// The archive is written during a session without the map waiting for
+    /// it (#3128): its queue held, the events are taken all the same.
+    @Test func aWriteDuringASessionNeverHoldsTheMap() async throws {
+        let defaults = try freshDefaults()
+        let writer = DispatchQueue(label: "MapUsageTests.held")
+        let recorder = makeRecorder(consent: ConsentSwitch(true), clock: Clock(), defaults: defaults, writer: writer)
+        await startSession(recorder)
+        writer.suspend()
+        for _ in 0..<(2 * MapUsageRecorder.saveEvery) {
+            recorder.record(.doubleTapped(zoom: 14), dimensions: Self.adult)
+        }
+        #expect(recorder.numbers.tally.doubleTaps == 2 * MapUsageRecorder.saveEvery)
+        let kept = { defaults.dictionaryRepresentation().keys.contains { $0.contains(MapUsageRecorder.baseKey) } }
+        #expect(!kept())
+        writer.resume()
+        #expect(await settle { kept() })
     }
 
     // MARK: - 13–17

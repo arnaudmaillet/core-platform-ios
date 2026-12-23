@@ -77,14 +77,20 @@ public final class MapUsageRecorder: MapUsageRecording {
     private var fold: MapUsageFold
     private var loadedKey: String?
     private var unsaved = 0
+    /// Where the archive is encoded and written (#3128): thousands of records
+    /// every `saveEvery` events, which the map's frames waited for. Serial, so
+    /// an older write never lands over a newer one.
+    private let writer: DispatchQueue
     /// Told after every event kept (the debug panel).
     var onChange: (() -> Void)?
 
     public init(
         consent: @escaping @Sendable () async -> Bool, defaults: UserDefaults, scope: StorageScope,
-        now: @escaping @Sendable () -> Date, calendar: Calendar
+        now: @escaping @Sendable () -> Date, calendar: Calendar,
+        writer: DispatchQueue = DispatchQueue(label: "maps.usage", qos: .utility)
     ) {
         self.consent = consent
+        self.writer = writer
         self.defaults = defaults
         self.scope = scope
         self.now = now
@@ -150,7 +156,11 @@ public final class MapUsageRecorder: MapUsageRecording {
             }
         }
         unsaved += 1
-        if record.event == .sessionEnded || unsaved >= Self.saveEvery { save() }
+        if record.event == .sessionEnded {
+            saveNow()
+        } else if unsaved >= Self.saveEvery {
+            save()
+        }
         onChange?()
     }
 
@@ -158,7 +168,7 @@ public final class MapUsageRecorder: MapUsageRecording {
     private func loadIfNeeded() {
         let key = key
         guard key != loadedKey else { return }
-        if loadedKey != nil { save() }
+        if loadedKey != nil { saveNow() }
         loadedKey = key
         archive = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(MapUsageArchive.self, from: $0) }
             ?? MapUsageArchive()
@@ -168,13 +178,34 @@ public final class MapUsageRecorder: MapUsageRecording {
     }
 
     private func save() {
-        guard let loadedKey, let data = try? JSONEncoder().encode(archive) else { return }
-        defaults.set(data, forKey: loadedKey)
+        guard let loadedKey else { return }
         unsaved = 0
+        let write = Write(archive: archive, defaults: defaults, key: loadedKey)
+        writer.async { write.run() }
+    }
+
+    /// Written when it returns: the app may be on its way out.
+    private func saveNow() {
+        save()
+        writer.sync {}
+    }
+
+    /// One write of the archive as it was; `UserDefaults` is thread-safe.
+    private struct Write: @unchecked Sendable {
+        let archive: MapUsageArchive
+        let defaults: UserDefaults
+        let key: String
+
+        func run() {
+            guard let data = try? JSONEncoder().encode(archive) else { return }
+            defaults.set(data, forKey: key)
+        }
     }
 
     /// Nothing kept: the consent was refused.
     private func erase() {
+        // A write still waiting would put it back.
+        writer.sync {}
         defaults.removeObject(forKey: key)
         if let loadedKey { defaults.removeObject(forKey: loadedKey) }
         loadedKey = nil

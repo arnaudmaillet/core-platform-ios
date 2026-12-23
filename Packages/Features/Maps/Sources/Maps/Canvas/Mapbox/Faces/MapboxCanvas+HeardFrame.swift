@@ -4,10 +4,11 @@ extension MapboxCanvas {
     /// The heard face's speaker's seat (#3046, `MapSoundToggle`'s target):
     /// its round badge's cut as drawn now — centred below the face's bottom
     /// — and how far the speaker the shader draws there has faded in
-    /// (`speakerShare(of:)`, #3070). Nil with no face heard, no seat, a dot,
-    /// or while the last frame drew another camera.
+    /// (`speakerShare(of:)`, #3070), in the last frame the map drew: it is
+    /// read on each one (`MapFacesScene.onFrame`). Nil with no face heard, no
+    /// seat, or a dot.
     var heardSeat: MapSoundSeat? {
-        guard let id = faces.heardID, let frame = faces.freshFrame(map.cameraState),
+        guard let id = faces.heardID, let frame = faces.lastFrame,
               let slot = faces.model.slot(of: id, placing: { frame.placed($0) }), let badge = slot.badge,
               let record = faces.model.records[id], record.seats else { return nil }
         return MapSoundSeat(

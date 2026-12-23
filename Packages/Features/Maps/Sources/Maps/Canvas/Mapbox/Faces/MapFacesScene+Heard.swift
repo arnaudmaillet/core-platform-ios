@@ -16,6 +16,27 @@ extension MapFacesScene {
     static let heardPace: Float = 30
     /// The pace with a halo alone: enough for a breath of 3.5 s.
     static let haloPace: Float = 20
+    /// A clip with no new frame for this long is not playing: paused,
+    /// stalled, still loading (a frame is 33 ms, a loop's seam far less than
+    /// this).
+    static let heardFrameLife: CFTimeInterval = 0.5
+
+    /// The frames a second a still map draws at `now` (#3128): its sheets'
+    /// `sheets`, the halo's, the heard clip's, the fastest of them.
+    ///
+    /// ⚠️ EACH IS THE WHOLE MAP DRAWN AGAIN, basemap included. So each asks
+    /// for as long as it moves and no longer: the clip while its frames come
+    /// — a text, a voice or a track heard has none —, and the sheets and the
+    /// halo's turn, which only decorate, until the app rests (`IdleCalm`: 30 s
+    /// untouched). The halo's one breath always ends.
+    func stillRate(sheets: Float, rests: Bool, at now: CFTimeInterval) -> Float {
+        var rate = rests ? 0 : sheets
+        if haloID != nil, heardHalo.isMoving || (!rests && heardHalo.asksFrames(reducesMotion: model.reduceMotion)) {
+            rate = max(rate, Self.haloPace)
+        }
+        if heardID != nil, now - heardFrameAt < Self.heardFrameLife { rate = max(rate, Self.heardPace) }
+        return rate
+    }
 
     /// `id` is heard now (nil: none): it shows its clip's live picture from
     /// its first frame (`heardFrame`) — picture and sound start together,
@@ -29,6 +50,7 @@ extension MapFacesScene {
         heardID = id
         refreshSeat()
         heardPicture.heardChanged()
+        heardFrameAt = -.infinity
         renderer.live.setFrame(nil)
         refreshLiveOwner()
     }
@@ -207,6 +229,10 @@ extension MapFacesScene {
     /// showed (#2950) — at once under the hero's card, which flies it.
     func heardFrame(_ buffer: CVPixelBuffer, for id: String) {
         guard id == heardID else { return }
+        let now = CACurrentMediaTime()
+        // Playing again: a still map asks for no frame, so it is woken.
+        if now - heardFrameAt >= Self.heardFrameLife { setNeedsFrame() }
+        heardFrameAt = now
         let wasDrawn = renderer.live.canDraw
         let hadFrame = renderer.live.frame != nil
         renderer.live.setFrame(buffer)

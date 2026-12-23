@@ -12,7 +12,8 @@ import UIKit
 ///
 /// ⚠️ **DECORATION ONLY, NOT CONTENT.** What rests: the wallet badge's breath,
 /// the skeletons' shimmer, the map's animated markers (far more numerous than
-/// anywhere else), the record turning under a song. What does NOT: animated
+/// anywhere else) and its halo's turn (each of its frames draws the whole map
+/// again, #3128), the record turning under a song. What does NOT: animated
 /// emotes in text — a caption, a comment, the composer, the keyboard (#1072,
 /// the owner's decision of 2026-10-13: they froze while the viewer read); the
 /// feed's own clip, the backdrop that follows it, its song, its

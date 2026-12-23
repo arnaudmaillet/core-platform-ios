@@ -368,7 +368,8 @@ final class MapsViewController: UIViewController {
         isMember: @escaping @MainActor () -> Bool = { true },
         locator: (any CurrentCountryLocating)? = nil,
         soundChoice: SoundChoice? = nil,
-        precisionNotice: MapPrecisionNotice? = nil
+        precisionNotice: MapPrecisionNotice? = nil,
+        canvas: (any MapCanvas)? = nil
     ) {
         self.soundChoice = soundChoice
         self.precisionNotice = precisionNotice
@@ -398,7 +399,8 @@ final class MapsViewController: UIViewController {
         self.openChannel = openChannel
         self.openPlace = openPlace
         self.authorPosts = authorPosts
-        self.canvas = Self.makeCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)
+        self.canvas = canvas
+            ?? Self.makeCanvas(imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -446,6 +448,10 @@ final class MapsViewController: UIViewController {
         }
         #if DEBUG
         runDebugLaunchHooks()
+        #endif
+        #if DEBUG || LOAD_SUITE
+        watchHeldObjects()
+        startLoadRunIfAsked()
         #endif
     }
 

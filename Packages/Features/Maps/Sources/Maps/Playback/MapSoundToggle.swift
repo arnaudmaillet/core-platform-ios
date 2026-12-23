@@ -18,14 +18,15 @@ import UIKit
 ///   one object with its cut, to the end of the face's shrink, never a disc
 ///   of its own laid over it. The muted state reaches it by `onChange`.
 /// - **This** is its tap target and VoiceOver's element only: a clear 44-pt
-///   button on the heard face's seat (`MapSoundSeat`), moved on the display's
-///   clock while a face is heard; none on a face whose post has no sound.
+///   button on the heard face's seat (`MapSoundSeat`), moved with each frame
+///   the map draws (`MapFacesScene.onFrame`) — a still map draws none, and its
+///   target stays (#3128); none on a face whose post has no sound.
 /// - **The choice's changes** — a tap, a volume key, quiet hours — reach the
 ///   face heard and the glyph (`onChange`).
 @MainActor
 final class MapSoundToggle {
     /// The heard face's seat in the map view, or nil (none heard, no seat,
-    /// off the screen, the last frame stale).
+    /// off the screen), in the last frame the map drew.
     typealias Seat = () -> MapSoundSeat?
 
     let view = MapSoundToggleView()
@@ -33,7 +34,6 @@ final class MapSoundToggle {
     private let seat: Seat
     private let onChange: (Bool) -> Void
     private var observation: StoreObservation?
-    private var link: CADisplayLink?
     private var isWanted = false
 
     /// A seat smaller than this takes no tap: its glyph would not read.
@@ -68,30 +68,16 @@ final class MapSoundToggle {
         isWanted = heard
         if heard {
             view.setMuted(choice.isMuted)
-            startFollowing()
             follow()
         } else {
-            stopFollowing()
             view.isHidden = true
         }
     }
 
-    private func startFollowing() {
-        guard link == nil else { return }
-        let link = CADisplayLink(target: MapSoundToggleTick(self), selector: #selector(MapSoundToggleTick.tick(_:)))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-    }
-
-    private func stopFollowing() {
-        link?.invalidate()
-        link = nil
-    }
-
     /// One frame: the target on its seat where it is drawn now. No seat (a
-    /// soundless face, a dot, a stale frame), or one too small, hides it.
-    fileprivate func follow() {
-        guard isWanted else { return stopFollowing() }
+    /// soundless face, a dot), or one too small, hides it.
+    func follow() {
+        guard isWanted else { return }
         let seat = seat()
         let shows = seat.map(Self.shows) ?? false
         view.isHidden = !shows
@@ -103,16 +89,6 @@ final class MapSoundToggle {
     /// Pure.
     static func shows(_ seat: MapSoundSeat) -> Bool {
         seat.diameter >= smallestSeat && seat.share > 0.01
-    }
-}
-
-/// The display link's target, weak: a toggle gone stops its link.
-private final class MapSoundToggleTick: NSObject {
-    weak var toggle: MapSoundToggle?
-    init(_ toggle: MapSoundToggle) { self.toggle = toggle }
-    @MainActor @objc func tick(_ link: CADisplayLink) {
-        guard let toggle else { return link.invalidate() }
-        toggle.follow()
     }
 }
 

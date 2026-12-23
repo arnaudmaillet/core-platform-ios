@@ -82,6 +82,28 @@ public extension DebugDashboard {
         ))
     }
 
+    /// The live objects at the last "Start counting from here" (#3128).
+    private static var liveStart: [String: Int] = [:]
+
+    /// What the app holds alive (#3128, `LiveCensus`): the load suite's
+    /// counters, to read while the map lags. Come back to where the count was
+    /// started: a number that stays higher is held and never let go.
+    private static func liveObjectsSection() -> DebugSection {
+        let counts = LiveCensus.counts()
+        let names = Set(counts.keys).union(liveStart.keys).sorted()
+        return DebugSection(
+            title: "Live objects",
+            footer: "Read when this screen opens. After the arrow: the count when \"Start counting from here\" was tapped.",
+            rows: names.map { name in
+                let now = counts[name] ?? 0
+                let start = liveStart[name].map { $0 == now ? "" : " ← \($0)" } ?? ""
+                return .info(name, "\(now)\(start)")
+            } + [.action("Start Counting from Here", detail: "Keeps today's counts to compare with", run: {
+                liveStart = LiveCensus.counts()
+            })]
+        )
+    }
+
     private static func performanceSections() -> [DebugSection] {
         let tools = DebugTools.registered.filter { $0.isCostly }
         var sections = [DebugSection(
@@ -104,6 +126,7 @@ public extension DebugDashboard {
                 NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: UIApplication.shared)
             }),
         ]))
+        sections.append(liveObjectsSection())
         let records = InteractionLatency.records.suffix(50).reversed()
         sections.append(DebugSection(
             title: "Last interactions",

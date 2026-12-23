@@ -38,6 +38,7 @@ extension MapsViewController {
             view.addSubview(soundToggle.view)
             // The glyph the faces draw in the heard face's badge (#3070).
             mapbox.faces.setSpeakerMuted(soundToggle.isMuted, animated: false)
+            mapbox.faces.onFrame = { [weak soundToggle] in soundToggle?.follow() }
         }
         heardFace.onFrame = { [weak mapbox] faceID, frame in mapbox?.faces.heardFrame(frame, for: faceID) }
         heardFace.followVoiceFloor { [weak self] in self?.refreshHeardFace() }
