@@ -937,7 +937,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         )
         // Either way on the hero's curve (`HeroTiming`, #3005), leaving at the hand's velocity: caught mid-fling, never past its mark. A cancel goes back to the page.
         guard commit else {
-            let back = HeroTiming.animator(initialVelocity: springVelocity)
+            let back = HeroTiming.animator(.open, initialVelocity: springVelocity)
             back.addAnimations {
                 self.destination?.setZoomDismissState(state)
                 flight.poseAsPage(cornerRadius: screenRadius)
@@ -951,7 +951,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             return
         }
         // A commit LANDS like the tap-back: the travel, then any bounce; its clock on the flight (`HeroPacer`).
-        let landingAnimator = HeroTiming.animator(initialVelocity: springVelocity, durationScale: bounce.durationScale)
+        let landingAnimator = HeroTiming.animator(.close, initialVelocity: springVelocity)
         HeroPacer.pace(landingAnimator, in: dim ?? context.containerView)
         landingAnimator.addAnimations {
             flight.land(with: bounce) {

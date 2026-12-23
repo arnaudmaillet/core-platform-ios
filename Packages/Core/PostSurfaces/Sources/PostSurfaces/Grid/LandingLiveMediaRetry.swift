@@ -27,7 +27,7 @@ import UIKit
 ///
 /// ## Bounded, and quiet when there is nothing to wait for
 ///
-/// The window is the flight's own spring. Past it the card is about to hand over
+/// The window is the close's own duration. Past it the card is about to hand over
 /// to the row, so a later adoption could only mutate a card on its way out.
 @MainActor
 final class LandingLiveMediaRetry: NSObject {
@@ -42,7 +42,7 @@ final class LandingLiveMediaRetry: NSObject {
     @discardableResult
     static func arm(
         card: any ZoomFlightCard,
-        window: CFTimeInterval = ZoomFlightSpring.duration,
+        window: CFTimeInterval = ZoomFlightSpring.closeDuration,
         ask: @escaping () -> UIView?
     ) -> LandingLiveMediaRetry? {
         if let surface = ask() {

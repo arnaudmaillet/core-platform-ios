@@ -4,7 +4,8 @@ import UIKit
 /// THE ONE TIMING of every hero leg (#3005): the present, the chevron's
 /// close, a released grab's landing or its way back to the page, a caught
 /// flight let go, and what rides them (the free channel, the landing cover's
-/// late framing). One duration and one curve; a hand only changes how fast
+/// late framing). One curve, and one duration for each way (`Leg`): 0.3 s to
+/// open, 0.22 s to close, whatever the source; a hand only changes how fast
 /// the curve leaves its mark.
 ///
 /// ⚠️ WHAT IT REPLACED, measured. The present flew a critically damped
@@ -20,12 +21,21 @@ import UIKit
 /// `-hero-duration 0.3 -hero-curve 0.2 0.5 0.2 1`): Instagram's hero, filmed,
 /// opens in about 0.3 s and closes in about 0.25 s, with a quick start. It
 /// replaced #3005's first values, half a second on a soft ease out of the
-/// mark (`(0.3, 0)/(0.15, 1)`, 90 % of the travel at 0.30 s). Every leg now
-/// takes 0.3 s and leaves its mark at once — a tenth of the travel in about
-/// 11 ms, half in 53 ms — then eases into place over its second half: 90 % at
-/// about 0.15 s, and the leg runs to its end instead of stopping dead on a
-/// truncated curve. It never goes past 1 (all its control values are in
-/// 0…1), so nothing overshoots its target (#2646, #2934).
+/// mark (`(0.3, 0)/(0.15, 1)`, 90 % of the travel at 0.30 s). An open leaves
+/// its mark at once — a tenth of the travel in about 11 ms, half in 53 ms —
+/// then eases into place over its second half: 90 % at about 0.15 s, and the
+/// leg runs to its end instead of stopping dead on a truncated curve. It never
+/// goes past 1 (all its control values are in 0…1), so nothing overshoots its
+/// target (#2646, #2934).
+///
+/// ⚠️ A CLOSE ENDS WHERE AN OPEN LOOKS ENDED (#3130, the owner's device,
+/// 2026-12-23: the close is "very slow, no longer snappy"). Filmed at 60 fps,
+/// the open reads as arrived 0.22 s after the tap — its last 0.08 s move
+/// under a few points — while a close onto a map face took 0.37 s: that
+/// landing alone was stretched 1.5 times for its bounce (#3006), and the last
+/// 0.15 s showed a card almost at rest. So every close, bounce included,
+/// takes 0.22 s from the release to rest: the map face, the grid, the
+/// profile and the row, by the chevron or by the hand. A close has no duration of its own anywhere else.
 ///
 /// ⚠️ A CUBIC, NOT A SPRING, on purpose: a landing's keyframes (the travel
 /// and the optional bounce, `ZoomLandingBounce`) are timed by the enclosing
@@ -36,10 +46,24 @@ import UIKit
 /// first control point so the curve leaves at the hand's speed.
 ///
 /// DEBUG, to tune on the device (launch arguments):
-/// `-hero-duration <seconds>` and `-hero-curve <x1> <y1> <x2> <y2>`.
+/// `-hero-duration <seconds>`, `-hero-close-duration <seconds>` and
+/// `-hero-curve <x1> <y1> <x2> <y2>`.
 enum HeroTiming {
-    /// The duration every leg takes: Instagram's open, about 0.3 s.
+    /// Which way a leg goes.
+    enum Leg {
+        /// Onto the page: the present, a caught present let go, and a grab
+        /// abandoned, whose card goes back to the page.
+        case open
+        /// Onto the source: the chevron's close and a released grab's landing.
+        case close
+
+        var duration: TimeInterval { self == .open ? HeroTiming.duration : HeroTiming.closeDuration }
+    }
+
+    /// The duration of a leg onto the page: Instagram's open, about 0.3 s.
     static let standardDuration: TimeInterval = 0.3
+    /// The duration of a leg onto its source, any bounce included (#3130).
+    static let standardCloseDuration: TimeInterval = 0.22
     /// The curve of a leg from rest, as cubic control points: a quick start
     /// off the mark and a long ease into place.
     static let standardCurve = (CGPoint(x: 0.2, y: 0.5), CGPoint(x: 0.2, y: 1))
@@ -50,6 +74,14 @@ enum HeroTiming {
         if let trial = LaunchArgument.heroDuration.doubleValue(), trial > 0.05, trial < 5 { return trial }
         #endif
         return standardDuration
+    }()
+
+    /// `standardCloseDuration`, or `-hero-close-duration` in DEBUG.
+    static let closeDuration: TimeInterval = {
+        #if DEBUG
+        if let trial = LaunchArgument.heroCloseDuration.doubleValue(), trial > 0.05, trial < 5 { return trial }
+        #endif
+        return standardCloseDuration
     }()
 
     /// `standardCurve`, or `-hero-curve` in DEBUG (a curve whose values leave
@@ -76,7 +108,7 @@ enum HeroTiming {
     static func seededCurve(
         initialVelocity: CGFloat,
         base: (CGPoint, CGPoint) = HeroTiming.curve,
-        duration: TimeInterval = HeroTiming.duration
+        duration: TimeInterval
     ) -> (CGPoint, CGPoint) {
         let (first, second) = base
         let slope = initialVelocity * CGFloat(duration)
@@ -86,18 +118,19 @@ enum HeroTiming {
     }
 
     /// The timing parameters of a leg, from rest or seeded with a hand's
-    /// velocity: what every hero animator is built on, over `duration`.
+    /// velocity: what every hero animator is built on, over the leg's
+    /// duration — the same hand tilts a shorter leg less.
     @MainActor
-    static func timing(initialVelocity: CGFloat = 0) -> UICubicTimingParameters {
-        let (first, second) = seededCurve(initialVelocity: initialVelocity)
+    static func timing(_ leg: Leg, initialVelocity: CGFloat = 0) -> UICubicTimingParameters {
+        let (first, second) = seededCurve(initialVelocity: initialVelocity, duration: leg.duration)
         return UICubicTimingParameters(controlPoint1: first, controlPoint2: second)
     }
 
-    /// The property animator of a leg over `duration`.
+    /// The property animator of a leg, over its duration.
     @MainActor
-    static func animator(initialVelocity: CGFloat = 0, durationScale: Double = 1) -> UIViewPropertyAnimator {
+    static func animator(_ leg: Leg, initialVelocity: CGFloat = 0) -> UIViewPropertyAnimator {
         UIViewPropertyAnimator(
-            duration: duration * durationScale, timingParameters: timing(initialVelocity: initialVelocity)
+            duration: leg.duration, timingParameters: timing(leg, initialVelocity: initialVelocity)
         )
     }
 

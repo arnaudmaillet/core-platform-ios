@@ -86,7 +86,7 @@ extension ZoomFlight {
     /// rest on it. The same page pose every present lands on.
     func settleIntoFraming(then done: @escaping () -> Void) {
         let radius = ZoomFlight.screenCornerRadius(behind: card)
-        let animator = HeroTiming.animator()
+        let animator = HeroTiming.animator(.open)
         animator.addAnimations { poseAsPage(cornerRadius: radius) }
         animator.addCompletion { _ in done() }
         animator.startAnimation()

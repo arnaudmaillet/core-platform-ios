@@ -48,7 +48,7 @@ struct ZoomLandingBounceTests {
         window.addSubview(flight.card)
         flight.poseAsPage(cornerRadius: 55)
         window.layoutIfNeeded()
-        let animator = HeroTiming.animator()
+        let animator = HeroTiming.animator(.close)
         animator.addAnimations { flight.land(with: bounce) { flight.poseAtSource(at: landing) } }
         animator.pauseAnimation()
         defer { animator.stopAnimation(true) }
@@ -128,13 +128,13 @@ struct ZoomLandingBounceTests {
     }
 
     /// The arrival the continuity asks (#3063), pure: a page onto the heard
-    /// face arrives at ~0.97 of the curve; a release that is nearly home
+    /// face arrives at ~0.976 of the curve; a release that is nearly home
     /// keeps `bounceArrival`; no start, `bounceArrival`; never past
     /// `latestArrival`; a settling landing is untouched.
     @Test func aLongTravelArrivesLateOnTheCurve() {
         let heard = CGRect(x: 119, y: 435, width: 147, height: 183)
         let late = ZoomLandingBounce.landing(.bounces, reducesMotion: false, from: page, onto: heard)
-        #expect((0.96...0.975).contains(late.travelShare), "arrives at \(late.travelShare)")
+        #expect((0.97...0.98).contains(late.travelShare), "arrives at \(late.travelShare)")
         let near = heard.insetBy(dx: -2, dy: -2)
         let home = ZoomLandingBounce.landing(.bounces, reducesMotion: false, from: near, onto: heard)
         #expect(home.travelShare == ZoomLandingBounce.bounceArrival)
@@ -149,7 +149,7 @@ struct ZoomLandingBounceTests {
 
     /// The zoom hero's landing without a bounce (#3005, #2934): its travel
     /// takes the WHOLE landing, so the hero's curve eases it into place — it
-    /// is not on the face yet at `arrival`, where the old landing cut it off
+    /// is not on the face yet at 0.9, where the old landing cut it off
     /// still moving — never passes the face and is never smaller than it.
     @Test func aSettlingLandingEasesOntoItsFaceAtTheEnd() throws {
         let settles = ZoomLandingBounce.settles
@@ -160,7 +160,7 @@ struct ZoomLandingBounceTests {
             #expect(drawn.width >= roundMarker.width - 0.01 && drawn.height >= roundMarker.height - 0.01,
                     "\(drawn.width) × \(drawn.height) at \(progress)")
         }
-        let beforeEnd = try #require(samples.first { $0.progress >= ZoomLandingBounce.arrival })
+        let beforeEnd = try #require(samples.first { $0.progress >= 0.9 })
         #expect(beforeEnd.drawn.width > roundMarker.width + 1, "on the face already at \(beforeEnd.progress)")
         let last = try #require(samples.last)
         #expect(abs(last.drawn.width - roundMarker.width) < 0.01 && abs(last.drawn.height - roundMarker.height) < 0.01)
@@ -196,27 +196,18 @@ struct ZoomLandingBounceTests {
         #expect(abs(last.drawn.scaleX - 1) < 0.0001 && abs(last.drawn.width - roundMarker.width) < 0.01)
     }
 
-    /// #3006, tuned on the owner's device (2026-12-18): a bouncing landing
-    /// runs `bounceStretch` (1.5) times the hero's duration, its travel takes
-    /// `bounceArrival` (0.75) of the progress, so the bounce rides the curve's
-    /// slow tail instead of its last few frames, and it dips `bounceMinPoints`
-    /// (5 pt) at least: 4.5 % of a 48 pt face was two points, unseen. A big
-    /// face dips its share; a settling landing keeps the hero's duration.
-    @Test func aBouncingLandingRunsLongerOnTheTailAndDipsFivePointsAtLeast() {
-        #expect(ZoomLandingBounce.bounceStretch == 1.5)
+    /// #3006, tuned on the owner's device (2026-12-18): a bouncing landing dips
+    /// `bounceMinPoints` (5 pt) at least: 4.5 % of a 48 pt face was two points,
+    /// unseen. A big face dips its share.
+    @Test func aBouncingLandingDipsFivePointsAtLeast() {
         #expect(ZoomLandingBounce.bounceArrival == 0.75)
         #expect(ZoomLandingBounce.bounceMinPoints == 5)
         let face = CGSize(width: 48, height: 48)
         let small = ZoomLandingBounce.landing(.bounces, reducesMotion: false, onto: CGRect(origin: .zero, size: face))
         #expect(abs(small.depth * face.width - 5) < 1e-9, "a 48 pt face dipped \(small.depth * face.width) pt")
-        #expect(small.travelShare == 0.75 && small.durationScale == 1.5)
         let big = CGRect(x: 0, y: 0, width: 134, height: 168)
         let heard = ZoomLandingBounce.landing(.bounces, reducesMotion: false, onto: big)
         #expect(heard.depth == ZoomLandingBounce.heroDip, "a big face's dip is no longer its share")
-        #expect(ZoomLandingBounce.settles.durationScale == 1)
-        #expect(ZoomLandingBounce.landing(.bounces, reducesMotion: true, onto: .zero).durationScale == 1)
-        let animator = HeroTiming.animator(durationScale: small.durationScale)
-        #expect(abs(animator.duration - HeroTiming.duration * 1.5) < 1e-9)
     }
 
     /// Reduce Motion: no bounce at all, even for a source that asks for one.
@@ -233,12 +224,46 @@ struct ZoomLandingBounceTests {
         }
     }
 
+    /// #3130 (the owner's device, 2026-12-23: the close is slow, "no longer
+    /// snappy") with #3063's guarantee kept: a close, run at 60 fps on its own
+    /// clock from the page onto a face or a tile, is at rest within 0.22 s of
+    /// the release, bounce included, and it never stops dead — whatever the
+    /// frames' phase. The last frame that moves at all moves under 8 pt, and a
+    /// frame that moves more is followed by one that still moves a quarter.
+    @Test(arguments: [
+        CGRect(x: 119, y: 435, width: 147, height: 183), CGRect(x: 300, y: 600, width: 48, height: 48),
+        CGRect(x: 20, y: 120, width: 60, height: 60), CGRect(x: 20, y: 300, width: 130, height: 173)
+    ], [HeroLanding.bounces, .settles])
+    func aCloseIsAtRestInTwentyTwoHundredthsWithoutADeadStop(target: CGRect, asked: HeroLanding) throws {
+        #expect(HeroTiming.closeDuration <= 0.22)
+        let bounce = ZoomLandingBounce.landing(asked, reducesMotion: false, from: page, onto: target)
+        let samples = try landing(onto: target, bounce: bounce, steps: 2000).map(\.drawn.edges)
+        for phase in stride(from: 0, to: 1, by: 0.1) {
+            var frames: [[CGFloat]] = []
+            for frame in 0...20 {
+                let time = min((Double(frame) + phase) / 60 / HeroTiming.closeDuration, 1)
+                let progress = HeroTiming.progress(atTime: CGFloat(time))
+                frames.append(samples[Int((progress * 2000).rounded())])
+            }
+            let moves = zip(frames, frames.dropFirst()).map { from, to in
+                zip(from, to).map { abs($1 - $0) }.max() ?? 0
+            }
+            // Under half a point is stillness to the eye.
+            let last = try #require(moves.lastIndex { $0 > 0.5 })
+            #expect(moves[last] < 8, "\(moves[last]) pt in the last moving frame, phase \(phase): \(moves)")
+            #expect((Double(last) + phase) / 60 <= 0.22, "still moving at \((Double(last) + phase) / 60) s")
+            for (now, next) in zip(moves, moves.dropFirst()) where now >= 8 {
+                #expect(next >= now / 4, "stopped dead: \(now) then \(next) pt a frame, phase \(phase)")
+            }
+        }
+    }
+
     /// The keyframes draw the curve the model states, and the bounce covers
     /// the progress from the arrival to the end without a gap.
     @Test func theKeyframesTileTheBounce() {
         let bounce = ZoomLandingBounce(depth: 0.08)
         let keys = bounce.keyframes
-        #expect(abs((keys.first?.start ?? 0) - Double(ZoomLandingBounce.arrival)) < 1e-9)
+        #expect(abs((keys.first?.start ?? 0) - Double(ZoomLandingBounce.bounceArrival)) < 1e-9)
         #expect(abs((keys.last.map { $0.start + $0.duration } ?? 0) - 1) < 1e-9)
         for (earlier, later) in zip(keys, keys.dropFirst()) {
             #expect(abs(earlier.start + earlier.duration - later.start) < 1e-9)
