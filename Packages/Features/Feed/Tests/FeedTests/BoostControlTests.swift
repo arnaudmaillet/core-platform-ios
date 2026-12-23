@@ -525,8 +525,9 @@ struct BoostControlTests {
 
     // MARK: - Helpers
 
-    /// A guest's post wears no balance (#1146): the wallet still backs the
-    /// rail's like, but the bar has no badge.
+    /// A guest's post wears no balance (#1146), nor anyone's while the economy
+    /// is paused (#3096): the wallet still backs the rail's like, but the bar
+    /// has no badge.
     @Test func aGuestsFeedHasNoBalanceBadge() {
         let (feed, _) = Self.walletFeed(showsBalance: false)
         let items = (feed.navigationItem.rightBarButtonItems ?? []) + (feed.navigationItem.leftBarButtonItems ?? [])

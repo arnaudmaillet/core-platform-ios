@@ -1,5 +1,6 @@
 import CoreNetworking
 import DesignSystem
+import LaunchArguments
 import ProfileData
 import UIKit
 import UserNotifications
@@ -457,16 +458,20 @@ package final class NotificationSettingsViewController: UIViewController {
     /// pushes it down. While the preferences load, Pause All and the push
     /// categories are bones in their own places.
     /// `shown` (#1770): what the gate lets the loading preferences show.
+    /// `showsWallet` false while the economy is paused (#3096): the wallet
+    /// sends nothing, so it has no row; what was chosen for it stays.
     package static func layout(
-        permission: UNAuthorizationStatus?, phase: Phase, shown: ListSkeletonGate.Shown = .bones
+        permission: UNAuthorizationStatus?, phase: Phase, shown: ListSkeletonGate.Shown = .bones,
+        showsWallet: Bool = Economy.isOn
     ) -> [(Section, [Item])] {
+        let categories = NotificationCategory.allCases.filter { showsWallet || $0 != .wallet }
         var layout: [(Section, [Item])] = [(.system, [permissionRow(permission)])]
         switch phase {
         case .loading:
             switch shown {
             case .bones:
                 layout.append((.pause, [.skeleton(0)]))
-                layout.append((.push, NotificationCategory.allCases.indices.map { .skeleton($0 + 1) }))
+                layout.append((.push, categories.indices.map { .skeleton($0 + 1) }))
             case .takingLonger:
                 layout.append((.pause, [.takingLonger]))
             case .nothing: break
@@ -475,8 +480,8 @@ package final class NotificationSettingsViewController: UIViewController {
             layout.append((.pause, [.failed]))
         case .loaded(let preferences):
             layout.append((.pause, [.pause]))
-            layout.append((.push, NotificationCategory.allCases.map(Item.category)))
-            layout.append((.email, NotificationCategory.allCases.map(Item.emailCategory)))
+            layout.append((.push, categories.map(Item.category)))
+            layout.append((.email, categories.map(Item.emailCategory)))
             layout.append((.quiet, [.quietSwitch] + (preferences.quietHours == nil ? [] : [.quietStart, .quietEnd])))
             if !Self.planned.isEmpty { layout.append((.comingSoon, Self.planned.map(Item.planned))) }
         }

@@ -14,7 +14,6 @@ import ProfileInterface
 import Settings
 import SettingsInterface
 import UIKit
-import Wallet
 
 // Settings (#2375): Settings' own repositories and its assembly. Its properties
 // are declared in `AppContainer.swift`, since an extension holds no stored
@@ -71,10 +70,9 @@ extension AppContainer {
             // Settings → Storage measures and clears every cache, and applies the
             // storage limit and the cellular choice, through the coordinator (#899).
             cacheCoordinator: cacheCoordinator,
-            // Settings → Wallet and Purchases: the server wallet's history (#400).
-            makeWalletSection: { [unowned self] in
-                WalletScreens.history(wallet: self.walletStore, deviceCache: self.walletHistoryCache)
-            },
+            // Settings → Wallet and Purchases: the server wallet's history
+            // (#400); no row while the economy is paused (#3096).
+            makeWalletSection: walletSectionMaker,
             // The app's one switcher (#2034), for "Switch Profile".
             makeSwitcher: { [unowned self] in self.profileFeature.makeProfileSwitcher() },
             // Settings → Passkeys (#551): the same authenticator as sign-in's.

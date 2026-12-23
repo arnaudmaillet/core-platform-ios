@@ -146,7 +146,9 @@ public struct MockBackend: Sendable {
         // A guest signing up is credited the welcome gift by the wallet
         // (#1008): a flat 50, once per device (#1146). The upgrade itself is
         // the "a guest was here" — no date is needed for the amount.
+        // None while the economy is paused (#3096).
         auth.onGuestUpgraded = { [wallet] account, device, _ in
+            guard Economy.isOn else { return }
             wallet.creditWelcomeGift(
                 account: account,
                 device: device.deviceID.isEmpty ? "this-device" : device.deviceID

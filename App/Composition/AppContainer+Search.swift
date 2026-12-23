@@ -92,7 +92,7 @@ extension AppContainer {
             // a closure. Same wiring as the two pushed hosts in Feed.
             wallet: walletStore,
             makeWalletSheet: { [unowned self] in self.makeWalletSheet() },
-            showsBalance: { [unowned self] in self.memberGate.isMember },
+            showsBalance: showsBalance,
             // The trending people, so a cold start opens Search on them (#893).
             localStore: localStore,
             // The person rows hear a follow made on any screen (#896).

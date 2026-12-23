@@ -191,8 +191,12 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
 
     // MARK: - Copy
 
-    package static func protections(dailyLimitMinutes: Int?) -> [Protection] {
-        [
+    /// `namesPurchases` false while the economy is paused (#3096): there is
+    /// nothing to buy, so nothing to protect from.
+    package static func protections(
+        dailyLimitMinutes: Int?, namesPurchases: Bool = Economy.isOn
+    ) -> [Protection] {
+        let protections = [
             Protection(title: "Private Account", detail: "The profile starts private: only approved followers see posts.",
                        symbol: "core.lock", section: .privacy),
             Protection(title: "Messages and Mentions", detail: "Only followers can send messages or mention you.",
@@ -206,6 +210,9 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
                        symbol: AppSymbol.hourglass.rawValue, section: .activity),
             Protection(title: "Quiet Hours", detail: "No notifications from 22:00 to 07:00.",
                        symbol: AppSymbol.moon.rawValue, section: .notifications),
+        ]
+        guard namesPurchases else { return protections }
+        return protections + [
             Protection(title: "Purchases", detail: "Off until 18: crowns can't be bought or spent.",
                        symbol: AppSymbol.cartMinus.rawValue, section: nil),
         ]
@@ -218,11 +225,13 @@ package final class FamilyAndTeensViewController: UIViewController, SettingsSect
         }
     }
 
-    package static func footer(_ section: Section, teen: Bool) -> String {
-        switch section {
+    package static func footer(_ section: Section, teen: Bool, namesPurchases: Bool = Economy.isOn) -> String {
+        let fixed = namesPurchases
+            ? "Sensitive Content and purchases stay as they are" : "Sensitive Content stays as it is"
+        return switch section {
         case .protections:
             teen
-                ? "Your account is 13 to 17, so these started on. Tap one to change it. Sensitive Content and purchases stay as they are until you turn 18."
+                ? "Your account is 13 to 17, so these started on. Tap one to change it. \(fixed) until you turn 18."
                 : "An account aged 13 to 17 starts with these on, from the date of birth given at sign-up. Your account is 18 or over, so they don't apply."
         case .supervision:
             "Linking a parent's account to see activity and set limits isn't available yet."

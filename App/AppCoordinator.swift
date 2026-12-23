@@ -316,10 +316,14 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
         container.enterStorageScope(for: state)
         // The welcome gift: a guest's opens (once per device), a member's
         // first arrival credits whatever it holds and closes it for good.
-        if isMember {
-            container.welcomeGift.settle(into: container.walletStore)
-        } else {
-            container.welcomeGift.open()
+        // Neither while the economy is paused (#3096): nothing is credited, and
+        // the gift is as it was when the economy comes back.
+        if Economy.isOn {
+            if isMember {
+                container.welcomeGift.settle(into: container.walletStore)
+            } else {
+                container.welcomeGift.open()
+            }
         }
         guard let tabCoordinator = mainTabCoordinator else {
             showShell(isMember: isMember)

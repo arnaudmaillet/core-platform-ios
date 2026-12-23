@@ -114,7 +114,12 @@ struct NotificationPreferencesTests {
     @Test func theScreenHasAnEmailSwitchPerCategory() {
         let loaded = NotificationSettingsViewController.layout(permission: .authorized, phase: .loaded(NotificationPreferences()))
         let email = loaded.first { $0.0 == .email }?.1 ?? []
-        #expect(email == NotificationCategory.allCases.map { .emailCategory($0) })
+        // No wallet row while the economy is paused, the default (#3096).
+        #expect(email == NotificationCategory.allCases.filter { $0 != .wallet }.map { .emailCategory($0) })
+        let withEconomy = NotificationSettingsViewController.layout(
+            permission: .authorized, phase: .loaded(NotificationPreferences()), showsWallet: true
+        )
+        #expect(withEconomy.first { $0.0 == .email }?.1 == NotificationCategory.allCases.map { .emailCategory($0) })
         #expect(!loaded.contains { $0.0 == .comingSoon }, "nothing is planned any more")
     }
 

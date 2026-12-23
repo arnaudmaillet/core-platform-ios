@@ -192,6 +192,8 @@ How it works:
 
 ### 3.2 Welcome gift: likes waiting for sign-up
 
+> **Paused since 2026-12-22 (#3096).** Nothing is credited while the economy is paused; the gift is as it was with `-economy`.
+
 **Rule.** At first launch a guest is shown a welcome gift of **50 likes**, and a daily allowance keeps piling up for **3 days**. None of it can be spent as a guest: it is credited when the person signs up, then the action they were attempting replays with it.
 
 | | |
