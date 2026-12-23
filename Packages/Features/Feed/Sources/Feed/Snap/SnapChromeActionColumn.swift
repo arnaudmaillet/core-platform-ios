@@ -680,4 +680,8 @@ final class SnapChromeActionColumn {
     func setBoostContext(balance: Int, undoable: Int, stakeShots: Int = 0) {
         boostButton.setWalletContext(balance: balance, undoableAmount: undoable, stakeShots: stakeShots)
     }
+
+    /// A like costs a point, or is free (#3095): the pill then raises no
+    /// stake menu.
+    func setChargesLikes(_ charges: Bool) { boostButton.chargesLikes = charges }
 }

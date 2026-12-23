@@ -27,6 +27,9 @@ public enum PostCardMenuAction {
     /// choice, #1498): `amounts` is the card heart's stake menu. `isOn`: the
     /// viewer has staked on it.
     case like(isOn: Bool, amounts: UIMenu)
+    /// Like it, or take the like back: the paused economy's row (#3095), a
+    /// free like with no amounts to open. `isOn`: the viewer likes it.
+    case toggleLike(isOn: Bool, perform: () -> Void)
 
     // MARK: The post
 
@@ -78,7 +81,7 @@ public enum PostCardMenuAction {
     var group: Group {
         switch self {
         case .copyText, .copyLink: .copy
-        case .save, .repost, .comment, .like: .palette
+        case .save, .repost, .comment, .like, .toggleLike: .palette
         case .share, .selectText, .commentNotifications: .post
         case .edit, .delete, .removeFromHistory: .own
         case .viewProfile, .follow, .unfollow, .hide, .mute, .block, .report: .author
@@ -96,7 +99,7 @@ public enum PostCardMenuAction {
         case .save(let isOn, _): isOn ? "Saved" : "Save"
         case .repost(let isOn, _): isOn ? "Reposted" : "Repost"
         case .comment: "Comment"
-        case .like(let isOn, _): isOn ? "Liked" : "Like"
+        case .like(let isOn, _), .toggleLike(let isOn, _): isOn ? "Liked" : "Like"
         case .share: "Share"
         case .copyText: "Copy Text"
         case .copyLink: "Copy Link"
@@ -123,7 +126,7 @@ public enum PostCardMenuAction {
         case .save(let isOn, _): SaveStar.symbol(saved: isOn)
         case .repost: PostActionSymbol.repost
         case .comment: PostActionSymbol.comments
-        case .like(let isOn, _): isOn ? LikesSymbol.glyph : LikesSymbol.outlineGlyph
+        case .like(let isOn, _), .toggleLike(let isOn, _): isOn ? LikesSymbol.glyph : LikesSymbol.outlineGlyph
         case .share: PostActionSymbol.share
         case .copyText: "core.copy"
         case .copyLink: "core.link"
@@ -169,7 +172,7 @@ public enum PostCardMenuAction {
         case .save(_, let perform), .comment(let perform), .share(let perform), .copyText(let perform),
              .selectText(let perform), .edit(let perform), .delete(let perform),
              .removeFromHistory(let perform), .viewProfile(let perform), .follow(let perform),
-             .commentNotifications(_, let perform),
+             .commentNotifications(_, let perform), .toggleLike(_, let perform),
              .unfollow(let perform), .hide(let perform), .mute(let perform), .block(let perform),
              .report(let perform):
             perform

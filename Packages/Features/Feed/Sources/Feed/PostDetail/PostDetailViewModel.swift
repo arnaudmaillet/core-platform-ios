@@ -225,8 +225,8 @@ public final class PostDetailViewModel {
     var commentLikes: [String: CommentLikes] = [:]
     /// The comments whose likes were asked for — once each.
     private var commentLikesAsked: Set<String> = []
-    /// The comments with a like on its way — one at a time each.
-    var commentLikesInFlight: Set<String> = []
+    /// The comments with a like on its way — one at a time each — and what a like that did not land is told to.
+    var commentLikesInFlight: Set<String> = [], onCommentLikeFailed: (() -> Void)?
     /// Comment likes are a capability of the engagement provider.
     var commentLiking: (any CommentLiking)? { engagementProvider as? any CommentLiking }
     /// A comment's like is one per viewer, given and taken back by the same

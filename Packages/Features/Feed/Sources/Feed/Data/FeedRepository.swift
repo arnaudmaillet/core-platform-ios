@@ -124,6 +124,9 @@ public protocol CommentLiking: Sendable {
     /// The comments' likes, by id; a comment the server does not answer for
     /// is absent.
     func commentLikes(for commentIDs: [String]) async throws -> [String: CommentLikes]
+    /// Whether a comment's like can be saved at all (#3095): a like path
+    /// reaches the server (`LikeStaking`).
+    var savesCommentLikes: Bool { get }
     /// Whether a comment's like can be taken back (#3084, one like per
     /// viewer): a take-back reaches the server (`LikeTakingBack`).
     var takesBackCommentLikes: Bool { get }
@@ -133,6 +136,8 @@ public protocol CommentLiking: Sendable {
 }
 
 extension CommentLiking {
+    public var savesCommentLikes: Bool { true }
+
     /// No take-back (backend#1012): a comment's like is final.
     public var takesBackCommentLikes: Bool { false }
 
@@ -161,7 +166,7 @@ public actor FeedRepository: FeedProviding {
     private let engagementClient: any Engagement_V1_EngagementServiceClientInterface
     /// Where a like is committed (`wallet.Stake`); nil outside the app, where
     /// a like throws.
-    private let likeStaking: (any LikeStaking)?
+    private nonisolated let likeStaking: (any LikeStaking)?
     /// Where a comment's like is taken back (#3084); nil while no take-back
     /// reaches the server (backend#1012).
     private nonisolated let likeTakingBack: (any LikeTakingBack)?
@@ -655,6 +660,7 @@ extension FeedRepository: CommentLiking {
         try await stakeOneLike(on: .comment(commentID), write: "likeComment")
     }
 
+    public nonisolated var savesCommentLikes: Bool { likeStaking != nil }
     public nonisolated var takesBackCommentLikes: Bool { likeTakingBack != nil }
 
     /// The viewer's likes on the comment taken back (#3084), as the profile

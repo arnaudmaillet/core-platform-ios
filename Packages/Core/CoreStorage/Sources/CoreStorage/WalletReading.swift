@@ -33,6 +33,10 @@ public protocol WalletReading: AnyObject, Sendable {
 /// target, take them back during the undo window, and commit or settle the
 /// stake once the server has answered (#2377).
 public protocol WalletStaking: WalletReading {
+    /// A like costs a like-point (the economy). False for
+    /// `ClassicLikeStore`, the paused economy's (#3095): a like is free, one
+    /// per viewer, and nothing about it speaks of stakes.
+    var chargesLikes: Bool { get }
     func stake(_ spend: WalletStakeSpend, on targetID: String) -> WalletBoostOutcome
     func undoBoost(targetID: String, amount: Int) -> (newBalance: Int, targetTotal: Int)?
     func commitStakes(on targetID: String)
@@ -48,6 +52,10 @@ public protocol WalletStaking: WalletReading {
     func settleTakeBack(targetID: String, asked: Int, stillHeld: Int)
 }
 
+extension WalletStaking {
+    public var chargesLikes: Bool { true }
+}
+
 /// What a take-back did (`WalletStaking.takeBackStake`, #3084).
 public enum WalletTakeBack: Equatable, Sendable {
     /// `likes` came back to the balance and left the post.
@@ -57,6 +65,9 @@ public enum WalletTakeBack: Equatable, Sendable {
     /// The stake is committed and no take-back reaches the server yet
     /// (backend#1012): nothing moved, the like stays.
     case final(held: Int)
+    /// No free like reaches the server yet (#3095, backend#1013): nothing
+    /// moved.
+    case unavailable
 }
 
 extension WalletStore: WalletStaking {}

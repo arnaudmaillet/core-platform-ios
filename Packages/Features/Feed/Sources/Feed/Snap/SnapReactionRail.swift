@@ -48,7 +48,7 @@ protocol SnapReactionRailHost: UIViewController {
 ///   section (`PostReactionSource`, a row of the panel: the rail's slots, ❤️
 ///   among them, then the next); a tap there reacts the same way, once, and
 ///   lands in the viewer's recents — ❤️, anywhere in it, likes.
-/// - **One per viewer** under `-reaction-toggle` (#3084, `togglesReactions`):
+/// - **One per viewer** (#3084, the default since #3095, `togglesReactions`):
 ///   a tap on an emote the viewer gave takes it back (one fewer, the tint
 ///   gone), a reaction is no comment any more (`PostReactionSource
 ///   .toggleReaction` alone, still simulated), and ❤️ is the page's like,

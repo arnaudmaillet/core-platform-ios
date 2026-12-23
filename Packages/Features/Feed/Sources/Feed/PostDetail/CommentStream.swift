@@ -2165,13 +2165,7 @@ final class CommentStream: NSObject {
         // (`renderComments`) — re-ranking waits for the next sort, never
         // yanking the row from under the finger.
         row.setLiked(model.isLiked, count: model.likeCount, readsAsToggle: viewModel.togglesCommentLikes)
-        row.onLikeTap = { [weak self] in
-            guard let self else { return }
-            MemberGates.perform(.comment, from: self.host) { [weak self] in
-                // Turned on at the optimistic flip (#1885).
-                if self?.viewModel.likeComment(commentID: model.id) == true { Haptics.play(.toggleOn) }
-            }
-        }
+        row.onLikeTap = { [weak self] in self?.likeTapped(model.id) }
         // Nothing the server holds yet to like (#2309).
         if model.delivery != nil { row.onLikeTap = nil }
     }

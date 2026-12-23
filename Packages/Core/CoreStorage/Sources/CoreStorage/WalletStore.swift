@@ -394,12 +394,12 @@ public enum WalletBoostOutcome: Equatable, Sendable {
     case targetCapReached(targetTotal: Int)
     /// A shot was asked for with no pack loaded; nothing changed.
     case noShotsLeft
-    /// A shot was asked for on a post with room for only `room` more of the
-    /// viewer's likes — fewer than a shot's whole amount. A shot is never
-    /// clamped (it always means `Policy.StakePack.likesPerShot`), so it is
-    /// refused and kept; nothing changed. The menu's "Only N likes more fit
-    /// on this post".
+    /// A shot was asked for on a post with room for only `room` more of the viewer's likes — fewer than a shot's
+    /// whole amount. A shot is never clamped (it always means `Policy.StakePack.likesPerShot`), so it is refused
+    /// and kept; nothing changed. The menu's "Only N likes more fit on this post".
     case shotDoesNotFit(room: Int)
+    /// No free like reaches the server yet (`ClassicLikeStore`, #3095): nothing changed.
+    case unavailable
 }
 
 /// The viewer's point wallet and boost ledger.

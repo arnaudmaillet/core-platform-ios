@@ -18,4 +18,5 @@ extension PostGridListRowCell: StakeControl {
     public func playStakeSpend(_ amount: Int) { playStakeConfirmation(amount: amount) }
     public func playStakeRefund(_ amount: Int) { playStakeRefund(amount: amount) }
     public func playStakeRefusal() { playStakeDenied() }
+    public func playLike() { StakeReceipt.pop(likesAction.imageView ?? likesAction) }
 }

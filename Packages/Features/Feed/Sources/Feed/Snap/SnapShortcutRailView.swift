@@ -774,14 +774,16 @@ final class SnapRailBoostButton: StakeMenuButton {
         // arrive disabled and the Undo entry exists exactly while there is
         // a session spend to take back. A static menu would freeze the
         // first launch's answer.
-        menu = UIMenu(
-            title: StakeMenu.title,
-            children: [
-                UIDeferredMenuElement.uncached { [weak self] completion in
-                    completion(self?.currentMenuActions() ?? [])
-                },
-            ]
-        )
+        syncStakeMenu()
+    }
+
+    /// A like costs a point. False while the economy is paused (#3095): no menu, and no stake read out.
+    var chargesLikes = true { didSet { if chargesLikes != oldValue { syncStakeMenu(); applyAccessibility() } } }
+
+    private func syncStakeMenu() {
+        menu = !chargesLikes ? nil : UIMenu(title: StakeMenu.title, children: [
+            UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.currentMenuActions() ?? []) }
+        ])
     }
 
     /// The menu's state, pushed by the host on configure and on every
@@ -886,14 +888,8 @@ final class SnapRailBoostButton: StakeMenuButton {
     }
 
     private func applyAccessibility() {
-        accessibilityLabel = showsReturn ? "Back to the first shortcuts" : "Like"
-        accessibilityValue = Self.accessibilityValue(likeCount: likeCount, staked: spentTotal)
-    }
-
-    /// The like's VoiceOver value: `SnapActionColumn.likeAccessibilityValue`
-    /// (#2380), shared with the composer's stake pill and the toolbar.
-    static func accessibilityValue(likeCount: Int64?, staked: Int) -> String? {
-        SnapActionColumn.likeAccessibilityValue(likeCount: likeCount, staked: staked)
+        SnapActionColumn.readLike(self, count: likeCount, staked: spentTotal, chargesLikes: chargesLikes)
+        if showsReturn { accessibilityLabel = "Back to the first shortcuts" }
     }
 
     /// Over the media page's video the heart fills at rest (#2777).

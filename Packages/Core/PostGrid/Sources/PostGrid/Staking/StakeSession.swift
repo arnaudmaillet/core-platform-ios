@@ -29,11 +29,14 @@ import UIKit
 ///   back the taps.
 /// - **An undo says what came back**: the "−N" and the total are the post's
 ///   total before the undo minus after it, not the tally that was asked.
-/// - **One like per viewer** under `-reaction-toggle` (#3084,
-///   `togglesLike`): a tap on a post the viewer does not like stakes one
-///   like, with no toast — the next tap is its undo (the owner,
-///   2026-12-22); a tap on a post they like takes their stake back, before
-///   the outbox sends it or after (`toggleLike`).
+/// - **One like per viewer** (#3084, `togglesLike`): a tap on a post the
+///   viewer does not like gives one like, with no toast — the next tap is
+///   its undo (the owner, 2026-12-22); a tap on a post they like takes it
+///   back, before the outbox sends it or after (`toggleLike`).
+/// - **The economy paused** (#3095, today's default): the session is handed
+///   `ClassicLikeStore` in the wallet's place. The rule above holds and a
+///   like is free: no "+1", no menu, no toast but the one that says a like
+///   cannot be saved yet (`.unavailable`, the fleet until backend#1013).
 ///
 /// The receipts play on the control that asked when it still shows the post,
 /// else on one that does. Every toast of a burst rises from the screen of the
@@ -63,10 +66,15 @@ public final class StakeSession {
     /// A like is one per viewer, given and taken back by the same tap
     /// (#3084, `ReactionToggle`); off, every tap stakes, as before.
     public let togglesLike: Bool
+    /// A like costs a point (`WalletStaking.chargesLikes`): false while the
+    /// economy is paused, and then a control names no stake.
+    public var chargesLikes: Bool { wallet.chargesLikes }
 
-    public init(wallet: any WalletStaking, togglesLike: Bool = ReactionToggle.isOn) {
+    /// `togglesLike` nil: always when a like is free, else as
+    /// `-reaction-toggle` says.
+    public init(wallet: any WalletStaking, togglesLike: Bool? = nil) {
         self.wallet = wallet
-        self.togglesLike = togglesLike
+        self.togglesLike = togglesLike ?? (!wallet.chargesLikes || ReactionToggle.holdsWithStakes)
         walletObservation = wallet.changes.observeOnMain { [weak self] in
             guard let self, !self.isMovingWallet else { return }
             self.redrawAll()
@@ -111,15 +119,17 @@ public final class StakeSession {
             perTargetCap: WalletStore.Policy.perTargetBoostCap,
             tapAmount: WalletStore.Policy.defaultStakeAmount,
             shotsLeft: wallet.stakeShots,
-            shotAmount: WalletStore.Policy.StakePack.likesPerShot
+            shotAmount: WalletStore.Policy.StakePack.likesPerShot,
+            chargesLikes: chargesLikes
         )
     }
 
     /// The stake menu for `post`, raised from `source` (a card's chip, a
     /// post's "…" menu). Nil for a guest (#1146): no amounts, no way into the
-    /// Shop; their tap on the like still asks them to sign up.
+    /// Shop; their tap on the like still asks them to sign up. Nil while a
+    /// like is free (#3095): there is no amount to pick.
     public func menu(for post: PostID, from source: UIResponder) -> UIMenu? {
-        guard !MemberGates.isGuest(source) else { return nil }
+        guard chargesLikes, !MemberGates.isGuest(source) else { return nil }
         return StakeMenu.menu(
             for: menuState(for: post),
             stake: { [weak self, weak source] amount in
@@ -196,7 +206,7 @@ public final class StakeSession {
             Haptics.play(.commit)
             // Receipt before theatre: the total first, then the "+N".
             redraw(key, animated: true)
-            control?.playStakeSpend(spent)
+            if chargesLikes { control?.playStakeSpend(spent) } else { control?.playLike() }
             if toasts { showToast(for: burst, from: source) }
             log("boosted post=\(key) requested=\(spend) spent=\(spent) targetTotal=\(targetTotal)")
         case .insufficientBalance, .targetCapReached, .noShotsLeft, .shotDoesNotFit:
@@ -204,8 +214,20 @@ public final class StakeSession {
             Haptics.play(.error)
             control?.playStakeRefusal()
             log("stake REFUSED post=\(key) requested=\(spend) outcome=\(outcome)")
+        case .unavailable:
+            refuseUnsavable(on: control, from: source)
+            log("like REFUSED post=\(key): no free like reaches the server yet (backend#1013)")
         }
         onChange?()
+    }
+
+    /// The server takes no free like yet (#3095, backend#1013): the control
+    /// shakes, and the screen says why — a heart that filled would promise a
+    /// like nothing saves.
+    private func refuseUnsavable(on control: (any StakeControl)?, from source: UIResponder) {
+        Haptics.play(.error)
+        control?.playStakeRefusal()
+        LikesUnavailable.say(from: source)
     }
 
     private func undo(_ burst: StakeBurst, receiptFrom source: UIResponder?, silently: Bool) {
@@ -263,7 +285,7 @@ public final class StakeSession {
     /// is on screen (one toast for every control on the post), else from
     /// `source`'s. With Undo while it holds taps; a shot alone has none.
     private func showToast(for burst: StakeBurst, from source: UIResponder) {
-        guard let screen = burst.screenOnScreen ?? Self.screen(of: source) else { return }
+        guard let screen = burst.screenOnScreen ?? source.nearestScreen else { return }
         burst.screen = screen
         // Numbered first: the toast this one updates or replaces is settled
         // during the call, and its commit must then do nothing.
@@ -291,15 +313,6 @@ public final class StakeSession {
                 }
             }
         )
-    }
-
-    private static func screen(of source: UIResponder) -> UIViewController? {
-        var responder: UIResponder? = source
-        while let current = responder {
-            if let controller = current as? UIViewController { return controller }
-            responder = current.next
-        }
-        return nil
     }
 
     // MARK: - Drawing
@@ -377,7 +390,7 @@ public final class StakeSession {
 // MARK: - One like per viewer (#3084)
 
 extension StakeSession {
-    /// A tap's like on `key`, under `-reaction-toggle`: given when the viewer
+    /// A tap's like on `key`, one per viewer: given when the viewer
     /// holds none — exactly one like, whatever the control asked, with the
     /// like's haptic and "+1" but no toast: a second tap takes it back, so an
     /// Undo would say it twice (the owner, 2026-12-22) — and taken back when
@@ -416,6 +429,9 @@ extension StakeSession {
             Haptics.play(.error)
             receiptControl(on: key, preferring: source)?.playStakeRefusal()
             log("like take-back REFUSED post=\(key) held=\(held): committed, no take-back (backend#1012)")
+        case .unavailable:
+            refuseUnsavable(on: receiptControl(on: key, preferring: source), from: source)
+            log("like take-back REFUSED post=\(key): no free like reaches the server yet (backend#1013)")
         case .nothingHeld:
             redraw(key, animated: false)
         }

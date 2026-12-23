@@ -41,8 +41,10 @@ private final class FakeCommentLikes: EngagementProviding, CommentLiking, @unche
     private var holding = false
     private(set) var likeCalls: [String] = []
     private(set) var reads: [[String]] = []
-    /// Whether a like can be taken back (#3084), and the calls in order.
+    /// Whether a like can be taken back (#3084), saved at all (#3095), and
+    /// the calls in order.
     private let takesBack: Bool
+    var savesCommentLikes = true
     private var toggleCalls: [String] = []
 
     init(_ table: [String: CommentLikes], takesBack: Bool = false) {
@@ -129,6 +131,7 @@ struct CommentLikesTests {
             postID: PostID("post-1"), repository: LikesFeedProvider(),
             engagementProvider: likes, commentsProvider: LikesComments(comments)
         )
+        viewModel.togglesCommentLikes = false
         let shown = Shown()
         viewModel.onCommentsChange = {
             guard case .loaded(let models) = $0 else { return }
@@ -304,6 +307,31 @@ struct CommentLikeToggleTests {
 
         #expect(await settle { shown.model("a")?.isLiked == true })
         #expect(shown.model("a")?.likeCount == 5)
+    }
+
+    /// A like that does not land comes off the row, and is told (#3095).
+    @Test func aFailedLikeComesOffTheRowAndIsTold() async {
+        let likes = FakeCommentLikes(["a": CommentLikes(count: 4, mine: 0)], takesBack: true)
+        let (viewModel, shown) = await load(likes)
+        defer { withExtendedLifetime(viewModel) {} }
+        likes.refuse()
+        var told = 0
+        viewModel.onCommentLikeFailed = { told += 1 }
+        viewModel.likeComment(commentID: "a")
+        #expect(shown.model("a")?.likeCount == 5)
+        #expect(await settle { told == 1 })
+        #expect(shown.model("a")?.likeCount == 4 && shown.model("a")?.isLiked == false)
+    }
+
+    /// No like can be saved (#3095, the fleet until backend#1013): nothing
+    /// fills, and nothing is asked.
+    @Test func whereNoLikeCanBeSavedTheRowNeverMoves() async {
+        let likes = FakeCommentLikes(["a": CommentLikes(count: 4, mine: 0)], takesBack: true)
+        likes.savesCommentLikes = false
+        let (viewModel, shown) = await load(likes)
+        defer { withExtendedLifetime(viewModel) {} }
+        #expect(!viewModel.savesCommentLikes && !viewModel.likeComment(commentID: "a"))
+        #expect(shown.model("a")?.likeCount == 4 && likes.toggles.isEmpty)
     }
 
     /// No take-back reaches the server (backend#1012): a liked comment's tap

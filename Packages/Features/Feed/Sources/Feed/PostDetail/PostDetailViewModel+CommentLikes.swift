@@ -4,13 +4,14 @@ import ThreadKit
 // MARK: - Comment likes
 
 extension PostDetailViewModel {
-    /// The viewer's tap on a comment's ♥ (#637): a point staked on it, shown
-    /// at once and taken back if it does not land. Re-emits so the row shows
-    /// it; nothing re-ranks on a tap — Popular is the server's.
+    /// The viewer's tap on a comment's ♥ (#637), shown at once and taken back
+    /// if it does not land. Re-emits so the row shows it; nothing re-ranks on
+    /// a tap — Popular is the server's.
     ///
-    /// - **Off `-reaction-toggle`**: every tap adds a like, final; one in
-    ///   flight per comment, the taps meanwhile dropped.
-    /// - **One like per viewer** (#3084, `togglesCommentLikes`): a tap gives
+    /// - **With `-economy`**: every tap stakes a point, final; one in flight
+    ///   per comment, the taps meanwhile dropped.
+    /// - **One like per viewer** (#3084, `togglesCommentLikes`; free since
+    ///   #3095, the economy paused): a tap gives
     ///   the like, a second takes it back; rapid taps settle on the last
     ///   tap's intent (`settleCommentLike`). Where no take-back reaches the
     ///   server (backend#1012), a liked comment's tap does nothing.
@@ -19,7 +20,7 @@ extension PostDetailViewModel {
     @discardableResult
     public func likeComment(commentID: String) -> Bool {
         guard togglesCommentLikes else { return addCommentLike(commentID) }
-        guard let commentLiking, !isUnavailable else { return false }
+        guard let commentLiking, commentLiking.savesCommentLikes, !isUnavailable else { return false }
         let before = commentLikes[commentID] ?? CommentLikes(count: 0, mine: 0)
         let gives = before.mine == 0
         guard gives || commentLiking.takesBackCommentLikes else { return false }
@@ -31,6 +32,10 @@ extension PostDetailViewModel {
         if !commentLikesInFlight.contains(commentID) { settleCommentLike(commentID, held: before.mine) }
         return gives
     }
+
+    /// Whether a comment's like can be saved at all (#3095): not on the
+    /// fleet while the economy is paused (backend#1013).
+    var savesCommentLikes: Bool { commentLiking?.savesCommentLikes ?? false }
 
     /// Whether the viewer has a point on the comment.
     public func isCommentLiked(_ commentID: String) -> Bool {
@@ -81,6 +86,7 @@ extension PostDetailViewModel {
             guard let shown = self.commentLikes[commentID], (shown.mine > 0) != (held > 0) else { return }
             self.commentLikes[commentID] = CommentLikes(count: max(0, shown.count - shown.mine + held), mine: held)
             self.emitComments()
+            if wants { self.onCommentLikeFailed?() }
         }
     }
 }

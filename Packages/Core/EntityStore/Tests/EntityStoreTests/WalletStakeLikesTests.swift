@@ -53,6 +53,31 @@ struct WalletStakeLikesTests {
         withExtendedLifetime(fixture.bridge) {}
     }
 
+    /// The economy paused (#3095): a free like is one more on the count, its
+    /// take-back one fewer — also on a post staked on before, whatever the
+    /// stake was.
+    @Test func aFreeLikeMovesTheCountByOne() {
+        let scope = StorageScope(owner: .member(account: "acc-1", profile: "prof-1"))
+        let defaults = Self.defaults()
+        let wallet = WalletStore(defaults: defaults, scope: scope)
+        _ = wallet.stake(.likes(9), on: "staked")
+        let likes = ClassicLikeStore(
+            wallet: wallet, outbox: LikeOutbox(defaults: defaults, scope: scope), reachesServer: true,
+            scope: scope, defaults: defaults
+        )
+        let entities = EntityStore()
+        let bridge = WalletStakeLikes(wallet: likes, entities: entities, scope: scope)
+        entities.setLikeCount(40, for: PostID("p1"))
+        entities.setLikeCount(40, for: PostID("staked"))
+        _ = likes.stake(.likes(1), on: "p1")
+        likes.takeBackStake(on: "staked")
+        #expect(entities.post(PostID("p1"))?.likeCount == 41)
+        #expect(entities.post(PostID("staked"))?.likeCount == 39)
+        likes.takeBackStake(on: "p1")
+        #expect(entities.post(PostID("p1"))?.likeCount == 40)
+        withExtendedLifetime(bridge) {}
+    }
+
     /// Another account's stakes are not points placed now: a change of owner
     /// is a new baseline.
     @Test func aViewerChangeIsNotAStake() {

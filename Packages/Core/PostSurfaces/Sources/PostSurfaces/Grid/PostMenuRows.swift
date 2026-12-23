@@ -63,9 +63,7 @@ public struct PostMenuRows {
         // card on the simulator, its palette still holding a Comment.
         let takesComments = PostEmbeds.shown(post.embed, drawn: showsEmbeds) == nil
         if let comment, takesComments { rows.append(.comment(perform: comment)) }
-        if let staking, let amounts = staking.stakeMenu(for: id, from: anchor) {
-            rows.append(.like(isOn: staking.viewerStake(on: id) > 0, amounts: amounts))
-        }
+        if let row = staking?.menuRow(for: id, from: anchor) { rows.append(row) }
         if offersShare {
             rows.append(.share { [weak anchor] in
                 guard let anchor else { return }

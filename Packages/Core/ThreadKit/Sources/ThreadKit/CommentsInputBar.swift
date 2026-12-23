@@ -2476,11 +2476,7 @@ public final class CommentsInputBar: UIView {
                     base, staked: total > 0, count: shows ? count : nil, ink: .label
                 )
             }
-            boostButton.accessibilityLabel = "Like"
-            boostButton.accessibilityValue = SnapActionColumn.likeAccessibilityValue(
-                likeCount: boostPostLikeCount,
-                staked: total
-            )
+            SnapActionColumn.readLike(boostButton, count: boostPostLikeCount, staked: total, chargesLikes: chargesLikes)
             return
         }
         boostButton.accessibilityLabel = "Boost post"
@@ -2515,6 +2511,8 @@ public final class CommentsInputBar: UIView {
     private var boostUndoableAmount = 0
     /// Shots left in the viewer's ×100 cartridge pack — the menu's loaded face.
     private var boostStakeShots = 0
+    /// A like costs a point (`StakeMenu.State.chargesLikes`, #3095): what VoiceOver says of it.
+    var chargesLikes = true { didSet { if chargesLikes != oldValue { applyBoostFace() } } }
 
     /// The menu's state, pushed on configure and on every wallet change.
     ///

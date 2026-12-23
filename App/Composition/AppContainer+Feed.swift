@@ -51,9 +51,9 @@ extension AppContainer {
             postClient: Post_V1_PostServiceClient(client: authenticatedRPCClient),
             profileClient: Profile_V1_ProfileServiceClient(client: authenticatedRPCClient),
             engagementClient: Engagement_V1_EngagementServiceClient(client: authenticatedRPCClient),
-            likeStaking: likeStaking,
-            // A comment's like taken back (#3084): the mock's, none on the fleet.
-            likeTakingBack: likeTakeBack,
+            // A comment's like, given and taken back (#3084, #3095).
+            likeStaking: commentLikeStaking,
+            likeTakingBack: commentLikeTakingBack,
             authSession: sessionManager,
             viewer: viewerSession,
             localCache: feedLocalCache
@@ -101,7 +101,7 @@ extension AppContainer {
             // race over that cache. `unowned self` matches `profileFeature`'s
             // own accessor below — the container outlives every screen.
             makeProfileSwitcher: { [unowned self] in self.profileFeature.makeProfileSwitcher() },
-            wallet: walletStore,
+            wallet: likes,
             // The SAME sheet the map's badge presents — one claim surface,
             // reachable from wherever the balance is showing.
             makeWalletSheet: { [unowned self] in self.makeWalletSheet() },
