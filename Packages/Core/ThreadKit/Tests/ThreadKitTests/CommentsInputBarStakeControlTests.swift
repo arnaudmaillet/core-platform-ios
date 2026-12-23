@@ -30,6 +30,28 @@ struct CommentsInputBarStakeControlTests {
         #expect(titles.last == "Undo stakes (5)")
     }
 
+    /// The economy paused (#3095): the bubble reads "Like", its count, and
+    /// selected once liked — with a stake, what was staked, as before.
+    @Test func aFreeLikeReadsAsAToggleAndNamesNoStake() throws {
+        let bar = CommentsInputBar()
+        bar.usesLikeFace = true
+        bar.setLikeCount(1_200)
+        let like = try #require(bar.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Like" })
+        var state = StakeMenu.State(
+            balance: .max, stakedOnTarget: 1, undoable: 0, perTargetCap: 250,
+            tapAmount: 1, shotsLeft: 0, shotAmount: 100, chargesLikes: false
+        )
+        bar.showStake(total: 1, state: state, animated: false)
+        #expect(like.accessibilityValue == "1.2K likes")
+        #expect(like.accessibilityTraits.contains(.selected))
+        bar.showStake(total: 0, state: state, animated: false)
+        #expect(!like.accessibilityTraits.contains(.selected))
+        state.chargesLikes = true
+        bar.showStake(total: 1, state: state, animated: false)
+        #expect(like.accessibilityValue == "1.2K likes, you staked 1 like")
+        #expect(!like.accessibilityTraits.contains(.selected))
+    }
+
     /// The post-detail composer's boost bubble opens nothing on a long press
     /// (#3076: the like-points leave it, for now) — no menu, so no lift and
     /// no menu haptic — and its tap still boosts.

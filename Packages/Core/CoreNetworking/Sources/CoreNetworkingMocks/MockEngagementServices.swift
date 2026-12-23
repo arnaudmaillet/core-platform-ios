@@ -419,7 +419,7 @@ public final class MockWalletService: @unchecked Sendable {
     /// Whether `account` may stake on `postID` at all: a post it may not
     /// read (taken down, deleted, withheld — `MockSocialServices.mayReadPost`)
     /// is not stakeable, and the points come back (#1409).
-    private let mayStakeOnPost: @Sendable (_ account: String, _ postID: String) -> Bool
+    let mayStakeOnPost: @Sendable (_ account: String, _ postID: String) -> Bool
     /// Whether `account` may not spend gems: adults only (#1475, WAL-3001) —
     /// a supervised teen's pack or item is refused with nothing debited,
     /// and its wallet says so (`gem_spending_restricted`).

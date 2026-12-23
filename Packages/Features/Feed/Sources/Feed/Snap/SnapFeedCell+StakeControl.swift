@@ -9,6 +9,7 @@ extension SnapFeedCell: StakeControl {
     func showStake(total: Int, state: StakeMenu.State, animated: Bool) {
         setBoostTotal(total, animated: animated)
         setBoostContext(balance: state.balance, undoable: state.undoable, stakeShots: state.shotsLeft)
+        chrome.actionColumn.setChargesLikes(state.chargesLikes)
     }
 
     func playStakeSpend(_ amount: Int) { playBoostConfirmation(amount: amount) }

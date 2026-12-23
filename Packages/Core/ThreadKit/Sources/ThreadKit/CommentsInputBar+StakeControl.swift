@@ -7,6 +7,7 @@ import UIKit
 /// from that state when it is pressed (`currentBoostMenuActions`).
 extension CommentsInputBar: StakeControl {
     public func showStake(total: Int, state: StakeMenu.State, animated: Bool) {
+        chargesLikes = state.chargesLikes
         setBoostTotal(total, animated: animated)
         setBoostContext(balance: state.balance, undoableAmount: state.undoable, stakeShots: state.shotsLeft)
     }

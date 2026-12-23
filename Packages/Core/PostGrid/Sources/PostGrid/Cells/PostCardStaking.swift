@@ -1,4 +1,5 @@
 import CoreModels
+import CoreNavigation
 import CoreStorage
 import DesignSystem
 import EntityStore
@@ -75,7 +76,8 @@ public final class PostCardStaking {
         }
         // The empty pack's row opens the Shop, found up the card's responder
         // chain (`StakeShopOpening`) — For You, a profile, a place page alike.
-        cell.stakeMenu = { [weak self, weak cell] in
+        // None while a like is free (#3095): the chip's long press is quiet.
+        cell.stakeMenu = !stakes.chargesLikes ? nil : { [weak self, weak cell] in
             guard let self, let cell else { return nil }
             return stakes.menu(for: postID, from: cell)
         }
@@ -166,6 +168,21 @@ public final class PostCardStaking {
     /// menu cannot be read back from a cell).
     func menuState(for key: String) -> StakeMenu.State {
         stakes.menuState(for: PostID(key))
+    }
+
+    /// The ♥ of `postID`'s "…" menu, raised from `source`: its amounts, or —
+    /// a like being free (#3095) — the like itself, given or taken back.
+    /// Nil for a guest, who has no ♥ there (#1146).
+    public func menuRow(for postID: PostID, from source: UIView) -> PostCardMenuAction? {
+        let isOn = viewerStake(on: postID) > 0
+        guard !stakes.chargesLikes else {
+            return stakeMenu(for: postID, from: source).map { .like(isOn: isOn, amounts: $0) }
+        }
+        guard !MemberGates.isGuest(source) else { return nil }
+        return .toggleLike(isOn: isOn) { [weak self, weak source] in
+            guard let self, let source else { return }
+            stakes.stake(.likes(WalletStore.Policy.defaultStakeAmount), on: postID, from: source)
+        }
     }
 
     /// The stake menu for `postID` raised from anywhere — a post's long-press

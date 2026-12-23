@@ -169,6 +169,19 @@ public enum SnapActionColumn {
 
     // MARK: - The like pill (#669)
 
+    /// What VoiceOver reads on a ♥ pill: "Like", its value, and — a like
+    /// being free and one per viewer (#3095, the economy paused) — selected
+    /// once liked, with no word of a stake.
+    @MainActor public static func readLike(_ button: UIButton, count: Int64?, staked: Int, chargesLikes: Bool) {
+        button.accessibilityLabel = "Like"
+        button.accessibilityValue = likeAccessibilityValue(likeCount: count, staked: chargesLikes ? staked : 0)
+        if !chargesLikes, staked > 0 {
+            button.accessibilityTraits.insert(.selected)
+        } else {
+            button.accessibilityTraits.remove(.selected)
+        }
+    }
+
     /// "1.2K likes, you staked 3 points" — the post's count when it is shown,
     /// the viewer's stake when there is any. Nil when there is neither.
     public static func likeAccessibilityValue(likeCount: Int64?, staked: Int) -> String? {

@@ -627,6 +627,10 @@ final class AppContainer {
     /// about a feed spend because both surfaces hold this same object.
     private(set) lazy var walletStore: WalletStore = makeWalletStore()
 
+    /// What every ♥ gives through (#3095, `AppContainer+Likes`): the wallet
+    /// with `-economy`, free likes while the economy is paused.
+    private(set) lazy var likes: any WalletStaking = makeLikes()
+
     /// Reads the member's wallet from the server at the moments it can have
     /// moved (#1098); started once, from the scene.
     var walletServerSync: WalletServerSync?
@@ -642,7 +646,8 @@ final class AppContainer {
     private(set) lazy var likeOutbox = LikeOutbox(scope: storageScope)
     /// `wallet.Stake`, as the signed-in account.
     private(set) lazy var likeStaking: WalletLikeStaking = makeLikeStaking()
-    /// Commits `likeOutbox`; started with `walletStore`.
+    /// Commits `likeOutbox`, started with `walletStore` — or, the economy
+    /// paused, the free likes' own outbox, started with `likes`.
     var likeOutboxSender: LikeOutboxSender?
     /// Likes the server did not take (#1775), in the viewer's words: sent by
     /// `likeOutboxSender` on the main actor, heard by the shell

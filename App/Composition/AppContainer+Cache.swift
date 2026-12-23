@@ -69,9 +69,9 @@ extension AppContainer {
         // reads and observes it.
         postBookmarks.facts = store
         entityFollowSubscription = store.follow(followGraphEvents)
-        // Every point the viewer stakes, from any surface, moves the post's
-        // count (and every undo or refund moves it back).
-        walletStakeLikes = WalletStakeLikes(wallet: walletStore, entities: store, scope: storageScope)
+        // Every like the viewer gives, from any surface, moves the post's
+        // count (and every take-back, undo or refund moves it back).
+        walletStakeLikes = WalletStakeLikes(wallet: likes, entities: store, scope: storageScope)
         // Rebuilt from the device at a cold start, and a delete reaches the
         // device's lists (`restoreEntitiesFromDevice`).
         entityDeviceBacking = feedLocalCache.map { EntityDeviceBacking(entities: store, cache: $0) }

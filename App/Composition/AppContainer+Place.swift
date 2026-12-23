@@ -26,7 +26,7 @@ extension AppContainer {
             videoPlayback: videoPlayback,
             // The same balance the map's toolbar shows under the page, and the
             // same sheet: one wallet instance app-wide.
-            wallet: walletStore,
+            wallet: likes,
             makeWalletSheet: { [unowned self] in self.makeWalletSheet() },
             showsBalance: { [unowned self] in self.memberGate.isMember },
             entities: entityStore,
