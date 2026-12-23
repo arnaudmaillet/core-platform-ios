@@ -59,9 +59,12 @@ extension MapsViewController {
     /// Whether a viewer sees the locked guest showcase: a guest whose location
     /// is not allowed. Members are never locked, and neither is a map with no
     /// locator (`permission` nil): without the card there would be no way out.
-    /// Pure, for tests.
-    static func guestLocationLocked(isMember: Bool, permission: LocationPermission?) -> Bool {
-        guard !isMember, let permission else { return false }
+    /// No one is while every country is open (#3097): a guest sees the whole
+    /// map, and location only finds where they are. Pure, for tests.
+    static func guestLocationLocked(
+        isMember: Bool, permission: LocationPermission?, opensEveryCountry: Bool = false
+    ) -> Bool {
+        guard !isMember, !opensEveryCountry, let permission else { return false }
         return permission != .allowed
     }
 
@@ -76,7 +79,10 @@ extension MapsViewController {
     /// interaction, the pills and the compass. Unlocking fades the veil out
     /// and flies to the current country once it is known.
     func updateGuestLock(animated: Bool) {
-        let locked = Self.guestLocationLocked(isMember: isMember(), permission: locator?.permission)
+        let locked = Self.guestLocationLocked(
+            isMember: isMember(), permission: locator?.permission,
+            opensEveryCountry: countryAccess?.opensEveryCountry ?? false
+        )
         // The ceiling, whatever else changed (#1907): a guest without location
         // roams the world at country level; everyone else is unlocked.
         depthClamp.ceiling = locked ? .country : .unlocked

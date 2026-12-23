@@ -42,7 +42,9 @@ extension MapsViewController {
     /// tile and the stake menu are the Shop's doors. A row takes you to its
     /// country: back to the map, then there.
     func presentCountryShop() {
-        guard let countryAccess, presentedViewController == nil, let navigationController,
+        // No Shop while nothing is sold (#3096, #3097): the hook stays on the map.
+        guard let countryAccess, !countryAccess.opensEveryCountry, presentedViewController == nil,
+              let navigationController,
               navigationController.topViewController === self, transitionCoordinator == nil else { return }
         let media = ShopMedia(images: imagePipeline, videos: videoPool)
         let shop = CountryShopViewController.storefront(
@@ -164,7 +166,8 @@ extension MapsViewController {
             switchOffer(open, to: country)
             return
         }
-        guard let countryAccess, presentedViewController == nil else { return }
+        // An open country is offered to no one (#3097).
+        guard let countryAccess, !countryAccess.opensEveryCountry, presentedViewController == nil else { return }
         offerState.opening(from: { canvas.camera })
         countryLayer.select(country.code)
         let sheet = CountryUnlockSheetViewController(country: country, access: countryAccess)

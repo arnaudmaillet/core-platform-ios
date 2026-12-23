@@ -16,6 +16,22 @@ struct GuestMapLockTests {
         #expect(!MapsViewController.guestLocationLocked(isMember: true, permission: .allowed))
     }
 
+    /// Every country open (#3097, the economy paused): a guest is never
+    /// locked, whatever the location says; the map keeps its locate button.
+    @Test func noGuestIsLockedWhileEveryCountryIsOpen() {
+        let access = OpenCountryAccess(locator: nil)
+        for permission in [LocationPermission.notAsked, .denied, .allowed] {
+            for isMember in [true, false] {
+                #expect(!MapsViewController.guestLocationLocked(
+                    isMember: isMember, permission: permission, opensEveryCountry: access.opensEveryCountry
+                ))
+            }
+            #expect(MapsViewController.locationControlsFace(
+                permission: permission, guestLocked: false, hasNoOpenCountry: access.hasNoOpenCountry
+            ) == .button(permission))
+        }
+    }
+
     /// Without a locator there is no card, so no way out: never locked.
     @Test func noLocatorMeansNoLock() {
         #expect(!MapsViewController.guestLocationLocked(isMember: false, permission: nil))
