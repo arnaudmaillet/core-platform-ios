@@ -421,6 +421,10 @@ final class MapboxCanvasView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        // The page's ground, under a map that has drawn nothing yet (the cold
+        // start) or dips on a far move (`dip`): never the black behind the
+        // canvas (#3135).
+        backgroundColor = .systemBackground
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: MapboxCanvasView, _) in
             view.onAppearance?()
         }

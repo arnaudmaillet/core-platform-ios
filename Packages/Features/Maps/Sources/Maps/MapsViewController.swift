@@ -409,6 +409,11 @@ final class MapsViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Behind the map, black in both appearances (#3135): what shows round
+        // it as it steps back under a flight, as round the tab slide. The
+        // canvas has a ground of its own (`MapboxCanvasView`), so a map not
+        // drawn yet shows none of it.
+        view.backgroundColor = .black
         #if DEBUG
         installIconDebugHUD()
         installNavigationSweep()
