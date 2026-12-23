@@ -18,7 +18,7 @@ extension ChatFeatureBuilder {
             viewModel: model, imagePipeline: imagePipeline, avatars: connections, relations: relations
         )
         let sheet = UINavigationController(rootViewController: screen)
-        sheet.modalPresentationStyle = .pageSheet
+        sheet.adoptSheet()
         // One detent, large: the sheet never changes height while it is up,
         // so it covers the screen from the moment it presents.
         sheet.sheetPresentationController?.detents = [.large()]
