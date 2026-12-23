@@ -57,6 +57,15 @@ extension AppContainer {
         CountryAtlas.shared.postArea(latitude: latitude, longitude: longitude)
     }
 
+    /// The author's exact places held back until they left (#3104): the
+    /// mock's, until core-platform-backend#1014.
+    var placeReleases: (any PostPlaceReleasing)? {
+        #if MOCK_BACKEND
+        if environment.isMock { return MockPostPlaceReleases(store: mockBackend.postStore) }
+        #endif
+        return nil
+    }
+
     private static var knownCities: [PostPlaceArea] {
         #if MOCK_BACKEND
         return MockWorldSeed.placeCities

@@ -32,7 +32,9 @@ struct PostPlaceGate: Sendable {
         point.lat = sent.latitude
         point.lng = sent.longitude
         request.location = point
-        if serverKeepsLevels { PostPlaceWire.write(sent.level, to: &request) }
+        if serverKeepsLevels {
+            PostPlaceWire.write(sent.level, waitsForDeparture: rules.waits(choice), to: &request)
+        }
     }
 
     /// The rules `author` publishes under; nil when they could not be read.

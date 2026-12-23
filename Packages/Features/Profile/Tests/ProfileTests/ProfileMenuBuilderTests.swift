@@ -231,6 +231,25 @@ struct ProfileMenuBuilderTests {
         #expect(rows.map(\.title) == ["Edit post", "Delete post"])
     }
 
+    /// An exact place still held back says until when, and settles it (#3104).
+    @Test func aHeldExactPlaceIsSettledFromItsPostsMenu() throws {
+        let taps = Taps()
+        let rows = ProfileMenuBuilder.galleryMenuActions(
+            isViewerPost: true, canReport: false,
+            heldPlace: .heldPlace(
+                until: Date().addingTimeInterval(3_600),
+                showNow: { taps.fired.append("now") }, keepAround: { taps.fired.append("keep") }
+            ),
+            onDelete: {}, onReport: {}
+        )
+        #expect(rows.map(\.title) == ["Edit post", "Exact place", "Delete post"])
+        let own = try #require(PostCardMenu.menu(for: rows)?.children.first as? UIMenu)
+        let held = try #require(own.children.compactMap { $0 as? UIMenu }.first)
+        #expect(held.subtitle?.hasPrefix("Around the neighbourhood until ") == true)
+        for row in held.children { (row as? UIAction)?.performWithSender(nil, target: nil) }
+        #expect(taps.fired == ["now", "keep"])
+    }
+
     @Test func someoneElsesPostOffersReportWhereTheScreenCanFile() {
         let reportable = ProfileMenuBuilder.galleryMenuActions(isViewerPost: false, canReport: true, onDelete: {}, onReport: {})
         let unreportable = ProfileMenuBuilder.galleryMenuActions(isViewerPost: false, canReport: false, onDelete: {}, onReport: {})

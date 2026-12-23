@@ -257,6 +257,76 @@ struct PostPlaceChooserTests {
         #expect(sheet.debugLevels == [.neighbourhood, .precise, .offMap])
     }
 
+    // MARK: - After I leave (#3104)
+
+    @Test func anExactPlaceWhereTheAuthorIsWaitsUntilTheyLeft() async throws {
+        let rig = try makeRig(area: nil)
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        #expect(!chooser.offersToWait, "nothing exact to hold back")
+        await chooser.choose(.precise)
+        #expect(chooser.offersToWait && chooser.choice.waitsForDeparture, "on by default")
+        #expect(chooser.debugRowValue == "Skatepark de Bercy, in 3 hours")
+        #expect(chooser.copy.waitDetail
+            == "Appears at the exact place in about 3 hours. Until then, around Paris.")
+        chooser.wait(false)
+        #expect(!chooser.choice.waitsForDeparture && chooser.debugRowValue == "Skatepark de Bercy")
+        await chooser.choose(.neighbourhood)
+        await chooser.choose(.precise)
+        #expect(!chooser.choice.waitsForDeparture, "switched back on by itself")
+    }
+
+    @Test func aPlacePickedElsewhereShowsNoSwitch() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: 45.76, longitude: 4.83, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        await chooser.choose(.precise)
+        #expect(!chooser.offersToWait && !chooser.choice.waitsForDeparture)
+        // A draft that waited goes on waiting while nothing says they left.
+        rig.device.place = nil
+        let waiting = PostPlaceChoice(place: Self.gate, level: .precise, waitsForDeparture: true)
+        #expect(rig.chooser(startingAt: waiting).choiceToPublish().waitsForDeparture)
+        // Taken up elsewhere, its author has left: it no longer waits.
+        rig.device.place = PostPlace(latitude: 45.76, longitude: 4.83, origin: .device)
+        #expect(!rig.chooser(startingAt: waiting).choiceToPublish().waitsForDeparture)
+        // Nor where the device is unknown.
+        rig.device.place = nil
+        let unknown = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        await unknown.choose(.precise)
+        #expect(!unknown.offersToWait)
+    }
+
+    @Test func aServerThatCannotHoldItBackIsNotOfferedTheSwitch() async throws {
+        let today = PostPlaceRules(isMinor: false, isCityLevel: false, isGhost: false, serverKeepsLevels: false)
+        let rig = try makeRig(rules: today)
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        await chooser.choose(.precise)
+        #expect(!chooser.offersToWait && !chooser.choice.waitsForDeparture)
+    }
+
+    /// Once the post went out, the device's moves change nothing of it.
+    @Test func nothingFollowsTheDeviceOnceThePostIsOut() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        await chooser.choose(.precise)
+        let sent = chooser.choiceToPublish()
+        rig.device.place = PostPlace(latitude: 45.76, longitude: 4.83, origin: .device)
+        rig.device.onChange?()
+        #expect(chooser.choice == sent && sent.waitsForDeparture)
+    }
+
+    /// Exact again after a post that didn't go out: it waits again.
+    @Test func aChoiceAfterAFailedPostWaitsAgain() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        #expect(!chooser.choiceToPublish().waitsForDeparture)
+        await chooser.choose(.precise)
+        #expect(chooser.choiceToPublish().waitsForDeparture)
+    }
+
     // MARK: - The ceilings
 
     @Test func refusedLevelsStayWithTheirReason() async throws {

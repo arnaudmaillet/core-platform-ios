@@ -184,6 +184,27 @@ struct PostPlaceRulesTests {
         #expect(rules().sent(sea, in: Self.areas) == nil, "off the map, never at its own point")
     }
 
+    // MARK: - After I leave (#3104)
+
+    @Test func anExactPlaceHeldBackIsNeverExactOnAServerThatCannotHoldIt() throws {
+        let waiting = PostPlaceChoice(place: Self.gate, level: .precise, waitsForDeparture: true)
+        #expect(rules().publishedLevel(of: waiting) == .precise && rules().waits(waiting))
+        let today = rules(keepsLevels: false)
+        #expect(today.publishedLevel(of: waiting) == .neighbourhood && !today.waits(waiting))
+        let sent = try #require(today.sent(waiting, in: Self.areas))
+        #expect(sent.level == .neighbourhood && sent.latitude != Self.gate.latitude)
+        // Nothing to hold back at another level.
+        #expect(!rules(isMinor: true).waits(waiting))
+        #expect(!rules().waits(PostPlaceChoice(place: Self.gate, level: .city, waitsForDeparture: true)))
+        let now = PostPlaceChoice(place: Self.gate, level: .precise)
+        #expect(now.intentContent != waiting.intentContent)
+    }
+
+    @Test func aDraftKeptBeforeTheWaitStillOpens() throws {
+        let kept = Data(#"{"level":"city"}"#.utf8)
+        #expect(try JSONDecoder().decode(PostPlaceChoice.self, from: kept) == PostPlaceChoice(level: .city))
+    }
+
     // MARK: - Drafts and retries
 
     @Test func aChoiceSurvivesADraft() throws {

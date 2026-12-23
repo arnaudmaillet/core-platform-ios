@@ -42,6 +42,9 @@ protocol ProfileRelationActionsHost: UIViewController {
 @MainActor
 final class ProfileRelationActions {
     private unowned let host: any ProfileRelationActionsHost
+    /// The viewer's own exact places still held back (#3104). Nil on a
+    /// server that holds none.
+    var placeReleases: (any PostPlaceReleasing)?
 
     init(host: any ProfileRelationActionsHost) {
         self.host = host
@@ -324,10 +327,24 @@ final class ProfileRelationActions {
         ProfileMenuBuilder.galleryMenuActions(
             isViewerPost: host.viewModel.isViewerPost(by: context.authorID),
             canReport: host.viewModel.canReportPost(by: context.authorID),
+            heldPlace: heldPlaceAction(for: context.post.id),
             // At once, with Undo in the toast (#957) — no confirmation sheet.
             onDelete: { [weak self] in self?.host.viewModel.deletePost(context.post.id) },
             onReport: { [weak self] in self?.presentPostReportReasons(for: context) }
         )
+    }
+
+    private func heldPlaceAction(for post: PostID) -> PostCardMenuAction? {
+        guard let placeReleases, let date = placeReleases.exactPlaceDate(of: post) else { return nil }
+        return .heldPlace(until: date, showNow: { [weak self] in
+            placeReleases.showExactPlace(of: post)
+            guard let host = self?.host else { return }
+            Feedback.success("Shown at the exact place", symbol: AppSymbol.mappin.name(role: .mark), from: host)
+        }, keepAround: { [weak self] in
+            placeReleases.keepAroundNeighbourhood(post)
+            guard let host = self?.host else { return }
+            Feedback.success("Kept around the neighbourhood", symbol: AppSymbol.mappin.name(role: .mark), from: host)
+        })
     }
 
     /// The same question, asked of a post instead of the profile — and asked by

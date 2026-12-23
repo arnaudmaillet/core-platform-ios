@@ -22,6 +22,13 @@ struct PostPlaceWireTests {
         }
     }
 
+    @Test func aRequestAsksForItsExactPlaceToWait() {
+        var request = Post_V1_CreatePostRequest()
+        #expect(!PostPlaceWire.waitsForDeparture(in: request))
+        PostPlaceWire.write(.precise, waitsForDeparture: true, to: &request)
+        #expect(PostPlaceWire.waitsForDeparture(in: request) && PostPlaceWire.level(in: request) == .precise)
+    }
+
     @Test func aPinSaysWhichCityItStandsFor() throws {
         var pin = GeoDiscovery_V1_RadarPin()
         pin.postID = "p"

@@ -104,6 +104,9 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         /// The gallery menus' "Turn on / off notifications" (#2715): the
         /// app's one store, nil while `-post-comment-bell` is off.
         public var commentFollows: PostCommentFollowStore?
+        /// The viewer's exact places held back until they left (#3104). Nil
+        /// on a server that holds none.
+        public var placeReleases: (any PostPlaceReleasing)?
 
         public init(
             repository: any ProfileFeatureRepository,
@@ -133,7 +136,8 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             followEvents: FollowGraphEvents,
             onPostDeleted: @escaping @MainActor (PostID) -> Void,
             viewerEvents: ViewerEvents,
-            commentFollows: PostCommentFollowStore?
+            commentFollows: PostCommentFollowStore?,
+            placeReleases: (any PostPlaceReleasing)?
         ) {
             self.repository = repository
             self.reporting = reporting
@@ -163,6 +167,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             self.onPostDeleted = onPostDeleted
             self.viewerEvents = viewerEvents
             self.commentFollows = commentFollows
+            self.placeReleases = placeReleases
         }
     }
 
@@ -245,6 +250,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
     private let viewerEvents: ViewerEvents
     /// The gallery menus' notifications row (#2715); nil: none.
     private let commentFollows: PostCommentFollowStore?
+    private let placeReleases: (any PostPlaceReleasing)?
 
     public init(dependencies: Dependencies) {
         presence = dependencies.presence
@@ -276,6 +282,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         onPostDeleted = dependencies.onPostDeleted
         viewerEvents = dependencies.viewerEvents
         commentFollows = dependencies.commentFollows
+        placeReleases = dependencies.placeReleases
         cache.observe(followEvents)
     }
 
@@ -380,6 +387,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         controller.feedHero = openFeedHero
         controller.staking = makeCardStaking()
         controller.commentFollows = commentFollows
+        controller.relationActions.placeReleases = placeReleases
         return controller
     }
 
@@ -458,6 +466,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         controller.feedHero = openFeedHero
         controller.staking = makeCardStaking()
         controller.commentFollows = commentFollows
+        controller.relationActions.placeReleases = placeReleases
         return controller
     }
 

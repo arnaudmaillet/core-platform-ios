@@ -42,10 +42,26 @@ public struct PostPlaceChoice: Sendable, Equatable, Hashable, Codable {
     /// Nil: none known (yet). The post publishes off the map.
     public var place: PostPlace?
     public var level: PostPlacePrecision
+    /// "Show it after I leave" (#3104): an exact place first shows around its
+    /// neighbourhood, and becomes exact `departureDelay` later, by the
+    /// server's clock. Means nothing at another level.
+    public var waitsForDeparture: Bool
 
-    public init(place: PostPlace? = nil, level: PostPlacePrecision = .standard) {
+    /// How long an exact place waits for its author to have gone.
+    public static let departureDelay: TimeInterval = 3 * 60 * 60
+
+    public init(place: PostPlace? = nil, level: PostPlacePrecision = .standard, waitsForDeparture: Bool = false) {
         self.place = place
         self.level = level
+        self.waitsForDeparture = waitsForDeparture
+    }
+
+    /// A draft kept before the wait existed has none.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        place = try values.decodeIfPresent(PostPlace.self, forKey: .place)
+        level = try values.decode(PostPlacePrecision.self, forKey: .level)
+        waitsForDeparture = try values.decodeIfPresent(Bool.self, forKey: .waitsForDeparture) ?? false
     }
 
     /// The author wants the post on no map.
@@ -55,6 +71,7 @@ public struct PostPlaceChoice: Sendable, Equatable, Hashable, Codable {
     /// another level, is another post. Empty when nothing is sent.
     public var intentContent: String {
         guard let place, level != .offMap else { return "" }
-        return "\(level.rawValue):\(place.latitude),\(place.longitude)"
+        let wait = level == .precise && waitsForDeparture ? "+wait" : ""
+        return "\(level.rawValue)\(wait):\(place.latitude),\(place.longitude)"
     }
 }

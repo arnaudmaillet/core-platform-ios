@@ -26,7 +26,19 @@ struct PostPlaceCopy {
     var value: String {
         if choice.level == .offMap || rules.published(choice.level) == .offMap { return Self.offMap }
         guard choice.place != nil else { return Self.addPlace }
-        return value(at: rules.published(choice.level)) ?? Self.offMap
+        let place = value(at: rules.published(choice.level)) ?? Self.offMap
+        return rules.waits(choice) ? place + ", in 3 hours" : place
+    }
+
+    static let waitTitle = "Show it after I leave"
+
+    /// Under the switch: what happens, whatever it is set to.
+    var waitDetail: String {
+        guard rules.waits(choice), let around = value(at: .neighbourhood) else {
+            return "Others see the exact place as soon as you post."
+        }
+        return "Appears at the exact place in about 3 hours. Until then, "
+            + around.prefix(1).lowercased() + around.dropFirst() + "."
     }
 
     /// What the preview shows, in one sentence.
@@ -37,7 +49,8 @@ struct PostPlaceCopy {
         case .neighbourhood:
             let around = value(at: .neighbourhood) ?? ""
             return "Your post will appear " + around.prefix(1).lowercased() + around.dropFirst()
-        case .precise: return "Your post will appear at the exact place"
+        case .precise:
+            return "Your post will appear at the exact place" + (rules.waits(choice) ? " in about 3 hours" : "")
         case .city, .country:
             guard let name = value(at: rules.published(choice.level)) else {
                 return "Your post won't appear on the map"

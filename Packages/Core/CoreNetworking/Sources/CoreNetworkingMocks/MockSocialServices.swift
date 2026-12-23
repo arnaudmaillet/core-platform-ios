@@ -927,7 +927,7 @@ public final class MockSocialServices: @unchecked Sendable {
                 let hydrate = lock.withLock { embedHydration }
                 PostEmbedWire.write(hydrate?(embed) ?? embed, to: &view)
             }
-            if let location = draft.sharedLocation { view.location = location }
+            if let location = draft.sharedLocation(at: postStore?.nowMS ?? .max) { view.location = location }
             return .success(view)
         }
 

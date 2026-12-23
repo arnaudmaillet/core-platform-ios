@@ -196,6 +196,25 @@ struct PostPlacePublishTests {
         #expect(!rig.bff.recordedRequests.contains { $0.path.hasSuffix("/GetProfileById") })
     }
 
+    // MARK: - After I leave (#3104)
+
+    /// The server that can hold an exact place back is told to; one that
+    /// can't is never sent it.
+    @Test(arguments: Kind.allCases)
+    func anExactPlaceWaitsOnTheServerOrStaysAround(_ kind: Kind) async throws {
+        let waiting = PostPlaceChoice(place: Self.gate, level: .precise, waitsForDeparture: true)
+        let holding = rig()
+        try await publish(kind, waiting, on: holding)
+        expect(holding, sent: .precise, "\(kind)")
+        #expect(PostPlaceWire.waitsForDeparture(in: try #require(holding.requests.all.last)))
+        let today = rig(keepsLevels: false)
+        try await publish(kind, waiting, on: today)
+        expect(today, sent: .neighbourhood, "\(kind) on today's server")
+        // Without the wait, nothing asks for one.
+        try await publish(kind, PostPlaceChoice(place: Self.gate, level: .precise), on: holding)
+        #expect(!PostPlaceWire.waitsForDeparture(in: try #require(holding.requests.all.last)))
+    }
+
     // MARK: - The real server
 
     /// It holds a bare point: City and Country would show on a street, so

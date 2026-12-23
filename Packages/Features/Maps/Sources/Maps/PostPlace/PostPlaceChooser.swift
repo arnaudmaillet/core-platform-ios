@@ -1,3 +1,4 @@
+import CoreLocation
 import CoreModels
 import CoreStorage
 import MapsInterface
@@ -51,6 +52,10 @@ final class PostPlaceChooser: PostPlaceChoosing {
     /// The sheet, while it is up: told of every change.
     var onRefresh: (() -> Void)?
 
+    /// "Show it after I leave" as the author left it; on until they say no.
+    private var wantsToWait = true
+    /// The draft this started from was waiting.
+    private var keptWait = false
     /// The post went out once: its place is settled (`choiceToPublish`).
     private var isSettled = false
     private let row = PostPlaceRowView()
@@ -68,10 +73,13 @@ final class PostPlaceChooser: PostPlaceChoosing {
         self.dependencies = dependencies
         rules = dependencies.firstRules
         self.choice = choice ?? Self.freshChoice(dependencies)
+        takeTheWait(of: self.choice)
         followThePost()
+        settleTheWait()
         nameThePlace()
         dependencies.locator.onChange = { [weak self] in
             self?.followThePost()
+            self?.settleTheWait()
             self?.refresh()
         }
         viewerObserver = dependencies.viewerEvents.onViewerChange { [weak self] in self?.reloadRules() }
@@ -105,11 +113,17 @@ final class PostPlaceChooser: PostPlaceChoosing {
     func restore(_ choice: PostPlaceChoice?) {
         isSettled = false
         awaitsExactPlace = false
-        self.choice = choice ?? Self.freshChoice(dependencies)
+        let start = choice ?? Self.freshChoice(dependencies)
+        takeTheWait(of: start)
+        self.choice = start
         followThePost()
+        settleTheWait()
     }
 
-    func postDidChange() { followThePost() }
+    func postDidChange() {
+        followThePost()
+        settleTheWait()
+    }
 
     func choiceToPublish() -> PostPlaceChoice {
         isSettled = true
@@ -133,6 +147,7 @@ final class PostPlaceChooser: PostPlaceChoosing {
         if awaitsExactPlace { next.level = .precise }
         awaitsExactPlace = false
         choice = next
+        settleTheWait()
         refresh()
     }
 
@@ -163,11 +178,52 @@ final class PostPlaceChooser: PostPlaceChoosing {
                 return
             }
             choice = PostPlaceChoice(place: exact, level: .precise)
+            settleTheWait()
             return
         }
         choice.level = level
+        settleTheWait()
         dependencies.defaults.remember(level)
         refresh()
+    }
+
+    // MARK: - After I leave (#3104)
+
+    /// Within this of the device, the post's place is where its author is:
+    /// the device's own position is kilometres wide.
+    static let hereMetres: CLLocationDistance = 5_000
+
+    /// Whether the sheet offers "Show it after I leave": an exact place,
+    /// where the author is now, on a server that can hold it back. A place
+    /// picked elsewhere gives nothing away.
+    var offersToWait: Bool {
+        guard rules.serverKeepsLevels, rules.published(choice.level) == .precise,
+              let place = choice.place else { return false }
+        // Nothing says the author left since the draft was kept.
+        guard let device = dependencies.locator.place else { return keptWait || place.origin == .device }
+        let gap = CLLocation(latitude: place.latitude, longitude: place.longitude)
+            .distance(from: CLLocation(latitude: device.latitude, longitude: device.longitude))
+        return gap <= Self.hereMetres
+    }
+
+    func wait(_ isOn: Bool) {
+        isSettled = false
+        wantsToWait = isOn
+        settleTheWait()
+        refresh()
+    }
+
+    private func takeTheWait(of choice: PostPlaceChoice) {
+        keptWait = choice.level == .precise && choice.waitsForDeparture
+        wantsToWait = choice.level != .precise || choice.waitsForDeparture
+    }
+
+    /// On where it is offered, until the author switches it off; never after
+    /// the post went out, or a retry would be another post.
+    private func settleTheWait() {
+        guard !isSettled else { return }
+        let waits = offersToWait && wantsToWait
+        if choice.waitsForDeparture != waits { choice.waitsForDeparture = waits }
     }
 
     // MARK: - The names
@@ -204,6 +260,7 @@ final class PostPlaceChooser: PostPlaceChoosing {
             #endif
             self?.rules = read
             self?.knowsRules = true
+            self?.settleTheWait()
             self?.nameThePlace()
             self?.refresh()
         }

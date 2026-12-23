@@ -25,10 +25,12 @@ import UIKit
 /// off, with the reason (`PostPlaceRules.cap`); one the server can't hold is
 /// absent.
 final class PostPlaceSheetViewController: UIViewController {
-    private enum Section: Hashable { case levels, place }
+    private enum Section: Hashable { case levels, wait, place }
 
     private enum Item: Hashable {
         case level(PostPlacePrecision)
+        /// "Show it after I leave" (#3104).
+        case wait
         case changePlace
         /// Settings → Location Sharing, when it is what refuses a level.
         case locationSharing
@@ -145,8 +147,9 @@ final class PostPlaceSheetViewController: UIViewController {
 
     private func applySnapshot(animated: Bool) {
         var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
-        snapshot.appendSections([.levels, .place])
+        snapshot.appendSections(chooser.offersToWait ? [.levels, .wait, .place] : [.levels, .place])
         snapshot.appendItems(levels.map(Item.level), toSection: .levels)
+        if chooser.offersToWait { snapshot.appendItems([.wait], toSection: .wait) }
         snapshot.appendItems([.changePlace], toSection: .place)
         if isRefusedByTheProfile { snapshot.appendItems([.locationSharing], toSection: .place) }
         if needsLocation { snapshot.appendItems([.appSettings], toSection: .place) }
@@ -202,7 +205,7 @@ final class PostPlaceSheetViewController: UIViewController {
             guard let self else { return }
             let section = dataSource.sectionIdentifier(for: indexPath.section)
             cell.tag = section == .levels ? Self.levelsFooterTag : 0
-            show(section == .levels ? levelsFooter : PostPlaceCopy.footer, in: cell)
+            show(section == .levels ? levelsFooter : section == .place ? PostPlaceCopy.footer : nil, in: cell)
         }
         dataSource.supplementaryViewProvider = { list, kind, indexPath in
             kind == UICollectionView.elementKindSectionHeader
@@ -244,6 +247,7 @@ final class PostPlaceSheetViewController: UIViewController {
     }
 
     private func configureAction(_ cell: UICollectionViewListCell, for item: Item) {
+        if item == .wait { return configureWait(cell) }
         var content = UIListContentConfiguration.cell()
         switch item {
         case .changePlace:
@@ -256,11 +260,30 @@ final class PostPlaceSheetViewController: UIViewController {
         case .appSettings:
             content.text = "Turn on location in Settings"
             content.image = AppSymbol.location.image(role: .control)
-        case .level: break
+        case .level, .wait: break
         }
         content.imageProperties.tintColor = .label
         cell.contentConfiguration = content
         cell.accessories = item == .appSettings ? [] : [.disclosureIndicator()]
+    }
+
+    private func configureWait(_ cell: UICollectionViewListCell) {
+        var content = UIListContentConfiguration.subtitleCell()
+        content.text = PostPlaceCopy.waitTitle
+        content.secondaryText = chooser.copy.waitDetail
+        content.secondaryTextProperties.color = .secondaryLabel
+        cell.contentConfiguration = content
+        let toggle = UISwitch()
+        toggle.isOn = chooser.choice.waitsForDeparture
+        toggle.accessibilityLabel = PostPlaceCopy.waitTitle
+        toggle.addAction(UIAction { [weak self] action in
+            guard let toggle = action.sender as? UISwitch else { return }
+            self?.chooser.wait(toggle.isOn)
+        }, for: .valueChanged)
+        cell.accessories = [
+            .customView(configuration: .init(customView: toggle, placement: .trailing(displayed: .always)))
+        ]
+        cell.accessibilityIdentifier = "postPlace.wait"
     }
 
     private func changePlace() {
@@ -288,6 +311,7 @@ extension PostPlaceSheetViewController: UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         switch dataSource.itemIdentifier(for: indexPath) {
         case .level(let level): return chooser.rules.cap(on: level) == nil
+        case .wait: return false
         default: return true
         }
     }
@@ -309,7 +333,7 @@ extension PostPlaceSheetViewController: UICollectionViewDelegate {
             navigationController?.pushViewController(chooser.dependencies.makeLocationSharing(), animated: true)
         case .appSettings:
             chooser.dependencies.openAppSettings()
-        case nil:
+        case .wait, nil:
             break
         }
     }

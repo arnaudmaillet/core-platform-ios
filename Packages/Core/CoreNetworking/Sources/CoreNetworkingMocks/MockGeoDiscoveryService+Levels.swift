@@ -46,11 +46,13 @@ extension MockGeoDiscoveryService {
         )
     }
 
-    /// A post published this session (#2216, #3101), of any kind.
+    /// A post published this session (#2216, #3101), of any kind. An exact
+    /// place held back (#3104) shows around its neighbourhood, to its author
+    /// too: their map says what others see.
     func shown(_ record: MockPostStore.DraftRecord, to readers: [String]) -> PostPlacePoint? {
-        guard let place = record.place else { return nil }
+        guard let place = record.place, let level = record.level(at: postStore?.nowMS ?? .max) else { return nil }
         return shown(
-            by: record.profileID, at: place.level, latitude: place.latitude, longitude: place.longitude,
+            by: record.profileID, at: level, latitude: place.latitude, longitude: place.longitude,
             to: readers
         )
     }
