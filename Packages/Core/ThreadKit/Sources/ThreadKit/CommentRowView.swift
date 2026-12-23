@@ -23,10 +23,10 @@ import VoiceKitUI
 /// face, and nothing here has a third "loading" state — a missing URL, a
 /// slow network, and a failed fetch all leave the same disc standing.
 ///
-/// Interactions, all host-wired seams:
-/// - avatar tap → the author's profile (the outbound push lifecycle).
-/// - row tap → the composer's reply state, bound to this thread.
-/// - long press → the native context menu (share / block / report).
+/// Interactions, all host-wired seams: avatar tap → the author's profile;
+/// a leftward swipe → the reply (`onReply`, `CommentRowView+ReplySwipe`, #3043);
+/// row tap → a failed send again (`onRetry`) and nothing else; long press →
+/// the native context menu (reply / share / block / report).
 ///
 /// A comment's ATTACHMENT (#2309) is drawn by kind in a slot between the
 /// header and the body — see `showAttachment`.
@@ -124,8 +124,10 @@ public final class CommentRowView: UIView {
     /// local optimistic toggle — the bookmark posture; comment.v1 carries
     /// no like API yet).
     public var onLikeTap: (() -> Void)?
-    /// Row tapped — enter the composer's reply state for this thread.
-    public var onReplyTap: (() -> Void)?
+    /// The reply (#3043): the swipe, the menu's Reply, VoiceOver's. Nil: the row can't be answered.
+    public var onReply: (() -> Void)? { didSet { refreshReplyAccessibility() } }
+    /// Row tapped: a failed send again. A tap does nothing else (#3043).
+    public var onRetry: (() -> Void)?
     /// Context-menu actions. Share presents the system sheet. Block and
     /// report are seams with no comment moderation backend yet
     /// (`ReportSubject` has no comment case) — and ⚠️ an unset seam is NOT
@@ -159,19 +161,16 @@ public final class CommentRowView: UIView {
             row.refreshTypeDrivenGeometry()
         }
 
-        // The avatar's tap outranks the row's (recognizers resolve to the
-        // deepest view); everything else on the row is the reply trigger.
-        // The caption's face has the contract's tap and hold instead.
+        // The avatar's tap outranks the row's (the deepest view wins). The
+        // caption's face has the contract's tap and hold instead.
         avatarView.isUserInteractionEnabled = true
         if !marksAuthor {
             avatarView.addGestureRecognizer(
                 UITapGestureRecognizer(target: self, action: #selector(avatarTapped))
             )
         }
-        // The row's reply tap is FILTERED (see the gesture delegate):
-        // touches on the avatar or any control (the like button) keep
-        // their own actions exclusive — without the filter the row tap
-        // fires alongside them.
+        // The row's tap is FILTERED (see the gesture delegate): the avatar
+        // and any control (the like button) keep their own actions.
         let rowTap = UITapGestureRecognizer(target: self, action: #selector(rowTapped))
         rowTap.delegate = self
         addGestureRecognizer(rowTap)
@@ -453,7 +452,9 @@ public final class CommentRowView: UIView {
         }
         onAvatarTap = nil
         onLikeTap = nil
-        onReplyTap = nil
+        onReply = nil
+        onRetry = nil
+        resetReplySwipe()
         onShare = nil
         onBlock = nil
         onReport = nil
@@ -650,7 +651,7 @@ public final class CommentRowView: UIView {
             [weak self] _ in self?.onShare?()
         }
         let moderation: [UIMenuElement] = Self.moderationMenu(onBlock: onBlock, onReport: onReport).map { [$0] } ?? []
-        return review + [share] + moderation
+        return replyMenuElements() + review + [share] + moderation
     }
 
     /// Fetches the picture and draws it over the monogram — off the main
@@ -671,7 +672,7 @@ public final class CommentRowView: UIView {
     }
 
     @objc private func avatarTapped() { onAvatarTap?() }
-    @objc private func rowTapped() { onReplyTap?() }
+    @objc private func rowTapped() { onRetry?() }
 
     /// Renders the like control's state: the Points heart, the button's own filled glyph in its colour,
     /// when liked (#1128; no overlay since #1186); the quiet outline otherwise. The counter shows only a
@@ -1159,6 +1160,7 @@ public final class CommentCell: UICollectionViewCell {
         super.init(frame: frame)
         row.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(row)
+        row.attachReplySwipe(to: contentView, moving: row)
         NSLayoutConstraint.activate([
             row.topAnchor.constraint(equalTo: contentView.topAnchor),
             row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -1212,13 +1214,11 @@ extension UICollectionViewCell {
 }
 
 extension CommentRowView: UIGestureRecognizerDelegate {
-    /// The row-tap filter: the reply trigger yields wherever a touch
-    /// belongs to a control (the like button), the avatar or the header's
-    /// accessory (a reply's quote, #753) — their actions stay exclusive
-    /// instead of firing alongside the reply.
+    /// The row-tap filter: a control (the like button), the avatar and the
+    /// header's accessory (a reply's quote, #753) keep their own actions.
     public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard gestureRecognizer.view === self else { return true }
-        // The voice's own press (#2309): play, seek, speed — not a reply.
+        // The voice's own press (#2309): play, seek, speed.
         if attachmentKeepsPress(at: touch.location(in: self)) { return false }
         var view = touch.view
         while let current = view, current !== self {

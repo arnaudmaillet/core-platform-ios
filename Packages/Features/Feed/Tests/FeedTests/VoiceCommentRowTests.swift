@@ -217,6 +217,17 @@ struct VoiceCommentRowTests {
         titles(CommentStream.commentMenu(for: model, copy: { _ in }, selectText: {}, share: {}, review: { _ in }).children)
     }
 
+    /// ⚠️ "REPLY" HEADS THE COMMENT MENU (#3043), the swipe's equivalent,
+    /// when the comment can be answered; none when it cannot.
+    @Test func replyHeadsTheCommentMenuWhenTheCommentCanBeAnswered() {
+        let model = Self.model(body: "Nice", attachment: nil)
+        let menu = CommentStream.commentMenu(
+            for: model, copy: { _ in }, selectText: {}, share: {}, review: { _ in }, reply: {}
+        )
+        #expect(Self.titles(menu.children).first == "Reply")
+        #expect(!Self.menuTitles(model).contains("Reply"), "Reply offered on a comment that cannot be answered")
+    }
+
     /// Copy and Select Text need words: a voice alone has neither; a voice
     /// with words copies its words. Review and Share stand whatever the kind.
     @Test func copyIsOnlyForAVoiceCommentWithWords() {

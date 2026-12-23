@@ -569,9 +569,8 @@ final class ConversationThreadViewController: UIViewController {
             // The tail never sits flush on the platter's edge.
             collectionView.contentInset.bottom = Spacing.md
         } else {
-            // A bare tap on the stream retires the keyboard, as on the post
-            // — and so does a tap on a message's body (`retireKeyboardOr`),
-            // whose own reply tap otherwise wins the touch.
+            // A tap on the stream, a message's body included (its tap no
+            // longer replies, #3043), retires the keyboard, as on the post.
             let tap = UITapGestureRecognizer(target: self, action: #selector(handleStreamTap))
             tap.cancelsTouchesInView = false
             collectionView.addGestureRecognizer(tap)
@@ -1415,13 +1414,11 @@ final class ConversationThreadViewController: UIViewController {
                 ? { [weak self] in self?.driver.didTapMember(sender) }
                 : { [weak self] in self?.driver.didTapIdentity() }
         }
-        // A row tap answers it — the post's grammar; nothing to answer in a
-        // peek, nor for a channel's reader (#2215). While the keyboard is up,
-        // the tap retires it instead (see `retireKeyboardOr`).
-        cell.row.onReplyTap = mode == .full && group?.canPost != false ? { [weak self] in
-            guard let self else { return }
-            self.retireKeyboardOr { self.driver.beginReply(to: messageID) }
-        } : nil
+        // A leftward swipe answers it (#3043), the menu's Reply and VoiceOver's
+        // too; nothing to answer in a peek, a channel's reader (#2215), a send.
+        cell.row.onReply = Self.answers(message, mode: mode, canPost: group?.canPost != false)
+            ? { [weak self] in self?.driver.beginReply(to: messageID) } : nil
+        cell.row.onRetry = nil
         if let quote = message.quote {
             cell.setQuote((quote.author, quote.snippet), cover: quote.coverURL, pipeline: imagePipeline)
             cell.onQuoteTap = { [weak self] in self?.scrollToMessage(quote.messageID) }
@@ -1437,7 +1434,7 @@ final class ConversationThreadViewController: UIViewController {
             time: TimeText.string(message.sentAt, as: .clock)
         )
         if message.isMine, message.media == nil, message.delivery == .failed {
-            cell.row.onReplyTap = { [weak self] in self?.driver.retry(messageID) }
+            cell.row.onRetry = { [weak self] in self?.driver.retry(messageID) }
         }
         if arrivingIDs.remove(messageID) != nil {
             arrivalStarts[messageID] = mediaTime()
@@ -1764,9 +1761,7 @@ final class ConversationThreadViewController: UIViewController {
               let message = messagesByID[id] else { return nil }
         // Headed by the full date and time (#3028): the row shows the hour alone.
         let heading = TimeText.string(message.sentAt, as: .fullDateTime)
-        let reply = UIAction(title: "Reply", image: AppSymbol.replyArrow.image(role: .control)) {
-            [weak self] _ in self?.driver.beginReply(to: id)
-        }
+        let reply = CommentRowView.replyAction { [weak self] in self?.driver.beginReply(to: id) }
         let copy = UIAction(title: "Copy", image: UIImage.symbol(named: "core.copy")) { [weak self] _ in
             UIPasteboard.general.string = message.body
             self?.confirmCopied()
@@ -1781,8 +1776,11 @@ final class ConversationThreadViewController: UIViewController {
             [weak self] _ in self?.confirmDelete(id)
         }
         let canPost = group?.canPost != false
+        // No Reply on a message on its way or failed (#3043).
+        let replies: [UIMenuElement] = Self.answers(message, mode: mode, canPost: canPost) ? [reply] : []
         if let post = message.sharedPost {
-            return sharedPostMenu(post, heading: heading, reply: reply, delete: delete, canPost: canPost)
+            let shown = replies.isEmpty ? nil : reply
+            return sharedPostMenu(post, heading: heading, reply: shown, delete: delete, canPost: canPost)
         }
         // A channel's reader reads (#2215): no Reply, and nothing of theirs to delete.
         if group?.canPost == false {
@@ -1791,8 +1789,8 @@ final class ConversationThreadViewController: UIViewController {
         // A voice message has no text to copy or select, and forwarding it
         // waits for a later issue (#2103): Reply and Delete.
         let deletion = UIMenu(options: .displayInline, children: [delete])
-        if message.media?.kind == .voice { return UIMenu(title: heading, children: [reply, deletion]) }
-        return UIMenu(title: heading, children: [reply, copy, select, forward, deletion])
+        if message.media?.kind == .voice { return UIMenu(title: heading, children: replies + [deletion]) }
+        return UIMenu(title: heading, children: replies + [copy, select, forward, deletion])
     }
 
     private func selectText(of messageID: String) {
@@ -2227,17 +2225,10 @@ final class ConversationThreadViewController: UIViewController {
         view.endEditing(true)
     }
 
-    /// A tap on a message's BODY while the keyboard is up retires the
-    /// keyboard instead of arming a reply — the post's rule (see
-    /// `PostDetailViewController.retireKeyboardOr`): the row's reply tap is
-    /// nearer the touch and prevents the stream's, so the row must say it.
-    /// The quote strip and the avatar keep their own taps.
-    private func retireKeyboardOr(_ work: () -> Void) {
-        if composeBar.isEditingDraft {
-            view.endEditing(true)
-        } else {
-            work()
-        }
+    /// Whether `message` can be answered: a full thread the viewer may post
+    /// in, and a message delivered — not on its way, not failed (#3043).
+    static func answers(_ message: ConversationThreadMessage, mode: ConversationThreadMode, canPost: Bool) -> Bool {
+        mode == .full && canPost && message.delivery == .sent
     }
 }
 
