@@ -173,14 +173,17 @@ struct LeavingScreenLockTests {
 
     /// The screen gone mid-drag: the token holds it weakly, outlives it
     /// safely, and releasing it then does nothing.
-    @Test func aScreenGoneMidDragLeavesAnInertToken() throws {
-        var screen: Screen? = Screen()
-        screen?.loadViewIfNeeded()
-        weak var gone = screen
-        let token = LeavingScreenLock.hold(try #require(screen))
+    @Test func aScreenGoneMidDragLeavesAnInertToken() {
+        weak var gone: Screen?
+        // UIKit may autorelease the screen it is handed (`addChild`): the pool
+        // drains here, so what is still alive after it is held by the lock.
+        let token = autoreleasepool {
+            let screen = Screen()
+            screen.loadViewIfNeeded()
+            gone = screen
+            return LeavingScreenLock.hold(screen)
+        }
         #expect(token.isHeld)
-
-        screen = nil
 
         #expect(gone == nil, "the lock kept the screen it holds alive")
         token.release()
