@@ -86,6 +86,7 @@ extension MapboxCanvas {
         faces.freeArea = viewport
         guard changed else { return }
         refreshHeardCover()
+        placeNamesFocusChanged()
         onTopThreeChange?()
         if Self.logsTopThree { print("MAPFACES top3 pick \(topThreeLine())") }
     }

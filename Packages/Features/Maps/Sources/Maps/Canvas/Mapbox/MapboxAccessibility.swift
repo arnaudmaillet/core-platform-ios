@@ -120,6 +120,11 @@ final class MapboxAccessibility {
             return MapboxAccessibilityElement(container: canvas.mapView, item: item) { [weak canvas] in
                 canvas?.zoom(toDots: ids) ?? false
             }
+        case .place(let name):
+            let open = { [weak canvas] in canvas?.openCountedPlace() ?? false }
+            let element = MapboxAccessibilityElement(container: canvas.mapView, item: item, onActivate: open)
+            element.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Open \(name)") { _ in open() }]
+            return element
         }
     }
 
@@ -181,14 +186,16 @@ final class MapboxAccessibility {
         switch target {
         case .marker: "marker"
         case .dots: "dots"
+        case .place: "place"
         }
     }
 }
 
 extension MapboxCanvas {
     /// The faces, as VoiceOver reads them (#2628): the map's only markers
-    /// since #2676, with no featured view over them.
+    /// since #2676, with no featured view over them; then the place in the
+    /// reticle and its count (#3103).
     func accessibilityMarkerItems() -> [MapboxAccessibilitySpec.Item] {
-        facesAccessibilityItems()
+        facesAccessibilityItems() + placeAccessibilityItems()
     }
 }

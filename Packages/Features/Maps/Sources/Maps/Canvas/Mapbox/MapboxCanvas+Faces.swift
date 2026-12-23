@@ -125,6 +125,9 @@ extension MapboxCanvas {
         // its anchor's post, then the group); then the nearest face within
         // a 44-point target.
         if let face = posts.first(where: { !$0.isDot && $0.contains(point) }) { return face.id }
+        // The count hanging under the heard face is the heard face's (#3103):
+        // never the ground, nor a neighbour.
+        if let count = placeCountHit(at: point) { return count.face }
         if let anchor = MapFlowerShadows.hitTest(point, in: faces.flowerDots), store.entry(anchor) != nil {
             return anchor
         }
@@ -133,6 +136,11 @@ extension MapboxCanvas {
 
     @objc func facesTapped(_ recognizer: MapFacesTapRecognizer) {
         let point = recognizer.location(in: mapView)
+        if placeCountHit(at: point) != nil {
+            recognizer.didTap = true
+            openCountedPlace()
+            return
+        }
         guard let id = faceHit(at: point), let entry = store.entry(id) else { return }
         recognizer.didTap = true
         // The press ends at the tap, before the post opens (#2773): its frame
@@ -155,6 +163,7 @@ extension MapboxCanvas {
     }
 
     private func facesTouchDown(at point: CGPoint) {
+        if placeCountHit(at: point) != nil { return faces.pressPlaceCount(true) }
         guard let id = faceHit(at: point), let entry = store.entry(id) else {
             #if DEBUG
             logRefusedTouchDown(at: point)
@@ -194,6 +203,7 @@ extension MapboxCanvas {
     #endif
 
     private func facesTouchEnded(tapped: Bool) {
+        faces.pressPlaceCount(false)
         guard let id = pressedFaceID else { return }
         pressedFaceID = nil
         faces.setHighlighted(nil)
@@ -263,6 +273,7 @@ extension MapboxCanvas: MapFacesSceneHost {
     }
 
     func facesDidLayOut() {
+        placeNamesLaidOut()
         accessibility.setNeedsRebuild()
         // A pass at rest (markers arriving, a zoom's last pass): the three
         // are picked again from it (#2637).

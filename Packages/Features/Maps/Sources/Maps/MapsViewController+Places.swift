@@ -1,0 +1,122 @@
+import CoreModels
+import CoreNavigation
+import Foundation
+import UIKit
+
+// The places on the map screen (#3103): in wide views each city or country is
+// named under its face, the one in the reticle shows how many posts it holds
+// and opens its page, and City and Country posts show at their scale only.
+// The canvas lays and draws the names (`MapboxCanvas+PlaceNames`); the screen
+// knows the scale, the pins and the server's counts.
+
+/// What the screen keeps for the places.
+struct MapPlacesState {
+    var scale = MapPlaceScale()
+    var book = MapPlaceBook { CountryAtlas.shared.postArea(latitude: $0, longitude: $1) }
+    /// The server's counts; nothing on a server that counts none.
+    var counting: any MapPlaceCounting = MapPlaceCountsUnavailable()
+    /// The map scale the place scale was read at.
+    var zoomScale: Double?
+    /// The counts asked for last: from when, and at what time.
+    var asked: (since: Date, at: Date)?
+    var ask: Task<Void, Never>?
+}
+
+extension MapsViewController {
+    /// The counts are asked again with the first answer past this: posts keep
+    /// coming, and the place's page is read when it opens.
+    static let placeCountsLifetime: TimeInterval = 15
+
+    /// The places, once (`configureMapView`).
+    func installPlaces() {
+        guard let mapbox = canvas as? MapboxCanvas else { return }
+        mapbox.placeNames.placeOf = { [weak self] marker in self?.place(of: marker) }
+        mapbox.placeNames.onOpen = { [weak self] area in self?.openCounted(area) }
+        mapbox.faces.heardLabelSize = { [weak mapbox] id in mapbox?.heardLabelSize(id) }
+        viewModel.onAnswered = { [weak self] in self?.refreshPlaceCounts() }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            (self.canvas as? MapboxCanvas)?.layPlaceNames()
+        }
+    }
+
+    // MARK: - The scale
+
+    /// The map's scale changed under the camera: the City and Country posts
+    /// come or go, and the names turn from cities to countries. A pan
+    /// changes neither, however far north it goes: read on a zoom only.
+    func placesFollowCamera() {
+        let before = mvp.places.scale
+        guard readPlaceScale(), before != mvp.places.scale else { return }
+        reconcileMarkers()
+        if before.naming != mvp.places.scale.naming { (canvas as? MapboxCanvas)?.layPlaceNames() }
+    }
+
+    /// Reads the place scale off the camera if it zoomed since. Whether it
+    /// did.
+    @discardableResult
+    func readPlaceScale() -> Bool {
+        let zoomScale = canvas.zoomScale
+        guard zoomScale > 0 else { return false }
+        if let last = mvp.places.zoomScale, abs(zoomScale / last - 1) < 0.005 { return false }
+        mvp.places.zoomScale = zoomScale
+        mvp.places.scale.follow(latitudeSpan: canvas.region.span.latitudeDelta)
+        return true
+    }
+
+    // MARK: - Names and counts
+
+    /// The place `marker`'s post belongs to at this scale; nil in a street
+    /// view, and in no named place. With one person's posts shown, the
+    /// number is left out: it counts everyone's.
+    func place(of marker: any MapMarker) -> MapPlaceBook.Place? {
+        guard let naming = mvp.places.scale.naming, let pin = (marker as? MapAnnotation)?.pin,
+              let place = mvp.places.book.place(of: pin, naming: naming) else { return nil }
+        guard viewModel.activeFilter == nil else {
+            return MapPlaceBook.Place(area: place.area, name: place.name, posts: nil)
+        }
+        return place
+    }
+
+    /// The counts for the period the map shows (#2980), asked again when it
+    /// changed or they are old; `force`: now.
+    func refreshPlaceCounts(force: Bool = false) {
+        let since = viewModel.shownSince
+        if !force, let asked = mvp.places.asked, asked.since == since,
+           Date().timeIntervalSince(asked.at) < Self.placeCountsLifetime { return }
+        mvp.places.asked = (since, Date())
+        mvp.places.ask?.cancel()
+        mvp.places.ask = Task { [weak self, counting = mvp.places.counting] in
+            guard let counts = await counting.placeCounts(since: since), !Task.isCancelled, let self else { return }
+            mvp.places.book.take(counts)
+            guard let mapbox = canvas as? MapboxCanvas else { return }
+            mapbox.faces.refreshHeardLabel()
+            mapbox.layPlaceNames()
+        }
+    }
+
+    /// The count's tap: its place's page, on the posts it counted.
+    func openCounted(_ area: PostPlaceArea) {
+        guard openGate.canOpen, offerSheet == nil, let link = Self.placeLink(of: area) else { return }
+        openPlace(link, mvp.places.asked?.since)
+    }
+
+    /// `area`'s page: a country by its code, a city by its centre.
+    nonisolated static func placeLink(of area: PostPlaceArea) -> PlaceLink? {
+        switch area.kind {
+        case .country:
+            return area.countryCode.map { .country(code: $0) }
+        case .city:
+            guard let name = area.name else { return nil }
+            return .city(
+                latitude: area.latitude, longitude: area.longitude, name: name, countryCode: area.countryCode
+            )
+        }
+    }
+
+    /// Whether `marker`'s place is the one the count names: VoiceOver reads
+    /// a place once.
+    func isCounted(_ marker: any MapMarker) -> Bool {
+        guard let counted = (canvas as? MapboxCanvas)?.placeNames.counted else { return false }
+        return place(of: marker)?.area.id == counted.area.id
+    }
+}

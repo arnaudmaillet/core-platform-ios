@@ -49,6 +49,7 @@ extension MapboxCanvas: MapFocusHost {
             }
         }
         refreshHeardCover()
+        placeNamesFocusChanged()
         onTopThreeChange?()
     }
 

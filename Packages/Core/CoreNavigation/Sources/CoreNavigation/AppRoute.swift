@@ -1,4 +1,5 @@
 import CoreModels
+import Foundation
 
 /// Every navigable destination in the app, in one place.
 ///
@@ -88,7 +89,10 @@ public enum AppRoute: Equatable, Sendable {
     /// A place's page — a shared `core-platform.click/place/…` link (#985):
     /// a country, or a city by its point and name. Opened alone, with no
     /// map under it: its posts come page by page from the server.
-    case place(PlaceLink)
+    ///
+    /// `since`: the page lists the posts published from then on — the map's
+    /// centre label opens it on the posts it counted (#3103). Nil: all of them.
+    case place(PlaceLink, since: Date? = nil)
     /// The map, on one person's posts (#2713): the main search's "View on
     /// map". The Home tab, back to the map at its root, and the map follows
     /// the person as its row's tap does — their posts only, the camera on

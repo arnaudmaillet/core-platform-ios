@@ -136,8 +136,13 @@ struct MapTextTilePixels: Sendable {
 /// inside the custom layer's `render`, from pixels drawn off it or, when the
 /// growth would start without them, on it (`MapFacesScene+TextTile`).
 final class MapTextTileTexture: @unchecked Sendable {
-    /// The pictures kept: the two shown tiles', the next one's, one spare.
-    static let capacity = 4
+    /// The pictures kept: for the tiles, the two shown, the next one's and
+    /// one spare; the places' names keep more (`MapFacesRenderer`, #3103).
+    let capacity: Int
+
+    init(capacity: Int = 4) {
+        self.capacity = capacity
+    }
 
     // Main thread only. The least recently bound first.
     private var pending: [MapTextTilePixels] = []
@@ -186,7 +191,7 @@ final class MapTextTileTexture: @unchecked Sendable {
     }
 
     private func trim() {
-        if textures.count > Self.capacity { textures.removeFirst(textures.count - Self.capacity) }
+        if textures.count > capacity { textures.removeFirst(textures.count - capacity) }
     }
 
     private static func texture(of pixels: MapTextTilePixels, device: MTLDevice) -> MTLTexture? {
@@ -196,7 +201,7 @@ final class MapTextTileTexture: @unchecked Sendable {
         descriptor.usage = .shaderRead
         descriptor.storageMode = .shared
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        texture.label = "map-text-tile"
+        texture.label = "map-text"
         pixels.bytes.withUnsafeBytes { bytes in
             guard let base = bytes.baseAddress else { return }
             texture.replace(

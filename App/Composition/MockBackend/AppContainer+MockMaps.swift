@@ -62,7 +62,8 @@ extension AppContainer {
             authorAvatars: Self.mockAuthorAvatars(in: mockBackend),
             animatedIcons: Self.mockAnimatedIcons(in: mockBackend),
             previewSheets: Self.mockPreviewSheets(in: mockBackend, catalogue: Self.mapPreviewCatalog),
-            authorPosts: MockMapAuthorPosts(backend: mockBackend)
+            authorPosts: MockMapAuthorPosts(backend: mockBackend),
+            placeCounting: MockMapPlaceCounts(geo: mockBackend.geoDiscovery)
         )
     }
 
@@ -153,6 +154,17 @@ struct MockMapAuthorPosts: MapAuthorPostLocating {
         authors.reduce(into: [:]) { result, author in
             result[author] = byAuthor[author]?.map(\.publishedAt).max()
         }
+    }
+}
+
+/// How many posts each city and country holds on the mock's map (#3103):
+/// counted off the main thread, over the list a place's page reads.
+struct MockMapPlaceCounts: MapPlaceCounting {
+    let geo: MockGeoDiscoveryService
+
+    func placeCounts(since: Date) async -> [PostPlaceCount]? {
+        let earliest = Int64((since.timeIntervalSince1970 * 1000).rounded(.down))
+        return await Task.detached(priority: .userInitiated) { geo.placeCounts(since: earliest) }.value
     }
 }
 

@@ -201,7 +201,11 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
             voice: kind == .text ? PostVoiceWire.voice(in: pin) : nil,
             // A showcase's card (#2216), hydrated with the pin (#995); a
             // text pin's alone — a cover never shows a card.
-            embed: kind == .text ? PostEmbedWire.embed(in: pin) : nil
+            embed: kind == .text ? PostEmbedWire.embed(in: pin) : nil,
+            // The author's level and the city or country it stands for
+            // (#3101): the mock's until backend#1014.
+            level: PostPlaceWire.level(in: pin),
+            area: PostPlaceWire.area(in: pin, latitude: pin.lat, longitude: pin.lng)
         )
     }
 

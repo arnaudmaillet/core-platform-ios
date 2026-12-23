@@ -43,7 +43,7 @@ final class RouteResolver: Router {
     private let lookupProfile: ProfileLookingUp
     /// A place's page from a link (#985) — built by Maps, which owns the
     /// atlas and the flags; nil for a place it cannot name.
-    private let makePlacePage: (PlaceLink) -> UIViewController?
+    private let makePlacePage: (PlaceLink, _ since: Date?) -> UIViewController?
     /// The Text Post screen with a showcase's card attached (#2216) —
     /// Upload's composer over Feed's screen, which Chat, the route's origin,
     /// can reach neither of. Nil: the route is dropped.
@@ -65,7 +65,7 @@ final class RouteResolver: Router {
         feedFeature: @escaping () -> any FeedFeatureBuilding,
         chatFeature: @escaping () -> any ChatFeatureBuilding,
         lookupProfile: @escaping ProfileLookingUp = { _ in .unavailable },
-        makePlacePage: @escaping (PlaceLink) -> UIViewController? = { _ in nil },
+        makePlacePage: @escaping (PlaceLink, _ since: Date?) -> UIViewController? = { _, _ in nil },
         makeShowcaseComposer: @escaping (PostEmbed) -> UIViewController? = { _ in nil },
         makePostEditor: @escaping (PostID) -> UIViewController? = { _ in nil }
     ) {
@@ -278,10 +278,10 @@ final class RouteResolver: Router {
             // reset, or links they switched off, read as no one.
             routeToReference(.shareToken(token), for: route, using: navigator)
 
-        case .place(let link):
+        case .place(let link, let since):
             // A shared place (#985): the page alone, a plain push like a
             // hashtag's.
-            guard let page = makePlacePage(link) else {
+            guard let page = makePlacePage(link, since) else {
                 logger.info("route .place: no page for \(String(describing: link), privacy: .public)")
                 return
             }

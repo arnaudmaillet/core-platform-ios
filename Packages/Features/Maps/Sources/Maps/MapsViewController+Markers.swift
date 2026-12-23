@@ -91,7 +91,12 @@ extension MapsViewController {
         // ⚠️ SORTED: a dictionary's values re-order whenever it is mutated, and
         // the markers' order is the faces' placement order.
         // Less what the viewer corrected away (#2928).
-        let ordered = correctedPins(pins.values.sorted { $0.postID.rawValue < $1.postID.rawValue })
+        // And the City and Country posts at their scale, one face a place
+        // (#3103).
+        readPlaceScale()
+        let ordered = mvp.places.scale.shown(
+            correctedPins(pins.values.sorted { $0.postID.rawValue < $1.postID.rawValue })
+        )
         // The ceiling reads the bands from the same spans (#1907).
         depthClamp.spans = MapDepthClamp.spansByKind(of: ordered)
         reconcile(ordered)

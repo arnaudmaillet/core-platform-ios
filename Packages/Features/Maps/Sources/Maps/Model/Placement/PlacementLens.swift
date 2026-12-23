@@ -47,6 +47,9 @@ enum PlacementLens {
         let point: CGPoint
         let scale: Double
         let shape: PlacementShape
+        /// It stands for a whole city or country (#3103): it shrinks where
+        /// it stands, never pushed off its place's centre.
+        var isPlace = false
     }
 
     /// The lens's numbers, in points at scale 1.
@@ -93,6 +96,8 @@ enum PlacementLens {
         /// Whether it stood wholly inside the globe's disc: it must stay
         /// there.
         let onGlobe: Bool
+        /// It never leaves its spot (`Place.isPlace`).
+        let isPlace: Bool
         /// How many pushes from the focus it is.
         var depth = 0
         /// Its share of its laid size: 1 unless it shrank.
@@ -152,12 +157,13 @@ enum PlacementLens {
                 index: index, anchor: anchor, scale: place.scale, laid: laid, laidOutline: outline, centre: laid,
                 outline: outline, flower: flowerOf[entry.id], isDot: !entry.tier.isFace,
                 onFreeMap: freeArea.map { onFreeMap(outline, at: laid, in: $0, margin: 0) } ?? false,
-                onGlobe: disc?.contains(outline, at: CGPoint(x: laid.x, y: laid.y)) ?? false
+                onGlobe: disc?.contains(outline, at: CGPoint(x: laid.x, y: laid.y)) ?? false, isPlace: place.isPlace
             ))
         }
         guard let focusIndex else { return layout }
         var lens = Lens(bodies: bodies, dots: dots, focus: focusIndex, freeArea: freeArea, disc: disc, rules: rules)
         lens.grow(config: config, place: places[focus], heard: config.topMediaDiameters != nil)
+        lens.hang(config: config, place: places[focus])
         lens.pushOthers()
         return lens.layout(from: layout, config: config, places: places)
     }
@@ -207,6 +213,9 @@ enum PlacementLens {
         let rules: Rules
         /// The bodies taken so far, the focus first.
         private var settled: [Int] = []
+        /// What hangs under the focus (#3103, `PlacementConfig.heardLabel`):
+        /// its room is the focus's.
+        private var label: (centre: Vector, outline: PlacementSpread.Outline)?
         /// The bodies taken that stand elsewhere or larger than laid.
         private var moved: [Int] = []
 
@@ -279,6 +288,36 @@ enum PlacementLens {
             bodies[focus] = body
         }
 
+        /// The focus's label under it, where the map draws it
+        /// (`MapPlaceLabelPlan.spot`): below its badge, `countGap` off.
+        mutating func hang(config: PlacementConfig, place: Place?) {
+            guard let size = config.heardLabel, let place else { return }
+            let body = bodies[focus]
+            let radius = config.radius(of: .topFirst, shape: place.shape)
+            let mark = place.shape.at(.topFirst).markDiameter(at: .topFirst, faceDiameter: 2 * radius) * body.scale
+            let face = MapPlaceLabelPlan.frame(
+                centre: CGPoint(x: body.centre.x, y: body.centre.y),
+                halves: (body.outline.halfWidth, body.outline.halfHeight), mark: mark
+            )
+            let spot = MapPlaceLabelPlan.spot(under: face, size: size, gap: MapPlaceLabelPlan.countGap)
+            let half = (width: Double(spot.width) / 2, height: Double(spot.height) / 2)
+            label = (
+                Vector(x: Double(spot.midX), y: Double(spot.midY)),
+                PlacementSpread.Outline(
+                    halfWidth: half.width, halfHeight: half.height, corner: min(half.width, half.height)
+                )
+            )
+        }
+
+        /// The gap `outline` at `centre` keeps from `other` as it stands now,
+        /// the focus with what hangs under it.
+        private func room(of outline: PlacementSpread.Outline, at centre: Vector, from other: Int) -> Double {
+            let there = bodies[other]
+            let own = PlacementSpread.gap(outline, at: centre.cg, there.outline, at: there.centre.cg)
+            guard other == focus, let label else { return own }
+            return min(own, PlacementSpread.gap(outline, at: centre.cg, label.outline, at: label.centre.cg))
+        }
+
         /// Every other body taken once, the nearest the focus first: left
         /// where it stands when it clears what moved, else pushed, shrunk,
         /// or, last, left under the focus.
@@ -306,6 +345,10 @@ enum PlacementLens {
         private mutating func resolve(_ index: Int) {
             let body = bodies[index]
             let near = neighbours(of: index)
+            if body.isPlace {
+                place(index, at: body.laid, share: shrinkInPlace(index, near: near) ?? rules.smallest)
+                return
+            }
             if body.depth <= rules.depth, let spot = push(index, outline: body.laidOutline, near: near) {
                 place(index, at: spot, share: 1)
                 return
@@ -403,7 +446,7 @@ enum PlacementLens {
         /// moved or grew) than the pair's rule allows.
         private func conflicts(_ index: Int, with other: Int) -> Bool {
             let body = bodies[index], there = bodies[other]
-            let gap = PlacementSpread.gap(body.outline, at: body.laid.cg, there.outline, at: there.centre.cg)
+            let gap = room(of: body.outline, at: body.laid, from: other)
             let had = PlacementSpread.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
             return gap < min(rule(index, other), had) - 1e-9
         }
@@ -445,8 +488,7 @@ enum PlacementLens {
             }
             if body.onGlobe, let disc, !disc.contains(outline, at: CGPoint(x: centre.x, y: centre.y)) { return false }
             for other in near where !(ignoringFocus && other == focus) {
-                let there = bodies[other]
-                let gap = PlacementSpread.gap(outline, at: centre.cg, there.outline, at: there.centre.cg)
+                let gap = room(of: outline, at: centre, from: other)
                 if gap < required(index, from: other) - 1e-9 { return false }
             }
             for dot in dots {

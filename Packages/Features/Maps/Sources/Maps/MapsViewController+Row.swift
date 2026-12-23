@@ -109,7 +109,7 @@ extension MapsViewController {
     /// A favourite place's page, through the app's route.
     func openPlace(_ place: MapFavoritePlace) {
         guard let url = URL(string: place.url), let link = PlaceLink(url: url) else { return }
-        openPlace(link)
+        openPlace(link, nil)
     }
 
     /// What the row shows of a person the viewer follows, for the

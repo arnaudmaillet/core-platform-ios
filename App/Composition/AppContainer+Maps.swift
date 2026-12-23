@@ -133,9 +133,13 @@ extension AppContainer {
             openChannel: { [unowned self] opening in
                 self.router.route(to: .channel(opening))
             },
-            openPlace: { [unowned self] link in
-                self.router.route(to: .place(link))
+            openPlace: { [unowned self] link, since in
+                self.router.route(to: .place(link, since: since))
             },
+            // How many posts each city and country holds (#3103): the
+            // server's to count (arnaudmaillet/core-platform-backend#1014),
+            // so the mock's alone — a real build shows names, never a number.
+            placeCounting: standIns.placeCounting,
             // Where a person's posts stand across the whole map (#2703): no
             // endpoint answers it yet (arnaudmaillet/core-platform-backend#999),
             // so the mock's placements by author, and nothing on the fleet.
@@ -380,4 +384,6 @@ struct MapStandIns {
     var previewSheets: [PostID: String] = [:]
     /// Where each person's posts stand (#2703, backend#999).
     var authorPosts: any MapAuthorPostLocating = MapAuthorPostsUnavailable()
+    /// How many posts each place holds (#3103, backend#1014).
+    var placeCounting: any MapPlaceCounting = MapPlaceCountsUnavailable()
 }

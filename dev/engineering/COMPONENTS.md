@@ -101,6 +101,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | Putting a file in the photo library: add-only access, all the copies or none (#3111) | `PhotoLibrarySaver` behind `PhotoLibrarySaving`; a post's media, with its author's credit and nothing of where it was shot, `MediaSaver` behind `MediaSaving` | MediaPlayback / `Saving` | |
 | The one sound a post is set to, and which posts hold it in their file or name it (`audio_ref`) (#3113) | `PostSoundtrack` (Upload) over `PostSoundLink` | CoreModels | |
 | "Save to Photos" on a post: which rows it offers, the save, its progress and its words (#3111) | `PostSaveOffer`, `PostMediaSaves` read from the window's trait (`PostMediaSavesTrait`, [ADR 0016](decisions/0016-app-wide-actions-through-a-trait.md)) | PostSurfaces / `Saving` | |
+| Which city or country a map pin belongs to, how many posts it holds, and what the map names at each scale (#3103) | `MapPlaceBook`, `MapPlaceScale`; the number from `MapPlaceCounting` alone, never a count of the pins held | Maps | |
 | Rewriting a media host | `HostRewrite` | CoreModels | `SharedHelperGuardTests` |
 | Notification observer tokens | `NotificationTokens` | CoreModels | `SharedHelperGuardTests` |
 | A launch argument | `LaunchArgument` | LaunchArguments | `LaunchArgumentReadGuardTests` |

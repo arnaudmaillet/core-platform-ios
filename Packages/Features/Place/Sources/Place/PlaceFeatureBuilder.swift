@@ -156,9 +156,9 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
                 try await hydrate(postIDs)
             },
             // Past the pins (#643): the place's own pages, hydrated the same way.
-            loadMore: identity.query.map { [placePosts, hydrate] query in
+            loadMore: identity.query.map { [placePosts, hydrate, since = identity.since] query in
                 { token in
-                    let page = try await placePosts.placePostIDs(query, after: token)
+                    let page = try await placePosts.placePostIDs(query, since: since, after: token)
                     let posts = page.ids.isEmpty
                         ? []
                         : try await hydrate(page.ids)

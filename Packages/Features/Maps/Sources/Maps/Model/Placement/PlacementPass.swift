@@ -179,7 +179,7 @@ struct PlacementPass {
     /// spiral nearest its last slot. False when the tier does not fit: it
     /// is then placed as a large face.
     private mutating func placeTop(slot: Int, at anchor: CGPoint, tier: PlacementTier) -> Bool {
-        let near = previousOffset[slot]
+        let near = standsForAPlace(slot) ? .zero : previousOffset[slot]
         if let kept = keptOrNudged(near, slot: slot, at: anchor, tier: tier) {
             commit(slot: slot, tier: tier, offset: kept, anchor: anchor)
             return true
@@ -212,6 +212,12 @@ struct PlacementPass {
         topTiers[slot] != nil
     }
 
+    /// Whether `slot` stands for a whole city or country (#3103): at the
+    /// place's centre or not at all.
+    func standsForAPlace(_ slot: Int) -> Bool {
+        candidates[slot].priority.rank == .place
+    }
+
     func ceiling(of slot: Int) -> PlacementTier {
         isFirst(slot) ? .large : config.ceiling(for: candidates[slot].priority.rank)
     }
@@ -222,7 +228,7 @@ struct PlacementPass {
     /// rather than jump elsewhere. False when not even a dot fits there.
     private mutating func placeKept(slot: Int, at anchor: CGPoint, tier: PlacementTier) -> Bool {
         let privileged = isFirst(slot)
-        let offset = previousOffset[slot]
+        let offset = standsForAPlace(slot) ? .zero : previousOffset[slot]
         var bigger = ceiling(of: slot)
         while bigger < tier {
             let clearance = config.spacing + config.promotionMargin * scaledRadius(slot: slot, tier: bigger)
@@ -262,6 +268,7 @@ struct PlacementPass {
             x: position.x, y: position.y, radius: radius, corner: corner, halves: halves, clearance: 0,
             crossGap: config.bubbleGap, skirt: skirt(slot: slot, tier: tier)
         ) else { return onGlobe(slot: slot, at: position, tier: tier) ? offset : nil }
+        guard !standsForAPlace(slot) else { return nil }
         let awayX = position.x - blocker.x
         let awayY = position.y - blocker.y
         let distance = (awayX * awayX + awayY * awayY).squareRoot()
@@ -308,12 +315,13 @@ struct PlacementPass {
             x: anchor.x, y: anchor.y, radius: radius - reach, corner: corner, halves: halves, clearance: clearance,
             crossGap: config.bubbleGap
         ) else { return false }
-        if near == .zero {
+        if near == .zero || standsForAPlace(slot) {
             // A new marker: its true point, then the spiral in order.
             if fits(slot: slot, anchor, .zero, tier: tier, clearance: clearance) {
                 commit(slot: slot, tier: tier, offset: .zero, anchor: anchor)
                 return true
             }
+            guard !standsForAPlace(slot) else { return false }
             for offset in spiral(of: tier)
             where fits(slot: slot, anchor, offset, tier: tier, clearance: clearance) {
                 commit(slot: slot, tier: tier, offset: offset, anchor: anchor)

@@ -44,13 +44,13 @@ extension PlacementTopThree {
     /// A candidate's likes: a likes-ranked face's score. A class ranked by
     /// recency (a friend's, a recent post) carries a time, not likes.
     static func likes(of candidate: Candidate) -> Double {
-        candidate.priority.rank == .rest ? max(candidate.priority.score, 0) : 0
+        candidate.priority.rank >= .rest ? max(candidate.priority.score, 0) : 0
     }
 
     /// Whether `candidate` may take the kept seat: posted under `freshAge`
     /// ago, or by a friend.
     static func isFreshOrFriend(_ candidate: Candidate) -> Bool {
-        if candidate.facts.isFriend || candidate.priority.rank != .rest { return true }
+        if candidate.facts.isFriend || candidate.priority.rank < .rest { return true }
         return candidate.facts.age.map { $0 < freshAge } ?? false
     }
 
