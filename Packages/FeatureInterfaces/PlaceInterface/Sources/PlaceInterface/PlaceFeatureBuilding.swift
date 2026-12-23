@@ -24,18 +24,22 @@ public struct PlaceIdentity {
     /// Which place the server lists the posts of (#643) — past the map's
     /// pins, page by page. Nil: the page shows the pins it was handed.
     public let query: PlaceQuery?
+    /// The page lists the posts published from then on (#3103): the ones the
+    /// map's centre label counted. Nil: every post of the place.
+    public let since: Date?
     /// The place pinned to the map's dock (#1598): its state and its toggle,
     /// bound by the map to its own store. Nil: the page offers no pin.
     public let dockPin: ClusterGalleryFollowing?
 
     public init(
-        flag: UIImage?, subtitle: String?, shareURL: URL? = nil, query: PlaceQuery? = nil,
+        flag: UIImage?, subtitle: String?, shareURL: URL? = nil, query: PlaceQuery? = nil, since: Date? = nil,
         dockPin: ClusterGalleryFollowing? = nil
     ) {
         self.flag = flag
         self.subtitle = subtitle
         self.shareURL = shareURL
         self.query = query
+        self.since = since
         self.dockPin = dockPin
     }
 }

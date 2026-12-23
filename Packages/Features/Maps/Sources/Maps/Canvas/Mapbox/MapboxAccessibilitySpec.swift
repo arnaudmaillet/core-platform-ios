@@ -20,6 +20,8 @@ enum MapboxAccessibilitySpec {
         case marker(String)
         /// Packed dots near each other, read as one (#2628), by store id.
         case dots([String])
+        /// The one count (#3103): the place in the reticle.
+        case place(String)
     }
 
     /// One thing VoiceOver reads on the map.
@@ -61,6 +63,19 @@ enum MapboxAccessibilitySpec {
         for (index, target) in previous.enumerated() where rank[target] == nil { rank[target] = index }
         let kept = ordered.filter { rank[$0.target] != nil }.sorted { (rank[$0.target] ?? 0) < (rank[$1.target] ?? 0) }
         return kept + ordered.filter { rank[$0.target] == nil }
+    }
+
+    // MARK: - Places
+
+    /// The count, as VoiceOver reads it (#3103): "Lyon, 214 posts", over a
+    /// target of 44 points at least.
+    static func placeItem(name: String, posts: Int, frame: CGRect) -> Item {
+        let target = CGFloat(2 * MapFacesModel.minimumHitRadius)
+        return Item(
+            target: .place(name), center: CGPoint(x: frame.midX, y: frame.midY),
+            size: CGSize(width: max(frame.width, target), height: max(frame.height, target)),
+            label: posts == 1 ? "\(name), 1 post" : "\(name), \(posts.formatted()) posts", hint: "Opens \(name)'s page"
+        )
     }
 
     // MARK: - Markers

@@ -39,7 +39,7 @@ public enum PlaceLink: Equatable, Sendable {
     /// store keeps a place by (#1598: the map's docked places). Nil for any
     /// other link.
     public init?(url: URL) {
-        guard case .place(let link)? = AppRoute(deepLink: url) else { return nil }
+        guard case .place(let link, _)? = AppRoute(deepLink: url) else { return nil }
         self = link
     }
 

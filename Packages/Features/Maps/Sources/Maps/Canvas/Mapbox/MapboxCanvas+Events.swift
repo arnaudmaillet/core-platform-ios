@@ -125,6 +125,7 @@ extension MapboxCanvas {
         countryLayer.styleDidLoad()
         // The MVP's own place labels (#2921): over the borders.
         installCalmPlaces()
+        applyHiddenInBase()
         applyDepthBound()
         if isFirstLoad {
             #if DEBUG
@@ -168,6 +169,7 @@ extension MapboxCanvas {
         // The whole base was set again: the 3D objects as they were.
         zoomTilt.styleReloaded()
         faces.setDark(dark)
+        layPlaceNames()
     }
 
     private func containerDidLayOut() {
@@ -296,6 +298,7 @@ extension MapboxCanvas {
         debugOverlay?.latchReset("the camera moved")
         #endif
         focusNav.mapMoved()
+        placeNamesWillMove()
         mapView.preferredFrameRateRange = Self.mapFrameRateRange
         guard !instantRestPending else { return }
         delegate?.canvasWillMove(self)
@@ -347,6 +350,7 @@ extension MapboxCanvas {
         focusNav.mapRested()
         freeNavRested()
         delegate?.canvasDidRest(self)
+        layPlaceNames()
         accessibility.setNeedsRebuild()
     }
 

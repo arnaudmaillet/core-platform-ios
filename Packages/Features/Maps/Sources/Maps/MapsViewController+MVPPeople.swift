@@ -55,6 +55,8 @@ final class MapMVPState {
     /// What the face menu grows out of (#2995): a clear strip along the
     /// pressed face's edge (`MapFaceMenuAnchor`).
     var faceMenuAnchor: MapFaceMenuAnchor?
+    /// The cities and countries named on the map (#3103).
+    var places = MapPlacesState()
     /// The row's stories (#2934): each person's map posts as the row knows
     /// them, the ones being asked for, and the posts the feed holds (the
     /// opened post's kind and picture, for the map's own hero).
@@ -198,7 +200,8 @@ extension MapsViewController {
             name: author.firstName, relation: mvp.people.relation(of: author.profileID),
             age: author.publishedAt.map { TimeText.string($0, as: .spokenAge, now: now) },
             kind: annotation.pin.kind, lines: (canvas as? MapboxCanvas)?.shownTileWords(for: marker),
-            place: annotation.pin.place?.name,
+            // The place in the reticle is read with its count (#3103).
+            place: isCounted(marker) ? nil : annotation.pin.place?.name,
             isNew: MapFacesAccessibility.isNew(publishedAt: author.publishedAt, now: now),
             isHeard: isHeard
         )

@@ -21,6 +21,9 @@ struct MapFacesDrawList {
     /// ring morphs into it, then the reticle while the viewer aims.
     var halosOver: [MapHaloHandoffUniforms] = []
     var flowersOver = MapFlowerPass()
+    /// The places' names (#3103), under every face; the one count, over them.
+    var placeNames: [MapPlaceLabelQuad] = []
+    var placeCount: [MapPlaceLabelQuad] = []
     static let empty = MapFacesDrawList(instances: [])
 }
 
@@ -68,6 +71,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     private var handoffPipeline: MTLRenderPipelineState?
     /// The flowers' shadows and dots (#2863): drawn first in the same pass.
     private var flowerPipeline: MTLRenderPipelineState?
+    /// The places' names (#3103): a quad each in the same pass, their
+    /// pictures by words and look — eight names, the count, and those fading.
+    private var placeLabelPipeline: MTLRenderPipelineState?
+    let placeLabels = MapTextTileTexture(capacity: 24)
     private var pipelineSamples = 0
     private var depthState: MTLDepthStencilState?
     private var sampler: MTLSamplerState?
@@ -200,6 +207,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         pipeline = nil
         handoffPipeline = nil
         flowerPipeline = nil
+        placeLabelPipeline = nil
         buffers = []
         capacity = 0
         atlas.dropTexture()
@@ -207,6 +215,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         backdrop.drop()
         live.drop()
         textTile.drop()
+        placeLabels.drop()
         speakerGlyphs.drop()
         placeholder2D = nil
     }
@@ -225,6 +234,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
             pipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key)
             handoffPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .handoff)
             flowerPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .flower)
+            placeLabelPipeline = MapFacesShaderCache.shared.pipeline(device: device, key: key, program: .placeLabel)
             pipelineSamples = samples
         }
         guard let pipeline, let texture = atlas.texture else { return }
@@ -260,6 +270,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         if let depthState { encoder.setDepthStencilState(depthState) }
         encoder.setCullMode(.none)
         encodeFlowers(list.flowers, frame: frame, encoder: encoder)
+        encodePlaceLabels(list.placeNames, frame: frame, encoder: encoder)
         // The faces' state, set once; the halo's pass only swaps the
         // pipeline and its own bytes at index 1.
         var values = uniforms
@@ -318,6 +329,7 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         } else {
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
         }
+        encodePlaceLabels(list.placeCount, frame: frame, encoder: encoder)
         // Over every face (#3073): the ring becoming the halo, then the
         // reticle while the viewer aims.
         if !list.halosOver.isEmpty, let handoffPipeline {
@@ -369,6 +381,28 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         encoder.drawPrimitives(
             type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: flowers.instances.count
         )
+    }
+
+    /// The places' names (#3103): one quad each, its picture its own. One
+    /// whose picture is not on the GPU draws nothing this frame.
+    private func encodePlaceLabels(
+        _ labels: [MapPlaceLabelQuad], frame: MapFacesFrame, encoder: MTLRenderCommandEncoder
+    ) {
+        guard !labels.isEmpty, let placeLabelPipeline else { return }
+        encoder.setRenderPipelineState(placeLabelPipeline)
+        for label in labels {
+            guard let picture = placeLabels.bind(label.key, device: device) else { continue }
+            var values = MapPlaceLabelUniforms(
+                rect: SIMD4(
+                    Float(label.rect.minX), Float(label.rect.minY), Float(label.rect.width), Float(label.rect.height)
+                ),
+                view: SIMD4(Float(frame.width), Float(frame.height), label.opacity, 0)
+            )
+            encoder.setVertexBytes(&values, length: MemoryLayout<MapPlaceLabelUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&values, length: MemoryLayout<MapPlaceLabelUniforms>.stride, index: 1)
+            encoder.setFragmentTexture(picture, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
     }
 
     private func makeBuffers(capacity count: Int) {

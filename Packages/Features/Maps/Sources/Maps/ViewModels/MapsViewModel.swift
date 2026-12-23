@@ -49,6 +49,17 @@ public final class MapsViewModel {
     /// opening (`openWindow`), held till the next.
     public private(set) var window = MapRecentWindow(openedAt: Date())
 
+    /// The period the last answer was for: the window's, or the widening a
+    /// quiet view reached.
+    private var shownPeriod: TimeInterval?
+    /// The earliest publication time of the posts shown now (#3103): what a
+    /// place's count covers too.
+    public var shownSince: Date {
+        window.openedAt.addingTimeInterval(-(shownPeriod ?? MapRecentWindow.length))
+    }
+    /// An answer landed, its pins applied (#3103).
+    var onAnswered: (() -> Void)?
+
     /// The annotation mutations to apply. Emitted only when non-empty.
     public var onDiff: ((MapAnnotationDiff) -> Void)?
     /// The tile count for the last successful query — a "viewport too wide"
@@ -238,8 +249,10 @@ public final class MapsViewModel {
                 FileHandle.standardError.write(Data(line.utf8))
             }
             #endif
+            self.shownPeriod = result.period
             self.apply(pins)
             self.onTileCount?(result.tileCount)
+            self.onAnswered?()
             await self.refineLikes(of: result.pins, for: viewport, writer: writer, generation: generation)
         }
     }

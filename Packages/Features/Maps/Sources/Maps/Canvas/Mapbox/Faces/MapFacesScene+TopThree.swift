@@ -38,6 +38,8 @@ extension MapFacesScene {
     func setTopThree(_ ids: [String]) -> Bool {
         guard ids != topIDs else { return false }
         topIDs = ids
+        // The room its place's count takes under it (#3103), before the pass.
+        model.placement.heardLabel = ids.first.flatMap { heardLabelSize?($0) }
         refreshSheets()
         setHaloFace(ids.first)
         refreshSeat()

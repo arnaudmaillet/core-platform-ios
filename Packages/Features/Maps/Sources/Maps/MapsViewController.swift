@@ -118,7 +118,9 @@ final class MapsViewController: UIViewController {
     let openChannel: (ChannelOpening) -> Void
     /// Opens a favourite place's page (the row's long press, the sheet's):
     /// the app's `.place` route, injected like `openProfile`.
-    let openPlace: (PlaceLink) -> Void
+    /// With a date, the page lists the posts published from then on: the
+    /// ones the centre label counted (#3103).
+    let openPlace: (PlaceLink, _ since: Date?) -> Void
     /// Where a person's posts stand across the whole map (#2703, the mock's
     /// until backend#999): the flight and the row's order.
     let authorPosts: any MapAuthorPostLocating
@@ -358,7 +360,7 @@ final class MapsViewController: UIViewController {
         openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openChannel: @escaping (ChannelOpening) -> Void = { _ in },
-        openPlace: @escaping (PlaceLink) -> Void = { _ in },
+        openPlace: @escaping (PlaceLink, _ since: Date?) -> Void = { _, _ in },
         authorPosts: any MapAuthorPostLocating = MapAuthorPostsUnavailable(),
         countryAccess: (any CountryAccess)? = nil,
         stakePacks: (any StakePackSelling)? = nil,
@@ -763,6 +765,7 @@ final class MapsViewController: UIViewController {
         configureFilterBar()
         configureCountries()
         installMVPPeople()
+        installPlaces()
         installSeams()
         installFaceMenu()
         installUsage()

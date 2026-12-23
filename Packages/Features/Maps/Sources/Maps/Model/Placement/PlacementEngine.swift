@@ -273,7 +273,8 @@ enum PlacementEngine {
         for index in slots.indices {
             let candidate = snapshot.index.candidates[slots[index]]
             places[candidate.id] = PlacementLens.Place(
-                point: points[index], scale: scales[index], shape: candidate.shape
+                point: points[index], scale: scales[index], shape: candidate.shape,
+                isPlace: candidate.priority.rank == .place
             )
         }
         let margin = Double(MapFocusTuning.standard.faceMargin)

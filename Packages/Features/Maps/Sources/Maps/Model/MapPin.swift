@@ -49,14 +49,14 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     /// Radar wire itself carries no engagement), fail-open: a failed or
     /// missing counter read leaves 0, which only costs the marker its claim
     /// on a group's face.
-    public let likeCount: Int64
+    public private(set) var likeCount: Int64
     /// The NESTED semantic places this post belongs to, most specific first
     /// (city, then its region, then its country) — the hierarchy ladder the
     /// zoom-banded roll-up climbs. Empty for the ordinary pin, and always
     /// empty in production — the wire carries no place identity
     /// (`dev/BACKEND_GAPS.md` §18); populated only by `MapMockPlaces` under
     /// its DEBUG launch argument.
-    public let places: [MapPlace]
+    public private(set) var places: [MapPlace]
 
     /// The author's avatar, which is what a TEXT marker wears instead of a
     /// glyph — a text post has no cover, and an anonymous symbol says only
@@ -70,7 +70,7 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     /// decorator seam `places` uses, so the marker and its fallback are both
     /// built and testable today and the day the field lands only
     /// `GeoDiscoveryRepository` changes.
-    public let authorAvatarURL: URL?
+    public private(set) var authorAvatarURL: URL?
 
     /// A baked animated icon this post carries — the catalogue key, not a URL.
     ///
@@ -94,7 +94,7 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     /// is the CATALOGUE key; mapping the integer onto it is the repository's
     /// job the day the field lands, and doing it here would put a wire detail
     /// in the view layer's vocabulary.
-    public let animatedIconID: String?
+    public private(set) var animatedIconID: String?
 
     /// A baked PREVIEW SHEET for this post's media — a grid of frames the
     /// marker scrubs with a keyframe animation.
@@ -109,7 +109,7 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     /// ⚠️ `nil` in production — the wire carries no such rendition yet
     /// (`dev/issues/MARKER_MEDIA_PREVIEW_OPTIONS.md`). Populated in DEBUG mock
     /// mode through the same decorator seam as the icon and the avatar.
-    public let previewSheetID: String?
+    public private(set) var previewSheetID: String?
 
     /// The most specific place — what a proximity cluster's members must
     /// share to make it SEMANTIC (Case B); everything else is generic.
@@ -122,6 +122,14 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     /// What the post shows as a card in its caption's place (#2216): a
     /// showcase's pin is a TEXT pin — `kind` stays `.text`.
     public let embed: PostEmbed?
+
+    /// Its author's map level (#3101): City and Country posts stand for their
+    /// whole city or country (`area`), and only at its scale. Nil from a
+    /// server that keeps none (core-platform-backend#1014): a post at a
+    /// point.
+    public let level: PostPlacePrecision?
+    /// The city or the country it stands for, at City and Country level.
+    public let area: PostPlaceArea?
 
     /// Whether this marker shows a symbol instead of a cover image.
     public var isText: Bool { kind == .text }
@@ -156,8 +164,12 @@ public struct MapPin: Sendable, Equatable, Identifiable {
         animatedIconID: String? = nil,
         previewSheetID: String? = nil,
         voice: PostVoice? = nil,
-        embed: PostEmbed? = nil
+        embed: PostEmbed? = nil,
+        level: PostPlacePrecision? = nil,
+        area: PostPlaceArea? = nil
     ) {
+        self.level = level
+        self.area = area
         self.voice = voice
         self.embed = embed
         self.postID = postID
@@ -174,75 +186,35 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     }
 
     /// The same pin, tagged with its place ladder — the decoration seam
-    /// `MapMockPlaces` uses (a `let`-field struct has no other way to amend
-    /// one field).
+    /// `MapMockPlaces` uses.
     public func tagged(with places: [MapPlace]) -> MapPin {
-        MapPin(
-            postID: postID,
-            latitude: latitude,
-            longitude: longitude,
-            thumbnailURL: thumbnailURL,
-            kind: kind,
-            previewVideoURL: previewVideoURL,
-            likeCount: likeCount,
-            places: places,
-            authorAvatarURL: authorAvatarURL,
-            animatedIconID: animatedIconID,
-            previewSheetID: previewSheetID,
-            voice: voice,
-            embed: embed
-        )
+        var copy = self
+        copy.places = places
+        return copy
     }
 
     /// The same pin wearing its author's face — the seam the DEBUG mock
     /// decorator amends through, and the one line `GeoDiscoveryRepository`
     /// will call the day `RadarPin` carries an avatar.
     public func wearing(_ authorAvatarURL: URL?) -> MapPin {
-        MapPin(
-            postID: postID,
-            latitude: latitude,
-            longitude: longitude,
-            thumbnailURL: thumbnailURL,
-            kind: kind,
-            previewVideoURL: previewVideoURL,
-            likeCount: likeCount,
-            places: places,
-            authorAvatarURL: authorAvatarURL,
-            animatedIconID: animatedIconID,
-            previewSheetID: previewSheetID,
-            voice: voice,
-            embed: embed
-        )
+        var copy = self
+        copy.authorAvatarURL = authorAvatarURL
+        return copy
     }
 
-    /// The same pin showing its animated icon — the fourth decoration seam,
-    /// for the same reason as `wearing(_:)`: every field is a `let`.
+    /// The same pin showing its animated icon — the fourth decoration
+    /// seam.
     public func showing(_ animatedIconID: String?) -> MapPin {
-        MapPin(
-            postID: postID,
-            latitude: latitude,
-            longitude: longitude,
-            thumbnailURL: thumbnailURL,
-            kind: kind,
-            previewVideoURL: previewVideoURL,
-            likeCount: likeCount,
-            places: places,
-            authorAvatarURL: authorAvatarURL,
-            animatedIconID: animatedIconID,
-            previewSheetID: previewSheetID,
-            voice: voice,
-            embed: embed
-        )
+        var copy = self
+        copy.animatedIconID = animatedIconID
+        return copy
     }
 
     /// The same pin carrying a baked preview of its media.
     public func previewing(_ previewSheetID: String?) -> MapPin {
-        MapPin(
-            postID: postID, latitude: latitude, longitude: longitude,
-            thumbnailURL: thumbnailURL, kind: kind, previewVideoURL: previewVideoURL,
-            likeCount: likeCount, places: places, authorAvatarURL: authorAvatarURL,
-            animatedIconID: animatedIconID, previewSheetID: previewSheetID, voice: voice, embed: embed
-        )
+        var copy = self
+        copy.previewSheetID = previewSheetID
+        return copy
     }
 
     /// Whether this marker plays a baked preview of its own media.
@@ -278,20 +250,8 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     /// `GeoDiscoveryRepository` amends through, for the same reason as
     /// `tagged(with:)`.
     public func liked(_ likeCount: Int64) -> MapPin {
-        MapPin(
-            postID: postID,
-            latitude: latitude,
-            longitude: longitude,
-            thumbnailURL: thumbnailURL,
-            kind: kind,
-            previewVideoURL: previewVideoURL,
-            likeCount: likeCount,
-            places: places,
-            authorAvatarURL: authorAvatarURL,
-            animatedIconID: animatedIconID,
-            previewSheetID: previewSheetID,
-            voice: voice,
-            embed: embed
-        )
+        var copy = self
+        copy.likeCount = likeCount
+        return copy
     }
 }

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // The packed markers' placement engine (epic #2607, step 8): which markers
@@ -57,6 +58,10 @@ enum PlacementClass: Int, Sendable, CaseIterable, Comparable {
     case friend
     case recent
     case rest
+    /// A post that stands for its whole city or country (#3103): after every
+    /// post at a point, so one of those wins the spot — and at the place's
+    /// centre or not at all, never moved aside to a street it was not made in.
+    case place
 
     static func < (lhs: PlacementClass, rhs: PlacementClass) -> Bool { lhs.rawValue < rhs.rawValue }
 }
@@ -89,6 +94,10 @@ struct PlacementConfig: Sendable, Equatable {
     /// (#2996, `PlacementHeardDrift`): the map's. Nil: none (the engine's
     /// own tests).
     var heardDrift: PlacementHeardDrift?
+    /// The size of what hangs under the heard face (#3103): its place's name
+    /// and count. The lens pushes the others clear of it as of the face.
+    /// Nil: nothing.
+    var heardLabel: CGSize?
 
     /// The largest tier each class may take. All large by default: priority
     /// alone decides who stays big, as in the reference video.
@@ -170,7 +179,7 @@ struct PlacementConfig: Sendable, Equatable {
         switch rank {
         case .friend: friendCeiling
         case .recent: recentCeiling
-        case .rest: restCeiling
+        case .rest, .place: restCeiling
         }
     }
 

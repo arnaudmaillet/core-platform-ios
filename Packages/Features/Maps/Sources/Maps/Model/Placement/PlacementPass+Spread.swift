@@ -34,7 +34,9 @@ extension PlacementPass {
         let neighbours = Self.spreadNeighbours(groups: groups, faces: anchors, placedAt: placedAt)
         var spreadOf: [String: String] = [:]
         for face in anchors {
-            guard let members = groups[face.id], let anchor = placedAt[face.id] else { continue }
+            // A place's face never leaves its centre for a flower (#3103).
+            guard let members = groups[face.id], let anchor = placedAt[face.id],
+                  !standsForAPlace(anchor.slot) else { continue }
             for member in flower(
                 face, anchor: anchor, members: members, spread: spread, placedAt: placedAt,
                 neighbours: neighbours, projection: projection, held: held
@@ -88,7 +90,7 @@ extension PlacementPass {
             land: land
         )
         let order = Self.spreadOrder(members, of: anchor.point, placedAt: placedAt, candidates: candidates)
-            .filter { placedAt[$0] != nil }
+            .filter { id in placedAt[id].map { !standsForAPlace($0.slot) } ?? false }
         guard !order.isEmpty else { return [] }
         // A focused petal whose held flower is laid again (the zoom moved
         // on): it is laid at a petal's size like the others, then grows in

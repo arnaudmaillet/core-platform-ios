@@ -55,8 +55,12 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         public var openChannel: (ChannelOpening) -> Void
         /// Fires the app's place page for a favourite place (the row's long
         /// press, #2703). Injected for the same reason as
-        /// `openProfile`.
-        public var openPlace: (PlaceLink) -> Void
+        /// `openProfile`. With a date, the page lists the posts published
+        /// from then on: the ones the centre label counted (#3103).
+        public var openPlace: (PlaceLink, _ since: Date?) -> Void
+        /// How many posts each city and country holds (#3103): the mock's
+        /// until backend#1014; on the fleet, `MapPlaceCountsUnavailable`.
+        public var placeCounting: any MapPlaceCounting
         /// Where a person's posts stand across the whole map (#2703): the
         /// flight to their most active group and the row's order. The
         /// mock's placements by author until backend#999; on the fleet,
@@ -140,7 +144,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openChannel: @escaping (ChannelOpening) -> Void,
-            openPlace: @escaping (PlaceLink) -> Void,
+            openPlace: @escaping (PlaceLink, _ since: Date?) -> Void,
+            placeCounting: any MapPlaceCounting,
             authorPosts: any MapAuthorPostLocating,
             seedsMockPlaces: Bool,
             mockAuthorAvatars: [PostID: URL],
@@ -174,6 +179,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.openConversation = openConversation
             self.openChannel = openChannel
             self.openPlace = openPlace
+            self.placeCounting = placeCounting
             self.authorPosts = authorPosts
             self.seedsMockPlaces = seedsMockPlaces
             self.mockAuthorAvatars = mockAuthorAvatars
@@ -204,7 +210,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let openProfile: (ProfileID, ProfileIdentityStub?) -> Void
     private let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
     private let openChannel: (ChannelOpening) -> Void
-    private let openPlace: (PlaceLink) -> Void
+    private let openPlace: (PlaceLink, _ since: Date?) -> Void
+    private let placeCounting: any MapPlaceCounting
     private let authorPosts: any MapAuthorPostLocating
     /// The map's favourites (#2703), people and places in one list, shared
     /// with whatever else adds to it — a profile's menu, a place page. Built
@@ -275,6 +282,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.openConversation = dependencies.openConversation
         self.openChannel = dependencies.openChannel
         self.openPlace = dependencies.openPlace
+        self.placeCounting = dependencies.placeCounting
         self.authorPosts = dependencies.authorPosts
         self.favorites = MapFavoritesStore(scope: storageScope)
         self.seenPeople = MapSeenPeopleStore(scope: storageScope)
@@ -446,6 +454,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         map.mvp.visits = visits
         map.mvp.isMinor = isMinor
         map.mvp.areaNamer = areaNamer
+        map.mvp.places.counting = placeCounting
         map.mvp.corrections = corrections
         map.mvp.reporting = reporting
         map.mvp.blocking = blocking
@@ -465,7 +474,7 @@ extension MapsFeatureBuilder {
     /// its subtitle — a country's continent, a city's country; neither for a
     /// place in no country (at sea) — and its share link, for its QR code.
     static func placeIdentity(
-        of place: MapPlace, countryCode: String, centre: CLLocationCoordinate2D? = nil,
+        of place: MapPlace, countryCode: String, centre: CLLocationCoordinate2D? = nil, since: Date? = nil,
         favorites: MapFavoritesStore
     ) -> PlaceIdentity? {
         let country = CountryAtlas.shared.country(code: countryCode)
@@ -474,7 +483,7 @@ extension MapsFeatureBuilder {
             flag: country.flatMap { FlagPalette.largeRoundFlag(for: $0.code) ?? FlagPalette.image(for: $0.code) },
             subtitle: country.map { place.kind == .country ? $0.continent : $0.name },
             shareURL: link,
-            query: placeQuery(of: place, countryCode: countryCode, centre: centre),
+            query: placeQuery(of: place, countryCode: countryCode, centre: centre), since: since,
             dockPin: link.map {
                 dockPin(for: MapFavoritePlace(url: $0.absoluteString, name: place.name), store: favorites)
             }
@@ -529,10 +538,12 @@ extension MapsFeatureBuilder {
     /// server page by page, its identity from the atlas — a country's name,
     /// flag and continent; a city's name, its country's flag and name. Nil
     /// for a country the atlas does not know.
+    /// `since`: the posts published from then on alone, the ones the map's
+    /// centre label counted (#3103); nil, all of them.
     /// `storageScope`: the app's one (#2376), whose profile's favourites the
     /// page's "Add to Map Favourites" writes.
     public static func placePage(
-        for link: PlaceLink, place placeFeature: any PlaceFeatureBuilding, storageScope: StorageScope
+        for link: PlaceLink, since: Date? = nil, place placeFeature: any PlaceFeatureBuilding, storageScope: StorageScope
     ) -> UIViewController? {
         let place: MapPlace
         let countryCode: String
@@ -549,7 +560,7 @@ extension MapsFeatureBuilder {
             centre = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
         }
         guard let identity = placeIdentity(
-            of: place, countryCode: countryCode, centre: centre,
+            of: place, countryCode: countryCode, centre: centre, since: since,
             favorites: MapFavoritesStore(scope: storageScope)
         ) else { return nil }
         return placeFeature.makePlacePage(title: place.galleryTitle, identity: identity)

@@ -165,6 +165,23 @@ enum MapboxCalmBase {
          zooms.upperBound, peak, zooms.upperBound + fadeZooms, 0.0]
     }
 
+    /// The countries' and the cities' filters, less the places in `hidden`:
+    /// the ones a face's own label names (#3103). By their English name,
+    /// the one the app's places carry, or the local one.
+    static func placeFilters(hiding hidden: Set<String>) -> [(layer: String, filter: [Any])] {
+        [
+            (countryLayerID, filterJSON(class: "country")),
+            (cityLayerID, filterJSON(class: "settlement", types: cityTypes)),
+        ].map { layer, filter in
+            guard !hidden.isEmpty else { return (layer, filter) }
+            let names: [Any] = ["literal", hidden.sorted()]
+            return (layer, [
+                "all", filter, ["!", ["in", ["coalesce", ["get", "name_en"], ["get", "name"]], names]],
+                ["!", ["in", ["get", "name"], names]],
+            ])
+        }
+    }
+
     static func filterJSON(class kind: String, types: [String]? = nil) -> [Any] {
         guard let types else { return ["==", ["get", "class"], kind] }
         return ["all", ["==", ["get", "class"], kind], ["match", ["get", "type"], types, true, false]]

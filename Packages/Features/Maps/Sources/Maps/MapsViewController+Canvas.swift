@@ -37,6 +37,7 @@ extension MapsViewController: MapCanvasDelegate {
         #endif
         // The ceiling's camera distance, re-read at rest (#1907).
         depthClamp.calibrate()
+        placesFollowCamera()
         reconcileMarkersForSettle()
         flushPendingDiffs()
         scheduleQuery()
@@ -44,6 +45,7 @@ extension MapsViewController: MapCanvasDelegate {
     }
 
     func canvasDidMove(_ canvas: any MapCanvas) {
+        placesFollowCamera()
         queryWhileMoving()
     }
 

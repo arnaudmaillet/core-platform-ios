@@ -511,7 +511,9 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
             )
         }
         bff.register(path: "/geo_discovery.v1.GeoDiscoveryService/ListPlacePosts") { [self] (request: GeoDiscovery_V1_ListPlacePostsRequest, headers: Headers) in
-            listPlacePosts(request, readers: readers(headers))
+            listPlacePosts(
+                request, readers: readers(headers), since: headers[Self.sinceHeader]?.first.flatMap { Int64($0) }
+            )
         }
     }
 
@@ -527,9 +529,11 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
     /// `readers`, City and Country ones and the session's own included
     /// (#3101), as `placeCounts` counts them. POPULAR ranks by likes, newest
     /// first between equals; RECENT is newest first. The token is the next
-    /// page's offset. A raw H3 cell is not modelled: nothing.
+    /// page's offset. A raw H3 cell is not modelled: nothing. `since`: the
+    /// posts published from then on, for the page the map's centre label
+    /// opens (#3103).
     func listPlacePosts(
-        _ request: GeoDiscovery_V1_ListPlacePostsRequest, readers: [String] = []
+        _ request: GeoDiscovery_V1_ListPlacePostsRequest, readers: [String] = [], since: Int64? = nil
     ) -> Result<GeoDiscovery_V1_ListPlacePostsResponse, ConnectError> {
         let member: (PostPlacePoint) -> Bool
         switch request.place {
@@ -550,7 +554,7 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         case nil:
             return .failure(ConnectError(code: .invalidArgument, message: "a place is required"))
         }
-        let posts = shownPosts(to: readers).filter { member($0.point) }
+        let posts = shownPosts(to: readers, since: since).filter { member($0.point) }
         let ranked: [ShownPost]
         if request.sort == .popular {
             let likes = Dictionary(uniqueKeysWithValues: posts.map { ($0.postID, likeCount($0.postID)) })

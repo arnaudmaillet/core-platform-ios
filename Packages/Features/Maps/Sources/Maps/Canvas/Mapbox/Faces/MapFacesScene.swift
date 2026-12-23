@@ -199,6 +199,13 @@ final class MapFacesScene {
     }
     /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
     var textTiles = MapFacesTextTiles()
+    /// The places' names and the one count (#3103, `MapPlaceLabels`), and
+    /// the faces that stand for a whole city or country: each at its place's
+    /// centre or not at all (`PlacementClass.place`).
+    var placeLabels = MapPlaceLabels()
+    /// The size of the count under a face once heard: the canvas's answer.
+    var heardLabelSize: ((String) -> CGSize?)?
+    private var placeFaces: Set<String> = []
     #if DEBUG
     /// The debug overlay while it is on (#2981): told each layout and frame.
     weak var debugTap: (any MapFacesDebugTap)?
@@ -243,6 +250,7 @@ final class MapFacesScene {
             authors.marks[id] = nil
             textTiles.sources[id] = nil
             textTiles.tiles[id] = nil
+            placeFaces.remove(id)
         }
         dataChanged()
     }
@@ -259,6 +267,7 @@ final class MapFacesScene {
             hold.touch([entry.id])
             dataChanged()
         }
+        if pin?.area != nil { placeFaces.insert(entry.id) } else { placeFaces.remove(entry.id) }
         // A text post is a bubble (#2925): its icon or its words' glyph.
         let isBubble = pin?.isText == true
         pictures[entry.id] = isBubble
@@ -307,11 +316,13 @@ final class MapFacesScene {
             guard let marker = Self.marker(from: feature) else { continue }
             // The layer's order (`MapboxMarkerFeature.sortKey`): open over
             // locked, then the most liked. `RadarPin` carries no friendship
-            // or date yet (#2627's backend check): every pin ranks as `rest`.
+            // or date yet (#2627's backend check): every pin ranks as `rest`,
+            // under it the ones that stand for a whole place (#3103).
             let isLocked = marker.rank < 1_000_000
             let isNew = model.upsert(
                 id: marker.id, coordinate: marker.coordinate,
-                priority: PlacementPriority(rank: .rest, score: marker.rank), isLocked: isLocked,
+                priority: PlacementPriority(rank: placeFaces.contains(marker.id) ? .place : .rest, score: marker.rank),
+                isLocked: isLocked,
                 shape: shapes[marker.id] ?? .circle
             )
             // Its words came first (#2952): its tile with it.
@@ -446,6 +457,7 @@ final class MapFacesScene {
         list.flowers = flowerPass(frame)
         list.flowersOver = reticleOverFaces(at: now)
         list.aboveHalo = aboveHalo
+        (list.placeNames, list.placeCount) = placeLabelQuads(frame, at: now)
         #if DEBUG
         debugTap?.frameDrawn()
         #endif
@@ -466,7 +478,7 @@ final class MapFacesScene {
             || haloHandoff != nil || haloQuietFade != nil
             || haloFade.isMoving(shown: haloIsShown)
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading || marksMoving
-            || reticleHandover.morph != nil
+            || reticleHandover.morph != nil || placeLabels.isMoving
     }
 
     /// The pace frames are asked for at: every display frame while

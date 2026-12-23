@@ -76,6 +76,29 @@ struct PlacePostsTests {
         #expect(try await repository.placePostIDs(.country("ES"), after: nil).ids.isEmpty)
     }
 
+    /// Opened from the map's count (#3103), the page lists the posts the
+    /// count counted — the map's recent period — and as many of them.
+    @Test func aPageSinceADateListsThePostsTheMapCounted() async throws {
+        let (repository, geo) = repository()
+        let paris = PlaceQuery.city(latitude: 48.8566, longitude: 2.3522)
+        func ids(since: Date?) async throws -> [PostID] {
+            var all: [PostID] = [], token: String?
+            repeat {
+                let page = try await repository.placePostIDs(paris, since: since, after: token)
+                all += page.ids
+                token = page.next
+            } while token != nil
+            return all
+        }
+        let since = Date().addingTimeInterval(-48 * 3600)
+        let counted = geo.placeCounts(since: Int64((since.timeIntervalSince1970 * 1000).rounded(.down)))
+            .first { $0.area.name == "Paris" }?.posts
+        let recent = try await ids(since: since)
+        #expect(recent.count == counted, "the page and the count disagree")
+        let every = try await ids(since: nil)
+        #expect(!recent.isEmpty && recent.count < every.count && Set(recent).isSubset(of: every))
+    }
+
     // MARK: - The place page
 
     private func post(_ id: String, kind: GalleryPost.Kind = .photo, reactions: Int64 = 0) -> GalleryPost {
