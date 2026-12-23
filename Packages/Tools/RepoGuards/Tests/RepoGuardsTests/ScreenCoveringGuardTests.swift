@@ -22,6 +22,9 @@ struct ScreenCoveringGuardTests {
         "UploadFeatureBuilder+Send.swift": "one detent, large, selected before it presents",
         "TextPostAssembly.swift": "the text post composer's detents: TextPostComposerViewController declares",
         "MediaEditorOverlayMode.swift": "the sticker picker's detents: MediaStickerPickerViewController declares",
+        // Its doc comment shows an adopter's `detents = [.medium(), .large()]`.
+        "SheetPace.swift":
+            "the pace contract (#3018) sets no detent: animateOnPace times each caller's change; the caller declares",
     ]
 
     private static var root: URL {

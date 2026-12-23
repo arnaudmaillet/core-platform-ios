@@ -53,6 +53,10 @@ public enum DebugFlags {
              detail: "With the economy on: a tap on ♥ or on an emote gives it, a second takes it back, the like still "
                 + "costing its point (#3084). Paused, this is always so, and free (#3095): the switch does nothing",
              appliesAtLaunch: false),
+        Flag(argument: "-sheet-pace-off", title: "Sheets: UIKit's pace",
+             detail: "Every sheet the app sets up is back on UIKit's spring, instead of opening in 0.2 s and "
+                + "closing in 0.16 s on one curve (#3018)",
+             appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with too many tabs to fit: the scroll, the selection brought in (#2694, #2953)",

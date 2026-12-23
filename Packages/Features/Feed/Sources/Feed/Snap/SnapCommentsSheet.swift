@@ -183,7 +183,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         // A custom detent's height leaves out the bottom safe area, which the
         // content's own height includes.
         let bottomInset = window.safeAreaInsets.bottom
-        sheet.modalPresentationStyle = .pageSheet
+        sheet.adoptSheet()
         sheet.presentationController?.delegate = self
         // The DEVICE's style (the owner, 2026-11-03), its material included —
         // read off the window, which the page's dark pin does not reach — and
@@ -243,7 +243,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
                 offersExpanded: controller.detents.contains { $0.identifier == Self.expandedDetent }
             )
             if route.expands {
-                controller.animateChanges {
+                controller.animateOnPace {
                     controller.selectedDetentIdentifier = Self.expandedDetent
                     // Selected in code, which UIKit does not report: the
                     // collapsed detent goes in the same change.
@@ -959,8 +959,8 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         if content.isKeyboardUp { endEditing() }
         detentRule.collapseAgain()
         let identifiers = detentRule.identifiers(contentHeight: content.contentHeight, capCorrection: Self.capCorrection)
-        controller.animateChanges {
-            if !holdsDetent { controller.detents = detents(for: identifiers) }
+        controller.animateOnPace {
+            if !self.holdsDetent { controller.detents = self.detents(for: identifiers) }
             controller.selectedDetentIdentifier = Self.detent
         }
     }
@@ -1066,7 +1066,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
         let error = modelTop - capTop
         guard abs(error) > 0.5, abs(Self.capCorrection + error) < 60 else { return }
         Self.capCorrection += error
-        controller.animateChanges { controller.invalidateDetents() }
+        controller.animateOnPace { controller.invalidateDetents() }
     }
 
     /// ⚠️ THE CONTENT NEVER MOVES THE SHEET (#2195, the owner 2026-11-08).

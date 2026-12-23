@@ -99,7 +99,7 @@ final class SearchFilterSheetViewController: UIViewController {
     ) -> UIViewController {
         let sheet = SearchFilterSheetViewController(groups: groups, onPick: onPick)
         let navigation = UINavigationController(rootViewController: sheet)
-        navigation.modalPresentationStyle = .pageSheet
+        navigation.adoptSheet()
         if let presentation = navigation.sheetPresentationController {
             // ⚠️ A CUSTOM DETENT SIZED TO THE CONTENT, with `.large` behind it.
             // The tray grows as dimensions land; a fixed `.medium` would leave

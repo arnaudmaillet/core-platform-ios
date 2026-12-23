@@ -275,7 +275,9 @@ package final class YourReportsViewController: UIViewController {
             applySnapshot()
             loadAppeals()
         }
-        present(UINavigationController(rootViewController: composer), animated: true)
+        let sheet = UINavigationController(rootViewController: composer)
+        sheet.adoptSheet()
+        present(sheet, animated: true)
     }
 
     package static func appealIntro(_ report: FiledReport, subject: String) -> String {

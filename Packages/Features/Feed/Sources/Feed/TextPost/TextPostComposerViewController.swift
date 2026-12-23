@@ -633,7 +633,7 @@ final class TextPostComposerViewController: UIViewController {
         guard let sheet = navigationController?.sheetPresentationController,
               sheet.selectedDetentIdentifier != .large else { return }
         expandedForKeyboard = true
-        sheet.animateChanges { sheet.selectedDetentIdentifier = .large }
+        sheet.animateOnPace { sheet.selectedDetentIdentifier = .large }
         coverChanged()
     }
 
@@ -644,7 +644,7 @@ final class TextPostComposerViewController: UIViewController {
         guard (navigationController ?? self).presentedViewController == nil else { return }
         guard expandedForKeyboard, let sheet = navigationController?.sheetPresentationController else { return }
         expandedForKeyboard = false
-        sheet.animateChanges { sheet.selectedDetentIdentifier = Self.restingDetentIdentifier }
+        sheet.animateOnPace { sheet.selectedDetentIdentifier = Self.restingDetentIdentifier }
         coverChanged()
     }
 
@@ -712,7 +712,7 @@ final class TextPostComposerViewController: UIViewController {
             guard let self else { return }
             detentInvalidationQueued = false
             guard let sheet = navigationController?.sheetPresentationController else { return }
-            sheet.animateChanges { sheet.invalidateDetents() }
+            sheet.animateOnPace { sheet.invalidateDetents() }
         }
     }
 

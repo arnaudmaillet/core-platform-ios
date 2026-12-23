@@ -170,7 +170,7 @@ final class WalletSheetViewController: UIViewController {
     /// presentation — the one presented.
     func wrappedInSheet() -> UINavigationController {
         let navigation = UINavigationController(rootViewController: self)
-        navigation.modalPresentationStyle = .pageSheet
+        navigation.adoptSheet()
         // Settled and Activity wear their title large (#1494); Rewards keeps
         // its inline title and gauge.
         navigation.navigationBar.prefersLargeTitles = true
@@ -228,7 +228,7 @@ final class WalletSheetViewController: UIViewController {
     /// used to drop it (#1494), so a drag down closed the sheet outright.
     private func expand(_ sheet: UISheetPresentationController) {
         guard sheet.selectedDetentIdentifier != .large else { return }
-        sheet.animateChanges {
+        sheet.animateOnPace {
             sheet.selectedDetentIdentifier = .large
         }
         // A programmatic change tells no delegate.
@@ -518,7 +518,7 @@ final class WalletSheetViewController: UIViewController {
         // `detentHeight` when it does. Invalidating here resolved the detents
         // once for nobody, ~15 ms of the opening tap's turn.
         guard view.window != nil else { return }
-        sheet.animateChanges { sheet.invalidateDetents() }
+        sheet.animateOnPace { sheet.invalidateDetents() }
     }
 
     /// The band the navigation bar takes at the sheet's top: the top safe

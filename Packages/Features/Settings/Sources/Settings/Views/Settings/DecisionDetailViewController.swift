@@ -454,7 +454,9 @@ package final class DecisionDetailViewController: UIViewController {
             applySnapshot()
             refreshAppeal()
         }
-        present(UINavigationController(rootViewController: composer), animated: true)
+        let sheet = UINavigationController(rootViewController: composer)
+        sheet.adoptSheet()
+        present(sheet, animated: true)
     }
 }
 
