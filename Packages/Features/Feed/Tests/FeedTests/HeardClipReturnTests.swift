@@ -15,13 +15,13 @@ import Testing
 extension FeedClipHandoffTests {
     private static let keptClip = URL(string: "mock://video/clip-2926")!
 
-    private struct KeptStubSource: VideoSource {
+    struct KeptStubSource: VideoSource {
         func playableURL(for url: URL) async throws -> URL {
             FileManager.default.temporaryDirectory.appendingPathComponent("stub.mp4")
         }
     }
 
-    private static func keptRules() -> HeardSoundRules {
+    static func keptRules() -> HeardSoundRules {
         var rules = HeardSoundRules(session: FeedSoundSession(
             otherAudioPlaying: { false }, observe: { _ in nil }, tick: { _ in nil }
         ))

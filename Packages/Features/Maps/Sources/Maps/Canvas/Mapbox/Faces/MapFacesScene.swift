@@ -1,4 +1,6 @@
 import CoreLocation
+import CoreModels
+import DesignSystem
 @preconcurrency import MapboxMaps
 import MediaCore
 import UIKit
@@ -51,6 +53,11 @@ final class MapFacesScene {
     let renderer = MapFacesRenderer()
     var model: MapFacesModel
     private(set) var isInstalled = false
+    #if DEBUG || LOAD_SUITE
+    /// The frames this scene asked the map for (#3128): on a still map, what
+    /// keeps the GPU at work.
+    private(set) var askedFrames = 0
+    #endif
     private weak var map: MapboxMap?
     /// The last frame drawn: the projection the taps, VoiceOver and the hero
     /// read while it matches the camera.
@@ -173,6 +180,17 @@ final class MapFacesScene {
     var haloQuietFade: MapHaloHandoff?
     /// The halo goes out while the map is free (`MapFocusNavigator`).
     var haloSuppressed = false
+    /// When the heard clip last had a frame: its pace lasts as long as they
+    /// come (#3128, `stillRate`).
+    var heardFrameAt: CFTimeInterval = -.infinity
+    /// Where the halo's gradient is in its turn.
+    var haloTurn = MapHaloTurn()
+    /// Whether decoration rests: `MotionPreference`'s, unless a test says.
+    var stillsDecoration: () -> Bool = { MotionPreference.stillsDecoration }
+    private var tokens = NotificationTokens()
+    /// Told after every frame's faces are placed: what follows a face on the
+    /// screen moves then, and only then (the speaker's target, #3128).
+    var onFrame: (() -> Void)?
     /// The heard face laid neutral while the map is free
     /// (`MapFacesScene+FreeNav`).
     var freeNavNeutral = false
@@ -206,12 +224,16 @@ final class MapFacesScene {
     /// The size of the count under a face once heard: the canvas's answer.
     var heardLabelSize: ((String) -> CGSize?)?
     private var placeFaces: Set<String> = []
+    /// The text posts' faces: a post's picture is read before its record is
+    /// made, which takes its bubble from here (`take`).
+    private var bubbles: Set<String> = []
     #if DEBUG
     /// The debug overlay while it is on (#2981): told each layout and frame.
     weak var debugTap: (any MapFacesDebugTap)?
     #endif
 
-    init(map: MapboxMap, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
+    /// No map (tests, #3128): the scene runs on the frames it is handed.
+    init(map: MapboxMap?, reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled) {
         self.map = map
         model = MapFacesModel(placement: .map, reduceMotion: reduceMotion)
         heardHalo.breath = .of(reducesMotion: reduceMotion)
@@ -219,6 +241,11 @@ final class MapFacesScene {
         renderer.cellsLanded = { [weak self] cells in self?.cellsLanded(cells) }
         renderer.sheetLanded = { [weak self] _ in self?.refreshSheets() }
         renderer.atlas.onEvict = { [weak self] key in self?.evicted(key) }
+        // Decoration rests or wakes: a still map draws nothing by itself, so
+        // it is asked (#3128).
+        tokens.add(NotificationCenter.default.addObserver(
+            forName: .decorativeMotionDidChange, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.setNeedsFrame() } })
     }
 
     // MARK: - What the marker store calls
@@ -251,6 +278,7 @@ final class MapFacesScene {
             textTiles.sources[id] = nil
             textTiles.tiles[id] = nil
             placeFaces.remove(id)
+            bubbles.remove(id)
         }
         dataChanged()
     }
@@ -273,6 +301,7 @@ final class MapFacesScene {
         pictures[entry.id] = isBubble
             ? MapFacePicture.bubble(card: card)
             : MapFacePicture.read(card: card, isText: pin?.isText ?? false, name: Self.name(of: entry))
+        if isBubble { bubbles.insert(entry.id) } else { bubbles.remove(entry.id) }
         model.setBubble(isBubble, for: entry.id)
         badges[entry.id] = pin.flatMap { MapFaceBadge.of(dress: card.dress, pin: $0, showsVoice: showsVoice) }
         refreshBadge(entry.id)
@@ -325,6 +354,7 @@ final class MapFacesScene {
                 isLocked: isLocked,
                 shape: shapes[marker.id] ?? .circle
             )
+            if isNew { model.setBubble(bubbles.contains(marker.id), for: marker.id) }
             // Its words came first (#2952): its tile with it.
             if isNew, let tile = textTiles.tiles[marker.id] {
                 model.setTile(tile.placement, for: marker.id, at: CACurrentMediaTime())
@@ -423,8 +453,10 @@ final class MapFacesScene {
         let heard = stepHandoff(frame, at: now) ?? restingHalo(frame)
         var halos = [heard, stepQuietFade(frame, at: now)].compactMap { $0 }
         // Its gradient turns on the frame's clock (#2831, #2922's device
-        // revision): no frame of its own; never under Reduce Motion.
-        let axis = MapFaceHalo.axis(at: now, reducesMotion: model.reduceMotion)
+        // revision): no frame of its own; never under Reduce Motion. It
+        // rests with the app's decoration, and goes on from there.
+        let rests = stillsDecoration()
+        let axis = MapFaceHalo.axis(at: haloTurn.time(at: now, rests: rests), reducesMotion: model.reduceMotion)
         for index in halos.indices {
             halos[index].aspects.z = axis.x
             halos[index].aspects.w = axis.y
@@ -441,12 +473,7 @@ final class MapFacesScene {
                 rate = max(rate, instance.sheetRate)
             }
         }
-        // The heard face draws at its clip's rate (#2769); the halo alone, at
-        // its breath's.
-        if heardID != nil { rate = max(rate, Self.heardPace) }
-        if haloID != nil, heardHalo.asksFrames(reducesMotion: model.reduceMotion) {
-            rate = max(rate, Self.haloPace)
-        }
+        rate = stillRate(sheets: rate, rests: rests, at: now)
         sheetPace = sheetsMayPlay ? rate : 0
         let sheetFrame = pace == .sheets(sheetPace) && host?.facesCameraIsMoving == false
         updateRepaintLink()
@@ -458,6 +485,7 @@ final class MapFacesScene {
         list.flowersOver = reticleOverFaces(at: now)
         list.aboveHalo = aboveHalo
         (list.placeNames, list.placeCount) = placeLabelQuads(frame, at: now)
+        onFrame?()
         #if DEBUG
         debugTap?.frameDrawn()
         #endif
@@ -467,7 +495,7 @@ final class MapFacesScene {
     /// Asks the map for a frame: an idle map draws none otherwise.
     func setNeedsFrame() {
         burstUntil = CACurrentMediaTime() + Self.burst
-        map?.triggerRepaint()
+        askForFrame()
         updateRepaintLink()
     }
 
@@ -493,7 +521,7 @@ final class MapFacesScene {
     /// Whether the sheets may ask for frames: the map on screen, the app
     /// active, no transition's twin in flight (the hero covers the map).
     private var sheetsMayPlay: Bool {
-        host?.facesSheetsMayPlay == true && !model.records.values.contains { $0.isConcealed }
+        host?.facesSheetsMayPlay == true && model.concealed.isEmpty
     }
 
     private func updateRepaintLink() {
@@ -526,6 +554,13 @@ final class MapFacesScene {
             guard frame != lastSheetTick else { return }
             lastSheetTick = frame
         }
+        askForFrame()
+    }
+
+    private func askForFrame() {
+        #if DEBUG || LOAD_SUITE
+        askedFrames += 1
+        #endif
         map?.triggerRepaint()
     }
 
@@ -894,6 +929,32 @@ extension MapFacesScene {
         requestPictures()
     }
 }
+
+#if DEBUG || LOAD_SUITE
+extension MapFacesScene {
+    /// What the faces hold alive (#3128): records, atlas cells, the pictures
+    /// kept beside them, the loops running. A view come back to counts what
+    /// it counted before.
+    var heldCounts: [String: Int] {
+        [
+            "faces.records": model.records.count, "faces.moving": model.active.count,
+            "faces.pictures": pictures.count + pictureVersions.count, "faces.shapes": shapes.count,
+            "faces.keys": shownKeys.count + wantedKeys.count + owners.count + keyAspects.count,
+            "faces.badges": badges.count + authors.marks.count, "faces.authorPictures": authors.pictures.count,
+            "faces.sheetSources": sheetSources.count, "faces.sheetLoads": sheetLoads.count,
+            "faces.textTiles": textTiles.sources.count + textTiles.tiles.count,
+            "faces.stills": heardPicture.frozen.count, "faces.stillKB": heardPicture.heldBytes / 1024,
+            "faces.closingFlowers": closingFlowers.count,
+            "atlas.cells": renderer.atlas.usedCells, "faces.link": repaintLink == nil ? 0 : 1,
+        ]
+    }
+
+    #if DEBUG
+    /// Tests: the layer's place in a map there is not, so the store draws.
+    func installForTests() { isInstalled = true }
+    #endif
+}
+#endif
 
 /// How often the repaint link asks the map for frames.
 enum MapFacesRepaintPace: Equatable {

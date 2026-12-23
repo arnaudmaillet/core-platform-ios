@@ -61,7 +61,7 @@ struct MapMarkerRedrawQueueTests {
     @Test func aMarkerThatLeftIsNotDrawn() {
         var queue = MapMarkerRedrawQueue(budget: 3)
         ["a", "b", "c"].forEach { queue.enqueue($0) }
-        queue.remove("b")
+        queue.remove(["b"])
         #expect(queue.nextBatch() == ["a", "c"])
     }
 

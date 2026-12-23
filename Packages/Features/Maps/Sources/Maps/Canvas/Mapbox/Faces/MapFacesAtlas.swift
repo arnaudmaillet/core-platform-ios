@@ -152,6 +152,9 @@ final class MapFacesAtlas: @unchecked Sendable {
         return !pending.isEmpty
     }
 
+    /// The cells holding a picture, or waiting for one.
+    var usedCells: Int { table.cellByKey.count }
+
     /// The cell `key` is drawn in, its picture asked for when the key is new:
     /// `draw` runs on a background queue. Nil when the atlas is full.
     func cell(for key: String, frame: Int, draw: @escaping @Sendable () -> CGImage?) -> Int? {

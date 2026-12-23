@@ -94,6 +94,8 @@ let package = Package(
                 "CoreNavigation", "WalletInterface",
                 // The focus spot's dashboard rows (#2942), DEBUG only.
                 .product(name: "DebugDashboard", package: "CoreNavigation"),
+                // The live objects' census (#3128).
+                .product(name: "Instrumentation", package: "CoreNavigation"),
                 "DesignSystem",
                 "CoreModels",
                 "CoreNetworking",

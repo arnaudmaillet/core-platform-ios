@@ -628,6 +628,14 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         }
         #endif
         var response = GeoDiscovery_V1_QueryTileResponse()
+        // `-maps-mock-posts` (#3128): the load suite's crowd, uncut.
+        if let crowd = MockGeoCrowd.count {
+            response.pins = MockGeoCrowd.pins(count: crowd, posts: dataset.posts, in: viewport) { post in
+                post.media.map { Self.pinURL(forMediaURL: $0.url, catalog: dataset.mediaCatalog) } ?? ""
+            }
+            response.tileCount = 1
+            return .success(response)
+        }
 
         let pins = dataset.posts.enumerated().compactMap { index, post -> GeoDiscovery_V1_RadarPin? in
             // A venue's members share ONE coordinate exactly, so they cluster

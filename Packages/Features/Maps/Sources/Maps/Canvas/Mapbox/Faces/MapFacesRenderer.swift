@@ -25,6 +25,15 @@ struct MapFacesDrawList {
     var placeNames: [MapPlaceLabelQuad] = []
     var placeCount: [MapPlaceLabelQuad] = []
     static let empty = MapFacesDrawList(instances: [])
+
+    /// Whether a face shows the blurred map (#2756): an icon alone, bare. A
+    /// text post's icon stands on its bubble's ground (#2925), so a map of
+    /// covers and bubbles has none, and blurring it for them cost a scale and
+    /// a Gaussian of the whole drawable every frame (#3128).
+    var showsBlurredMap: Bool {
+        instances.contains { $0.flags & (MapFaceInstance.Flags.bare | MapFaceInstance.Flags.bubble)
+            == MapFaceInstance.Flags.bare }
+    }
 }
 
 /// The faces' custom layer (#2628): ONE instanced draw call per frame, inside
@@ -102,6 +111,12 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
     /// off to measure its cost, `-map-faces-no-backdrop`).
     var isBackdropEnabled = true
     private var backdropReady = false
+    #if DEBUG || LOAD_SUITE
+    /// The frames that blurred the map (#3128, the load suite's count).
+    private(set) var backdropEncodes = 0
+    /// The faces and dots of the last frame.
+    private(set) var drawnInstances = 0
+    #endif
     private var buffers: [MTLBuffer] = []
     private var capacity = 0
     private var slot = 0
@@ -151,17 +166,10 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         if let pixels = mtlRenderPassDescriptor.colorAttachments[0].texture?.width, parameters.width > 0 {
             pixelsPerPoint = Double(pixels) / parameters.width
         }
-        let landed = atlas.upload()
-        if sheets.isEnabled, sheets.texture == nil, let device { sheets.makeTexture(device: device) }
-        let sheetSlot = sheets.upload()
-        let prepare = prepare
-        let cellsLanded = cellsLanded
-        let sheetLanded = sheetLanded
-        let list: MapFacesDrawList = MainActor.assumeIsolated {
-            if !landed.isEmpty { cellsLanded?(landed) }
-            if let sheetSlot { sheetLanded?(sheetSlot) }
-            return prepare?(frame) ?? .empty
-        }
+        let list = drawList(for: frame)
+        #if DEBUG || LOAD_SUITE
+        drawnInstances = list.instances.count
+        #endif
         if !list.instances.isEmpty {
             var uniforms = frame.uniforms(
                 pixelsPerPoint: pixelsPerPoint, cellUV: MapFacesAtlas.cellUV,
@@ -188,10 +196,13 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
                 let kept = liveFrame.keep
                 mtlCommandBuffer.addCompletedHandler { _ in withExtendedLifetime(kept) {} }
             }
-            backdropReady = isBackdropEnabled && device.map {
+            backdropReady = isBackdropEnabled && list.showsBlurredMap && device.map {
                 backdrop.encode(from: mtlRenderPassDescriptor.colorAttachments[0].texture,
                                 commandBuffer: mtlCommandBuffer, device: $0)
             } ?? false
+            #if DEBUG || LOAD_SUITE
+            if backdropReady { backdropEncodes += 1 }
+            #endif
             encode(list, uniforms: uniforms, frame: frame, commandBuffer: mtlCommandBuffer,
                    descriptor: mtlRenderPassDescriptor, live: liveFrame, words: words)
         }
@@ -200,6 +211,24 @@ final class MapFacesRenderer: NSObject, CustomLayerHost, @unchecked Sendable {
         mtlCommandBuffer.addCompletedHandler { [stats] buffer in
             let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
             if gpu > 0 { stats.recordGPU(gpu, sheetFrame: isSheetFrame) }
+        }
+    }
+
+    /// What `frame` draws (main): the cells and the sheet's row waiting go up,
+    /// the scene hears what landed, then steps and lists its instances. All
+    /// of a frame but its encoding, so the load suite (#3128) runs a session
+    /// of frames with no map view.
+    func drawList(for frame: MapFacesFrame) -> MapFacesDrawList {
+        let landed = atlas.upload()
+        if sheets.isEnabled, sheets.texture == nil, let device { sheets.makeTexture(device: device) }
+        let sheetSlot = sheets.upload()
+        let prepare = prepare
+        let cellsLanded = cellsLanded
+        let sheetLanded = sheetLanded
+        return MainActor.assumeIsolated {
+            if !landed.isEmpty { cellsLanded?(landed) }
+            if let sheetSlot { sheetLanded?(sheetSlot) }
+            return prepare?(frame) ?? .empty
         }
     }
 

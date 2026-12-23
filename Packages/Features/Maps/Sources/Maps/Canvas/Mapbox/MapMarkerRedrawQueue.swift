@@ -13,6 +13,9 @@ struct MapMarkerRedrawQueue: Equatable {
     let budget: Int
     /// Waiting, oldest first; each once.
     private(set) var pending: [String] = []
+    /// The same, to look one up (#3128): with a view's worth of markers
+    /// waiting, a search of the line per arrival grew with their square.
+    private var waiting: Set<String> = []
 
     init(budget: Int = defaultBudget) {
         self.budget = max(1, budget)
@@ -22,19 +25,22 @@ struct MapMarkerRedrawQueue: Equatable {
 
     /// `id` asks to be drawn; a marker already waiting keeps its place.
     mutating func enqueue(_ id: String) {
-        guard !pending.contains(id) else { return }
+        guard waiting.insert(id).inserted else { return }
         pending.append(id)
     }
 
-    /// `id` left the map: nothing to draw.
-    mutating func remove(_ id: String) {
-        pending.removeAll { $0 == id }
+    /// `ids` left the map: nothing to draw.
+    mutating func remove(_ ids: Set<String>) {
+        guard !waiting.isDisjoint(with: ids) else { return }
+        waiting.subtract(ids)
+        pending.removeAll { ids.contains($0) }
     }
 
     /// This frame's markers, oldest first, taken off the queue.
     mutating func nextBatch() -> [String] {
         let batch = Array(pending.prefix(budget))
         pending.removeFirst(batch.count)
+        waiting.subtract(batch)
         return batch
     }
 }

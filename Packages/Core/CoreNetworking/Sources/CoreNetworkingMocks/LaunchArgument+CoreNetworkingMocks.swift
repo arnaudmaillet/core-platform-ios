@@ -11,6 +11,7 @@ extension LaunchArgument {
     static let mapsMockDensity = LaunchArgument("-maps-mock-density")
     static let mapsMockLevel = LaunchArgument("-maps-mock-level")
     static let mapsMockPitch = LaunchArgument("-maps-mock-pitch")
+    static let mapsMockPosts = LaunchArgument("-maps-mock-posts")
     static let mockAccountRestricted = LaunchArgument("-mock-account-restricted")
     static let mockAuthorizedApps = LaunchArgument("-mock-authorized-apps")
     static let mockBirthdate = LaunchArgument("-mock-birthdate")

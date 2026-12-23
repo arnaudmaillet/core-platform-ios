@@ -87,8 +87,44 @@ struct MapHeardPicture {
         stills += 1
         let key = "still:\(id)#\(stills)"
         frozen[id] = Frozen(key: key, image: image, post: posts[id])
+        whole.removeAll { $0 == id }
+        whole.append(id)
+        if whole.count > Self.wholeStills {
+            let oldest = whole.removeFirst()
+            if let still = frozen[oldest], let small = Self.reduced(still.image) {
+                frozen[oldest] = Frozen(key: still.key, image: small, post: still.post)
+            }
+        }
         return key
     }
+
+    /// The faces whose still is kept at the size it was heard at, the oldest
+    /// first (#3128).
+    private var whole: [String] = []
+    /// How many. A still is over a megabyte, and its face keeps it as long as
+    /// it is on the map: a viewer who listens around a view for a while held
+    /// one per face. An older one is kept at the size its face shows it
+    /// (`MapFacesAtlas.cell`), which is all a hero's card starts from.
+    static let wholeStills = 4
+
+    /// `image`, its short side an atlas cell's; nil when it cannot be drawn.
+    static func reduced(_ image: CGImage) -> CGImage? {
+        let scale = Double(MapFacesAtlas.cell) / Double(max(min(image.width, image.height), 1))
+        guard scale < 1, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return image }
+        let width = Int((Double(image.width) * scale).rounded()), height = Int((Double(image.height) * scale).rounded())
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
+
+    #if DEBUG || LOAD_SUITE
+    /// The bytes the stills hold (#3128).
+    var heldBytes: Int { frozen.values.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height } }
+    #endif
 
     /// Whether `id` shows a frozen still.
     func isFrozen(_ id: String) -> Bool { frozen[id] != nil }
@@ -97,7 +133,7 @@ struct MapHeardPicture {
     /// with `key`, only if it is that one.
     mutating func forget(_ id: String, key: String? = nil) {
         guard let still = frozen[id], key == nil || still.key == key else { return }
-        frozen[id] = nil
+        letGo(id)
     }
 
     /// `id` is dressed for `post`: true when that drops a still taken of
@@ -105,14 +141,19 @@ struct MapHeardPicture {
     mutating func dress(_ id: String, post: String?) -> Bool {
         posts[id] = post
         guard let still = frozen[id], still.post != post else { return false }
-        frozen[id] = nil
+        letGo(id)
         return true
     }
 
     /// `id` left the map: nothing of it is kept.
     mutating func remove(_ id: String) {
-        frozen[id] = nil
+        letGo(id)
         posts[id] = nil
+    }
+
+    private mutating func letGo(_ id: String) {
+        frozen[id] = nil
+        whole.removeAll { $0 == id }
     }
 
     // MARK: - The live path
