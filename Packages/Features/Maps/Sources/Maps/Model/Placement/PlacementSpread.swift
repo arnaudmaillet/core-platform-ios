@@ -86,6 +86,13 @@ struct PlacementSpread: Sendable {
     /// spreads nothing). Nil: no land test.
     var land: (@Sendable (_ anchor: CLLocationCoordinate2D) -> (@Sendable (CLLocationCoordinate2D) -> Bool)?)?
 
+    /// How far from the dot a post may truly be and still be a petal, in
+    /// points: past a city's width wherever flowers show. A hidden post is
+    /// given to the nearest face however far (`hiddenGroups`), so a city
+    /// whose own faces find no room (under the top bar) filled the next
+    /// city's flower with its posts (#3142).
+    var placeReach = 120.0
+
     /// The dot's diameter, in points (the owner 2026-12-12: 12 pt).
     static let dotDiameter = 12.0
 

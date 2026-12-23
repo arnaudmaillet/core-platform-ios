@@ -90,7 +90,13 @@ extension PlacementPass {
             land: land
         )
         let order = Self.spreadOrder(members, of: anchor.point, placedAt: placedAt, candidates: candidates)
-            .filter { id in placedAt[id].map { !standsForAPlace($0.slot) } ?? false }
+            .filter { id in
+                guard let at = placedAt[id], !standsForAPlace(at.slot) else { return false }
+                // The dot's own place only: another city's post would stand
+                // under the wrong name.
+                return Double(hypot(at.point.x - anchor.point.x, at.point.y - anchor.point.y))
+                    <= spread.placeReach
+            }
         guard !order.isEmpty else { return [] }
         // A focused petal whose held flower is laid again (the zoom moved
         // on): it is laid at a petal's size like the others, then grows in
