@@ -643,7 +643,7 @@ public final class MockSocialServices: @unchecked Sendable {
     }
 
     /// Who wrote a post, client-authored or seeded; nil if unknown.
-    private func author(ofPost postID: String) -> String? {
+    func author(ofPost postID: String) -> String? {
         postStore?.record(for: postID)?.profileID ?? dataset.post(for: postID)?.authorProfileID
     }
 
@@ -757,7 +757,7 @@ public final class MockSocialServices: @unchecked Sendable {
         return settings
     }()
 
-    private func storedInteractionSettings(for profileID: String) -> Profile_V1_InteractionSettings {
+    func storedInteractionSettings(for profileID: String) -> Profile_V1_InteractionSettings {
         lock.withLock { interactionSettings[profileID] } ?? Self.defaultInteractionSettings
     }
 
@@ -899,8 +899,8 @@ public final class MockSocialServices: @unchecked Sendable {
         // No "Show Like Counts" hiding (#1713, the owner): a post's likes
         // always show, so the mock serves no `like_counts_hidden`.
         return result.map { view in
-            let allowed = storedInteractionSettings(for: view.profileID).allowDownloads
-            return postRights.applied(to: view, readers: readers, allowsSaving: allowed)
+            let settings = storedInteractionSettings(for: view.profileID)
+            return postRights.applied(to: view, readers: readers, settings: settings)
         }
     }
 
@@ -915,8 +915,8 @@ public final class MockSocialServices: @unchecked Sendable {
             // The kind the seeded posts carry, so an authored post reads the
             // same on the wire.
             view.kind = Self.kind(forMediaURL: draft.media?.url)
-            if let media = draft.media {
-                view.attachments = [Self.makeAttachment(url: media.url, width: media.width, height: media.height)]
+            view.attachments = ([draft.media].compactMap { $0 } + draft.extraMedia).map {
+                Self.makeAttachment(url: $0.url, width: $0.width, height: $0.height)
             }
             // The voice it was created with (#2206), never an attachment.
             if let voice = draft.voice { PostVoiceWire.write(voice, to: &view) }

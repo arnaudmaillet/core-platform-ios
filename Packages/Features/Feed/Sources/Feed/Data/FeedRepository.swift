@@ -185,6 +185,9 @@ public actor FeedRepository: FeedProviding {
     /// repository (`ViewerSession`), so a switch or a sign-out reaches all of them.
     private let viewer: any ViewerProviding
     private var authorCache: [ProfileID: AuthorSummary] = [:]
+    /// The origins of reused sounds read so far, by sound id; nil for one that
+    /// answered nothing (`withSoundOrigin`).
+    var soundOrigins: [String: PostSoundOrigin?] = [:]
 
     /// Bounded LRU cache of hydrated posts, warmed by `prewarm` and read by
     /// `loadPost`. Kept small so a long map-panning session can't accumulate
@@ -288,7 +291,7 @@ public actor FeedRepository: FeedProviding {
         do {
             let entry: FeedEntry
             if let warm {
-                let post = try await fetchPost(id)
+                let post = await withSoundOrigin(try await fetchPost(id))
                 entry = FeedEntry(post: post, author: warm.author, likeCount: warm.likeCount)
                 if generation == viewerGeneration { storeInCache(entry) }
             } else {
@@ -351,15 +354,16 @@ public actor FeedRepository: FeedProviding {
 
         async let author = fetchAuthor(id: post.authorID)
         async let count = likeCount(for: post.id)
+        async let sounding = withSoundOrigin(post)
         guard let resolvedAuthor = await author else {
             throw FeedError.transport(message: "author \(post.authorID) unavailable")
         }
-        return FeedEntry(post: post, author: resolvedAuthor, likeCount: await count)
+        return FeedEntry(post: await sounding, author: resolvedAuthor, likeCount: await count)
     }
 
     /// The post alone, as the server shows it to this viewer now: `NOT_FOUND`
     /// (a draft, deleted, taken down or withheld) is `FeedError.notFound`.
-    private func fetchPost(_ id: PostID) async throws -> Post {
+    func fetchPost(_ id: PostID) async throws -> Post {
         var request = Post_V1_GetPostRequest()
         request.postID = id.rawValue
         let response = await postClient.getPost(request: request, headers: [:])
@@ -434,7 +438,7 @@ public actor FeedRepository: FeedProviding {
     }
 
     /// Fetches (and caches) a single author, reusing the page-hydration cache.
-    private func fetchAuthor(id: ProfileID) async -> AuthorSummary? {
+    func fetchAuthor(id: ProfileID) async -> AuthorSummary? {
         if let cached = authorCache[id] { return cached }
         let generation = viewerGeneration
         var request = Profile_V1_GetProfileByIdRequest()
@@ -542,7 +546,7 @@ public actor FeedRepository: FeedProviding {
             }
             return indexed.sorted { $0.0 < $1.0 }
         }
-        let posts = fetched.map(\.1)
+        let posts = await withSoundOrigins(fetched.map(\.1))
         // A post the server no longer shows (#447: taken down, deleted,
         // withheld) leaves the post caches too, memory and device, or a stream
         // opened on it later, or the next cold start, would still serve the copy.
@@ -610,7 +614,8 @@ public actor FeedRepository: FeedProviding {
             // A showcase's card (#2216), never an attachment.
             embed: PostEmbedWire.embed(in: view),
             allowsSaving: !view.downloadsDisabled,
-            soundReference: PostSoundWire.reference(in: view)
+            soundReference: PostSoundWire.reference(in: view),
+            allowsSoundReuse: view.hasAllowSoundReuse ? view.allowSoundReuse : nil
         )
     }
 }
@@ -759,6 +764,7 @@ extension FeedRepository: ViewerScoped {
         postCacheOrder.removeAll()
         peekablePostCache.removeAll()
         authorCache.removeAll()
+        soundOrigins.removeAll()
         rememberedPosts.removeAll()
     }
 }

@@ -678,12 +678,44 @@ struct CaptureFlowTests {
         let song = VideoSoundtrack(fileURL: URL(fileURLWithPath: "/tmp/song.m4a"), title: "Veridis Quo")
         let navigation = try #require(builder.makeCameraViewController(soundtrack: song) as? UINavigationController)
         let camera = try #require(navigation.viewControllers.first as? CaptureViewController)
-        #expect(camera.presetSoundTitle == "Veridis Quo")
+        #expect(camera.soundtrack?.song == song)
         #expect((camera.navigationItem.titleView as? SoundPillView)?.debugTitle == "Veridis Quo")
 
         let plain = try #require(builder.makeCameraViewController() as? UINavigationController)
         let plainCamera = try #require(plain.viewControllers.first as? CaptureViewController)
         #expect(plainCamera.navigationItem.titleView == nil)
+    }
+
+    /// ⚠️ **TWO TAKES, ONE SOUND (#3113).** Each clip starts the sound where the
+    /// film stands, counted from its first picture and by the length the clips are
+    /// joined by; the sound stops with each, and is ready for the next.
+    @Test func eachClipIsFilmedToTheSoundFromWhereTheFilmStands() async throws {
+        let screen = try await open()
+        let player = SoundFakes.Player()
+        let session = SoundFakes.Session()
+        let song = VideoSoundtrack(fileURL: URL(fileURLWithPath: "/tmp/song.m4a"), title: "Song", startSeconds: 12)
+        let soundtrack = CaptureSoundtrack(song: song, player: player, session: session)
+        screen.camera.soundtrack = soundtrack
+        #expect(await soundtrack.open(screen.source.inner))
+        #expect(session.takes == 1)
+        #expect(player.prepared == [12])
+
+        try await record(screen, seconds: 0.6)
+        try await record(screen, seconds: 0.6)
+
+        let film = screen.camera.take.clips.map(\.duration)
+        #expect(player.cues.count == 2, "\(player.cues)")
+        for (index, cue) in player.cues.enumerated() {
+            // From the clip's first picture: what the cue adds is the time since.
+            let base = 12 + film[..<index].reduce(0, +)
+            #expect(cue.position >= base, "clip \(index)")
+            #expect(cue.position < base + 0.6, "clip \(index) joined late: \(cue.position) from \(base)")
+        }
+        #expect(player.stops >= 2, "the sound stops with each clip")
+        #expect(player.prepared.last == 12 + film.reduce(0, +), "ready where the film stands")
+        for clip in screen.camera.take.clips {
+            #expect(await CaptureStitcher.filmSeconds(of: clip.url) == clip.duration, "as joined, to the frame")
+        }
     }
 
     /// ⚠️ The shortcut is always offered — with the newest picture as its face

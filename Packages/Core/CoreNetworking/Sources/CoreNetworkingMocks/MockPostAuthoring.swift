@@ -27,6 +27,10 @@ public final class MockPostStore: @unchecked Sendable {
         /// Where the post stands on the map and at which level (#3101), its
         /// point never finer than that level. Nil: not on the map.
         var place: PostPlacePoint?
+        /// The sound it was made with (`audio_ref`, #3113).
+        var sound: PostSoundReference? = nil
+        /// A collection's pages after the first, in the author's order.
+        var extraMedia: [(url: String, width: Int, height: Int)] = []
 
         /// What the post's pin wears: its poster, else its picture; empty for
         /// a text post.
@@ -109,6 +113,7 @@ public final class MockPostStore: @unchecked Sendable {
     func create(
         profileID: String, caption: String, media: (url: String, width: Int, height: Int)?,
         thumbnailURL: String = "", voice: PostVoice? = nil, embed: PostEmbed? = nil, place: PostPlacePoint? = nil,
+        sound: PostSoundReference? = nil, extraMedia: [(url: String, width: Int, height: Int)] = [],
         idempotencyKey: String = ""
     ) -> String {
         lock.withLock {
@@ -121,7 +126,7 @@ public final class MockPostStore: @unchecked Sendable {
             drafts[postID] = DraftRecord(
                 postID: postID, profileID: profileID, caption: caption,
                 media: media, createdAtMS: nowMS, published: false, voice: voice,
-                embed: embed, thumbnailURL: thumbnailURL, place: place
+                embed: embed, thumbnailURL: thumbnailURL, place: place, sound: sound, extraMedia: extraMedia
             )
             if !idempotencyKey.isEmpty { keyed[scope] = (postID, nowMS) }
             return postID
@@ -140,6 +145,15 @@ public final class MockPostStore: @unchecked Sendable {
             publishedNewestFirst.insert(postID, at: 0)
             return .published
         }
+    }
+
+    /// The sound a post of this session was made with (#3113).
+    public func sound(ofPost postID: String) -> PostSoundReference? { record(for: postID)?.sound }
+
+    /// This session's published posts made with the sound `audioID` names,
+    /// newest first: what the sound's page lists beside the corpus's.
+    public func posts(withSound audioID: String) -> [String] {
+        publishedRecords.filter { $0.sound?.id == audioID }.map(\.postID)
     }
 
     /// How many authored posts are published — what a test counts to see
@@ -181,6 +195,9 @@ public final class MockPostAuthoringService: @unchecked Sendable {
     /// #656): a post mentioning anyone who doesn't take it is refused
     /// (PST-1009) and nothing is stored.
     let mayMention: @Sendable (_ author: String, _ handle: String) -> Bool
+    /// Whether `author` may use the sound `audioID` names (backend #669): a
+    /// refusal is PST-1008, and nothing is stored.
+    private let mayUseSound: @Sendable (_ author: String, _ audioID: String) -> Bool
     let store: MockPostStore
     /// The post `UpdatePost` names, as it is stored, whoever wrote it: the
     /// seeded posts are the social mock's. Nil: only this session's own.
@@ -195,9 +212,11 @@ public final class MockPostAuthoringService: @unchecked Sendable {
     public init(
         store: MockPostStore, areas: PostPlaceAreas = MockWorldSeed.placeAreas,
         mayMention: @escaping @Sendable (_ author: String, _ handle: String) -> Bool,
+        mayUseSound: @escaping @Sendable (_ author: String, _ audioID: String) -> Bool = { _, _ in true },
         storedPost: @escaping @Sendable (String) -> Post_V1_PostView? = { _ in nil }
     ) {
         self.areas = areas
+        self.mayUseSound = mayUseSound
         self.mayMention = mayMention
         self.storedPost = storedPost
         self.store = store
@@ -222,15 +241,18 @@ public final class MockPostAuthoringService: @unchecked Sendable {
         if let refused = Self.mentionedHandles(in: request.caption).first(where: { !mayMention(request.profileID, $0) }) {
             return .failure(ConnectError(code: .permissionDenied, message: "PST-1009: @\(refused) doesn't allow mentions from you"))
         }
+        let sound = request.hasAudioRef ? PostSoundWire.reference(from: request.audioRef) : nil
+        if let sound, !mayUseSound(request.profileID, sound.id) {
+            return .failure(ConnectError(code: .permissionDenied, message: "PST-1008: sound \(sound.id) can't be reused"))
+        }
         // The key's shape, as post.v1 checks it (#795).
         if !request.idempotencyKey.isEmpty, !IdempotencyKey.isValid(request.idempotencyKey) {
             return .failure(ConnectError(code: .invalidArgument, message: "PST-9006: invalid idempotency_key"))
         }
-        let attachment = request.attachments.first
-        let media = attachment.map { (url: $0.cdnURL, width: Int($0.width), height: Int($0.height)) }
+        let pages = request.attachments.map { (url: $0.cdnURL, width: Int($0.width), height: Int($0.height)) }
         let postID = store.create(
-            profileID: request.profileID, caption: request.caption, media: media,
-            thumbnailURL: attachment?.thumbnailURL ?? "",
+            profileID: request.profileID, caption: request.caption, media: pages.first,
+            thumbnailURL: request.attachments.first?.thumbnailURL ?? "",
             // A voice post keeps its voice (#2206): a text post, no attachment.
             voice: PostVoiceWire.voice(in: request),
             // A showcase keeps its embed (#2216), never as an attachment.
@@ -242,7 +264,7 @@ public final class MockPostAuthoringService: @unchecked Sendable {
                 latitude: request.location.lat, longitude: request.location.lng,
                 at: PostPlaceWire.level(in: request) ?? .standard
             ) : nil,
-            idempotencyKey: request.idempotencyKey
+            sound: sound, extraMedia: Array(pages.dropFirst()), idempotencyKey: request.idempotencyKey
         )
 
         var response = Post_V1_CreatePostResponse()

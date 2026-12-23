@@ -266,6 +266,8 @@ struct NewPostTests {
             let videos: [PickedVideo]
             /// The CreatePost key the screen handed over (#795).
             let postKey: String
+            /// The sound of the app's the post names (#3113).
+            let sound: PostSoundLink?
         }
 
         private(set) var calls: [Call] = []
@@ -292,6 +294,16 @@ struct NewPostTests {
             media: [ComposeMedia], caption: String, as author: AuthorSummary?, idempotencyKey: String,
             progress: @escaping @Sendable (Double) -> Void
         ) async throws -> FeedEntry {
+            try await publish(
+                media: media, caption: caption, sound: nil, as: author, place: .offMap,
+                idempotencyKey: idempotencyKey, progress: progress
+            )
+        }
+
+        func publish(
+            media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?,
+            place: PostPlaceChoice, idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
+        ) async throws -> FeedEntry {
             progress(0.5)
             let pictures: [PickedImage] = media.compactMap {
                 if case .image(let picked) = $0 { return picked }
@@ -307,7 +319,7 @@ struct NewPostTests {
             }
             calls.append(Call(
                 mediaCount: media.count, caption: caption,
-                images: pictures, kinds: kinds, videos: clips, postKey: idempotencyKey
+                images: pictures, kinds: kinds, videos: clips, postKey: idempotencyKey, sound: sound
             ))
             if failures > 0 {
                 failures -= 1
@@ -848,17 +860,37 @@ struct NewPostTests {
         edited.crop = MediaCrop(rect: CGRect(x: 0, y: 0, width: 0.5, height: 1))
         edited.overlays = [text]
         edited.soundtrack = song
-        let screen = open(Self.items(2, videosAt: [1]), edits: ["video-1": edited])
+        let screen = open(Self.items(1, videosAt: [0]), edits: ["video-0": edited])
 
         screen.post.debugTapPost()
         try await settle(until: { screen.handed.entry != nil })
 
         let calls = await screen.composer.calls
         let clip = try #require(calls.first?.videos.first)
+        #expect(calls.first?.sound == nil, "a song from the author's files is claimed as nobody's")
         #expect(clip.finish.look.preset == .noir, "the look was left behind")
         #expect(clip.finish.crop == edited.crop, "the crop was left behind")
         #expect(clip.finish.overlays == [text], "the text was left behind")
         #expect(clip.soundtrack == song, "the song was left behind")
+    }
+
+    /// A sound of the app's (#3113): a video alone holds it and names it; a
+    /// photograph and a collection name it, and no clip carries a copy.
+    @Test func aPostNamesItsSoundAndOnlyAVideoAloneHoldsIt() async throws {
+        let link = PostSoundLink(reference: PostSoundReference(id: "post-7", origin: .reused), origin: nil)
+        let song = VideoSoundtrack(
+            fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("song.m4a"), title: "Song", link: link
+        )
+        for (count, videos) in [(1, [0]), (1, []), (3, [1])] as [(Int, Set<Int>)] {
+            let items = Self.items(count, videosAt: videos)
+            let screen = open(items, edits: PostSoundtrack.laying(song, on: items))
+            screen.post.debugTapPost()
+            try await settle(until: { screen.handed.entry != nil })
+
+            let call = try #require(await screen.composer.calls.first)
+            #expect(call.sound == link, "\(count) pieces")
+            #expect(call.videos.allSatisfy { ($0.soundtrack != nil) == (count == 1) }, "\(count) pieces")
+        }
     }
 
     /// ⚠️ **A CLIP THAT CANNOT BE READ STOPS THE POST — IT DOES NOT SHRINK IT.**

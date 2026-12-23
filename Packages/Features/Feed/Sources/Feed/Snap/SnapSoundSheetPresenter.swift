@@ -52,7 +52,7 @@ final class SnapSoundSheetPresenter {
     private let savedSounds: SavedSoundStore
     private let videoPlayback: VideoPlaybackController?
     /// See `FeedFeatureBuilder.useSound`.
-    private let useSound: (@MainActor (PostSound) -> Void)?
+    private let useSound: UseSoundAction?
     /// Opens a new feed with the hero — the sound sheet's grid uses it.
     private let openFeedHero: (@MainActor ([PostID], UIViewController, SnapFeedHeroOrigin) -> Void)?
     private let galleryPost: (@MainActor (PostID) -> GalleryPost?)?
@@ -69,7 +69,7 @@ final class SnapSoundSheetPresenter {
         soundState: SnapSoundState,
         savedSounds: SavedSoundStore,
         videoPlayback: VideoPlaybackController?,
-        useSound: (@MainActor (PostSound) -> Void)?,
+        useSound: UseSoundAction?,
         openFeedHero: (@MainActor ([PostID], UIViewController, SnapFeedHeroOrigin) -> Void)?,
         galleryPost: (@MainActor (PostID) -> GalleryPost?)?,
         prewarmPosts: (@Sendable ([PostID]) async -> Void)?
@@ -102,7 +102,8 @@ final class SnapSoundSheetPresenter {
         if sound.previewURL == nil, SnapSoundState.isSingleClip(model), let clip = model.mediaURL {
             sound = PostSound(
                 id: sound.id, title: sound.title, artist: sound.artist,
-                previewURL: clip, artworkURL: sound.artworkURL, duration: sound.duration
+                previewURL: clip, artworkURL: sound.artworkURL, duration: sound.duration,
+                audioID: sound.audioID, allowsReuse: sound.allowsReuse
             )
         }
         let sheet = SoundSheetViewController(
@@ -119,10 +120,8 @@ final class SnapSoundSheetPresenter {
             // This post: set to the sound, counted, shown nowhere (#1147).
             watchedPosts: 1
         )
-        // Only a sound the device HOLDS can go under a new clip.
-        if inputs.offersUseSound, let useSound {
-            sheet.onUseSound = { sound in useSound(sound) }
-        }
+        // Only where its author lets others use it (`SnapSoundState.offersUse`).
+        if inputs.offersUseSound { sheet.onUseSound = useSound }
         // The cell that is covered now is the one to uncover, whatever the
         // feed does meanwhile.
         weak var covered = host.activeSnapCell

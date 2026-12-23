@@ -1263,8 +1263,8 @@ final class NewPostViewController: UIViewController {
                         )
                         media.append(.video(PickedVideo(
                             sourceURL: file, keptPieces: plan.segments,
-                            finish: plan.finish, soundtrack: plan.soundtrack, artwork: plan.artwork,
-                            uploadKey: draft.keys.uploadKey(for: item.id, edits: edited)
+                            finish: plan.finish, soundtrack: order.count == 1 ? plan.soundtrack : nil,
+                            artwork: plan.artwork, uploadKey: draft.keys.uploadKey(for: item.id, edits: edited)
                         )))
                         continue
                     }
@@ -1295,15 +1295,15 @@ final class NewPostViewController: UIViewController {
                     let key = draft.keys.uploadKey(for: item.id, edits: edited)
                     media.append(.image(PickedImage(baked, uploadKey: key)))
                 }
-                let share = Self.preparationShare
+                let (share, sound) = (Self.preparationShare, PostSoundtrack.sound(in: edits, of: order)?.link)
                 let place = placeChooser?.choiceToPublish() ?? .offMap
-                let key = draft.keys.postKey(for: Self.postContent(caption: caption, media: media, place: place))
+                let content = Self.postContent(caption: caption, media: media, place: place, sound: sound)
+                let key = draft.keys.postKey(for: content)
                 // The keys and the place are on disk before anything goes out
                 // under them: a retry after a relaunch is the same post (#3106).
                 await draft.keeper?.flush()
                 let entry = try await composer.publish(
-                    media: media, caption: caption, as: nil, place: place,
-                    idempotencyKey: key,
+                    media: media, caption: caption, sound: sound, as: nil, place: place, idempotencyKey: key,
                     progress: { [weak self] fraction in
                         Task { @MainActor in self?.setPublishProgress(share + (1 - share) * fraction) }
                     }
@@ -1359,7 +1359,9 @@ final class NewPostViewController: UIViewController {
     /// different carousels — and under one key the second would be answered
     /// with the first's post. The upload key names a picture with its edits
     /// (fixed for this screen's life); the title and settings are not sent.
-    static func postContent(caption: String, media: [ComposeMedia], place: PostPlaceChoice) -> String {
+    static func postContent(
+        caption: String, media: [ComposeMedia], place: PostPlaceChoice, sound: PostSoundLink? = nil
+    ) -> String {
         let pieces = media.map { piece in
             switch piece {
             case .image(let picked): picked.uploadKey
@@ -1367,7 +1369,7 @@ final class NewPostViewController: UIViewController {
             }
         }
         let words = caption.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ([words, place.intentContent] + pieces).joined(separator: "\u{1F}")
+        return ([words, place.intentContent, sound?.reference.id ?? ""] + pieces).joined(separator: "\u{1F}")
     }
 
     /// The baked frames of the stickers an edit lays over its picture — nil
@@ -1529,9 +1531,7 @@ final class NewPostViewController: UIViewController {
     }
 
     private static func accessRefusedAlert() -> UIAlertController {
-        PhotoLibrarySaver.accessOffAlert(
-            message: "Allow adding to Photos in Settings to keep a copy of your posts."
-        )
+        PhotoLibrarySaver.accessOffAlert(message: "Allow adding to Photos in Settings to keep a copy of your posts.")
     }
 
     private static func copyFailureAlert(then done: @escaping () -> Void) -> UIAlertController {
@@ -1567,7 +1567,7 @@ final class NewPostViewController: UIViewController {
     /// an author who has to sign in again.
     static func isRetryable(_ error: Error) -> Bool {
         switch error as? ComposeError {
-        case .emptyPost?, .notAuthenticated?, .noViewerProfile?, .videoRefused?: false
+        case .emptyPost?, .notAuthenticated?, .noViewerProfile?, .videoRefused?, .soundRefused?: false
         default: true
         }
     }
@@ -1586,7 +1586,7 @@ final class NewPostViewController: UIViewController {
         case .emptyPost: "Add a photo or write something first."
         case .notAuthenticated, .noViewerProfile: "Sign in again to post."
         case .media(let why, _), .videoRefused(let why): why
-        case .mentionRefused: error.errorDescription ?? "Someone you mentioned doesn't allow mentions."
+        case .mentionRefused, .soundRefused: error.errorDescription ?? "Couldn't publish your post."
         case .transport(let why, _): why
         case .unconfirmed: ComposeError.unconfirmedMessage
         }

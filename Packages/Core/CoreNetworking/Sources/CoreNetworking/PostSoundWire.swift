@@ -10,7 +10,7 @@ public enum PostSoundWire {
         view.hasAudioRef ? reference(from: view.audioRef) : nil
     }
 
-    static func reference(from message: Post_V1_AudioReference) -> PostSoundReference? {
+    public static func reference(from message: Post_V1_AudioReference) -> PostSoundReference? {
         guard !message.audioID.isEmpty else { return nil }
         switch message.audioKind {
         case .originalSound: return PostSoundReference(id: message.audioID, origin: .original)

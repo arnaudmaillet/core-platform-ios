@@ -39,6 +39,8 @@ protocol MediaEditorHosting: AnyObject {
     // MARK: The page in front of the author
 
     var currentItemID: String? { get }
+    /// Every piece of the post, in its order.
+    var items: [MediaLibraryItem] { get }
     func item(_ id: String) -> MediaLibraryItem?
     /// The page carrying `id`, if it is laid out.
     func pageCell(for id: String) -> MediaEditorPageCell?

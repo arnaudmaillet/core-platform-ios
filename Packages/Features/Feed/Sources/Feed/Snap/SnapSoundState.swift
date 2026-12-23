@@ -2,6 +2,7 @@ import CoreModels
 import DesignSystem
 import FeedInterface
 import Foundation
+import MediaPlayback
 import PostSurfaces
 import ThreadKit
 
@@ -36,9 +37,7 @@ struct SnapSoundState {
         /// with no artwork keeps the sheet's neutral note rather than
         /// borrowing somebody's photo.
         var fallbackArtworkURL: URL?
-        /// Only a sound the device HOLDS can go under a new clip: the editor
-        /// lays it from a file. A clip's own sound streamed from the fleet is
-        /// not one yet, and the button is not offered for it.
+        /// Whether a new post can be made with it (`offersUse(of:)`).
         var offersUseSound: Bool
     }
 
@@ -81,12 +80,47 @@ struct SnapSoundState {
     func sound(for model: FeedItemDisplayModel) -> PostSound? {
         guard !Self.isText(model) else { return nil }
         if let known = provider?.sound(forPost: model.id) { return known }
+        if let reused = Self.reusedSound(of: model) { return reused }
         guard Self.isSingleClip(model), let url = model.mediaURL else { return nil }
-        let playable = url.isFileURL || ["http", "https"].contains(url.scheme?.lowercased() ?? "")
         return PostSound(
             id: "original-\(model.id.rawValue)", title: nil, artist: nil,
-            previewURL: playable ? url : nil, artworkURL: model.thumbnailURL, duration: nil
+            previewURL: Self.isPlayable(url) ? url : nil, artworkURL: model.thumbnailURL, duration: nil,
+            // An original sound is named by its own post (`PostSoundOrigin`).
+            audioID: model.soundReference?.id ?? model.id.rawValue,
+            allowsReuse: model.allowsSoundReuse != false
         )
+    }
+
+    /// The sound `model` took from another post (#3113), credited to whoever
+    /// made it. When that post didn't answer, a single clip is still heard, and
+    /// its sound is said to be another's rather than its author's own.
+    private static func reusedSound(of model: FeedItemDisplayModel) -> PostSound? {
+        guard let reference = model.soundReference, reference.origin == .reused else { return nil }
+        guard let origin = model.soundOrigin else {
+            guard isSingleClip(model), let url = model.mediaURL else { return nil }
+            return PostSound(
+                id: reference.id, title: "Sound from another post", artist: nil,
+                previewURL: isPlayable(url) ? url : nil, artworkURL: nil, duration: nil,
+                audioID: reference.id, allowsReuse: false
+            )
+        }
+        return PostSound(
+            id: reference.id, title: nil, artist: "@" + origin.authorHandle,
+            previewURL: origin.url.flatMap { isPlayable($0) ? $0 : nil }, artworkURL: origin.artworkURL,
+            duration: nil, audioID: reference.id, allowsReuse: origin.allowsReuse
+        )
+    }
+
+    private static func isPlayable(_ url: URL) -> Bool {
+        url.isFileURL || ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+    }
+
+    /// Whether "Use this sound" is offered (#3113): its author lets others use
+    /// it, a post can name it, and it is a file, here or to be fetched. ⚠️ Not a
+    /// stream: nothing can be laid under a clip from one.
+    static func offersUse(of sound: PostSound) -> Bool {
+        guard sound.allowsReuse, sound.audioID != nil, let url = sound.previewURL else { return false }
+        return !MediaSaver.isStream(url)
     }
 
     /// Whether a clip of `model` is heard through its own player: a single
@@ -211,14 +245,14 @@ struct SnapSoundState {
         // With nobody to ask, a single clip's own sound (`sound(for:)`) is
         // this page's: it is its own original.
         let original = provider?.originalPostID(of: postSound)
-            ?? (postSound.id == "original-\(model.id.rawValue)" ? model.id : nil)
+            ?? (postSound.id == "original-\(model.id.rawValue)" ? model.id : model.soundOrigin?.postID)
         return SheetInputs(
             sound: postSound,
             rankings: ranked,
             original: original,
             authorHandle: Self.handle(of: model),
             fallbackArtworkURL: postSound.isOriginal ? (model.thumbnailURL ?? model.avatarURL) : nil,
-            offersUseSound: postSound.previewURL?.isFileURL == true
+            offersUseSound: Self.offersUse(of: postSound)
         )
     }
 }

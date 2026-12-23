@@ -36,6 +36,9 @@ final class MediaSoundtrackToolsView: UIView {
     /// What the empty tools say.
     static let emptyHint = "Pick a song from Files, or use the sound of another video."
 
+    /// What the tools say of a sound the post names rather than holds (#3113).
+    static let acrossThePostHint = "Plays from its start, across the whole post."
+
     /// The symbols this view draws: the owner's (#2459, #2957).
     enum Symbol {
         static let files = AppSymbol.folder.rawValue
@@ -99,6 +102,9 @@ final class MediaSoundtrackToolsView: UIView {
     }()
 
     private var hasSong = false
+    /// The post names its sound rather than holding it (`PostSoundtrack`): there
+    /// is no start and no level to choose, and no song from the author's files.
+    private var isAcrossThePost = false
     private var problemClear: Task<Void, Never>?
 
     init() {
@@ -175,8 +181,11 @@ final class MediaSoundtrackToolsView: UIView {
     ///
     /// ⚠️ **STATES THE VALUES WITHOUT ANNOUNCING THEM**, for a page swiped to:
     /// nothing here calls back.
-    func show(song: VideoSoundtrack?, songSeconds: Double?, filmSeconds: Double) {
+    func show(song: VideoSoundtrack?, songSeconds: Double?, filmSeconds: Double, acrossThePost: Bool = false) {
         hasSong = song != nil
+        isAcrossThePost = acrossThePost
+        files.isHidden = acrossThePost
+        video.isHidden = acrossThePost
         title.text = song?.title
         title.accessibilityLabel = song.map { "Song: \($0.title)" }
         remove.isEnabled = hasSong
@@ -223,12 +232,12 @@ final class MediaSoundtrackToolsView: UIView {
     private func clearProblem() {
         problemClear?.cancel()
         problemClear = nil
-        message.text = Self.emptyHint
+        message.text = isAcrossThePost ? Self.acrossThePostHint : Self.emptyHint
         layOutRows(problem: false)
     }
 
     private func layOutRows(problem: Bool) {
-        let controls = hasSong && !problem
+        let controls = hasSong && !problem && !isAcrossThePost
         excerpt.isHidden = !controls
         levels.isHidden = !controls
         message.isHidden = controls

@@ -56,6 +56,7 @@ struct MediaDraftFlowTests {
             let caption: String
             let key: String
             let place: PostPlaceChoice
+            let sound: PostSoundLink?
         }
 
         private(set) var calls: [Call] = []
@@ -71,15 +72,15 @@ struct MediaDraftFlowTests {
             media: [ComposeMedia], caption: String, as author: AuthorSummary?, idempotencyKey: String
         ) async throws -> FeedEntry {
             try await publish(
-                media: media, caption: caption, as: author, place: .offMap, idempotencyKey: idempotencyKey
+                media: media, caption: caption, sound: nil, as: author, place: .offMap, idempotencyKey: idempotencyKey
             ) { _ in }
         }
 
         func publish(
-            media: [ComposeMedia], caption: String, as author: AuthorSummary?, place: PostPlaceChoice,
-            idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
+            media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?,
+            place: PostPlaceChoice, idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
         ) async throws -> FeedEntry {
-            calls.append(Call(media: media, caption: caption, key: idempotencyKey, place: place))
+            calls.append(Call(media: media, caption: caption, key: idempotencyKey, place: place, sound: sound))
             if failures > 0 {
                 failures -= 1
                 throw ComposeError.transport("the answer was lost")
@@ -118,10 +119,14 @@ struct MediaDraftFlowTests {
         )
     }
 
+    private static let link = PostSoundLink(reference: PostSoundReference(id: "post-7", origin: .reused), origin: nil)
+
     private func song() throws -> VideoSoundtrack {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).m4a")
         try Data([4, 2]).write(to: url)
-        return VideoSoundtrack(fileURL: url, title: "Song", startSeconds: 3, musicVolume: 0.6, originalVolume: 0.2)
+        return VideoSoundtrack(
+            fileURL: url, title: "Song", startSeconds: 3, musicVolume: 0.6, originalVolume: 0.2, link: Self.link
+        )
     }
 
     /// A carousel with a bit of everything on it.
@@ -205,10 +210,14 @@ struct MediaDraftFlowTests {
         #expect(film.sourceURL == kept.sourceURL)
         #expect(film.keptPieces == kept.keptPieces)
         #expect(film.finish == kept.finish)
-        var keptSong = try #require(kept.soundtrack)
+        // A collection names its sound (#3113): the draft keeps the name, and
+        // the file the editor plays.
+        #expect(calls.map(\.sound) == [Self.link, Self.link], "the sound's name did not survive the draft")
+        #expect(film.soundtrack == nil && kept.soundtrack == nil)
+        var keptSong = try #require(restored.flow.draft.edits["clip"]?.soundtrack)
         #expect(try Data(contentsOf: keptSong.fileURL) == Data([4, 2]))
         keptSong.fileURL = song.fileURL
-        #expect(film.soundtrack == keptSong)
+        #expect(keptSong == song)
     }
 
     /// What the camera caught is the draft's own: it survives the flow, whose

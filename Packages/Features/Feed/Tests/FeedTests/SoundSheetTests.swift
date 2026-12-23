@@ -254,7 +254,7 @@ struct SoundSheetTests {
             (item.customView as? StretchedBarLabel)?.title ?? item.title ?? item.accessibilityLabel ?? "space"
         }
         let usable = sheet()
-        usable.onUseSound = { _ in }
+        usable.onUseSound = { _, _ in {} }
         _ = usable.wrappedInSheet()
         usable.loadViewIfNeeded()
         let items = usable.toolbarItems ?? []

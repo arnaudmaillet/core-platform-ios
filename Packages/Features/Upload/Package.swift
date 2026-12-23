@@ -34,6 +34,9 @@ let package = Package(
         .package(path: "../../Core/StickerKit"),
         // The caption field's emote panel and `:query` suggestions.
         .package(path: "../../Core/EmoteKit"),
+        // The audio session while the camera films to a sound (#3113): the voice
+        // engine's, so the two never take it from each other half way.
+        .package(path: "../../Core/VoiceKit"),
         .package(path: "../../Core/CoreNetworking"),
         // The drafts, and the safety copy of the post being made (#3106).
         .package(path: "../../Core/CoreStorage"),
@@ -63,6 +66,7 @@ let package = Package(
                 "MediaPlayback",
                 "StickerKit",
                 "EmoteKit",
+                "VoiceKit",
                 "CacheKit"
             ],
             // The photograph a VIDEO's look cards are drawn from, read back

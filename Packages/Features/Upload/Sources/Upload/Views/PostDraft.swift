@@ -27,7 +27,7 @@ final class PostDraft {
     /// The clips the camera holds, and what they are handed over wearing.
     var take = DraftTake() { didSet { keeper?.draftChanged() } }
     /// The sound the camera was opened with ("Use this sound").
-    var presetSound: VideoSoundtrack?
+    var presetSound: VideoSoundtrack? { didSet { keeper?.draftChanged() } }
 
     var title = "" { didSet { keeper?.draftChanged() } }
     var caption = "" { didSet { keeper?.draftChanged() } }

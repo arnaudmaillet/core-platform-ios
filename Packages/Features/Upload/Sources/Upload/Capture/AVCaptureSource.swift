@@ -44,7 +44,14 @@ final class AVCaptureSource: CaptureSource {
         engine = AVCaptureEngine(feed: feed)
         previewView.previewLayer.session = engine.session
         previewView.previewLayer.videoGravity = .resizeAspectFill
+        engine.onOpened = { [weak self] host in
+            Task { @MainActor in self?.onRecordingOpened?(host) }
+        }
     }
+
+    var filmsToSound = false { didSet { engine.filmsToSound = filmsToSound } }
+    var recordsVoice = true { didSet { engine.recordsVoice = recordsVoice } }
+    var onRecordingOpened: (@MainActor (CMTime) -> Void)?
 
     func authorize() async -> CaptureAuthorization {
         // No camera is not a refusal: nothing in Settings would change it.
@@ -260,6 +267,22 @@ final class AVCaptureEngine: NSObject, @unchecked Sendable {
     private var wantsRunning = false
     private var sessionObservers: [any NSObjectProtocol] = []
     private let wantsAudio = Mutex(false)
+    /// Filming to a sound the app plays (#3113), and whether the voice goes with
+    /// the next clip.
+    private let soundRules = Mutex((filmsToSound: false, recordsVoice: true))
+    /// Told when a clip's first picture was taken, on the host clock. Set once,
+    /// before anything records.
+    var onOpened: (@Sendable (CMTime) -> Void)?
+
+    var filmsToSound: Bool {
+        get { soundRules.withLock { $0.filmsToSound } }
+        set { soundRules.withLock { $0.filmsToSound = newValue } }
+    }
+
+    var recordsVoice: Bool {
+        get { soundRules.withLock { $0.recordsVoice } }
+        set { soundRules.withLock { $0.recordsVoice = newValue } }
+    }
 
     var includesAudio: Bool {
         get { wantsAudio.withLock { $0 } }
@@ -271,6 +294,7 @@ final class AVCaptureEngine: NSObject, @unchecked Sendable {
         self.feed = feed
         self.recorder = recorder ?? MovieFileRecorder(output: movieOutput)
         super.init()
+        self.recorder.onOpened = { [weak self] stamp in self?.clipOpened(at: stamp) }
         watchSession()
     }
 
@@ -335,7 +359,17 @@ final class AVCaptureEngine: NSObject, @unchecked Sendable {
         // opening the camera — to take a PHOTOGRAPH — stopped whatever was
         // playing. Mixed, it plays on (and is heard in a clip, as it is in the
         // room). `UISound` still never touches the audio session itself.
-        session.configuresApplicationAudioSessionToMixWithOthers = true
+        //
+        // ⚠️ EXCEPT WHILE FILMING TO A SOUND (#3113). The app then plays through
+        // its audio session as the microphone joins it for each clip. Left to
+        // configure that session, the capture session would change its category
+        // under the sound, which cuts it, and out of the one mode iOS takes the
+        // speaker's sound out of the microphone in (`VoiceSessionRole.filming`).
+        if filmsToSound {
+            session.automaticallyConfiguresApplicationAudioSession = false
+        } else {
+            session.configuresApplicationAudioSessionToMixWithOthers = true
+        }
         // ⚠️ THE BACK CAMERA IF THERE IS ONE — NOT ONLY IF. A Mac or a Vision
         // Pro running this iPad app, or a device whose one camera faces the
         // author, has no back camera, and the first version then ran a session
@@ -681,7 +715,7 @@ final class AVCaptureEngine: NSObject, @unchecked Sendable {
     /// runs on. The movie output's audio connection is made when the input is
     /// added, which is before `startRecording`. On `queue`.
     private func attachMicrophone() {
-        guard includesAudio, audioInput == nil,
+        guard includesAudio, recordsVoice, audioInput == nil,
               let microphone = AVCaptureDevice.default(for: .audio),
               let input = try? AVCaptureDeviceInput(device: microphone) else { return }
         session.beginConfiguration()
@@ -714,6 +748,14 @@ final class AVCaptureEngine: NSObject, @unchecked Sendable {
         session.removeInput(audioInput)
         session.commitConfiguration()
         self.audioInput = nil
+    }
+
+    /// The movie output opened a clip: its first picture's time, read on the
+    /// capture session's clock (the microphone's, once it has joined) and told on
+    /// the host's, which is the one a player can be started on.
+    private func clipOpened(at stamp: CMTime) {
+        let host = CMClock.hostTimeClock
+        onOpened?(session.synchronizationClock?.convertTime(stamp, to: host) ?? stamp)
     }
 
     /// ⚠️ **A STOP FOLLOWS WHAT WAS ASKED FOR, NOT WHAT THE OUTPUT REPORTS.**
@@ -794,6 +836,14 @@ protocol CaptureMovieRecording: AnyObject {
     /// called exactly once, on any queue.
     func start(to url: URL, limit: TimeInterval, finished: @escaping @Sendable (Result<CaptureClip, any Error>) -> Void)
     func stop()
+    /// Told when a clip's first picture was taken, on the capture session's
+    /// clock.
+    var onOpened: (@Sendable (CMTime) -> Void)? { get set }
+}
+
+/// A recorder with nobody to tell (a test's).
+extension CaptureMovieRecording {
+    var onOpened: (@Sendable (CMTime) -> Void)? { get { nil } set {} }
 }
 
 /// The movie output behind `CaptureMovieRecording`. Touched on the engine's
@@ -803,6 +853,7 @@ private final class MovieFileRecorder: CaptureMovieRecording {
     /// ⚠️ HELD HERE UNTIL THE CLIP FINISHES: kept alive by the engine, never
     /// left to whatever the output does with it.
     private var delegate: RecordingDelegate?
+    var onOpened: (@Sendable (CMTime) -> Void)?
 
     init(output: AVCaptureMovieFileOutput) {
         self.output = output
@@ -817,7 +868,7 @@ private final class MovieFileRecorder: CaptureMovieRecording {
 
     func start(to url: URL, limit: TimeInterval, finished: @escaping @Sendable (Result<CaptureClip, any Error>) -> Void) {
         output.maxRecordedDuration = CMTime(seconds: limit, preferredTimescale: 600)
-        let delegate = RecordingDelegate(done: finished)
+        let delegate = RecordingDelegate(opened: onOpened, done: finished)
         self.delegate = delegate
         output.startRecording(to: url, recordingDelegate: delegate)
     }
@@ -827,10 +878,21 @@ private final class MovieFileRecorder: CaptureMovieRecording {
 
 /// One clip's delegate.
 private final class RecordingDelegate: NSObject, AVCaptureFileOutputRecordingDelegate, @unchecked Sendable {
+    private let opened: (@Sendable (CMTime) -> Void)?
     private let done: @Sendable (Result<CaptureClip, any Error>) -> Void
 
-    init(done: @escaping @Sendable (Result<CaptureClip, any Error>) -> Void) {
+    init(
+        opened: (@Sendable (CMTime) -> Void)?, done: @escaping @Sendable (Result<CaptureClip, any Error>) -> Void
+    ) {
+        self.opened = opened
         self.done = done
+    }
+
+    func fileOutput(
+        _ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, startPTS: CMTime,
+        from connections: [AVCaptureConnection]
+    ) {
+        opened?(startPTS)
     }
 
     func fileOutput(

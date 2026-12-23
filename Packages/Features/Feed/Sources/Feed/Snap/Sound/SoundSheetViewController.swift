@@ -271,9 +271,9 @@ final class SoundSheetViewController: UIViewController {
     /// The tiles' posts as the sheet knows them — what the hero flies and the
     /// new feed is seeded with.
     var galleryPost: ((PostID) -> GalleryPost?)?
-    /// "Use this sound"; the sheet is already on its way out. Nil leaves the
+    /// "Use this sound" (`SoundSheetViewController+UseSound`). Nil leaves the
     /// toolbar with share alone.
-    var onUseSound: ((PostSound) -> Void)? {
+    var onUseSound: UseSoundAction? {
         didSet { if isViewLoaded { toolbarItems = makeToolbarItems(primary: true) } }
     }
     /// The sheet is gone, however it went.
@@ -310,8 +310,10 @@ final class SoundSheetViewController: UIViewController {
     /// peek is what says the row scrolls.
     static let rowTilesAcross: CGFloat = 3.4
 
-    private let sound: PostSound
-    private let authorHandle: String
+    let sound: PostSound
+    /// "Use this sound" under way: the sound being fetched (`+UseSound`).
+    var soundPreparation: Task<Void, Never>?
+    let authorHandle: String
     private let fallbackArtworkURL: URL?
     private(set) var sections: [SoundSheetSection]
     private(set) var tiles: [Tile]
@@ -347,7 +349,7 @@ final class SoundSheetViewController: UIViewController {
     var debugHeader: SoundSheetHeaderView? { header }
     #endif
     private weak var shareItem: UIBarButtonItem?
-    private weak var useItem: UIBarButtonItem?
+    private(set) weak var useItem: UIBarButtonItem?
     private(set) weak var bookmarkItem: UIBarButtonItem?
     /// Every bookmark item made — this screen's and a pushed section's — so a
     /// save made on one shows on the other.
@@ -713,6 +715,7 @@ final class SoundSheetViewController: UIViewController {
         reveal.sleep()
         lookahead.setOnScreen(false)
         guard isSheetBeingDismissed else { return }
+        soundPreparation?.cancel()
         releaseTrack()
         tearDownPreview()
         setCovering(false)
@@ -2181,15 +2184,6 @@ final class SoundSheetViewController: UIViewController {
     }
 
     // MARK: - Actions
-
-    private func useSound() {
-        guard let onUseSound else { return }
-        let sound = sound
-        // "Use" opens the camera: a guest signs up first, then lands in it.
-        MemberGates.perform(.useSound, from: self) { [weak self] in
-            self?.closePresentation { onUseSound(sound) }
-        }
-    }
 
     private func share(from item: UIBarButtonItem?) {
         let text = [sound.title ?? "Original sound", sound.artist ?? "@\(authorHandle)"].joined(separator: " — ")

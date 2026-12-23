@@ -42,11 +42,18 @@ struct MockPostSoundProvider: PostSoundProviding {
     /// The corpus's views and likes — the "Popular" row's order. Read when a
     /// sheet opens, so a like given in the session counts.
     private let counters: MockCounterStore?
+    /// The session's own posts, made with one of these sounds (#3113).
+    private let authored: MockPostStore?
+    /// Whether the viewer may make a post with the sound a post was made with.
+    private let mayReuse: @Sendable (_ originalPostID: String) -> Bool
 
     init(
         clips: MockClipCatalog = .shared, songs: MockSongCatalog = .shared,
-        dataset: MockSocialDataset, counters: MockCounterStore? = nil
+        dataset: MockSocialDataset, counters: MockCounterStore? = nil, authored: MockPostStore? = nil,
+        mayReuse: @escaping @Sendable (_ originalPostID: String) -> Bool = { _ in true }
     ) {
+        self.authored = authored
+        self.mayReuse = mayReuse
         self.clips = clips
         self.songs = songs
         self.counters = counters
@@ -97,10 +104,35 @@ struct MockPostSoundProvider: PostSoundProviding {
     }
 
     func sound(forPost postID: PostID) -> PostSound? {
+        if let made = authored?.sound(ofPost: postID.rawValue) { return sound(audioID: made.id) }
         if let own = ownClips[postID], let clip = clips.clip(id: own) { return sound(clip: clip) }
-        guard let id = borrowed[postID] else { return nil }
+        return borrowed[postID].flatMap(sound(id:))
+    }
+
+    private func sound(id: String) -> PostSound? {
         if let song = songs.song(id: id) { return sound(song: song) }
         return clips.clip(id: id).map { sound(clip: $0) }
+    }
+
+    /// What a post names `soundID` by (`audio_ref`): the post the sound was made
+    /// with, as the server does; a named artist's song, no post's, by itself.
+    private func audioID(of soundID: String) -> String {
+        if let song = songs.song(id: soundID), song.artist != nil { return soundID }
+        return originals[soundID]?.rawValue ?? soundID
+    }
+
+    /// The sound a post named, back from the post it was made with.
+    private func sound(audioID: String) -> PostSound? {
+        let post = PostID(audioID)
+        if let own = ownClips[post] { return sound(id: own) }
+        if let made = originals.first(where: { $0.value == post })?.key { return sound(id: made) }
+        return sound(id: audioID)
+    }
+
+    /// The posts set to `sound`, this session's first: they are the newest.
+    private func posts(setTo soundID: String) -> [PostID] {
+        let made = authored?.posts(withSound: audioID(of: soundID)).map { PostID($0) } ?? []
+        return made + (postsBySound[soundID] ?? [])
     }
 
     /// The link `postID` names (`audio_ref`, #3111): its own original sound, or
@@ -112,7 +144,7 @@ struct MockPostSoundProvider: PostSoundProviding {
         let id = PostID(postID)
         guard let sound = sound(forPost: id) else { return nil }
         let isItsOwn = sound.isOriginal && originals[sound.id] == id
-        return PostSoundReference(id: sound.id, origin: isItsOwn ? .original : .reused)
+        return PostSoundReference(id: audioID(of: sound.id), origin: isItsOwn ? .original : .reused)
     }
 
     /// How many posts a sound needs before the mock backend gives it a
@@ -128,7 +160,7 @@ struct MockPostSoundProvider: PostSoundProviding {
     /// Most engaged first — every post, whether or not the sound has a
     /// Popular section.
     func postIDs(using sound: PostSound) -> [PostID] {
-        ranked(postsBySound[sound.id] ?? []).byEngagement
+        ranked(posts(setTo: sound.id)).byEngagement
     }
 
     /// The sound page's two lists, as the backend would send them:
@@ -138,7 +170,7 @@ struct MockPostSoundProvider: PostSoundProviding {
     /// - **recent**: by publication date, newest first — every post, the
     ///   popular ones included (the page leaves out what its row shows).
     func rankings(using sound: PostSound) -> PostSoundRankings {
-        let posts = postsBySound[sound.id] ?? []
+        let posts = self.posts(setTo: sound.id)
         let orders = ranked(posts)
         return PostSoundRankings(
             popular: posts.count >= Self.popularThreshold ? orders.byEngagement : [],
@@ -159,7 +191,8 @@ struct MockPostSoundProvider: PostSoundProviding {
         func sorted(_ key: (PostID) -> Int64) -> [PostID] {
             posts.sorted { key($0) != key($1) ? key($0) > key($1) : position[$0, default: 0] < position[$1, default: 0] }
         }
-        return (sorted { engagement[$0] ?? 0 }, sorted { publishedAt[$0] ?? 0 })
+        // A post the corpus doesn't date was made just now.
+        return (sorted { engagement[$0] ?? 0 }, sorted { publishedAt[$0] ?? .max })
     }
 
     /// A clip's sound is its clip's; a song is its first poster's only when
@@ -180,7 +213,8 @@ struct MockPostSoundProvider: PostSoundProviding {
             // played from the clip's video.
             previewURL: clips.soundFileURL(clipID: clip.id) ?? clips.videoFileURL(clipID: clip.id),
             artworkURL: clips.posterFileURL(clipID: clip.id),
-            duration: clip.soundDuration
+            duration: clip.soundDuration,
+            audioID: audioID(of: clip.id), allowsReuse: mayReuse(audioID(of: clip.id))
         )
     }
 
@@ -191,7 +225,8 @@ struct MockPostSoundProvider: PostSoundProviding {
             artist: song.artist ?? creators[song.id],
             previewURL: Self.previewURL(of: song.id, file: songs.fileURL(songID: song.id)),
             artworkURL: nil,
-            duration: song.duration
+            duration: song.duration,
+            audioID: audioID(of: song.id), allowsReuse: mayReuse(audioID(of: song.id))
         )
     }
 

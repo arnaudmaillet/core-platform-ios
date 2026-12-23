@@ -84,7 +84,7 @@ struct SnapFeedAssembly {
     private let soundProvider: (any PostSoundProviding)?
     /// "Use this sound" — the shell opens its camera with it. Nil hides the
     /// button: an action that cannot act is not offered.
-    private let useSound: (@MainActor (PostSound) -> Void)?
+    private let useSound: UseSoundAction?
     private let discovery: (any FeedProviding)?
     private let shareTargeting: (any ShareTargeting)?
     /// The builder's one warm of a post's first comments (#2002).

@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import DesignSystem
 import MediaPlayback
 import MediaPlaybackFixtures
@@ -116,12 +117,12 @@ struct MediaEditorSoundtrackTests {
         }
     }
 
-    private func open(_ items: [MediaLibraryItem]) -> Screen {
+    private func open(_ items: [MediaLibraryItem], edits: [String: MediaEdits] = [:]) -> Screen {
         let handed = Handed()
         let preview = StubPreview()
         let sourcing = StubSourcing()
         let editor = MediaEditorViewController(
-            items: items, library: StubLibrary(), preview: preview, soundtracks: sourcing
+            items: items, library: StubLibrary(), preview: preview, soundtracks: sourcing, initialEdits: edits
         ) { _, _ in handed.destination }
         let navigation = UINavigationController(rootViewController: editor)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
@@ -221,19 +222,40 @@ struct MediaEditorSoundtrackTests {
         #expect(screen.editor.debugBand.content == nil, "a second tap does not put the tools away")
     }
 
-    @Test func noticeOnAPhoto() async throws {
-        let screen = open(Self.items([false, true]))
+    /// A song from the author's files goes on a post of one video (#3113): a
+    /// photograph and a collection say where theirs comes from, on every page.
+    @Test func noticeOnWhatCannotHoldAnAuthorsSong() async throws {
+        for kinds in [[false], [false, true]] {
+            let screen = open(Self.items(kinds))
+            try tapPill(screen)
+            let notice = try #require(screen.editor.debugBand.content as? BandNoticeView)
+            #expect(notice.debugText == MediaEditorSoundtrackMode.photoNotice)
+            guard kinds.count > 1 else { continue }
+            screen.editor.debugScrollToPage(1)
+            #expect(screen.editor.debugBand.content is BandNoticeView, "one sound per post, whichever page")
+        }
+    }
+
+    /// A sound of the app's on a photo and a clip (#3113): one, named by the
+    /// pill, playing across the post, with nothing to set but its going.
+    @Test func aSoundOfTheAppsIsTheWholePostsAndCanOnlyBeRemoved() async throws {
+        let link = PostSoundLink(reference: PostSoundReference(id: "post-7", origin: .reused), origin: nil)
+        let song = VideoSoundtrack(fileURL: try Self.tone(seconds: 3), title: "Sunset", link: link)
+        let items = Self.items([false, true])
+        let screen = open(items, edits: PostSoundtrack.laying(song, on: items))
+        #expect(try pill(screen).debugTitle == "Sunset")
+
         try tapPill(screen)
+        let tools = screen.editor.soundtrackMode.debugTools
+        #expect(screen.editor.debugBand.content === tools)
+        #expect(tools.debugMessage == MediaSoundtrackToolsView.acrossThePostHint)
+        #expect(tools.debugCanRemove)
 
-        let notice = try #require(screen.editor.debugBand.content as? BandNoticeView)
-        #expect(notice.debugText == MediaEditorSoundtrackMode.photoNotice)
-
-        // Swiped on to the video, the open tools follow the page.
-        screen.editor.debugScrollToPage(1)
-        #expect(screen.editor.debugBand.content === screen.editor.soundtrackMode.debugTools,
-                "the notice stayed on a video: \(String(describing: screen.editor.debugBand.content))")
-        screen.editor.debugScrollToPage(0)
-        #expect(screen.editor.debugBand.content is BandNoticeView, "the tools stayed on a photo")
+        tools.debugTapRemove()
+        #expect(screen.editor.edits(for: "photo-0").soundtrack == nil)
+        #expect(screen.editor.edits(for: "video-1").soundtrack == nil, "the post's, not the page's")
+        #expect(screen.editor.debugBand.content is BandNoticeView)
+        #expect(try pill(screen).debugTitle == MediaEditorSoundtrackMode.addTitle)
     }
 
     /// ⚠️ **THE CROP SURFACE IS LEFT FIRST.** The pill stays tappable under it,

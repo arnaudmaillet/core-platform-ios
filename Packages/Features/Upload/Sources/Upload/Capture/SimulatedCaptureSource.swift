@@ -50,6 +50,18 @@ final class SimulatedCaptureSource: CaptureSource {
     /// surface to offer, and the renderer's own cost is what was measured.
     var plainPreview: UIView? { nil }
 
+    /// The simulator has no microphone: only the clip's opening matters here
+    /// (#3113).
+    var filmsToSound = false
+    var recordsVoice = true
+    var onRecordingOpened: (@MainActor (CMTime) -> Void)? {
+        didSet {
+            engine.setOnOpened { [weak self] host in
+                Task { @MainActor in self?.onRecordingOpened?(host) }
+            }
+        }
+    }
+
     var onStateChange: (() -> Void)?
 
     private(set) var position: CapturePosition = .back
@@ -163,6 +175,7 @@ final class SimulatedCaptureEngine: @unchecked Sendable {
     private let state = Mutex(State())
     private let elapsed = Mutex<TimeInterval>(0)
     private let running = Atomic(false)
+    private let opened = Mutex<(@Sendable (CMTime) -> Void)?>(nil)
     /// Touched on `queue` only.
     private var pool: CVPixelBufferPool?
     private var recording: Recording?
@@ -171,6 +184,11 @@ final class SimulatedCaptureEngine: @unchecked Sendable {
     init(feed: CaptureFrameFeed, frameSize: CGSize) {
         self.feed = feed
         self.size = frameSize
+    }
+
+    /// Told when a clip's first picture is written, on the host clock.
+    func setOnOpened(_ body: @escaping @Sendable (CMTime) -> Void) {
+        opened.withLock { $0 = body }
     }
 
     /// Room for Core Graphics, Core Text and the writer — see the type's note.
@@ -380,6 +398,8 @@ final class SimulatedCaptureEngine: @unchecked Sendable {
         if recording.firstTime == nil {
             recording.writer.startSession(atSourceTime: time)
             recording.firstTime = time
+            let tell = opened.withLock { $0 }
+            tell?(time)
         }
         guard let first = recording.firstTime else { return }
         let length = (time - first).seconds

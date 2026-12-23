@@ -36,7 +36,8 @@ struct ComposerTextPostPublisher: TextPostPublishing {
             )
         } else {
             entry = try await composer.publish(
-                media: [], caption: text, as: author, place: place, idempotencyKey: key, progress: { _ in }
+                media: [], caption: text, sound: nil, as: author, place: place, idempotencyKey: key,
+                progress: { _ in }
             )
         }
         intent.settle()

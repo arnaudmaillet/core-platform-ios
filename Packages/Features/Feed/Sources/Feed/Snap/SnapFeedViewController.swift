@@ -332,7 +332,7 @@ final class SnapFeedViewController: UIViewController {
     /// `FeedFeatureBuilder.soundProvider`.
     let soundState: SnapSoundState
     /// See `FeedFeatureBuilder.useSound`.
-    private let useSound: (@MainActor (PostSound) -> Void)?
+    private let useSound: UseSoundAction?
     /// Opens a new feed with the hero — the sound sheet's grid uses it.
     private let openFeedHero: (@MainActor ([PostID], UIViewController, SnapFeedHeroOrigin) -> Void)?
     private let galleryPost: (@MainActor (PostID) -> GalleryPost?)?
@@ -362,7 +362,7 @@ final class SnapFeedViewController: UIViewController {
         savedSounds: SavedSoundStore,
         viewer: @escaping @MainActor () -> ProfileID?,
         soundProvider: (any PostSoundProviding)? = nil,
-        useSound: (@MainActor (PostSound) -> Void)? = nil,
+        useSound: UseSoundAction? = nil,
         openFeedHero: (@MainActor ([PostID], UIViewController, SnapFeedHeroOrigin) -> Void)? = nil,
         galleryPost: (@MainActor (PostID) -> GalleryPost?)? = nil,
         prewarmPosts: (@Sendable ([PostID]) async -> Void)? = nil

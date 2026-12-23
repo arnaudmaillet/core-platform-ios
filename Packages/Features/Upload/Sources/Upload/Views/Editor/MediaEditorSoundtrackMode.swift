@@ -7,9 +7,12 @@ import UIKit
 /// category bar is resting on, so the category bar never opens it — and
 /// choosing a category puts it away, as any band change does.
 ///
-/// ⚠️ **ONE SONG PER VIDEO, AND NONE ON A PHOTOGRAPH.** An image attachment
-/// cannot carry sound, so a photo page gets a line saying so instead of tools
-/// whose result would go nowhere.
+/// ⚠️ **ONE SOUND PER POST (#3113), AND WHAT IT CAN BE DEPENDS ON THE POST**
+/// (`PostSoundtrack`). A post of one video holds its sound in its file: any song,
+/// from any start, at any level. Photographs and collections name theirs, so only
+/// a sound of the app's goes on them, whole, across every page; with none, they get
+/// a line saying where one comes from instead of tools whose result would go
+/// nowhere.
 ///
 /// ⚠️ **THE SONG IS HEARD BECAUSE THE PREVIEW PLAYS IT, NOT BECAUSE THIS MODE
 /// UN-MUTES ANYTHING.** A clip is heard exactly when the item playing carries
@@ -27,8 +30,8 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
     /// What the pill says while the page has no song.
     static let addTitle = "Add a song"
 
-    /// What the band says on a photograph.
-    static let photoNotice = "Songs go on videos — this photo will be posted as it is."
+    /// What the band says where a song from the author's files cannot go.
+    static let photoNotice = "Your own songs go on a single video. For photos, use a sound from a post."
 
     /// The longest song name the pill shows before it gives way.
     static let pillTitleLength = 18
@@ -71,7 +74,8 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
         }
         let name = song.title.count > Self.pillTitleLength
             ? String(song.title.prefix(Self.pillTitleLength - 1)) + "…" : song.title
-        return "Song: \(name)"
+        // A sound of the app's says what it is in its own name.
+        return song.link == nil ? "Song: \(name)" : name
     }
 
     /// The pill was tapped: open the song tools, or put them away.
@@ -93,17 +97,23 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
     // MARK: - MediaEditorMode
 
     var tenant: UIView? {
-        guard let host, let id = host.currentItemID else { return nil }
-        return host.item(id)?.isVideo == true ? tools : photoNotice
+        guard let host, host.currentItemID != nil else { return nil }
+        return offersTools ? tools : photoNotice
     }
 
     func open(for id: String, item: MediaLibraryItem) {
-        guard item.isVideo else {
-            host?.showInBand(photoNotice)
+        guard offersTools else {
+            if host?.bandContent !== photoNotice { host?.showInBand(photoNotice) }
             return
         }
         dress(for: id)
-        host?.showInBand(tools)
+        if host?.bandContent !== tools { host?.showInBand(tools) }
+    }
+
+    /// Whether the post can take a song here, or carries a sound to look after.
+    private var offersTools: Bool {
+        guard let host else { return false }
+        return PostSoundtrack.isInTheFile(of: host.items) || currentSong != nil
     }
 
     /// ⚠️ **A LEVEL LEFT MID-DRAG IS PUT BACK.** The playing item may be wearing
@@ -116,16 +126,11 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
     }
 
     /// The pill names the new page's song, and open tools follow the page —
-    /// swapping for the notice on a photograph and back.
+    /// the one sound of the post, whichever page is in front.
     func pageDidSettle(on id: String?) {
         host?.refreshSoundPill()
         guard isShowing, let host, let id, let item = host.item(id) else { return }
-        let wanted: UIView = item.isVideo ? tools : photoNotice
-        if host.bandContent === wanted {
-            if item.isVideo { dress(for: id) }
-        } else {
-            open(for: id, item: item)
-        }
+        open(for: id, item: item)
     }
 
     /// Nothing is held: a picker on screen covers the editor, so the screen
@@ -142,7 +147,9 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
     /// would see the sliders jump back and go on hearing the mix they undid.
     func editsWereRestored(for id: String) {
         guard let host, host.currentItemID == id else { return }
-        dress(for: id)
+        // Undone, a sound may leave a post nothing to look after, or come back.
+        if isShowing, let item = host.item(id) { open(for: id, item: item) } else { dress(for: id) }
+        host.refreshSoundPill()
         let song = host.edits(for: id).soundtrack
         preview(music: song?.musicVolume ?? 1, original: song?.originalVolume ?? 1)
     }
@@ -155,7 +162,8 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
     }
 
     private func pick(from origin: MediaSoundtrackOrigin) {
-        guard !isPicking, let host, let id = host.currentItemID, host.item(id)?.isVideo == true else { return }
+        guard !isPicking, let host, let id = host.currentItemID, PostSoundtrack.isInTheFile(of: host.items)
+        else { return }
         isPicking = true
         tools.setBusy(true)
         Task { [weak self] in
@@ -217,6 +225,8 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
         host.change(id) { $0.soundtrack = nil }
         host.editsDidChange(id, .film)
         host.refreshSoundPill()
+        // Nothing more to look after on a post that takes no other song.
+        guard offersTools else { return host.showInBand(photoNotice) }
         dress(for: id)
     }
 
@@ -260,11 +270,15 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
         guard let host else { return }
         let edits = host.edits(for: id)
         let film = filmSeconds(for: id, timeline: edits.timeline)
+        let across = !PostSoundtrack.isInTheFile(of: host.items)
         guard let song = edits.soundtrack else {
             tools.show(song: nil, songSeconds: nil, filmSeconds: film)
             return
         }
-        tools.show(song: song, songSeconds: songLengths[song.fileURL], filmSeconds: film)
+        tools.show(
+            song: song, songSeconds: songLengths[song.fileURL], filmSeconds: film, acrossThePost: across
+        )
+        guard !across else { return }
         if let peaks = waveforms[song.fileURL] {
             tools.show(peaks: peaks)
         } else {

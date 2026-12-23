@@ -134,7 +134,10 @@ extension AppContainer {
             soundProvider: postSoundProvider,
             // "Use this sound": the shell opens its camera with it. Read at the
             // tap, because the shell sets it after this builder exists.
-            useSound: { [unowned self] sound in self.onUseSound?(sound) },
+            useSound: { [unowned self] sound, progress in
+                guard let use = self.onUseSound else { return {} }
+                return try await use(sound, progress)
+            },
             discovery: discoveryRepository,
             entities: entityStore,
             // A post's share sheet sends to the profile sheet's people (#1710)
@@ -185,7 +188,12 @@ extension AppContainer {
     private var postSoundProvider: (any PostSoundProviding)? {
         switch environment {
         #if MOCK_BACKEND
-        case .mock: return MockPostSoundProvider(dataset: mockBackend.dataset, counters: mockBackend.counterStore)
+        case .mock:
+            let services = mockBackend.socialServices
+            return MockPostSoundProvider(
+                dataset: mockBackend.dataset, counters: mockBackend.counterStore, authored: mockBackend.postStore,
+                mayReuse: { services.mayUseSound($0, by: MockPostStore.viewer.profileID) }
+            )
         #endif
         case .remote: return nil
         }

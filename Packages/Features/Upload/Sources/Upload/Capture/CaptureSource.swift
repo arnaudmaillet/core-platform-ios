@@ -232,6 +232,25 @@ protocol CaptureSource: AnyObject {
     /// filter row wants live cards. A source with a cheaper unfiltered preview
     /// stops producing them when nobody reads them.
     func setDeliversFrames(_ on: Bool)
+
+    // MARK: Filming to a sound (#3113)
+
+    /// Whether clips are filmed to a sound the app plays. Set before `start()`:
+    /// the app then holds the audio session, and the camera records through it as
+    /// it finds it.
+    var filmsToSound: Bool { get set }
+    /// Whether the microphone joins the next clip.
+    var recordsVoice: Bool { get set }
+    /// Told once per clip, when its first picture was taken, on the host clock:
+    /// what a sound is started against.
+    var onRecordingOpened: (@MainActor (CMTime) -> Void)? { get set }
+}
+
+/// A source that films to no sound (a test's).
+extension CaptureSource {
+    var filmsToSound: Bool { get { false } set {} }
+    var recordsVoice: Bool { get { true } set {} }
+    var onRecordingOpened: (@MainActor (CMTime) -> Void)? { get { nil } set {} }
 }
 
 /// The real camera, unless this is a simulator or a DEBUG build with no camera

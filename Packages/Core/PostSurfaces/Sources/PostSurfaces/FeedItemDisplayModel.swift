@@ -104,6 +104,11 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
     /// Whether the viewer may save its media (#3111, `Post.allowsSaving`):
     /// nil, not known, offers nothing.
     public let allowsSaving: Bool?
+    /// The sound the post names, where it comes from, and whether others may
+    /// use the post's own (#3113): `Post`'s, for the feed's sound rules.
+    public let soundReference: PostSoundReference?
+    public let soundOrigin: PostSoundOrigin?
+    public let allowsSoundReuse: Bool?
 
     init(
         id: PostID,
@@ -126,9 +131,15 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
         voice: PostVoice? = nil,
         embed: PostEmbed? = nil,
         publishedAt: Date? = nil,
-        allowsSaving: Bool? = nil
+        allowsSaving: Bool? = nil,
+        soundReference: PostSoundReference? = nil,
+        soundOrigin: PostSoundOrigin? = nil,
+        allowsSoundReuse: Bool? = nil
     ) {
         self.allowsSaving = allowsSaving
+        self.soundReference = soundReference
+        self.soundOrigin = soundOrigin
+        self.allowsSoundReuse = allowsSoundReuse
         self.publishedAt = publishedAt
         self.voice = voice
         self.embed = embed
@@ -260,7 +271,10 @@ public struct FeedDisplayModelBuilder: Sendable {
             voice: entry.post.voice,
             embed: entry.post.embed,
             publishedAt: entry.post.publishedAt,
-            allowsSaving: entry.post.allowsSaving
+            allowsSaving: entry.post.allowsSaving,
+            soundReference: entry.post.soundReference,
+            soundOrigin: entry.post.soundOrigin,
+            allowsSoundReuse: entry.post.allowsSoundReuse
         )
     }
 }

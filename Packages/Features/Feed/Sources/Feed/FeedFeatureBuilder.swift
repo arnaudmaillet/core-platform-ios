@@ -82,7 +82,7 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         public var soundProvider: (any PostSoundProviding)?
         /// "Use this sound" — the shell opens its camera with it. Nil (a
         /// test): the button is hidden.
-        public var useSound: (@MainActor (PostSound) -> Void)?
+        public var useSound: UseSoundAction?
         /// Discover's own corpus (`GetDiscoveryFeed`). Nil (a test):
         /// Discover is the following timeline.
         public var discovery: (any FeedProviding)?
@@ -127,7 +127,7 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
             postDrafts: PostDraftStore,
             postPlaceChoosers: (@MainActor () -> any PostPlaceChooserBuilding)?,
             soundProvider: (any PostSoundProviding)?,
-            useSound: (@MainActor (PostSound) -> Void)?,
+            useSound: UseSoundAction?,
             discovery: (any FeedProviding)?,
             entities: any EntityReading & EntityWriting,
             shareTargeting: (any ShareTargeting)?,

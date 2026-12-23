@@ -46,6 +46,7 @@ struct StackScreenGuardTests {
         "CountryUnlockSheetViewController": "a sheet",
         "PostPlaceSheetViewController": "a sheet",
         "SoundSheetViewController": "a sheet",
+        "CaptureSoundStartViewController": "a sheet",
         "SearchFilterSheetViewController": "a sheet",
         "AppealComposerViewController": "a sheet",
         "EditPostViewController": "a sheet",

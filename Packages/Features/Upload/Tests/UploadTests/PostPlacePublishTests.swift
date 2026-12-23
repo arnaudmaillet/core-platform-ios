@@ -116,7 +116,7 @@ struct PostPlacePublishTests {
         case .photo:
             let picture = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }
             try await rig.composer.publish(
-                media: [.image(PickedImage(picture))], caption: "", as: nil, place: place,
+                media: [.image(PickedImage(picture))], caption: "", sound: nil, as: nil, place: place,
                 idempotencyKey: key, progress: { _ in }
             )
         case .video:
@@ -124,7 +124,7 @@ struct PostPlacePublishTests {
             let file = try await PlaceholderVideoFetcher(durationSeconds: 0.4, framesPerSecond: 10)
                 .playableURL(for: source)
             try await rig.composer.publish(
-                media: [.video(PickedVideo(sourceURL: file))], caption: "", as: nil, place: place,
+                media: [.video(PickedVideo(sourceURL: file))], caption: "", sound: nil, as: nil, place: place,
                 idempotencyKey: key, progress: { _ in }
             )
         case .text:

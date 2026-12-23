@@ -13,7 +13,8 @@ public protocol UploadFeatureBuilding {
 
     /// "Camera": a photograph or a video captured here, full screen.
     /// `soundtrack` is a sound chosen before the camera opened ("Use this
-    /// sound" on a post), laid under every clip the author takes.
+    /// sound" on a post), heard while filming and the sound of the post made
+    /// (#3113).
     func makeCameraViewController(soundtrack: VideoSoundtrack?) -> UIViewController
 
     /// "Text Post": a post with no media, written on its own page.

@@ -26,10 +26,15 @@ private struct MemberToken: AuthTokenProviding {
 /// Drives the full read path — repository → generated clients → real
 /// ProtocolClient → MockBFF — with production wire bytes, in-process.
 struct FeedRepositoryTests {
-    private func makeRepository(dataset: MockSocialDataset = MockSocialDataset()) -> (FeedRepository, MockBFF) {
+    private func makeRepository(
+        dataset: MockSocialDataset = MockSocialDataset(),
+        sounds: @escaping @Sendable (String) -> PostSoundReference? = { _ in nil }
+    ) -> (FeedRepository, MockBFF) {
         let bff = MockBFF()
         let store = MockCounterStore(dataset: dataset)
-        MockSocialServices(dataset: dataset).register(on: bff)
+        let services = MockSocialServices(dataset: dataset)
+        services.postRights.setSounds(sounds)
+        services.register(on: bff)
         MockEngagementService(store: store).register(on: bff)
         MockWalletService(store: store, dataset: dataset).register(on: bff)
         MockCounterService(store: store).register(on: bff)
@@ -72,6 +77,41 @@ struct FeedRepositoryTests {
         // The corpus is led by the staged arrivals — the posts For You badges
         // as new. See `MockSocialDataset.justArrivedRecords`.
         #expect(first.post.id == PostID("post-new-00"))
+    }
+
+    /// A sound taken from another post is read from that post (#3113): its author
+    /// is credited, its clip played, and it is read once however many use it.
+    @Test func aReusedSoundIsTracedToThePostItWasMadeWith() async throws {
+        let dataset = MockSocialDataset()
+        let origin = try #require(dataset.posts.first {
+            $0.authorProfileID == "prof-4" && MockMediaFixtures.isVideoURL($0.media?.url ?? "")
+        })
+        let author = try #require(dataset.author(for: "prof-4"))
+        let link = PostSoundReference(id: origin.postID, origin: .reused)
+        let (repository, bff) = makeRepository(dataset: dataset) { $0 == origin.postID ? nil : link }
+
+        let page = try await repository.loadFirstPage()
+
+        let traced = page.entries.filter { $0.post.id.rawValue != origin.postID }
+        #expect(!traced.isEmpty)
+        for entry in traced {
+            #expect(entry.post.soundOrigin?.postID == PostID(origin.postID))
+            #expect(entry.post.soundOrigin?.authorHandle == author.handle)
+            #expect(entry.post.soundOrigin?.url != nil)
+            #expect(entry.post.soundOrigin?.allowsReuse == false, "prof-4 keeps their sounds")
+        }
+        let one = try #require(traced.first)
+        _ = try await repository.loadPost(one.post.id)
+        let before = bff.recordedRequests.count
+        _ = try await repository.revalidatePost(one.post.id)
+        #expect(bff.recordedRequests.count == before + 1, "the post alone: its sound's origin is known")
+    }
+
+    @Test func aSoundThatIsNoPostsIsLeftUncredited() async throws {
+        let (repository, _) = makeRepository { _ in PostSoundReference(id: "song-3", origin: .reused) }
+        let page = try await repository.loadFirstPage()
+        #expect(page.entries.count == 20)
+        #expect(page.entries.allSatisfy { $0.post.soundOrigin == nil && $0.post.soundReference?.id == "song-3" })
     }
 
     @Test func loadPostHydratesSinglePostWithAuthorAndLikes() async throws {
