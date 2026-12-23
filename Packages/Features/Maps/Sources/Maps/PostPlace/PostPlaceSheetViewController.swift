@@ -45,6 +45,7 @@ final class PostPlaceSheetViewController: UIViewController {
     private var previewHeight: NSLayoutConstraint?
     private var list: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
+    private lazy var waitSwitch = makeWaitSwitch()
 
     init(chooser: PostPlaceChooser, explains: Bool) {
         self.chooser = chooser
@@ -223,7 +224,6 @@ final class PostPlaceSheetViewController: UIViewController {
     }
 
     private func configure(_ cell: UICollectionViewListCell, for item: Item) {
-        cell.accessories = []
         cell.accessibilityTraits.remove([.selected, .notEnabled])
         guard case .level(let level) = item else { return configureAction(cell, for: item) }
         let isRefused = chooser.rules.cap(on: level) != nil
@@ -233,10 +233,8 @@ final class PostPlaceSheetViewController: UIViewController {
         content.secondaryText = chooser.copy.detail(level)
         content.secondaryTextProperties.color = .secondaryLabel
         cell.contentConfiguration = content
-        if isChosen(level) {
-            cell.accessories = [.checkmark()]
-            cell.accessibilityTraits.insert(.selected)
-        }
+        cell.accessories = isChosen(level) ? [.checkmark()] : []
+        if isChosen(level) { cell.accessibilityTraits.insert(.selected) }
         if isRefused { cell.accessibilityTraits.insert(.notEnabled) }
         cell.accessibilityIdentifier = "postPlace.level.\(level.rawValue)"
     }
@@ -267,21 +265,33 @@ final class PostPlaceSheetViewController: UIViewController {
         cell.accessories = item == .appSettings ? [] : [.disclosureIndicator()]
     }
 
+    /// The row's one switch, for as long as the sheet lives: a new one at each
+    /// refresh cut its own animation short. Laid out before it is shown, or
+    /// its thumb grew out of a corner while the row came in.
+    private func makeWaitSwitch() -> UISwitch {
+        let toggle = UISwitch()
+        toggle.accessibilityLabel = PostPlaceCopy.waitTitle
+        toggle.addAction(UIAction { [weak self] action in
+            guard let toggle = action.sender as? UISwitch else { return }
+            self?.chooser.wait(toggle.isOn)
+        }, for: .valueChanged)
+        UIView.performWithoutAnimation {
+            toggle.sizeToFit()
+            toggle.layoutIfNeeded()
+        }
+        return toggle
+    }
+
     private func configureWait(_ cell: UICollectionViewListCell) {
         var content = UIListContentConfiguration.subtitleCell()
         content.text = PostPlaceCopy.waitTitle
         content.secondaryText = chooser.copy.waitDetail
         content.secondaryTextProperties.color = .secondaryLabel
         cell.contentConfiguration = content
-        let toggle = UISwitch()
-        toggle.isOn = chooser.choice.waitsForDeparture
-        toggle.accessibilityLabel = PostPlaceCopy.waitTitle
-        toggle.addAction(UIAction { [weak self] action in
-            guard let toggle = action.sender as? UISwitch else { return }
-            self?.chooser.wait(toggle.isOn)
-        }, for: .valueChanged)
+        let isOn = chooser.choice.waitsForDeparture
+        if waitSwitch.isOn != isOn { waitSwitch.setOn(isOn, animated: waitSwitch.window != nil) }
         cell.accessories = [
-            .customView(configuration: .init(customView: toggle, placement: .trailing(displayed: .always)))
+            .customView(configuration: .init(customView: waitSwitch, placement: .trailing(displayed: .always)))
         ]
         cell.accessibilityIdentifier = "postPlace.wait"
     }
@@ -303,6 +313,13 @@ final class PostPlaceSheetViewController: UIViewController {
     var debugOffersLocationSharing: Bool { isRefusedByTheProfile }
     var debugOffersAppSettings: Bool { needsLocation }
     var debugFooter: String? { levelsFooter }
+    /// The "Show it after I leave" row's switch, nil while the row isn't there.
+    var debugWaitSwitch: UISwitch? {
+        list.layoutIfNeeded()
+        guard let index = dataSource.indexPath(for: .wait), let cell = list.cellForItem(at: index),
+              waitSwitch.isDescendant(of: cell) else { return nil }
+        return waitSwitch
+    }
     var debugPreview: PostPlacePreviewView { preview }
     #endif
 }

@@ -137,7 +137,9 @@ final class PostPlaceChooser: PostPlaceChoosing {
     /// still from where it was made.
     private func followThePost() {
         guard !isSettled, choice.place?.origin != .picked else { return }
-        choice.place = subject.mediaPlace() ?? choice.place ?? dependencies.locator.place
+        var next = choice
+        next.place = subject.mediaPlace() ?? choice.place ?? dependencies.locator.place
+        take(next)
     }
 
     func pick(_ place: PostPlace) {
@@ -146,8 +148,7 @@ final class PostPlaceChooser: PostPlaceChoosing {
         next.place = place
         if awaitsExactPlace { next.level = .precise }
         awaitsExactPlace = false
-        choice = next
-        settleTheWait()
+        take(next)
         refresh()
     }
 
@@ -177,12 +178,12 @@ final class PostPlaceChooser: PostPlaceChoosing {
                 refresh()
                 return
             }
-            choice = PostPlaceChoice(place: exact, level: .precise)
-            settleTheWait()
+            take(PostPlaceChoice(place: exact, level: .precise))
             return
         }
-        choice.level = level
-        settleTheWait()
+        var next = choice
+        next.level = level
+        take(next)
         dependencies.defaults.remember(level)
         refresh()
     }
@@ -196,7 +197,9 @@ final class PostPlaceChooser: PostPlaceChoosing {
     /// Whether the sheet offers "Show it after I leave": an exact place,
     /// where the author is now, on a server that can hold it back. A place
     /// picked elsewhere gives nothing away.
-    var offersToWait: Bool {
+    var offersToWait: Bool { offersToWait(for: choice) }
+
+    private func offersToWait(for choice: PostPlaceChoice) -> Bool {
         guard rules.serverKeepsLevels, rules.published(choice.level) == .precise,
               let place = choice.place else { return false }
         // Nothing says the author left since the draft was kept.
@@ -220,10 +223,15 @@ final class PostPlaceChooser: PostPlaceChoosing {
 
     /// On where it is offered, until the author switches it off; never after
     /// the post went out, or a retry would be another post.
-    private func settleTheWait() {
-        guard !isSettled else { return }
-        let waits = offersToWait && wantsToWait
-        if choice.waitsForDeparture != waits { choice.waitsForDeparture = waits }
+    private func settleTheWait() { take(choice) }
+
+    /// ⚠️ **ONE CHANGE, NEVER TWO.** `next` is told with its wait settled:
+    /// told first without it, the sheet's row came in with its switch off,
+    /// and was drawn again, on, in the middle of its own arrival.
+    private func take(_ next: PostPlaceChoice) {
+        var next = next
+        if !isSettled { next.waitsForDeparture = offersToWait(for: next) && wantsToWait }
+        choice = next
     }
 
     // MARK: - The names

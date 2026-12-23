@@ -276,6 +276,40 @@ struct PostPlaceChooserTests {
         #expect(!chooser.choice.waitsForDeparture, "switched back on by itself")
     }
 
+    /// The owner's recording of 2026-12-23: the row came in with its switch
+    /// off, then a second switch, on, was drawn over it.
+    @Test func theSwitchIsOnFromTheFirstTimeItIsShown() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: Self.gate.latitude, longitude: Self.gate.longitude, origin: .device)
+        rig.device.exact = rig.device.place
+        let chooser = rig.chooser()
+        var shown: [Bool] = []
+        chooser.onRefresh = { [weak chooser] in
+            guard let chooser, chooser.offersToWait else { return }
+            shown.append(chooser.choice.waitsForDeparture)
+        }
+        await chooser.choose(.precise)
+        #expect(!shown.isEmpty && shown.allSatisfy { $0 }, "the row was shown with its switch off: \(shown)")
+    }
+
+    @Test func theRowKeepsItsOneSwitch() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: Self.gate.latitude, longitude: Self.gate.longitude, origin: .device)
+        rig.device.exact = rig.device.place
+        let chooser = rig.chooser()
+        let sheet = PostPlaceSheetViewController(chooser: chooser, explains: false)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = sheet
+        window.isHidden = false
+        defer { window.isHidden = true }
+        #expect(sheet.debugWaitSwitch == nil)
+        await chooser.choose(.precise)
+        let first = try #require(sheet.debugWaitSwitch)
+        #expect(first.isOn && first.bounds.size != .zero)
+        chooser.wait(false)
+        #expect(sheet.debugWaitSwitch === first && !first.isOn)
+    }
+
     @Test func aPlacePickedElsewhereShowsNoSwitch() async throws {
         let rig = try makeRig()
         rig.device.place = PostPlace(latitude: 45.76, longitude: 4.83, origin: .device)
