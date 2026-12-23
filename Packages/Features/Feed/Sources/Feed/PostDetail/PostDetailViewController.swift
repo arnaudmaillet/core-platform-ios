@@ -251,7 +251,6 @@ final class PostDetailViewController: UIViewController {
     func setStreamScrollEnabled(_ enabled: Bool) { streams.forEach { $0.setStreamScrollEnabled(enabled) } }
     var bottomAnchorSlack: CGFloat { stream.bottomAnchorSlack }
     func scrollToStart(animated: Bool) { stream.scrollToStart(animated: animated) }
-    func revealCaptionAnchor(in space: UICoordinateSpace) -> CGRect? { stream.revealCaptionAnchor(in: space) }
     func revealRowsPastStandIn(drawn: Set<String>) { stream.revealRowsPastStandIn(drawn: drawn) }
     func viewHeightShowingEmptyPage(contentSizeCategory: UIContentSizeCategory) -> CGFloat? {
         stream.viewHeightShowingEmptyPage(contentSizeCategory: contentSizeCategory)

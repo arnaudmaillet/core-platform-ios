@@ -15,7 +15,6 @@ extension LaunchArgument {
     static let previewLaunchLog = LaunchArgument("-preview-launch-log")
     static let previewLaunchMiss = LaunchArgument("-preview-launch-miss")
     static let scrollStopTrace = LaunchArgument("-scroll-stop-trace")
-    static let textRevealLog = LaunchArgument("-text-reveal-log")
     static let warmLog = LaunchArgument("-warm-log")
     static let zoomBlendLog = LaunchArgument("-zoom-blend-log")
     static let zoomLiveLog = LaunchArgument("-zoom-live-log")

@@ -127,15 +127,10 @@ final class ProfilePostOpening {
         // ⚠️ THE ONE TILE CONTRACT (#1273, epic #1269): For You's page
         // describes its tile — a take-off playing, the playhead continued on
         // a same-post close (this used to restart the clip), the tile's own
-        // parked clip after paging on, the words faded in on a close, the
-        // tile's or the card's window when there is no picture to fly.
+        // parked clip after paging on, the words faded in on a close. A text
+        // post opens with the stack's own push (#3019).
         let origin = page.heroOrigin(
             opening: post, stream: window, in: presenter.view,
-            textReveal: page.closeWindow(
-                for: post, alignsPageToSource: true,
-                willStageDismissal: {},
-                dismissalDidEnd: { _ in }
-            ),
             opensComments: showingComments,
             willStageDismissal: {},
             // The header floats over pages whose insets never move while a

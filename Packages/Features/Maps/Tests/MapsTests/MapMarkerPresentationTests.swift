@@ -16,7 +16,9 @@ import Testing
 struct MapMarkerPresentationTests {
     /// ⚠️ EVERY NON-MEDIA FACE IS PUSHED (#2015): a text marker, an avatar,
     /// an emote, a GIF — every face but `.media`, so a face added later gets
-    /// the push by default. (Rewritten from `aTextMarkerOpensAsAWindow`.)
+    /// the push by default. A heard text post's tile is a `.text` face too:
+    /// it flew through the hero (#2952) until #3019, and the face alone
+    /// decides now. (Rewritten from `aTextMarkerOpensAsAWindow`.)
     @Test("Every non-media marker opens with the native push")
     func everyNonMediaMarkerIsPushed() {
         for face in PinCardView.Face.allCases where face != .media {

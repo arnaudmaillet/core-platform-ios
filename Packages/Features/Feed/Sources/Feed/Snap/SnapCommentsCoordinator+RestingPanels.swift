@@ -22,8 +22,8 @@ import UIKit
 /// ⚠️ THE OPENING TOO (#2855, part 6): the first page a feed shows is laid
 /// out by the push or the flight that brings it — inside the tap's turn —
 /// and stands in like any other page. Its panel is built once the push or
-/// the flight has landed (the staging waits for both), and a text reveal
-/// lands on the stand-in's card, on the panel's pixels.
+/// the flight has landed (the staging waits for both), on the stand-in's
+/// pixels.
 extension SnapCommentsCoordinator {
     // MARK: - Staging
 
@@ -45,15 +45,6 @@ extension SnapCommentsCoordinator {
     /// standing in are built first, from the next quiet turn.
     func landRestingStandIns() {
         restingStaging.want(Array(restingStaging.standIns.keys), urgent: true)
-    }
-
-    /// Where the page `id`'s stand-in draws its post's card, in `space`: the
-    /// text reveal's anchor while the panel is not built (#2855) — the same
-    /// row the panel's stream draws (`CommentStream.revealCaptionAnchor`).
-    func standInCardFrame(for id: PostID?, in space: UICoordinateSpace) -> CGRect? {
-        guard let id, let standIn = restingStaging.standIns[id] else { return nil }
-        standIn.placeholder.layoutIfNeeded()
-        return standIn.placeholder.cardFrame(in: space)
     }
 
     /// Whether `id`'s panel is anywhere: built ahead, a preview, or engaged.

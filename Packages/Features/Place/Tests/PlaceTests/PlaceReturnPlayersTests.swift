@@ -104,7 +104,6 @@ struct PlaceReturnPlayersTests {
         #expect(origin.returnLiveMedia != nil, "a close from another post lands on a still")
         #expect(origin.pauseReturnLiveMedia != nil)
         #expect(origin.restingOverlay != nil, "the words do not fade in over the card")
-        #expect(origin.textReveal != nil, "no window for a close from a text page")
     }
 
     @Test func thePlacePagesPopularCardsKeepTheTileContract() async throws {

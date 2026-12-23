@@ -161,20 +161,6 @@ struct ListRowStyleTests {
         #expect(PostGridListLayout.cardSpacing == 10)
     }
 
-    // MARK: - The opening
-
-    /// ⚠️ A LIST ROW NEVER OPENS THROUGH THE WINDOW (#2290): a row of words
-    /// pushes natively, a picture flies — while a tile of words and a shelf's
-    /// text card still open through it.
-    @Test func theOpeningPerItem() {
-        #expect(PostListOpening.opening(for: .listRow, hasMedia: false) == .push)
-        #expect(PostListOpening.opening(for: .listRow, hasMedia: true) == .flight)
-        #expect(PostListOpening.opening(for: .tile, hasMedia: true) == .flight)
-        #expect(PostListOpening.opening(for: .tile, hasMedia: false) == .window)
-        #expect(PostListOpening.opening(for: .shelfCard, hasMedia: false) == .window)
-        #expect(PostListOpening.opening(for: .shelfCard, hasMedia: true) == .flight)
-    }
-
     // MARK: - Tiles on the plain page
 
     /// A tile of words stays distinct on the plain page; a picture's ground is

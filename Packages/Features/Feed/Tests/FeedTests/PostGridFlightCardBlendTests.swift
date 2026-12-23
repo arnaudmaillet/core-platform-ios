@@ -515,9 +515,8 @@ struct PostGridFlightCardDepartureGeometryTests {
     /// `layoutSubviews`, which UIKit DEFERS past the animation block that set
     /// the frame — so the cover snapped to its landing size on the flight's
     /// first frame and sat there as a small patch on a card still filling the
-    /// screen. The reveal never showed it because `RevealStage.apply` calls
-    /// `layoutIfNeeded()` from inside its own block; the flight has no such
-    /// call, and every pose ends in `setZoomContentBlend`.
+    /// screen. The flight has no `layoutIfNeeded()` inside its own block,
+    /// and every pose ends in `setZoomContentBlend`.
     ///
     /// A test that laid the card out itself would pass against the defect.
     @Test func theFlightPosesTheDepartureCoverWithoutALayoutPass() {

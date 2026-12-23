@@ -1,9 +1,9 @@
 import CoreModels
 import UIKit
 
-/// The full-screen feed's flight flags (#2387): the eight transition-scoped
-/// facts a flight raises on the screen — a zoom present, a text reveal, a
-/// departure, an engaged grab — and what derives from them.
+/// The full-screen feed's flight flags (#2387): the transition-scoped facts a
+/// flight raises on the screen — a zoom present, a departure, an engaged
+/// grab — and what derives from them.
 ///
 /// ⚠️ THE SCREEN IS REUSED (`FeedFlowCoordinator` keeps one controller), so
 /// every flag is re-stated on every present or lowered at every landing, by
@@ -26,12 +26,6 @@ struct SnapFlightPhase {
     /// stood on its placeholder gets its real panel (charter PR 5b): the
     /// screen's `flight.didSet`.
     var isAwaitingZoomPresentation = false
-    /// A text reveal is about to push this screen. The reveal is a navigation
-    /// push with its own animator, not a zoom presentation, so it never
-    /// reaches `zoomTransitionWillBegin` / `zoomTransitionDidEnd`: the
-    /// installer raises this before the push and `viewDidAppear` — the push's
-    /// landing — lowers it.
-    var isAwaitingRevealPresentation = false
     /// Set by `zoomTransitionWillDepart`, read once by `zoomTransitionDidEnd`:
     /// the ending flight takes this screen off screen.
     var isDepartingWithFlight = false
@@ -71,11 +65,6 @@ struct SnapFlightPhase {
     @MainActor mutating func endHeroArrival() {
         heroArrival?.end(landed: !isDepartingWithFlight)
         heroArrival = nil
-    }
-
-    /// True while any flight — zoom or reveal — has the screen on its way.
-    var isAwaitingAnyFlight: Bool {
-        isAwaitingZoomPresentation || isAwaitingRevealPresentation
     }
 
     /// The two facts whose AND is the deferral. Read at all three stamping

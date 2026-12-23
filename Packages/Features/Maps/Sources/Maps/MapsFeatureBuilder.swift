@@ -403,14 +403,6 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
                     postIDs: postIDs, from: presenter, sourceIsComplete: true, beneath: beneath, opening: opening
                 )
             },
-            // The same window asked for at CLOSE time: a feed opened by a hero
-            // whose viewer paged onto a post with no media has nothing left to
-            // fly, and the honest close is the marker's own window.
-            makeRevealGeometry: { feed, origin, onWillClose in
-                feedFeature().makeRevealGeometry(
-                    dismissing: feed, origin: origin, onWillClose: onWillClose
-                )
-            },
             prewarm: { ids in await feedFeature().prewarmPosts(ids) },
             prewarmTextOpenings: { ids in feedFeature().prewarmTextOpenings(ids) },
             warmPlayback: { id, seconds in feedFeature().warmPlayback(of: id, at: seconds) },

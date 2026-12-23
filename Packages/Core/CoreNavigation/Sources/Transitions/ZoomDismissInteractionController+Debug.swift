@@ -27,8 +27,7 @@ extension ZoomDismissInteractionController {
         // filmed it, and called the result the product's behaviour. The card
         // close is what a finger gets there, and it was never once measured.
         guard DismissalArbiter.heroCarries(
-            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero,
-            landingTakesTextPage: source?.zoomLandingTakesTextPage
+            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero
         ) else {
             print("[zoom-live] scripted grab DECLINED"
                 + " kind=\(String(describing: destination?.zoomDismissalKind))"

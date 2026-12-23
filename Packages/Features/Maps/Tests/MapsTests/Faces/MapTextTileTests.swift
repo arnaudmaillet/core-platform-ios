@@ -326,37 +326,6 @@ struct MapTextTileHeroTests {
         #expect(card.zoomRestingOutline == ZoomRestingOutline(exponent: CGFloat(exponent)))
     }
 
-    /// The tile's words keep their size on the card's frame (#2952): the
-    /// flight's first frame is the tile, never its words shrunk — a media
-    /// face's cover still flies by transform (#539), as the row's stories'.
-    @Test func theTilesWordsNeverFlyByTransformAMediaCoverDoes() throws {
-        let words = Array(repeating: "lorem ipsum dolor", count: 8).joined(separator: " ")
-        let tile = try #require(MapTextTile.of(words, screenWidth: 402, measure: MapTextTileType()))
-        let art = MapTextTileArt(tile: tile, inks: .light, scale: 3, rules: .shipped)
-        let picture = UIImage(cgImage: try #require(art.draw()), scale: 3, orientation: .up)
-        let media = PinCardView(frame: CGRect(x: 0, y: 0, width: 134, height: 168))
-        media.setFace(.media)
-        media.imageView.image = picture
-        #expect(media.zoomStillMediaSurface != nil, "a media cover flies by transform")
-        let card = PinCardView(frame: CGRect(x: 0, y: 0, width: tile.width, height: tile.height))
-        card.setFace(.media)
-        card.imageView.image = picture
-        card.imageView.contentMode = .center
-        #expect(card.zoomStillMediaSurface == nil, "the tile's words were flown by transform")
-        card.frame = CGRect(x: 0, y: 0, width: 440, height: 956)
-        card.layoutIfNeeded()
-        #expect(card.imageView.bounds.size == card.bounds.size, "the words ride the card's frame")
-    }
-
-    /// A tile flies through the one hero; under Reduce Motion it slides in
-    /// as every face; a bubble keeps the platform's push (#2015).
-    @Test func aTileFliesABubblePushes() {
-        #expect(MapMarkerPresentation(face: .text, showsTile: true, reducesMotion: false) == .hero)
-        #expect(MapMarkerPresentation(face: .text, showsTile: true, reducesMotion: true) == .plainPush)
-        #expect(MapMarkerPresentation(face: .text, showsTile: false, reducesMotion: false) == .plainPush)
-        #expect(MapMarkerPresentation(face: .media, showsTile: false, reducesMotion: false) == .hero)
-    }
-
     /// VoiceOver reads the shown lines with the post (#2925's reading).
     @Test func voiceOverReadsTheShownLines() {
         let label = MapFacesAccessibility.spokenLabel(

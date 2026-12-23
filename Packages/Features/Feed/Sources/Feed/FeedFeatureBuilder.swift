@@ -356,27 +356,6 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         )
     }
 
-    public func revealSnapFeed(
-        postIDs: [PostID],
-        from presenter: UIViewController,
-        origin: TextRevealOrigin,
-        beneath: ((UIViewController) -> UIViewController)?
-    ) {
-        snapFeed.revealSnapFeed(postIDs: postIDs, from: presenter, origin: origin, beneath: beneath)
-    }
-
-    public func revealSnapFeed(
-        postIDs: [PostID],
-        from presenter: UIViewController,
-        origin: TextRevealOrigin,
-        beneath: ((UIViewController) -> UIViewController)?,
-        sourceIsComplete: Bool
-    ) {
-        snapFeed.revealSnapFeed(
-            postIDs: postIDs, from: presenter, origin: origin, beneath: beneath, sourceIsComplete: sourceIsComplete
-        )
-    }
-
     public func makeSnapFeedViewController(
         postIDs: [PostID],
         ownsInteractiveDismissal: Bool
@@ -415,19 +394,6 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
 
     public func makePostSetSurface(style: PostSetSurfaceStyle) -> any PostSetSurface {
         grids.makePostSetSurface(style: style)
-    }
-
-    // The plain opening's geometry: `SnapFeedAssembly`.
-    public func textRevealGeometry(closing feed: UIViewController, onto origin: TextRevealOrigin) -> RevealGeometry {
-        snapFeed.textRevealGeometry(closing: feed, onto: origin)
-    }
-
-    public func makeRevealGeometry(
-        dismissing feed: UIViewController,
-        origin: TextRevealOrigin,
-        onWillClose: (() -> Void)?
-    ) -> RevealGeometry {
-        snapFeed.makeRevealGeometry(dismissing: feed, origin: origin, onWillClose: onWillClose)
     }
 
     /// A place's posts as its page draws them (#2381: the place page lives in

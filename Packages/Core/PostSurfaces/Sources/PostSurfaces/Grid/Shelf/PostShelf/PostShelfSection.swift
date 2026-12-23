@@ -321,7 +321,7 @@ final public class PostShelfSection: UIView {
     /// The text row, scrolling apart from the media row above it.
     public let textView: UICollectionView
     /// Also what a card's COPIES read the author's face from — the flight's
-    /// resting overlay, a window's stand-in.
+    /// resting overlay.
     public let imagePipeline: ImagePipeline
     /// The media row's own playback: EVERY card on screen plays, muted —
     /// "all the visible video cards", the product call of 2026-09-29. A card
@@ -757,59 +757,6 @@ final public class PostShelfSection: UIView {
         mediaCardCell(for: id)?.renderedCover
     }
 
-    // MARK: - A text card, for the window it opens through
-
-    /// What the list's text rows hand their window (`PostGridPageView`'s
-    /// `textRowCaptionEnd` / `textRowCaptionTop` / `textRowAuthorBand`), for a
-    /// text card — read off the realized card, nil (or zero) when it is not.
-    func textCardCaptionEnd(for id: PostID) -> CGFloat? {
-        textCardCell(for: id)?.revealCut
-    }
-
-    func textCardCaptionTop(for id: PostID) -> CGFloat {
-        textCardCell(for: id)?.revealCaptionTop ?? 0
-    }
-
-    func textCardAuthorBand(for id: PostID) -> PostAuthorBandView.Model? {
-        if let model = textCardCell(for: id)?.authorBandModel { return model }
-        return cards.first { $0.id == id }.map { PostAuthorBandView.Model(post: $0) }
-    }
-
-    /// The card a window lands as — the list's own stand-in
-    /// (`RevealDismissCardView`) at this card's size, caption held to the
-    /// row's lines and its closing line drawing what the card draws, so the
-    /// landing swaps it for the card without a word or a control changing.
-    /// Nil while the card has no size to measure.
-    func makeTextCardStandIn(for id: PostID) -> UIView? {
-        guard let post = cards.first(where: { $0.id == id }).map(livePost) else { return nil }
-        let cell = textCardCell(for: id)
-        // The realized card's size, else the row's — every text card in the
-        // row is the same size.
-        let size = cell?.bounds.size
-            ?? textSource.indexPath(for: id).flatMap { textView.layoutAttributesForItem(at: $0)?.size }
-        guard let size, size.width > 0, size.height > 0 else { return nil }
-        return RevealDismissCardView(
-            post: post,
-            width: size.width,
-            imagePipeline: imagePipeline,
-            showsAuthorMenu: showsAuthorMenu(for: post),
-            actions: .init(
-                repost: onCardRepostRequested != nil, bookmark: true, share: true, saved: bookmarks.isSaved(id.rawValue),
-                stake: staking?.viewerStake(on: id)
-            ),
-            ageText: cell?.renderedAgeText,
-            height: size.height,
-            captionLines: PostShelfRows.textLines
-        )
-    }
-
-    /// Whether a text card draws a "...", asked of the provider the card asks
-    /// — the stand-in must match it, or the control pops in the last frame.
-    private func showsAuthorMenu(for post: GalleryPost) -> Bool {
-        guard post.authorID != nil else { return false }
-        return !menuActions(for: post, anchor: UIView()).isEmpty
-    }
-
     func isCardOnScreen(_ id: PostID) -> Bool {
         guard let (row, indexPath) = cardRow(for: id), let cell = row.cellForItem(at: indexPath)
         else { return false }
@@ -821,32 +768,6 @@ final public class PostShelfSection: UIView {
         if concealed, let launch = previewLaunch, launch.postID == id { launch.conceal() }
         if concealed { concealedCard = id } else if concealedCard == id { concealedCard = nil }
         cardCell(for: id)?.isHidden = concealed
-        // A committed window close is landing: the card takes the clip its
-        // window was playing (#1294).
-        if !concealed, let playback, let cell = mediaCardCell(for: id) {
-            let hasThumbnail = cards.first { $0.id == id }?.thumbnailURL != nil
-            windowClips.land(
-                id, over: cell.contentView,
-                land: { playback.landReturnPlayback($0, for: id, cell: cell) },
-                isReady: { [weak cell] in
-                    playback.isReturnLandingReady(for: id, cell: cell, hasThumbnail: hasThumbnail)
-                }
-            )
-        }
-    }
-
-    /// The parked clips a card window is playing, until it lands (#1294).
-    let windowClips = WindowReturnClips()
-
-    /// `standIn` playing card `id`'s parked clip, when there is one (#1294).
-    func dressWithReturnClip(_ standIn: UIView?, for id: PostID) -> UIView? {
-        windowClips.dress(standIn, for: id) { returnCardSurface(for: id) }
-    }
-
-    /// A card window's close is over: one that sprang back pauses the clip.
-    func windowCloseDidEnd(_ committed: Bool, for id: PostID) {
-        guard !committed else { return }
-        windowClips.abandon(id) { pauseReturnPlayback(for: id) }
     }
 
     /// Puts the card a flight hid back.
@@ -1366,7 +1287,7 @@ extension PostShelfSection: UICollectionViewDelegate {
     ///
     /// ⚠️ The post opens FROM THE LIFT (#1543): captured now
     /// (`PreviewLaunch`), the lift fading in place under a media card's
-    /// flight or a text card's window (`TextRevealInstaller`).
+    /// flight; a text card goes back into its card and is pushed (#3019).
     public func collectionView(
         _ collectionView: UICollectionView,
         willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,

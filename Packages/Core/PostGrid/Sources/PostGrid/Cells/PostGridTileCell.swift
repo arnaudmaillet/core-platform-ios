@@ -77,11 +77,9 @@ public final class PostGridTileCell: UICollectionViewCell {
     /// poster may be unrenderable (or plain black in the simulator), and the
     /// system fill for everything else.
     ///
-    /// Static because a stand-in needs the SAME answer with no cell to ask —
-    /// see `PostGridTileStandInView`, where this is the view's own fill and the
-    /// tile it holds is what fades over it. Two spellings of one colour would
-    /// make the empty beat of a dismissal a different shade from the brick it
-    /// lands on.
+    /// Static because a flight's card needs the SAME answer with no cell to
+    /// ask. Two spellings of one colour would make the empty beat of a
+    /// dismissal a different shade from the brick it lands on.
     /// The tile's ground: the media ground under a picture (#1771) — the
     /// bone's own grey, so a tile reads the same loading, missing or failed —
     /// and the card's for words.
@@ -313,7 +311,6 @@ public final class PostGridTileCell: UICollectionViewCell {
         // any (`configure(…showsInfo:)`).
         showsInfo = false
         infoPost = nil
-        infoReferenceSize = nil
         infoDecidedSize = nil
         removeInfoOverlay()
         if voiceMarkIsBuilt {
@@ -589,11 +586,6 @@ public final class PostGridTileCell: UICollectionViewCell {
     /// The post the words are drawn from.
     private var infoPost: GalleryPost?
     private var infoImagePipeline: ImagePipeline?
-    /// The size the variant is decided and the words wrapped at, for a COPY
-    /// that travels with a window (`PostGridTileStandInView`) — see
-    /// `PostCardCaptionOverlay` for why a copy never re-lays out. Nil: the
-    /// tile's own size, as any cell.
-    private var infoReferenceSize: CGSize?
     /// What the viewer has staked on the post, for the overlay's heart.
     private var infoViewerStake = 0
     private var infoOverlay: PostCardCaptionOverlay?
@@ -647,7 +639,7 @@ public final class PostGridTileCell: UICollectionViewCell {
     /// when the VARIANT changes, so a layout pass at the same size costs one
     /// comparison and the words are laid out once per tile.
     private func refreshInfoOverlay() {
-        let size = infoReferenceSize ?? contentView.bounds.size
+        let size = contentView.bounds.size
         // Decided once per size: a layout pass at the size already decided
         // (every pass but a resize) asks nothing of the rule or the fonts.
         guard size != infoDecidedSize else { return }
@@ -660,7 +652,7 @@ public final class PostGridTileCell: UICollectionViewCell {
         infoVariant = variant
         if variant != .none, let infoPost {
             let overlay = Self.makeInfoOverlay(
-                for: infoPost, variant: variant, referenceSize: infoReferenceSize,
+                for: infoPost, variant: variant, referenceSize: nil,
                 imagePipeline: infoImagePipeline, viewerStake: infoViewerStake,
                 voiceAlone: wearsCaptionMark
             )
@@ -694,11 +686,9 @@ public final class PostGridTileCell: UICollectionViewCell {
     }
 
     /// - Parameter showsInfo: see `showsInfo`.
-    /// - Parameter infoReferenceSize: for a copy that rides a window — see
-    ///   `infoReferenceSize`. Nil for a cell.
     public func configure(
         with post: GalleryPost, imagePipeline: ImagePipeline,
-        showsInfo: Bool = false, infoReferenceSize: CGSize? = nil,
+        showsInfo: Bool = false,
         showsVoice: Bool = VoicePostDisplay.areDrawn, showsEmbed: Bool = PostEmbeds.areDrawn
     ) {
         // A showcase's tile: its text face, the card's mark in the words'
@@ -722,7 +712,6 @@ public final class PostGridTileCell: UICollectionViewCell {
         self.showsInfo = showsInfo
         infoPost = post
         infoImagePipeline = imagePipeline
-        self.infoReferenceSize = infoReferenceSize
         infoDecidedSize = nil
         refreshInfoOverlay()
 

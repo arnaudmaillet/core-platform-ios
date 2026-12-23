@@ -209,19 +209,5 @@ extension MapFacesScene {
         renderer.textTile.store(pixels)
     }
 
-    /// `id`'s tile as a picture at the screen's scale, at once (the hero's
-    /// card, #2952): nil when it shows none.
-    func textTilePicture(of id: String) -> UIImage? {
-        guard let tile = textTile(of: id) else { return nil }
-        let art = textTileArt(tile)
-        guard let image = art.draw(panel: textTiles.sources[id]?.panel) else { return nil }
-        // The face's own picture: the margin the shader reads past is cut.
-        let size = art.pixelSize
-        let face = CGRect(
-            x: (Double(size.width) - tile.width * art.scale) / 2, y: (Double(size.height) - tile.height * art.scale) / 2,
-            width: tile.width * art.scale, height: tile.height * art.scale
-        ).integral
-        guard let cropped = image.cropping(to: face) else { return nil }
-        return UIImage(cgImage: cropped, scale: CGFloat(art.scale), orientation: .up)
-    }
+
 }

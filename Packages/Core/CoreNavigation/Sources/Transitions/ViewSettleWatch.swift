@@ -41,24 +41,21 @@ import UIKit
 /// at its target has settled by definition, however little it travelled to get
 /// there; a view still short of it has not, however still this frame looked.
 ///
-/// `through`, when given, reads the view's frame as DRAWN through that view's
-/// presented transform (`RevealLanding.drawn`): a mask whose host bounces
-/// arrives on its frame before the bounce has even begun (#2653). Such a
-/// landing has ARRIVED within a tenth of a point, not a point: at a point, the
-/// bounce's slow tail handed a 44 pt marker over at 0.987 of its size, a
-/// visible snap at the hand-off (filmed). `within` says it for a view that
-/// wears its own bounce (the zoom card landing on a face, #3006).
+/// `within` narrows "arrived" for a view that wears its own bounce (the zoom
+/// card landing on a face, #3006): such a landing has ARRIVED within a tenth
+/// of a point, not a point — at a point, a bounce's slow tail handed a small
+/// face over short of its size, a visible snap at the hand-off (filmed on
+/// the text window's landing, #2653).
 @MainActor
 func whenViewSettles(
     _ view: UIView,
-    through host: UIView? = nil,
     settlingAt target: CGRect,
     within tolerance: CGFloat? = nil,
     ceiling: CFTimeInterval,
     then work: @escaping () -> Void
 ) {
     let watcher = ViewSettleWatcher(
-        view: view, host: host, target: target, tolerance: tolerance ?? (host == nil ? 1 : 0.1),
+        view: view, target: target, tolerance: tolerance ?? 1,
         deadline: CACurrentMediaTime() + ceiling, work: work
     )
     let link = CADisplayLink(target: watcher, selector: #selector(ViewSettleWatcher.tick))
@@ -73,7 +70,6 @@ let viewSettleCeiling: CFTimeInterval = 6
 @MainActor
 private final class ViewSettleWatcher: NSObject {
     private weak var view: UIView?
-    private weak var host: UIView?
     private let tolerance: CGFloat
     private let deadline: CFTimeInterval
     private let work: () -> Void
@@ -85,11 +81,10 @@ private final class ViewSettleWatcher: NSObject {
     var link: CADisplayLink?
 
     init(
-        view: UIView, host: UIView?, target: CGRect, tolerance: CGFloat, deadline: CFTimeInterval,
+        view: UIView, target: CGRect, tolerance: CGFloat, deadline: CFTimeInterval,
         work: @escaping () -> Void
     ) {
         self.view = view
-        self.host = host
         self.tolerance = tolerance
         self.target = target
         self.deadline = deadline
@@ -98,8 +93,7 @@ private final class ViewSettleWatcher: NSObject {
 
     @objc func tick() {
         guard let view, CACurrentMediaTime() < deadline else { return finish() }
-        var frame = view.layer.presentation()?.frame ?? view.layer.frame
-        if let host { frame = RevealLanding.drawn(frame, through: host.layer.presentation() ?? host.layer) }
+        let frame = view.layer.presentation()?.frame ?? view.layer.frame
         defer { previous = frame }
         guard let previous else { return }
         let delta = max(abs(frame.origin.x - previous.origin.x),

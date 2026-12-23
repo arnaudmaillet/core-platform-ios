@@ -201,28 +201,27 @@ extension MapsViewController: MapCanvasDelegate {
             }
         }
         let face = Self.face(of: annotation)
-        // A heard text post's tile (#2952) flies, its picture the card's.
-        let tile = (canvas as? MapboxCanvas)?.textTilePicture(for: annotation)
-        let presentation = MapMarkerPresentation(
-            face: face, showsTile: tile != nil, reducesMotion: HeroMotionPolicy.prefersNativePush
-        )
+        // A heard text post's tile pushes as every text face does (#3019).
+        let presentation = MapMarkerPresentation(face: face, reducesMotion: HeroMotionPolicy.prefersNativePush)
         #if DEBUG
         // Which face a tapped marker wears decides its TRANSITION
         // (`MapMarkerPresentation`: media flies, everything else slides in,
         // #2015). Without this line, "the present animation is wrong" and
         // "this marker is not the face you think" are indistinguishable from
         // outside.
-        print("[maps] tap face=\(face) presentation=\(presentation) tile=\(tile != nil) "
+        print("[maps] tap face=\(face) presentation=\(presentation) "
               + "posts=\(postIDs.count) first=\(postIDs.first?.rawValue ?? "-")")
         #endif
         switch presentation {
         case .plainPush where navigationController != nil:
             // ⚠️ EVERY NON-MEDIA MARKER (#2015, the owner 2026-11-01): a text
-            // post — a text marker, an avatar, an emote, a GIF — opens with
-            // the platform's own slide, and closes with it (the plain push
-            // pins its native close). It opened as a window growing out of
-            // the disc since #125. Through the feed's shared plain-push seam
-            // so this screen gets the same swipe-back it gets everywhere.
+            // post — a text marker, an avatar, an emote, a GIF, a heard text
+            // post's tile (#3019) — opens with the platform's own slide, and
+            // closes with it (the plain push pins its native close). It
+            // opened as a window growing out of the disc since #125, and a
+            // tile through the hero since #2952. Through the feed's shared
+            // plain-push seam so this screen gets the same swipe-back it gets
+            // everywhere.
             //
             // The map's own chrome is left alone on purpose: the filter bars
             // live in this view and slide out WITH it, where the flight has to
@@ -243,7 +242,7 @@ extension MapsViewController: MapCanvasDelegate {
             // No stack to push onto: the window has nowhere to open, so the
             // feed is presented instead — the same concession the plain push
             // already made.
-            presentSnapFeed(postIDs: postIDs, from: .marker(annotation), thumbnail: tile ?? thumbnail)
+            presentSnapFeed(postIDs: postIDs, from: .marker(annotation), thumbnail: thumbnail)
         }
     }
 
@@ -282,39 +281,6 @@ extension MapsViewController: MapCanvasDelegate {
             for id in postIDs(of: marker) where !ids.contains(id) { ids.append(id) }
         }
         return ids
-    }
-
-    /// The MARKER's window, asked for at close time.
-    ///
-    /// Identical to the arguments the text-pin route already passes, so the two
-    /// routes' windows are the same window — a marker opened as a hero and a
-    /// marker opened as a reveal close the same way. The extra `dismissalDidEnd`
-    /// is the close-out the hero's own `onSourceReturned` performs and a card
-    /// close never reaches; the concealment is paid back by the animator.
-    func markerRevealOrigin(for annotation: any MapMarker) -> TextRevealOrigin {
-        MapPinRevealSource.origin(
-            canvas: canvas,
-            annotation: annotation,
-            face: Self.face(of: annotation),
-            dress: dress(for: annotation),
-            concealMarker: { [weak canvas] concealed in
-                canvas?.setMarkerHidden(concealed, for: annotation)
-            },
-            depthView: { [weak self] in self?.view },
-            dismissalDidEnd: { [weak self] committed in
-                guard let self else { return }
-                // ⚠️ REPORTED WHATEVER THE OUTCOME. This is the reveal route's
-                // ONLY terminal signal, and the gate needs the cancelled case
-                // as much as the committed one.
-                openGate.dismissalBegan()
-                openGate.dismissalEnded(committed: committed)
-                guard committed else { return }
-                // A BACKSTOP — the close's commit has normally shown the dock.
-                // A card close finished the flight's pop: the session's
-                // close-out, the gate already settled above.
-                activeSession?.close(.abandoned)
-            }
-        )
     }
 
     /// The face the tapped marker is wearing, so the flight card takes off as
@@ -393,10 +359,7 @@ extension MapsViewController: MapCanvasDelegate {
             anchor: anchor,
             thumbnail: thumbnail,
             liveView: liveView,
-            // A heard text post's tile flies as a media's cover (#2952).
-            face: anchor.marker.map { marker in
-                (canvas as? MapboxCanvas)?.textTile(for: marker) != nil ? .media : Self.face(of: marker)
-            } ?? .media,
+            face: anchor.marker.map(Self.face(of:)) ?? .media,
             // The marker's ring and badge ride the flight, so the card is the
             // tapped marker's twin down to its furniture.
             dress: anchor.marker.map { dress(for: $0) } ?? .neutral,
@@ -553,14 +516,11 @@ extension MapsViewController: MapCanvasDelegate {
         // chevron fell through to UIKit's native pop — the hero declines a
         // `.card` close outright, and nothing else was listening.
         // `arbitratesWithHeroGrab` keeps the two grabs disjoint and the
-        // `.hero` forward happens before any geometry is read, so a media
-        // post's close is still the flight. A row face's reader holds one
-        // kind of page (#1421): media only, nothing for a card to carry.
-        // A heard text post's tile (#2952) takes every close through the hero,
-        // its text pages included (`zoomLandingTakesTextPage`): no card close
-        // beside it — ONE close, the way it opened.
-        guard let annotation = anchor.marker, !source.zoomLandingTakesTextPage else { return }
-        attachCardCloseAlongsideFlight(feed: feedVC, markerOrigin: markerRevealOrigin(for: annotation), on: nav)
+        // `.hero` forward comes first, so a media post's close is still the
+        // flight. A row face's reader holds one kind of page (#1421): media
+        // only, nothing for the slide to carry.
+        guard anchor.marker != nil else { return }
+        attachCardCloseAlongsideFlight(feed: feedVC, on: nav)
     }
 
     /// A dismissal for the posts this flight cannot carry.
@@ -574,14 +534,12 @@ extension MapsViewController: MapCanvasDelegate {
     /// drag did nothing at all, on either axis, and the back chevron was the
     /// only way out.
     ///
-    /// For You hit this first and answered it with exactly this driver
-    /// (`attachCardCloseAlongsideFlight`). `arbitratesWithHeroGrab` is what
-    /// divides the work: each side refuses the other's kind, so exactly one
-    /// claims any grab. Every close lands on the MARKER: the place page that
-    /// a downward close once landed on went with the clusters (#2689).
-    private func attachCardCloseAlongsideFlight(
-        feed: UIViewController, markerOrigin: TextRevealOrigin, on nav: UINavigationController
-    ) {
+    /// The SHARED arming (`armAsCardCloseAlongsideFlight`) — the close For
+    /// You, a profile and the place page's own tiles make: both axes,
+    /// arbitrated against the hero grab, and the plain push's close on each
+    /// (#3019) — the slide back to the map, the vertical pull. No window
+    /// shrinks onto the marker, and the marker is never hidden for it.
+    private func attachCardCloseAlongsideFlight(feed: UIViewController, on nav: UINavigationController) {
         let slide = InteractiveSlideDismissal()
         cardClose = slide
         // It holds the stack's slot on the flight's behalf.
@@ -589,22 +547,18 @@ extension MapsViewController: MapCanvasDelegate {
         #if DEBUG
         print("[card-close] map armed")
         #endif
-        // ⚠️ FIRST, because arming resets the driver — every setter below
-        // (`fallbackSlideAxis` among them) has to land after it.
-        armCardClose(slide, feed: feed, markerOrigin: markerOrigin)
-        // ⚠️ THE DEFAULT AXES, deliberately restored. Restricting the window
-        // to `[.vertical]` made a horizontal grab a percent-driven SLIDE, and
-        // the chevron a plain one — which is the fallback that was filmed. Both
-        // now close as a window onto the marker; `fallbackSlideAxis` stays as
-        // the floor for the case where no geometry could be staged at all.
-        slide.fallbackSlideAxis = .horizontal
-        // The bottom chrome is NOT the closing window's: the filter bars come
-        // back from `viewWillAppear` and the dock through UIKit once the close
-        // is committed (the feed's own close, and `viewWillAppear`'s policy),
-        // with the marker origin's `dismissalDidEnd` as the landing's
-        // backstop — exactly as the hero's own return does.
+        slide.armAsCardCloseAlongsideFlight(on: feed)
+        // The bottom chrome is not the slide's: the filter bars come back from
+        // `viewWillAppear` and the dock through UIKit once the close is
+        // committed (the feed's own close, and `viewWillAppear`'s policy).
+        // What is the map's is the gate, and the flight's session: a slide
+        // that finished the flight's pop is the session's close-out.
         slide.onFeedPopped = { [weak self] _ in
-            self?.cardClose = nil
+            guard let self else { return }
+            cardClose = nil
+            openGate.dismissalBegan()
+            openGate.dismissalEnded(committed: true)
+            activeSession?.close(.abandoned)
         }
         // AFTER the push, so the flight controller is what `install` captures
         // and a `.hero` pop forwards straight back to it.
@@ -612,43 +566,5 @@ extension MapsViewController: MapCanvasDelegate {
         #if DEBUG
         debugScriptCardCloseIfRequested(slide)
         #endif
-    }
-
-    /// The map's landing, armed through the SHARED helper
-    /// (`armAsCardCloseAlongsideFlight`) — the close For You, a profile and
-    /// the place page's own tiles make.
-    ///
-    /// What the helper brings is the shared rules: both axes, arbitrated
-    /// against the hero grab, the reset, and a staging asked ONLY for a close
-    /// that carries a card. What stays here is only the landing: the marker's
-    /// window.
-    ///
-    /// ⚠️ RESTAGED ON EVERY ATTEMPT (`restagesOnEveryAttempt`), not once: the
-    /// marker is rebuilt at every ask — a pure build whose rect and stand-in
-    /// are resolved at ask time (`MapPinRevealSource.origin`), so a recycled
-    /// or moved marker view is found again on the next attempt.
-    private func armCardClose(
-        _ slide: InteractiveSlideDismissal, feed: UIViewController, markerOrigin: TextRevealOrigin
-    ) {
-        // ⚠️ `slide` WEAKLY: the driver owns this closure and the closure
-        // writes back through the driver, so a strong capture is a retain
-        // cycle — every card close ever staged would keep its driver alive
-        // for the life of the process, one per opened post, and invisible to
-        // every census, because what leaks is a DRIVER and nothing counts
-        // those. `cardClose = nil` cannot help: the cycle holds the object
-        // whether or not this controller still points at it.
-        slide.armAsCardCloseAlongsideFlight(
-            on: feed, restagesOnEveryAttempt: true
-        ) { [weak self, weak slide] feed, axis in
-            guard let self, let slide else { return false }
-            slide.revealGeometry = self.makeRevealGeometry(feed, markerOrigin, nil)
-            #if DEBUG
-            if LaunchArgument.grabLog.isPassed() {
-                print("[card-close] stage axis=\(axis)"
-                      + " geometry=\(slide.revealGeometry != nil)")
-            }
-            #endif
-            return slide.revealGeometry != nil
-        }
     }
 }
