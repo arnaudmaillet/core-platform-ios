@@ -625,8 +625,13 @@ public final class StretchedBarLabel: UIView {
         accessibilityTraits = traits
     }
 
+    /// The bar has just hosted this item in a window, so its glass exists: a
+    /// screen that lends the bars a look extends it there (#3129).
+    public var onJoinedWindow: (() -> Void)?
+
     override public func didMoveToWindow() {
         super.didMoveToWindow()
+        if window != nil { onJoinedWindow?() }
         guard let loader else { return }
         window != nil ? loader.startAnimating() : loader.stopAnimating()
     }

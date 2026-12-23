@@ -73,7 +73,8 @@ struct SnapDeviceRound2Tests {
         replica.frame = Layout.screen
         replica.layoutIfNeeded()
         #expect(!replica.debugSoundBubble.isHidden, "the sound bubble waits for the landing")
-        #expect(replica.overrideUserInterfaceStyle == .dark)
+        // Its look is the hero's to hand it (`HeroGround`, #3129).
+        #expect(replica.overrideUserInterfaceStyle == .unspecified)
     }
 
     /// A TEXT page flies no replica (#2952): the map's text tile flies into
@@ -118,8 +119,7 @@ struct SnapDeviceRound2Tests {
         #expect(SnapChromeSpares.debugSpareCount == SnapChromeSpares.spareCapacity - 1, "the replica built its own")
         replica.frame = Layout.screen
         replica.layoutIfNeeded()
-        #expect(!replica.debugSoundBubble.isHidden)
-        #expect(replica.overrideUserInterfaceStyle == .dark, "a spare replica was left unconfigured")
+        #expect(!replica.debugSoundBubble.isHidden, "a spare replica was left unconfigured")
     }
 
     /// The record turns while asked to, and stops when asked to — the host

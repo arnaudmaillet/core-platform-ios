@@ -34,4 +34,16 @@ struct ChevronBackNavigationControllerTests {
         #expect(first.navigationItem.backButtonDisplayMode == .minimal)
         #expect(second.navigationItem.backButtonDisplayMode == .minimal)
     }
+
+    /// The ink a screen lends is the stack's own answer (#3129): UIKit does
+    /// not ask the screen on top while the bar shows.
+    @Test func aLentStatusBarInkIsTheStacksOwnAnswer() {
+        let stack = ChevronBackNavigationController(rootViewController: UIViewController())
+        let own = stack.preferredStatusBarStyle
+        stack.lentStatusBarStyle = .lightContent
+        #expect(stack.preferredStatusBarStyle == .lightContent)
+        #expect(stack.childForStatusBarStyle == nil)
+        stack.lentStatusBarStyle = nil
+        #expect(stack.preferredStatusBarStyle == own)
+    }
 }

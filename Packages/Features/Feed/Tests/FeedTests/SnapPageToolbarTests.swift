@@ -48,6 +48,8 @@ struct SnapPageToolbarTests {
         }
         func openCommentsSheet(for id: PostID) { sheets.append(id) }
         func pageToolbarRunChanged() { runChanges += 1 }
+        var glassJoined = 0
+        func barGlassJoined() { glassJoined += 1 }
     }
 
     private static let text = Page(id: PostID("t"), isText: true)
@@ -72,6 +74,22 @@ struct SnapPageToolbarTests {
         #expect(onText.count == 3, "the items share a bubble")
         #expect(onText.elementsEqual(onMedia, by: ===), "the items were made again")
         #expect(toolbar.items(for: Self.text).elementsEqual(onText, by: ===))
+    }
+
+    /// Each item tells the screen the moment a bar has hosted it: its glass
+    /// exists from there, and takes the look already lent (#3129).
+    @Test func anItemTellsTheScreenWhenItsGlassExists() throws {
+        let screen = Screen()
+        let toolbar = SnapPageToolbar(host: screen)
+        let items = toolbar.items(for: Self.media)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        #expect(screen.glassJoined == 0)
+        window.addSubview(try label(ID.write, in: items))
+        #expect(screen.glassJoined == 1)
+        window.addSubview(try label(ID.read, in: items))
+        #expect(screen.glassJoined == 2)
+        try label(ID.write, in: items).removeFromSuperview()
+        #expect(screen.glassJoined == 2, "an item leaving is not glass")
     }
 
     /// The field reads as one: stretched, its placeholder leading, in the

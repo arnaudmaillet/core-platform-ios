@@ -170,4 +170,6 @@ extension SnapFeedViewController: SnapPageToolbarHost {
     func openCommentsSheet(for id: PostID) { layoutBars.openCommentsSheet(for: id) }
 
     func pageToolbarRunChanged() { toolbarComposer.refreshRun() }
+
+    func barGlassJoined() { chromeThemeLender.extendToNewGlass() }
 }

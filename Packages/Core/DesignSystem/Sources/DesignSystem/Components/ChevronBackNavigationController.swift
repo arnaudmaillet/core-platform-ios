@@ -72,6 +72,30 @@ open class ChevronBackNavigationController: UINavigationController {
         handBackStatusBand()
     }
 
+    // MARK: - The status bar's ink (#3129)
+
+    /// The status bar's ink while a screen of this stack lends the bars its
+    /// look; nil leaves it to UIKit.
+    ///
+    /// ⚠️ SAID HERE, NOT BY THE SCREEN. A navigation controller whose bar
+    /// shows answers for the status bar itself and never asks its top screen:
+    /// a `preferredStatusBarStyle` on the screen changed nothing (traced on
+    /// iOS 27.2).
+    public var lentStatusBarStyle: UIStatusBarStyle? {
+        didSet {
+            guard lentStatusBarStyle != oldValue else { return }
+            setNeedsStatusBarAppearanceUpdate()
+        }
+    }
+
+    override open var preferredStatusBarStyle: UIStatusBarStyle {
+        lentStatusBarStyle ?? super.preferredStatusBarStyle
+    }
+
+    override open var childForStatusBarStyle: UIViewController? {
+        lentStatusBarStyle == nil ? super.childForStatusBarStyle : nil
+    }
+
     // MARK: - The screen's edges (#2827, #2947)
 
     /// The window's status band and this stack's bottom band follow the
