@@ -8,9 +8,10 @@ import UIKit
 /// film: the media's way back to full screen cut short — a card at ~60 % of
 /// the screen, full screen the next frame — because the session's end put
 /// the page back (`clearCommentsSheetLayout`) as UIKit's dismissal completed,
-/// over a motion still running. The media now lands on its own clock
-/// (`CommentsSheetLanding`), the page is put back only from rest, and the
-/// motion's last frame is the resting cell.
+/// over a motion still running. The page is put back only from rest, and
+/// the motion's last frame is the resting cell. Since #3017 the way back has
+/// no clock of its own: it is where the sheet's share of its way down says,
+/// and the sheet gone is the media landed.
 @MainActor
 @Suite(.serialized)
 struct CommentsSheetCloseTests {
@@ -23,27 +24,46 @@ struct CommentsSheetCloseTests {
 
     // MARK: - The movement
 
-    /// Landed by its deadline, whatever the sheet does — here, a sheet that
-    /// never moves.
-    @Test func theWayBackLandsByItsDeadlineWhateverTheSheet() {
-        var landing = CommentsSheetLanding(from: Self.collapsed, start: 10, duration: 0.35)
+    /// ⚠️ NO CLOCK OF ITS OWN (#3017): a sheet that does not move holds the
+    /// media where it stands, however long — the old way back landed by a
+    /// deadline of its own, ahead of the sheet.
+    @Test func theWayBackHasNoDeadlineOfItsOwn() {
+        var landing = CommentsSheetLanding(from: Self.collapsed, start: 10)
         var now: CFTimeInterval = 10
-        var frames = 0
-        while !landing.hasLanded, frames < 100 {
+        for _ in 0..<120 {
             now += Self.frame
-            frames += 1
-            _ = landing.advance(to: now, sheetRemaining: 1)
+            _ = landing.advance(to: now, sheetRemaining: 1, sheetHasGone: false)
         }
+        #expect(landing.remaining == 1, "the media moved on its own: \(landing.remaining)")
+        #expect(landing.advance(to: now, sheetRemaining: 0.25, sheetHasGone: false).progress == 0.25)
+    }
+
+    /// ⚠️ THE SHEET GONE IS THE MEDIA LANDED (#3017): no tail after it — the
+    /// owner's film had the media landing ~0.1 s after the sheet had gone.
+    @Test func theMediaLandsTheFrameTheSheetGoes() {
+        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0)
+        _ = landing.advance(to: Self.frame, sheetRemaining: 0.06, sheetHasGone: false)
+        let pose = landing.advance(to: 2 * Self.frame, sheetRemaining: nil, sheetHasGone: true)
         #expect(landing.hasLanded)
-        #expect(now <= 10.35 + Self.frame + 0.0001, "landed late: \(now - 10) s")
-        #expect(landing.pose(remaining: landing.remaining).isAtRest)
+        #expect(pose.isAtRest)
+    }
+
+    /// A frame that cannot read the sheet holds the media where it stands:
+    /// read so, it would land in a frame; it goes on with the sheet next.
+    @Test func anUnreadableFrameHoldsTheMedia() {
+        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0)
+        _ = landing.advance(to: Self.frame, sheetRemaining: 0.7, sheetHasGone: false)
+        _ = landing.advance(to: 2 * Self.frame, sheetRemaining: nil, sheetHasGone: false)
+        #expect(abs(landing.remaining - 0.7) < 0.0001)
+        _ = landing.advance(to: 3 * Self.frame, sheetRemaining: 0.6, sheetHasGone: false)
+        #expect(abs(landing.remaining - 0.6) < 0.0001)
     }
 
     /// Never behind the sheet: under its opaque ground, a media growing
     /// faster is hidden; slower, it would open a gap over the sheet's top.
     @Test func theMediaNeverStaysBehindTheSheet() {
-        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0, duration: 0.35)
-        let pose = landing.advance(to: 0.02, sheetRemaining: 0.4)
+        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0)
+        let pose = landing.advance(to: 0.02, sheetRemaining: 0.4, sheetHasGone: false)
         #expect(abs(landing.remaining - 0.4) < 0.0001)
         #expect(abs(pose.progress - 0.4) < 0.0001)
     }
@@ -54,43 +74,25 @@ struct CommentsSheetCloseTests {
     /// ease-out put it at 0.36 of the way here: the collapsed card thrown to
     /// nearly full screen).
     @Test func theSheetLeadsFromItsFirstFrame() {
-        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0, duration: 0.35)
-        let pose = landing.advance(to: 0.1, sheetRemaining: 0.97)
+        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0)
+        let pose = landing.advance(to: 0.1, sheetRemaining: 0.97, sheetHasGone: false)
         #expect(abs(landing.remaining - 0.97) < 0.0001, "the media ran ahead of the sheet: \(landing.remaining)")
         #expect(abs(pose.progress - 0.97) < 0.0001)
     }
 
-    /// Pulled ahead by the sheet, then left alone (the sheet gone): it
-    /// carries on from there, never back, never in a jump, landed by the
-    /// same deadline.
-    @Test func pulledAheadItCarriesOnFromThere() {
-        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0, duration: 0.35)
-        _ = landing.advance(to: 0.02, sheetRemaining: 0.4)
-        var last = landing.remaining
-        var now: CFTimeInterval = 0.02
-        var frames = 0
-        while !landing.hasLanded, frames < 100 {
-            now += Self.frame
-            frames += 1
-            _ = landing.advance(to: now, sheetRemaining: nil)
-            #expect(landing.remaining <= last + 0.000_001, "went back: \(last) → \(landing.remaining)")
-            #expect(last - landing.remaining < 0.1, "a jump: \(last) → \(landing.remaining)")
-            last = landing.remaining
-        }
-        #expect(landing.hasLanded)
-        #expect(now <= 0.35 + Self.frame + 0.0001)
-    }
-
     /// No dimming on the way back (the owner): a media still scaled out comes
     /// in at its brightness early in the movement; the page's interface
-    /// waits for it, and the last pose is the page at rest.
+    /// comes back over the last 30 % only (#3017), and the last pose is the
+    /// page at rest.
     @Test func theMediaComesBackLitAndTheInterfaceWaitsForIt() {
         let scaledOut = CommentsSheetPose(
             progress: 1, region: Self.collapsed.region, out: 1, towardsPreview: 1, interface: 1
         )
-        let landing = CommentsSheetLanding(from: scaledOut, start: 0, duration: 0.35)
+        let landing = CommentsSheetLanding(from: scaledOut, start: 0)
         #expect(landing.pose(remaining: CommentsSheetLanding.outGoneBy).out == 0)
         #expect(landing.pose(remaining: 0.5).interface == 1, "the interface came back before the media")
+        #expect(landing.pose(remaining: 0.3).interface == 1)
+        #expect(landing.pose(remaining: 0.15).interface < 1 && landing.pose(remaining: 0.15).interface > 0)
         #expect(landing.pose(remaining: 0).isAtRest)
     }
 
@@ -141,19 +143,25 @@ struct CommentsSheetCloseTests {
         return (session, cell, window, ended)
     }
 
+    /// A sheet leaving over `frames` frames, as the display link reads it:
+    /// its share of the way down still to go at `frame`.
+    private static func leavingSheet(_ frame: Int, over frames: Int = 42) -> CGFloat {
+        max(0, 1 - CGFloat(frame) / CGFloat(frames))
+    }
+
     private static func isIdentity(_ transform: CGAffineTransform) -> Bool {
         abs(transform.a - 1) < 0.0001 && abs(transform.d - 1) < 0.0001 && abs(transform.b) < 0.0001
             && abs(transform.c) < 0.0001 && abs(transform.tx) < 0.01 && abs(transform.ty) < 0.01
     }
 
-    /// ⚠️ THE CLOSE NEVER PUTS THE PAGE BACK WHILE THE MEDIA MOVES — not even
-    /// when UIKit's dismissal completes first, mid-way: the page is put back
-    /// once, from rest, and only then does the session end.
+    /// ⚠️ THE CLOSE NEVER PUTS THE PAGE BACK WHILE THE MEDIA MOVES: the page
+    /// is put back once, from rest — the frame the sheet's share reaches
+    /// nothing — and the session ends once the sheet has gone too.
     @Test func theCloseNeverClearsTheLayoutWhileTheMediaMoves() {
         let (session, cell, window, ended) = makeSession()
         defer { window.isHidden = true }
         let moves = !UIAccessibility.isReduceMotionEnabled
-        session.debugBeginLanding(from: Self.collapsed, now: 0, duration: 0.35)
+        session.debugBeginLanding(from: Self.collapsed, now: 0)
         #expect(session.phase == .landing)
         #expect(cell.commentsSheetPose.debugCommentsSheetClears == 0)
         var now: CFTimeInterval = 0
@@ -161,23 +169,19 @@ struct CommentsSheetCloseTests {
         while session.phase == .landing, frames < 200 {
             now += Self.frame
             frames += 1
-            if frames == 12 {
-                session.debugSheetDidGo()
-                #expect(cell.commentsSheetPose.debugCommentsSheetClears == 0, "the sheet's end put the page back mid-way")
-                #expect(ended.value == 0, "the session ended with the media in flight")
-            }
-            session.debugFollowLanding(now: now)
+            let share = Self.leavingSheet(frames)
+            session.debugFollowLanding(now: now, sheetRemaining: share)
             if session.phase == .landing {
                 #expect(cell.commentsSheetPose.debugCommentsSheetClears == 0, "cleared at frame \(frames) with the media moving")
-                // Still visibly on its way over the first two thirds: the
-                // curve's last frames are within a hair of home anyway.
-                if moves, now < 0.35 * 2 / 3 {
-                    #expect(!Self.isIdentity(cell.commentsSheetPose.debugCommentsSheetCardTransform), "the media was snapped home at \(now)")
+                if moves, share > 0.05 {
+                    #expect(!Self.isIdentity(cell.commentsSheetPose.debugCommentsSheetCardTransform), "the media was snapped home at \(share)")
                 }
             }
         }
         #expect(session.phase == .landed)
+        #expect(frames == 42 || !moves, "landed at frame \(frames), the sheet left at 42")
         #expect(cell.commentsSheetPose.debugCommentsSheetClears == 1, "the page was put back \(cell.commentsSheetPose.debugCommentsSheetClears) times")
+        session.debugSheetDidGo()
         #expect(ended.value == 1)
     }
 
@@ -199,10 +203,11 @@ struct CommentsSheetCloseTests {
                 && abs(a.height - b.height) < 1
         }
 
-        session.debugBeginLanding(from: Self.collapsed, now: 0, duration: 0.35)
+        session.debugBeginLanding(from: Self.collapsed, now: 0)
         let started = try #require(cell.commentsSheetPose.commentsSheetPictureFrame)
         #expect(near(started, resting), "the way back began at \(started), the card rested at \(resting)")
-        session.debugFollowLanding(now: Self.frame)
+        // The sheet's first frame: it has not moved yet.
+        session.debugFollowLanding(now: Self.frame, sheetRemaining: 1)
         let first = try #require(cell.commentsSheetPose.commentsSheetPictureFrame)
         #expect(near(first, resting), "the first frame jumped: \(resting) → \(first)")
         #expect(abs(cell.commentsSheetPose.commentsSheetPictureRadius - restingRadius) < 1)
@@ -214,7 +219,7 @@ struct CommentsSheetCloseTests {
         while session.phase == .landing, frames < 200 {
             now += Self.frame
             frames += 1
-            session.debugFollowLanding(now: now)
+            session.debugFollowLanding(now: now, sheetRemaining: Self.leavingSheet(frames))
             guard session.phase == .landing, let shown = cell.commentsSheetPose.commentsSheetPictureFrame else { break }
             widest = max(widest, abs(shown.width - previous.width))
             previous = shown
@@ -227,13 +232,13 @@ struct CommentsSheetCloseTests {
     @Test func aMediaLandedFirstWaitsForTheSheet() {
         let (session, cell, window, ended) = makeSession()
         defer { window.isHidden = true }
-        session.debugBeginLanding(from: Self.collapsed, now: 0, duration: 0.35)
+        session.debugBeginLanding(from: Self.collapsed, now: 0)
         var now: CFTimeInterval = 0
         var frames = 0
         while session.phase == .landing, frames < 200 {
             now += Self.frame
             frames += 1
-            session.debugFollowLanding(now: now)
+            session.debugFollowLanding(now: now, sheetRemaining: Self.leavingSheet(frames))
         }
         #expect(session.phase == .landed)
         #expect(cell.commentsSheetPose.debugCommentsSheetClears == 1)
@@ -256,7 +261,7 @@ struct CommentsSheetCloseTests {
         let shrunk = try #require(cell.commentsSheetPose.commentsSheetPictureFrame)
         #expect(shrunk.height < resting.height - 100, "the media never shrank: \(shrunk) for \(resting)")
 
-        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0, duration: 0.35)
+        var landing = CommentsSheetLanding(from: Self.collapsed, start: 0)
         var previous = shrunk
         var now: CFTimeInterval = 0
         var frames = 0
@@ -264,7 +269,8 @@ struct CommentsSheetCloseTests {
             now += Self.frame
             frames += 1
             cell.commentsSheetPose.setCommentsSheetLayout(
-                landing.advance(to: now, sheetRemaining: nil), sheetCornerRadius: 38, previewCornerRadius: 20
+                landing.advance(to: now, sheetRemaining: Self.leavingSheet(frames), sheetHasGone: false),
+                sheetCornerRadius: 38, previewCornerRadius: 20
             )
             let shown = try #require(cell.commentsSheetPose.commentsSheetPictureFrame)
             let step = max(
