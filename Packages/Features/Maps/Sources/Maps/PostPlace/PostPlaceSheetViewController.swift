@@ -62,8 +62,7 @@ final class PostPlaceSheetViewController: UIViewController {
     /// are read together, on a stack the place search is pushed on.
     func wrappedInSheet() -> UINavigationController {
         let navigation = UINavigationController(rootViewController: self)
-        navigation.modalPresentationStyle = .pageSheet
-        navigation.sheetPresentationController?.prefersGrabberVisible = true
+        navigation.adoptSheet()?.prefersGrabberVisible = true
         return navigation
     }
 

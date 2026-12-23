@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import MediaCore
 import UIKit
 
@@ -25,7 +26,7 @@ public struct EditPostAssembly {
             postID: id, editor: editor, imagePipeline: imagePipeline, onSaved: onSaved
         )
         let navigation = UINavigationController(rootViewController: editor)
-        navigation.modalPresentationStyle = .pageSheet
+        navigation.adoptSheet()
         navigation.presentationController?.delegate = editor
         return navigation
     }
