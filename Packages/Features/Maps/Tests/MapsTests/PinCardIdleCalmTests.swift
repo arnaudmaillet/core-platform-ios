@@ -49,4 +49,19 @@ struct PinCardIdleCalmTests {
             #expect(face.isAnimating, "a map marker's emote face rested under idle calm")
         }
     }
+
+    /// iOS posts the phone's heat changing from a thread of its own, straight
+    /// to the marker's selector. The selector was the main actor's, and the
+    /// app trapped (the owner's iPhone, 2026-12-23). Sent here the same way,
+    /// to this card alone: a process-wide post would reach every live emote.
+    @Test func theHeatChangingOffTheMainThreadNeverTraps() async {
+        nonisolated(unsafe) let card = PinCardView(frame: CGRect(x: 0, y: 0, width: 56, height: 56))
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                _ = card.perform(#selector(PinCardView.emotePolicyMayHaveChanged))
+                done.resume()
+            }
+        }
+        #expect(card.debugIconPlaybackPolicy == EmoteMapIcons.playbackPolicy)
+    }
 }
