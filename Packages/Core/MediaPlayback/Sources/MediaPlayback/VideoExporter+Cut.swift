@@ -8,7 +8,8 @@ extension VideoExporter.Film {
 
 extension VideoExporter {
     /// Has `session` encode a cut film again, picture and sound, so that its file
-    /// holds the kept part and nothing else (#3144).
+    /// holds the kept part and nothing else (#3144). The same goes for a clip that
+    /// came with hidden film of its own (`hidesFilm`, #3145).
     ///
     /// ⚠️ **A SESSION COPIES WHAT IT CAN, EVEN UNDER A PRESET THAT ENCODES.** It
     /// keeps the samples of an H.264 clip light enough for the preset, and of AAC
@@ -22,10 +23,10 @@ extension VideoExporter {
     /// is, and the sound through a mix that leaves its level alone. A mix that
     /// states no level at all is ignored: the sound is still copied.
     ///
-    /// A film nobody cut is still copied: it hides nothing, and it leaves faster
+    /// Any other film is still copied: it hides nothing, and it leaves faster
     /// and as good as it was shot.
     static func encodeAgain(_ film: Film, in session: AVAssetExportSession) async throws {
-        guard film.isCut else { return }
+        guard film.isEncodedAgain else { return }
         if session.videoComposition == nil, let picture = try await pictureToCopy(of: film) {
             session.videoComposition = try await drawnAsItIs(picture, of: film.asset)
         }
