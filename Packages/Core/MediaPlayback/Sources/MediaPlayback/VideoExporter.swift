@@ -1018,8 +1018,8 @@ public struct VideoExporter: Sendable {
         session.videoComposition = arranged?.videoComposition
         session.audioMix = arranged?.audioMix
         session.outputURL = outputURL
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
+        // MP4, and nothing in it of who, where or when (#3099).
+        Self.writeForUpload(session)
         // ⚠️ **PITCH IS SPECTRAL BY DEFAULT, WHICH IS WHAT A SPEED CHANGE WANTS**
         // — a voice sped up keeps its pitch instead of turning into a chipmunk.
         // Stated rather than left implicit because it is one algorithm for the
