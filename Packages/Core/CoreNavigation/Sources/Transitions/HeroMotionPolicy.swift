@@ -2,15 +2,15 @@ import DesignSystem
 import LaunchArguments
 import UIKit
 
-/// Whether a post opens with a hero (or a reveal window) at all.
+/// Whether a post opens with a hero at all.
 ///
 /// ⚠️ REDUCE MOTION GETS THE PLATFORM'S OWN PUSH (product decision,
-/// 2026-10-03). A hero is a zoom with a depth cue, and a reveal is a window
-/// growing out of a row: exactly the motion the setting asks to remove. The
+/// 2026-10-03). A hero is a zoom with a depth cue: exactly the motion the
+/// setting asks to remove. The
 /// replacement is the navigation stack's NATIVE push and pop rather than a
 /// custom fade, for two reasons:
-/// - it is the path text posts already take (`pushWithoutFlight`, For You's and
-///   the map's plain push), so it is tested code rather than a new animator
+/// - it is the path text posts take everywhere (`pushWithoutFlight`, the map's
+///   plain push, #3019), so it is tested code rather than a new animator
 ///   with its own playback hand-offs to get right;
 /// - UIKit honours "Prefer Cross-Fade Transitions" for its own pushes, so that
 ///   setting is respected without any code here.

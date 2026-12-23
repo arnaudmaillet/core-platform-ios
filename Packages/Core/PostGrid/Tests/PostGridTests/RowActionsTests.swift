@@ -196,7 +196,7 @@ struct RowActionsTests {
         #expect(dated.count == 1)
         #expect(dated.first?.text == AuthorContextLine.ageSeparator + age)
         #expect(cell.debugAuthorContextLine.text == "@sofia · \(age)")
-        #expect(cell.renderedAgeText == age)
+        #expect(cell.authorBand.model?.age == age)
     }
 
     /// The name leads the card's type: the caption's size, in bold, so who
@@ -261,7 +261,7 @@ struct RowActionsTests {
         // the macro to the constant being declared and refuses the call.
         let bandView = try #require(band(in: cell))
         #expect(abs(bandView.bounds.height - PostAuthorBandView.bareHeight) < 0.5)
-        #expect(cell.revealCaptionTop == PostAuthorBandView.captionOffset(showsIdentity: false))
+        #expect(cell.authorBand.captionOffset == PostAuthorBandView.captionOffset(showsIdentity: false))
         #expect(cell.authorBandModel?.showsIdentity == false)
 
         func labels(_ view: UIView) -> [UILabel] {
@@ -303,7 +303,7 @@ struct RowActionsTests {
         cell.bounds.size.height = cell.preferredLayoutAttributesFitting(attributes).frame.height
         cell.layoutIfNeeded()
 
-        #expect(cell.revealCaptionTop == 0)
+        #expect(cell.authorBand.captionOffset == 0)
         #expect(cell.authorBandModel == nil)
         #expect(buttons(in: cell.contentView).isEmpty)
         let caption = try #require(labels(in: cell.contentView).first {
@@ -312,7 +312,7 @@ struct RowActionsTests {
         #expect(abs(caption.convert(caption.bounds, to: cell.contentView).minY
             - PostGridListRowCell.captionTopInset) < 0.5)
         // The row still says when.
-        #expect(cell.renderedAgeText == TimeText.string(Date(timeIntervalSince1970: 0), as: .age))
+        #expect(cell.authorBand.model?.age == TimeText.string(Date(timeIntervalSince1970: 0), as: .age))
     }
 
     /// And a post that carries no author at all is bare whatever the caller
@@ -332,7 +332,7 @@ struct RowActionsTests {
     @Test func anOverriddenAgeTravelsOnTheModel() {
         let cell = row()
         cell.overrideAgeText("7m")
-        #expect(cell.renderedAgeText == "7m")
+        #expect(cell.authorBand.model?.age == "7m")
         #expect(cell.authorBandModel?.age == "7m")
         #expect(cell.authorBandModel?.handle == "sofia")
     }

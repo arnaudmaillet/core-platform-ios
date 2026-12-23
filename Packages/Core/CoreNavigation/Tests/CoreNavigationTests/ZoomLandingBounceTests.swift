@@ -219,9 +219,9 @@ struct ZoomLandingBounceTests {
         #expect(abs(animator.duration - HeroTiming.duration * 1.5) < 1e-9)
     }
 
-    /// Reduce Motion: no bounce at all (the text window's landing).
+    /// Reduce Motion: no bounce at all, even for a source that asks for one.
     @Test func reduceMotionLandsWithoutABounce() throws {
-        let still = ZoomLandingBounce(springVelocity: 2.5, reducesMotion: true)
+        let still = ZoomLandingBounce.landing(.bounces, reducesMotion: true, onto: roundMarker)
         #expect(still.depth == 0 && still.keyframes.isEmpty)
         let samples = try landing(onto: roundMarker, bounce: still)
         for (progress, drawn) in samples {

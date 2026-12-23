@@ -277,16 +277,12 @@ final class StubPage: UIView, PostGridPage {
     func applyPendingReveal() {}
     func heroOrigin(
         opening tapped: GalleryPost, stream: [GalleryPost], in host: UIView,
-        textReveal: TextRevealOrigin?, opensComments: Bool,
+        opensComments: Bool,
         willStageDismissal: @escaping () -> Void, pinsBeforeClose: Bool,
         continuation: SnapFeedContinuation?
     ) -> SnapFeedHeroOrigin {
         fatalError("not opened in these tests")
     }
-    func closeWindow(
-        for post: GalleryPost, alignsPageToSource: Bool,
-        willStageDismissal: @escaping () -> Void, dismissalDidEnd: @escaping (Bool) -> Void
-    ) -> TextRevealOrigin? { nil }
     func openHoldingStill(from host: UIViewController, _ open: () -> Void) { open() }
     func endPlaybackHandoff() {}
 }

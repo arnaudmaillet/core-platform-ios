@@ -224,15 +224,10 @@ public protocol PostGridPage: UIView {
     /// header).
     func heroOrigin(
         opening tapped: GalleryPost, stream: [GalleryPost], in host: UIView,
-        textReveal: TextRevealOrigin?, opensComments: Bool,
+        opensComments: Bool,
         willStageDismissal: @escaping () -> Void, pinsBeforeClose: Bool,
         continuation: SnapFeedContinuation?
     ) -> SnapFeedHeroOrigin
-    /// The window a post closes through when there is no picture to fly.
-    func closeWindow(
-        for post: GalleryPost, alignsPageToSource: Bool,
-        willStageDismissal: @escaping () -> Void, dismissalDidEnd: @escaping (Bool) -> Void
-    ) -> TextRevealOrigin?
     /// Pins the page for the push about to cover it, then opens.
     func openHoldingStill(from host: UIViewController, _ open: () -> Void)
     /// The open was refused: the playback handoff `heroOrigin` began ends.

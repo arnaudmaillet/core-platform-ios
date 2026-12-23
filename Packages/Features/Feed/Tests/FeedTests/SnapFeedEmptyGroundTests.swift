@@ -13,23 +13,13 @@ import UIKit
 /// **A FEED PUSHED BEFORE ITS CORPUS ARRIVES HAS NOTHING TO DRAW, so what fills
 /// the screen is whatever colour its floors were built with.**
 ///
-/// The reveal already lends the page the tone of the card it opened from, so
-/// the window opens as the thing that was tapped. But that loan is routed to
-/// `activeSnapCell?`, and a cold open has no cell: `makeSnapFeedViewController`
-/// seeds synchronously only when the cache answers for EVERY id, so one miss
-/// pushes the feed with zero items and the write goes nowhere. What remained
-/// were two literal blacks assigned at construction. Filmed from a map text
-/// pin as a black flash between the marker's face and the post — on the FIRST
-/// open of a pin and never on the second, because the first is what populates
-/// the cache the seed reads.
-///
-/// ⚠️ AND RE-ROUTING THE LOAN WOULD NOT HAVE BEEN ENOUGH. The transition hands
-/// the ground back — `setDestinationGround(nil)` — from INSIDE the opening
-/// spring. A borrowed colour is therefore returned mid-window, so what `nil`
-/// resolves to has to be right on its own; with no data there is no format to
-/// derive it from. Hence a stored ground, set from the route that opened the
-/// screen. `theLentGroundSurvivesTheTransitionHandingItBack` is the test that
-/// separates a real fix from one that merely moves the black later.
+/// A cold open has no cell: `makeSnapFeedViewController` seeds synchronously
+/// only when the cache answers for EVERY id, so one miss pushes the feed with
+/// zero items. What remained were two literal blacks assigned at
+/// construction. Filmed from a map text pin as a black flash between the
+/// marker's face and the post — on the FIRST open of a pin and never on the
+/// second, because the first is what populates the cache the seed reads.
+/// Hence a stored ground, set from the route that opened the screen.
 @MainActor
 struct SnapFeedEmptyGroundTests {
     private func model(_ id: String, media: URL?) -> FeedItemDisplayModel {
@@ -63,8 +53,7 @@ struct SnapFeedEmptyGroundTests {
         feed.view.subviews.compactMap { $0 as? UICollectionView }.first
     }
 
-    /// The premise: nothing lends a ground, nothing changes. Every route that
-    /// is not a reveal is byte for byte what it was.
+    /// The premise: nothing lends a ground, nothing changes.
     @Test func anEmptyFeedIsBlackByDefault() throws {
         let feed = feed()
         #expect(feed.view.backgroundColor == .black)
@@ -74,7 +63,7 @@ struct SnapFeedEmptyGroundTests {
     /// The user's frame 0: a feed with no pages wears what was tapped, on BOTH
     /// floors — they used to disagree, the pager following the format and the
     /// root view holding a literal black.
-    @Test func aRevealLendsItsGroundToAFeedWithNoPages() throws {
+    @Test func aRouteLendsItsGroundToAFeedWithNoPages() throws {
         let feed = feed()
         feed.setEmptyGround(.secondarySystemBackground)
 
@@ -82,20 +71,7 @@ struct SnapFeedEmptyGroundTests {
         #expect(try #require(collection(feed)).backgroundColor == .secondarySystemBackground)
     }
 
-    /// ⚠️ THE CENTRAL ONE. The tint is lent and handed back while the window is
-    /// still opening; the floors must not fall to black when it is.
-    @Test func theLentGroundSurvivesTheTransitionHandingItBack() throws {
-        let feed = feed()
-        feed.setEmptyGround(.secondarySystemBackground)
-
-        feed.setRevealGroundTint(.secondarySystemBackground)
-        feed.setRevealGroundTint(nil)
-
-        #expect(feed.view.backgroundColor == .secondarySystemBackground)
-        #expect(try #require(collection(feed)).backgroundColor == .secondarySystemBackground)
-    }
-
-    /// The inverse flash: a light window resolving to a MEDIA page must take
+    /// The inverse flash: a light floor resolving to a MEDIA page must take
     /// the ground back at the first render, without waiting for a settle.
     @Test func aMediaPageTakesTheGroundBackFromTheLoan() throws {
         let feed = feed()
@@ -128,50 +104,6 @@ struct SnapFeedEmptyGroundTests {
 
         #expect(isTextPageGround(feed.view.backgroundColor))
         #expect(isTextPageGround(try #require(collection(feed)).backgroundColor))
-    }
-
-    /// ⚠️ ONE DECISION, TWO CONSUMERS. The geometry's fill and the screen's
-    /// pre-data ground are the same answer, so they are written in one place —
-    /// the drift `TextRevealInstaller` exists to prevent.
-    @Test func theInstallerLendsExactlyTheFillItPutsInTheGeometry() {
-        let marker = TextRevealInstaller.sourceFill(
-            for: TextRevealOrigin(
-                rowFrame: { _ in nil }, captionEnd: nil, fill: .secondarySystemBackground
-            )
-        )
-        #expect(marker == .secondarySystemBackground)
-        // A row says nothing, and takes the card's own fill — resolved on
-        // `TextRevealOrigin.init`, so that by the time the installer sees it
-        // there is no absence left to interpret.
-        let row = TextRevealInstaller.sourceFill(
-            for: TextRevealOrigin(rowFrame: { _ in nil }, captionEnd: nil)
-        )
-        #expect(row == PostGridListRowCell.cardFillColor)
-    }
-
-    /// ⚠️ **AND A SOURCE WITH NO GROUND MUST REACH THE GEOMETRY AS `nil`.**
-    ///
-    /// This is the regression that cost four shipped fixes. `sourceFill(for:)`
-    /// was `origin.fill ?? PostGridListRowCell.cardFillColor`, and that
-    /// fallback is `.secondarySystemBackground` — the SAME COLOUR
-    /// `MapPinRevealSource` passes for a disc. So a dressed icon's deliberate
-    /// `nil`, which means "this marker is a mark and nothing else", came back
-    /// as the exact value it was refusing. `RevealGeometry.sourceFill` was
-    /// never nil on the map route, so every rule written on `sourceFill == nil`
-    /// — the page-leaves law in both dismiss drivers — was unreachable from the
-    /// day it was written, and the grey block it was written to remove stayed
-    /// on screen through five recordings.
-    ///
-    /// Two questions, two functions: what the WINDOW wears may be nothing; what
-    /// a bare pre-data SCREEN wears may not.
-    @Test func aSourceWithNoGroundKeepsItsAbsenceAllTheWayToTheGeometry() {
-        let dressedIcon = TextRevealOrigin(rowFrame: { _ in nil }, captionEnd: nil, fill: nil)
-
-        #expect(TextRevealInstaller.sourceFill(for: dressedIcon) == nil,
-                "a mark on the map has no ground, and the window must be told so")
-        #expect(TextRevealInstaller.emptyGround(for: dressedIcon)
-            == PostGridListRowCell.cardFillColor,
-                "but a screen with no data still has to be some colour")
     }
 
     // MARK: - The plain push's floor (#2723)

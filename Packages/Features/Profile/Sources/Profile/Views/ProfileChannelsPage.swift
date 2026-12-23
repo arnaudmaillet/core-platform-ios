@@ -226,7 +226,7 @@ final class ProfileChannelsPage: UIView, PostGridPage {
     /// has nothing to fly — the plain push.
     func heroOrigin(
         opening tapped: GalleryPost, stream: [GalleryPost], in host: UIView,
-        textReveal: TextRevealOrigin?, opensComments: Bool,
+        opensComments: Bool,
         willStageDismissal: @escaping () -> Void, pinsBeforeClose: Bool,
         continuation: SnapFeedContinuation?
     ) -> SnapFeedHeroOrigin {
@@ -236,11 +236,6 @@ final class ProfileChannelsPage: UIView, PostGridPage {
             opensComments: opensComments, willStageDismissal: willStageDismissal, continuation: continuation
         )
     }
-
-    func closeWindow(
-        for post: GalleryPost, alignsPageToSource: Bool,
-        willStageDismissal: @escaping () -> Void, dismissalDidEnd: @escaping (Bool) -> Void
-    ) -> TextRevealOrigin? { nil }
 
     func openHoldingStill(from host: UIViewController, _ open: () -> Void) { open() }
     func endPlaybackHandoff() {}

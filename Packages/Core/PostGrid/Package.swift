@@ -10,18 +10,15 @@ let package = Package(
     dependencies: [
         .package(path: "../../Kit/LaunchArguments"),
         .package(path: "../../Kit/CoreModels"),
-        // The seam types (`GalleryPost`, the flight's and the reveal's origins,
-        // the band's model), re-exported (`PostGridSeam+Export.swift`) so
+        // The seam types (`GalleryPost`, the flight's origin, the band's
+        // model), re-exported (`PostGridSeam+Export.swift`) so
         // `import PostGrid` still sees them (#2380).
         .package(path: "../PostGridSeam"),
         .package(path: "../MediaCore"),
         .package(path: "../MediaPlayback"),
         .package(path: "../DesignSystem"),
-        // For `RevealStandInShaping` only — the stand-in card a reveal's
-        // dismissal flies is a CARD, so it lives beside the cell it copies, and
-        // the transition vocabulary it satisfies lives in CoreNavigation.
-        // CoreNavigation depends on CoreModels alone, so this adds an edge and
-        // no cycle.
+        // `StakeSession` imports it. CoreNavigation depends on CoreModels
+        // alone, so this adds an edge and no cycle.
         .package(path: "../CoreNavigation"),
         // For `PostCardStaking`: a card's like chip STAKES, and the wallet is
         // the store it spends from. CoreStorage depends on CoreModels alone.
@@ -39,7 +36,7 @@ let package = Package(
             name: "PostGrid",
             dependencies: [
                 "LaunchArguments",
-                "CoreModels", "PostGridSeam", "MediaCore", .product(name: "MediaUI", package: "MediaCore"), "MediaPlayback", "DesignSystem", "CoreNavigation", .product(name: "Transitions", package: "CoreNavigation"),
+                "CoreModels", "PostGridSeam", "MediaCore", .product(name: "MediaUI", package: "MediaCore"), "MediaPlayback", "DesignSystem", "CoreNavigation",
                 "CoreStorage", "EntityStore", "EmoteKit",
                 .product(name: "VoiceKitUI", package: "VoiceKit")
             ]

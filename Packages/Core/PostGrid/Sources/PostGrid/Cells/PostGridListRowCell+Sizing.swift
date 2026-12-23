@@ -111,9 +111,8 @@ extension PostGridListRowCell {
     /// fills them — author band, caption, closing line (with the like, repost
     /// and save on it) — and, with voice posts drawn, a VOICE card — the
     /// band, the compact voice panel in the caption's place, the closing line
-    /// (#2274). Each is measured on a real card, the way
-    /// `RevealDismissCardView` measures. What a lane of such cards is sized
-    /// to. Cached per width, line count, text size and voice.
+    /// (#2274). Each is measured on a real card. What a lane of such cards is
+    /// sized to. Cached per width, line count, text size and voice.
     ///
     /// ⚠️ THE VOICE PANEL IS NEVER SQUEEZED (#2274). Measured on a text card
     /// alone, a lane was two caption lines tall (about 39 pt) where the

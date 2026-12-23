@@ -171,9 +171,9 @@ public protocol ZoomFlightCard: UIView {
     ///
     /// Only the present leg asks for this, and only when the card took off
     /// with no player: what arrives mid-flight is the destination's picture,
-    /// and the card's cover is the source's. Fading one over the other is the
-    /// same law the reveal transition runs on — nothing fades OUT; the arrival
-    /// comes up over a departure that stays fully drawn.
+    /// and the card's cover is the source's. Fading one over the other keeps
+    /// one law — nothing fades OUT; the arrival comes up over a departure that
+    /// stays fully drawn.
     ///
     /// A card that adopts a surface it was ALREADY flying (the dismiss leg's
     /// donation, a live-previewing marker mirrored at build time) has no such
@@ -242,7 +242,7 @@ public protocol ZoomFlightCard: UIView {
     ///
     /// ⚠️ ONLY EVER TWO PICTURES. The fade law this module keeps re-learning —
     /// the chrome alphas excluded from `ZoomFlight.poseInterpolated`, the
-    /// caption's beat in `RevealTransition`'s window law — is an argument about
+    /// caption's beat in the text window's law (until #3019) — is an argument about
     /// TEXT and LINE ART: blending two runs of text draws both of them, so a
     /// fade only works against nothing. Two OPAQUE photographs at 50/50 sum to
     /// an opaque frame, so the objection does not reach them. It does still

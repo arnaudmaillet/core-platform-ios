@@ -187,19 +187,6 @@ struct ShelfHeroPolishTests {
         card.removeFromSuperview()
     }
 
-    /// A media card's window stand-in, built for a close: its words are laid
-    /// out at the card's size BEFORE the window ever resizes it. (The text
-    /// card's stand-in is the list's, `RevealDismissCardView`, since the
-    /// Following row's text cards became the list's card.)
-    @Test func aStandInArrivesLaidOut() throws {
-        let standIn = PostShelfMediaCardCell.makeStandIn(
-            for: Self.post("p", kind: .photo), cover: nil, size: Self.card
-        )
-        let overlay = try #require(standIn.subviews.compactMap { $0 as? PostCardCaptionOverlay }.first)
-        #expect(overlay.debugCaptionFrame.width > 0, "the stand-in's words meet their first layout in the window")
-        #expect(abs(overlay.debugAuthorFrame.maxY - (Self.card.height - 10)) < 0.5)
-    }
-
     // MARK: - 2. The landing takes the playback
 
     /// A Following card's close hands its landing to the row and waits on it;

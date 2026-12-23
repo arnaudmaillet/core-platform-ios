@@ -5,13 +5,13 @@ import Testing
 import UIKit
 @testable import PostGrid
 
-/// A stand-in re-dated to its row keeps the author's picture.
+/// A card re-dated to the reading it stands in for (a text page's caption
+/// card, its resting placeholder) keeps the author's picture.
 ///
 /// ⚠️ **It used to lose it.** `overrideAgeText` reconfigured the author band
-/// with no pipeline, which clears the picture and cannot load it back: the card
-/// a text post's dismissal flies home on wore the author's INITIALS for the
-/// whole flight and landing hold, then swapped to the photograph when the real
-/// row took over — read on device as the avatar reloading on every return.
+/// with no pipeline, which clears the picture and cannot load it back: the
+/// card wore the author's INITIALS, then swapped to the photograph — read on
+/// device as the avatar reloading.
 @MainActor
 struct StandInAvatarTests {
     private static let avatar = URL(string: "https://example.test/yuki.jpg")!
@@ -35,6 +35,6 @@ struct StandInAvatarTests {
         card.overrideAgeText("7m")
 
         #expect(card.authorBandShowsPicture, "re-dating the stand-in dropped the picture for the initials")
-        #expect(card.renderedAgeText == "7m")
+        #expect(card.authorBand.model?.age == "7m")
     }
 }

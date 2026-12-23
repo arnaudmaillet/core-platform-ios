@@ -547,8 +547,7 @@ final public class PostGridPageView: UIView {
     /// every question this answers (it autoplays like a brick, it hides whole
     /// for a flight, a landing leaves no hole in it, a close lands as its
     /// twin) has the tile's answer. What differs is its shape and furniture:
-    /// `tileCornerRadius(for:)`, `heroAppearance`, `restingOverlay(for:)`,
-    /// `makeTileStandIn`.
+    /// `tileCornerRadius(for:)`, `heroAppearance`, `restingOverlay(for:)`.
     public func drawsAsTile(_ postID: PostID) -> Bool {
         switch style {
         case .grid: true
@@ -928,13 +927,6 @@ final public class PostGridPageView: UIView {
     /// flag. Weak: the collection view owns cells and may recycle this one,
     /// and a recycled cell is corrected by `cellForItemAt` anyway.
     private weak var heroHiddenCell: UICollectionViewCell?
-    /// The reveal channel's equivalent, and it exists for the same reason —
-    /// see `setRevealConcealed`. Weak for the same reason too: the collection
-    /// view owns cells, and a recycled one is corrected at `cellForItemAt`.
-    /// ⚠️ ANY CELL, not just a row. Typed to the row while only list surfaces
-    /// opened windows, which quietly made every grid landing a no-op — see
-    /// `setRevealConcealed`.
-    private weak var revealConcealedCell: UICollectionViewCell?
     /// The post whose twin is in the air, concealed or not.
     ///
     /// Split from `heroHiddenPostID` because the two questions came apart: a
@@ -952,21 +944,6 @@ final public class PostGridPageView: UIView {
     /// Which captions the viewer has opened out. Owned here rather than by the
     /// rows, which are recycled — see `CaptionExpansion`.
     private let captionExpansion = CaptionExpansion()
-    /// The row a REVEAL is currently holding, hidden until its window lands.
-    ///
-    /// Its own slot, deliberately not `heroHiddenPostID`. Sharing that one was
-    /// the first attempt and the frames caught it: a media flight ending
-    /// anywhere on this grid calls `setHeroHidden(false, …)`, which nulls the
-    /// flag for WHATEVER post it names and then sweeps every visible cell —
-    /// and the sweep only knows how to un-hide a preview. So a reveal's row
-    /// came back mid-grab, and the viewer held a window with a second copy of
-    /// the same post sitting underneath it.
-    ///
-    /// Two flights, two kinds of concealment, two slots. They are OR-ed at the
-    /// one place that applies them, so neither can clear the other.
-    private var revealConcealedPostID: PostID?
-    /// The parked clips a card window is playing, until it lands (#1294).
-    let windowClips = WindowReturnClips()
     /// The autoplay decisions this page measures for — the during-scroll
     /// throttle's state and the last cover range fetched among them. See
     /// `GridAutoplayDriver`.
@@ -1288,16 +1265,6 @@ final public class PostGridPageView: UIView {
             guard let path = collectionView.indexPath(for: row) else { continue }
             row.rowSeparators = rowSeparators(at: path)
         }
-    }
-
-    /// Whether `postID` opens with the stack's own push, and closes with its
-    /// own pop (#2243): a row of words — it has no card for the window to
-    /// grow from. A picture keeps its flight and a tile of words its window
-    /// (`PostListOpening`).
-    public func opensWithNativePush(_ postID: PostID) -> Bool {
-        guard drawsRows, let post = post(for: postID) else { return false }
-        let item: PostListOpening.Item = drawsAsTile(postID) ? .tile : .listRow
-        return PostListOpening.opening(for: item, hasMedia: post.kind != .text) == .push
     }
 
     /// The reconcile ran — every scroll tick (throttled), every visibility
@@ -2392,7 +2359,7 @@ final public class PostGridPageView: UIView {
         // A Rows row's square flies as a row's media does — no counters
         // over it, which the row writes beside it — on the square's own
         // corner (`heroOrigin`). A text post's square is its words: no
-        // flight, it opens through the square's window (`rowSquareWindow`).
+        // flight, it opens with the stack's own push (#3019).
         case let row as PostHistoryRowCell:
             post(for: postID)?.kind == .text ? nil : (cover: row.renderedCover, style: .listMedia)
         default:
@@ -2403,61 +2370,12 @@ final public class PostGridPageView: UIView {
     // MARK: - A Rows row's square (#2170)
 
     /// The corner a row's square wears in anything that can only take a
-    /// corner — a flight, a window: the rounded tile's, at the square's side
+    /// corner — a flight: the rounded tile's, at the square's side
     /// (`AvatarShape.roundedTile`), on a circular curve.
     func rowSquareCornerRadius(for postID: PostID) -> CGFloat? {
         guard style == .rows else { return nil }
         if let row = cell(for: postID) as? PostHistoryRowCell { return row.squareCornerRadius }
         return slotSize(of: postID).map { AvatarShape.roundedTile.cornerRadius(side: $0.height) }
-    }
-
-    /// A row's square, in `space`: what a window opens from and closes onto.
-    func rowSquareFrame(for postID: PostID, in space: UICoordinateSpace) -> CGRect? {
-        guard let row = cell(for: postID) as? PostHistoryRowCell else { return nil }
-        return row.convert(row.mediaHeroRect, to: space)
-    }
-
-    /// The square's twin, for a window: the picture the row shows (or the
-    /// pipeline's), or a text post's tile.
-    func makeRowSquareStandIn(for post: GalleryPost) -> UIView? {
-        let row = cell(for: post.id) as? PostHistoryRowCell
-        let side = row?.mediaHeroRect.height ?? slotSize(of: post.id)?.height ?? PostHistoryRowCell.minimumSquareSide
-        let cover = row?.renderedCover ?? post.thumbnailURL.flatMap { imagePipeline.cachedImage(for: $0) }
-        return PostHistorySquareView.makeStandIn(for: post, cover: cover, side: side)
-    }
-
-    /// ⚠️ THE CLOSE FOLLOWS THE OPENING, AND BOTH ARE THE SQUARE (#2170): a
-    /// text post opens through a window grown from the row's square, and any
-    /// post closes onto it once the feed has paged onto words — never the
-    /// list card's window (`closeWindow`'s default), whose stand-in is a
-    /// whole card squeezed into the row.
-    func rowSquareWindow(
-        for post: GalleryPost,
-        willStageDismissal: @escaping () -> Void,
-        dismissalDidEnd: @escaping (Bool) -> Void
-    ) -> TextRevealOrigin? {
-        let anchor = post.id
-        guard rowSquareFrame(for: anchor, in: self) != nil else { return nil }
-        return TextRevealOrigin(
-            rowFrame: { [weak self] space in self?.rowSquareFrame(for: anchor, in: space) },
-            captionEnd: nil,
-            depthView: { [weak self] in self },
-            makeDismissStandIn: { [weak self] _ in
-                guard let self, let current = self.post(for: anchor) else { return nil }
-                return makeRowSquareStandIn(for: current)
-            },
-            makePresentStandIn: { [weak self] in self?.makeRowSquareStandIn(for: post) },
-            alignsPageToSource: false,
-            pageFit: .covering,
-            cornerRadius: rowSquareCornerRadius(for: anchor),
-            cornerCurve: AvatarShape.roundedTile.cornerCurve,
-            fill: PostGridTileCell.fillColor(for: post),
-            setConcealed: { [weak self] concealed in
-                self?.setRevealConcealed(concealed, for: anchor)
-            },
-            willStageDismissal: { _ in willStageDismissal() },
-            dismissalDidEnd: dismissalDidEnd
-        )
     }
 
     // MARK: - The select mode (the profile's History 2026-11-08, Saved 2026-11-28)
@@ -2495,34 +2413,6 @@ final public class PostGridPageView: UIView {
         onRowSelectionChanged?(selectedRowPostIDs)
     }
 
-    /// **THE TEXT REVEAL**. The whole card of a TEXT row, in
-    /// `space` — the rect a clip-window reveal opens from and closes onto.
-    ///
-    /// Deliberately NOT `hero(for:in:)`'s rect, and the difference is the
-    /// point. A media row flies its PREVIEW, because the preview is the one
-    /// object that exists at both ends; a text row has no such object, so what
-    /// opens is the card itself — caption, metrics and all. The card fills the
-    /// cell (`PostGridListRowCell` pins it to `contentView`), so the cell's
-    /// own bounds are the card's.
-    ///
-    /// Answers nil for anything that is not a realized text row: a media row,
-    /// a tile, or a post scrolled out of the viewport. The reveal then falls
-    /// back to a centred window, exactly as a hero falls back to a centred
-    /// collapse.
-    public func textRowFrame(for postID: PostID, in space: UICoordinateSpace) -> CGRect? {
-        guard let row = cell(for: postID) as? PostGridListRowCell,
-              row.mediaHeroRect == nil
-        else { return nil }
-        // ⚠️ THE GUARD ABOVE IS A POLICY, not arithmetic: a row WITH media has
-        // a hero, so it flies rather than opening as a window.
-        // The WHOLE card. Departing from below the author band was the first
-        // attempt and the frames killed it: a window that stops short of the
-        // card's top leaves the band outside the transition, so the card gains
-        // it in one frame at the landing. The offset is carried instead — see
-        // `PostGridListRowCell.revealCaptionTop`.
-        return row.convert(row.bounds, to: space)
-    }
-
     /// Moves a row's carousel to `page`, so the card follows the post opened
     /// from it. A no-op for a row that is not realized — a card that scrolled
     /// away has no carousel to move, and will be configured fresh when it
@@ -2540,218 +2430,12 @@ final public class PostGridPageView: UIView {
         return row?.currentMediaPage
     }
 
-    /// Where the page stops matching the row, in the row's own space — the
-    /// reveal's cut line. `nil` when the row is not realized.
-    /// The card a dismissal carries home, drawn at the ROW's own width so its
-    /// caption wraps and truncates exactly as the row's does — or, for a post
-    /// this page draws as a TILE, the tile.
-    ///
-    /// ⚠️ A TILE IS NOT A ROW, and this used to draw one for it. On Discover a
-    /// chunk's tile opens with a flight; page onto a text post and the close
-    /// is the card-shaped window (`installTextReveal`, `presenting: false`),
-    /// whose stand-in came from here — a whole post card, author band, caption
-    /// and actions, squeezed into the tile's rect. Filmed as "the whole post
-    /// interface squashed" in a window that should have held the tile's
-    /// picture. The tile's own twin (`PostGridTileStandInView`) is what the
-    /// window lands as now, the rows' #314 arrangement for a brick.
-    public func makeDismissStandIn(for postID: PostID) -> UIView? {
-        // With its live count (#896): the stand-in draws the number the tile
-        // it hands over to draws, a like made in the feed it opened included.
-        guard let post = post(for: postID) else { return nil }
-        if drawsAsTile(postID) { return makeTileStandIn(for: post) }
-        if style == .rows { return makeRowSquareStandIn(for: post) }
-        // The realized row's width when there is one, the list's own otherwise:
-        // a row scrolled out still has to produce a card, and the width is a
-        // property of the LIST rather than of any particular cell.
-        let width = cell(for: postID)?.bounds.width ?? collectionView.bounds.width
-        guard width > 0 else { return nil }
-        return RevealDismissCardView(
-            post: post,
-            width: width,
-            imagePipeline: imagePipeline,
-            // The viewer may have opened this caption out before opening the
-            // post. The expansion belongs to the SURFACE, not to the cell, so
-            // it is here to be asked for — and a stand-in that does not ask
-            // flies a truncated card home, "Show more" and all, onto a row that
-            // is showing the whole thing.
-            captionExpanded: captionExpansion.isExpanded(postID),
-            showsAuthorMenu: showsAuthorMenu(for: post),
-            // ⚠️ What the row wires — see `configure`: the bookmark always,
-            // the repost only once something handles it (#801). The saved
-            // state is read from the same store the row reads, so a post saved
-            // a moment ago flies home filled in.
-            actions: .init(
-                repost: onRepostRequested != nil, bookmark: bookmarks != nil, share: true,
-                saved: bookmarks?.isSaved(postID.rawValue) ?? false,
-                // The like stakes on every row `staking` binds, and its heart
-                // is red once the viewer has — the stand-in reads the same
-                // wallet, or the heart changes colour in the landing frame.
-                stake: staking?.viewerStake(on: postID)
-            ),
-            // The row's own date when there is a row — see
-            // `PostGridListRowCell.renderedAgeText`.
-            ageText: (cell(for: postID) as? PostGridListRowCell)?.renderedAgeText,
-            // The ROW's own height when it is realized — see the profile's
-            // twin, and `RevealDismissCardView.init`.
-            height: cell(for: postID)?.bounds.height,
-            // The row's line under the name (#3036) and its Follow (#2419):
-            // a line or a button changing in the landing frame is the pop.
-            authorContext: (cell(for: postID) as? PostGridListRowCell)?.authorContextLine
-                ?? authorMarks?.contextLine(for: post.authorID) ?? .handle,
-            authorFollow: standInAuthorFollow(for: post)
-        )
-    }
-
-    /// The window's stand-in for `postID`, wearing the tile's parked clip
-    /// when there is one (#1294): a close from a text page plays the tile
-    /// home rather than carrying a still of it.
-    func makeWindowStandIn(for postID: PostID) -> UIView? {
-        dressWithReturnClip(makeDismissStandIn(for: postID), for: postID)
-    }
-
-    /// `standIn` playing `postID`'s parked clip — a tile's or a paired card's;
-    /// a row's card has no picture to play it in.
-    func dressWithReturnClip(_ standIn: UIView?, for postID: PostID) -> UIView? {
-        guard drawsAsTile(postID) || drawsAsPairedCard(postID) else { return standIn }
-        return windowClips.dress(standIn, for: postID) { returnFlightSurface(for: postID) }
-    }
-
-    /// A card window's close is over: one that sprang back pauses the clip
-    /// its stand-in was playing, for the next close (#1294).
-    func windowCloseDidEnd(_ committed: Bool, for postID: PostID) {
-        guard !committed else { return }
-        windowClips.abandon(postID) { pauseReturnPlayback(for: postID) }
-    }
-
-    /// `sizingUnrealizedFromLayout` is for a tile landing in its OWN slot, where
-    /// the layout's rect is the one the close measures too; a swap into
-    /// another post's slot keeps the rule above and refuses a guessed size.
-    private func makeTileStandIn(
-        for post: GalleryPost, slotOf occupantID: PostID, sizingUnrealizedFromLayout: Bool
-    ) -> UIView? {
-        let laidOut = sizingUnrealizedFromLayout ? slotSize(of: occupantID) : nil
-        guard let size = cell(for: occupantID)?.bounds.size ?? laidOut,
-              size.width > 0, size.height > 0
-        else { return nil }
-        // A paired slot is a Following card: its twin is that card as it
-        // rests — the picture the cell is showing and the words over it — a
-        // shelf card's own stand-in (`PostShelfOrigins.cardReveal`).
-        if drawsAsPairedCard(occupantID) {
-            let cover = (cell(for: occupantID) as? PostShelfMediaCardCell)?.renderedCover
-                ?? post.thumbnailURL.flatMap { imagePipeline.cachedImage(for: $0) }
-            return PostShelfMediaCardCell.makeStandIn(
-                for: post, cover: cover, size: size, imagePipeline: imagePipeline,
-                // The heart, as the card in the slot will draw it.
-                viewerStake: viewerStake(on: post.id)
-            )
-        }
-        return PostGridTileStandInView(
-            post: post,
-            size: size,
-            // The PAGE's rounding, not the cell default: this grid's gutter and
-            // curve are one decision — see `tileCornerRadius`.
-            cornerRadius: tileCornerRadius,
-            imagePipeline: imagePipeline,
-            viewerStake: viewerStake(on: post.id),
-            // The slot's words, as the tile in it wears them — wrapped at the
-            // slot's size, posed as the window travels.
-            showsInfo: tileWearsInfo(occupantID)
-        )
-    }
-
-    /// A tile's OWN twin — `post` in its own slot. See `makeDismissStandIn`.
-    func makeTileStandIn(for post: GalleryPost) -> UIView? {
-        makeTileStandIn(for: post, slotOf: post.id, sizingUnrealizedFromLayout: true)
-    }
-
     /// The size the layout gives `postID`'s slot, for a slot with no realized
     /// cell to measure — a close whose tile scrolled out under the open post
-    /// still lands as that tile rather than as nothing (and nothing, for a
-    /// window, is the live page squeezed into the tile's rect).
+    /// still has the slot's size.
     private func slotSize(of postID: PostID) -> CGSize? {
         guard let index = posts.firstIndex(where: { $0.id == postID }) else { return nil }
         return collectionView.layoutAttributesForItem(at: indexPath(for: index))?.size
-    }
-
-    /// The window a TILE's post opens (a text tile) and closes (any tile, once
-    /// the feed has paged onto words) through — for a host that opens its
-    /// tiles through `presentSnapFeedHero` (`RowCardCloseLanding`).
-    ///
-    /// ⚠️ OFFERED FOR MEDIA TILES TOO, the rows' rule (`RowOrigins`):
-    /// `hasHero` decides the opening, and this decides whether a close that
-    /// has nothing left to fly has anywhere to go. Without it a tile opened by
-    /// a flight and paged onto a text post had neither grab — both refuse a
-    /// `.card` page — and a chevron that cut.
-    ///
-    /// Marker-shaped, for the place page's reason: the feed is a pager, so the
-    /// tile and the page are the same post only until the first swipe. The
-    /// tile's own twin is the stand-in at both ends, in the tile's own shape
-    /// and ground; nothing is aligned (a tile has no caption to align to).
-    /// `willStageDismissal` is the host's: bring the tile back and pin the
-    /// inset before the landing is measured.
-    public func tileWindow(
-        for post: GalleryPost,
-        willStageDismissal: @escaping () -> Void,
-        dismissalDidEnd: @escaping (Bool) -> Void
-    ) -> TextRevealOrigin? {
-        guard drawsAsTile(post.id), rowFrame(for: post.id, in: self) != nil else { return nil }
-        let anchor = post.id
-        return TextRevealOrigin(
-            rowFrame: { [weak self] space in self?.rowFrame(for: anchor, in: space) },
-            captionEnd: nil,
-            depthView: { [weak self] in self },
-            // Playing the tile's parked clip when it has one (#1294).
-            makeDismissStandIn: { [weak self] _ in
-                self?.dressWithReturnClip(self?.makeTileStandIn(for: post), for: anchor)
-            },
-            makePresentStandIn: { [weak self] in self?.makeTileStandIn(for: post) },
-            alignsPageToSource: false,
-            pageFit: .covering,
-            cornerRadius: tileCornerRadius(for: anchor),
-            fill: PostGridTileCell.fillColor(for: post),
-            setConcealed: { [weak self] concealed in
-                self?.setRevealConcealed(concealed, for: anchor)
-            },
-            willStageDismissal: { _ in willStageDismissal() },
-            dismissalDidEnd: { [weak self] committed in
-                self?.windowCloseDidEnd(committed, for: anchor)
-                dismissalDidEnd(committed)
-            }
-        )
-    }
-
-    /// Whether the row for `post` draws a "...", asked of the same provider the
-    /// row asks. The stand-in has to match it or the control pops in or out in
-    /// the last frame — see `RevealDismissCardView`.
-    private func showsAuthorMenu(for post: GalleryPost) -> Bool {
-        guard let authorID = post.authorID else { return false }
-        // The anchor only ever places a popover, and nothing is being presented
-        // here: this asks the provider what it WOULD offer.
-        return !menuActions(for: post, authorID: authorID, anchor: UIView()).isEmpty
-    }
-
-    /// The row's author band, for the destination to borrow during a flight.
-    /// The realized ROW's own reading when there is one — its date included,
-    /// which is a function of the clock and must match what the card says —
-    /// and the post's otherwise, so it answers for a row that has scrolled
-    /// out as readily as for one on screen.
-    public func textRowAuthorBand(for postID: PostID) -> PostAuthorBandView.Model? {
-        if let model = (cell(for: postID) as? PostGridListRowCell)?.authorBandModel { return model }
-        return posts.first { $0.id == postID }.map { PostAuthorBandView.Model(post: $0) }
-    }
-
-    /// The pipeline this page draws with, so a borrowed band can load the same
-    /// avatar from the same cache rather than fetching its own copy.
-    var bandImagePipeline: ImagePipeline { imagePipeline }
-
-    /// How far below the row's top its caption begins — the band's height plus
-    /// its gap, or zero. See `PostGridListRowCell.revealCaptionTop`.
-    public func textRowCaptionTop(for postID: PostID) -> CGFloat {
-        (cell(for: postID) as? PostGridListRowCell)?.revealCaptionTop ?? 0
-    }
-
-    public func textRowCaptionEnd(for postID: PostID) -> CGFloat? {
-        (cell(for: postID) as? PostGridListRowCell)?.revealCut
     }
 
     /// Which posts the viewer currently cannot see, whatever is hiding them.
@@ -2797,14 +2481,11 @@ final public class PostGridPageView: UIView {
 
     /// The post's whole cell, whatever kind of cell it is.
     ///
-    /// ⚠️ THE ANSWER OF LAST RESORT FOR A CLOSE, and it exists because the two
-    /// specific ones REFUSE each other's rows on purpose: `hero(for:)` answers
-    /// nil for a text row (it has no media to fly) and `textRowFrame(for:)`
-    /// answers nil for a media row (it has a hero, so it flies instead). Each
-    /// refusal is right on its own, and between them a close whose anchor
-    /// turned out to be the other kind has NOTHING — so it collapsed into the
-    /// middle of the screen, which is what "the transition window returns to
-    /// the centre" looks like.
+    /// ⚠️ THE ANSWER OF LAST RESORT FOR A CLOSE: `hero(for:)` answers nil for
+    /// a row it cannot fly from, and a close whose anchor turned out to have
+    /// nothing to fly then had NOTHING — so it collapsed into the middle of
+    /// the screen, which is what "the transition window returns to the
+    /// centre" looks like.
     ///
     /// Landing on the right card in the wrong shape is a small infelicity;
     /// landing nowhere is a broken transition. This is the floor under both.
@@ -3056,24 +2737,15 @@ final public class PostGridPageView: UIView {
     /// Internal, not private, so the routing itself is testable: the defect
     /// was not in either cell, it was in one call site treating a row like a
     /// tile.
-    /// `carry` says what the transition is taking away — see
-    /// `PostGridListRowCell.HeroCarry`. Defaults to the flight's answer, so the
-    /// hero channel reads exactly as it did; the reveal channel says `.card`.
-    static func applyHeroConcealment(
-        _ concealed: Bool,
-        to cell: UICollectionViewCell?,
-        carrying carry: PostGridListRowCell.HeroCarry = .media
-    ) {
+    static func applyHeroConcealment(_ concealed: Bool, to cell: UICollectionViewCell?) {
         switch cell {
         // A row keeps everything the flight is not carrying — and which part
         // that is depends on the row, so the row is asked. It used to be
         // assumed: only media rows flew, so the preview was hard-coded here.
-        // A text row flies too now, and what it carries away is the whole card.
         case let row as PostGridListRowCell:
             row.isHidden = false
-            row.setHeroConcealed(concealed, carrying: carry)
-        // A Rows row: its square, whichever channel — a flight and a window
-        // both carry the square alone (#2170).
+            row.setHeroConcealed(concealed)
+        // A Rows row: its square, the one part a flight carries (#2170).
         case let row as PostHistoryRowCell:
             row.isHidden = false
             row.setHeroConcealed(concealed)
@@ -3084,28 +2756,12 @@ final public class PostGridPageView: UIView {
         }
     }
 
-    /// Hides the row a reveal's window was taken from, for the flight's length.
-    /// See `revealConcealedPostID` for why this does not go through
-    /// `setHeroHidden`.
-    /// Reveals whatever row a reveal is currently hiding, whoever hid it.
-    ///
-    /// A belt for the one path that can strand a concealment: a card-shaped
-    /// close CANCELLED leaves the row hidden under the page it sprang back to —
-    /// correct, since the page is covering it — and the viewer may then leave
-    /// by another route entirely (paging to a post that flies, and tapping
-    /// back). Nothing in that second transition knows a row is waiting to be
-    /// put back.
-    public func clearRevealConcealment() {
-        guard let postID = revealConcealedPostID else { return }
-        setRevealConcealed(false, for: postID)
-    }
-
     /// Puts back whatever a FLIGHT hid, whoever ended up finishing the close.
     ///
     /// ⚠️ THE HIDE AND THE UNHIDE CAN BELONG TO DIFFERENT DRIVERS, and that is
     /// the whole reason this exists. The push hides the tapped row's media so
     /// the card flies alone, and the flight's own return puts it back — but the
-    /// feed is a PAGER: page onto a text post and the close is the card
+    /// feed is a PAGER: page onto a text post and the close is the slide
     /// driver's, so the flight never runs a return leg and never unhides
     /// anything. The row came back with its caption and a blank where its
     /// photograph had been, for the rest of the session.
@@ -3129,69 +2785,6 @@ final public class PostGridPageView: UIView {
         // dropped alongside it and the two were never measured apart; this is
         // the cheaper of the two shapes to be wrong about.)
         setHeroHidden(false, for: heroHiddenPostID ?? heroFlyingPostID ?? PostID(""))
-    }
-
-    public func setRevealConcealed(_ concealed: Bool, for postID: PostID) {
-        revealConcealedPostID = concealed ? postID : nil
-        // ⚠️ WHATEVER KIND OF CELL IT IS. This resolved `as? PostGridListRowCell`
-        // and did nothing at all for anything else — so on the Discover GRID,
-        // whose cells are tiles, the landing was never hidden: the window
-        // closed onto a tile that was visible underneath it the whole way, two
-        // copies of the same post. Filmed. The hero channel beside this one has
-        // always switched on the cell (`applyHeroConcealment`); this one was
-        // written when only list surfaces opened windows and never caught up.
-        let target = cell(for: postID)
-        #if DEBUG
-        if LaunchArgument.textRevealLog.isPassed() {
-            // Whether the cell it names is REALIZED, because a concealment
-            // applied to nothing looks exactly like one that was never asked
-            // for — and the cell it must hide is the one a dismissal is landing
-            // on.
-            print("[text-reveal] conceal=\(concealed) post=\(postID.rawValue)"
-                + " cell=\(target.map { String(describing: type(of: $0)) } ?? "MISSING")")
-        }
-        #endif
-        // ⚠️ THE WHOLE CARD, because that is what a window carries.
-        //
-        // This shares its machinery with the hero's channel, and the hero takes
-        // only the picture out of a media row. Sharing the DEFAULT as well meant
-        // a window landing on a media row hid that row's picture and left its
-        // author line, caption and metrics drawn underneath the window that was
-        // already drawing them — the same card twice. It only shows on a close
-        // whose two ends differ in kind, which is why it outlived the fix that
-        // made this switch on the cell at all.
-        Self.applyHeroConcealment(concealed, to: target, carrying: .card)
-        // ⚠️ THE INSTANCE, NOT JUST THE ID — the hero channel has kept one of
-        // these since the day a lookup cleared the wrong cell, and this channel
-        // never got the same treatment.
-        //
-        // The post→cell mapping is not stable across a close (a refresh can
-        // re-render the page under it), so by the time the concealment is lifted
-        // `cell(for:)` can resolve the id to a different instance, or to none at
-        // all. A live capture of a reported session shows the precondition
-        // happening five times in one minute — `row=MISSING`, once of them on a
-        // `conceal=true`.
-        //
-        // ⚠️ DEFENSIVE BY ANALOGY, NOT MEASURED. Every route to it reachable
-        // from a test recycles the cell on the way, and reuse now clears both
-        // channels, so nothing here fails without this guard. It is kept
-        // because the sibling channel earned the same one the hard way and the
-        // cost is a weak reference — but it has not been shown to fix anything,
-        // and this note is what stops the next reader assuming it did.
-        if concealed {
-            revealConcealedCell = target
-        } else {
-            Self.applyHeroConcealment(false, to: revealConcealedCell)
-            revealConcealedCell = nil
-            // A committed window close is landing (the reveal shows the row
-            // again only then): the tile takes the clip its window was
-            // playing (#1294).
-            windowClips.land(
-                postID, over: (cell(for: postID) as? UICollectionViewCell)?.contentView,
-                land: { landReturnPlayback($0, for: postID) },
-                isReady: { [weak self] in self?.isReturnLandingReady(for: postID) ?? true }
-            )
-        }
     }
 
     func setHeroHidden(_ hidden: Bool, for postID: PostID, conceals: Bool = true) {
@@ -3218,17 +2811,8 @@ final public class PostGridPageView: UIView {
             // is nil, so nothing on screen may legitimately be invisible.
             for visible in collectionView.visibleCells {
                 if visible.isHidden { visible.isHidden = false }
-                // Skip a row a REVEAL is holding: this broom is for a media
-                // flight's leftovers, and sweeping the other flight's row back
-                // into view mid-grab is exactly what it must not do.
-                if let row = visible as? PostGridListRowCell,
-                   revealConcealedPostID == nil || cell(for: revealConcealedPostID!) !== row {
-                    row.setHeroConcealed(false)
-                }
-                if let row = visible as? PostHistoryRowCell,
-                   revealConcealedPostID == nil || cell(for: revealConcealedPostID!) !== row {
-                    row.setHeroConcealed(false)
-                }
+                (visible as? PostGridListRowCell)?.setHeroConcealed(false)
+                (visible as? PostHistoryRowCell)?.setHeroConcealed(false)
             }
         }
         // Unhiding is the end of a flight. The tile is excluded from
@@ -4034,8 +3618,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         // Set on EVERY dequeue, both ways: the flight's stand-in stays hidden
         // across reloads, and a recycled cell can never carry a stale hide to
         // another tile.
-        // Either flight hides it, and neither knows about the other.
-        let isFlying = post.id == heroHiddenPostID || post.id == revealConcealedPostID
+        let isFlying = post.id == heroHiddenPostID
         if style == .rows { return rowCell(for: post, at: indexPath, isFlying: isFlying) }
         // Asked per post, because Discover draws both — see `drawsAsTile`.
         let shape: CellShape = drawsAsPairedCard(post.id)
@@ -4240,8 +3823,8 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         updateAutoplay()
         // ⚠️ A TEXT POST'S COMMENTS ARE ITS PAGE. Its comment chip presses
         // like any other (the card has one affordance), and lands where the
-        // card itself lands — by the text reveal, never the media flight the
-        // comments route would pick for a post with no media to fly.
+        // card itself lands — by the stack's own push (#3019), never the media
+        // flight the comments route would pick for a post with no media to fly.
         if let onPostTapped {
             let stream = Array(posts[index...].prefix(Self.vendedStreamWindow))
             onPostTapped(posts[index], stream, showingComments && posts[index].kind != .text)
@@ -4468,8 +4051,8 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         // (`PreviewLaunch`) — and opens now, rather than after UIKit has put
         // it back into its tile. A media post's flight leaves from it
         // (`hero(for:in:)`), its clip playing on: the lift is already a
-        // surface of the tile's own player. Words open through their window,
-        // which leaves from it too (`TextRevealInstaller`).
+        // surface of the tile's own player. Words go back into their tile
+        // and open with the stack's own push (#3019).
         // Without it, back into its tile, then the tap's own open.
         previewLaunch = PreviewLaunch.commit(animator, opening: PostID(raw)) { [weak self] in
             self?.openPost(rawID: raw)

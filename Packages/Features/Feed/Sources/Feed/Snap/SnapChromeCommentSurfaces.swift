@@ -250,11 +250,6 @@ final class SnapChromeCommentSurfaces {
         commentTicker.setHeldForFlight(held)
     }
 
-    /// See `SnapCommentTickerView.replayEntrance`.
-    func replayCommentBandEntrance() {
-        commentTicker.replayEntrance()
-    }
-
     /// See `SnapSubtitleView.replayEntrance`.
     func replaySubtitleEntrance() {
         subtitleView.replayEntrance()

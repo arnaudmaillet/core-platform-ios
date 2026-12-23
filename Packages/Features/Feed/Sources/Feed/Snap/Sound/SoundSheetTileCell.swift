@@ -36,9 +36,9 @@ import UIKit
 /// their own dark ground and the count its shadow, as on every brick.
 ///
 /// On WORDS the count is ink on the tile's own fill (`.secondaryLabel`, no
-/// shadow): a white heart on a light grey tile is not a read-out. Words only
-/// ever travel as the tile's own twin (`makeStandIn`), so no flight card has
-/// to know.
+/// shadow): a white heart on a light grey tile is not a read-out. Words never
+/// fly — a text post opens with the stack's own push (#3019) — so no flight
+/// card has to know.
 ///
 /// The same cell in the rows, the grid and a pushed section's gallery.
 ///
@@ -62,10 +62,6 @@ final class SoundSheetTileCell: UICollectionViewCell {
     private let badges: UIStackView
     /// The marks' foot — moved by `footLift` when they cannot share the line.
     private var badgesBottom: NSLayoutConstraint!
-    /// Set on a twin once it is laid out at the tile's size: the foot's
-    /// arrangement is the TILE's, and a twin grown with a window must not
-    /// re-decide it at every width it passes through (see `footLift`).
-    private var footFrozen = false
     private var postID: PostID?
     /// The poster through the slot (#1772): a post still on its way holds
     /// the bone (`awaitCover`, #831), and so does a poster on its way — one
@@ -163,14 +159,13 @@ final class SoundSheetTileCell: UICollectionViewCell {
     /// The marks on the foot, bottom-leading — the same few points off both
     /// edges they used to keep in the top corner.
     ///
-    /// ⚠️ PINNED TO THE FOOT, SO THEY RIDE IT. Every copy that grows with a
-    /// window — the twin (`makeStandIn`), the flight card's overlay
-    /// (`makeBadgeOverlay`) — is laid out INSIDE the pose that sizes it
-    /// (`RevealStage.apply`, `PostGridFlightCard.poseRestingChrome`), so the
-    /// marks follow the window's bottom edge on the flight's own curve. Pinned
-    /// to the top they could not have drifted even laid out late; pinned here,
-    /// a pass deferred to the end of the turn would snap them to where they
-    /// land while the window was still travelling.
+    /// ⚠️ PINNED TO THE FOOT, SO THEY RIDE IT. The flight card's overlay
+    /// (`makeBadgeOverlay`) is laid out INSIDE the pose that sizes it
+    /// (`PostGridFlightCard.poseRestingChrome`), so the marks follow the
+    /// card's bottom edge on the flight's own curve. Pinned to the top they
+    /// could not have drifted even laid out late; pinned here, a pass deferred
+    /// to the end of the turn would snap them to where they land while the
+    /// card was still travelling.
     @discardableResult
     private static func pinBadges(_ badges: UIView, in parent: UIView, lift: CGFloat = 0) -> NSLayoutConstraint {
         let bottom = badges.bottomAnchor.constraint(
@@ -200,10 +195,9 @@ final class SoundSheetTileCell: UICollectionViewCell {
     /// tiles, a short count) and the marks stand on the count's line
     /// otherwise — still bottom-leading, never under the count.
     ///
-    /// Decided at the TILE's width, once, and carried unchanged by every copy
-    /// that grows with a window: a twin freezes it (`footFrozen`), the flight
-    /// card's overlay is built with it. Re-decided at the window's width, the
-    /// marks would drop onto the foot partway through a flight — a jump.
+    /// Decided at the TILE's width, once, and carried unchanged by the flight
+    /// card's overlay, which is built with it. Re-decided at the card's width,
+    /// the marks would drop onto the foot partway through a flight — a jump.
     static func footLift(width: CGFloat, badges: UIView, likes: UIView) -> CGFloat {
         guard !likes.isHidden, width > 0 else { return 0 }
         let marks = badges.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
@@ -215,12 +209,10 @@ final class SoundSheetTileCell: UICollectionViewCell {
     }
 
     override func layoutSubviews() {
-        if !footFrozen {
-            let likes = pictureLikes.isHidden ? wordsLikes : pictureLikes
-            badgesBottom.constant = -(Self.badgeInset + Self.footLift(
-                width: bounds.width, badges: badges, likes: likes
-            ))
-        }
+        let likes = pictureLikes.isHidden ? wordsLikes : pictureLikes
+        badgesBottom.constant = -(Self.badgeInset + Self.footLift(
+            width: bounds.width, badges: badges, likes: likes
+        ))
         super.layoutSubviews()
     }
 
@@ -253,62 +245,7 @@ final class SoundSheetTileCell: UICollectionViewCell {
     /// The picture on the tile, for the hero to take off with.
     var cover: UIImage? { imageView.image }
 
-    // MARK: - Transition twins
-
-    /// The tile as it rests, drawn fresh — what a WINDOW out of it starts as
-    /// and what a close lands as, whatever the viewer ended on
-    /// (`SnapFeedHeroOrigin.textReveal`). For You's Following card's twin
-    /// (`PostShelfMediaCardCell.makeStandIn`), for this sheet's tile.
-    ///
-    /// Two arrangements, because the window grows from the tile to the whole
-    /// screen and the two kinds of tile stand that differently:
-    /// - a PICTURE fills the window and re-crops as it grows — the
-    ///   `PostGridTileStandInView` rule, since a picture pinned at the tile's
-    ///   size would be a postage stamp in a large grey card for most of the
-    ///   flight;
-    /// - WORDS stay at the tile's own size, centred, on the tile's ground —
-    ///   `RevealDismissCardView`'s rule, since stretching them would re-wrap
-    ///   the caption on every frame. Around them is ground on ground. The
-    ///   whole tile travels as one piece, so its words (at its head) and its
-    ///   marks and count (at its foot) keep their places inside it.
-    ///
-    /// A picture's marks and count are pinned to the twin's FOOT and ride the
-    /// window's bottom edge as it grows — see `pinBadges`.
-    ///
-    /// ⚠️ ON AN OPAQUE GROUND. The tile's own fill is translucent — it rests
-    /// on the sheet — and a window carries it over the PAGE, which would show
-    /// through it. `standInGround` is that fill already composed over the
-    /// sheet.
-    static func makeStandIn(
-        for tile: SoundSheetViewController.Tile,
-        cover: UIImage?,
-        size: CGSize,
-        traits: UITraitCollection
-    ) -> UIView {
-        let card = UIView(frame: CGRect(origin: .zero, size: size))
-        card.backgroundColor = standInGround(traits: traits)
-        card.layer.cornerRadius = cornerRadius
-        card.layer.cornerCurve = .continuous
-        card.clipsToBounds = true
-        let twin = SoundSheetTileCell(frame: card.bounds)
-        twin.isUserInteractionEnabled = false
-        // Its own ground is the translucent one; the card above already wears
-        // the composed one.
-        twin.contentView.backgroundColor = .clear
-        twin.show(tile, cover: cover)
-        let words = tile.thumbnailURL == nil
-        twin.autoresizingMask = words
-            ? [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
-            : [.flexibleWidth, .flexibleHeight]
-        card.addSubview(twin)
-        // Laid out HERE, at the tile's size and outside any animation — the
-        // reveal lays a stand-in out inside its own block, and a first pass
-        // there grows the badges and words out of the window's top-left
-        // corner (`PostShelfMediaCardCell.addAnchoredOverlay`).
-        UIView.performWithoutAnimation { card.layoutIfNeeded() }
-        twin.footFrozen = true
-        return card
-    }
+    // MARK: - The flight's furniture
 
     /// The tile's marks alone, for a FLIGHT card to wear over its picture and
     /// fade as it grows (`SnapFeedHeroOrigin.restingOverlay`) — so a close
@@ -338,36 +275,6 @@ final class SoundSheetTileCell: UICollectionViewCell {
         pinBadges(badges, in: overlay, lift: lift)
         UIView.performWithoutAnimation { overlay.layoutIfNeeded() }
         return overlay
-    }
-
-    /// The tile's fill composed over the sheet it rests on — an opaque colour
-    /// for a surface that is not resting on the sheet. Resolved against the
-    /// tile's own traits (the sheet is ELEVATED in dark mode, which is part of
-    /// what the tile looks like).
-    static func standInGround(traits: UITraitCollection) -> UIColor {
-        let fill = UIColor.secondarySystemFill.resolvedColor(with: traits)
-        let base = UIColor.systemBackground.resolvedColor(with: traits)
-        var (fr, fg, fb, fa): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
-        var (br, bg, bb, ba): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
-        guard fill.getRed(&fr, green: &fg, blue: &fb, alpha: &fa),
-              base.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
-        else { return base }
-        return UIColor(
-            red: fr * fa + br * (1 - fa),
-            green: fg * fa + bg * (1 - fa),
-            blue: fb * fa + bb * (1 - fa),
-            alpha: 1
-        )
-    }
-
-    /// What `configure` shows, set synchronously — a twin has its picture
-    /// already and must draw it on its first frame.
-    private func show(_ tile: SoundSheetViewController.Tile, cover: UIImage?) {
-        postID = tile.postID
-        originalBadge.isHidden = !tile.isOriginal
-        showLikes(of: tile)
-        captionLabel.text = tile.thumbnailURL == nil ? tile.caption : nil
-        imageView.image = cover
     }
 
     /// The count on the ground it will be read on — see the type's note.

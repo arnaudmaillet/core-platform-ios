@@ -309,17 +309,10 @@ final class CommentStream: NSObject {
             // Symmetric margins: the stream owns the full width.
             // NO TOP INSET: the stream leads with the caption row, which already carries one.
             //
-            // It is the CARD's `captionTopInset`, reproduced deliberately so
-            // that a reveal opening the gallery row into this page finds its
-            // caption at the same offset inside the row at both ends of the
-            // flight. A section inset above it is therefore a SECOND top
-            // padding on the same edge — 32pt of air over a caption the card
-            // sets 16pt down — and the page opened looking loose against the
-            // row it grew from.
-            //
-            // Dropping it moves the row up bodily, caption and all, so the
-            // reveal's registration is untouched: the anchor is the row's own
-            // frame and it travels with it.
+            // It is the CARD's `captionTopInset`, reproduced deliberately: a
+            // section inset above it would be a SECOND top padding on the same
+            // edge — 32pt of air over a caption the card sets 16pt down — and
+            // the page would look loose against the card it opened from.
             section.contentInsets = NSDirectionalEdgeInsets(
                 top: 0,
                 leading: Spacing.lg,
@@ -684,32 +677,6 @@ final class CommentStream: NSObject {
             guard abs(target - collectionView.contentOffset.y) > 0.5 else { return }
             collectionView.contentOffset.y = target
         }
-    }
-
-    /// Where the caption bubble is drawn, in `space` — the reveal transition's
-    /// matched anchor (`RevealGeometry.anchorFrame`).
-    ///
-    /// Read from the LAYOUT rather than from a realized cell: the anchor is
-    /// wanted at the instant the page is first laid out, which is before the
-    /// collection view has necessarily dequeued anything, and a nil answer
-    /// there silently degrades the matched reveal to the plain one. Layout
-    /// attributes exist as soon as the snapshot does.
-    ///
-    /// Nil when the stream has no caption row at all — a post whose caption is
-    /// empty, which has no anchor and wants the plain reveal.
-    /// ⚠️ READ ONCE, AT STAGING — never per event.
-    ///
-    /// `convert(_:to:)` composes ancestor transforms, and the reveal drives the
-    /// page by one. Today every caller asks before the first pose is applied,
-    /// so the answer is in untransformed space and correct. A future per-event
-    /// re-read would inherit the presenter's own depth scale as well, which has
-    /// already been measured once on this transition: a 343x145 row came back
-    /// as 325.85x137.75 mid-drag.
-    func revealCaptionAnchor(in space: UICoordinateSpace) -> CGRect? {
-        guard let indexPath = streamDataSource?.indexPath(for: .caption),
-              let attributes = collectionView.layoutAttributesForItem(at: indexPath)
-        else { return nil }
-        return collectionView.convert(attributes.frame, to: space)
     }
 
     private lazy var commentsGate: ListSkeletonGate = {

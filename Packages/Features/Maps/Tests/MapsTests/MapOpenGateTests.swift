@@ -32,7 +32,7 @@ struct MapOpenGateTests {
         var gate = MapOpenGate()
         let first = gate.openBegan(.hero)
         #expect(first)
-        let second = gate.openBegan(.reveal)
+        let second = gate.openBegan(.plainPush)
         #expect(second == false, "a second post opened over the first")
         #expect(gate.route == .hero, "the refused open must not overwrite the route")
     }
@@ -105,7 +105,7 @@ struct MapOpenGateTests {
     /// The backstop, for endings nobody wired. `viewDidAppear` and never
     /// `viewWillAppear`, which UIKit runs at interactive-pop begin.
     @Test func appearingAtRootReleasesWhateverWasHeld() {
-        for route in [MapOpenGate.Route.hero, .reveal, .plainPush, .modalFallback] {
+        for route in [MapOpenGate.Route.hero, .plainPush, .modalFallback] {
             var gate = MapOpenGate()
             _ = gate.openBegan(route)
             gate.appearedAtRoot()
@@ -117,7 +117,7 @@ struct MapOpenGateTests {
     /// Every route locks, and every route is released by its own ending — the
     /// modal fallback included, which used to set no lock at all.
     @Test func everyRouteLocksAndReleases() {
-        for route in [MapOpenGate.Route.hero, .reveal, .plainPush, .modalFallback] {
+        for route in [MapOpenGate.Route.hero, .plainPush, .modalFallback] {
             var gate = MapOpenGate()
             let locked = gate.openBegan(route)
             #expect(locked)
@@ -143,25 +143,25 @@ struct MapOpenGateTests {
         gate.presentationCancelled()
         #expect(gate.canOpen)
 
-        _ = gate.openBegan(.reveal)
+        _ = gate.openBegan(.plainPush)
         gate.presentationCancelled()
         gate.destinationShown()
         #expect(gate.canOpen, "a late destinationShown re-locked a released map")
     }
 }
 
-/// The shape the REVEAL route actually produces, traced over six soak cycles:
-/// `idle -> presenting(reveal) -> idle`, never passing through `.open`, because
-/// that route has no "destination shown" hook on the map's side.
+/// The shape the PLAIN PUSH route produces: `idle -> presenting(plainPush) ->
+/// idle`, never passing through `.open`, because that route has no
+/// "destination shown" hook on the map's side.
 ///
 /// Pinned because it looks like a hole and is not: every state in that path
 /// answers `canOpen == false`, so the map is shut for the whole round trip, and
 /// the release happens exactly once when the map is genuinely frontmost.
 extension MapOpenGateTests {
 
-    @Test func aRevealThatNeverReportsItsDestinationIsStillShut() {
+    @Test func aPushThatNeverReportsItsDestinationIsStillShut() {
         var gate = MapOpenGate()
-        _ = gate.openBegan(.reveal)
+        _ = gate.openBegan(.plainPush)
         // No `destinationShown` — the route has no hook for it.
         #expect(!gate.canOpen)
         #expect(gate.mapIsInert)
@@ -169,7 +169,7 @@ extension MapOpenGateTests {
         // open the map with a feed still on screen.
         gate.dismissalBegan()
         gate.dismissalEnded(committed: false)
-        #expect(!gate.canOpen, "a cancelled reveal dismissal unlocked the map")
+        #expect(!gate.canOpen, "a cancelled close unlocked the map")
         // The one release it does get.
         gate.appearedAtRoot()
         #expect(gate.canOpen)

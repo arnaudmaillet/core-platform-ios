@@ -341,9 +341,9 @@ extension MapsViewController {
             self.debugGateAppearedAtRoot()
         }
         // ⚠️ SCHEDULED FROM HERE AND NOT FROM A LANDING CALLBACK, because only
-        // ONE of the three routes has one. `onDestinationShown` belongs to the
-        // hero's transition controller; a reveal and a plain push have no such
-        // hook on this side, and a soak that can only close a hero would stall
+        // ONE of the routes has one. `onDestinationShown` belongs to the
+        // hero's transition controller; a plain push has no such hook on this
+        // side, and a soak that can only close a hero would stall
         // on the first text marker it met — which is exactly what the first run
         // did.
         //
@@ -368,9 +368,9 @@ extension MapsViewController {
     /// finger could close it.
     ///
     /// The hero reports its own landing (`onDestinationShown` →
-    /// `destinationShown()` → `.open`). The reveal and the plain push have no
-    /// landing hook on this side (see `MapOpenGate.appearedAtRoot`: they sit in
-    /// `.presenting` for the whole round trip), so for those the landing is
+    /// `destinationShown()` → `.open`). The plain push has no landing hook on
+    /// this side (see `MapOpenGate.appearedAtRoot`: they sit in
+    /// `.presenting` for the whole round trip), so for it the landing is
     /// the stack itself: something other than the map on top and no push
     /// transition still running.
     private var soakFlightHasLanded: Bool {
@@ -399,9 +399,9 @@ extension MapsViewController {
     ///
     /// The hero gets `debugScriptedGrab` — one release below the threshold and
     /// one above it, so a cycle exercises BOTH dismissal outcomes rather than
-    /// only the happy path. The reveal and the plain push have no interactive
-    /// script on this side, so they are popped, which is the chevron's own path
-    /// through the same animator.
+    /// only the happy path. The plain push has no interactive script on this
+    /// side, so it is popped, which is the chevron's own path through the same
+    /// animator.
     private func closeSoakedFeed() {
         guard LaunchArgument.mapsSoak.isPassed() else { return }
         if let transition = activeTransition {
@@ -582,7 +582,7 @@ extension MapsViewController {
     /// `-text-swipe-demo`: drives the armed close from a script.
     func debugScriptCardCloseIfRequested(_ slide: InteractiveSlideDismissal) {
         // `-text-swipe-demo <peak>` (+ `-zoom-demo-grab-vertical` for the
-        // axis): the same script the reveal path honours, on the driver that
+        // axis): the same script the plain push honours, on the driver that
         // is otherwise unreachable — this grab only exists for a post the
         // viewer has PAGED to, and the simulator injects neither the paging
         // nor the drag. Pair with `-snap-start-index N` to settle on a text

@@ -381,15 +381,15 @@ struct SoundSheetTests {
         views(PostMetricLabel.self, in: root).first(where: isShown).map { $0.convert($0.bounds, to: root) }
     }
 
-    /// The tile at rest, drawn the way a twin draws it — synchronously.
+    /// The tile at rest, configured and laid out at `size`.
     private static func restingTile(
         _ tile: Sheet.Tile, size: CGSize = CGSize(width: 123, height: 164)
     ) throws -> SoundSheetTileCell {
-        let card = SoundSheetTileCell.makeStandIn(
-            for: tile, cover: tile.thumbnailURL == nil ? nil : UIImage(), size: size,
-            traits: UITraitCollection(userInterfaceStyle: .light)
-        )
-        return try #require(card.subviews.first as? SoundSheetTileCell)
+        let cell = SoundSheetTileCell(frame: CGRect(origin: .zero, size: size))
+        cell.configure(tile, pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
+        if tile.thumbnailURL != nil { cell.applyCover(UIImage()) }
+        UIView.performWithoutAnimation { cell.layoutIfNeeded() }
+        return cell
     }
 
     /// "Original" stands BOTTOM-leading on the foot, and the likes close the
@@ -570,57 +570,14 @@ struct SoundSheetTests {
         #expect(origin.frame(window) != lift, "a later close lands on the lift's ghost")
     }
 
-    /// A TEXT tile opens as a window out of the tile and closes back onto it
-    /// — For You's Following cards' arrangement — and a MEDIA tile keeps its
-    /// flight but carries the same window for a close from a words page.
-    @Test func everyTileCarriesItsWindowAndOnlyWordsOpenThroughIt() throws {
+    /// A TEXT tile has no picture to fly: it opens with the push (#3019).
+    @Test func aTextTileNeverFlies() throws {
         let controller = sheet(tiles: 3)
         try laidOut(controller)
         let text = Self.galleryPost("p1", kind: .text)
         let words = controller.heroOrigin(for: Self.tile(for: text), post: text, stream: [text], source: .sheet(.recent))
         #expect(words.hasHero == false, "a text tile has no picture to fly")
-        let window = try #require(words.textReveal, "a text tile opened with the plain push")
-        #expect(window.cornerRadius == SoundSheetTileCell.cornerRadius)
-        #expect(window.alignsPageToSource == false)
-        #expect(window.pageFit == .covering)
-        #expect(window.fill.map { Self.alpha(of: $0) } == 1, "the window's ground is see-through")
-
-        let photo = Self.galleryPost("p2", kind: .photo)
-        let media = controller.heroOrigin(for: Self.tile(for: photo), post: photo, stream: [photo], source: .sheet(.recent))
-        #expect(media.textReveal != nil, "a media tile paged onto words has nowhere to close")
-    }
-
-    /// The stand-in is the tile at both ends: on an OPAQUE ground (the tile's
-    /// own is translucent over the sheet), a picture filling the window as it
-    /// grows, words staying at the tile's size and wrap, centred.
-    @Test func aTilesStandInFillsWithAPictureAndKeepsItsWords() throws {
-        let size = CGSize(width: 120, height: 160)
-        let page = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let traits = UITraitCollection(userInterfaceStyle: .dark)
-
-        let words = SoundSheetTileCell.makeStandIn(
-            for: Self.tile(for: Self.galleryPost("t", kind: .text)), cover: nil, size: size, traits: traits
-        )
-        #expect(words.backgroundColor.map { Self.alpha(of: $0) } == 1)
-        #expect(words.layer.cornerRadius == SoundSheetTileCell.cornerRadius)
-        words.frame = page
-        words.layoutIfNeeded()
-        let wordsTwin = try #require(words.subviews.first)
-        #expect(wordsTwin.bounds.size == size, "the words re-wrapped at the window's size")
-        #expect(abs(wordsTwin.center.x - page.midX) < 0.5 && abs(wordsTwin.center.y - page.midY) < 0.5)
-
-        let picture = SoundSheetTileCell.makeStandIn(
-            for: Self.tile(for: Self.galleryPost("m", kind: .photo)), cover: UIImage(), size: size, traits: traits
-        )
-        picture.frame = page
-        picture.layoutIfNeeded()
-        #expect(try #require(picture.subviews.first).frame == page, "the picture did not fill the window")
-    }
-
-    private static func alpha(of color: UIColor) -> CGFloat {
-        var alpha: CGFloat = 0
-        color.getRed(nil, green: nil, blue: nil, alpha: &alpha)
-        return alpha
+        #expect(!SnapFeedOpening.flies(words, reducesMotion: false))
     }
 
     // MARK: - Order

@@ -916,23 +916,6 @@ public final class PostHistorySquareView: UIView {
         media.loadCover(post.thumbnailURL, pipeline: imagePipeline, item: post.id)
     }
 
-    /// The window's twin of a row's square: `post` with `cover` (the
-    /// picture the row showed), `side` points square.
-    public static func makeStandIn(for post: GalleryPost, cover: UIImage?, side: CGFloat) -> PostHistorySquareView {
-        let view = PostHistorySquareView()
-        view.frame = CGRect(x: 0, y: 0, width: side, height: side)
-        view.dress(for: post)
-        // A window wears its own corner: the twin fills it edge to edge.
-        view.layer.mask = nil
-        view.edge.isHidden = true
-        if post.kind != .text {
-            view.imageView.image = cover
-            view.imageView.alpha = 1
-        }
-        view.layoutIfNeeded()
-        return view
-    }
-
     private func dress(for post: GalleryPost) {
         let isText = post.kind == .text
         backgroundColor = PostGridTileCell.fillColor(for: post)
