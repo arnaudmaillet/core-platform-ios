@@ -482,6 +482,8 @@ struct ZoomFlight {
         #endif
 
         let chrome = destination?.zoomFlightChrome()
+        // Before the first frame, all of them at once (#3129).
+        if let destination { HeroGround.handOver(from: destination, to: chrome) }
         if let chrome {
             chrome.autoresizingMask = []
             chrome.bounds = CGRect(origin: .zero, size: pageFrame.size)

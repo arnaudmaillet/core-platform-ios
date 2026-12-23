@@ -20,8 +20,6 @@ import UIKit
 @MainActor
 protocol SnapAuthorBarHost: UIViewController {
     var arrivalModel: FeedItemDisplayModel? { get }
-    /// The arriving page wears media — a page not known yet does (#2651).
-    var arrivalHasMedia: Bool { get }
     var modelsByID: [PostID: FeedItemDisplayModel] { get }
     var viewModel: FeedViewModel { get }
     var imagePipeline: ImagePipeline { get }
@@ -29,8 +27,6 @@ protocol SnapAuthorBarHost: UIViewController {
     var flight: SnapFlightPhase { get }
     /// On screen, and no transition or flight owns the bar's items.
     var canAnimateBarItems: Bool { get }
-    /// The bars are being handed back to the screen underneath.
-    var isHandingChromeBack: Bool { get }
     /// The toolbar the pill's item stands in, its only writer.
     var toolbarComposer: SnapToolbarComposer { get }
     var commentsContentVC: UIViewController? { get }
@@ -46,7 +42,8 @@ protocol SnapAuthorBarHost: UIViewController {
     /// #2651's bars: the danmaku's width, read off the bars.
     var layoutBars: SnapLayoutBars { get }
     func presentSoundSheet()
-    func applyChromeTheme(hasMedia: Bool)
+    /// The bar has just hosted the pill: its glass exists (#3129).
+    func barGlassJoined()
     /// The navigation bar's trailing run as the bars stand.
     func engagedTrailingItems() -> [UIBarButtonItem]
     func applyTrailingNavItems(_ items: [UIBarButtonItem], animated: Bool)
@@ -99,17 +96,11 @@ final class SnapAuthorBar {
     /// told the pill before, so a fresh pill for a new author (#1791) is the
     /// same pill to the bar.
     func wireAuthorIdentityView(_ pill: SnapAuthorIdentityView) {
-        // ⚠️ THE BAR'S THEME, THE MOMENT ITS GLASS EXISTS (#1325). Every
-        // opening themed at appearance, and again alongside the push — but
-        // UIKit hosts the toolbar's items (and creates the glass container
-        // `toolbarGlassHost` themes) on ITS schedule, which on a shelf card's
-        // flight came after both: the bottom bar flew in light over a media
-        // post for its first frames (filmed by the owner) while a grid tile's
-        // did not. Themed when the pill joins the window, whatever the path.
-        pill.onDidMoveToWindow = { [weak self] in
-            guard let self, !self.host.isHandingChromeBack else { return }
-            self.host.applyChromeTheme(hasMedia: self.host.arrivalHasMedia)
-        }
+        // ⚠️ THE BAR'S THEME, THE MOMENT ITS GLASS EXISTS (#1325): UIKit hosts
+        // the bar's items, and creates the glass container the theme goes on,
+        // on ITS schedule — on a shelf card's flight after every lend, and the
+        // bottom bar flew in light over a media post (filmed by the owner).
+        pill.onDidMoveToWindow = { [weak self] in self?.host.barGlassJoined() }
         // A tap pushes the author's profile (#2594), on top of the post, as
         // the leftward swipe does; the viewer's own pill pushes theirs.
         pill.onAuthorTapped = { [weak self] id in

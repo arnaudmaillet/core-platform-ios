@@ -16,9 +16,12 @@ import Testing
 /// decides whether the feed answers it.
 struct SnapZoomForwardingTests {
     /// Requirements the screen answers on its own, not through the
-    /// collaborator: a constant, and the flag whoever pushes the screen sets
-    /// (`SnapFlightPhase`).
-    static let answeredInPlace: Set<String> = ["concealsAppTabBar", "zoomOwnsInteractiveDismissal"]
+    /// collaborator: a constant, the flag whoever pushes the screen sets
+    /// (`SnapFlightPhase`), and the page's ground and the bars that wear it,
+    /// both the screen's own (#3129).
+    static let answeredInPlace: Set<String> = [
+        "concealsAppTabBar", "zoomOwnsInteractiveDismissal", "zoomGround", "zoomWearGround",
+    ]
 
     /// Requirements the screen leaves to the protocol's default. Empty: it
     /// answers every one. Adding a name here is a decision, not a fix.

@@ -720,13 +720,9 @@ final class SnapFeedViewController: UIViewController {
         // Re-borrow the bars for whatever page is settled: they are shared,
         // and anything pushed on top has since reset them.
         //
-        // ⚠️ THE ARRIVING PAGE, NOT ONLY THE ACTIVE ONE (the owner, on a
-        // device, 2026-10-15): a feed pushed fresh with a seed — a For You
-        // rail card's hero — has no active page until its first layout, so
-        // the bars flew in LIGHT over a media post and turned dark after.
-        // The seed says what arrives; a media page wears dark bars from the
-        // push's first frame, a text page the page's.
-        // A page not known yet is a media post (`arrivalHasMedia`, #2651).
+        // ⚠️ THE ARRIVING PAGE, NOT ONLY THE ACTIVE ONE (the owner, 2026-10-15):
+        // a feed pushed fresh has no active page until its first layout. Its
+        // seed says what arrives, and what is unknown is media (`arrivalHasMedia`).
         applyChromeTheme(hasMedia: arrivalHasMedia)
         // Again inside the push, once UIKit has hosted the toolbar's
         // items: their glass container did not exist a moment ago.
@@ -2109,10 +2105,6 @@ final class SnapFeedViewController: UIViewController {
         }
     }
 
-    /// A grab is undecided: nothing re-themes or hands back meanwhile
-    /// (`SnapChromeThemeLender`).
-    var isHandingChromeBack: Bool { chromeThemeLender.isHandingChromeBack }
-
     /// Hands every lent style back — to `nav`'s bars, or the stack's
     /// (`SnapChromeThemeLender`).
     func releaseChromeTheme(from nav: UINavigationController? = nil) {
@@ -2180,6 +2172,10 @@ extension SnapFeedViewController: ZoomTransitionDestination {
     public func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming? {
         zoomDestination.zoomPageFraming(sourcePicture: sourcePicture)
     }
+
+    // The page's ground, where the screen declares `.media` (#3129); the bars.
+    public var zoomGround: ScreenGround { arrivalHasMedia ? .media : .content }
+    public func zoomWearGround(_ ground: ScreenGround) { applyChromeTheme(hasMedia: ground == .media) }
 
     public func zoomFlightChrome() -> UIView? {
         zoomDestination.zoomFlightChrome()

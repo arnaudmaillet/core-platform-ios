@@ -885,12 +885,12 @@ final class SnapChromeView: UIView {
         mediaStrip.pageAspects = model.mediaPages.enumerated().map { index, page in
             CGFloat(index == 0 ? (model.headAspectRatio ?? page.aspectRatio) : page.aspectRatio)
         }
-        // ⚠️ THE CHROME CARRIES ITS OWN THEME (#683). The live cell's content
-        // view is themed when it joins a window, and the hero flight's (media)
-        // replica never was: the like pill and the sound bubble flew as LIGHT
-        // glass with dark ink, and turned dark at the landing. A text page's
-        // inherits its cell's, a dark reader's included (#2879).
-        overrideUserInterfaceStyle = SnapChromeTheme.style(hasMedia: hasMedia, reader: .followsPage)
+        // ⚠️ THE CHROME CARRIES ITS OWN THEME (#683), a text page's its cell's,
+        // a dark reader's included (#2879). A flight's replica wears the ground
+        // the hero hands it, whatever hydrates it (`HeroGround`, #3129).
+        if !shortcutRail.isFlightReplica {
+            overrideUserInterfaceStyle = SnapChromeTheme.style(hasMedia: hasMedia, reader: .followsPage)
+        }
         actionColumn.applyColumnStyle()
         scrimView.isHidden = !hasMedia
         // Set the timestamp before the caption so the caption's didSet

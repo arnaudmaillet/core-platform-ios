@@ -1,4 +1,5 @@
 import CoreNavigation
+import DesignSystem
 import UIKit
 
 /// The two-sided contract for a hero/zoom transition: a thumbnail on one screen
@@ -419,6 +420,23 @@ public protocol ZoomTransitionDestination: FlightDestination, ZoomArrivalLiveMed
     /// only one anyone gets (`ZoomExistentialDispatchTests` guards it).
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming?
 
+    /// What the page this flight opens, or closes, stands on (#3129): the
+    /// hero reads it once, before its first frame, and hands it to every
+    /// participant (`HeroGround`, which lists them). Per page: a screen that
+    /// pages between a photograph and words answers for the one it shows, or
+    /// is about to.
+    ///
+    /// Default: the ground the screen declares (`GroundedScreen`).
+    var zoomGround: ScreenGround { get }
+
+    /// Dresses the chrome this screen borrows — the stack's bars, the status
+    /// bar — for `ground`, now: called while the flight stages, on a present
+    /// and on a close. A screen that has already given that chrome back
+    /// leaves it alone.
+    ///
+    /// Default: nothing, for a screen that borrows none.
+    func zoomWearGround(_ ground: ScreenGround)
+
     /// A fresh, *inert*, full-bleed replica of the active page's chrome
     /// (scrim, caption, engagement rail — page content only, never navigation
     /// bar chrome, which stays real and static above the flight), configured
@@ -637,6 +655,8 @@ public extension ZoomTransitionDestination {
     var zoomGrabCarriesLiveInterface: Bool { false }
     var zoomDestinationMediaIsRendering: Bool { true }
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming? { nil }
+    var zoomGround: ScreenGround { (self as? any GroundedScreen)?.ground ?? .content }
+    func zoomWearGround(_ ground: ScreenGround) {}
     func zoomVerticalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { true }
     func zoomHorizontalDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { true }
     func zoomUpwardDismissalPermitted(at location: CGPoint, in view: UIView) -> Bool { false }

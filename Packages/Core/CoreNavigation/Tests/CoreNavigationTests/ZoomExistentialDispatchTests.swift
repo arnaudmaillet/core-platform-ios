@@ -1,3 +1,4 @@
+import DesignSystem
 import Testing
 import UIKit
 @testable import CoreNavigation
@@ -49,7 +50,7 @@ struct ZoomExistentialDispatchTests {
         ])
     }
 
-    // MARK: - Destination (16 defaulted members)
+    // MARK: - Destination (18 defaulted members)
 
     @Test func everyDefaultedDestinationMemberDispatchesDynamically() {
         let spy = SpyDestination()
@@ -79,12 +80,14 @@ struct ZoomExistentialDispatchTests {
         #expect(destination.zoomPageFraming(sourcePicture: nil)?.mediaAspect == spy.framingAspect)
         #expect(destination.zoomArrivalLiveMediaSurface() === spy.arrival)
         destination.zoomArrivalDidCross(0.5)
+        #expect(destination.zoomGround == .media)
+        destination.zoomWearGround(.media)
 
         #expect(spy.calls == [
             "kind", "contentReady", "ownsDismissal", "carriesLiveInterface", "concealsTabBar", "mediaRendering",
             "verticalPermitted", "horizontalPermitted", "mirror", "donate",
             "reclaim", "adopt", "willBegin", "startMedia", "willDepart", "prepareForPresentation", "dismissState", "park",
-            "framing", "arrival", "cross",
+            "framing", "arrival", "cross", "ground", "wearGround",
         ])
     }
 
@@ -195,6 +198,8 @@ private final class SpyDestination: NSObject, ZoomTransitionDestination {
     func zoomPageFraming(sourcePicture: UIImage?) -> ZoomPageFraming? {
         calls.append("framing"); return ZoomPageFraming(mediaAspect: framingAspect, backdrop: .black)
     }
+    var zoomGround: ScreenGround { calls.append("ground"); return .media }
+    func zoomWearGround(_ ground: ScreenGround) { calls.append("wearGround") }
 }
 
 private final class SpyCard: UIView, ZoomFlightCard {

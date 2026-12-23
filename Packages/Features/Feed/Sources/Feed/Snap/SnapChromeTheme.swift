@@ -1,5 +1,6 @@
 import DesignSystem
 import LaunchArguments
+import Transitions
 import UIKit
 
 /// The full-screen reader's theme (#2879, the owner 2026-12-12): whether
@@ -86,7 +87,9 @@ enum SnapReaderTheme: Equatable {
 /// A dark reader (`SnapReaderTheme.dark`, #2879) pins both kinds dark.
 enum SnapChromeTheme {
     static func style(hasMedia: Bool, reader: SnapReaderTheme) -> UIUserInterfaceStyle {
-        hasMedia || reader == .dark ? .dark : .unspecified
+        // The hero's own rule (`ScreenGround.chromeStyle`), so a flight and the
+        // page it lands on cannot disagree.
+        reader == .dark ? .dark : (hasMedia ? ScreenGround.media : .content).chromeStyle
     }
 
     /// The same rule for something INSIDE a screen that may itself be pinned.
@@ -166,6 +169,7 @@ final class SnapChromeThemeLender {
         // landing after the hand-back re-styled the presenter's bars, and
         // nothing handed them back again. Undecided grab: wait (#1325).
         guard !isHandingChromeBack, !hasHandedChromeBack else { return }
+        lentMedia = hasMedia
         let style = SnapChromeTheme.style(hasMedia: hasMedia, reader: readerTheme)
         // In one frame, not dissolved like the bars: the variants differ by
         // one half-opacity layer over 62pt.
@@ -205,7 +209,33 @@ final class SnapChromeThemeLender {
         nav.toolbar.updateTraitsIfNeeded()
         host?.updateTraitsIfNeeded()
         self.host.overrideUserInterfaceStyle = style
+        (nav as? ChevronBackNavigationController)?.lentStatusBarStyle = Self.statusBarInk(on: nav.navigationBar)
     }
+
+    /// The status bar's ink over chrome of `bar`'s look (#3129), said
+    /// outright.
+    ///
+    /// ⚠️ `.default` LEAVES IT TO UIKIT, WHICH READS WHAT IS DRAWN UNDER EACH
+    /// HALF and turns it once that has settled: filmed on iOS 27.2, the clock
+    /// stayed black over an arriving video for 0.3 s after the card had
+    /// passed under it, the battery for 0.2 s.
+    private static func statusBarInk(on bar: UINavigationBar) -> UIStatusBarStyle {
+        bar.traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
+    }
+
+    /// The look lent now, taken by glass UIKit made after the lend (#3129).
+    ///
+    /// ⚠️ NOTHING IS DECIDED HERE. The bar hosts an item on UIKit's schedule:
+    /// during a push, after every lend; at a settle, whenever the run
+    /// changes. Read again from the page, the look could turn between two
+    /// pages, a change of its own beside the settle's one (#3090).
+    func extendToNewGlass() {
+        guard let lentMedia else { return }
+        applyChromeTheme(hasMedia: lentMedia)
+    }
+
+    /// What `applyChromeTheme` last lent for; nil once handed back.
+    private var lentMedia: Bool?
 
     /// The view that hosts the toolbar items' glass: the ancestor of one of
     /// this screen's own toolbar views that sits directly under the navigation
@@ -220,7 +250,7 @@ final class SnapChromeThemeLender {
     /// toolbar and nothing else.
     ///
     /// Nil while no item has been hosted yet (early in a presentation); the
-    /// theme is re-applied once the screen has appeared. If UIKit ever hosts
+    /// theme is extended there as one is (`extendToNewGlass`). If UIKit ever hosts
     /// the items inside `UIToolbar` again, the walk lands on the toolbar,
     /// which is overridden anyway.
     ///
@@ -288,14 +318,20 @@ final class SnapChromeThemeLender {
         let nav = nav ?? host.navigationController ?? lentChromeNavigation
         hasHandedChromeBack = true
         lentChromeNavigation = nil
-        themedToolbarGlassHost?.overrideUserInterfaceStyle = .unspecified
+        lentMedia = nil
+        // Pushed down now, as it was lent (#2655): left to the bars' next
+        // layout, each turned in a frame of its own (#3129).
+        let borrowed: [UIView?] = [themedToolbarGlassHost, nav?.toolbar, nav?.navigationBar]
+        for bar in borrowed {
+            bar?.overrideUserInterfaceStyle = .unspecified
+            bar?.updateTraitsIfNeeded()
+        }
         themedToolbarGlassHost = nil
-        nav?.toolbar.overrideUserInterfaceStyle = .unspecified
-        nav?.navigationBar.overrideUserInterfaceStyle = .unspecified
         host.overrideUserInterfaceStyle = .unspecified
         statusBarBlur?.returnStyle(from: host)
         styledBottomEdgeBlur?.returnStyle(from: host)
         styledBottomEdgeBlur = nil
+        (nav as? ChevronBackNavigationController)?.lentStatusBarStyle = nil
     }
 
     /// The window's status-band blur, which wears the settled page's style
