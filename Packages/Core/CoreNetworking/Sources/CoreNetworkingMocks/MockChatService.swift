@@ -477,10 +477,14 @@ public final class MockChatService: @unchecked Sendable {
         let publishers = members.filter { $0.role == .owner || $0.role == .admin }.map(\.profileID)
         let lines: [(String, String, Int64)]
         switch (id, book.kind(of: id)) {
+        // Runs among people taking turns (#3029): a driver's two lines, the
+        // viewer's two, a member's two.
         case ("grp-hike", _):
             lines = [(pick(0), "Forecast says clear until noon ☀️", 180), (pick(1), "I can drive, room for three", 175),
-                     (viewer, "Perfect, meet at the station at 7?", 170), (pick(2), "7 works", 160),
-                     (pick(1), "Bringing the good coffee", 30), (pick(3), "See you there 🥾", 12)]
+                     (pick(1), "Leaving from the north side", 174),
+                     (viewer, "Perfect, meet at the station at 7?", 170), (viewer, "I'll bring the map", 169),
+                     (pick(2), "7 works", 160), (pick(1), "Bringing the good coffee", 30),
+                     (pick(3), "Boots are still drying 😅", 14), (pick(3), "See you there 🥾", 12)]
         case ("grp-studio", _):
             lines = [(pick(0), "New paper arrived", 300), (viewer, "Finally!", 290), (pick(1), "Test prints tomorrow?", 45)]
         case ("grp-printfair", _):

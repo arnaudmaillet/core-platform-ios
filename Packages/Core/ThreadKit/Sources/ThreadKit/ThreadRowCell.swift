@@ -21,11 +21,16 @@ import VoiceKitUI
 ///    reply in a conversation (#753);
 ///  - an optional photo or video under it, for a conversation's media
 ///    message (#681);
-///  - an optional shared post under it (#2720).
+///  - an optional shared post under it (#2720);
+///  - its place in a conversation's run (#3029, `setRun`).
 public final class ThreadRowCell: UICollectionViewCell {
     /// The platter's margin around the row's content when lifted.
     public static let liftPadding: CGFloat = Spacing.sm
     public static let liftCornerRadius: CGFloat = 16
+    /// The gap under a row whose run goes on (#3029): tight, so a run reads
+    /// as one block. Between runs, and under every comment, `Spacing.lg`.
+    public static let runSpacing: CGFloat = Spacing.xs
+    public static let rowSpacing: CGFloat = Spacing.lg
 
     public let row = CommentRowView(installsContextMenu: false)
     /// A media message's photo or video (#681); hidden otherwise.
@@ -37,6 +42,12 @@ public final class ThreadRowCell: UICollectionViewCell {
     private let liftPlate = UIView()
     private let quoteView = ThreadQuoteView(indented: false)
     private let stack = UIStackView()
+    /// The plate's bottom: where the gap under the row is set (`setRun`).
+    private var plateBottom: NSLayoutConstraint?
+    /// The name line spoken for a run's row whose line is not drawn (#3029).
+    private lazy var spokenHeader = SpokenHeaderElement(accessibilityContainer: liftPlate, label: row.headerTextLabel)
+    /// Where the row stands in its run; `.alone` for every comment.
+    public private(set) var runPosition: ThreadRunPosition = .alone
 
     private var selection: SelectableTextOverlay?
 
@@ -74,11 +85,13 @@ public final class ThreadRowCell: UICollectionViewCell {
         // the row's own frame lands exactly where `CommentCell` puts it, and
         // only the lift sees the margin.
         let pad = Self.liftPadding
+        let plateBottom = liftPlate.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Self.rowSpacing + pad)
+        self.plateBottom = plateBottom
         NSLayoutConstraint.activate([
             liftPlate.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: -pad),
             liftPlate.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: pad),
             liftPlate.topAnchor.constraint(equalTo: contentView.topAnchor, constant: -pad),
-            liftPlate.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Spacing.lg + pad),
+            plateBottom,
             stack.leadingAnchor.constraint(equalTo: liftPlate.leadingAnchor, constant: pad),
             stack.trailingAnchor.constraint(equalTo: liftPlate.trailingAnchor, constant: -pad),
             stack.topAnchor.constraint(equalTo: liftPlate.topAnchor, constant: pad),
@@ -101,6 +114,7 @@ public final class ThreadRowCell: UICollectionViewCell {
         super.prepareForReuse()
         // Back to a comment, with nothing pending — see the row's own.
         row.prepareForReuse()
+        setRun(.alone)
         accessibilityValue = nil
         endTextSelection()
         setQuote(nil)
@@ -200,6 +214,33 @@ public final class ThreadRowCell: UICollectionViewCell {
         row.playDisappear(in: contentView, completion: completion)
     }
 
+    // MARK: - The run (#3029)
+
+    /// Places the row in its conversation's run. The first row draws the face
+    /// and the name line; the others draw neither, their content at the
+    /// text's leading edge, and a row with nothing but a photo, a voice or a
+    /// shared post leaves the row out, so that content stands at the top.
+    /// Under a row whose run goes on, the gap is the run's.
+    ///
+    /// Call it LAST in a configure: whether the row has anything to draw is
+    /// read from what it was configured with.
+    public func setRun(_ position: ThreadRunPosition) {
+        runPosition = position
+        row.setRunHeader(shown: position.drawsHeader)
+        row.isHidden = !position.drawsHeader && !row.drawsContentBelowHeader
+        let gap = position.isFollowedInRun ? Self.runSpacing : Self.rowSpacing
+        plateBottom?.constant = Self.liftPadding - gap
+        // Grouping is visual only: VoiceOver still hears who wrote the
+        // message and when, before what it says.
+        liftPlate.accessibilityElements = position.drawsHeader ? nil : [spokenHeader, stack]
+    }
+
+    /// What VoiceOver reads first on a run's row whose name line is not
+    /// drawn, nil on a row that draws it. Tests.
+    public var spokenRunHeader: String? {
+        runPosition.drawsHeader ? nil : spokenHeader.accessibilityLabel
+    }
+
     // MARK: - Quote
 
     /// A voice message stands right under the name line, beside the avatar,
@@ -275,6 +316,39 @@ public final class ThreadRowCell: UICollectionViewCell {
     /// Whether a touch on `view` belongs to the selection in progress.
     public func selectionContains(_ view: UIView?) -> Bool {
         selection?.contains(view) ?? false
+    }
+}
+
+/// The name line of a run's row, spoken where it is not drawn (#3029): read
+/// live from the row's header label, which the row configures as ever, and
+/// standing where the line would.
+private final class SpokenHeaderElement: UIAccessibilityElement {
+    private weak var label: UILabel?
+
+    init(accessibilityContainer container: UIView, label: UILabel) {
+        self.label = label
+        super.init(accessibilityContainer: container)
+        accessibilityTraits = .staticText
+    }
+
+    override var accessibilityLabel: String? {
+        get { label?.accessibilityLabel ?? label?.text }
+        set { _ = newValue }
+    }
+
+    override var accessibilityFrame: CGRect {
+        get {
+            guard let container = accessibilityContainer as? UIView else { return .zero }
+            let pad = ThreadRowCell.liftPadding
+            let column = CommentRowView.avatarSize(for: container.traitCollection) + CommentRowView.avatarGap
+            let line = CGRect(
+                x: pad + column, y: pad,
+                width: max(container.bounds.width - 2 * pad - column, 1),
+                height: CommentRowView.nameLineHeight(for: container.traitCollection)
+            )
+            return UIAccessibility.convertToScreenCoordinates(line, in: container)
+        }
+        set { _ = newValue }
     }
 }
 
