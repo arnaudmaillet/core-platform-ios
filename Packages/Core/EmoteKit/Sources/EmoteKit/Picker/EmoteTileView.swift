@@ -86,7 +86,7 @@ public final class EmoteTileView: UIView {
         // (`playsAsContent`). Dropped with the tile.
         for name in EmoteMotion.policyNotifications {
             NotificationCenter.default.addObserver(
-                self, selector: #selector(policyMayHaveChanged), name: name, object: nil
+                self, selector: #selector(policyNotified), name: name, object: nil
             )
         }
         player.isHidden = true
@@ -165,11 +165,18 @@ public final class EmoteTileView: UIView {
     /// The policy the tile was last dressed under.
     private var dressedPolicy: AnimatedIconView.MotionPolicy?
 
+    /// ⚠️ NONISOLATED: iOS posts the phone's heat changing off the main
+    /// thread, and a main-actor selector traps there (the same trap crashed
+    /// the map's faces on 2026-12-23). Internal for tests.
+    @objc nonisolated func policyNotified() {
+        Task { @MainActor [weak self] in self?.policyMayHaveChanged() }
+    }
+
     /// Reduce Motion, Low Power Mode or Animate Emojis changed: a
     /// tile on screen whose owner does not re-dress it does so itself.
     /// Internal for tests, which call it rather than post a process-wide
     /// notification every live emote of a parallel suite would hear.
-    @objc func policyMayHaveChanged() {
+    func policyMayHaveChanged() {
         guard !playsAsContent, window != nil, let emote, let engine,
               EmoteMotion.policy != dressedPolicy else { return }
         configure(emote, engine: engine, prefersAnimation: prefersAnimation, playing: isPlaying)

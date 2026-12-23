@@ -275,6 +275,22 @@ struct EmoteKeyboardMotionTests {
         withExtendedLifetime(engine) {}
     }
 
+    /// iOS posts the phone's heat changing from a thread of its own: the
+    /// tile's selector must take it there. Sent to this tile alone.
+    @Test func theHeatChangingOffTheMainThreadNeverTraps() async throws {
+        let engine = warmEngine()
+        let (hosted, window) = try hostedTile(engine, asContent: false)
+        defer { window.isHidden = true }
+        nonisolated(unsafe) let tile = hosted
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                _ = tile.perform(#selector(EmoteTileView.policyNotified))
+                done.resume()
+            }
+        }
+        withExtendedLifetime(engine) {}
+    }
+
     /// A change while the strip shows re-dresses its tiles in place: Low
     /// Power on stills them, off plays them again.
     @Test func theQueryStripFollowsAChangeInPlace() throws {

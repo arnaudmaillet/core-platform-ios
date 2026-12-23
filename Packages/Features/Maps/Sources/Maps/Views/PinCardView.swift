@@ -877,9 +877,9 @@ final class PinCardView: UIView {
         }
     }
 
-    /// Reduce Motion, Animate Emojis or Low Power Mode changed.
-    @objc private func emotePolicyMayHaveChanged() {
-        iconFaceView.playbackPolicy = EmoteMapIcons.playbackPolicy
+    /// ⚠️ NONISOLATED: iOS posts the phone's heat off the main thread; a main-actor selector traps there (12-23).
+    @objc nonisolated func emotePolicyMayHaveChanged() {
+        Task { @MainActor [weak self] in self?.iconFaceView.playbackPolicy = EmoteMapIcons.playbackPolicy }
     }
 
     var debugIconPlaybackPolicy: AnimatedIconView.MotionPolicy? { iconFaceView.playbackPolicy }
