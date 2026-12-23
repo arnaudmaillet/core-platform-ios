@@ -44,9 +44,21 @@ extension AppContainer {
         )
     }
 
+    /// What the map asks of a country: with `-economy`, what the account
+    /// opened; while the economy is paused (#3097), every country is open, to
+    /// members and guests, on the mock and on the fleet. (Until
+    /// backend#1013, the fleet still withholds some countries' posts: the
+    /// country is open there, without them.)
+    var mapCountryAccess: (any CountryAccess)? {
+        Economy.isOn ? countryAccess : OpenCountryAccess(locator: currentCountry)
+    }
+
     /// The countries' standings and unlocks: the mock's (`makeMockCountryAccess`),
-    /// nil on a real backend, which carries no unlocks yet.
+    /// nil on a real backend, which carries no unlocks yet, and while the
+    /// economy is paused (#3097): nothing reads, seeds or lists the unlocks,
+    /// and there is no Shop to sell them.
     func makeCountryAccess() -> CountryAccessService? {
+        guard Economy.isOn else { return nil }
         #if MOCK_BACKEND
         if environment == .mock { return makeMockCountryAccess() }
         #endif
@@ -131,7 +143,7 @@ extension AppContainer {
             // failed.
             iconCatalog: Self.mapIconProvider,
             previewCatalog: Self.mapPreviewProvider,
-            countryAccess: countryAccess,
+            countryAccess: mapCountryAccess,
             stakePacks: stakePacks,
             profileItems: profileItems,
             // A guest has no people: no favourites dock, no Friends / Following.
