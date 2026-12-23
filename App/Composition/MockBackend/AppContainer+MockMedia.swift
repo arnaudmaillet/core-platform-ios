@@ -20,21 +20,30 @@ extension AppContainer {
         // Scheme-routing, not plain placeholder: under `-rich-media` the
         // avatars are real `https://` photographs beside the `mock://`
         // assets, and each has to reach the right fetcher.
-        SchemeRoutingImageFetcher(
-            placeholder: PlaceholderImageFetcher(bundledPhoto: { MockPhotoCatalog.shared.fileURL(forPhoto: $0) }),
-            preferred: Self.bakedPreviewPoster,
+        // What the viewer uploaded is served from its own file (#3132).
+        let uploads = mockBackend.blobStore
+        return SchemeRoutingImageFetcher(
+            placeholder: PlaceholderImageFetcher(bundledPhoto: {
+                MockPhotoCatalog.shared.fileURL(forPhoto: $0) ?? uploads.picture(for: $0)
+            }),
+            preferred: { await Self.bakedPreviewPoster($0, uploads: uploads) },
             preferredClaims: Self.claimsBakedPoster
         )
     }
 
-    /// Mock mode synthesizes deterministic clips for `mock://video/…` URLs.
+    /// Mock mode plays the corpus's bundled clips and what the viewer uploaded
+    /// (#3132), and synthesizes deterministic clips for any other
+    /// `mock://video/…` URL.
     func makeMockVideoSource() -> any VideoSource {
+        let uploads = mockBackend.blobStore
         #if DEBUG
         if Self.servesRemoteClips {
-            return PlaceholderVideoFetcher(bundledClip: { Self.remoteClip(for: $0) })
+            return PlaceholderVideoFetcher(bundledClip: { uploads.clip(for: $0) ?? Self.remoteClip(for: $0) })
         }
         #endif
-        return PlaceholderVideoFetcher(bundledClip: { MockClipCatalog.shared.fileURL(forVideo: $0) })
+        return PlaceholderVideoFetcher(bundledClip: {
+            uploads.clip(for: $0) ?? MockClipCatalog.shared.fileURL(forVideo: $0)
+        })
     }
 
     /// Resolves `mock://preview/<clip>` from the map's own preview catalogue.
@@ -49,13 +58,13 @@ extension AppContainer {
     /// pipeline caches the result by URL, so the cost is four clips' worth of
     /// decode over a session rather than one per post.
     @MainActor
-    private static func bakedPreviewPoster(_ url: URL) async -> Data? {
+    private static func bakedPreviewPoster(_ url: URL, uploads: MockBlobStore) async -> Data? {
         let text = url.absoluteString
         // A clip with no baked sheet still has a first frame — its own. Decoded
         // from the asset rather than substituted with a stock photograph, which
         // is the whole point of both schemes.
         if let source = MockMediaFixtures.frameZeroSource(of: text) {
-            return await frameZero(ofClipAt: source)
+            return await frameZero(ofClipAt: source, uploads: uploads)
         }
         guard text.hasPrefix(MockMediaFixtures.previewPosterScheme) else { return nil }
         // ⚠️ THE PATH, NOT THE REST OF THE STRING. The map stamps its pin URLs
@@ -100,10 +109,11 @@ extension AppContainer {
         return MockMediaFixtures.frameZeroSource(of: text) != nil || text.hasPrefix(MockMediaFixtures.previewPosterScheme)
     }
 
-    private nonisolated static func frameZero(ofClipAt source: String) async -> Data? {
+    private nonisolated static func frameZero(ofClipAt source: String, uploads: MockBlobStore) async -> Data? {
         guard let named = URL(string: source) else { return nil }
-        // A bundled clip (`mock://video/<clip>`) is read from its file (#1850).
-        let url = MockClipCatalog.shared.fileURL(forVideo: named) ?? named
+        // A bundled clip (`mock://video/<clip>`) is read from its file (#1850),
+        // and an uploaded one from its own (#3132).
+        let url = MockClipCatalog.shared.fileURL(forVideo: named) ?? uploads.clip(for: named) ?? named
         let work = Task.detached(priority: .utility) { () -> Data? in
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true

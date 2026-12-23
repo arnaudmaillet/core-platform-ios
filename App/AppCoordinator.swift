@@ -266,12 +266,13 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
                 try? await Task.sleep(for: .seconds(2))
                 await composer.publish(image: Self.demoImage(), caption: "Shipped M4: photo upload + compose 🚀")
             }
-            // Same, for the video path: synthesize a source clip and run it
-            // through export → upload → publish → optimistic local playback.
+            // Same, for the video path: one of the corpus's clips, with its
+            // sound (a synthesized one without the bundle), through export →
+            // upload → publish, then played from what was uploaded (#3132).
             if composeVideoDemo {
                 try? await Task.sleep(for: .seconds(2))
-                if let source = try? await PlaceholderVideoFetcher()
-                    .playableURL(for: URL(string: "mock://video/demo?w=720&h=1280")!) {
+                let clips = PlaceholderVideoFetcher(bundledClip: { MockClipCatalog.shared.fileURL(forVideo: $0) })
+                if let source = try? await clips.playableURL(for: URL(string: "mock://video/clip-209?w=720&h=1280")!) {
                     await composer.publish(videoAt: source, caption: "My first video post 🎬")
                 }
             }

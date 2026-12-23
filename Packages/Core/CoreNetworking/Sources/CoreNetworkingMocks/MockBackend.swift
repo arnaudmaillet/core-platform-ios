@@ -58,7 +58,8 @@ public struct MockBackend: Sendable {
         groupGoesPrivateAfter: TimeInterval? = nil,
         seedsSharedPosts: Bool = false,
         previewSheets: [String] = [],
-        placeAreas: PostPlaceAreas = MockWorldSeed.placeAreas
+        placeAreas: PostPlaceAreas = MockWorldSeed.placeAreas,
+        uploads: URL? = nil
     ) {
         // The world beyond France (`MockWorldSeed`) rides the same decision
         // as the European seed: it is what the map's places are for.
@@ -66,7 +67,7 @@ public struct MockBackend: Sendable {
             MockSocialDataset(postCount: $0, mediaCatalog: mediaCatalog, seedsWorld: seedsMapHierarchy)
         } ?? MockSocialDataset(mediaCatalog: mediaCatalog, seedsWorld: seedsMapHierarchy)
         let counterStore = MockCounterStore(dataset: dataset)
-        let blobStore = MockBlobStore()
+        let blobStore = MockBlobStore(directory: uploads)
         let postStore = MockPostStore()
         // `-mock-account-restricted` puts one active restriction on the viewer's
         // account, so Settings → Account Status can be seen in both states;

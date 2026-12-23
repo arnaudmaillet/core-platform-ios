@@ -4,100 +4,6 @@ import CoreModels
 import CoreNetworking
 import Foundation
 
-/// Shared store for in-flight and committed mock assets, plus the uploaded
-/// bytes. The mock upload transport writes here; MockMediaService reads here
-/// on commit/resolve — the same split the real system has between the object
-/// store and the media service.
-public final class MockBlobStore: @unchecked Sendable {
-    struct AssetRecord {
-        var ownerID: String
-        var mimeType: String
-        var declaredSize: UInt64
-        var sha256: String
-        var state: Media_V1_AssetState
-        var bytes: Data?
-    }
-
-    private let lock = NSLock()
-    private var assets: [String: AssetRecord] = [:]
-    /// The asset each (owner, idempotency key) reserved (#795).
-    private var assetsByKey: [String: String] = [:]
-
-    public init() {}
-
-    /// How many assets have been reserved — what a test counts to tell a
-    /// replayed upload from a second one (#795).
-    public var assetCount: Int { lock.withLock { assets.count } }
-
-    /// What a ticket request reserved (#795).
-    enum Reservation {
-        /// A new asset.
-        case fresh(String)
-        /// The asset an earlier ticket under the same key reserved.
-        case replay(String)
-        /// The key was used before for DIFFERENT content.
-        case conflict
-    }
-
-    /// Reserves an asset — or, under an idempotency key an earlier ticket
-    /// already used for this owner, answers with THAT asset, reserving
-    /// nothing (#795).
-    ///
-    /// ⚠️ **ONE KEY, ONE CONTENT.** A key replayed with another SHA-256 is
-    /// refused (`conflict`), never answered with the first asset: that would
-    /// hand back the OLD bytes for a picture the caller has since changed.
-    /// The client keys on the content too (`MediaAssetUploader.wireKey`), so
-    /// this only fires for a caller that does not.
-    ///
-    /// ⚠️ **LOOKUP AND RESERVATION ARE ONE CRITICAL SECTION.** Two tickets
-    /// racing under one key must not both miss and reserve two assets — the
-    /// very duplicate the key exists to prevent.
-    func reserve(
-        ownerID: String, mimeType: String, size: UInt64, sha256: String, idempotencyKey: String
-    ) -> Reservation {
-        lock.withLock {
-            let keyed = idempotencyKey.isEmpty ? nil : ownerID + "\u{1F}" + idempotencyKey
-            if let keyed, let assetID = assetsByKey[keyed], let record = assets[assetID] {
-                return record.sha256 == sha256 ? .replay(assetID) : .conflict
-            }
-            let assetID = "asset-\(UUID().uuidString.prefix(12))"
-            assets[assetID] = AssetRecord(
-                ownerID: ownerID, mimeType: mimeType, declaredSize: size,
-                sha256: sha256, state: .mediaAssetStatePending, bytes: nil
-            )
-            if let keyed { assetsByKey[keyed] = assetID }
-            return .fresh(assetID)
-        }
-    }
-
-    /// Stages the bytes. The asset stays PENDING until its commit, as on the
-    /// fleet; a finalised asset keeps the bytes it was committed with (a
-    /// replayed ticket's second PUT changes nothing).
-    func putBytes(_ data: Data, assetID: String) -> Bool {
-        lock.withLock {
-            guard let record = assets[assetID] else { return false }
-            if record.state == .mediaAssetStatePending { assets[assetID]?.bytes = data }
-            return true
-        }
-    }
-
-    /// Idempotent like media.v1's (`commit_upload.rs`): an asset already
-    /// past pending is returned unchanged.
-    func commit(assetID: String) -> AssetRecord? {
-        lock.withLock {
-            guard var record = assets[assetID], record.bytes != nil else { return nil }
-            guard record.state == .mediaAssetStatePending else { return record }
-            record.state = .mediaAssetStateReady
-            assets[assetID] = record
-            return record
-        }
-    }
-
-    func record(for assetID: String) -> AssetRecord? {
-        lock.withLock { assets[assetID] }
-    }
-}
-
 /// In-process upload transport: parses the asset id from the mock ticket URL
 /// (`mock://upload/{asset_id}`) and deposits the bytes in the shared blob
 /// store, returning a synthetic ETag — standing in for the object-store PUT.
@@ -111,6 +17,20 @@ public struct MockMediaUploadTransport: MediaUploadTransport {
     }
 
     public func upload(_ data: Data, using ticket: MediaUploadTicket) async throws -> String {
+        try receive(data.count, using: ticket) { store.put(data, assetID: $0) }
+    }
+
+    /// A file goes to the store as a file, never through memory (#3132).
+    public func upload(fileURL: URL, using ticket: MediaUploadTicket) async throws -> String {
+        guard let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+            throw MediaUploadError.transport("could not read \(fileURL.lastPathComponent)")
+        }
+        return try receive(size, using: ticket) { store.put(fileAt: fileURL, assetID: $0) }
+    }
+
+    private func receive(
+        _ size: Int, using ticket: MediaUploadTicket, storing: (_ assetID: String) -> Bool
+    ) throws -> String {
         // The PUT bypasses the BFF, so the fault switchboard is asked here too
         // (#790): offline, or a failed PUT at the configured rate.
         // Offline throws what URLSession throws, so the upload reads as
@@ -121,11 +41,11 @@ public struct MockMediaUploadTransport: MediaUploadTransport {
         if faults?.failsUpload() == true {
             throw MediaUploadError.transport("simulated upload failure")
         }
-        guard data.count <= ticket.maxSizeBytes else {
+        guard size <= ticket.maxSizeBytes else {
             throw MediaUploadError.payloadTooLarge(limit: ticket.maxSizeBytes)
         }
         let assetID = ticket.uploadURL.lastPathComponent
-        guard store.putBytes(data, assetID: assetID) else {
+        guard storing(assetID) else {
             throw MediaUploadError.transport("unknown asset \(assetID)")
         }
         return "etag-\(assetID)"
@@ -213,7 +133,7 @@ public final class MockMediaService: @unchecked Sendable {
         asset.kind = .postImage
         asset.state = record.state
         asset.mimeType = record.mimeType
-        asset.byteSize = UInt64(record.bytes?.count ?? 0)
+        asset.byteSize = record.declaredSize
 
         var response = Media_V1_CommitUploadResponse()
         response.asset = asset
@@ -232,7 +152,7 @@ public final class MockMediaService: @unchecked Sendable {
         if record.state == .mediaAssetStateReady {
             var rendition = Media_V1_DeliveredRendition()
             rendition.kind = .mediaRenditionKindLarge
-            rendition.url = "mock://asset/\(request.assetID)"
+            rendition.url = MockBlobStore.deliveryURL(of: request.assetID, isVideo: record.isVideo)
             media.renditions = [rendition]
         }
 

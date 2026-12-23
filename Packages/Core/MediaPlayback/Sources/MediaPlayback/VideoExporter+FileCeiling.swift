@@ -95,6 +95,7 @@ extension VideoExporter {
                 session.fileLengthLimit = Int64(limit)
                 squeezes += 1
             }
+            let started = ContinuousClock.now
             await session.export()
             guard session.status == .completed else {
                 Self.logFailure(of: session)
@@ -103,6 +104,9 @@ extension VideoExporter {
             let written = try Self.byteSize(of: film.output)
             if written <= budget.ceiling {
                 if limit != nil { try await Self.refuseIfCutShort(film.output, of: seconds) }
+                // How long a clip takes is only known on a device (#3132): one
+                // light enough in H.264 is copied, whole, in about a second.
+                Self.budgetLog.notice("\(seconds)s of film, \(written) bytes, in \(started.duration(to: .now))")
                 return
             }
             Self.budgetLog.notice("\(written) bytes, over \(budget.ceiling), asked for \(limit ?? 0)")
