@@ -89,7 +89,12 @@ final class PostPlaceChooser: PostPlaceChoosing {
     }
 
     var copy: PostPlaceCopy {
-        PostPlaceCopy(choice: choice, rules: rules, areas: dependencies.areas, area: area)
+        var exact = choice
+        exact.level = .precise
+        return PostPlaceCopy(
+            choice: choice, rules: rules, areas: dependencies.areas, area: area,
+            exactCanWait: offersToWait(for: exact)
+        )
     }
 
     var permission: LocationPermission { dependencies.locator.permission }

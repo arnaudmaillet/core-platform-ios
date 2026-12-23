@@ -21,6 +21,8 @@ struct PostPlaceCopy {
     let areas: PostPlaceAreas
     /// What the map's provider names around the place (`MapAreaNaming`).
     var area: MapArea?
+    /// Whether "Exact place" comes with "Show it after I leave" here.
+    var exactCanWait = false
 
     /// What the row says: where others will see the post.
     var value: String {
@@ -31,6 +33,10 @@ struct PostPlaceCopy {
     }
 
     static let waitTitle = "Show it after I leave"
+    /// Under "Exact place", chosen or not: the switch only shows once it is,
+    /// and the owner didn't find it (2026-12-23). It stays when it is chosen,
+    /// so the row keeps its height while the switch comes in.
+    static let waitHint = "You can show it only after you leave"
 
     /// Under the switch: what happens, whatever it is set to.
     var waitDetail: String {
@@ -75,7 +81,10 @@ struct PostPlaceCopy {
         if let cap = rules.cap(on: level) { return Self.reason(cap) }
         if level == .offMap { return "On your profile only" }
         guard let place = choice.place else { return nil }
-        if level == .precise { return place.name ?? "The exact spot" }
+        if level == .precise {
+            let spot = place.name ?? "The exact spot"
+            return exactCanWait ? spot + "\n" + Self.waitHint : spot
+        }
         return value(at: level) ?? "No country here"
     }
 

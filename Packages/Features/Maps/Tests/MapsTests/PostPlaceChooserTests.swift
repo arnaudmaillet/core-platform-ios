@@ -276,6 +276,26 @@ struct PostPlaceChooserTests {
         #expect(!chooser.choice.waitsForDeparture, "switched back on by itself")
     }
 
+    /// The switch only shows once "Exact place" is chosen, so that level says
+    /// it exists, wherever the switch would be offered and nowhere else.
+    @Test func exactPlaceSaysThatItCanWait() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let here = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        let said = "Skatepark de Bercy\nYou can show it only after you leave"
+        #expect(here.copy.detail(.precise) == said)
+        await here.choose(.precise)
+        #expect(here.copy.detail(.precise) == said, "the row changed height as the switch came in")
+
+        let bellecour = PostPlace(name: "Place Bellecour", latitude: 45.764, longitude: 4.8357)
+        #expect(rig.chooser(startingAt: PostPlaceChoice(place: bellecour)).copy.detail(.precise) == "Place Bellecour")
+        let old = PostPlaceRules(isMinor: false, isCityLevel: false, isGhost: false, serverKeepsLevels: false)
+        let onOldServer = try makeRig(rules: old)
+        onOldServer.device.place = rig.device.place
+        #expect(onOldServer.chooser(startingAt: PostPlaceChoice(place: Self.gate)).copy.detail(.precise)
+            == "Skatepark de Bercy")
+    }
+
     /// The owner's recording of 2026-12-23: the row came in with its switch
     /// off, then a second switch, on, was drawn over it.
     @Test func theSwitchIsOnFromTheFirstTimeItIsShown() async throws {
