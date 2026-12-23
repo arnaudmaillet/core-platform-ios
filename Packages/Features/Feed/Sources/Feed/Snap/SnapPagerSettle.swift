@@ -22,16 +22,20 @@ import UIKit
 /// it is, unfinished: the settle never fights another owner of the offset.
 @MainActor
 final class SnapPagerSettle {
-    /// `UIView.AnimationCurve`'s own control points.
+    /// `UIView.AnimationCurve`'s own control points, or a cubic of the
+    /// caller's (`SnapSharpSettle.curve`, #3052) — its handles inside
+    /// [0, 1], so it never passes the page either.
     enum Curve {
         case easeOut
         case easeInOut
+        case cubic(x1: CGFloat, y1: CGFloat, x2: CGFloat, y2: CGFloat)
 
         /// The fraction of the way travelled at `progress` of the time.
         func value(at progress: CGFloat) -> CGFloat {
             switch self {
             case .easeOut: Self.bezier(x1: 0, y1: 0, x2: 0.58, y2: 1, at: progress)
             case .easeInOut: Self.bezier(x1: 0.42, y1: 0, x2: 0.58, y2: 1, at: progress)
+            case let .cubic(x1, y1, x2, y2): Self.bezier(x1: x1, y1: y1, x2: x2, y2: y2, at: progress)
             }
         }
 

@@ -624,9 +624,18 @@ struct SnapRestingPanelStagingTests {
         let turns = Turns()
         turns.quiet = false
         let feed = feed([media("a"), text("b"), text("c")], panels: Panels(), turns: turns)
-        let collection = try pager(of: feed)
-        var target = CGPoint(x: 0, y: collection.bounds.height * 2)
+        let collection = try #require(try pager(of: feed) as? SnapFeedCollectionView)
 
+        // The pager's own settle (#3052): it goes to the page ahead, one per swipe.
+        feed.scrollViewWillBeginDragging(collection)
+        var held = CGPoint(x: 0, y: collection.bounds.height)
+        feed.scrollViewWillEndDragging(collection, withVelocity: CGPoint(x: 0, y: 4), targetContentOffset: &held)
+        feed.scrollViewDidEndDragging(collection, willDecelerate: false)
+        #expect(feed.sharpSettle?.target == 1, "the settle stopped short of a page whose panel was not built")
+
+        // UIKit's paging (`-snap-sharp-settle-off`).
+        collection.settleSharply(false)
+        var target = CGPoint(x: 0, y: collection.bounds.height * 2)
         feed.scrollViewWillEndDragging(collection, withVelocity: CGPoint(x: 0, y: 4), targetContentOffset: &target)
 
         #expect(target.y == collection.bounds.height * 2, "the release stopped at a page whose panel was not built")

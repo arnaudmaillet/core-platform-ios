@@ -15,8 +15,7 @@ import UIKit
 // Test seams, launch-argument drivers and probes that read nothing private
 // beyond the few stored members widened for them. Private methods stay
 // private: this file reaches them through the thin `debug*` wrappers in the
-// main file (`debugDrivePageSwipe`, `debugReachableCeiling`,
-// `debugMoreMenuActions`). The launch-argument hooks that drive the screen
+// main file (`debugMoreMenuActions`). The launch-argument hooks that drive the screen
 // (`runDebugAppearanceHooks`) are `SnapFeedDebugHooks`'. The comments,
 // loading-page and dismissal accessors stay in `SnapFeedViewController.swift`,
 // and so do the
@@ -288,6 +287,29 @@ extension SnapFeedViewController {
     var debugPageCount: Int { orderedIDs.count }
     /// Whether a next page is on its way. Tests.
     var debugIsLoadingNextPage: Bool { viewModel.isLoadingNextPage }
+
+    /// Walks the page swipe a finger drives on a text page, animated settle
+    /// included.
+    ///
+    /// The only gesture that moves a text page is its stream's drag at an end
+    /// (#2844), and a synthetic drag cannot produce it — so the window that matters most
+    /// here, the half-second while the settle animates and the model has
+    /// already arrived at the destination, had no scripted route at all. Every
+    /// defect reported inside it had to be found by watching a recording.
+    /// A positive `distance` drives up (the next post); a negative one
+    /// drives down (the previous post, #2058).
+    func debugDrivePageSwipe(steps: Int = 12, distance: CGFloat = 520) {
+        let velocity: CGFloat = distance >= 0 ? -900 : 900
+        pagerDrive.drivePageSwipe(.began, translation: 0, velocity: 0)
+        for step in 1...max(1, steps) {
+            let dy = -distance * CGFloat(step) / CGFloat(max(1, steps))
+            pagerDrive.drivePageSwipe(.changed, translation: dy, velocity: velocity)
+        }
+        pagerDrive.drivePageSwipe(.ended, translation: -distance, velocity: velocity)
+    }
+
+    /// The ceiling the pager clamps to; it builds nothing (#2855).
+    func debugReachableCeiling() -> Int { reachableCeiling() }
 }
 #endif
 

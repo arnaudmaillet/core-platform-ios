@@ -199,8 +199,9 @@ final class SnapPageClipStart {
         // ⚠️ ASKED OF THE POOL, not of the hosting: a surface can hang on its
         // page with no player behind it. A hosted player is resumed in place —
         // which is what makes the settle after a half-screen start free.
-        if videoPlayback.hasPlayer(in: view), videoPlayback.setPaused(false, in: view) {
-            carouselPlayback.prewarmNeighbouringClips()
+        if videoPlayback.hasPlayer(in: view),
+           SnapPageSignposts.measure(.clipResume, { videoPlayback.setPaused(false, in: view) }) {
+            SnapPageSignposts.measure(.carouselWarm) { carouselPlayback.prewarmNeighbouringClips() }
             return
         }
         let scope = playbackScope
@@ -210,11 +211,13 @@ final class SnapPageClipStart {
             videoPlayback.prepareStart(of: url, scope: scope, at: start)
         }
         Task { [weak self] in
+            let binding = SnapPageSignposts.begin(.playerBind)
             await videoPlayback.play(url, in: view, peakBitRate: peakBitRate, scope: scope)
+            SnapPageSignposts.end(binding)
             // ⚠️ ACTIVATION IS ITS OWN DOOR, and it bypasses the page reconcile
             // entirely — which is why warming hung off that reconcile alone did
             // nothing at all for the case that matters most: opening a post.
-            self?.carouselPlayback.prewarmNeighbouringClips()
+            SnapPageSignposts.measure(.carouselWarm) { self?.carouselPlayback.prewarmNeighbouringClips() }
         }
     }
 

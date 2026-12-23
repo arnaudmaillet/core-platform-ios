@@ -28,6 +28,25 @@ final class SnapFeedCollectionView: UICollectionView {
     /// answer (`SnapPageLoaders.askNext`), nil to let the scroll view answer.
     var scrollsPastEnd: ((UIAccessibilityScrollDirection) -> Bool?)?
 
+    /// The pager's own settle (#3052), once `settleSharply` installed it. Nil:
+    /// UIKit's paging, with `-snap-sharp-settle-off`.
+    private(set) var sharpSettle: SnapSharpSettle?
+
+    /// Pages with its own settle (`SnapSharpSettle`) instead of UIKit's
+    /// paging spring, or back.
+    func settleSharply(_ on: Bool) {
+        sharpSettle?.motion.stop()
+        sharpSettle = on ? SnapSharpSettle() : nil
+        isPagingEnabled = !on
+    }
+
+    /// The sharp settle moving the page is a deceleration to everything that
+    /// asks (the locks, the dismissal's and the side list's gates), as
+    /// UIKit's paging spring is. Without one, UIKit's own answer.
+    override var isDecelerating: Bool {
+        super.isDecelerating || sharpSettle?.isRunning == true
+    }
+
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
         if let answer = scrollsPastEnd?(direction) { return answer }
         return super.accessibilityScroll(direction)

@@ -597,7 +597,7 @@ public final class VideoPlaybackController {
         composing composed: ComposedVideo? = nil
     ) {
         detach(key: key, view: view)
-        let player = idlePlayers.popLast() ?? AVQueuePlayer()
+        let player = loanIdlePlayer()
         itemCreations += 1
         settle(loop, on: item, of: player)
         player.replaceCurrentItem(with: item)

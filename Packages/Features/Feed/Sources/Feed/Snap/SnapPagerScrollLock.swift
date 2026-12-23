@@ -110,10 +110,12 @@ final class SnapPagerScrollLock {
     }
 
     /// The offset of the page `pager` rests nearest to: a paging pager's
-    /// pages are its height apart. Pure.
+    /// pages are its height apart — and so are those of a pager with its own
+    /// settle (`SnapSharpSettle`, #3052). Pure.
     static func restingOffset(of pager: UIScrollView) -> CGPoint {
         let height = pager.bounds.height
-        guard pager.isPagingEnabled, height > 0 else { return pager.contentOffset }
+        let pages = pager.isPagingEnabled || (pager as? SnapFeedCollectionView)?.sharpSettle != nil
+        guard pages, height > 0 else { return pager.contentOffset }
         let top = -pager.adjustedContentInset.top
         let page = ((pager.contentOffset.y - top) / height).rounded()
         return CGPoint(x: pager.contentOffset.x, y: top + page * height)

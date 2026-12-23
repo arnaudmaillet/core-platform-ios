@@ -125,7 +125,7 @@ final class SnapMediaCardView: UIView {
     /// starts and stops feeding the playhead, which is the same question.
     func setLiveBackdropActive(_ active: Bool) {
         wantsLiveBackdrop = active
-        updateLiveBackdrop()
+        SnapPageSignposts.measure(.backdrop) { updateLiveBackdrop() }
     }
 
     /// A clip's band, behind it or as the bar's mirror (#3012); a collection's: `collectionClipFeedsMirror`.
@@ -291,7 +291,7 @@ final class SnapMediaCardView: UIView {
         view.onPictureAvailabilityChange = { [weak self] ready in
             guard let self else { return }
             if ready {
-                self.applyFraming()
+                SnapPageSignposts.measure(.firstFrame) { self.applyFraming() }
             } else {
                 // The surface is back on its poster: so is a playing band.
                 self.liveBackdrop.sourceStoppedDrawing()

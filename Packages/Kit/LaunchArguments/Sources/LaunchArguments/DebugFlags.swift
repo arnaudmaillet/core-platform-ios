@@ -57,6 +57,10 @@ public enum DebugFlags {
              detail: "Every sheet the app sets up is back on UIKit's spring, instead of opening in 0.2 s and "
                 + "closing in 0.16 s on one curve (#3018)",
              appliesAtLaunch: false),
+        Flag(argument: "-snap-sharp-settle-off", title: "Snap: UIKit's page landing",
+             detail: "The full-screen reader's pages are back on UIKit's paging spring, instead of landing in "
+                + "0.15–0.2 s after the finger lifts and stopping dead on the page (#3052)",
+             appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with too many tabs to fit: the scroll, the selection brought in (#2694, #2953)",
