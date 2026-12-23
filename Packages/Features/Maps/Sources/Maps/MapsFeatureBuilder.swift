@@ -84,8 +84,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// The media markers' baked previews.
         public var previewCatalog: AnimatedIconCatalog
         /// Which countries the account has unlocked — see `CountryAccess`.
-        /// Nil on the fleet, which has no country access yet: every country
-        /// opens and none is sold.
+        /// Every country open while the economy is paused (#3097). Nil: no
+        /// country access at all, every country opens and none is sold.
         public var countryAccess: (any CountryAccess)?
         /// What the Shop's Boosts sells — see `StakePackSelling`. Nil on the
         /// fleet, like the shop itself: none is sold.

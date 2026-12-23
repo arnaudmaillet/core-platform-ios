@@ -750,6 +750,7 @@ final class AppContainer {
     /// Mock mode only: the fleet carries no unlocks yet
     /// (`dev/issues/BACKEND_COUNTRY_UNLOCKS.md`), and a map that hid every
     /// post until then would be broken, not locked.
+    /// ⚠️ With `-economy` only: the map asks `mapCountryAccess` (#3097).
     private(set) lazy var countryAccess: CountryAccessService? = makeCountryAccess()
 
     /// Where the device is, as a country — asked for in context from the map

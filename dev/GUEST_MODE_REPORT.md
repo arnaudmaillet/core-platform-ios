@@ -161,6 +161,8 @@ The same tab objects are re-composed in place (`MainTabCoordinator.applyBar`) on
 
 ### 3.1 Location unlocks the current country
 
+> **Paused since 2026-12-22 (#3094, #3097).** While the economy is paused, every country is open to everyone: a guest sees the whole map, with or without location, and location only finds where they are (the locate button). What follows, decisions 9 and 10 included, holds with `-economy` only.
+
 **Rule.** When the person allows location (guest or member), the country the device is in is unlocked on the map, for free. Every other country stays locked: a member unlocks it with gems, while a guest who taps one gets the sign-up sheet.
 
 Location is implemented by `CurrentCountryProvider` (Maps, CoreLocation, reduced accuracy). Against the fleet, `countryAccess` is still `nil`, so every country is open to members.

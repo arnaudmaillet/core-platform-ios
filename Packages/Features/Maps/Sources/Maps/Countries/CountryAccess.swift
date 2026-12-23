@@ -63,6 +63,10 @@ public enum CountryUnlockOutcome: Equatable, Sendable {
 /// guest has no home and no purchases — with location off, nothing is open
 /// (decision 9).
 ///
+/// ⚠️ ALL OF IT ONLY WITH `-economy`: while the economy is paused (#3094),
+/// every country is open to everyone, guests included (`OpenCountryAccess`,
+/// #3097).
+///
 /// Answered by the shell: the unlocks are the account's
 /// (`CoreStorage.CountryUnlockStore`), the gems the wallet's, and the
 /// standings the backend's — mock until it carries them.
@@ -79,6 +83,10 @@ public protocol CountryAccess: AnyObject {
     var currentCountry: String? { get }
     /// Gems the account can spend.
     var gems: Int { get }
+    /// Nothing is locked, for anyone (#3097): the map offers nothing, sells
+    /// nothing, and holds no guest back. Declared in the body for the same
+    /// reason as `currentCountry`.
+    var opensEveryCountry: Bool { get }
     func isUnlocked(_ code: String) -> Bool
     func standing(of code: String) -> CountryStanding?
     /// Every country's standing, busiest first — the shop's list.
@@ -113,6 +121,9 @@ public extension CountryAccess {
     /// No location by default.
     var currentCountry: String? { nil }
 
+    /// The countries are earned by default.
+    var opensEveryCountry: Bool { false }
+
     /// Nothing is restricted by default.
     var purchasesRestricted: Bool { false }
 
@@ -121,7 +132,8 @@ public extension CountryAccess {
     /// Whether nothing at all is open — a guest without location (decision
     /// 9). The map's "See posts around you" card stands then.
     var hasNoOpenCountry: Bool {
-        homeCountry == nil && currentCountry == nil && !standings().contains { isUnlocked($0.code) }
+        !opensEveryCountry && homeCountry == nil && currentCountry == nil
+            && !standings().contains { isUnlocked($0.code) }
     }
 }
 
