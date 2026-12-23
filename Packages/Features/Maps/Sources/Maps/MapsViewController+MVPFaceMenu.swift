@@ -14,9 +14,9 @@ import UIKit
 // know which annotation it belongs to" (the owner's device check
 // 2026-12-21). So the press brings the face onto the reticle and hears it
 // (#3064, `bringOntoReticle`), then the menu grows out of a clear strip
-// right under it — over it only when the room under it is too short — so
-// it always opens at the same place, never over the face
-// (`MapFaceMenuAnchor`).
+// right under it — over it only when the room under it is too short and
+// there is more over it — so it always opens at the same place, never over
+// the face (`MapFaceMenuAnchor`).
 // Each correction is visible at once and lasting (`MapFaceCorrections`);
 // Report and Block are the app's own flows. VoiceOver has the same verbs on
 // the face.
@@ -54,36 +54,38 @@ extension MapsViewController {
     @objc private func faceMenuPressed(_ press: UILongPressGestureRecognizer) {
         guard press.state == .began, let mapbox = canvas as? MapboxCanvas,
               let id = mapbox.faceHit(at: press.location(in: mapbox.mapView)) else { return }
-        presentFaceMenu(id)
+        presentFaceMenu(id, pressedAt: press.location(in: view))
     }
 
     /// The menu of face `id`: the face brought onto the reticle and heard
-    /// (#3064), then its menu right under it.
-    func presentFaceMenu(_ id: String) {
+    /// (#3064), then its menu right under it. `finger`: where the press
+    /// stood, in the view.
+    func presentFaceMenu(_ id: String, pressedAt finger: CGPoint? = nil) {
         guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil,
               mapbox.store.entry(id)?.marker is MapAnnotation, mapbox.faceFrame(of: id) != nil else { return }
         // The face's tap lets go: the lift that ends this press opens nothing.
         mapbox.cancelFaceTap()
         Haptics.play(.held)
-        mapbox.bringOntoReticle(id) { [weak self] in self?.openFaceMenu(id) }
+        mapbox.bringOntoReticle(id) { [weak self] in self?.openFaceMenu(id, pressedAt: finger) }
     }
 
     /// The menu of face `id`, now on the reticle: under it at its heard
     /// size, over it when the room under it, to the screen's safe area, is
-    /// shorter than the menu (Dynamic Type, small phones).
-    private func openFaceMenu(_ id: String) {
+    /// shorter than the menu and than the room over it (small phones). A face with no
+    /// place on the screen opens it at `finger` (#3131).
+    private func openFaceMenu(_ id: String, pressedAt finger: CGPoint?) {
         guard let mapbox = canvas as? MapboxCanvas, openGate.canOpen, offerSheet == nil,
               let annotation = mapbox.store.entry(id)?.marker as? MapAnnotation,
-              let face = mapbox.heardFaceFrame(of: id), let anchor = mvp.faceMenuAnchor else { return }
+              let anchor = mvp.faceMenuAnchor else { return }
+        let room = view.bounds.inset(by: view.safeAreaInsets)
+        let heard = mapbox.heardFaceFrame(of: id).map { mapbox.mapView.convert($0, to: view) }
+        guard let source = MapFaceMenuAnchor.source(face: heard, finger: finger, room: room) else { return }
         let menu = faceMenu(for: annotation, anchor: anchor)
         let rows = menu.children.reduce(0) { $0 + (($1 as? UIMenu)?.children.count ?? 1) }
         let height = MapFaceMenuAnchor.menuHeight(
             rows: rows, sections: menu.children.count, titled: !menu.title.isEmpty, traits: view.traitCollection
         )
-        anchor.open(
-            menu, under: mapbox.mapView.convert(face, to: view), room: view.bounds.inset(by: view.safeAreaInsets),
-            menuHeight: height
-        )
+        anchor.open(menu, under: source, room: room, menuHeight: height)
     }
 
     // MARK: - The verbs
@@ -279,9 +281,9 @@ final class MapFaceMenuPress: NSObject, UIGestureRecognizerDelegate {
 /// blur (the owner 2026-12-15) — so a clear strip, the face's width, a small
 /// gap under its bottom edge (#3064: the face on the reticle, the menu
 /// attached right under it), or over its top edge when the room under it is
-/// too short for the menu. The system menu opens out of it, away from the
-/// face (`menuAttachmentPoint`). It takes no touch: the map's gestures stay
-/// the map's.
+/// too short for the menu and there is more over it. The system menu opens
+/// out of it, away from the face (`menuAttachmentPoint`). It takes no touch:
+/// the map's gestures stay the map's.
 ///
 /// ⚠️ UIKIT OPENS A BUTTON'S MENU BY THE BUTTON'S HALF OF THE SCREEN, NOT BY
 /// THE ROOM (measured for the heard pill, #2948, on the iOS 27 simulator):
@@ -304,6 +306,9 @@ final class MapFaceMenuAnchor: UIButton {
     nonisolated static let sectionGap: CGFloat = 8
     /// The menu opens upward, from the face's top edge.
     private(set) var opensUpward = false
+    /// Opens the menu out of the strip, now in its place: the system's own
+    /// way (tests swap it).
+    var presentsMenu: (MapFaceMenuAnchor) -> Void = { $0.performPrimaryAction() }
 
     init() {
         super.init(frame: .zero)
@@ -316,19 +321,38 @@ final class MapFaceMenuAnchor: UIButton {
 
     /// Opens `menu`, `menuHeight` points tall, right under the face drawn in
     /// `face` — over it when the room under it in `room` (the screen's safe
-    /// area) is shorter.
+    /// area) is too short and there is more over it.
+    ///
+    /// ⚠️ THE STRIP IS ON THE SCREEN BEFORE ITS MENU OPENS (#3131): UIKit
+    /// grows the menu out of where the button was last DRAWN, not out of its
+    /// frame. The strip had never been drawn before the first menu after a
+    /// launch, so that menu opened in the top-left corner, and every later
+    /// one out of the previous menu's place — near the same, on the reticle,
+    /// which hid it. So its new frame is committed first.
     func open(_ menu: UIMenu, under face: CGRect, room: CGRect, menuHeight: CGFloat) {
         opensUpward = Self.opensUpward(face: face, room: room, menuHeight: menuHeight)
         frame = Self.frame(by: face, upward: opensUpward)
         self.menu = menu
         showsMenuAsPrimaryAction = true
-        performPrimaryAction()
+        CATransaction.flush()
+        presentsMenu(self)
+    }
+
+    /// What the menu opens under: `face` while it stands in `room`, else a
+    /// point at the `finger`; nil with neither, and no menu opens. Never a
+    /// corner of the screen (#3131). Pure.
+    nonisolated static func source(face: CGRect?, finger: CGPoint?, room: CGRect) -> CGRect? {
+        if let face, room.contains(CGPoint(x: face.midX, y: face.midY)) { return face }
+        return finger.map { CGRect(origin: $0, size: .zero) }
     }
 
     /// Whether the room under `face` in `room`, past the gap, is shorter
-    /// than `menuHeight`: the menu then opens over the face. Pure.
+    /// than `menuHeight` and than the room over it: the menu then opens over
+    /// the face. A menu too tall for both (the largest text sizes) opens on
+    /// the roomier side, where it covers the least of the face. Pure.
     nonisolated static func opensUpward(face: CGRect, room: CGRect, menuHeight: CGFloat) -> Bool {
-        room.maxY - (face.maxY + gap) < menuHeight
+        let under = room.maxY - (face.maxY + gap), over = face.minY - gap - room.minY
+        return under < menuHeight && over > under
     }
 
     /// The strip a gap over `face`'s top edge (`upward`) or under its

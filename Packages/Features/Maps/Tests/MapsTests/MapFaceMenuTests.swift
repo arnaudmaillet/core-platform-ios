@@ -74,12 +74,13 @@ struct MapFaceMenuAnchorTests {
     /// When the room under the face is shorter than the menu (Dynamic Type,
     /// a small phone), it opens over the face instead — still never on it.
     @Test func whenTheRoomUnderIsShortTheMenuOpensOverTheFace() {
-        let below = Self.room.maxY - Self.face.maxY - MapFaceMenuAnchor.gap
-        #expect(!MapFaceMenuAnchor.opensUpward(face: Self.face, room: Self.room, menuHeight: below))
-        #expect(MapFaceMenuAnchor.opensUpward(face: Self.face, room: Self.room, menuHeight: below + 1))
-        let over = MapFaceMenuAnchor.frame(by: Self.face, upward: true)
-        #expect(over.maxY == Self.face.minY - MapFaceMenuAnchor.gap)
-        #expect(over.minX == Self.face.minX && !over.intersects(Self.face))
+        let low = Self.face.offsetBy(dx: 0, dy: 100)
+        let below = Self.room.maxY - low.maxY - MapFaceMenuAnchor.gap
+        #expect(!MapFaceMenuAnchor.opensUpward(face: low, room: Self.room, menuHeight: below))
+        #expect(MapFaceMenuAnchor.opensUpward(face: low, room: Self.room, menuHeight: below + 1))
+        let over = MapFaceMenuAnchor.frame(by: low, upward: true)
+        #expect(over.maxY == low.minY - MapFaceMenuAnchor.gap)
+        #expect(over.minX == low.minX && !over.intersects(low))
         // An iPhone SE's safe area: the same face on its reticle, the menu
         // at the largest accessibility size.
         let small = CGRect(x: 0, y: 20, width: 375, height: 647)
@@ -87,6 +88,18 @@ struct MapFaceMenuAnchorTests {
         let large = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         let tall = MapFaceMenuAnchor.menuHeight(rows: 5, sections: 2, titled: true, traits: large)
         #expect(MapFaceMenuAnchor.opensUpward(face: onSE, room: small, menuHeight: tall))
+    }
+
+    /// A menu too tall for either side (the accessibility sizes) opens on
+    /// the roomier one, under a face on the iPhone 17 Pro's reticle: opened
+    /// over it, UIKit pushed it back down on the whole face (#3131).
+    @Test func aMenuTooTallForBothSidesOpensOnTheRoomierOne() {
+        let above = Self.face.minY - MapFaceMenuAnchor.gap - Self.room.minY
+        let below = Self.room.maxY - Self.face.maxY - MapFaceMenuAnchor.gap
+        #expect(above < below)
+        #expect(!MapFaceMenuAnchor.opensUpward(face: Self.face, room: Self.room, menuHeight: below + 60))
+        let low = Self.face.offsetBy(dx: 0, dy: 100)
+        #expect(MapFaceMenuAnchor.opensUpward(face: low, room: Self.room, menuHeight: Self.room.height))
     }
 
     /// The menu's estimated height grows with its rows, its title and the
@@ -122,6 +135,40 @@ struct MapFaceMenuAnchorTests {
         #expect(MapFaceMenuAnchor.attachment(opensUpward: true, system: 22.5, bounds: bounds) == -22.5)
         #expect(MapFaceMenuAnchor.attachment(opensUpward: true, system: -22.5, bounds: bounds) == -22.5)
         #expect(MapFaceMenuAnchor.attachment(opensUpward: true, system: 0, bounds: bounds) == -bounds.height)
+    }
+
+    /// The first menu after a launch opened in the top-left corner (#3131):
+    /// the strip had never been drawn. On an anchor that has never shown a
+    /// menu, the strip is on the screen, in its place, when the menu opens —
+    /// and again when the next one opens somewhere else.
+    @Test func theStripIsOnTheScreenBeforeItsMenuOpens() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let anchor = MapFaceMenuAnchor()
+        window.addSubview(anchor)
+        CATransaction.flush()
+        var drawn: [CGRect?] = []
+        anchor.presentsMenu = { drawn.append($0.layer.presentation()?.frame) }
+        anchor.open(UIMenu(children: []), under: Self.face, room: Self.room, menuHeight: 300)
+        let elsewhere = Self.face.offsetBy(dx: 60, dy: -120)
+        anchor.open(UIMenu(children: []), under: elsewhere, room: Self.room, menuHeight: 300)
+        #expect(drawn == [
+            MapFaceMenuAnchor.frame(by: Self.face, upward: false), MapFaceMenuAnchor.frame(by: elsewhere, upward: false)
+        ])
+    }
+
+    /// A face with no place on the screen (Mapbox answers (−1, −1) for a
+    /// point it doesn't show) opens its menu at the finger, never in a
+    /// corner; with neither, no menu.
+    @Test func aFaceOffTheScreenOpensItsMenuAtTheFinger() {
+        let finger = CGPoint(x: 120, y: 500)
+        let lost = Self.face.offsetBy(dx: -1 - Self.face.midX, dy: -1 - Self.face.midY)
+        #expect(MapFaceMenuAnchor.source(face: Self.face, finger: finger, room: Self.room) == Self.face)
+        for face in [nil, lost, .zero] as [CGRect?] {
+            #expect(MapFaceMenuAnchor.source(face: face, finger: finger, room: Self.room)?.origin == finger)
+            #expect(MapFaceMenuAnchor.source(face: face, finger: nil, room: Self.room) == nil)
+        }
     }
 
     /// It takes no touch: the map's gestures stay the map's.
