@@ -22,9 +22,9 @@ extension VideoExporter {
         // ⚠️ **ASSIGNED ONLY WHEN THERE IS ONE, AND NEVER OVER A COMPOSITION.**
         // The composition already holds only the film that is kept; a range on
         // top of it would cut the cut. Setting a range that happens to cover the
-        // whole clip is also not the same as setting none — the session re-encodes
-        // either way, and every untouched video would pay for a feature it is not
-        // using.
+        // whole clip is also not the same as setting none: a film with a range is
+        // encoded again (`encodeAgain`), and every untouched video would pay for a
+        // feature it is not using.
         if film.arranged == nil, let only = film.plan.segments.first {
             session.timeRange = CMTimeRange(
                 start: CMTime(seconds: only.start, preferredTimescale: 600),
@@ -40,6 +40,8 @@ extension VideoExporter {
             // frame every time round.
             session.timeRange = CMTimeRange(start: .zero, duration: try await arranged.asset.load(.duration))
         }
+        // Nothing of what the author cut goes into the file (#3144).
+        try await encodeAgain(film, in: session)
         return session
     }
 }
