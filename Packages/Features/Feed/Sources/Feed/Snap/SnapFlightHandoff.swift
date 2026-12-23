@@ -6,12 +6,15 @@ import UIKit
 
 /// What the flight handoff asks of its page (#2521): its media card and
 /// pool, its state (active, available, a clip, the clip's URL and scope, the
-/// post's media and its kind), and the media wait it re-asks.
+/// post's media and its kind, the viewer's stopped mark), and the media wait
+/// it re-asks.
 @MainActor
 protocol SnapFlightHandoffHost: AnyObject {
     var mediaCard: SnapMediaCardView { get }
     var videoPlayback: VideoPlaybackController? { get }
     var isActive: Bool { get }
+    /// The page wears the stopped mark (▶): the viewer paused its clip.
+    var showsPausedMark: Bool { get }
     var isPostUnavailable: Bool { get }
     var playsVideo: Bool { get }
     var activeVideoURL: URL? { get }
@@ -158,9 +161,29 @@ final class SnapFlightHandoff {
     /// started the clip, and the page landed on a frozen frame with the play
     /// mark (owner's device, 2026-12-05: `[page-play] start` at playhead
     /// 0.923, then 0.923 every second). The page it landed on plays it.
+    ///
+    /// ⚠️ NOT A CLIP THE VIEWER PAUSED HERE (#3011). A grab released short
+    /// ends the dismissal through the same `zoomTransitionDidEnd`, and so the
+    /// same deferred start, on a page that never left — from a grid tile, a
+    /// shelf or a map face alike. This resume then started a clip the viewer
+    /// had stopped, under the ▶ still on it (owner's device, the umbrella
+    /// moving under the mark; simulator: `PAUSED rate=0.00` through the grab,
+    /// `playing rate=1.00` right after `grabCancelled`). The stopped mark is
+    /// the viewer's pause: an opening's activation takes it down before its
+    /// landing (`SnapPageClipStart.startWatchedClip`), so only a page the
+    /// viewer stopped still wears it here, and it stays stopped.
     private func resumeJoinedPausedPlayer(_ videoPlayback: VideoPlaybackController) {
         let view = mediaCard.renderView
         guard videoPlayback.isPaused(in: view) == true else { return }
+        guard !host.showsPausedMark else {
+            #if DEBUG
+            if LaunchArgument.mediaLog.isPassed() {
+                print(String(format: "[page-play] %.3f landing resume skipped: the viewer paused this clip",
+                             CACurrentMediaTime()))
+            }
+            #endif
+            return
+        }
         _ = videoPlayback.setPaused(false, in: view)
     }
 
