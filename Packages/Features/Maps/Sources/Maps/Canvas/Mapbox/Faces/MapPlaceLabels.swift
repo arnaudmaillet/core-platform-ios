@@ -17,6 +17,8 @@ struct MapPlaceLabels: Equatable {
         let place: String
         let face: String
         var art: MapPlaceLabelArt
+        /// How far beside its face it stands, for room.
+        var nudge: CGFloat = 0
         /// The one count, in its bubble (`art.count`).
         var isCount: Bool { art.count != nil }
         /// How far it has faded in, and where it goes.
@@ -47,6 +49,7 @@ struct MapPlaceLabels: Equatable {
             var label = label
             if let again = wanted.first(where: { $0.isSame(as: label) }) {
                 label.art = again.art
+                label.nudge = again.nudge
                 label.isWanted = true
             } else {
                 label.isWanted = false
@@ -164,7 +167,7 @@ extension MapFacesScene {
         guard let slot = model.slot(of: label.face, placing: { frame.placed($0) }) else { return nil }
         let face = MapPlaceLabelPlan.frame(centre: slot.centre, halves: slot.halves, mark: slot.markDiameter * slot.radius)
         let gap = label.isCount ? MapPlaceLabelPlan.countGap : MapPlaceLabelPlan.gap
-        var rect = MapPlaceLabelPlan.spot(under: face, size: label.art.size, gap: gap)
+        var rect = MapPlaceLabelPlan.spot(under: face, size: label.art.size, gap: gap, nudge: label.nudge)
         if host?.facesCameraIsMoving != true, model.active.isEmpty {
             let pixels = label.art.scale
             rect.origin = CGPoint(

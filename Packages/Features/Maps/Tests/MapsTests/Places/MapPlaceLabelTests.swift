@@ -35,6 +35,29 @@ struct MapPlaceLabelTests {
         #expect(badged.minY == 276 && badged.maxY > 324 + 9 && badged.midX == 200)
     }
 
+    /// Lyon's dot on the reticle, measured on the simulator (#3142): a face
+    /// of the next flower stands a few points in the way. The count steps
+    /// beside it, no farther than it must; a name, which is one of many, is
+    /// left out.
+    @Test func aDotsCountStepsBesideANeighbour() throws {
+        let lyon = Self.face("lyon", 188, 463), next = Self.face("next", 248, 537)
+        let size = CGSize(width: 80, height: 28)
+        let room = MapPlaceLabelPlan.Room(faces: [lyon, next], screen: Self.screen)
+        let gap = MapPlaceLabelPlan.countGap
+        #expect(MapPlaceLabelPlan.face(for: size, among: ["lyon"], gap: gap, in: room) == nil)
+        let found = try #require(MapPlaceLabelPlan.face(
+            for: size, among: ["lyon"], gap: gap, nudges: MapPlaceLabelPlan.countNudges, in: room
+        ))
+        #expect(found.id == "lyon" && found.nudge == -12)
+        #expect(room.holds(found.label, under: "lyon"))
+        // With room, it stays centred.
+        let alone = try #require(MapPlaceLabelPlan.face(
+            for: size, among: ["lyon"], gap: gap, nudges: MapPlaceLabelPlan.countNudges,
+            in: .init(faces: [lyon], screen: Self.screen)
+        ))
+        #expect(alone.nudge == 0)
+    }
+
     /// The places holding the most first, eight at most.
     @Test func theFullestEightAreNamed() {
         let faces = (0..<12).map { index -> MapPlaceLabelPlan.Face in

@@ -96,9 +96,10 @@ extension MapboxCanvas {
         } else if let id = placeInReticle(laid, placeOfFace), let place = places[id], let posts = place.posts {
             let art = look(place.name, CountFormatter.compactString(for: posts))
             if let spot = MapPlaceLabelPlan.face(
-                for: art.size, among: facesOf[id] ?? [], gap: MapPlaceLabelPlan.countGap, in: room
+                for: art.size, among: facesOf[id] ?? [], gap: MapPlaceLabelPlan.countGap,
+                nudges: MapPlaceLabelPlan.countNudges, in: room
             ) {
-                labels.append(MapPlaceLabels.Label(place: id, face: spot.id, art: art))
+                labels.append(MapPlaceLabels.Label(place: id, face: spot.id, art: art, nudge: spot.nudge))
                 room.taken.append(spot.label)
                 counted = place
             }
