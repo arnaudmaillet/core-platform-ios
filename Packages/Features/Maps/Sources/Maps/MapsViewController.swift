@@ -473,6 +473,8 @@ final class MapsViewController: UIViewController {
         frameWorldIfNeeded()
         // The MVP's marks and faces follow the row (#2921).
         (canvas as? MapboxCanvas)?.refreshCalmChrome()
+        // The row moved: its names over space too (#3137).
+        filterBar.refreshNameInks(animated: false)
     }
 
     /// The bars' offset is DERIVED from the safe area, so it has to be
@@ -779,6 +781,7 @@ final class MapsViewController: UIViewController {
         installPlaces()
         installSeams()
         installFaceMenu()
+        installSpaceInks()
         installUsage()
     }
 

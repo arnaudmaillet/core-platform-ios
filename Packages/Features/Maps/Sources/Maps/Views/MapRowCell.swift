@@ -120,7 +120,7 @@ final class MapRowCell: UICollectionViewCell {
     private(set) var hasUnseen = false
     private let face = UIView()
     /// The person's first name under the bubble (#2934), outside the glass.
-    private let nameLabel = UILabel()
+    private let nameLabel = MapRowNameView(font: MapRowCell.nameFont)
     private let avatar = AvatarView(diameter: MapRowCell.faceSide, size: .avatar)
     private let tile = UIView()
     private let tileGlyph = UIImageView()
@@ -189,13 +189,6 @@ final class MapRowCell: UICollectionViewCell {
         content.addSubview(dome)
         content.layer.addSublayer(ring)
         contentView.addSubview(bubble)
-        nameLabel.font = Self.nameFont
-        nameLabel.adjustsFontForContentSizeCategory = false
-        nameLabel.textColor = .label
-        nameLabel.textAlignment = .center
-        nameLabel.numberOfLines = 1
-        nameLabel.lineBreakMode = .byTruncatingTail
-        nameLabel.isAccessibilityElement = false
         nameLabel.isHidden = true
         contentView.addSubview(nameLabel)
         bubble.showsMenuAsPrimaryAction = false
@@ -228,6 +221,22 @@ final class MapRowCell: UICollectionViewCell {
         super.prepareForReuse()
         avatar.reset()
         kind = nil
+        setSpaceEdge(nil, animated: false)
+    }
+
+    // MARK: - The name's ink (#3137)
+
+    /// Where the globe's edge is about the name, once told.
+    var spaceEdge: MapSpace.Edge? { nameLabel.edge }
+
+    /// The name's centre in `view`.
+    func nameCentre(in view: UIView) -> CGPoint {
+        contentView.convert(nameLabel.center, to: view)
+    }
+
+    /// The name takes the inks of what is behind it.
+    func setSpaceEdge(_ edge: MapSpace.Edge?, animated: Bool) {
+        nameLabel.setEdge(edge, animated: animated)
     }
 
     func configure(
@@ -487,6 +496,8 @@ final class MapRowCell: UICollectionViewCell {
         )
     }
 
+    /// The name, in its inks. Tests.
+    var debugNameView: MapRowNameView { nameLabel }
     /// Whether the cell names its person, and how. Tests.
     var debugName: String? { nameLabel.isHidden ? nil : nameLabel.text }
     /// Whether the first name casts anything round its letters (#2947: never). Tests.

@@ -52,7 +52,7 @@ extension MapboxCanvas {
         ornaments.compass.margins = CGPoint(x: 10, y: 40)
         ornaments.compass.visibility = .adaptive
         mapView.ornaments.options = ornaments
-        mapView.ornaments.attributionButton.tintColor = .secondaryLabel
+        applyInfoInk(animated: false)
         let touchDown = MapboxTouchDownRecognizer { [weak self] in
             // A touch against the app's move is a fight (#2935).
             self?.usageTouched()

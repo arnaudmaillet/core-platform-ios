@@ -62,6 +62,8 @@ final class MapFacesScene {
     /// The last frame drawn: the projection the taps, VoiceOver and the hero
     /// read while it matches the camera.
     private(set) var lastFrame: MapFacesFrame?
+    /// A frame of another camera is drawn (#3137): the world it shows.
+    var onWorld: ((MapSpace.World) -> Void)?
 
     // Placement.
     private var index = PlacementIndex.empty
@@ -423,6 +425,7 @@ final class MapFacesScene {
     private func prepare(_ frame: MapFacesFrame) -> MapFacesDrawList {
         frameCount += 1
         lastFrame = frame
+        onWorld?(frame.world)
         // The heard media large (#2811): the media sizes follow the screen's
         // width — a third of it for the first.
         if frame.width > 0, heardWidth != frame.width {

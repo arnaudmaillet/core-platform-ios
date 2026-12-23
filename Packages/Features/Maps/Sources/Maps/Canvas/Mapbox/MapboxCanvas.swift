@@ -113,6 +113,9 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// The places' names and the one count (#3103,
     /// `MapboxCanvas+PlaceNames`).
     var placeNames = MapPlaceNames()
+    /// The world as the last frame drew it, and who else follows it (#3137,
+    /// `MapboxCanvas+Space`).
+    var space = MapSpaceInks()
     /// The edge zoom (#2668, `MapboxCanvas+EdgeZoom`): the thumb's gesture,
     /// its ruler and VoiceOver's "Zoom" (#2842).
     var edgeZoom: MapEdgeZoomController?

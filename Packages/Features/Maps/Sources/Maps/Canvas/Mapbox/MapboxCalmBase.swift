@@ -294,8 +294,7 @@ extension MapboxCanvas {
         ornaments.attributionButton.position = .bottomLeading
         ornaments.attributionButton.margins = marks.info
         mapView.ornaments.options = ornaments
-        // A secondary grey: the brand's pink read as an alert.
-        mapView.ornaments.attributionButton.tintColor = .secondaryLabel
+        applyInfoInk(animated: false)
     }
 
     /// The diet's place labels (#2921), again after a style reload; their

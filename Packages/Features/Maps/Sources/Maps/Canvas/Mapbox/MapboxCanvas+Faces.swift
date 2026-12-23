@@ -22,6 +22,7 @@ extension MapboxCanvas {
     func configureFaces() {
         MapFacesShaderCache.shared.prewarm()
         faces.host = self
+        faces.onWorld = { [weak self] world in self?.worldDrawn(world) }
         faces.setDark(container.traitCollection.userInterfaceStyle == .dark)
         let tap = MapFacesTapRecognizer(target: self, action: #selector(facesTapped(_:)))
         tap.delegate = facesTapDelegate
