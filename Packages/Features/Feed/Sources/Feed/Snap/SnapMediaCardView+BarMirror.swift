@@ -20,6 +20,8 @@ extension SnapMediaCardView {
     /// detaches it.
     func setBarMirror(_ mirror: UIImageView?) {
         guard liveBackdrop.mirror !== mirror else { return }
+        let backdrop = SnapPageSignposts.begin(.backdrop)
+        defer { SnapPageSignposts.end(backdrop) }
         liveBackdrop.mirror = mirror
         updateLiveBackdrop()
     }
@@ -62,6 +64,8 @@ extension SnapMediaCardView {
     /// page the viewer left.
     func refreshCollectionMirror(pageChanged: Bool = false) {
         guard showsCollection else { return }
+        let backdrop = SnapPageSignposts.begin(.backdrop)
+        defer { SnapPageSignposts.end(backdrop) }
         if pageChanged {
             // The page left keeps, beside the new one, the very picture its
             // mirror was showing — its live frame for a clip — so the strip

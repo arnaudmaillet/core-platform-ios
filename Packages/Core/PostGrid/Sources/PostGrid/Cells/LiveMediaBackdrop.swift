@@ -302,17 +302,20 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
         guard fade > 0, target.window != nil else {
             // ⚠️ NO ANIMATION between frames. A cross-fade is a band that is
             // always partly the previous frame — the lag this design removes.
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            target.image = image
-            mirror?.image = image
-            CATransaction.commit()
-            // ⚠️ AND OUT NOW, not at the end of the run-loop turn. The frame
-            // this band belongs to was enqueued a moment ago and reaches the
-            // render server on its own path; a commit left for the end of the
-            // turn waits behind whatever else the turn runs, and on the
-            // recording that was the band a refresh late on 2 cuts in 13.
-            CATransaction.flush()
+            // Signposted for a reader trace (#3052): one per frame, flush included.
+            PlaybackSignposts.signposter.withIntervalSignpost("backdrop frame") {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                target.image = image
+                mirror?.image = image
+                CATransaction.commit()
+                // ⚠️ AND OUT NOW, not at the end of the run-loop turn. The frame
+                // this band belongs to was enqueued a moment ago and reaches the
+                // render server on its own path; a commit left for the end of the
+                // turn waits behind whatever else the turn runs, and on the
+                // recording that was the band a refresh late on 2 cuts in 13.
+                CATransaction.flush()
+            }
             return
         }
         // A cross-dissolve of the layer's contents, composited by the render

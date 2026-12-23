@@ -177,7 +177,7 @@ extension VideoPlaybackController {
         returnParkTokens[key] = nil
         let item = makeItem(for: resolved, priority: .next)
         item.preferredPeakBitRate = peakBitRate
-        let player = idlePlayers.popLast() ?? AVQueuePlayer()
+        let player = loanIdlePlayer()
         itemCreations += 1
         settle(nil, on: item, of: player)
         player.replaceCurrentItem(with: item)

@@ -195,7 +195,7 @@ extension VideoPlaybackController {
         else { return }
         let playerItem = makeItem(for: resolved, priority: .next)
         playerItem.preferredForwardBufferDuration = Self.lookaheadForwardBufferSeconds
-        let player = idlePlayers.popLast() ?? AVQueuePlayer()
+        let player = loanIdlePlayer()
         itemCreations += 1
         settle(nil, on: playerItem, of: player)
         player.replaceCurrentItem(with: playerItem)
