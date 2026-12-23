@@ -59,6 +59,28 @@ final class SnapChromeCommentSurfaces {
     private var scrimOverStream: NSLayoutConstraint?
     private weak var scrim: UIView?
 
+    /// The band's two ends (#3089): one md short of the emote rail's seat,
+    /// dissolving there, or the screen's edge, as its other end.
+    private var bandEndAtRail: NSLayoutConstraint?
+    private var bandEndAtEdge: NSLayoutConstraint?
+
+    func installBandEnds(railSeat: UIView, in chrome: UIView) {
+        bandEndAtRail = commentTicker.trailingAnchor.constraint(equalTo: railSeat.leadingAnchor, constant: -Spacing.md)
+        bandEndAtEdge = commentTicker.trailingAnchor.constraint(equalTo: chrome.trailingAnchor)
+        setBandMeetsRail(true)
+    }
+
+    /// The band follows the emote rail's presence (#3089): short of it while
+    /// it stands in the column (the classic layout), edge to edge without
+    /// it. Its speeds are in pt/s, so a wider band only carries a reaction
+    /// longer.
+    func setBandMeetsRail(_ meets: Bool) {
+        // Off before on: the two never stand together.
+        (meets ? bandEndAtEdge : bandEndAtRail)?.isActive = false
+        (meets ? bandEndAtRail : bandEndAtEdge)?.isActive = true
+        commentTicker.fadesTrailingEdge = meets
+    }
+
     /// The surfaces' seats over `caption` and the scrim's top: the caption
     /// block's, less the lead — lifted, on a one-surface page, to cover the
     /// surface on show (#2759: it starts its usual distance above it).
@@ -115,7 +137,7 @@ final class SnapChromeCommentSurfaces {
     /// (`SnapPageFooter`), and its comments come back above the author line
     /// as ONE surface — the stream while a post has few comments, the
     /// danmaku once it has enough. Never both, and no empty state: the
-    /// bar's 💬 is the invitation.
+    /// bar's field is the invitation.
     private(set) var onePerPage = false
 
     /// The one surface a page shows.
@@ -209,11 +231,6 @@ final class SnapChromeCommentSurfaces {
     func updateCommentStreams(_ streams: FeedViewModel.CommentStreams) {
         guard host.hasMedia else { return }
         lastStreams = streams
-        // The comment row's item counts the loaded comments too (#3056), on
-        // either path: the one-surface page is the one that has the row.
-        if streams.isLoaded || streams.commentCount > 0, let page = host as? UIView {
-            SnapPageFooter.installed(in: page)?.setCommentCount(streams.commentCount)
-        }
         // #2759: one surface on a page with its own footer.
         if onePerPage { return applyOne(streams) }
         commentTicker.setComments(streams.reactions)

@@ -194,8 +194,8 @@ final class SnapChromeView: UIView {
     /// THE STREAM UNDER THE BAND (the owner, 2026-10-16; the experiment
     /// `-snap-stream-under-band` of #1244, kept): the streaming comments
     /// (`subtitleView`) sit on the caption, one md above its floor, and the
-    /// danmaku band rides one md above them, stopping short of the rail
-    /// with its trailing end faded. The engagement corner (the like pill,
+    /// danmaku band rides one md above them, to the screen's edge, or short
+    /// of the rail where it shows (#3089). The engagement corner (the like pill,
     /// the rail, the sound bubble) hangs off `bandSeat` — the slot one md
     /// above the caption floor, the band's height — not off the band.
     private let bandSeat = UILayoutGuide()
@@ -521,16 +521,14 @@ final class SnapChromeView: UIView {
         // The zone holds the band's seat, one md above the caption floor —
         // the slot the empty-state pill occupies too, so every comment
         // surface starts at one position. The band stands on the zone, md
-        // above it, and stops short of the rail like the zone does: with no
-        // glass to nest in there, its trailing end dissolves.
+        // above it; its trailing end follows the rail (`setBandMeetsRail`).
         // On the caption — always two lines tall on a media page since #2252
         // (it was one line for a short caption with its time inline, the
         // owner 2026-10-16, and the stream came down a line: a jump between
         // posts).
         // The seats themselves, and the scrim's top, are the surfaces' (#2759).
         commentSurfaces.installSeats(caption: captionLabel, scrim: scrimView)
-        commentTicker.trailingAnchor.constraint(equalTo: railSeat.leadingAnchor, constant: -Spacing.md).isActive = true
-        commentTicker.fadesTrailingEdge = true
+        commentSurfaces.installBandEnds(railSeat: railSeat, in: self)
 
         // The comments empty state sits in the BAND's slot (bottom on the
         // caption's top, leading on the caption's text axis — where a

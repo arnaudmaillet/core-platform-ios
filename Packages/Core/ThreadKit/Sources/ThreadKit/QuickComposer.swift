@@ -41,11 +41,11 @@ import UIKit
 ///   the next open.
 /// - **It grows out of the field that opened it** (`present(…from:)`, the
 ///   owner on the device, 2026-12-06: "faire croire que c'est le même input
-///   que celui du post"): the composer stands on that field's leading edge,
-///   and a ghost of the field — its ground, its glyph and words, unscaled —
-///   rides from where it stood to the composer's field on the keys' curve,
-///   the composer fading in over it; the same way back as the keys go. The
-///   field itself hides meanwhile.
+///   que celui du post"; the bar's field since #3090): a ghost of the field
+///   — its ground, its glyph and words, unscaled — rides from where it stood
+///   to the composer's field on the keys' curve, the composer fading in over
+///   it; the same way back as the keys go. The field itself hides meanwhile.
+///   The composer keeps its own margins, wherever the field stood.
 @MainActor
 public final class QuickComposer {
     /// The composer: the host's to dress (its viewer, its voice recorder).
@@ -95,6 +95,9 @@ public final class QuickComposer {
     private var commentCount = 0
     private let observers = NotificationTokens()
     private(set) var isKeyboardUp = false
+    /// Up without its keys, for a voice hold begun elsewhere (#2844): it goes
+    /// when the take does (`voiceTakeEnded`).
+    public private(set) var isUpForHold = false
     /// The field the composer grew out of, its alpha before, and where it
     /// stood in the window.
     private weak var source: UIView?
@@ -102,10 +105,13 @@ public final class QuickComposer {
     private var sourceFrame: CGRect?
     /// Its ghost, riding between the field and the composer's.
     private var ghost: UIView?
-    /// The composer's edges: on the source's leading edge, its end open to
-    /// the same margin once up — the source's width while it grows.
+    /// The composer's edges: its own margin — the source's, for a field
+    /// nearer the edge —, its end open to the same margin once up; the
+    /// source's end while it grows.
     private var margin: CGFloat = Spacing.lg
     private var barTrailing: NSLayoutConstraint?
+    /// The lowest the composer stands: on the source's row, or over it.
+    private var barFloor: NSLayoutConstraint?
     private var growingTrailing: CGFloat = Spacing.lg
 
     /// The room the field leaves at the composer's end: the emote capsule
@@ -190,16 +196,20 @@ public final class QuickComposer {
     /// The composer up over `window` for `id`, its draft back, the keys
     /// asked for at once — grown out of `source`, the field that opened it,
     /// when there is one on screen. `raisesKeys` false: up without them, for
-    /// a voice hold begun elsewhere (`relayVoiceHold`).
+    /// a voice hold begun on `source` (`relayVoiceHold`) — it stands over that
+    /// field, which stays under the finger holding it.
     public func present(
         for id: String, commentCount: Int, in window: UIWindow, from source: UIView? = nil, raisesKeys: Bool = true
     ) {
         guard targetID == nil else { return }
         targetID = id
-        let sourceFrame = source.flatMap { $0.window === window ? $0.convert($0.bounds, to: window) : nil }
+        isUpForHold = !raisesKeys
+        let standing = source.flatMap { $0.window === window ? $0.convert($0.bounds, to: window) : nil }
+        let sourceFrame = raisesKeys ? standing : nil
+        let lowest = raisesKeys ? standing?.maxY : standing.map { $0.minY - Spacing.md }
         self.source = sourceFrame == nil ? nil : source
         self.sourceFrame = sourceFrame
-        margin = sourceFrame.map { max(0, $0.minX) } ?? Spacing.lg
+        margin = sourceFrame.map { min(max(0, $0.minX), Spacing.lg) } ?? Spacing.lg
         growingTrailing = sourceFrame.map { max(margin, window.bounds.width - $0.maxX - Self.trailingRoom) } ?? margin
         self.commentCount = commentCount
         host.frame = window.bounds
@@ -232,15 +242,18 @@ public final class QuickComposer {
             equalTo: host.trailingAnchor, constant: -(sourceFrame == nil ? margin : growingTrailing)
         )
         barTrailing = trailing
+        // Out of the source's row: the keys carry it up from there. Held, it
+        // stands over it.
+        let floor = bar.bottomAnchor.constraint(
+            lessThanOrEqualTo: host.topAnchor, constant: lowest ?? window.bounds.height
+        )
+        barFloor = floor
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: margin),
             trailing,
             bar.bottomAnchor.constraint(equalTo: guide.topAnchor, constant: -Spacing.sm).withPriority(.defaultHigh),
             bar.bottomAnchor.constraint(lessThanOrEqualTo: host.safeAreaLayoutGuide.bottomAnchor),
-            // Out of the source's row: the keys carry it up from there.
-            bar.bottomAnchor.constraint(
-                lessThanOrEqualTo: host.topAnchor, constant: sourceFrame?.maxY ?? window.bounds.height
-            ),
+            floor,
             // The accessory row: the composer's width, on the ONE-LINE row's
             // top — so it never moves with the field's lines (it folds from
             // the second), its end on the emote capsule's.
@@ -261,18 +274,30 @@ public final class QuickComposer {
         fold.draftChanged(lines: bar.fieldLineCount)
         applyFold(animated: false)
         standGhost()
-        if followsSystemKeyboard, raisesKeys { bar.focusComposer() }
+        if followsSystemKeyboard, raisesKeys {
+            bar.focusComposer()
+            awaitKeys(for: id)
+        }
         onPresentedChange?(true)
         #if DEBUG
         runDemoIfAsked()
         #endif
     }
 
-    /// A voice hold begun outside the field — a bar's 💬 held (#2844) —
-    /// recorded in the composer's field as its own hold would be: the
-    /// finger's events, relayed to the field's recorder.
+    /// A voice hold begun outside the field — a bar's field held (#2844,
+    /// #3090) — recorded in the composer's field as its own hold would be:
+    /// the finger's events, relayed to the field's recorder while the
+    /// composer is up for it.
     public func relayVoiceHold(_ event: CommentsInputBar.VoiceHoldEvent) {
+        guard isUpForHold else { return }
         bar.onVoiceHold?(event)
+    }
+
+    /// The recorder is at rest again: a composer that came up for a hold
+    /// goes with its take.
+    public func voiceTakeEnded() {
+        guard isUpForHold else { return }
+        dismiss()
     }
 
     /// The keys away; the composer goes with them.
@@ -495,10 +520,35 @@ public final class QuickComposer {
         )
     }
 
+    /// How long a composer grown out of a field waits for its keys.
+    private static let keysGrace: TimeInterval = 0.5
+
+    private func awaitKeys(for id: String) {
+        guard ghost != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keysGrace) { [weak self] in
+            guard let self, targetID == id else { return }
+            standWithoutKeys(duration: 0.25)
+        }
+    }
+
+    /// ⚠️ NO KEYS CAME (a hardware keyboard): the composer grown out of a
+    /// field waits for them at 0, under a ghost that looks like that field —
+    /// it would never show (the simulator, 2026-12-23). It stands over the
+    /// field instead, as it does for a hold.
+    private func standWithoutKeys(duration: TimeInterval) {
+        guard isPresented, !isKeyboardUp, ghost != nil, let frame = sourceFrame else { return }
+        barFloor?.constant = frame.minY - Spacing.md
+        barTrailing?.constant = -margin
+        host.layoutIfNeeded()
+        source?.alpha = sourceAlpha
+        cross(toComposer: true, duration: duration)
+    }
+
     /// The composer gone, its draft kept for its target.
     private func tearDown() {
         guard let id = targetID else { return }
         isKeyboardUp = false
+        isUpForHold = false
         let draft = bar.draftText
         if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { drafts[id] = nil } else { drafts[id] = draft }
         bar.endEditing(true)
@@ -511,6 +561,7 @@ public final class QuickComposer {
         source = nil
         sourceFrame = nil
         barTrailing = nil
+        barFloor = nil
         bar.alpha = 1
         accessoryRow.alpha = 1
         bar.holdsOneLine = false
@@ -547,6 +598,8 @@ public final class QuickComposer {
     }
     /// The keys gone, as their did-hide would say. Tests.
     public func debugKeysDidHide() { if isKeyboardUp { tearDown() } }
+    /// The wait for the keys over, none having come. Tests.
+    func debugNoKeysCame() { standWithoutKeys(duration: 0) }
     /// Whether its keys are up. Tests.
     public var debugIsKeyboardUp: Bool { isKeyboardUp }
     /// The accessory row (#2913). Tests.

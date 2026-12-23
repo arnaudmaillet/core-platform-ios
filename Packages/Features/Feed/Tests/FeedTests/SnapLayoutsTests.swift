@@ -19,9 +19,9 @@ import UIKit
 ///
 /// ```
 ///   TOP     [‹] alone
-///   COLUMN  (☆/↗) in one bubble, then ◉
-///   PAGE    (◉) name (Follow) over the caption, the strip edge to edge
-///   FOOTER  [( 💬 Add a comment… )][❤️ 😆 🔥 … the emotes, counts under]
+///   COLUMN  ◉ alone
+///   PAGE    (◉) name (Follow) ♥ ☆ ↗ over the caption, the strip 16 pt in
+///   BAR     [ Add a comment… ][💬→ 27], the stack's toolbar (#3090)
 /// ```
 ///
 /// No balance in the bars, no emote wheel,
@@ -194,7 +194,7 @@ struct SnapLayoutsTests {
         #expect(chrome.actionColumn.saveBubble.isHidden && chrome.actionColumn.shareBubble.isHidden)
         #expect(!chrome.debugWheelInstalled, "the emote wheel is still in the column")
         let roots = chrome.actionColumn.layoutInteractionRoots
-        for view in [chrome.actionColumn.authorLine, footer.commentBar.field, footer.actionGroup] as [UIView] {
+        for view in [chrome.actionColumn.authorLine, footer.actionGroup] as [UIView] {
             #expect(roots.contains(view), "the cell's play/pause takes \(type(of: view))'s taps")
         }
     }
@@ -212,129 +212,119 @@ struct SnapLayoutsTests {
 
     // MARK: - The bars, the danmaku, the band
 
-    /// The toolbar has no items over a media page (#2667: not even an
-    /// invisible one); the top bar's trailing end empty: no pill, no balance.
-    @Test func theToolbarHasNoItems() {
+    /// The toolbar holds the field and the read item over a media page
+    /// (#3090), no pill; the top bar's trailing end is empty, no balance.
+    @Test func theToolbarHoldsTheFieldAndTheComments() {
         let feed = Self.screen().feed
         Self.settle(feed, on: [Self.model()])
-        #expect(Self.toolbarIDs(feed).isEmpty, "the toolbar holds \(Self.toolbarIDs(feed))")
+        #expect(Self.toolbarIDs(feed) == Self.mediaItems, "the toolbar holds \(Self.toolbarIDs(feed))")
         #expect(feed.ownTrailingBarItems.isEmpty, "the top bar's trailing end holds \(feed.ownTrailingBarItems)")
         #expect(feed.walletBadgeItem == nil)
     }
 
-    // MARK: - The bar only with items (#2667)
+    private static let mediaItems = [SnapPageToolbar.ID.write, SnapPageToolbar.ID.read]
 
-    /// A media page arriving leaves the stack's bar hidden — even one another
-    /// screen left up — so a profile popped off it takes its bar with it; a
-    /// text page shows the stack's bar with its three items, in place of its
-    /// composer (#2844).
-    @Test func onlyTheTextPageShowsTheStacksBar() throws {
-        let media = Self.screen(onScreen: true)
-        let mediaStack = try #require(media.feed.navigationController)
-        Self.settle(media.feed, on: [Self.model()])
-        media.feed.toolbarComposer.presentToolbar()
-        #expect(mediaStack.isToolbarHidden, "the media page shows an empty bar")
-        mediaStack.setToolbarHidden(false, animated: false)
-        media.feed.toolbarComposer.presentToolbar()
-        #expect(mediaStack.isToolbarHidden, "the media page re-showed a bar left up over it")
+    // MARK: - One bar on every page (#3090)
 
-        let text = Self.screen(onScreen: true)
-        let textStack = try #require(text.feed.navigationController)
-        Self.settle(text.feed, on: [Self.model(media: false)])
-        text.feed.toolbarComposer.presentToolbar()
-        #expect(!textStack.isToolbarHidden, "the text page hides its bar")
-        #expect(
-            // Opened, locked: no jump until it can be used (#3020).
-            Self.toolbarIDs(text.feed) == [SnapTextPageToolbar.ID.more, SnapTextPageToolbar.ID.comment],
-            "the text page's toolbar holds \(Self.toolbarIDs(text.feed))"
-        )
-        withExtendedLifetime((media.window, text.window)) {}
+    /// The stack's bar is up on a media page and on a text page alike, with
+    /// the page's items; the field is on both, the jump out until it can be
+    /// used (#3020).
+    @Test func everyPageShowsTheStacksBar() throws {
+        for media in [true, false] {
+            let screen = Self.screen(onScreen: true)
+            let stack = try #require(screen.feed.navigationController)
+            Self.settle(screen.feed, on: [Self.model(media: media)])
+            screen.feed.toolbarComposer.presentToolbar()
+            #expect(!stack.isToolbarHidden, "media \(media): the bar is hidden")
+            let ids = Self.toolbarIDs(screen.feed)
+            #expect(ids.contains(SnapPageToolbar.ID.write) && !ids.contains(SnapPageToolbar.ID.jump), "\(ids)")
+            #expect(!media || ids == Self.mediaItems, "the media page's toolbar holds \(ids)")
+            withExtendedLifetime(screen.window) {}
+        }
     }
 
-    /// The viewport hands the bar to a media page before it settles (#2855,
-    /// the owner's device check 2026-12-12): the media page's empty bar,
-    /// never the classic one the settled text page answered for.
-    @Test func aMediaPageHandedTheBarBeforeItSettlesHasNoItems() {
+    /// The bar is up, with its items, before the screen knows its post (a
+    /// cold open): nothing to show later.
+    @Test func theBarHasItsItemsBeforeThePageIsKnown() {
         let feed = Self.screen().feed
-        Self.settle(feed, on: [Self.model(media: false), Self.model(id: "p2")])
-        #expect(!Self.toolbarIDs(feed).isEmpty, "the text page's bar is empty")
-        feed.toolbarComposer.refreshTextPage(for: Self.model(id: "p2"), animated: false)
-        #expect(Self.toolbarIDs(feed).isEmpty, "the arriving media page's bar holds \(Self.toolbarIDs(feed))")
-        #expect(!(feed.toolbarItems ?? []).contains { $0.customView is SnapAuthorIdentityView })
+        #expect(Self.toolbarIDs(feed) == Self.mediaItems, "\(Self.toolbarIDs(feed))")
+        feed.pageToolbar.debugWrite()
+        #expect(feed.layoutBars.debugCommentOpenings.isEmpty, "a page with no post opened a composer")
     }
 
-    /// ⚠️ A MEDIA PAGE'S ROW SITS ABOVE THE BOTTOM SAFE AREA AFTER ANY
-    /// SEQUENCE OF PAGE CHANGES (#2855, the owner's device check): the bar
-    /// handed to a media page before it settles — a swipe from a text page
-    /// — hides the bar while the settled page is still the text page; the
-    /// zone must hold anyway, and through the settle that follows.
-    @Test func aMediaPagesRowStaysAboveTheSafeAreaThroughAnyPageChanges() throws {
+    /// Text ↔ media, handed over at half a page then settled, in every order
+    /// (#2667, #2855): the bar never hides, the field and the read item are
+    /// the same instances on both kinds (R3), and the page's bottom safe area
+    /// never moves.
+    @Test func aPageChangeNeverHidesTheBarNorMovesTheBottom() throws {
         let zone = SnapToolbarZone.height
         defer { SnapToolbarZone.height = zone }
         let screen = Self.screen(onScreen: true)
         let feed = screen.feed
         let stack = try #require(feed.navigationController)
-        let pages = [Self.model(id: "t1", media: false), Self.model(id: "m1"),
-                     Self.model(id: "t2", media: false), Self.model(id: "m2")]
+        let pages = [Self.model(id: "t1", media: false), Self.model(id: "m1", comments: 27),
+                     Self.model(id: "t2", media: false), Self.model(id: "m2", comments: 3)]
         feed.seedProjection(pages)
         feed.settledPageChrome.updateBarChrome(at: 1)
         feed.toolbarComposer.presentToolbar()
         stack.view.layoutIfNeeded()
-        // The bar's zone over the home indicator (its height learnt from the
-        // text page's bar as it goes).
-        let indicator = screen.window?.safeAreaInsets.bottom ?? 0
-        #expect(feed.view.safeAreaInsets.bottom > indicator, "the media page holds no zone")
+        let bottom = feed.view.safeAreaInsets.bottom
+        #expect(bottom > (screen.window?.safeAreaInsets.bottom ?? 0), "the page holds no zone")
+        func item(_ id: String) -> UIBarButtonItem? { feed.toolbarItems?.first { $0.identifier == id } }
+        let write = try #require(item(SnapPageToolbar.ID.write))
+        let read = try #require(item(SnapPageToolbar.ID.read))
+        let label = try #require(read.customView as? StretchedBarLabel)
 
-        // Handed over mid-swipe (the viewport), then settled — in every order.
         let steps: [(handed: Int, settled: Int?)] = [
             (0, 0), (1, 1), (2, 2), (3, 3), (2, nil), (3, 3), (0, 0), (1, nil), (1, 1), (2, nil), (3, nil), (3, 3),
         ]
         for (handed, settled) in steps {
-            feed.toolbarComposer.refreshTextPage(for: pages[handed], animated: false)
+            feed.toolbarComposer.refreshPage(for: pages[handed], animated: false)
             stack.view.layoutIfNeeded()
             if let settled { feed.settledPageChrome.updateBarChrome(at: settled) }
             stack.view.layoutIfNeeded()
-            guard pages[handed].mediaURL != nil else { continue }
-            let bottom = feed.view.safeAreaInsets.bottom, held = indicator + SnapToolbarZone.height
             let page = pages[handed].id.rawValue
-            #expect(abs(bottom - held) < 0.5, "\(page) handed: bottom \(bottom), not \(held)")
+            #expect(!stack.isToolbarHidden, "\(page): the bar went")
+            #expect(item(SnapPageToolbar.ID.write) === write, "\(page): another field")
+            #expect(abs(feed.view.safeAreaInsets.bottom - bottom) < 0.5, "\(page): the bottom moved")
+            guard let count = pages[handed].cardMetrics?.comments, pages[handed].mediaURL != nil else { continue }
+            #expect(item(SnapPageToolbar.ID.read) === read, "\(page): another read item")
+            #expect(label.title == "\(count)", "\(page): counts \(label.title)")
         }
         withExtendedLifetime(screen.window) {}
     }
 
-    /// Paging from a text page to a media page and back: the stack's bar
-    /// shows on the text page only (#2844), and each page finds its bottom
-    /// safe area where it left it — the media page holds the bar's zone itself
-    /// (`SnapToolbarZone`), so the caption, the strip and the column stay put.
-    @Test func eachPagesBottomSafeAreaHoldsAcrossAPageChange() throws {
-        let zone = SnapToolbarZone.height
-        defer { SnapToolbarZone.height = zone }
+    /// The bar's look follows the page in front through its style alone: the
+    /// hand-over at half a page leaves it, the settle turns it, once.
+    @Test func theBarsLookTurnsAtTheSettle() throws {
         let screen = Self.screen(onScreen: true)
         let feed = screen.feed
-        let stack = try #require(feed.navigationController)
-        let text = Self.model(id: "t", media: false)
-        let media = Self.model(id: "m")
+        let toolbar = try #require(feed.navigationController?.toolbar)
+        let text = Self.model(id: "t", media: false), media = Self.model(id: "m")
         feed.seedProjection([text, media])
         feed.settledPageChrome.updateBarChrome(at: 0)
         feed.toolbarComposer.presentToolbar()
-        stack.view.layoutIfNeeded()
-        let textBottom = feed.view.safeAreaInsets.bottom
-        #expect(!stack.isToolbarHidden, "the text page hides the stack's bar")
-
+        let ink = toolbar.tintColor
+        #expect(toolbar.overrideUserInterfaceStyle != .dark || feed.readerTheme == .dark)
+        let onText = toolbar.overrideUserInterfaceStyle
+        feed.toolbarComposer.refreshPage(for: media, animated: false)
+        #expect(toolbar.overrideUserInterfaceStyle == onText, "the look turned mid-swipe")
+        #expect(toolbar.tintColor == ink, "the ink turned mid-swipe")
         feed.settledPageChrome.updateBarChrome(at: 1)
-        stack.view.layoutIfNeeded()
-        let mediaBottom = feed.view.safeAreaInsets.bottom
-        #expect(stack.isToolbarHidden, "the media page shows the stack's bar")
-
-        feed.settledPageChrome.updateBarChrome(at: 0)
-        stack.view.layoutIfNeeded()
-        #expect(!stack.isToolbarHidden)
-        #expect(feed.view.safeAreaInsets.bottom == textBottom, "the text page's bottom moved")
-
-        feed.settledPageChrome.updateBarChrome(at: 1)
-        stack.view.layoutIfNeeded()
-        #expect(feed.view.safeAreaInsets.bottom == mediaBottom, "the media page's bottom moved")
+        #expect(toolbar.overrideUserInterfaceStyle == .dark)
         withExtendedLifetime(screen.window) {}
+    }
+
+    /// The danmaku and all the page draws stand over the bar's glass, on
+    /// the zone the toolbar takes (#3090).
+    @Test func thePagesContentStandsAboveTheBarsGlass() throws {
+        let feed = Self.screen().feed
+        let (chrome, _) = try Self.page(feed, Self.model(comments: 12))
+        chrome.updateCommentStreams(Self.streams(["so good", "GG"]))
+        chrome.layoutIfNeeded()
+        let glass = Self.frame.height - 83 + SnapActionColumn.glassBelowMargins() - SnapActionColumn.bottomBreath
+        #expect(chrome.debugCommentTicker.frame.maxY < glass)
+        #expect(chrome.debugCaptionFrame.maxY < glass && chrome.mediaPageBar.frame.maxY < glass)
     }
 
     /// The zone's rule: the page adds only what UIKit leaves out.
@@ -356,8 +346,8 @@ struct SnapLayoutsTests {
     }
 
     /// One comment surface above the author line (#2759): the band for
-    /// these reactions, seated on the line; the footer keeps its field and
-    /// strip alone; the classic page keeps its band (#2339).
+    /// these reactions, seated on the line; the classic page keeps its band
+    /// (#2339).
     @Test func oneCommentSurfaceSitsAboveTheAuthorLine() throws {
         let feed = Self.screen().feed
         let (chrome, footer) = try Self.page(feed, Self.model(comments: 12))
@@ -367,8 +357,7 @@ struct SnapLayoutsTests {
         #expect(chrome.subtitleView.isHidden, "the stream shows beside the band")
         let line = chrome.actionColumn.authorLine
         #expect(abs(chrome.debugCommentTicker.frame.maxY - (line.frame.minY - Spacing.md)) < 0.5)
-        #expect(footer.subviews.map { ObjectIdentifier($0) } == [ObjectIdentifier(footer.commentBar)],
-                "the footer holds more than the comment row")
+        #expect(footer.subviews.isEmpty, "the footer draws something under the toolbar")
         let classic = Self.chrome(.classic)
         classic.updateCommentStreams(Self.streams(["so good", "GG"]))
         #expect(classic.debugCommentTicker.reservesBand, "classic lost its band")
@@ -423,8 +412,8 @@ struct SnapLayoutsTests {
 
     // MARK: - The side list's reveal
 
-    /// The foot fades with the side list's progress: 1 − smoothstep(0, 0.35),
-    /// back the same way; open, it takes no touches. The strip stays 16 pt in.
+    /// The band fades with the side list's progress: 1 − smoothstep(0, 0.35),
+    /// back the same way. The strip stays 16 pt in.
     @Test func theFootFadesWithTheSideListsReveal() throws {
         #expect(SnapFooterReveal.amount(0) == 0)
         #expect(abs(SnapFooterReveal.amount(0.175) - 0.5) < 0.001)
@@ -433,15 +422,13 @@ struct SnapLayoutsTests {
         let (chrome, footer) = try Self.page(feed)
         let ground = try #require(chrome.subviews.compactMap { $0 as? SnapBarGround.GroundView }.first)
         SnapFooterReveal.apply(0.175, to: chrome)
-        #expect(abs(footer.alpha - 0.5) < 0.001 && abs(ground.alpha - 0.5) < 0.001)
-        #expect(footer.stripInset == 16 && footer.isUserInteractionEnabled)
+        #expect(abs(ground.alpha - 0.5) < 0.001 && footer.stripInset == 16)
         chrome.layoutIfNeeded()
         #expect(abs(chrome.mediaPageBar.frame.minX - 16) < 0.5, "the strip moved: \(chrome.mediaPageBar.frame)")
         SnapFooterReveal.apply(1, to: chrome)
-        #expect(footer.alpha == 0 && footer.stripInset == SnapFooterReveal.narrowInset)
-        #expect(!footer.isUserInteractionEnabled, "the hidden foot takes touches")
+        #expect(ground.alpha == 0 && footer.stripInset == SnapFooterReveal.narrowInset)
         SnapFooterReveal.apply(0, to: chrome)
-        #expect(footer.alpha == 1 && ground.alpha == 1 && footer.stripInset == 16 && footer.isUserInteractionEnabled)
+        #expect(ground.alpha == 1 && footer.stripInset == 16)
         // A settle replays the mapping on its timing: early on open, late on close.
         let open = try #require(SnapFooterReveal.timing(from: 0, to: 1))
         #expect(open.start == 0 && open.end < 0.2)
@@ -450,20 +437,20 @@ struct SnapLayoutsTests {
         #expect(SnapFooterReveal.timing(from: 0.5, to: 1) == nil, "a move past the range animated the foot")
     }
 
-    // MARK: - The comment row (#3056)
+    // MARK: - The comment items (#3056, #3090)
 
-    /// The comment row's field opens the quick composer over the post, in
-    /// its tray (#2783, the owner 2026-12-07); its comments item the comments
-    /// sheet, each its own.
-    @Test func theCommentRowComposesAndOpensTheSheet() throws {
+    /// Over a media page the field opens the quick composer over the post
+    /// (#2783, the owner 2026-12-07) and the read item the comments sheet,
+    /// each its own; the item counts every comment, the loaded ones once in.
+    @Test func theBarComposesAndOpensTheSheet() throws {
         let feed = Self.screen().feed
-        let (_, footer) = try Self.page(feed, Self.model(comments: 12))
-        let bar = footer.commentBar
-        #expect(bar.countText == "12")
-        bar.field.debugTap()
+        Self.settle(feed, on: [Self.model(comments: 12)])
+        let read = try #require(feed.toolbarItems?.last?.customView as? StretchedBarLabel)
+        #expect(read.title == "12")
+        feed.pageToolbar.debugField?.debugTap()
         #expect(feed.layoutBars.debugCommentOpenings == [PostID("p1")])
         #expect(feed.layoutBars.debugSheetOpenings.isEmpty, "the field opened the sheet")
-        bar.commentsItem.debugTap()
+        read.debugTap()
         #expect(feed.layoutBars.debugSheetOpenings == [PostID("p1")])
         #expect(feed.layoutBars.debugCommentOpenings.count == 1, "the item opened the composer")
     }
@@ -509,17 +496,15 @@ struct SnapLayoutsTests {
         #expect(spends == [.likes(WalletStore.Policy.defaultStakeAmount)], "the ♥'s tap no longer likes")
     }
 
-    /// The flight's replica carries the same footer: the comment row with
-    /// the post's count, ♥ ☆ ↗ on its author line; another post updates the
-    /// page's.
+    /// The flight's replica carries the same foot, ♥ ☆ ↗ on its author line,
+    /// and no comment row of its own: the bar comes in with UIKit (#3090).
     @Test func theReplicaCarriesTheFooter() throws {
         let feed = Self.screen().feed
         let (page, pageFooter) = try Self.page(feed, Self.model(comments: 12))
         let (replica, replicaFooter) = try Self.page(feed, Self.model(comments: 12))
-        #expect(pageFooter.commentBar.countText == replicaFooter.commentBar.countText)
+        #expect(replicaFooter.subviews.isEmpty)
         #expect(replica.actionColumn.authorLine.actions === replicaFooter.actionGroup)
         feed.applyColumnLayout(to: page, for: Self.model(id: "p2", comments: 3))
-        #expect(pageFooter.commentBar.countText == "3")
         #expect(page.actionColumn.authorLine.actions === pageFooter.actionGroup)
     }
 

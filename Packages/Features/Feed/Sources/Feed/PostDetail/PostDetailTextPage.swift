@@ -27,16 +27,16 @@ protocol PostDetailTextPageHost: UIViewController {
 /// A text page's toolbar and composer, out of `PostDetailViewController`
 /// (#2844, the owner 2026-12-11). The page is a page of the feed first: its
 /// composer bar went, and the screen's toolbar stands in its place,
-/// `[↑↓] [══ load more comments ══] [💬]` (`SnapTextPageToolbar` draws it):
+/// `[↑↓] [ Add a comment… ] [💬 12]` (`SnapPageToolbar` draws it):
 ///
 /// - **The toolbar's state** is the stream's (`CommentStream.toolbarState`),
 ///   told to the screen on a change only (`onToolbarChange`).
-/// - **💬** opens the media page's quick composer (#2760, #2783) over the
+/// - **The field** opens the media page's quick composer (#2760, #2783) over the
 ///   page — the app's one way to write — and a comment's Reply opens the
 ///   same, its placeholder naming who it answers. Its accessory slot holds
 ///   the reaction rail alone (#2913): the comments are the page.
-/// - **💬 held** records a voice comment (#2204), as the field's "Hold for
-///   voice" did: the composer comes up without the keys and the finger's
+/// - **Held**, it records a voice comment (#2204), as the composer's field
+///   does: the composer comes up without the keys and the finger's
 ///   travel is the field's hold (`holdVoice`).
 /// - **A send** is the panel's own (`PostDetailViewModel.submitComment`), so
 ///   the comment lands in the stream where the reader sees it (#921).
@@ -104,7 +104,7 @@ final class PostDetailTextPage {
         host.stream.jumpFromToolbar()
     }
 
-    /// The centre: the next comments, in the same list — the list unlocked
+    /// The read item: the next comments, in the same list — the list unlocked
     /// first, so a page that held more than it showed lands on it.
     func loadMore() {
         let wasLocked = holdsList
@@ -133,7 +133,6 @@ final class PostDetailTextPage {
         composer.onPresentedChange = { [weak self, weak composer] presented in
             guard let self, !presented else { return }
             reply = nil
-            heldFromToolbar = false
             composer?.bar.setReplyPlaceholder(name: nil)
         }
         return composer
@@ -144,21 +143,19 @@ final class PostDetailTextPage {
     private(set) var reply: (parentID: String, name: String)?
     /// The recorder on the composer's field.
     private var voice: VoiceComposer?
-    /// The composer came up for a hold on the toolbar's 💬, without the keys:
-    /// it goes when the take does.
-    private var heldFromToolbar = false
     /// A send on its way, answered when the panel's send ends.
     private var pendingSend: CheckedContinuation<Void, Error>?
 
-    /// 💬, or a comment's Reply: the composer over the page, behind the
-    /// member gate.
-    func openComposer(replyingTo model: CommentDisplayModel? = nil) {
+    /// The toolbar's field, the card's 💬 or a comment's Reply: the composer
+    /// over the page, behind the member gate — grown out of `field`, the
+    /// toolbar's, when that is what was tapped.
+    func openComposer(replyingTo model: CommentDisplayModel? = nil, from field: UIView? = nil) {
         MemberGates.perform(.comment, from: host) { [weak self] in
-            self?.present(replyingTo: model, raisesKeys: true)
+            self?.present(replyingTo: model, raisesKeys: true, from: field)
         }
     }
 
-    private func present(replyingTo model: CommentDisplayModel?, raisesKeys: Bool) {
+    private func present(replyingTo model: CommentDisplayModel?, raisesKeys: Bool, from field: UIView? = nil) {
         guard let postID = host.viewModel.postID, let window = host.view.window, !composer.isPresented else { return }
         reply = model.map { (parentID: $0.parentID ?? $0.id, name: $0.authorName) }
         composer.bar.setReplyPlaceholder(name: reply?.name)
@@ -168,21 +165,21 @@ final class PostDetailTextPage {
         // Hosted in the window, which the reader's style does not reach (#2879).
         composer.surface.overrideUserInterfaceStyle = host.feedPage?.presentedStyle ?? .unspecified
         composer.present(
-            for: postID.rawValue, commentCount: Int(host.postCommentCount ?? 0), in: window, raisesKeys: raisesKeys
+            for: postID.rawValue, commentCount: Int(host.postCommentCount ?? 0), in: window, from: field,
+            raisesKeys: raisesKeys
         )
     }
 
-    /// 💬 held (#2844): a voice comment, recorded as the field's hold records
-    /// one — slide to cancel, up to lock, let go to send. A guest gets the
-    /// member gate; a source that takes no voice, nothing.
-    func holdVoice(_ event: CommentsInputBar.VoiceHoldEvent) {
+    /// The toolbar's field held (#2844): a voice comment, recorded as the
+    /// composer's hold records one — slide to cancel, up to lock, let go to
+    /// send. A guest gets the member gate; a source that takes no voice,
+    /// nothing.
+    func holdVoice(_ event: CommentsInputBar.VoiceHoldEvent, on field: UIView) {
         if event == .began {
             guard host.commentsVoice.records, !composer.isPresented else { return }
             guard !MemberGates.isGuest(host) else { return MemberGates.perform(.comment, from: host) {} }
-            present(replyingTo: nil, raisesKeys: false)
-            heldFromToolbar = composer.isPresented
+            present(replyingTo: nil, raisesKeys: false, from: field)
         }
-        guard heldFromToolbar else { return }
         composer.relayVoiceHold(event)
     }
 
@@ -203,10 +200,9 @@ final class PostDetailTextPage {
             guard let self else { return }
             Feedback.info(hint, symbol: AppSymbol.mic.rawValue, from: host)
         }
+        // A take held from the toolbar ends with its composer.
         recorder.onPhaseChange = { [weak self] phase in
-            // A take held from the toolbar ends with its composer.
-            guard let self, phase == .idle, heldFromToolbar else { return }
-            composer.dismiss()
+            if phase == .idle { self?.composer.voiceTakeEnded() }
         }
         recorder.offersMicrophoneSettings(from: host, message: "Allow microphone access to record voice comments.")
         recorder.attach(to: composer.bar, host: composer.surface)

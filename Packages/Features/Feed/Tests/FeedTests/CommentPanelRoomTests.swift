@@ -332,7 +332,7 @@ struct CommentPanelRoomTests {
         #expect(up == .next, "\(size): a locked list kept a swipe up")
         controller.syncTextPageToolbar()
         #expect(!controller.textPage.toolbarState.arrowEnabled, "\(size): the arrow is live on a locked list")
-        #expect(controller.textPage.toolbarState.moreEnabled, "\(size): the centre cannot unlock the list")
+        #expect(controller.textPage.toolbarState.moreEnabled, "\(size): the read item cannot unlock the list")
     }
 
     /// The opening's request is sized on the smallest row a comment can be
@@ -421,6 +421,7 @@ struct CommentPanelRoomTests {
         let stream = controller.popular
         controller.syncTextPageToolbar()
         #expect(controller.textPage.toolbarState.moreEnabled, "a locked page with hidden rows has no way in")
+        #expect((controller.textPage.toolbarState.moreCount ?? 1) > 0, "the hidden comments are counted as none")
         controller.textPage.loadMore()
         #expect(!controller.textPage.holdsList)
         #expect(stream.debugGentleTargets.last.map { $0 > -stream.collectionView.adjustedContentInset.top } == true,
@@ -453,8 +454,8 @@ struct CommentPanelRoomTests {
         #expect(stream.streamFitsItsRoom, "a stream that fits scrolls")
         controller.seedCommentCount(3)
         controller.syncTextPageToolbar()
-        #expect(controller.textPage.toolbarState.moreTitle == "All 3 comments")
-        #expect(!controller.textPage.toolbarState.moreEnabled, "everything is shown and the centre still loads")
+        #expect(controller.textPage.toolbarState.moreCount == 0)
+        #expect(!controller.textPage.toolbarState.showsMore, "everything is shown and the read item stays")
         #expect(!controller.textPage.toolbarState.arrowEnabled, "the arrow is live on a list that fits")
     }
 
@@ -492,10 +493,10 @@ struct CommentPanelRoomTests {
 
     // MARK: The toolbar's loads (#2844 § 3, § 5)
 
-    /// ⚠️ THE CENTRE APPENDS IN PLACE AND LANDS ON THE FIRST NEW COMMENT:
+    /// ⚠️ THE READ ITEM APPENDS IN PLACE AND LANDS ON THE FIRST NEW COMMENT:
     /// about ten threads more, below; the rows on screen stay where they
-    /// were, then the list scrolls to the first new thread. The words follow
-    /// the counts: "n more comments", then "Load more · n left".
+    /// were, then the list scrolls to the first new thread. The count follows
+    /// the comments left.
     @Test func appendKeepsThePlaceAndLandsOnTheFirstNewComment() async throws {
         let (controller, window) = panel(PagedComments(count: 40, pageSize: 40))
         defer { window.isHidden = true }
@@ -504,7 +505,7 @@ struct CommentPanelRoomTests {
         #expect(await settle { Self.cut(stream) })
         let before = Self.topLevelCount(stream.debugItems)
         controller.syncTextPageToolbar()
-        #expect(controller.textPage.toolbarState.moreTitle == "\(40 - before) more comments")
+        #expect(controller.textPage.toolbarState.moreCount == Int64(40 - before))
         let firstComment = try #require(Self.topLevelItem(0, in: stream))
         let firstY = try #require(Self.screenY(of: firstComment, in: stream))
 
@@ -513,7 +514,7 @@ struct CommentPanelRoomTests {
         let kept = try #require(Self.screenY(of: firstComment, in: stream))
         #expect(abs(kept - firstY) < 1, "the append moved the list: \(firstY) → \(kept)")
         let left = 40 - before - TextPageToolbarRule.threadsPerLoad
-        #expect(controller.textPage.toolbarState.moreTitle == "Load more · \(left) left")
+        #expect(controller.textPage.toolbarState.moreCount == Int64(left))
 
         let firstNew = try #require(Self.topLevelItem(before, in: stream))
         let view = stream.collectionView

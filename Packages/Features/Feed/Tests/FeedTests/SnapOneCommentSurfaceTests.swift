@@ -172,8 +172,9 @@ struct SnapOneCommentSurfaceTests {
 
     // MARK: - Where
 
-    /// Directly above the author line, the band's lanes clear of the column,
-    /// and the scrim lifted to cover the surface with its usual lead.
+    /// Directly above the author line, the band's lanes edge to edge (#3089)
+    /// and over the column's sound, never behind it, and the scrim lifted to
+    /// cover the surface with its usual lead.
     @Test func theSurfaceSitsAboveTheAuthorLineUnderTheScrim() {
         let chrome = Self.chrome()
         let line = chrome.actionColumn.authorLine
@@ -182,7 +183,8 @@ struct SnapOneCommentSurfaceTests {
         chrome.layoutIfNeeded()
         let band = chrome.commentTicker.frame
         #expect(abs(band.maxY - (line.frame.minY - Spacing.md)) < 0.5, "the band is not on the author line")
-        #expect(band.maxX <= chrome.soundStation.frame.minX + 0.5, "a lane runs under the column")
+        #expect(band.minX == 0 && band.maxX == chrome.bounds.width, "the band is not edge to edge")
+        #expect(band.maxY <= chrome.soundStation.frame.minY + 0.5, "a lane runs under the column")
         #expect(chrome.scrimView.frame.minY <= band.minY - SnapPageScrim.scrimLead + 0.5, "the scrim stops under the band")
         #expect(chrome.scrimView.frame.minY < restingScrim)
 

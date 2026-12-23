@@ -124,6 +124,40 @@ struct BarItemsTests {
         #expect(!made.label.accessibilityTraits.contains(.notEnabled))
     }
 
+    /// A field (#3090): the stretched item, its placeholder leading in the
+    /// secondary ink, its touches short of the edge a back swipe starts from.
+    @Test func aFieldLeadsItsPlaceholderAndLeavesTheBackSwipesEdge() {
+        var tapped = 0
+        let made = BarItems.field(id: "test.write", placeholder: "Add a comment…") { tapped += 1 }
+        #expect(made.item.identifier == "test.write" && made.item.customView === made.label)
+        #expect(!made.item.hidesSharedBackground && made.item.style == .plain)
+        #expect(made.label.stretches && made.label.ink == BarItems.placeholderInk)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 200))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.addSubview(made.label)
+        made.label.frame = CGRect(x: 16, y: 100, width: 280, height: 48)
+        made.label.layoutIfNeeded()
+        let words = made.label.debugWordFrame
+        #expect(abs(words.minX - Spacing.md) < 0.5, "the placeholder starts at \(words.minX)")
+        #expect(!made.label.point(inside: CGPoint(x: 4, y: 24), with: nil), "it takes the back swipe's touches")
+        #expect(made.label.point(inside: CGPoint(x: 20, y: 24), with: nil))
+        made.label.debugTap()
+        #expect(tapped == 1)
+    }
+
+    /// Its word gone, a labeled item is its glyph in an icon's round bubble,
+    /// and grows with a word again, in place.
+    @Test func aLabeledItemWithNoWordIsARoundGlyph() {
+        let made = BarItems.labeled(id: "test.read", title: "", image: UIImage(systemName: "bubble")) {}
+        let round = BarItems.bubbleHeight - 2 * SelectorCapsuleMetrics.platterOverhang
+        #expect(made.label.intrinsicContentSize.width == round)
+        made.label.title = "1.2K"
+        #expect(made.label.intrinsicContentSize.width > round)
+        made.label.title = ""
+        #expect(made.label.intrinsicContentSize.width == round)
+    }
+
     /// A word with its glyph, not stretched: the bar's bubble, no control.
     @Test func aLabeledItemIsAPlainViewWithItsGlyph() {
         var tapped = 0

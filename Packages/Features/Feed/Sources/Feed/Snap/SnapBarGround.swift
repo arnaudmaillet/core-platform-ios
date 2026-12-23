@@ -5,15 +5,14 @@ import PostGrid
 import UIKit
 
 /// The dark band under the page strip (#2651, the owner's fourth and
-/// fifth device checks): the page's footer (`SnapPageFooter`) — the field's
-/// own capsule, the raw emotes and their counts — stands on no glass, so
-/// the page under it is one even darkness.
+/// fifth device checks): what the stack's toolbar stands over
+/// (`SnapPageToolbar`, transparent), one even darkness.
 ///
 /// ```
 ///   caption …                  the calibrated scrim alone (#2175)
 ///   ───── page strip ─────     the band starts HERE, sharply (#2252)
 ///   ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓       one darkness, `target`, down to the edge:
-///   ↗ ☆ 💬 ♥ │ 😆 🔥 …        the scrim and the band composed
+///   ( Add a comment… ) (💬→)  the scrim and the band composed
 /// ```
 ///
 /// ⚠️ THE SCRIM UNDER IT IS A RAMP, the band a flat look: a flat alpha over

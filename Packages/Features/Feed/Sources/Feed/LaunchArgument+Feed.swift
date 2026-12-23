@@ -39,8 +39,9 @@ extension LaunchArgument {
     static let pagingHoldLog = LaunchArgument("-paging-hold-log")
     static let pillNoLandingInstall = LaunchArgument("-pill-no-landing-install")
     static let pillProbe = LaunchArgument("-pill-probe")
-    /// `-quick-composer-open` (#2913): the active page's quick composer up,
-    /// as its 💬 opens it — the media page's, or the text page's.
+    /// `-quick-composer-open [hold]` (#2913, #3090): the active page's quick
+    /// composer up, as the toolbar's field opens it — tapped, or held for a
+    /// voice comment (`hold`).
     static let quickComposerOpen = LaunchArgument("-quick-composer-open")
     /// `-reaction-rail-demo [delay] [react|like|close|stay|pull|pullback|expand|panelreact]`
     /// (#3077, #3078): the active page's ♥ held after `delay` (2.5 s), as a
