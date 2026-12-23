@@ -5,6 +5,7 @@ import FeedInterface
 import CoreNavigation
 import Transitions
 import Instrumentation
+import LaunchArguments
 import CoreRealtime
 import CoreStorage
 import DesignSystem
@@ -22,7 +23,6 @@ import MediaPlaybackFixtures
 #if DEBUG
 import ChatInterface
 import DebugTools
-import LaunchArguments
 #endif
 
 /// Root coordinator. Owns the window and the top-level state machine:
