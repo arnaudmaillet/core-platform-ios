@@ -7,7 +7,7 @@ import UIKit
 /// default since #3060): ♥ ☆ ↗, each with its count under it.
 ///
 /// ```
-///   (◉) Bruno Co…  ( Follow )   ♥     ☆     ↗
+///   (◉) Bruno Co…    Follow     ♥     ☆     ↗
 ///       Follows y…              309   40    716
 /// ```
 ///

@@ -3,15 +3,15 @@ import Testing
 import UIKit
 @testable import PostGrid
 
-/// THE FOLLOW OVER MEDIA (#3035, the owner on device 2026-12-19): UIKit's
-/// own glass button, nothing of ours; only "Follow" is a word, Requested is
-/// a glyph, a follow with no request hides it at once, and a drag begun on it
+/// THE FOLLOW OVER MEDIA (#3035, bare since #3143): its word or its glyph
+/// with no glass and no ground; a follow, a request as much, hides it at
+/// once; it comes and goes by a fade that moves nothing; a drag begun on it
 /// is its own.
 @MainActor
-struct AuthorFollowGlassButtonTests {
+struct AuthorFollowBareButtonTests {
     /// The button in a window, in a stack in a band — as the author line
     /// holds it — 34 pt tall at the line's priority (`.defaultHigh`).
-    private static func hosted(_ button: AuthorFollowGlassButton) -> (UIWindow, UIView) {
+    private static func hosted(_ button: AuthorFollowBareButton) -> (UIWindow, UIView) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
         window.isHidden = false
         let stack = UIStackView(arrangedSubviews: [UIView(), button])
@@ -38,15 +38,15 @@ struct AuthorFollowGlassButtonTests {
     /// Follow and Follow back say the one word, in the primary's text on
     /// dark.
     @Test func followIsTheOneWord() {
-        let button = AuthorFollowGlassButton(wording: .follow)
+        let button = AuthorFollowBareButton(wording: .follow)
         button.personName = "Noah Brandt"
         button.show(.followBack, animated: false)
         #expect(!button.isHidden)
         #expect(button.face == .word("Follow"), "a follower's Follow says Follow back")
         #expect(button.configuration?.attributedTitle.map { String($0.characters) } == "Follow")
         #expect(button.configuration?.image == nil)
-        #expect(button.configuration?.baseForegroundColor == AuthorFollowGlassButton.ink)
-        #expect(AuthorFollowGlassButton.ink == Palette.brandTextOnDark)
+        #expect(button.configuration?.baseForegroundColor == AuthorFollowBareButton.ink)
+        #expect(AuthorFollowBareButton.ink == Palette.brandTextOnDark)
         #expect(button.accessibilityLabel == "Follow Noah Brandt")
         #expect(button.menu == nil && !button.showsMenuAsPrimaryAction)
         button.show(.follow, animated: false)
@@ -57,7 +57,7 @@ struct AuthorFollowGlassButtonTests {
     /// hides the button as a follow does — no glyph, no menu; the line under
     /// the name says "Requested" and the profile withdraws it.
     @Test func aRequestHidesTheButtonAsAFollowDoes() {
-        let button = AuthorFollowGlassButton(wording: .follow)
+        let button = AuthorFollowBareButton(wording: .follow)
         let (window, _) = Self.hosted(button)
         defer { window.isHidden = true }
         button.show(.follow, animated: false)
@@ -65,7 +65,7 @@ struct AuthorFollowGlassButtonTests {
         button.show(.requested, animated: false)
         #expect(button.isHidden, "a Requested state stayed on the line")
         #expect(button.menu == nil && !button.showsMenuAsPrimaryAction, "a menu on a button that has gone")
-        #expect(AuthorFollowGlassButton.face(for: .requested, wording: .follow) == nil)
+        #expect(AuthorFollowBareButton.face(for: .requested, wording: .follow) == nil)
         button.show(.follow, animated: false)
         #expect(!button.isHidden && button.face == .word("Follow"), "a withdrawn request did not bring Follow back")
     }
@@ -74,7 +74,7 @@ struct AuthorFollowGlassButtonTests {
     /// button hides at once, and what waits on the fold runs in that beat
     /// (the owner, 2026-12-19).
     @Test func aFollowWithoutARequestHidesAtOnce() {
-        let button = AuthorFollowGlassButton(wording: .follow)
+        let button = AuthorFollowBareButton(wording: .follow)
         let (window, band) = Self.hosted(button)
         defer { window.isHidden = true }
         button.show(.followBack, animated: false)
@@ -82,11 +82,14 @@ struct AuthorFollowGlassButtonTests {
         var ran = 0
         let before = button.frame
         button.show(.following, animated: true)
-        // ⚠️ IN PLACE (the owner, on device, 2026-12-19: it slid and its
-        // word stood out of its glass): the glass dematerializes where the
-        // button stands, the line unmoved, and only then does it leave.
-        #expect(button.isLeaving && !button.wearsGlass, "the glass did not go first")
-        #expect(button.frame == before, "the line moved the button while its glass went")
+        // ⚠️ IN PLACE (the owner, on device, 2026-12-19: it slid as it
+        // went): it fades where it stands, the line unmoved, taking no touch,
+        // and only then does it leave.
+        #expect(button.isLeaving && button.alpha == 0, "the button did not go at once")
+        #expect(button.frame == before, "the line moved the button while it faded")
+        let centre = CGPoint(x: button.bounds.midX, y: button.bounds.midY)
+        let hit = band.hitTest(button.convert(centre, to: band), with: nil)
+        #expect(hit !== button, "a button on its way out takes a tap")
         #expect(button.face.word == "Follow", "a glyph stood in for the follow")
         button.debugFinishLeaving()
         #expect(button.isHidden && !button.isLeaving, "the button stayed on the line")
@@ -110,7 +113,7 @@ struct AuthorFollowGlassButtonTests {
         let name = UILabel()
         name.text = "Pavel Novák"
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let slot = AuthorFollowGlassSlot(wording: .follow)
+        let slot = AuthorFollowBareSlot(wording: .follow)
         let stack = UIStackView(arrangedSubviews: [name, slot])
         stack.spacing = 12
         stack.frame = CGRect(x: 0, y: 0, width: 220, height: 34)
@@ -135,7 +138,7 @@ struct AuthorFollowGlassButtonTests {
     /// waits for its claim, which fails only as the finger lifts. Its own
     /// recognizers, the window's, a tap and a drag beside it are untouched.
     @Test func aDragBegunOnTheButtonIsNobodyElses() throws {
-        let button = AuthorFollowGlassButton(wording: .follow)
+        let button = AuthorFollowBareButton(wording: .follow)
         let (window, band) = Self.hosted(button)
         defer { window.isHidden = true }
         let claim = try #require(button.gestureRecognizers?.compactMap { $0 as? TouchClaimRecognizer }.first)
@@ -162,35 +165,54 @@ struct AuthorFollowGlassButtonTests {
         #expect(button.claimTouchesBegunHere() === claim, "a second claim")
     }
 
-    /// UIKit's own glass button: a `UIButton` on `.glass()` in a window, its
-    /// plain twin off one — never our `AppButton`, never a glass view of
-    /// ours beside it.
-    @Test func itIsUIKitsGlassButtonAndNothingOfOurs() {
-        let button = AuthorFollowGlassButton(wording: .follow)
-        #expect(!((button as UIButton) is AppButton))
-        button.show(.follow, animated: false)
-        #expect(!button.wearsGlass, "a glass made off screen")
-        #expect(!Self.allSubviews(of: button).contains { $0 is UIVisualEffectView }, "a glass view of ours")
-        let (window, _) = Self.hosted(button)
+    /// NO GLASS (#3143) in either form: UIKit's plain button, in a window as
+    /// off one, no effect view in it; the word keeps the frame its glass had,
+    /// its own width and one inset each side.
+    @Test func neitherFormWearsGlass() {
+        let button = AuthorFollowBareButton(wording: .follow)
+        let (window, band) = Self.hosted(button)
         defer { window.isHidden = true }
-        #expect(button.wearsGlass)
-        // The glass configuration, built on UIKit's `.glass()`.
-        let glass = AuthorFollowGlassButton.configuration(for: button.face, glass: true)
-        #expect(glass.background == UIButton.Configuration.glass().background)
-        #expect(glass.background != UIButton.Configuration.plain().background)
-        // UIKit resolves a configuration it applies: compare with a plain
-        // `UIButton` it applied `.glass()` to, in the same window.
-        var reference = UIButton.Configuration.glass()
-        reference.cornerStyle = .capsule
-        let system = UIButton(configuration: reference)
-        window.addSubview(system)
-        #expect(button.configuration?.background == system.configuration?.background, "not UIKit's glass")
-        #expect(button.configuration?.cornerStyle == .capsule)
+        button.show(.follow, animated: false)
+        for folded in [false, true] {
+            button.setFolded(folded)
+            band.layoutIfNeeded()
+            #expect(button.showsGlyph == folded)
+            #expect(!Self.allSubviews(of: button).contains { $0 is UIVisualEffectView }, "folded \(folded): a glass")
+            let plain = UIButton.Configuration.plain().background
+            #expect(button.configuration?.background == plain, "folded \(folded): a ground")
+            #expect(button.configuration?.baseForegroundColor == AuthorFollowBareButton.ink)
+        }
+        #expect(abs(button.bounds.width - button.bounds.height) < 0.5, "the glyph's target is not a square")
+        button.setFolded(false)
+        let font = UIFont.scaledFont(forTextStyle: .subheadline, weight: .semibold)
+        let word = ("Follow" as NSString).size(withAttributes: [.font: font]).width
+        #expect(abs(button.intrinsicContentSize.width - (word + 2 * Spacing.md)) <= 1, "\(button.intrinsicContentSize)")
     }
 
-    /// The touch reaches 44 pt around the 34 pt glass.
+    /// Shown again while it fades out (a request withdrawn at once), it
+    /// comes back whole, and the first fade's end does not take it away.
+    @Test func shownAgainWhileItFadesItStays() {
+        let button = AuthorFollowBareButton(wording: .follow)
+        let (window, band) = Self.hosted(button)
+        defer { window.isHidden = true }
+        button.show(.follow, animated: false)
+        band.layoutIfNeeded()
+        let before = button.frame
+        button.show(.requested, animated: true)
+        #expect(button.isLeaving)
+        button.show(.follow, animated: true)
+        #expect(!button.isLeaving && !button.isHidden && button.alpha == 1)
+        button.debugFinishLeaving()
+        #expect(!button.isHidden && button.frame == before, "the first fade's end hid the button")
+        // From nothing, it stands in its place at once: only its opacity runs.
+        button.show(.requested, animated: false)
+        button.show(.follow, animated: true)
+        #expect(button.frame == before && button.layer.animation(forKey: "position") == nil, "the button slid in")
+    }
+
+    /// The touch reaches 44 pt around the 34 pt button.
     @Test func theTouchReaches44Points() {
-        let button = AuthorFollowGlassButton(wording: .follow)
+        let button = AuthorFollowBareButton(wording: .follow)
         let (window, _) = Self.hosted(button)
         defer { window.isHidden = true }
         button.show(.follow, animated: false)

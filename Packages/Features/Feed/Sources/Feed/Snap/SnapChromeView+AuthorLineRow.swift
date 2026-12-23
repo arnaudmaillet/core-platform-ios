@@ -8,16 +8,17 @@ import UIKit
 /// the two centred on one another.
 ///
 /// ```
-///   Tried the new ramen place. Worth the queue.          (♪)   40 pt
+///   Tried the new ramen place. Worth the queue.          [♪]   40 pt
 ///   Spotted with @finn.oleary #foodie… 2 days ago              = the caption's 2 lines
 /// ```
 ///
 /// - The caption stays two lines at most, the date on line two (#2252); a
 ///   one-line caption keeps its two-line box, so the bubble stays centred on
 ///   it.
-/// - The bubble's face, spin and tap are unchanged: only its station's size
-///   and line move (`SnapChromeActionColumn.applyRowSound`), and the
-///   column's glass follows the station as it always does.
+/// - Only the station's size and line move
+///   (`SnapChromeActionColumn.applyRowSound`). The cover stands on it bare,
+///   36 pt, with no column glass (#3143, `bareSoundFrame`): the station keeps
+///   the 40 pt its glass had, so the caption wraps where it did.
 /// - A media page under the default layout only: a text page and the
 ///   classic layout keep their own.
 extension SnapChromeView {

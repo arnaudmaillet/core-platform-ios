@@ -11,7 +11,7 @@ import UIKit
 /// reaction on the page (the owner, 2026-12-20).
 ///
 /// ```
-///   (◉) name  ( Follow )         ♥     ☆     ↗
+///   (◉) name    Follow           ♥     ☆     ↗
 ///   caption …                                  (♪)
 ///     ══════════ page strip, 16 pt from each edge ══════════
 ///   ( Add a comment…                ) ( 💬→ 2 )      ← the toolbar's

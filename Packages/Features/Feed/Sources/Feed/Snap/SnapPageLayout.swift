@@ -10,7 +10,7 @@ import LaunchArguments
 ///                bottom: danmaku, caption, strip · [author][☆ ⇄][◉]
 ///   authorOnTop  [‹] alone                                 (#2651)
 ///                column: ◉ alone, on the caption's row
-///                bottom: (◉) name (Follow)   ♥ ☆ ↗         (#3044)
+///                bottom: (◉) name  Follow    ♥ ☆ ↗         (#3044)
 ///                        caption, strip edge to edge ·
 ///                        ( Add a comment… ) ( 💬→ 2 )      (#3056)
 /// ```

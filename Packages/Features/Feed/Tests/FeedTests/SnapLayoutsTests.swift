@@ -525,7 +525,7 @@ struct SnapLayoutsTests {
         #expect(line.nameLabel.name == "Tessa Lima")
         #expect(line.followButton.offer == offer)
         #expect(!line.followButton.isHidden, "no Follow on the author line")
-        let face = AuthorFollowGlassButton.face(for: offer, wording: .follow)
+        let face = AuthorFollowBareButton.face(for: offer, wording: .follow)
         #expect(line.followButton.face == face, "Follow over media says more than Follow (#3035)")
         let lineFrame = line.convert(line.bounds, to: chrome)
         let caption = chrome.captionLabel.convert(chrome.captionLabel.bounds, to: chrome)

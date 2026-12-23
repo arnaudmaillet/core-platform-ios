@@ -65,6 +65,14 @@ public final class SnapGlassColumn: UIView {
     /// the composer's row (#2344), leading to trailing. It decides only a
     /// bubble's thickness — the frames are the caller's either way.
     public var axis: NSLayoutConstraint.Axis = .vertical
+    /// The items that stand with no glass (#3143): a bubble that holds only
+    /// these draws nothing of its own, and keeps their place and touches.
+    public var bareItems: Set<String> = [] {
+        didSet {
+            guard bareItems != oldValue else { return }
+            for blob in blobs where !blob.dying { dress(blob) }
+        }
+    }
     /// Between two separate shapes: the union's smoothing.
     public var gap: CGFloat = 12 {
         didSet { applySpacing() }
@@ -181,9 +189,7 @@ public final class SnapGlassColumn: UIView {
         guard window != nil else { return }
         // #46: the glass is made on window attach, never off a window.
         applySpacing()
-        for blob in blobs where blob.view.effect == nil {
-            blob.view.effect = Self.makeGlass()
-        }
+        for blob in blobs where !blob.dying { dress(blob) }
     }
 
     /// Stands the column on `layout()` now — animated through the morph, or
@@ -223,8 +229,10 @@ public final class SnapGlassColumn: UIView {
         shapes = wanted.filter { !$0.isEmpty }
         var pool = blobs.map(\.view)
         blobs = shapes.map { slots in
-            let view = pool.isEmpty ? makeGlassView() : pool.removeFirst()
-            let blob = Blob(view: view, ids: Set(slots.map(\.id)), rect: Self.union(slots))
+            let ids = Set(slots.map(\.id))
+            let view = pool.isEmpty ? makeGlassView(for: ids) : pool.removeFirst()
+            let blob = Blob(view: view, ids: ids, rect: Self.union(slots))
+            dress(blob)
             blob.render(inset: coverInset(for: blob))
             return blob
         }
@@ -267,6 +275,7 @@ public final class SnapGlassColumn: UIView {
             newTaken.insert(new)
             let blob = live[old]
             blob.ids = Set(shapes[new].map(\.id))
+            dress(blob)
             if !Self.same(blob.target, targets[new]) { blob.kickBulge() }
             blob.animate(to: targets[new])
             survivorOf[new] = blob
@@ -293,7 +302,8 @@ public final class SnapGlassColumn: UIView {
         // 3. New shapes: born from the anchor's bubble, or inside the nearest.
         var startOf: [Int: CGPoint] = [:]
         for (new, rect) in targets.enumerated() where survivorOf[new] == nil {
-            let blob = Blob(view: makeGlassView(), ids: Set(shapes[new].map(\.id)), rect: rect)
+            let ids = Set(shapes[new].map(\.id))
+            let blob = Blob(view: makeGlassView(for: ids), ids: ids, rect: rect)
             let source = anchorTarget ?? live.min {
                 Self.distance($0.centre, Self.centre(rect)) < Self.distance($1.centre, Self.centre(rect))
             }?.target
@@ -373,6 +383,25 @@ public final class SnapGlassColumn: UIView {
         return glass
     }
 
+    /// Whether a bubble of `ids` holds bare items only (#3143).
+    private func isBare(_ ids: Set<String>) -> Bool { !ids.isEmpty && ids.isSubset(of: bareItems) }
+
+    private static func corners(bare: Bool) -> UICornerConfiguration {
+        bare ? .uniformCorners(radius: .fixed(0)) : .capsule()
+    }
+
+    /// Gives `blob` its glass, once in a window, or takes it away while it
+    /// holds bare items only.
+    private func dress(_ blob: Blob) {
+        let standsBare = isBare(blob.ids)
+        blob.view.cornerConfiguration = Self.corners(bare: standsBare)
+        if standsBare {
+            if blob.view.effect != nil { blob.view.effect = nil }
+        } else if window != nil, blob.view.effect == nil {
+            blob.view.effect = Self.makeGlass()
+        }
+    }
+
     /// ⚠️ The effect is COPIED by the view: a new spacing needs a new effect,
     /// or the union is hard (no smoothing, no bridges).
     private func applySpacing() {
@@ -383,9 +412,9 @@ public final class SnapGlassColumn: UIView {
         container.effect = effect
     }
 
-    private func makeGlassView() -> UIVisualEffectView {
-        let view = UIVisualEffectView(effect: window == nil ? nil : Self.makeGlass())
-        view.cornerConfiguration = .capsule()
+    private func makeGlassView(for ids: Set<String>) -> UIVisualEffectView {
+        let view = UIVisualEffectView(effect: window == nil || isBare(ids) ? nil : Self.makeGlass())
+        view.cornerConfiguration = Self.corners(bare: isBare(ids))
         container.contentView.insertSubview(view, belowSubview: pictureLayer)
         return view
     }
@@ -520,6 +549,8 @@ public final class SnapGlassColumn: UIView {
     var debugShapes: [CGRect] { blobs.filter { !$0.dying }.map(\.target) }
     /// The bubbles' glass as drawn now, in bounds (a covered one retracted).
     var debugDrawnShapes: [CGRect] { blobs.filter { !$0.dying }.map(\.view.frame) }
+    /// The bubbles that wear glass now, by the items they hold (#3143).
+    var debugGlassItems: [Set<String>] { blobs.filter { $0.view.effect != nil }.map(\.ids) }
     #endif
 
     // MARK: - Spring

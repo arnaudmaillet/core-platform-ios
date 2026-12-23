@@ -37,4 +37,15 @@ extension CALayer {
             timeOffset = paused
         }
     }
+
+    /// Takes the turn away whole, back upright: a cover that becomes a
+    /// square (#3143) must not keep the angle it was paused at.
+    @MainActor
+    func removeRecordSpin() {
+        guard animation(forKey: Self.recordSpinKey) != nil || speed == 0 else { return }
+        removeAnimation(forKey: Self.recordSpinKey)
+        speed = 1
+        timeOffset = 0
+        beginTime = 0
+    }
 }

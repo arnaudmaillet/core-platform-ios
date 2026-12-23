@@ -74,6 +74,10 @@ public enum DebugFlags {
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",
              detail: "Logs each pull's overscroll and finger travel at the full ring, the tick and the refresh (#2235)",
              appliesAtLaunch: true),
+        Flag(argument: "-media-cover-spin", title: "Snap: turning sound cover",
+             detail: "A media page's sound cover is round and turns while the sound plays, instead of a still "
+                + "rounded square (#3143)",
+             appliesAtLaunch: false),
         Flag(argument: "-still-video-backdrop", title: "Still video backdrops",
              detail: "Video tiles' frosted backdrop stays a still", appliesAtLaunch: false),
         Flag(argument: "-top-fade-trace", title: "Titled top-edge trace",
