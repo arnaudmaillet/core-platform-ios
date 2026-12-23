@@ -27,8 +27,9 @@ protocol SnapQuickCommentHost: UIViewController {
 
 /// The bar's 💬 (#2760, opened from 💬 since #2783): a quick comment, no sheet — the
 /// shared composer (`QuickComposer`, ThreadKit) docked on the keys over the
-/// post, the clip playing on under its dim. Reading is the sheet's, opened
-/// at rest from the stream or the danmaku (#2759), or from "View comments".
+/// post, the clip playing on at full brightness (no veil, #3040). Reading is
+/// the sheet's, opened at rest from the stream or the danmaku (#2759), or
+/// from "View comments".
 ///
 /// - **Guests** get the member gate before any keyboard.
 /// - **Send:** the comment joins the post's comments at once (the surface on
