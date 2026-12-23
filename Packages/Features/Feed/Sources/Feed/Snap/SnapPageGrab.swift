@@ -102,10 +102,24 @@ final class SnapPageGrab {
     /// The flight's card is drawing the page's picture (#3003): the page's
     /// own copy leaves, so the picture is drawn once. Alpha, never `isHidden`:
     /// a hidden surface stops feeding the card's sibling surface.
+    ///
+    /// ⚠️ THE STOPPED MARK STAYS ON THE PAGE (#3026). The ▶ is a subview of
+    /// the media card — of the card itself for one picture, of the page for a
+    /// collection — so the card's alpha took it away with the picture, and a
+    /// clip the viewer paused lost its ▶ for the whole grab (the owner's
+    /// device, a map face's clip). The card flies the picture only; the mark
+    /// is the page's, and the page is what rides the grab. So the mark is
+    /// set down on the stage, over the picture's place, for as long as the
+    /// picture is away (`markRide`). Not the picture's alpha instead: a
+    /// surface reads its own alpha to say whether it is showing frames.
     func handMediaToCard() {
         guard isLiveGrab else { return }
         mediaCard.alpha = 0
+        if markRide == nil { markRide = PausedMarkRide(lifting: mediaCard) }
     }
+
+    /// The stopped mark riding the stage while the picture is the card's.
+    private var markRide: PausedMarkRide?
 
     /// ⚠️ A PURE FUNCTION OF THE FINGER, never an animation.
     ///
@@ -307,6 +321,9 @@ final class SnapPageGrab {
         // to a page that has to be readable again.
         contentView.mask = nil
         flightMask = nil
+        // The mark goes home in the same turn the picture comes back to it.
+        markRide?.setDown()
+        markRide = nil
         mediaCard.alpha = alphaForMaskedReveal
         contentView.backgroundColor = groundForMaskedReveal
         groundForMaskedReveal = nil
