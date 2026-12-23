@@ -1,30 +1,27 @@
 import DesignSystem
 import UIKit
 
-/// THE FOLLOW'S PLACE ON A LINE OVER MEDIA (#3035): the glass button in a
-/// slot as wide as its word, whatever it shows.
+/// THE FOLLOW'S PLACE ON A LINE OVER MEDIA (#3035): the button in a slot as
+/// wide as its word with its insets, or as its glyph once folded.
 ///
 /// ```
-///   (◉) Noah Brandt  [( Follow )]     the word fills the slot
-///   (◉) Ava Moreau   [(👤🕒)     ]     the round glass at its leading edge
+///   (◉) Noah Brandt [  Follow  ]     the word fills the slot
+///   (◉) Bruno Co…   [ 👤+ ]          folded: as wide as the line is tall
 /// ```
 ///
 /// ⚠️ THE LINE NEVER MOVES FOR THE BUTTON (the owner, on device, 2026-12-19:
-/// after Cancel Request the word came back ~8 pt left of its place, over the
-/// name's last letter, and slid home a second later). The round glass is
-/// 34 pt and the word ~70: each change of face asked the line for room or
-/// gave it back, so the name truncated or grew while the glass morphed, and
-/// the button rode it. In a slot of the word's width the line keeps one
-/// layout through every state: UIKit morphs the glass inside the slot, and
-/// nothing beside it moves. Folded (#3044) the slot is the glyph's: a
-/// layout decision of the host's (`setFolded`), not a state change.
-public final class AuthorFollowGlassSlot: UIView {
+/// the word came back ~8 pt left of its place, over the name's last letter,
+/// and slid home a second later). In a slot of a fixed width the line keeps
+/// one layout while the button stands on it, its fade included. Folding
+/// (#3044) is a layout decision of the host's (`setFolded`), not a state
+/// change.
+public final class AuthorFollowBareSlot: UIView {
     /// The Follow itself.
-    public let button: AuthorFollowGlassButton
+    public let button: AuthorFollowBareButton
     private lazy var width = widthAnchor.constraint(equalToConstant: wordWidth)
 
     public init(wording: AuthorFollowOffer.Wording = .follow) {
-        button = AuthorFollowGlassButton(wording: wording)
+        button = AuthorFollowBareButton(wording: wording)
         super.init(frame: .zero)
         isHidden = true
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -47,19 +44,19 @@ public final class AuthorFollowGlassSlot: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The width the line keeps for the button: its word's, or the round
-    /// glyph's when folded (#3044).
-    var reservedWidth: CGFloat { button.isFolded ? roundWidth : wordWidth }
+    /// The width the line keeps for the button: its word's, or the glyph's
+    /// when folded (#3044).
+    var reservedWidth: CGFloat { button.isFolded ? glyphWidth : wordWidth }
 
     /// The word at the current text size, as the button draws it.
     private var wordWidth: CGFloat {
         let word = AuthorFollowOffer.follow.buttonTitle(button.wording) ?? "Follow"
-        let sizer = UIButton(configuration: AuthorFollowGlassButton.configuration(for: .word(word), glass: false))
-        return max(ceil(sizer.intrinsicContentSize.width), roundWidth)
+        let sizer = UIButton(configuration: AuthorFollowBareButton.configuration(for: .word(word)))
+        return max(ceil(sizer.intrinsicContentSize.width), glyphWidth)
     }
 
-    /// A round glyph's glass: as wide as the line makes it tall.
-    private var roundWidth: CGFloat { max(button.bounds.height, AuthorFollowGlassButton.roundSide) }
+    /// The glyph's button: as wide as the line makes it tall.
+    private var glyphWidth: CGFloat { max(button.bounds.height, AuthorFollowBareButton.glyphSide) }
 
     /// Folds Follow into its glyph (#3044), the slot narrowing to it.
     public func setFolded(_ folded: Bool) {

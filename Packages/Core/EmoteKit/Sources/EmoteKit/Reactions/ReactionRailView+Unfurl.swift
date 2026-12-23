@@ -89,7 +89,7 @@ extension ReactionRailView {
 
     /// The chevron's glass button materialises `delay` s from now, its glyph
     /// with it: the system's own appearance for a glass configuration set
-    /// inside an animation block (`AuthorFollowGlassButton`, #2948).
+    /// inside an animation block (#2948).
     ///
     /// ⚠️ THE BLOCK RUNS AT THE MOMENT, WITH NO DELAY OF ITS OWN (filmed,
     /// PLATFORM_TRAPS): a glass effect set in a delayed animation — a

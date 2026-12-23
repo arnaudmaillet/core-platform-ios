@@ -2,7 +2,7 @@ import Foundation
 
 /// What every Follow button draws for an offer, and when it confirms: one
 /// rule for a list row's button (`AuthorFollowButton`, #2419), the media
-/// page's glass one (`AuthorFollowGlassButton`, #3035) and the full-screen
+/// page's bare one (`AuthorFollowBareButton`, #3035) and the full-screen
 /// page's bar item (#2409), so they never word, time or speak it
 /// differently.
 extension AuthorFollowOffer {

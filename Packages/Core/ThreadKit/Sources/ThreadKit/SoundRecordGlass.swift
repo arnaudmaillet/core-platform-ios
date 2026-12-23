@@ -21,6 +21,9 @@ import UIKit
 /// the hold and VoiceOver, and hands its highlight to `setPressed(_:)`, which
 /// moves the glass and the record as one.
 ///
+/// BARE (#3143, `bare`): the cover alone, with no glass around it, for a host
+/// whose content stands on the media with no ground of its own.
+///
 /// ⚠️ The glass materializes on first window attach, like the app's other
 /// glass buttons (`SnapRailBoostButton`); and it never gets a
 /// `backgroundColor` — glass paints it (`glass-paints-background-color`).
@@ -62,20 +65,65 @@ public final class SoundRecordGlass: UIView {
     /// column (#1872), whose bubble is the column's one glass.
     public var drawsGlass = true
 
-    public override func didMoveToWindow() {
-        super.didMoveToWindow()
+    /// The cover with no glass (#3143): the picture itself, in a thin light
+    /// outline that keeps a dark cover visible on a dark ground.
+    public enum Bare: Equatable, Sendable {
+        /// A rounded square, an album cover's shape. It never turns.
+        case square
+        /// Round, turning while the sound plays (`setSpinning`).
+        case record
+
+        /// The cover's side.
+        public static let side: CGFloat = 36
+        static let squareCorner: CGFloat = 8
+        static let outlineWidth: CGFloat = 0.7
+        static let outline = UIColor(white: 1, alpha: 0.35)
+    }
+
+    /// The bare cover's shape; nil, the record in its glass (`drawsGlass`).
+    public var bare: Bare? {
+        didSet {
+            guard bare != oldValue else { return }
+            applyBare()
+        }
+    }
+
+    private func applyBare() {
+        // ⚠️ The glass clips its content to a capsule: a square's corners
+        // stand outside it.
+        glass.clipsToBounds = bare == nil
+        glass.cornerConfiguration = bare == nil ? .capsule() : .uniformCorners(radius: .fixed(0))
+        cover.layer.borderWidth = bare == nil ? 0 : Bare.outlineWidth
+        cover.layer.borderColor = Bare.outline.cgColor
+        if bare == .square { cover.layer.removeRecordSpin() }
+        applyGlass()
+        setNeedsLayout()
+    }
+
+    private func applyGlass() {
+        guard bare == nil else {
+            if glass.effect != nil { glass.effect = nil }
+            return
+        }
         guard drawsGlass, window != nil, glass.effect == nil else { return }
         glass.effect = UIGlassEffect(style: .regular)
+    }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        applyGlass()
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
         glass.frame = bounds
         coverHolder.frame = bounds
-        let rimmed = bounds.insetBy(dx: Self.rim, dy: Self.rim)
-        let side = min(coverSide ?? rimmed.width, rimmed.width, rimmed.height)
+        let rimmed = bare == nil ? bounds.insetBy(dx: Self.rim, dy: Self.rim) : bounds
+        let wanted = bare == nil ? coverSide ?? rimmed.width : Bare.side
+        let side = min(wanted, rimmed.width, rimmed.height)
         cover.frame = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
-        cover.layer.cornerRadius = cover.bounds.width / 2
+        cover.layer.cornerRadius = bare == .square ? Bare.squareCorner : side / 2
+        cover.layer.cornerCurve = bare == .square ? .continuous : .circular
     }
 
     /// The press: the glass and the record grow together, and settle back.
@@ -95,8 +143,10 @@ public final class SoundRecordGlass: UIView {
         set { coverHolder.alpha = newValue }
     }
 
-    /// Turns the record while the post plays audibly; Reduce Motion stills it.
+    /// Turns the record while the post plays audibly; Reduce Motion stills
+    /// it, and a bare square (#3143) never turns.
     public func setSpinning(_ spinning: Bool) {
+        guard bare != .square else { return }
         cover.layer.setRecordSpinning(spinning, reducesMotion: MotionPreference.reducesMotion)
     }
 

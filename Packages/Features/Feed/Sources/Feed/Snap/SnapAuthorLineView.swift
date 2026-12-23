@@ -8,14 +8,14 @@ import UIKit
 
 /// LAYOUT 1'S AUTHOR LINE (#2651, revised by the owner 2026-12-01 and
 /// 2026-12-19, #3035): the author directly above the caption — the face, the
-/// name over who they are to the viewer, then Follow on UIKit's glass.
+/// name over who they are to the viewer, then Follow, bare (#3143).
 ///
 /// ```
-///   (◉) Noah Brandt   ( Follow )      Follows you: Follow, never "Follow back"
+///   (◉) Noah Brandt     Follow        Follows you: Follow, never "Follow back"
 ///       Follows you
 ///   (◉) Tessa Lima                    followed: no button
 ///       👥 Friends
-///   (◉) Rita Moreno   ( Follow )      anyone else, or not known yet
+///   (◉) Rita Moreno     Follow        anyone else, or not known yet
 ///       @rita.moreno
 ///   caption…
 /// ```
@@ -23,10 +23,10 @@ import UIKit
 /// - **The name over one context line** (`AuthorContextLine`, the mapping
 ///   the lists' band shares, #3036), the two centred on the face. The name
 ///   wears no friends mark here: the line under it says it.
-/// - **Follow is UIKit's glass button** (`AuthorFollowGlassButton`, the
-///   owner 2026-12-19): the word "Follow" alone — for a follower too, since
-///   the line says "Follows you" — Requested as its glyph, no confirmation
-///   (a follow hides it at once), a hermetic touch, UIKit's motion.
+/// - **Follow is bare** (`AuthorFollowBareButton`, #3143: on a media page
+///   glass is a fixed control's, never the post's own): the word "Follow"
+///   alone, for a follower too, since the line says "Follows you"; no
+///   confirmation (a follow hides it at once), a hermetic touch, a fade.
 /// - **Changes cross-fade** (#2419's rule): a relation landing late fades
 ///   "@handle" into "Follows you" or "Friends"; following back turns
 ///   "Follows you" into "Friends" as the button goes (`atFold`).
@@ -41,11 +41,11 @@ import UIKit
 ///   spread evenly over the screen's right half (`setActions`), centred on
 ///   the face. They keep their width, Follow comes next and the name
 ///   truncates; under the
-///   name's floor Follow folds to its round person-plus button
+///   name's floor Follow folds to its person-plus glyph
 ///   (`SnapAuthorLineFit`, decided per layout pass).
 ///
 /// ```
-///   (◉) Bruno Co…  ( Follow )   ♥     ☆     ↗
+///   (◉) Bruno Co…    Follow     ♥     ☆     ↗
 ///       Follows y…              309   40    716
 /// ```
 final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawing {
@@ -67,10 +67,10 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         static let lineGap: CGFloat = 0
         /// The largest text size the two lines follow.
         static let maximumTextSize: UIContentSizeCategory = .accessibilityMedium
-        /// Follow: as tall as the face (the owner, 2026-12-21: « la bulle
-        /// liquidglass de follow aussi grande que celle de l'avatar »; it was
-        /// 34), round when folded, its word the row action's size (the app's
-        /// subheadline), semibold.
+        /// Follow: as tall as the face (the owner, 2026-12-21), as wide as
+        /// that when folded, its word the row action's size (the app's
+        /// subheadline), semibold. Bare since #3143, it keeps the frame its
+        /// glass had: the name's width is measured against it.
         static let followHeight: CGFloat = faceSide
         /// Face → name, and name → Follow.
         static let faceGap: CGFloat = Spacing.sm
@@ -90,9 +90,9 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
     /// Who the author is to the viewer (#3035).
     let contextLine = AuthorContextLineView()
     /// Follow, in a slot of its word's width: the line never moves for it
-    /// (`AuthorFollowGlassSlot`).
-    let followSlot = AuthorFollowGlassSlot(wording: .follow)
-    var followButton: AuthorFollowGlassButton { followSlot.button }
+    /// (`AuthorFollowBareSlot`).
+    let followSlot = AuthorFollowBareSlot(wording: .follow)
+    var followButton: AuthorFollowBareButton { followSlot.button }
     /// A tap on the face or the name.
     var onAuthorTapped: (() -> Void)?
 
@@ -126,7 +126,8 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         contextLine.textColor = .secondaryLabel
         contextLine.maximumTextSize = Metrics.maximumTextSize
         // The caption's legibility on any picture: a soft shadow under the words.
-        for view in [nameLabel, contextLine] as [UIView] {
+        // Follow wears it too: no glass carries it any more (#3143).
+        for view in [nameLabel, contextLine, followButton] as [UIView] {
             view.layer.shadowColor = UIColor.black.cgColor
             view.layer.shadowOpacity = 0.5
             view.layer.shadowRadius = 3
@@ -231,8 +232,7 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
             followWordWidth = (category, followButton.intrinsicContentSize.width)
         }
         let word = followWordWidth?.category == category ? followWordWidth?.width : nil
-        // A glyph is as wide as the line's Follow is tall: Requested is
-        // round already, whatever the word would take.
+        // A glyph is as wide as the line's Follow is tall.
         let unfoldedGlyph = !showsWord && !followButton.isFolded
         let shown = unfoldedGlyph ? Metrics.followHeight : word ?? followButton.intrinsicContentSize.width
         let name = max(nameLabel.intrinsicContentSize.width, contextLine.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width)
@@ -244,9 +244,22 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         )
     }
 
-    /// The actions' targets reach past the line's height.
+    /// Follow's 44 pt target reaches past the line's 36 pt, where neither the
+    /// line nor its stack would hand it the touch (#3143).
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if !isHidden, alpha > 0.01, isUserInteractionEnabled, followTakes(point, with: event) { return followButton }
+        return super.hitTest(point, with: event)
+    }
+
+    /// Whether Follow, on the line and not on its way out, is under `point`.
+    private func followTakes(_ point: CGPoint, with event: UIEvent?) -> Bool {
+        !followButton.isHidden && !followButton.isLeaving
+            && followButton.point(inside: convert(point, to: followButton), with: event)
+    }
+
+    /// The actions' targets and Follow's reach past the line's height.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        if super.point(inside: point, with: event) { return true }
+        if super.point(inside: point, with: event) || followTakes(point, with: event) { return true }
         guard let actions, !actions.isHidden else { return false }
         return actions.point(inside: convert(point, to: actions), with: event)
     }

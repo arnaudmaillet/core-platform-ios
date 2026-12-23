@@ -93,6 +93,29 @@ struct SnapGlassColumnTests {
         #expect(camera.superview == nil && library.superview == nil, "a folded item still stands")
     }
 
+    /// A bare item (#3143) stands at its frame and takes its touches with no
+    /// glass around it, beside a bubble that keeps its own.
+    @Test func aBareItemStandsWithNoGlass() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 400))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let column = SnapGlassColumn(frame: CGRect(x: 0, y: 0, width: 100, height: 300))
+        let sound = UIButton()
+        column.register(UIButton(), for: "like")
+        column.register(sound, for: "sound")
+        let soundFrame = CGRect(x: 40, y: 200, width: 44, height: 44)
+        let likeFrame = CGRect(x: 40, y: 20, width: 48, height: 120)
+        column.layout = { [[.init(id: "like", frame: likeFrame)], [.init(id: "sound", frame: soundFrame)]] }
+        window.addSubview(column)
+        column.bareItems = ["sound"]
+        column.refresh(animated: false)
+        #expect(column.debugGlassItems == [["like"]])
+        #expect(sound.convert(sound.bounds, to: column) == soundFrame)
+        #expect(column.hitTest(CGPoint(x: 62, y: 222), with: nil) === sound)
+        column.bareItems = []
+        #expect(column.debugGlassItems.contains(["sound"]), "the glass did not come back")
+    }
+
     /// The anchor is the sound: everything is born from it and folds into it.
     @Test func theSoundIsTheAnchor() {
         #expect(mediaChrome().debugGlassColumn.anchorID == "sound")

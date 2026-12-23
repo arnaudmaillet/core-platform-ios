@@ -25,7 +25,7 @@ struct SnapMediaPageActionsTests {
 
     /// Follow's word, as the line measures it.
     private static var followWord: CGFloat {
-        let button = AuthorFollowGlassButton(wording: .follow)
+        let button = AuthorFollowBareButton(wording: .follow)
         button.show(.follow, animated: false)
         return button.intrinsicContentSize.width
     }
@@ -272,16 +272,16 @@ struct SnapMediaPageActionsTests {
         #expect(Actions.label(for: .save, liked: false, saved: true) == "Saved")
     }
 
-    // MARK: - Follow's round face
+    // MARK: - Follow's glyph
 
-    /// Folded, Follow is the round person-plus glyph on the same glass, and
-    /// VoiceOver still says "Follow"; a request hides it, folded or not
-    /// (the line says "Requested", 2026-12-19).
-    @Test func theRoundFollowIsThePersonPlusAndSaysFollow() {
+    /// Folded, Follow is the person-plus glyph alone, and VoiceOver still
+    /// says "Follow"; a request hides it, folded or not (the line says
+    /// "Requested", 2026-12-19).
+    @Test func theFoldedFollowIsThePersonPlusAndSaysFollow() {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
         window.isHidden = false
         defer { window.isHidden = true }
-        let button = AuthorFollowGlassButton(wording: .follow)
+        let button = AuthorFollowBareButton(wording: .follow)
         window.addSubview(button)
         button.personName = "Bruno Costa"
         button.show(.followBack, animated: false)
@@ -290,8 +290,7 @@ struct SnapMediaPageActionsTests {
         #expect(button.face == .glyph(.signup))
         #expect(button.configuration?.attributedTitle == nil)
         #expect(button.accessibilityLabel == label && label == "Follow Bruno Costa")
-        #expect(button.wearsGlass)
-        #expect(button.showsRoundFace)
+        #expect(button.showsGlyph)
         button.show(.requested, animated: false)
         #expect(button.isHidden, "a Requested state on the folded Follow")
         button.show(.follow, animated: false)
@@ -330,7 +329,7 @@ struct SnapMediaPageActionsTests {
         }
         let elements = line.accessibilityElements ?? []
         #expect(elements.count == 5)
-        #expect(elements[1] as? AuthorFollowGlassButton === line.followButton)
+        #expect(elements[1] as? AuthorFollowBareButton === line.followButton)
         let labels = elements.dropFirst(2).compactMap { ($0 as? NSObject)?.accessibilityLabel }
         #expect(labels == ["Like", "Save", "Share"])
         #expect((group.accessibilityElements ?? []).count == 3, "the group reads more than ♥ ☆ ↗")
@@ -383,7 +382,7 @@ struct SnapMediaPageActionsTests {
 
     /// The actions' group is the screen's right half, edge to edge: its
     /// icons centred on the half's axis (three quarters of the screen),
-    /// whatever the line's insets; Follow's bubble is as tall as the face.
+    /// whatever the line's insets; Follow is as tall as the face.
     @Test(arguments: [375, 440] as [CGFloat])
     func theActionsAreCentredOnTheScreensRightHalf(_ width: CGFloat) throws {
         let (chrome, _) = Self.page(width: width)

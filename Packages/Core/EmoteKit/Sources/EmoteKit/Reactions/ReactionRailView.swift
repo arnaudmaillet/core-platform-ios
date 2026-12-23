@@ -38,7 +38,7 @@ import UIKit
 ///   glass and needs no container. The glass is never faded nor
 ///   transformed (`HoldRingDiscView`'s rules): it comes in by the system's
 ///   own materialising — the glass configuration set inside an animation
-///   (`AuthorFollowGlassButton`'s, #2948) — at the chevron's moment of the
+///   (#2948) — at the chevron's moment of the
 ///   unfurl and when the panel gives the row back
 ///   (`ReactionRailView+Unfurl`).
 /// - **The pull** (#3078): `setStretch(_:)` grows the capsule by the

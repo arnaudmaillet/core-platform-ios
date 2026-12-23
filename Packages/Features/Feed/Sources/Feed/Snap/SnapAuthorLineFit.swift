@@ -16,9 +16,9 @@ import ThreadKit
 /// 3. the name and its context line take what is left, truncating at their
 ///    end.
 ///
-/// FOLLOW FOLDS INTO ITS ROUND BUTTON when the word would leave the name
+/// FOLLOW FOLDS INTO ITS GLYPH when the word would leave the name
 /// under its floor (`nameFloor`, about 8 characters): the person-plus glyph
-/// (`AuthorFollowGlassButton.setFolded`), 34 pt. A name shorter than the floor
+/// (`AuthorFollowBareButton.setFolded`), as wide as the face. A name shorter than the floor
 /// that fits beside the word keeps the word. With no Follow (already
 /// followed, the viewer's own post) the name takes its room.
 ///
@@ -32,7 +32,7 @@ enum SnapAuthorLineFit {
         case none
         /// The word, "Follow".
         case word
-        /// The round person-plus button.
+        /// The person-plus glyph alone (bare since #3143).
         case round
     }
 

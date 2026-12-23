@@ -101,14 +101,38 @@ final class SnapChromeActionColumn {
 
     /// A media page under the default layout (#3044, #3060,
     /// `SnapChromeView.setActionsOnAuthorLine`): ♥ ☆ ↗ stand on the author
-    /// line, so the column keeps the sound ◉ alone, and the caption and the
-    /// sound make one row of 40 pt.
+    /// line, so the column keeps the sound alone, bare (#3143), and the
+    /// caption and the sound make one row of 40 pt.
     var actionsOnAuthorLine = false {
         didSet {
             guard actionsOnAuthorLine != oldValue else { return }
             applyLikePillVisibility()
             applySoundVisibility()
         }
+    }
+
+    /// THE SOUND STANDS BARE where the column holds nothing else (#3143): on
+    /// a media page glass means a fixed control, and the sound is the post's.
+    private var soundStandsBare: Bool { actionsOnAuthorLine && host.hasMedia }
+    /// The bare cover's shape. Tests hand in their own.
+    var bareCoverShape: @MainActor () -> SoundRecordGlass.Bare = { SnapMediaCover.shape() }
+
+    /// ⚠️ TWO GLASSES, BOTH OFF: the column's one glass (#1872) is around the
+    /// bubble, which draws none of its own there.
+    private func applySoundGround() {
+        soundBubble.bareCover = soundStandsBare ? bareCoverShape() : nil
+        glassColumn.bareItems = soundStandsBare ? [ColumnItem.sound] : []
+    }
+
+    /// The bare cover's place against its station: on the station's centre
+    /// line, its right edge on the page's margin, facing the author's face at
+    /// the other one (the station ends nearer the screen's edge, where its
+    /// glass did). A 44 pt target, the cover at its centre.
+    static func bareSoundFrame(station: CGRect) -> CGRect {
+        let side = AppControl.Metrics.minimumHitSide
+        let right = station.maxX - (Spacing.lg - SnapActionColumn.trailingInset)
+        let centre = CGPoint(x: right - SoundRecordGlass.Bare.side / 2, y: station.midY)
+        return CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side)
     }
 
     /// The sound station's 40 pt square on the caption's centre (#3044),
@@ -305,6 +329,7 @@ final class SnapChromeActionColumn {
     /// Share (#1999), on the same frame.
     func applySoundVisibility() {
         soundBubble.isHidden = soundFace == nil && !soundBubble.sharesPost
+        applySoundGround()
         // On a media page ☆ and ↗ are the author line's (#3044).
         shareBubble.isHidden = !hasOwnShareBubble || actionsOnAuthorLine
         saveBubble.isHidden = !hasOwnShareBubble || actionsOnAuthorLine
@@ -321,7 +346,8 @@ final class SnapChromeActionColumn {
         applySoundVisibility()
     }
 
-    /// Turns the sound bubble's cover while the post plays.
+    /// Turns the sound bubble's cover while the post plays — where it is a
+    /// record: a media page's square stands still (#3143).
     func setSoundSpinning(_ spinning: Bool) {
         soundBubble.setSpinning(spinning)
     }
@@ -540,7 +566,10 @@ final class SnapChromeActionColumn {
             // glide (#2326) is not undone by the conversion.
             return SnapGlassColumn.Slot(id: id, frame: station.convert(station.bounds, to: columnLayer))
         }
-        let sound = slot(ColumnItem.sound, soundBubble, host.soundStation)
+        let sound = slot(ColumnItem.sound, soundBubble, host.soundStation).map { place in
+            guard soundStandsBare else { return place }
+            return SnapGlassColumn.Slot(id: place.id, frame: Self.bareSoundFrame(station: place.frame))
+        }
         if shownLayout == .authorOnTop {
             // ♥, then ☆ over Share in ONE bubble (#2651): one shape, two slots.
             let stations = pairStations

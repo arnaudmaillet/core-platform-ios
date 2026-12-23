@@ -41,8 +41,8 @@ import UIKit
 /// band; a text page's caption row keeps "Follow back" (`.offer`).
 ///
 /// OVER MEDIA IS ANOTHER BUTTON (#3035, the owner on device, 2026-12-19):
-/// the media page's author line wears UIKit's own glass button
-/// (`AuthorFollowGlassButton`), never this one, and it shows no "✓
+/// the media page's author line wears a bare one, with no glass and no
+/// ground (`AuthorFollowBareButton`, #3143), and it shows no "✓
 /// Following": it goes at once. The two share the offer's words and
 /// VoiceOver (`AuthorFollowOffer+Button`) and the request's menu
 /// (`AuthorFollowOffer.cancelRequestMenu`).
