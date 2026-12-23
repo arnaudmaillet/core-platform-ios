@@ -59,9 +59,7 @@ public struct PostMenuRows {
         // A channel's showcase takes comments as any text post does (#3116,
         // reversing #2216's none): its Comment and its bell are offered too.
         if let comment { rows.append(.comment(perform: comment)) }
-        if let staking, let amounts = staking.stakeMenu(for: id, from: anchor) {
-            rows.append(.like(isOn: staking.viewerStake(on: id) > 0, amounts: amounts))
-        }
+        if let row = staking?.menuRow(for: id, from: anchor) { rows.append(row) }
         if offersShare {
             rows.append(.share { [weak anchor] in
                 guard let anchor else { return }

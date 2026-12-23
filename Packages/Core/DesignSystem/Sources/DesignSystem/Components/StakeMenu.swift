@@ -29,10 +29,13 @@ public enum StakeMenu {
         public var shotsLeft: Int
         /// What ONE shot stakes.
         public var shotAmount: Int
+        /// A like costs a point. False while the economy is paused (#3095):
+        /// a control says "Like", raises no menu and names no stake.
+        public var chargesLikes: Bool
 
         public init(
             balance: Int, stakedOnTarget: Int, undoable: Int,
-            perTargetCap: Int, tapAmount: Int, shotsLeft: Int, shotAmount: Int
+            perTargetCap: Int, tapAmount: Int, shotsLeft: Int, shotAmount: Int, chargesLikes: Bool = true
         ) {
             self.balance = balance
             self.stakedOnTarget = stakedOnTarget
@@ -41,6 +44,7 @@ public enum StakeMenu {
             self.tapAmount = tapAmount
             self.shotsLeft = shotsLeft
             self.shotAmount = shotAmount
+            self.chargesLikes = chargesLikes
         }
 
         /// Room left under the per-post cap.

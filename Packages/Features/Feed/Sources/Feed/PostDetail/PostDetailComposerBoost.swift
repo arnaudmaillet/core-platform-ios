@@ -80,7 +80,9 @@ final class PostDetailComposerBoost {
         // A DRAFT is not a post yet, and a boost has nothing to land on —
         // said, rather than spent against an id that does not exist.
         guard let postID = host.viewModel.postID else {
-            return host.presentNotice("Boost", "You can boost your post once it's published.")
+            return stakes.chargesLikes
+                ? host.presentNotice("Boost", "You can boost your post once it's published.")
+                : host.presentNotice("Like", "You can like your post once it's published.")
         }
         // A sign-up that finished after the post went unavailable (#1404)
         // has nothing left to boost.

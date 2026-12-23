@@ -172,7 +172,10 @@ struct SnapReactionRailTests {
             let pressed = UIView(frame: CGRect(x: 250, y: 760, width: 44, height: 44))
             screen.view.addSubview(pressed)
             let source = Self.source(counts: [:])
-            let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: Self.recents())
+            // The rule with `-economy` alone; one per viewer is the next test's.
+            let rail = SnapReactionRail(
+                host: screen, source: source, engine: .shared, recents: Self.recents(), togglesReactions: false
+            )
             rail.reducesMotion = { true }
             var liked = 0
             rail.open(for: PostID("p"), from: pressed) { liked += 1 }
@@ -192,7 +195,7 @@ struct SnapReactionRailTests {
         }
     }
 
-    /// One per viewer (#3084, `-reaction-toggle`): a tap gives the emote and
+    /// One per viewer (#3084, the default since #3095): a tap gives the emote and
     /// posts NO comment; on the next opening, a tap on it takes it back. Off
     /// the flag, the same tap posts the emote as a comment, as before.
     @Test func oneReactionPerViewerPostsNoCommentAndASecondTapTakesItBack() async throws {
@@ -428,7 +431,9 @@ struct SnapReactionRailTests {
             screen.view.addSubview(pressed)
             let recents = Self.recents()
             let source = Self.source(counts: [:])
-            let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: recents)
+            let rail = SnapReactionRail(
+                host: screen, source: source, engine: .shared, recents: recents, togglesReactions: false
+            )
             rail.reducesMotion = { true }
             var liked = 0
             rail.open(for: PostID("p"), from: pressed) { liked += 1 }

@@ -383,6 +383,10 @@ public struct LikesGivenBack: Equatable, Sendable {
         self.outcome = outcome
     }
 
+    /// A like that did not land while likes are free (#3095): no amount, no
+    /// balance, no limit to name.
+    public static let freeLikeMessage = "Couldn't like this post. Try again."
+
     /// "2 likes didn't go through: you've liked a lot this hour. They're
     /// back in your balance."
     public var message: String {

@@ -20,6 +20,13 @@ public protocol StakeControl: AnyObject {
     func playStakeRefund(_ amount: Int)
     /// The wallet refused the stake: the head-shake.
     func playStakeRefusal()
+    /// A free like landed (#3095, the economy paused): the heart's own
+    /// animation, no "+1". Nothing where the glyph's change says it all.
+    func playLike()
+}
+
+public extension StakeControl {
+    func playLike() {}
 }
 
 /// A readout that wears a post's stake without spending (#2532): For You's

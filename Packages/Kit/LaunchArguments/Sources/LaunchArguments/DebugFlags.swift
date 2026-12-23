@@ -45,9 +45,13 @@ public enum DebugFlags {
              detail: "The full-screen reader is dark on every post: a text post on a dark ground, the bars dark "
                 + "throughout, the sheets and the composer opened from it dark too (#2879)",
              appliesAtLaunch: false),
-        Flag(argument: "-reaction-toggle", title: "Reactions: one per viewer",
-             detail: "A tap on ♥ (a post's, a comment's) or on an emote of the reaction rail gives it, a second tap "
-                + "takes it back: one like and one of each emote per viewer; a reaction posts no comment (#3084)",
+        Flag(argument: "-economy", title: "Economy: stakes, balance, Shop, country unlocks",
+             detail: "Paused by default (#3094): a like is free and every country is open. On: a like stakes a point, "
+                + "and the balance, the claim, the wallet, the Shop and the countries' locks are back",
+             appliesAtLaunch: true),
+        Flag(argument: "-reaction-toggle", title: "Economy: one stake per viewer",
+             detail: "With the economy on: a tap on ♥ or on an emote gives it, a second takes it back, the like still "
+                + "costing its point (#3084). Paused, this is always so, and free (#3095): the switch does nothing",
              appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "

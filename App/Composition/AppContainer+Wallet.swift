@@ -11,6 +11,7 @@ import DesignSystem
 import Feed
 import FeedInterface
 import Foundation
+import LaunchArguments
 import Maps
 import MediaCore
 import MediaPlayback
@@ -39,6 +40,10 @@ extension AppContainer {
         // a like stays once its undo window has closed.
         let takingBack = likeTakeBack
         store.takesBackCommittedLikes = takingBack != nil
+        // The economy paused (#3095): a stake left unsent stays in its outbox
+        // for the economy's return, and no demo stake is planted — it would
+        // show as a like nobody gave.
+        guard Economy.isOn else { return store }
         let sender = LikeOutboxSender(outbox: likeOutbox, wallet: store, staking: likeStaking, takingBack: takingBack)
         // A final failure is told (#1775): the shell says it over the screen
         // in front.
