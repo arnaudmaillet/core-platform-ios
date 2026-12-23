@@ -94,14 +94,18 @@ struct DeleteAccountTests {
         let model = DeleteAccountViewModel(lifecycle: StubLifecycle(), checklist: { checklist }, now: { Self.today })
         await model.load()
         #expect(model.checklist == checklist)
-        let lines = DeleteAccountViewController.consequences(for: checklist)
+        let lines = DeleteAccountViewController.consequences(for: checklist, namesWallet: true)
         #expect(lines.first == "All 2 profiles on this account: @you, @you.work")
         #expect(lines.last?.hasPrefix("Your \(1_250.formatted()) likes and 3 crowns.") == true, "grouped as the locale does")
         #expect(lines.last?.contains("can't be refunded") == true)
 
-        #expect(DeleteAccountViewController.consequences(for: nil)
+        #expect(DeleteAccountViewController.consequences(for: nil, namesWallet: true)
             == ["Every profile on this account", "Posts, comments and messages",
                 "Followers, following and saved posts", "Likes and crowns in your wallet"])
+        // The economy paused (#3096): no wallet to lose, so none is named.
+        #expect(DeleteAccountViewController.consequences(for: checklist, namesWallet: false).count == 3)
+        #expect(DeleteAccountViewController.consequences(for: checklist, namesWallet: false)
+            .allSatisfy { !$0.contains("wallet") && !$0.contains("crown") })
     }
 
     /// The sections are the same before and after the account is read, so

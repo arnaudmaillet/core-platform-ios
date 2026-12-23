@@ -28,7 +28,7 @@ extension AppContainer {
             // same sheet: one wallet instance app-wide.
             wallet: likes,
             makeWalletSheet: { [unowned self] in self.makeWalletSheet() },
-            showsBalance: { [unowned self] in self.memberGate.isMember },
+            showsBalance: showsBalance,
             entities: entityStore,
             router: routeResolver,
             authorMarks: feedBuilder.authorMarks,

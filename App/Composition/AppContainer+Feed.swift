@@ -104,9 +104,10 @@ extension AppContainer {
             wallet: likes,
             // The SAME sheet the map's badge presents — one claim surface,
             // reachable from wherever the balance is showing.
-            makeWalletSheet: { [unowned self] in self.makeWalletSheet() },
-            // No balance on any bar for a guest (#1146), asked per screen.
-            showsBalance: { [unowned self] in self.memberGate.isMember },
+            makeWalletSheet: walletSheetMaker,
+            // No balance on any bar for a guest (#1146), nor while the economy
+            // is paused (#3096), asked per screen.
+            showsBalance: showsBalance,
             // A post card's "..." raises moderation cases and unfollows through the
             // SAME two repositories the profile screen uses. Feed sees only the
             // `CoreModels` protocols; which class satisfies them is the composition

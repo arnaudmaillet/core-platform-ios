@@ -76,8 +76,9 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
         /// applies the storage limit and the cellular choice (#899). Nil
         /// leaves Storage with the caches it names itself.
         public var cacheCoordinator: CacheCoordinator?
-        /// Settings → Wallet and Purchases (#400): the wallet's screen.
-        public var makeWalletSection: @MainActor () -> UIViewController
+        /// Settings → Wallet and Purchases (#400): the wallet's screen. Nil:
+        /// no row at all (#3096, the economy paused).
+        public var makeWalletSection: (@MainActor () -> UIViewController)?
         /// The app's one profile switcher (#2034), for "Switch Profile". Nil
         /// when the account can't switch.
         public var makeSwitcher: @MainActor () -> (any ProfileSwitcherPresenting)?
@@ -110,7 +111,7 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
             followEvents: FollowGraphEvents?,
             localStore: LocalStore?,
             cacheCoordinator: CacheCoordinator?,
-            makeWalletSection: @escaping @MainActor () -> UIViewController,
+            makeWalletSection: (@MainActor () -> UIViewController)?,
             makeSwitcher: @escaping @MainActor () -> (any ProfileSwitcherPresenting)?,
             makePasskeyAuthorizer: @escaping @MainActor () -> any PasskeyAuthorizing,
             onGalleryRestored: @escaping (ProfileID) -> Void,
@@ -161,6 +162,7 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
             switcher: dependencies.makeSwitcher(),
             makeDestination: { section in makeDestination(section, onLogout: onLogout) },
             onLogout: onLogout,
+            showsWallet: dependencies.makeWalletSection != nil,
             viewerEvents: dependencies.viewerEvents
         )
     }
@@ -356,7 +358,7 @@ public struct SettingsAssembly: SettingsFeatureBuilding {
         // The wallet's history (#400): the app's screen, which reads the
         // server wallet.
         case .wallet:
-            return dependencies.makeWalletSection()
+            return dependencies.makeWalletSection?()
         default:
             return nil
         }

@@ -29,6 +29,12 @@ extension AppContainer {
         // it — 10 s after the last tap, on leaving the post, on going to the
         // background — retrying with the batch's key.
         store.likeOutbox = likeOutbox
+        // The economy paused (#3095, #3096): the wallet is kept, never asked
+        // — no server, so no read, no claim, no purchase leaves the app; a
+        // stake left unsent stays in its outbox for the economy's return;
+        // and no demo stake is planted, which would show as a like nobody
+        // gave.
+        guard Economy.isOn else { return store }
         // A member's balance and hourly claim are the server's (#1098):
         // wallet.v1 GetWallet / ClaimReward, read by `walletServerSync`.
         store.server = ServerWallet(
@@ -40,10 +46,6 @@ extension AppContainer {
         // a like stays once its undo window has closed.
         let takingBack = likeTakeBack
         store.takesBackCommittedLikes = takingBack != nil
-        // The economy paused (#3095): a stake left unsent stays in its outbox
-        // for the economy's return, and no demo stake is planted — it would
-        // show as a like nobody gave.
-        guard Economy.isOn else { return store }
         let sender = LikeOutboxSender(outbox: likeOutbox, wallet: store, staking: likeStaking, takingBack: takingBack)
         // A final failure is told (#1775): the shell says it over the screen
         // in front.
@@ -61,9 +63,33 @@ extension AppContainer {
         return store
     }
 
+    /// Whether a bar wears the balance: a member's (#1146), and only with the
+    /// economy on (#3096). The ONE answer every screen's builder is handed,
+    /// asked as each screen is built; false gives the badge's room back to
+    /// the title or the author, as a guest's bars already do.
+    var showsBalance: @MainActor () -> Bool {
+        { [unowned self] in Economy.isOn && memberGate.isMember }
+    }
+
+    /// The wallet sheet for a balance badge; none while the economy is paused
+    /// (#3096).
+    var walletSheetMaker: (@MainActor () -> UIViewController)? {
+        guard Economy.isOn else { return nil }
+        return { [unowned self] in makeWalletSheet() }
+    }
+
+    /// Settings → Wallet and Purchases (#400); none while the economy is
+    /// paused (#3096), and Settings then has no such row.
+    var walletSectionMaker: (@MainActor () -> UIViewController)? {
+        guard Economy.isOn else { return nil }
+        return { [unowned self] in
+            WalletScreens.history(wallet: walletStore, deviceCache: walletHistoryCache)
+        }
+    }
+
     @MainActor
     func startWalletServerSync() {
-        guard walletServerSync == nil else { return }
+        guard Economy.isOn, walletServerSync == nil else { return }
         let sync = WalletServerSync(wallet: walletStore, scope: storageScope)
         sync.start()
         walletServerSync = sync
@@ -112,7 +138,7 @@ extension AppContainer {
     /// screen the Wallet's gems card and the map's header push, with the
     /// same sellers; nil where they sell nothing (no shop door either).
     func makeStakeShopScreen() -> UIViewController? {
-        guard let countryAccess, let stakePacks else { return nil }
+        guard Economy.isOn, let countryAccess, let stakePacks else { return nil }
         return CountryShopViewController.storefront(
             access: countryAccess, stakePacks: stakePacks, profileItems: profileItems,
             focus: .boosts,
@@ -144,7 +170,8 @@ extension AppContainer {
         // `-open-wallet` (QA, `WalletSheetUITests`): the Profile tab's
         // unshown badge answers the hook (#2475). It presents only once its
         // presenter is in the window: pair `-open-wallet` with `-select-tab 2`.
-        installer.presentSheetIfAskedAtLaunch()
+        // Nothing to open while the economy is paused (#3096).
+        if Economy.isOn { installer.presentSheetIfAskedAtLaunch() }
         #endif
         return installer
     }
@@ -168,7 +195,9 @@ extension AppContainer {
 
     func makeProfileItems() -> ProfileItemService? {
         #if MOCK_BACKEND
-        guard environment == .mock else { return nil }
+        // Nothing is sold while the economy is paused (#3096); what a profile
+        // already wears is on the profile, and stays drawn.
+        guard Economy.isOn, environment == .mock else { return nil }
         return ProfileItemService(
             accountID: MockAuthService.accountID,
             wallet: walletStore,
@@ -182,7 +211,7 @@ extension AppContainer {
     }
 
     func makeStakePacks() -> StakePackService? {
-        guard environment.isMock else { return nil }
+        guard Economy.isOn, environment.isMock else { return nil }
         return StakePackService(wallet: walletStore)
     }
 }

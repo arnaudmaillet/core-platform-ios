@@ -2,6 +2,7 @@ import CoreStorage
 import DesignSystem
 import Foundation
 import Testing
+import UIKit
 @testable import PostSurfaces
 
 /// The pushed screens' header keeps its wallet observation (#2376). It
@@ -15,6 +16,20 @@ struct PushedScreenHeaderWalletTests {
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return WalletStore(defaults: defaults, scope: StorageScope(), launchArguments: [])
+    }
+
+    /// The economy's switch, as the header hears it (#3096): a wallet with
+    /// `-economy`, none while it is paused — then the run is search alone,
+    /// with no slot left where the balance stood.
+    @Test func theBalanceIsInTheRunOnlyWithAWallet() {
+        let withWallet = UIViewController(), paused = UIViewController()
+        let header = PushedScreenHeader(wallet: Self.wallet(), makeWalletSheet: nil, router: nil)
+        header.install(on: withWallet)
+        #expect(header.debugTrailingIdentifiers
+            == [PushedScreenHeader.searchItemIdentifier, PushedScreenHeader.walletItemIdentifier])
+        let bare = PushedScreenHeader(wallet: nil, makeWalletSheet: nil, router: nil)
+        bare.install(on: paused)
+        #expect(bare.debugTrailingIdentifiers == [PushedScreenHeader.searchItemIdentifier])
     }
 
     /// A change of the wallet redraws the badge at once; once the header
