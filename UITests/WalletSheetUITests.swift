@@ -21,8 +21,10 @@ final class WalletSheetUITests: XCTestCase {
         let app = XCUIApplication()
         // `-select-tab 2`: the Profile tab answers `-open-wallet` with a badge
         // it never shows — no profile wears the balance since #2475.
-        app.launchArguments = ["-mock-auto-login", "-select-tab", "2", "-open-wallet", "-wallet-how-it-works-seen"]
-            + extra
+        // `-economy`: the wallet exists only with it (#3094).
+        app.launchArguments = [
+            "-economy", "-mock-auto-login", "-select-tab", "2", "-open-wallet", "-wallet-how-it-works-seen"
+        ] + extra
         app.launch()
         return app
     }

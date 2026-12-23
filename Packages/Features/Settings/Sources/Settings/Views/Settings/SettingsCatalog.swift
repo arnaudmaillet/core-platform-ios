@@ -135,8 +135,9 @@ package enum SettingsSection: String, CaseIterable, Sendable {
         }
     }
 
-    /// The sections of one scope, in on-screen order.
-    package static func sections(in scope: SettingsScope) -> [SettingsSection] {
-        allCases.filter { $0.scope == scope }
+    /// The sections of one scope, in on-screen order. `showsWallet` false
+    /// (#3096, the economy paused): the Wallet row is gone, not greyed.
+    package static func sections(in scope: SettingsScope, showsWallet: Bool = true) -> [SettingsSection] {
+        allCases.filter { $0.scope == scope && (showsWallet || $0 != .wallet) }
     }
 }

@@ -16,6 +16,23 @@ struct SettingsCatalogTests {
         #expect(SettingsSection.sections(in: .support) == [.help, .legal])
     }
 
+    /// The Wallet row follows the economy's switch (#3096): there with it,
+    /// gone — not greyed, and no link opens it — while it is paused.
+    @Test func theWalletRowIsThereOnlyWithAWallet() throws {
+        #expect(SettingsSection.sections(in: .account, showsWallet: false)
+            == [.account, .security, .familyAndTeens, .adsAndData])
+        for showsWallet in [true, false] {
+            let settings = SettingsViewController(
+                switching: nil, switcher: nil, makeDestination: { _ in nil }, onLogout: {}, showsWallet: showsWallet
+            )
+            settings.view.frame = CGRect(x: 0, y: 0, width: 375, height: 2_000)
+            settings.view.layoutIfNeeded()
+            let list = try #require(settings.view.subviews.compactMap { $0 as? UICollectionView }.first)
+            #expect(list.numberOfItems(inSection: 0) == (showsWallet ? 5 : 4))
+            #expect(settings.openSection(named: "wallet") == showsWallet)
+        }
+    }
+
     /// App and Device has its own group, out of "App and Legal" (#468), and
     /// says it follows the phone rather than the profile.
     @Test func theDeviceScopeHasItsOwnGroup() {

@@ -1,5 +1,6 @@
 import CoreNetworking
 import DesignSystem
+import LaunchArguments
 import ProfileData
 import UIKit
 
@@ -34,14 +35,16 @@ package final class DeleteAccountViewController: UIViewController {
 
     /// What gets deleted, as concrete as the account allows (#402): the
     /// profiles by handle and the wallet's balance when they could be read,
-    /// the general wording otherwise.
-    package static func consequences(for checklist: DeletionChecklist?) -> [String] {
+    /// the general wording otherwise. The wallet only while the app has one
+    /// (#3096: none is named with the economy paused).
+    package static func consequences(
+        for checklist: DeletionChecklist?, namesWallet: Bool = Economy.isOn
+    ) -> [String] {
         [
             profilesLine(checklist?.profileHandles),
             "Posts, comments and messages",
             "Followers, following and saved posts",
-            walletLine(likes: checklist?.likes, gems: checklist?.gems),
-        ]
+        ] + (namesWallet ? [walletLine(likes: checklist?.likes, gems: checklist?.gems)] : [])
     }
 
     package static func profilesLine(_ handles: [String]?) -> String {

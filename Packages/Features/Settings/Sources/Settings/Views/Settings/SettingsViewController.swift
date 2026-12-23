@@ -45,6 +45,9 @@ package final class SettingsViewController: UIViewController {
     /// Set for a guest (guest mode): only what works without an account — the
     /// app-wide section — and "Log in or sign up" where Log Out would be.
     private let onSignIn: (() -> Void)?
+    /// Whether there is a wallet to open (#3096): not while the economy is
+    /// paused.
+    private let showsWallet: Bool
     /// The app's viewer channel (#2376): a switch made anywhere re-reads the
     /// profile section. Nil (tests): none is heard.
     private let viewerEvents: ViewerEvents?
@@ -66,8 +69,10 @@ package final class SettingsViewController: UIViewController {
         makeDestination: @escaping (SettingsSection) -> UIViewController?,
         onLogout: @escaping () -> Void,
         onSignIn: (() -> Void)? = nil,
+        showsWallet: Bool = true,
         viewerEvents: ViewerEvents? = nil
     ) {
+        self.showsWallet = showsWallet
         self.viewerEvents = viewerEvents
         self.switching = switching
         self.switcher = switcher
@@ -211,7 +216,8 @@ package final class SettingsViewController: UIViewController {
         let scopes = Self.scopes(isGuest: onSignIn != nil)
         for scope in scopes {
             snapshot.appendSections([.scope(scope)])
-            snapshot.appendItems(SettingsSection.sections(in: scope).map(Item.section), toSection: .scope(scope))
+            let sections = SettingsSection.sections(in: scope, showsWallet: showsWallet)
+            snapshot.appendItems(sections.map(Item.section), toSection: .scope(scope))
             if scope == .device {
                 snapshot.appendSections([.saveBattery])
                 snapshot.appendItems([.saveBattery], toSection: .saveBattery)
@@ -428,7 +434,7 @@ extension SettingsViewController: SwipeDeclaring {
 
 extension SettingsViewController: SettingsSectionOpening {
     package func openSection(named name: String) -> Bool {
-        guard let section = SettingsSection(rawValue: name) else { return false }
+        guard let section = SettingsSection(rawValue: name), showsWallet || section != .wallet else { return false }
         open(section)
         return true
     }

@@ -121,7 +121,7 @@ struct BirthDateTests {
 
     /// Settings → Family and Teens lists each protection, and where to change it.
     @Test func familyAndTeensNamesEachProtection() {
-        let protections = FamilyAndTeensViewController.protections(dailyLimitMinutes: 60)
+        let protections = FamilyAndTeensViewController.protections(dailyLimitMinutes: 60, namesPurchases: true)
         #expect(protections.map(\.title) == [
             "Private Account", "Messages and Mentions", "Location", "Sensitive Content",
             "Daily Limit", "Quiet Hours", "Purchases",
@@ -132,6 +132,11 @@ struct BirthDateTests {
         #expect(FamilyAndTeensViewController.protections(dailyLimitMinutes: nil)
             .first { $0.title == "Daily Limit" }?.detail.contains("Off") == true)
         #expect(FamilyAndTeensViewController.header(.protections, teen: false) == "For Accounts Aged 13 to 17")
+        // The economy paused (#3096): nothing to buy, nothing said of it.
+        let paused = FamilyAndTeensViewController.protections(dailyLimitMinutes: 60, namesPurchases: false)
+        #expect(paused.map(\.title) == protections.map(\.title).filter { $0 != "Purchases" })
+        let footer = FamilyAndTeensViewController.footer(.protections, teen: true, namesPurchases: false)
+        #expect(!footer.contains("purchase"))
     }
 
     /// Under 13 is refused and nothing is stored; an adult date is stored
