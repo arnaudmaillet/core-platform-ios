@@ -36,6 +36,8 @@ final class MediaEditSession {
     /// would stop being true — `nextHandsOnWhatWasChosenInTheOrderItWasChosen`
     /// pins it. Read through `edits(for:)`, write through `change(_:_:)`.
     private(set) var edits: [String: MediaEdits]
+    /// Every page, whether or not anything is decided about it.
+    private let ids: [String]
 
     /// What the two arrows in the header walk — see `MediaEditHistory`.
     private var history = MediaEditHistory<MediaEdits>()
@@ -56,6 +58,7 @@ final class MediaEditSession {
     /// a page that is in `ids`, are kept, for `edits`'s own reason: an entry
     /// that says nothing is worse than none.
     init(initial: [String: MediaEdits] = [:], ids: [String]) {
+        self.ids = ids
         edits = initial.filter { id, edit in
             !edit.isUntouched && ids.contains(id)
         }
@@ -79,6 +82,7 @@ final class MediaEditSession {
         var value = before
         mutate(&value)
         edits[id] = value.isUntouched ? nil : value
+        if value.soundtrack != before.soundtrack { shareSound(of: id) }
         guard settling else {
             // ⚠️ **THE STATE THE FINGER LANDED ON, KEPT UNTIL IT LIFTS.** Only
             // the FIRST sample of a drag holds it; every later one would file
@@ -95,6 +99,21 @@ final class MediaEditSession {
         let opening = pendingBefore?.id == id ? (pendingBefore?.state ?? before) : before
         pendingBefore = nil
         history.record(opening, changingTo: value, for: id)
+    }
+
+    /// Writes `id`'s sound on every other page: a post has ONE (#3113).
+    ///
+    /// ⚠️ **ON THEIR HISTORY TOO.** A step back on another page puts back that
+    /// page's whole edit, and would put the old sound back on the post with it,
+    /// for a crop the author undid.
+    private func shareSound(of id: String) {
+        let sound = edits(for: id).soundtrack
+        for other in ids where other != id {
+            var edited = edits(for: other)
+            edited.soundtrack = sound
+            edits[other] = edited.isUntouched ? nil : edited
+            history.rewrite(other) { $0.soundtrack = sound }
+        }
     }
 
     func canUndo(_ id: String) -> Bool { history.canUndo(id) }
@@ -135,6 +154,7 @@ final class MediaEditSession {
         asIfOnlyTheLookMoved.adjustments = restored.adjustments
         asIfOnlyTheLookMoved.effect = restored.effect
         edits[id] = restored.isUntouched ? nil : restored
+        if restored.soundtrack != showing.soundtrack { shareSound(of: id) }
         return asIfOnlyTheLookMoved == restored ? .look : .film
     }
 }

@@ -33,8 +33,8 @@ struct NewPostPlaceTests {
         }
 
         func publish(
-            media: [ComposeMedia], caption: String, as author: AuthorSummary?, place: PostPlaceChoice,
-            idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
+            media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?,
+            place: PostPlaceChoice, idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
         ) async throws -> FeedEntry {
             places.append(place)
             throw ComposeError.transport("the answer was lost")

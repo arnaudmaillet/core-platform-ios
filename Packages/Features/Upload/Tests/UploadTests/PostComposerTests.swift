@@ -404,4 +404,43 @@ struct PostComposerTests {
         #expect(sent.assetID.hasPrefix("asset-"), "no asset_id on the attachment: \(sent.assetID)")
         #expect(sent.cdnURL.contains(sent.assetID), "the asset is the one uploaded")
     }
+
+    // MARK: - The sound of the post (#3113)
+
+    private static let link = PostSoundLink(
+        reference: PostSoundReference(id: "post-7", origin: .reused),
+        origin: PostSoundOrigin(postID: PostID("post-7"), authorHandle: "ava", url: nil, artworkURL: nil, allowsReuse: true)
+    )
+
+    @Test func aPostSetToASoundNamesItToTheServerAndKeepsItsCredit() async throws {
+        let harness = makeHarness()
+        let entry = try await harness.composer.publish(
+            media: [.image(PickedImage(solidImage()))], caption: "with a sound", sound: Self.link, as: nil, place: .offMap,
+            idempotencyKey: "", progress: { _ in }
+        )
+        #expect(harness.postStore.sound(ofPost: entry.post.id.rawValue) == Self.link.reference)
+        #expect(harness.postStore.posts(withSound: "post-7") == [entry.post.id.rawValue], "on the sound's page")
+        #expect(entry.post.soundOrigin?.authorHandle == "ava", "said at once, before any read")
+
+        let plain = try await harness.composer.publish(
+            media: [.image(PickedImage(solidImage()))], caption: "no sound", as: nil
+        )
+        #expect(harness.postStore.sound(ofPost: plain.post.id.rawValue) == nil)
+    }
+
+    @Test func aSoundItsAuthorKeepsRefusesThePostInTheAuthorsWords() async throws {
+        let harness = makeHarness()
+        harness.bff.register(path: "/post.v1.PostService/CreatePost") { (_: Post_V1_CreatePostRequest) in
+            Result<Post_V1_CreatePostResponse, ConnectError>.failure(
+                ConnectError(code: .permissionDenied, message: "PST-1008: sound post-7 can't be reused")
+            )
+        }
+        await #expect(throws: ComposeError.soundRefused) {
+            try await harness.composer.publish(
+                media: [.image(PickedImage(solidImage()))], caption: "", sound: Self.link, as: nil, place: .offMap,
+                idempotencyKey: "", progress: { _ in }
+            )
+        }
+        #expect(ComposeError.soundRefused.errorDescription == ComposeError.soundRefusedMessage)
+    }
 }

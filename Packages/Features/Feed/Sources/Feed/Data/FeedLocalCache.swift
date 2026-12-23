@@ -343,6 +343,7 @@ public final class FeedLocalCache: Sendable {
         if let embed = post.embed { PostEmbedWire.write(embed, to: &view) }
         // Not known to be allowed is kept as refused (#3111).
         view.downloadsDisabled = post.allowsSaving != true
+        if let allows = post.allowsSoundReuse { view.allowSoundReuse = allows }
         if let sound = post.soundReference { view.audioRef = PostSoundWire.message(for: sound) }
         return view
     }

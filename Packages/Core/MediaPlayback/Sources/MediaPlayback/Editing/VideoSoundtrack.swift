@@ -1,3 +1,4 @@
+import CoreModels
 import Foundation
 
 /// A song laid under a video.
@@ -21,15 +22,20 @@ public struct VideoSoundtrack: Equatable, Sendable {
     public var musicVolume: Double
     /// 0...1, the level of the film's own sound under it.
     public var originalVolume: Double
+    /// The app's own sound this is, which the post will name (#3113). Nil for a
+    /// song from the author's files: it is under their video and claimed as
+    /// nobody's.
+    public var link: PostSoundLink?
 
     public init(
         fileURL: URL, title: String, startSeconds: Double = 0,
-        musicVolume: Double = 1, originalVolume: Double = 1
+        musicVolume: Double = 1, originalVolume: Double = 1, link: PostSoundLink? = nil
     ) {
         self.fileURL = fileURL
         self.title = title
         self.startSeconds = startSeconds
         self.musicVolume = musicVolume
         self.originalVolume = originalVolume
+        self.link = link
     }
 }

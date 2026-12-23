@@ -88,6 +88,8 @@ struct StoredPost: Codable, Equatable, Sendable {
         var startSeconds: Double?
         var musicVolume: Double?
         var originalVolume: Double?
+        /// The app's own sound it is, which the post names (#3113).
+        var link: PostSoundLink?
     }
 }
 

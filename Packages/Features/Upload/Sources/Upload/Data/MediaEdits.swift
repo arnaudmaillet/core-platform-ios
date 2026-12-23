@@ -58,8 +58,9 @@ struct MediaEdits: Equatable, Sendable {
     /// Text, emoji and stickers laid over the finished picture, bottom first.
     var overlays: [FrameOverlay] = []
 
-    /// The song under a CLIP. Always nil on a photograph: an image attachment
-    /// cannot carry sound, and the editor says so instead of storing one.
+    /// The post's sound, the same on every piece of it, photographs included
+    /// (`PostSoundtrack`, #3113). A clip alone in its post is exported with it; any
+    /// other post names it instead.
     var soundtrack: VideoSoundtrack? = nil
 
     static let untouched = MediaEdits()

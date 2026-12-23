@@ -93,9 +93,10 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
     /// of its own (`DraftKeeper`).
     ///
     /// - Parameter soundtrack: a sound chosen before the camera opened — "Use
-    ///   this sound" on a post. Named at the top of the camera, and laid under
-    ///   every clip the author takes, in the editor they land on; they can
-    ///   still change or remove it there.
+    ///   this sound" on a post (#3113). Named at the top of the camera, heard
+    ///   while a clip is filmed (`CaptureSoundtrack`), and the sound of the post
+    ///   made from here, a capture's or the library's, in the editor it lands
+    ///   on; the author can still change or remove it there.
     public func makeCameraViewController(soundtrack: VideoSoundtrack? = nil) -> UIViewController {
         let flow = makeFlow(library: makeLibrary())
         // Captures left by a process that died with a camera sheet up — this

@@ -57,7 +57,7 @@ struct PostOnMockMapTests {
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }
         for level in PostPlacePrecision.allCases {
             let entry = try await composer.publish(
-                media: [.image(PickedImage(picture))], caption: "\(level)", as: nil,
+                media: [.image(PickedImage(picture))], caption: "\(level)", sound: nil, as: nil,
                 place: PostPlaceChoice(place: bercy, level: level),
                 idempotencyKey: "on-map-\(level.rawValue)", progress: { _ in }
             )

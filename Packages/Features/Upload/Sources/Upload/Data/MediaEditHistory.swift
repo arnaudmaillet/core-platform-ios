@@ -74,6 +74,20 @@ struct MediaEditHistory<State: Equatable>: Equatable {
         return next
     }
 
+    /// Changes every state kept for a page, back and forward, without adding a
+    /// step: for something decided elsewhere, which no step of this page may undo.
+    mutating func rewrite(_ id: String, _ change: (inout State) -> Void) {
+        func changed(_ states: [State]?) -> [State]? {
+            states?.map { state in
+                var state = state
+                change(&state)
+                return state
+            }
+        }
+        past[id] = changed(past[id])
+        future[id] = changed(future[id])
+    }
+
     /// Lets a page's history go — the editor closing, or the page leaving the
     /// selection.
     mutating func forget(_ id: String) {

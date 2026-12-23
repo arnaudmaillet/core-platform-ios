@@ -40,6 +40,9 @@ extension UploadFeatureBuilder {
         let draft = flow.draft, keeper = flow.keeper
         let picker = MediaPickerViewController(library: flow.library) { [self] chosen in
             draft.items = chosen
+            // What was edited comes back as it was left, but for the sound,
+            // which is the whole post's (#3113): what was added since takes it.
+            draft.adopt(PostSoundtrack.settled(draft.edits, for: chosen, opening: draft.presetSound), for: chosen)
             return makeEditor(for: flow)
         }
         if !flow.holdsCaptures { picker.restore(draft.items) }
@@ -62,19 +65,18 @@ extension UploadFeatureBuilder {
             libraryFace: { await Self.libraryFace(of: flow.library) },
             makeLibraryPicker: { [self] in makePicker(for: flow, isRoot: false) }
         ) { [self] items, initialEdits in
-            var edits = initialEdits
-            // The sound the camera was opened with lies under every clip; the
-            // author can still change or remove it in the editor.
-            if let sound = draft.presetSound {
-                for item in items where item.isVideo {
-                    edits[item.id, default: .untouched].soundtrack = sound
-                }
-            }
             draft.items = items
-            draft.adopt(edits, for: items)
+            // The sound the camera was opened with is the post's; the author
+            // can still change or remove it in the editor.
+            draft.adopt(PostSoundtrack.laying(draft.presetSound, on: items, over: initialEdits), for: items)
             return makeEditor(for: flow)
         }
-        camera.presetSoundTitle = draft.presetSound?.title
+        camera.soundtrack = draft.presetSound.map { song in
+            let filming = CaptureSoundtrack(song: song)
+            // Where it starts goes with the clips filmed to it, a draft's too.
+            filming.onStartChange = { draft.presetSound?.startSeconds = $0 }
+            return filming
+        }
         if !draft.take.clips.isEmpty { camera.restore(draft.take) }
         camera.onTakeChange = { draft.take = $0 }
         camera.onClose = { keeper.leave() }

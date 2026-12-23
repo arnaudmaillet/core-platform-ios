@@ -26,6 +26,24 @@ enum CaptureStitcher {
         case exportFailed
     }
 
+    /// The film a clip gives the joined take: its picture's own range, never past
+    /// the file's end. A clip whose audio runs a frame longer would otherwise leave
+    /// a black frame.
+    private static func film(of track: AVAssetTrack, in asset: AVURLAsset) async throws -> CMTimeRange {
+        let duration = try await asset.load(.duration)
+        let range = try await track.load(.timeRange)
+        return CMTimeRange(start: range.start, duration: CMTimeMinimum(range.duration, duration))
+    }
+
+    /// How long `clip` is once joined to others: what the next one starts at
+    /// (#3113, `FilmedSoundClock`). 0 for a file with no picture.
+    static func filmSeconds(of clip: URL) async -> TimeInterval {
+        let asset = AVURLAsset(url: clip)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let film = try? await Self.film(of: track, in: asset), film.duration.isNumeric else { return 0 }
+        return film.duration.seconds
+    }
+
     /// A single clip is handed back as it is — there is nothing to join.
     static func stitch(_ clips: [URL], to output: URL) async throws -> URL {
         guard let first = clips.first else { throw Failure.noClips }
@@ -46,11 +64,8 @@ enum CaptureStitcher {
         for url in clips {
             let asset = AVURLAsset(url: url)
             guard let track = try await asset.loadTracks(withMediaType: .video).first else { continue }
-            let duration = try await asset.load(.duration)
-            let (natural, transform, trackRange) = try await track.load(.naturalSize, .preferredTransform, .timeRange)
-            // The video track's own range, never past the asset: a clip whose
-            // audio runs a frame longer would otherwise leave a black frame.
-            let range = CMTimeRange(start: trackRange.start, duration: CMTimeMinimum(trackRange.duration, duration))
+            let (natural, transform) = try await track.load(.naturalSize, .preferredTransform)
+            let range = try await film(of: track, in: asset)
             try video.insertTimeRange(range, of: track, at: cursor)
             if let sound = try await asset.loadTracks(withMediaType: .audio).first {
                 if audio == nil {

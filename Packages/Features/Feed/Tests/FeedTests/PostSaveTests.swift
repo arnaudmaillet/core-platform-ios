@@ -62,12 +62,13 @@ struct PostSaveTests {
         let sound = PostSoundReference(id: "post-7", origin: .reused)
         let post = Post(
             id: PostID("p"), authorID: ProfileID("a"), caption: "Before", attachments: [], publishedAt: .distantPast,
-            allowsSaving: true, soundReference: sound
+            allowsSaving: true, soundReference: sound, allowsSoundReuse: false
         )
         let edited = post.replacingCaption("After")
         #expect(edited.caption == "After")
         #expect(edited.allowsSaving == true)
         #expect(edited.soundReference == sound)
+        #expect(edited.allowsSoundReuse == false)
     }
 
     // MARK: - The menu and the sheet

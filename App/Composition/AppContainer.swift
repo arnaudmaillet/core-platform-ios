@@ -719,7 +719,7 @@ final class AppContainer {
     private(set) lazy var discoveryRepository: DiscoveryFeedRepository = makeDiscoveryRepository()
 
     /// Set by the shell, which owns the presentation of the camera.
-    var onUseSound: (@MainActor (PostSound) -> Void)?
+    var onUseSound: UseSoundAction?
 
     // MARK: - Place
 

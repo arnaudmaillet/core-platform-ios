@@ -86,13 +86,21 @@ public struct Post: Sendable, Equatable, Codable {
     /// The reusable sound the post is linked to (`audio_ref`), when it names
     /// one: whose sound its video plays is only known from it.
     public let soundReference: PostSoundReference?
+    /// Where that sound comes from, once read (#3113): only for one taken from
+    /// another post, and nil until, or unless, that post answers.
+    public let soundOrigin: PostSoundOrigin?
+    /// Whether others may use this post's own sound (#3113), when the post says
+    /// so itself. ⚠️ Nil follows the author's default, which the server applies
+    /// and does not tell.
+    public let allowsSoundReuse: Bool?
     // No "likes hidden" (#1713, the owner): a post's likes always show — the
     // client honours no hiding, and an old snapshot's key is ignored.
 
     public init(
         id: PostID, authorID: ProfileID, caption: String, attachments: [MediaAttachment], publishedAt: Date,
         voice: PostVoice? = nil, embed: PostEmbed? = nil,
-        allowsSaving: Bool? = nil, soundReference: PostSoundReference? = nil
+        allowsSaving: Bool? = nil, soundReference: PostSoundReference? = nil,
+        soundOrigin: PostSoundOrigin? = nil, allowsSoundReuse: Bool? = nil
     ) {
         self.id = id
         self.authorID = authorID
@@ -103,6 +111,17 @@ public struct Post: Sendable, Equatable, Codable {
         self.embed = embed
         self.allowsSaving = allowsSaving
         self.soundReference = soundReference
+        self.soundOrigin = soundOrigin
+        self.allowsSoundReuse = allowsSoundReuse
+    }
+
+    /// The same post, its reused sound's origin read.
+    public func with(soundOrigin origin: PostSoundOrigin) -> Post {
+        Post(
+            id: id, authorID: authorID, caption: caption, attachments: attachments, publishedAt: publishedAt,
+            voice: voice, embed: embed, allowsSaving: allowsSaving, soundReference: soundReference,
+            soundOrigin: origin, allowsSoundReuse: allowsSoundReuse
+        )
     }
 
     public init(from decoder: any Decoder) throws {
@@ -118,6 +137,8 @@ public struct Post: Sendable, Equatable, Codable {
         embed = (try? container.decodeIfPresent(PostEmbed.self, forKey: .embed)) ?? nil
         allowsSaving = try container.decodeIfPresent(Bool.self, forKey: .allowsSaving)
         soundReference = (try? container.decodeIfPresent(PostSoundReference.self, forKey: .soundReference)) ?? nil
+        soundOrigin = (try? container.decodeIfPresent(PostSoundOrigin.self, forKey: .soundOrigin)) ?? nil
+        allowsSoundReuse = try container.decodeIfPresent(Bool.self, forKey: .allowsSoundReuse)
     }
 }
 
@@ -128,7 +149,8 @@ public extension Post {
         guard caption != self.caption else { return self }
         return Post(
             id: id, authorID: authorID, caption: caption, attachments: attachments, publishedAt: publishedAt,
-            voice: voice, embed: embed, allowsSaving: allowsSaving, soundReference: soundReference
+            voice: voice, embed: embed, allowsSaving: allowsSaving, soundReference: soundReference,
+            soundOrigin: soundOrigin, allowsSoundReuse: allowsSoundReuse
         )
     }
 }

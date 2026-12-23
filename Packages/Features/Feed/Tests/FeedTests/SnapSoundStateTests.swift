@@ -1,6 +1,7 @@
 import CoreModels
 import FeedInterface
 import Foundation
+import MediaCore
 import PostGrid
 import Testing
 @testable import Feed
@@ -271,13 +272,90 @@ struct SnapSoundStateTests {
         #expect(inputs?.rankings == .empty)
         #expect(inputs?.authorHandle == "ava")
         #expect(inputs?.fallbackArtworkURL == page.thumbnailURL)
-        #expect(inputs?.offersUseSound == false, "a streamed clip's sound offered to the editor")
+        #expect(inputs?.offersUseSound == true, "fetched before the camera opens (#3113)")
+        #expect(inputs?.sound.audioID == "v1", "an original sound is named by its post")
+    }
+
+    // MARK: - A sound taken from another post (#3113)
+
+    private static func linked(
+        _ kind: MediaKind, origin: PostSoundOrigin?, pages: Int = 1, allowsReuse: Bool? = nil,
+        reference: PostSoundReference? = PostSoundReference(id: "post-7", origin: .reused)
+    ) -> FeedItemDisplayModel {
+        FeedItemDisplayModel(
+            id: PostID("n1"), authorID: ProfileID("b"), authorName: "Ben", metaText: "@ben · 1m", avatarURL: nil,
+            caption: nil, mediaURL: kind == .video ? clipURL : URL(string: "https://example.test/a.jpg"),
+            mediaKind: kind, thumbnailURL: URL(string: "https://example.test/a-thumb.jpg"), audioText: nil,
+            extraMedia: (1..<pages).map { GalleryPost.MediaPage(thumbnailURL: URL(string: "https://example.test/\($0).jpg")) },
+            soundReference: reference, soundOrigin: origin, allowsSoundReuse: allowsReuse
+        )
+    }
+
+    private static func origin(allowsReuse: Bool = true) -> PostSoundOrigin {
+        PostSoundOrigin(
+            postID: PostID("post-7"), authorHandle: "ava", url: otherClipURL, artworkURL: nil, allowsReuse: allowsReuse
+        )
+    }
+
+    /// Credited to whoever made it, never to the author of the post it is under.
+    @Test func aReusedSoundIsCreditedToTheAuthorWhoMadeIt() {
+        let sound = Self.state(Switches())
+        let page = Self.linked(.video, origin: Self.origin())
+        #expect(sound.attribution(for: page).sound == .sound("Original sound · @ava"))
+        #expect(sound.sheetInputs(for: page)?.original == PostID("post-7"))
+        #expect(sound.song(for: page) == nil, "one clip plays it from its own file")
+    }
+
+    @Test func aPhotographAndACollectionPlayTheSoundTheyName() {
+        let sound = Self.state(Switches())
+        #expect(sound.song(for: Self.linked(.image, origin: Self.origin())) == Self.otherClipURL)
+        #expect(sound.song(for: Self.linked(.image, origin: Self.origin(), pages: 3)) == Self.otherClipURL)
+    }
+
+    /// The post it comes from didn't answer: nobody is credited with it.
+    @Test func aSoundWhoseOriginIsUnknownIsNobodysClaim() {
+        let sound = Self.state(Switches())
+        let page = Self.linked(.video, origin: nil)
+        #expect(sound.attribution(for: page).sound == .sound("Sound from another post"))
+        #expect(sound.sheetInputs(for: page)?.offersUseSound == false)
+        #expect(sound.sound(for: Self.linked(.image, origin: nil)) == nil, "nothing to play, nothing to say")
+    }
+
+    @Test func aSoundItsAuthorKeepsIsNotOffered() {
+        let sound = Self.state(Switches())
+        let theirs = Self.linked(.video, origin: Self.origin(allowsReuse: false))
+        #expect(sound.sheetInputs(for: theirs)?.offersUseSound == false)
+        let own = Self.linked(.video, origin: nil, allowsReuse: false, reference: nil)
+        #expect(sound.sheetInputs(for: own)?.offersUseSound == false)
+    }
+
+    @Test func aStreamedSoundIsNotOffered() {
+        let stream = PostSound(
+            id: "s", title: nil, artist: "@ava", previewURL: URL(string: "https://example.test/master.m3u8"),
+            artworkURL: nil, duration: nil, audioID: "post-7"
+        )
+        #expect(!SnapSoundState.offersUse(of: stream))
+    }
+
+    /// What a new post sends: the sound, taken from its post.
+    @Test func aNewPostNamesTheSoundAndWhoseItIs() throws {
+        let sound = PostSound(
+            id: "original-v1", title: nil, artist: nil, previewURL: Self.clipURL, artworkURL: nil, duration: nil,
+            audioID: "v1"
+        ).credited(to: "ava")
+        #expect(sound.name == "Original sound · @ava")
+        let link = try #require(sound.link)
+        #expect(link.reference == PostSoundReference(id: "v1", origin: .reused))
+        #expect(link.origin?.authorHandle == "ava")
+        let song = PostSound(id: "s", title: "Song", artist: "Artist", previewURL: nil, artworkURL: nil, duration: nil)
+        #expect(song.link == nil, "nothing to name it by")
     }
 
     @Test func aHeldSongOpensTheSheetWithTheProvidersAnswers() {
         let provider = FixedSoundProvider(
             sound: PostSound(
-                id: "song-1", title: "Song", artist: "Artist", previewURL: Self.songFile, artworkURL: nil, duration: 30
+                id: "song-1", title: "Song", artist: "Artist", previewURL: Self.songFile, artworkURL: nil, duration: 30,
+                audioID: "song-1"
             ),
             rankings: PostSoundRankings(popular: [PostID("x")], recent: [PostID("x"), PostID("y")]),
             original: PostID("y")

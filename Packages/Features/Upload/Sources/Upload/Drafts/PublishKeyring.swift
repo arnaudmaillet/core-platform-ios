@@ -38,6 +38,8 @@ final class PublishKeyring {
         var portable = edits
         if let song = edits.soundtrack {
             portable.soundtrack?.fileURL = URL(fileURLWithPath: "/" + song.fileURL.lastPathComponent)
+            // What the post names it by is the post's, not the file's (#3113).
+            portable.soundtrack?.link = nil
         }
         let signature = portable.signature
         if let upload = uploads[id], upload.edits == signature { return upload.key }

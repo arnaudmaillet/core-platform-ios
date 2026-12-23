@@ -130,6 +130,9 @@ public enum ComposeError: Error, Equatable, Sendable {
     /// PST-1009: someone the post mentions doesn't allow mentions from the
     /// author ("Who Can Mention", #397). Nothing was created.
     case mentionRefused
+    /// PST-1008: the author of the sound the post names doesn't let others use
+    /// it (#3113). Nothing was created.
+    case soundRefused
     /// A post.v1 / profile.v1 call failed. `failure` keeps WHY (#794):
     /// offline, a timeout, a refusal, a server fault. Defaulted, so every
     /// `.transport("…")` still builds and every `case .transport:` matches.
@@ -149,7 +152,7 @@ extension ComposeError: NetworkFailureCarrying {
     public var networkFailure: NetworkFailure? {
         switch self {
         case .media(_, let failure), .transport(_, let failure), .unconfirmed(_, let failure): failure
-        case .notAuthenticated, .noViewerProfile, .emptyPost, .mentionRefused, .videoRefused: nil
+        case .notAuthenticated, .noViewerProfile, .emptyPost, .mentionRefused, .videoRefused, .soundRefused: nil
         }
     }
 }
@@ -158,6 +161,8 @@ extension ComposeError {
     /// What an `unconfirmed` publish says: look before posting again.
     public static let unconfirmedMessage =
         "Couldn\u{2019}t confirm your post. Check your profile before posting again."
+    /// What a refused sound says: the way out is without it.
+    public static let soundRefusedMessage = "This sound can't be used in other posts. Remove it to post."
 }
 
 extension ComposeError: LocalizedError {
@@ -168,6 +173,7 @@ extension ComposeError: LocalizedError {
         switch self {
         case .mentionRefused: "Someone you mentioned doesn't allow mentions from you. Remove the mention and try again."
         case .unconfirmed: Self.unconfirmedMessage
+        case .soundRefused: Self.soundRefusedMessage
         default: nil
         }
     }
@@ -209,10 +215,12 @@ public protocol PostComposing: Sendable {
     ) async throws -> FeedEntry
 
     /// The same, standing on the map as `place` says (#3100): what the
-    /// author chose, or was given. The ones above send no place.
+    /// author chose, or was given. And set to a sound of the app's (#3113): the
+    /// link rides the create request (`audio_ref`), so the post carries the
+    /// sound's own name and stands on its page. The ones above send neither.
     @discardableResult
     func publish(
-        media: [ComposeMedia], caption: String, as author: AuthorSummary?, place: PostPlaceChoice,
+        media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?, place: PostPlaceChoice,
         idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry
 
@@ -272,10 +280,10 @@ public extension PostComposing {
         return entry
     }
 
-    /// Composers that send no place (fakes).
+    /// Composers that send no place and name no sound (fakes).
     @discardableResult
     func publish(
-        media: [ComposeMedia], caption: String, as author: AuthorSummary?, place: PostPlaceChoice,
+        media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?, place: PostPlaceChoice,
         idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry {
         try await publish(
@@ -405,14 +413,14 @@ public actor PostComposer: PostComposing {
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry {
         try await publish(
-            media: media, caption: caption, as: author, place: .offMap, idempotencyKey: idempotencyKey,
+            media: media, caption: caption, sound: nil, as: author, place: .offMap, idempotencyKey: idempotencyKey,
             progress: progress
         )
     }
 
     @discardableResult
     public func publish(
-        media: [ComposeMedia], caption: String, as author: AuthorSummary?, place: PostPlaceChoice,
+        media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?, place: PostPlaceChoice,
         idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry {
         // The steps (#1775): each attachment, then the post's creation and
@@ -468,7 +476,8 @@ public actor PostComposer: PostComposing {
             attachments: attachmentInputs,
             hasMedia: !serverAttachments.isEmpty,
             place: place,
-            idempotencyKey: idempotencyKey
+            idempotencyKey: idempotencyKey,
+            sound: sound?.reference
         )
         try await publishDraft(postID: postID, profileID: viewer.author.id)
         progress(1)
@@ -481,7 +490,9 @@ public actor PostComposer: PostComposing {
                 caption: trimmedCaption,
                 attachments: optimisticAttachments,
                 publishedAt: now(),
-                allowsSaving: true
+                allowsSaving: true,
+                soundReference: sound?.reference,
+                soundOrigin: sound?.origin
             ),
             author: viewer.author,
             likeCount: 0
@@ -736,7 +747,8 @@ public actor PostComposer: PostComposing {
     /// wait fails like any other.
     private func createDraft(
         profileID: ProfileID, caption: String, attachments: [Post_V1_MediaAttachmentInput], hasMedia: Bool,
-        place: PostPlaceChoice, idempotencyKey: String, voice: PostVoice? = nil, embed: PostEmbed? = nil
+        place: PostPlaceChoice, idempotencyKey: String, voice: PostVoice? = nil, embed: PostEmbed? = nil,
+        sound: PostSoundReference? = nil
     ) async throws -> PostID {
         var request = Post_V1_CreatePostRequest()
         request.profileID = profileID.rawValue
@@ -753,6 +765,9 @@ public actor PostComposer: PostComposing {
         // Where it stands on the map (#3100), whatever its kind: never finer
         // than the author's level and the ceilings above it.
         await places.write(place, by: profileID, to: &request)
+        // The app's own sound it is set to (#3113). ⚠️ Never a song from the
+        // author's files: that one is in their video, and nobody's to claim.
+        if let sound { request.audioRef = PostSoundWire.message(for: sound) }
 
         var waits = inFlightRetryDelays[...]
         while true {
@@ -767,6 +782,7 @@ public actor PostComposer: PostComposing {
                 continue
             }
             if (response.error?.message ?? "").contains("PST-1009") { throw ComposeError.mentionRefused }
+            if (response.error?.message ?? "").contains("PST-1008") { throw ComposeError.soundRefused }
             let body = try unwrapWrite(
                 response.message, errorMessage: response.error?.message, exception: response.error?.exception,
                 failure: response.error.flatMap { NetworkFailure.of($0) }

@@ -79,7 +79,7 @@ extension StoredPost.Song {
     init(_ song: VideoSoundtrack, name: (URL) -> String) {
         self.init(
             file: name(song.fileURL), title: song.title, startSeconds: song.startSeconds,
-            musicVolume: song.musicVolume, originalVolume: song.originalVolume
+            musicVolume: song.musicVolume, originalVolume: song.originalVolume, link: song.link
         )
     }
 
@@ -89,7 +89,7 @@ extension StoredPost.Song {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         return VideoSoundtrack(
             fileURL: url, title: title ?? "Your sound", startSeconds: startSeconds ?? 0,
-            musicVolume: musicVolume ?? 1, originalVolume: originalVolume ?? 1
+            musicVolume: musicVolume ?? 1, originalVolume: originalVolume ?? 1, link: link
         )
     }
 }

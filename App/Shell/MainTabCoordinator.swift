@@ -53,6 +53,8 @@ final class MainTabCoordinator: NSObject, Coordinator {
     /// Profile switches, on the app's viewer channel (#2376), for as long as
     /// the shell lives.
     private var activeProfileSubscription: ViewerEventSubscription?
+    /// The file of the last sound fetched for the camera (`cameraOpening`).
+    private var usedSoundFile: UploadMediaFile?
     private let onLogout: () -> Void
     /// Presents the sign-in flow over the shell — what a guest's "Log in or
     /// sign up" calls. The app coordinator dismisses it when the session lands.
@@ -238,7 +240,10 @@ final class MainTabCoordinator: NSObject, Coordinator {
     }
 
     func start() {
-        container.onUseSound = { [weak self] sound in self?.openCamera(with: sound) }
+        container.onUseSound = { [weak self] sound, progress in
+            guard let self else { return {} }
+            return try await cameraOpening(with: sound, progress: progress)
+        }
         followUnfinishedPost()
         // A switch broadcasts this; reload the avatar so the Profile tab's icon
         // reflects whoever is now active.
@@ -666,14 +671,30 @@ extension MainTabCoordinator {
         bar.bringSubviewToFront(overlay)
     }
 
-    /// "Use this sound" on a post: the camera, with the sound already chosen.
-    fileprivate func openCamera(with sound: PostSound) {
-        guard tabBarController.presentedViewController == nil,
-              let file = sound.previewURL, file.isFileURL else { return }
-        let soundtrack = VideoSoundtrack(fileURL: file, title: sound.title ?? "Original sound")
-        tabBarController.present(
-            container.uploadFeature.makeCameraViewController(soundtrack: soundtrack), animated: true
-        )
+    /// "Use this sound" on a post (#3113): the sound as a file, fetched when it
+    /// is not on the device, then what opens the camera with it chosen.
+    private func cameraOpening(
+        with sound: PostSound, progress: @escaping @MainActor (Double) -> Void
+    ) async throws -> @MainActor () -> Void {
+        guard let served = sound.previewURL else { throw URLError(.unsupportedURL) }
+        var file = served
+        if !served.isFileURL {
+            progress(0)
+            let fetched = try await FilmDownload.run(served) { fraction in
+                Task { @MainActor in progress(fraction) }
+            }
+            // Kept until another sound is used: a post made with it may still be
+            // on its way out after its screens have gone.
+            usedSoundFile = fetched
+            file = fetched.url
+        }
+        let soundtrack = VideoSoundtrack(fileURL: file, title: sound.name, link: sound.link)
+        return { [weak self] in
+            guard let self, tabBarController.presentedViewController == nil else { return }
+            tabBarController.present(
+                container.uploadFeature.makeCameraViewController(soundtrack: soundtrack), animated: true
+            )
+        }
     }
 
     /// Opens one of the "+" menu's destinations.

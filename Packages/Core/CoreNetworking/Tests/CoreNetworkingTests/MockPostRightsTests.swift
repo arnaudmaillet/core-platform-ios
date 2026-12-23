@@ -1,3 +1,4 @@
+import Connect
 import CoreContracts
 import CoreModels
 import CoreNetworking
@@ -17,10 +18,13 @@ struct MockPostRightsTests {
     @Test func aRefusalIsForEveryoneButTheAuthor() {
         let rights = MockPostRights()
         let view = Self.view(by: "prof-3")
-        #expect(rights.applied(to: view, readers: ["prof-9"], allowsSaving: false).downloadsDisabled)
-        #expect(rights.applied(to: view, readers: [], allowsSaving: false).downloadsDisabled, "a guest too")
-        #expect(!rights.applied(to: view, readers: ["prof-3"], allowsSaving: false).downloadsDisabled)
-        #expect(!rights.applied(to: view, readers: ["prof-9"], allowsSaving: true).downloadsDisabled)
+        var refuses = MockSocialServices.defaultInteractionSettings
+        refuses.allowDownloads = false
+        let allows = MockSocialServices.defaultInteractionSettings
+        #expect(rights.applied(to: view, readers: ["prof-9"], settings: refuses).downloadsDisabled)
+        #expect(rights.applied(to: view, readers: [], settings: refuses).downloadsDisabled, "a guest too")
+        #expect(!rights.applied(to: view, readers: ["prof-3"], settings: refuses).downloadsDisabled)
+        #expect(!rights.applied(to: view, readers: ["prof-9"], settings: allows).downloadsDisabled)
     }
 
     /// The corpus holds photographs and clips of both kinds.
@@ -57,5 +61,57 @@ struct MockPostRightsTests {
         view.audioRef = Post_V1_AudioReference()
         view.audioRef.audioKind = .reused
         #expect(PostSoundWire.reference(in: view) == nil)
+    }
+
+    // MARK: - A post made with a sound (#3113)
+
+    private func posts(_ backend: MockBackend) -> Post_V1_PostServiceClient {
+        Post_V1_PostServiceClient(
+            client: ConnectClientFactory.makeUnauthenticated(host: "https://mock.bff.local", httpClient: backend.bff)
+        )
+    }
+
+    private func request(sound: String, pages: Int = 1) -> Post_V1_CreatePostRequest {
+        var request = Post_V1_CreatePostRequest()
+        request.profileID = MockSocialDataset.viewerProfileID
+        request.kind = .carousel
+        request.attachments = (0..<pages).map { page in
+            var attachment = Post_V1_MediaAttachmentInput()
+            attachment.cdnURL = "mock://photo/\(page)"
+            attachment.mimeType = "image/jpeg"
+            return attachment
+        }
+        request.audioRef = PostSoundWire.message(for: PostSoundReference(id: sound, origin: .reused))
+        return request
+    }
+
+    @Test func aPostMadeWithASoundComesBackWithItsLinkAndEveryPage() async throws {
+        let backend = MockBackend()
+        let client = posts(backend)
+        let sound = try #require(backend.dataset.posts.first { $0.authorProfileID == "prof-5" }?.postID)
+
+        let created = try await client.createPost(request: request(sound: sound, pages: 3), headers: [:]).result.get()
+        var publish = Post_V1_PublishPostRequest()
+        publish.postID = created.postID
+        publish.profileID = MockSocialDataset.viewerProfileID
+        _ = try await client.publishPost(request: publish, headers: [:]).result.get()
+
+        var read = Post_V1_GetPostRequest()
+        read.postID = created.postID
+        let view = try await client.getPost(request: read, headers: [:]).result.get()
+        #expect(PostSoundWire.reference(in: view) == PostSoundReference(id: sound, origin: .reused))
+        #expect(view.attachments.count == 3)
+        #expect(backend.postStore.posts(withSound: sound) == [created.postID])
+    }
+
+    /// As post.v1 refuses it (PST-1008): nothing is stored.
+    @Test func aSoundItsAuthorKeepsRefusesThePostMadeWithIt() async throws {
+        let backend = MockBackend()
+        let kept = try #require(MockPostRights.authorsKeepingTheirSounds.first)
+        let sound = try #require(backend.dataset.posts.first { $0.authorProfileID == kept }?.postID)
+        let answer = await posts(backend).createPost(request: request(sound: sound), headers: [:])
+        #expect(answer.error?.code == .permissionDenied)
+        #expect(answer.error?.message?.contains("PST-1008") == true)
+        #expect(backend.postStore.createdCount == 0)
     }
 }

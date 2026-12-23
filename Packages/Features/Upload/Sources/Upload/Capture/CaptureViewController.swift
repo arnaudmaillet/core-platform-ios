@@ -338,6 +338,7 @@ final class CaptureViewController: UIViewController {
         cancelCountdown()
         stopCardsTimer()
         source.stop()
+        soundtrack?.close()
     }
 
     override func viewDidLayoutSubviews() {
@@ -364,6 +365,7 @@ final class CaptureViewController: UIViewController {
                 notice = nil
                 // A real session reports its lenses once it is running.
                 source.onStateChange = { [weak self] in self?.refreshLenses() }
+                guard await soundtrack?.open(source) != false else { return }
                 source.start()
                 refreshLenses()
             }
@@ -373,16 +375,9 @@ final class CaptureViewController: UIViewController {
     // MARK: - Bars
 
     /// The sound the camera was opened with ("Use this sound"), named at the
-    /// top of the screen so the author knows what their clip will be set to.
-    /// Nil shows nothing; the editor is where a sound is chosen otherwise.
-    var presetSoundTitle: String? {
-        didSet {
-            navigationItem.titleView = presetSoundTitle.map { title in
-                let pill = SoundPillView(title: title)
-                pill.accessibilityLabel = "Sound: \(title)"
-                return pill
-            }
-        }
+    /// top and heard while filming (#3113). Nil shows nothing.
+    var soundtrack: CaptureSoundtrack? {
+        didSet { navigationItem.titleView = soundtrack?.makePill(on: self) }
     }
 
     private func configureBars() {
@@ -1058,6 +1053,7 @@ final class CaptureViewController: UIViewController {
     private func requestStop() {
         recordedAtStop = source.recordedDuration
         source.stopRecording()
+        soundtrack?.clipStopping()
         // Busy until the clip lands — `recordingFinished` puts it back.
         shutter.setLook(.busy, animated: true)
     }
@@ -1248,6 +1244,7 @@ final class CaptureViewController: UIViewController {
         let torch = settings.flash.lightsTorch && source.hasFlash
         isRecording = true
         dropStitch()
+        soundtrack?.willRecord(with: source)
         let promise = source.startRecording(to: url, torch: torch, limit: take.remaining)
         shutter.setLook(locked ? .locked : .holding, animated: true)
         setChromeHidden(true)
@@ -1255,8 +1252,9 @@ final class CaptureViewController: UIViewController {
         Task { [weak self] in
             do {
                 var clip = try await promise.value
-                if clip.duration <= 0 {
-                    clip = CaptureClip(url: clip.url, duration: await CapturedMediaLibrary.duration(of: clip.url))
+                // As joined, to the frame, when a sound goes on from it (#3113).
+                if clip.duration <= 0 || self?.soundtrack != nil {
+                    clip = CaptureClip(url: clip.url, duration: await CaptureStitcher.filmSeconds(of: clip.url))
                 }
                 self?.recordingFinished(clip)
             } catch {
@@ -1284,6 +1282,7 @@ final class CaptureViewController: UIViewController {
             // Too short to be a clip: its file goes at once.
             folder.discard(clip.url)
         }
+        soundtrack?.clipLanded()
         shutter.setLook(.idle, animated: true)
         setChromeHidden(false)
         refreshTakeControls(animated: true)
@@ -1326,6 +1325,7 @@ final class CaptureViewController: UIViewController {
             // A one-clip take was handed over as this very clip.
             release(clip.url)
             dropStitch()
+            soundtrack?.clipLanded()
         }
         refreshTakeControls(animated: true)
     }
@@ -1832,7 +1832,7 @@ final class CaptureViewController: UIViewController {
     /// motion, Reduce Motion handling and announcement. A `failure` (a photo
     /// or a clip that could not be made) is drawn as one and plays the error
     /// haptic.
-    private func say(_ text: String, failure: Bool = false) {
+    func say(_ text: String, failure: Bool = false) {
         debugLastToast = text
         debugToasts.append(text)
         debugLastToastView = failure

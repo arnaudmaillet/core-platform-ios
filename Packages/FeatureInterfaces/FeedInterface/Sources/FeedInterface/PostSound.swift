@@ -8,10 +8,12 @@ import Foundation
 /// #1849). A carousel is one post and its pages are its media: it has at most
 /// one sound, played across every page, pictures and clips alike, and its
 /// clips play muted. `post.v1` carries it as the post's `audio_ref`
-/// (`AudioReference`); the client does not read it from the wire yet, so the
-/// shell hands the feed a provider (`PostSoundProviding`). With nobody to ask,
-/// a post made of ONE clip is set to that clip's own soundtrack, played from
-/// the clip; any other post has no sound.
+/// (`AudioReference`), which names a sound and says nothing more of it; the
+/// shell may hand the feed a provider that knows its sounds
+/// (`PostSoundProviding`). With nobody to ask, a sound taken from another post is
+/// read from that post (`PostSoundOrigin`, #3113), and a post made of ONE clip is
+/// set to that clip's own soundtrack, played from the clip; any other post has no
+/// sound.
 public struct PostSound: Sendable, Equatable, Identifiable {
     public let id: String
     /// The track's name. Nil for an original sound, which is named after its
@@ -26,10 +28,17 @@ public struct PostSound: Sendable, Equatable, Identifiable {
     public let artworkURL: URL?
     /// How long `previewURL` runs, when known.
     public let duration: TimeInterval?
+    /// What a post made with this sound names it by (`audio_ref`, #3113). Nil:
+    /// nothing to link to, so the sound is not offered for a new post.
+    public let audioID: String?
+    /// Whether its author lets others use it (#3113). No: "Use this sound" is
+    /// not offered.
+    public let allowsReuse: Bool
 
     public init(
         id: String, title: String?, artist: String?,
-        previewURL: URL?, artworkURL: URL?, duration: TimeInterval?
+        previewURL: URL?, artworkURL: URL?, duration: TimeInterval?,
+        audioID: String? = nil, allowsReuse: Bool = true
     ) {
         self.id = id
         self.title = title
@@ -37,11 +46,51 @@ public struct PostSound: Sendable, Equatable, Identifiable {
         self.previewURL = previewURL
         self.artworkURL = artworkURL
         self.duration = duration
+        self.audioID = audioID
+        self.allowsReuse = allowsReuse
     }
 
     /// Whether this is the author's own sound rather than a named track.
     public var isOriginal: Bool { title == nil }
+
+    /// The sound in one line: "Original sound · @ava", "Veridis Quo · Daft Punk".
+    public var name: String {
+        [title ?? "Original sound", artist].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The same sound, an original one credited to `handle` (without its "@")
+    /// when nothing credits it yet: only the feed knows whose clip it plays.
+    public func credited(to handle: String) -> PostSound {
+        guard isOriginal, artist == nil, !handle.isEmpty else { return self }
+        return PostSound(
+            id: id, title: title, artist: "@" + handle, previewURL: previewURL, artworkURL: artworkURL,
+            duration: duration, audioID: audioID, allowsReuse: allowsReuse
+        )
+    }
+
+    /// How a post made with this sound names it (#3113). ⚠️ Always as REUSED,
+    /// the author's own included: the post that made it is another one. Nil for
+    /// a sound no post can name.
+    public var link: PostSoundLink? {
+        guard let audioID else { return nil }
+        let reference = PostSoundReference(id: audioID, origin: .reused)
+        guard isOriginal, let artist else { return PostSoundLink(reference: reference, origin: nil) }
+        let handle = artist.hasPrefix("@") ? String(artist.dropFirst()) : artist
+        let origin = PostSoundOrigin(
+            postID: PostID(audioID), authorHandle: handle, url: previewURL, artworkURL: artworkURL,
+            allowsReuse: allowsReuse
+        )
+        return PostSoundLink(reference: reference, origin: origin)
+    }
 }
+
+/// "Use this sound" (#3113): makes `sound` ready to film with, fetching it when
+/// it is not on the device (`progress`, 0 to 1), and answers with what opens the
+/// camera, for the caller to run once its own screen is out of the way. Throws
+/// when it could not be fetched.
+public typealias UseSoundAction = @MainActor (
+    _ sound: PostSound, _ progress: @escaping @MainActor (Double) -> Void
+) async throws -> @MainActor () -> Void
 
 /// The posts set to a sound, as the sound page shows them: its "Popular"
 /// section — only when the sound has one — and its "Recent" grid.

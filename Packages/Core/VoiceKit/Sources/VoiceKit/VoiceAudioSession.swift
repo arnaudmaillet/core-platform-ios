@@ -76,7 +76,11 @@ extension AVAudioSession: VoiceAudioSessionControlling {
             let session = AVAudioSession.sharedInstance()
             do {
                 try session.setCategory(role.category, mode: role.mode, options: role.options)
-                if role == .recording { try? session.setAllowHapticsAndSystemSoundsDuringRecording(true) }
+                if role.records { try? session.setAllowHapticsAndSystemSoundsDuringRecording(true) }
+                // Both ways: a preference outlives the role that asked for it.
+                if session.prefersEchoCancelledInput != role.cancelsEcho {
+                    try? session.setPrefersEchoCancelledInput(role.cancelsEcho)
+                }
                 try session.setActive(true, options: [])
                 return nil
             } catch {
@@ -141,11 +145,16 @@ final class VoiceSessionLine: @unchecked Sendable {
     }
 }
 
-/// The two roles the session takes for voice (#2101).
+/// The roles the session takes for voice (#2101), and for filming to a sound
+/// (#3113).
 public struct VoiceSessionRole: Equatable, Sendable {
     public let category: AVAudioSession.Category
     public let mode: AVAudioSession.Mode
     public let options: AVAudioSession.CategoryOptions
+    /// Whether the microphone must not hear what the phone's own speaker plays.
+    var cancelsEcho = false
+    /// Whether it opens the microphone.
+    var records: Bool { category == .playAndRecord }
 
     /// Recording: play and record, the DEFAULT mode — not `.voiceChat`,
     /// whose voice processing is VoIP's — out of the speaker, and through a
@@ -158,12 +167,27 @@ public struct VoiceSessionRole: Equatable, Sendable {
     /// WhatsApp and Telegram do.
     public static let listening = VoiceSessionRole(category: .playback, mode: .spokenAudio, options: [])
 
+    /// Filming to a sound (#3113): it plays out loud while the camera's
+    /// microphone records. Everything else that plays stops.
+    ///
+    /// ⚠️ THE DEFAULT MODE, FOR THE ECHO. iOS takes the speaker's sound out of the
+    /// built-in microphone in this mode only, on phones from 2024 on
+    /// (`setPrefersEchoCancelledInput`); whether it did is asked of the session
+    /// once it is active (`isEchoCancelledInputEnabled`).
+    ///
+    /// ⚠️ A2DP, NEVER HFP: with AirPods the sound stays in full quality and the
+    /// phone's own microphone records. HFP would take the AirPods' microphone and
+    /// bring the sound down to a phone call's.
+    public static let filming = VoiceSessionRole(
+        category: .playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP], cancelsEcho: true
+    )
+
     @MainActor
     func apply(to session: any VoiceAudioSessionControlling) throws {
         try session.setCategory(category, mode: mode, options: options)
         // A take answers the finger with haptics — the start, the lock —
         // which iOS mutes while it records unless asked.
-        if self == .recording { try? session.setAllowHapticsAndSystemSoundsDuringRecording(true) }
+        if records { try? session.setAllowHapticsAndSystemSoundsDuringRecording(true) }
         try session.activate()
     }
 }

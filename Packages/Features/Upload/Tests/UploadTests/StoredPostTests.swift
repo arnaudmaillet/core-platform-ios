@@ -64,7 +64,8 @@ struct StoredPostEditsTests {
             }),
             ("soundtrack", edit {
                 $0.soundtrack = VideoSoundtrack(
-                    fileURL: song, title: "Song", startSeconds: 12.5, musicVolume: 0.8, originalVolume: 0.1
+                    fileURL: song, title: "Song", startSeconds: 12.5, musicVolume: 0.8, originalVolume: 0.1,
+                    link: PostSoundLink(reference: PostSoundReference(id: "post-7", origin: .reused), origin: nil)
                 )
             }),
         ]
