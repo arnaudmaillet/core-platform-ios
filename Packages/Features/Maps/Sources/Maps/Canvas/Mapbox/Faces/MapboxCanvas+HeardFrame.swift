@@ -30,4 +30,22 @@ extension MapboxCanvas {
             CGFloat(slot.corner)
         )
     }
+
+    /// Face `id`'s frame at its heard size where it stands on the map now,
+    /// in the map view (#3064): what its menu opens under once the press has
+    /// brought it onto the reticle and it is heard — the speaker's seat that
+    /// hangs below it (#3046) included — whatever its growth has reached.
+    /// Nil for a face not on the map.
+    func heardFaceFrame(of id: String) -> CGRect? {
+        guard let record = faces.model.records[id] else { return nil }
+        let centre = map.point(for: record.coordinate)
+        let shape = record.placementShape
+        let radius = faces.model.placement.radius(of: .topFirst, shape: shape)
+        let aspect = MapFacesModel.aspect(of: record, tier: .topFirst, showsFace: true)
+        let halves = PlacementShape.halves(radius: radius, aspect: aspect)
+        let seat = shape.markDiameter(at: .topFirst, faceDiameter: radius * 2)
+        let below = seat > 0 ? MapFaceMark.centreOffset(halfHeight: halves.height, diameter: seat) + seat / 2 : 0
+        let width = CGFloat(halves.width), top = CGFloat(halves.height), bottom = CGFloat(max(halves.height, below))
+        return CGRect(x: centre.x - width, y: centre.y - top, width: width * 2, height: top + bottom)
+    }
 }

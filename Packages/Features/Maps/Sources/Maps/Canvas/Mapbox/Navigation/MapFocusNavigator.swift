@@ -222,13 +222,12 @@ final class MapFocusNavigator {
         focusID = id
     }
 
-    #if DEBUG
-    /// `id` heard now, whatever the map does (`-map-heard-text`'s captures).
+    /// `id` heard now, whatever the map does: a long-pressed face brought
+    /// onto the reticle (#3064), `-map-heard-text`'s captures.
     func hear(_ id: String) {
         mode.heardAgain()
         focus(id)
     }
-    #endif
 
     private func focus(_ id: String?) {
         focusID = id
