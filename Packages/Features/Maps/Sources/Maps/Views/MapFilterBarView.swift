@@ -78,6 +78,11 @@ final class MapFilterBarView: UIView {
     /// a screen of bubbles, so it lands before the finger gets there.
     static let prefetchDistance = 4
 
+    /// What is behind the row (#3137): the world as the camera draws it, in
+    /// the space of `worldView`.
+    private var world = MapSpace.World.flat
+    private weak var worldView: UIView?
+
     private enum Section: Hashable { case main }
     private var collectionView: UICollectionView!
     /// The row's claim on its touches, ahead of every drag around it.
@@ -172,6 +177,32 @@ final class MapFilterBarView: UIView {
             dataSource.snapshot().indexOfItem($0) != nil
         })
         dataSource.apply(snapshot, animatingDifferences: animated)
+    }
+
+    // MARK: - The names' ink (#3137)
+
+    /// The names follow `world`, drawn in `view`: each turns white as the
+    /// globe's edge passes it. Called with every camera step; only a name the
+    /// edge is on is touched.
+    func follow(_ world: MapSpace.World, in view: UIView) {
+        guard world != self.world || view !== worldView else { return }
+        self.world = world
+        worldView = view
+        refreshNameInks(animated: true)
+    }
+
+    /// The names on show, where they stand now.
+    func refreshNameInks(animated: Bool) {
+        for case let cell as MapRowCell in collectionView.visibleCells { refreshNameInk(of: cell, animated: animated) }
+    }
+
+    /// `cell`'s name; one that has just arrived takes its ink at once.
+    private func refreshNameInk(of cell: MapRowCell, animated: Bool) {
+        guard let worldView, worldView.window === cell.window else { return }
+        let last = cell.spaceEdge
+        cell.setSpaceEdge(
+            MapSpace.edge(at: cell.nameCentre(in: worldView), of: world, last: last), animated: animated && last != nil
+        )
     }
 
     // MARK: - Content
@@ -499,6 +530,11 @@ extension MapFilterBarView: UICollectionViewDelegateFlowLayout {
     func collectionView(
         _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
     ) {
+        if let cell = cell as? MapRowCell {
+            // Its name is laid before it is asked where it stands.
+            cell.layoutIfNeeded()
+            refreshNameInk(of: cell, animated: false)
+        }
         let count = dataSource.snapshot().numberOfItems
         guard indexPath.item >= count - Self.prefetchDistance else { return }
         onNearEnd?()
@@ -509,6 +545,12 @@ extension MapFilterBarView: UICollectionViewDelegateFlowLayout {
         // bubble's own action (#2757), the collection view's selection state
         // is never used.
         false
+    }
+
+    /// The names slide past the globe's edge (#3137): it stays where it is
+    /// on the screen, so there is nothing to follow, but Reduce Motion's fade.
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        refreshNameInks(animated: MotionPreference.reducesMotion)
     }
 
     /// Magnetic snap: the release lands the nearest item's leading edge flush
