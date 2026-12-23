@@ -119,7 +119,9 @@ final class AppContainer {
             // preview sheet, as the map's annotations do (#2820).
             previewSheets: Self.mapPreviewCatalog.ids,
             // City and Country posts, by the app's own borders (#3101).
-            placeAreas: Self.postPlaceAreas
+            placeAreas: Self.postPlaceAreas,
+            // What the viewer publishes, played back from its file (#3132).
+            uploads: URL.cachesDirectory.appending(path: "MockUploads", directoryHint: .isDirectory)
         )
         backend.bff.faults = mockNetworkFaults
         #if DEBUG

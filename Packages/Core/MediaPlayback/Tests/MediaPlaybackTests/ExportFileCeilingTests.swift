@@ -74,6 +74,33 @@ struct ExportFileCeilingTests {
         #expect(left.isEmpty, "\(left)")
     }
 
+    /// ⚠️ **A LIGHT H.264 CLIP IS COPIED, NOT ENCODED, AND THAT IS WHY IT IS SO
+    /// FAST.** Three minutes leave in about a second (#3132): the system keeps
+    /// the samples of a clip already within the preset and the limit. Fast must
+    /// not mean cut: every picture is there.
+    @Test(arguments: [MediaUploadCeiling.video, 3_000_000])
+    func aLightClipGoesOutWithEveryPicture(ceiling: UInt64) async throws {
+        let clip = try await ShotClip.write(seconds: 4, width: 1_920, height: 1_080)
+        defer { try? FileManager.default.removeItem(at: clip) }
+
+        let exported = try await VideoExporter(largestFile: ceiling).exportAnswering(clip)
+
+        #expect(try await pictures(in: exported.fileURL) == 120)
+        #expect(abs(exported.durationSeconds - 4) < 0.1, "lasts \(exported.durationSeconds)s")
+    }
+
+    private func pictures(in file: URL) async throws -> Int {
+        let asset = AVURLAsset(url: file)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        reader.add(output)
+        reader.startReading()
+        var count = 0
+        while let sample = output.copyNextSampleBuffer() { count += CMSampleBufferGetNumSamples(sample) }
+        return count
+    }
+
     // MARK: - The rule
 
     private let backend = VideoFileBudget(ceiling: MediaUploadCeiling.video)
