@@ -124,7 +124,7 @@ struct ExportCutTests {
     /// The packets of sound found once in `file`. The others are silence. So are
     /// the packets of a few bytes that open and close any recording, alike in
     /// every file; one of the tone takes about a hundred.
-    private func soundOfItsOwn(in file: URL) async throws -> Set<Data> {
+    func soundOfItsOwn(in file: URL) async throws -> Set<Data> {
         let times = Dictionary(try await stored(.audio, in: file).map { ($0, 1) }, uniquingKeysWith: +)
         let packets = Set(times.filter { $0.value == 1 && $0.key.count > 16 }.keys)
         #expect(packets.count > 50, "guard: \(packets.count) packets of the tone")
@@ -137,7 +137,7 @@ struct ExportCutTests {
     /// ⚠️ **NOT THROUGH `AVAssetReader`**: it leaves out whole groups of hidden
     /// pictures, 15 of 180 in a clip trimmed by copy. This follows the file's own
     /// table of samples and takes their bytes from the file.
-    private func stored(_ kind: AVMediaType, in file: URL) async throws -> [Data] {
+    func stored(_ kind: AVMediaType, in file: URL) async throws -> [Data] {
         let track = try #require(try await AVURLAsset(url: file).loadTracks(withMediaType: kind).first)
         let cursor = try #require(track.makeSampleCursorAtFirstSampleInDecodeOrder())
         let bytes = try Data(contentsOf: file)

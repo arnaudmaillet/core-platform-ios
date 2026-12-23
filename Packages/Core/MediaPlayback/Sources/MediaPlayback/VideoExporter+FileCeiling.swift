@@ -60,6 +60,9 @@ extension VideoExporter {
         let arranged: Arrangement?
         let plan: VideoExportPlan
         let output: URL
+        /// Whether a copy would publish film nobody is meant to see: what the
+        /// author cut, or what the clip already hid. Set by `write`.
+        var isEncodedAgain = false
     }
 
     private static let budgetLog = Logger(subsystem: "cn.wynn.core-platform-ios", category: "video-export")
@@ -81,9 +84,11 @@ extension VideoExporter {
     /// (-11838), and so goes to the upload's own preset when they are too many.
     func write(_ film: Film, preset: String, progress: (@Sendable (Double) -> Void)?) async throws {
         let (seconds, pixels) = try await Self.extent(of: film)
+        var film = film
+        film.isEncodedAgain = if film.isCut { true } else { try await Self.hidesFilm(at: film.plan.sourceURL) }
         // ⚠️ A PASSTHROUGH OF A CUT FILM KEEPS WHAT WAS CUT (#3144): it copies, whatever
-        // it is given to draw. Only a film nobody cut may leave by it.
-        var preset = film.isCut && preset == AVAssetExportPresetPassthrough ? Self.uploadPreset : preset
+        // it is given to draw. Only a film that hides nothing may leave by it.
+        var preset = film.isEncodedAgain && preset == AVAssetExportPresetPassthrough ? Self.uploadPreset : preset
         var limit: UInt64?
         var squeezes = 0
         while squeezes < 2 {
