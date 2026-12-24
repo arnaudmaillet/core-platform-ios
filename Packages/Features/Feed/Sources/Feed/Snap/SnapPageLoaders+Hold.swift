@@ -118,10 +118,14 @@ extension SnapPageLoaders {
 
     /// VoiceOver's scroll on a media page (`SnapFeedCollectionView`): past
     /// the last post loaded, the hold takes it and says so.
+    ///
+    /// ⚠️ FORWARD IS `.down` (#3146): the direction is where the page goes,
+    /// not the fingers. A scroll view goes to its next page on `.down` and
+    /// back on `.up` (measured, iOS 27.2).
     private func attachVoiceOverScroll() {
         guard let pager = host.collectionView as? SnapFeedCollectionView, pager.scrollsPastEnd == nil else { return }
         pager.scrollsPastEnd = { [weak self] direction in
-            guard let self, direction == .up || direction == .next else { return nil }
+            guard let self, direction == .down || direction == .next else { return nil }
             let count = host.orderedIDs.count
             guard count > 0, host.settledPageIndex == count - 1 else { return nil }
             return askNext() ? true : nil
