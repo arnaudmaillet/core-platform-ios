@@ -32,8 +32,8 @@ from fighting over `develop` and over CI.
   - locally, **build the app in Debug, and run no test suite** (owner,
     2026-11-18). The Debug build, `#if DEBUG` code included, keeps a CI run
     from being spent on a compile error. The rest is CI's job: `build app`
-    builds Debug and Release, and the lanes run every suite the change
-    reaches. Running those locally as well did the work twice and made every
+    builds Debug and Release, and the lanes run the suites of the packages the
+    change touches. Running those locally as well did the work twice and made every
     change wait for a free Mac. A test-only change needs no app build: build
     its package's tests (`build-for-testing`) and push.
   - CI compiles with Xcode 26, which can reject Swift that a local Xcode 27
@@ -79,16 +79,26 @@ from fighting over `develop` and over CI.
 
 ## CI shape (`.github/workflows/ci.yml`)
 
-- A pull request runs only the test lanes `.github/scripts/select_packages.py`
-  selects from its diff. A pull request can therefore be green and still break
-  a test in a package it never touched. The repo-wide source-scan guards and
-  the package-layering guard live in `Packages/Tools/RepoGuards`, whose lane
-  every pull request runs (#2371).
+- **A pull request tests only the packages it changes** (#3152, the owner,
+  2026-12-24), plus `build app`, `guards`, `pipeline scripts` and `swiftlint`.
+  `.github/scripts/select_packages.py` reads them from its diff. A path it does
+  not know, or a change to `.github/`, selects every lane.
+  - So a pull request can be green and still break a test in a package that
+    depends on the one it changed: `develop`'s run finds it, after the merge.
+    When a change to a shared contract makes that likely, put the label
+    `ci: test dependents` on the pull request **before pushing**: its run then
+    also tests every package that depends on the changed ones.
+- `guards` runs `Packages/Tools/RepoGuards` (the source scans and the package
+  layering, #2371) on every pull request, on Ubuntu: it needs no Mac.
 - The run on `push: develop` is the full-suite backstop and never cancels
   itself: one runs at a time, and the newest develop waits its turn. It is the
   only check on two pull requests that are green apart but break together. **A
   red `develop` run blocks the queue**: the session whose change broke it pushes
   a fix first, ahead of everything else.
+- **A run that is red only because GitHub never gave its jobs a machine
+  relaunches itself** (`relaunch.yml`, #3152): for the latest commit only, at
+  most four times, and never when a job really failed. `develop`'s run waits
+  until no other run is going. Don't relaunch them by hand as well.
 - Where each job runs:
   - `build app` (Debug + Release) always runs on GitHub's `macos-latest`,
     **Xcode 26**: the guard against Swift only Xcode 27 accepts.
