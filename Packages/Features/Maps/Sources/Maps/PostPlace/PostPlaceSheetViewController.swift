@@ -233,7 +233,11 @@ final class PostPlaceSheetViewController: UIViewController {
         content.secondaryText = chooser.copy.detail(level)
         content.secondaryTextProperties.color = .secondaryLabel
         cell.contentConfiguration = content
-        cell.accessories = isChosen(level) ? [.checkmark()] : []
+        // The mark goes where the author tapped, at once: the loader stands
+        // where the check will, until the device knows the place.
+        let isOnItsWay = level == .precise && chooser.isFindingExactPlace
+        cell.accessories = isOnItsWay ? [.busy()] : isChosen(level) ? [.checkmark()] : []
+        cell.accessibilityValue = isOnItsWay ? PostPlaceCopy.findingExact : nil
         if isChosen(level) { cell.accessibilityTraits.insert(.selected) }
         if isRefused { cell.accessibilityTraits.insert(.notEnabled) }
         cell.accessibilityIdentifier = "postPlace.level.\(level.rawValue)"
@@ -241,7 +245,8 @@ final class PostPlaceSheetViewController: UIViewController {
 
     /// The level the post goes out at: a refused choice shows where it lands.
     private func isChosen(_ level: PostPlacePrecision) -> Bool {
-        chooser.rules.published(chooser.choice.level) == level
+        if chooser.isFindingExactPlace { return level == .precise }
+        return chooser.rules.published(chooser.choice.level) == level
     }
 
     private func configureAction(_ cell: UICollectionViewListCell, for item: Item) {
@@ -321,6 +326,24 @@ final class PostPlaceSheetViewController: UIViewController {
         return waitSwitch
     }
     var debugPreview: PostPlacePreviewView { preview }
+    /// The levels whose row wears a check, and the ones whose row wears the loader.
+    var debugMarks: (checked: [PostPlacePrecision], busy: [PostPlacePrecision]) {
+        list.layoutIfNeeded()
+        var marks: (checked: [PostPlacePrecision], busy: [PostPlacePrecision]) = ([], [])
+        for level in levels {
+            guard let index = dataSource.indexPath(for: .level(level)),
+                  let cell = list.cellForItem(at: index) as? UICollectionViewListCell else { continue }
+            for accessory in cell.accessories {
+                if case .checkmark = accessory.accessoryType { marks.checked.append(level) }
+                if case .customView(let view) = accessory.accessoryType, view is RowBusyView { marks.busy.append(level) }
+            }
+        }
+        return marks
+    }
+    func debugTap(_ level: PostPlacePrecision) {
+        guard let index = dataSource.indexPath(for: .level(level)) else { return }
+        collectionView(list, didSelectItemAt: index)
+    }
     #endif
 }
 
@@ -341,7 +364,9 @@ extension PostPlaceSheetViewController: UICollectionViewDelegate {
         collectionView.deselectItem(at: indexPath, animated: true)
         switch dataSource.itemIdentifier(for: indexPath) {
         case .level(let level):
-            guard level != chooser.choice.level else { return }
+            // The level it had is another choice while the exact place is
+            // being found.
+            guard chooser.isFindingExactPlace ? level != .precise : level != chooser.choice.level else { return }
             Haptics.play(.tick)
             Task { await chooser.choose(level) }
         case .changePlace:

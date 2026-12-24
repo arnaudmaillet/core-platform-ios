@@ -65,8 +65,11 @@ final class PostPlaceChooser: PostPlaceChoosing {
     private var namedPoint: PostPlacePoint?
     /// The profile's ceilings were read: before that, no place is named.
     private var knowsRules = false
-    /// The device is asked for its exact position.
-    private(set) var isFindingExactPlace = false
+    /// The device is asked for its exact position: "Exact place" is the
+    /// author's choice already, and its row says it is on its way.
+    var isFindingExactPlace: Bool { exactSearch != nil }
+    /// Which search is awaited: any other choice, or another place, drops it.
+    private var exactSearch: UUID?
 
     init(subject: PostPlaceSubject, choice: PostPlaceChoice?, dependencies: Dependencies) {
         self.subject = subject
@@ -118,6 +121,7 @@ final class PostPlaceChooser: PostPlaceChoosing {
     func restore(_ choice: PostPlaceChoice?) {
         isSettled = false
         awaitsExactPlace = false
+        exactSearch = nil
         let start = choice ?? Self.freshChoice(dependencies)
         takeTheWait(of: start)
         self.choice = start
@@ -132,6 +136,8 @@ final class PostPlaceChooser: PostPlaceChoosing {
 
     func choiceToPublish() -> PostPlaceChoice {
         isSettled = true
+        // An exact place found now would make a retry another post.
+        exactSearch = nil
         return choice
     }
 
@@ -151,7 +157,8 @@ final class PostPlaceChooser: PostPlaceChoosing {
         isSettled = false
         var next = choice
         next.place = place
-        if awaitsExactPlace { next.level = .precise }
+        if awaitsExactPlace || isFindingExactPlace { next.level = .precise }
+        exactSearch = nil
         awaitsExactPlace = false
         take(next)
         refresh()
@@ -171,21 +178,25 @@ final class PostPlaceChooser: PostPlaceChoosing {
         awaitsExactPlace = false
         // The device's position is kilometres wide: never an exact place.
         if level == .precise, choice.place?.origin ?? .device == .device {
-            let before = choice
-            isFindingExactPlace = true
+            guard !isFindingExactPlace else { return }
+            let search = UUID()
+            exactSearch = search
             refresh()
             let found = await dependencies.locator.exactPlace()
-            isFindingExactPlace = false
             // The author chose something else meanwhile.
-            guard choice.level == before.level, choice.place?.origin ?? .device == .device else { return refresh() }
+            guard exactSearch == search else { return }
+            exactSearch = nil
+            guard choice.place?.origin ?? .device == .device else { return refresh() }
             guard let exact = found else {
                 awaitsExactPlace = true
                 refresh()
                 return
             }
             take(PostPlaceChoice(place: exact, level: .precise))
+            refresh()
             return
         }
+        exactSearch = nil
         var next = choice
         next.level = level
         take(next)
