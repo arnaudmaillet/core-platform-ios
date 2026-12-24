@@ -1,8 +1,9 @@
 import DesignSystem
 import UIKit
 
-/// The "+" in the map's top bar (the Home tab's), just inboard of search
-/// (#2489, the owner 2026-11-18): `[bell] … [+][search]`. A guest's is "Sign in" in its place.
+/// The "+" in the map's top bar (the Home tab's), at the screen's edge, in
+/// the primary: `[bell] … (search) (+)` (#3139, the owner 2026-12-23; it stood
+/// just inboard of search from #2489 on). A guest's is "Sign in" in its place.
 ///
 /// It was the tab bar's detached trailing item until then, a `UISearchTab`
 /// re-dressed as a "+" whose tap was refused and answered by a menu opened
@@ -15,9 +16,14 @@ import UIKit
 /// menu has no native second gesture, so the camera stays the menu's first
 /// entry instead.
 ///
+/// **The screen's one primary action**, so prominent in the primary, as the
+/// inbox's ✎ is at the same corner: from Home to Messages, the pink button at
+/// the top right writes something new. The bar draws its glass and its white
+/// glyph (R1).
+///
 /// **One item for both viewers, changed in place (R3, #2331):** the "+" with
-/// its menu for a member, the owner's login door (#2434), prominent in the
-/// primary, for a guest: in outline (the owner's choice, 2026-12-18, #3013;
+/// its menu for a member, the owner's login door (#2434) for a guest, on the
+/// same colour: in outline (the owner's choice, 2026-12-18, #3013;
 /// it was filled, role 4, #2894). A sign-in or a sign-out re-dresses the
 /// SAME instance, so the bar redraws this item alone.
 @MainActor
@@ -52,10 +58,12 @@ public final class CreateBarItem {
         // item when it fires (R7).
         signInAction = UIAction { _ in signIn() }
         item = BarItems.icon(id: Self.identifier, image: Self.plusImage, label: Self.createLabel, menu: menu)
+        item.style = .prominent
+        item.tintColor = Palette.prominentGlassTint
     }
 
-    /// The map's trailing group: search at the screen edge (`[0]`), this item
-    /// just inboard of it.
+    /// The map's trailing group: this item at the screen edge (`[0]`), search
+    /// just inboard of it (#3139).
     ///
     /// `sharesBackground = false` on both (#3093, the owner 2026-12-22): iOS 26
     /// draws ONE glass platter behind adjacent items, and a shared pill would
@@ -63,7 +71,7 @@ public final class CreateBarItem {
     /// own gap between them. Set on the items, which stay the same instances:
     /// a sign-in or a sign-out keeps the two bubbles.
     public func trailingGroup(search: UIBarButtonItem) -> [UIBarButtonItem] {
-        let items = [search, item]
+        let items = [item, search]
         for item in items { item.sharesBackground = false }
         return items
     }
@@ -85,7 +93,6 @@ public final class CreateBarItem {
         // ⚠️ Through `AppSymbol`: `UIImage(systemName:)` never finds the
         // app's own symbol, and the item would go blank.
         item.image = signIn ? Self.signInSymbol.image() : Self.plusImage
-        item.style = signIn ? .prominent : .plain
         // Said outright: a bar item does not refresh everything one change
         // touches (the #547 family), and VoiceOver read a stale name.
         item.accessibilityLabel = signIn ? Self.signInLabel : Self.createLabel
@@ -161,8 +168,8 @@ public final class CreateBarItem {
 
     static let createLabel = "Create"
     static let signInLabel = "Sign in"
-    /// The "+" the tab wore.
-    static var plusImage: UIImage? { UIImage.symbol(named: "core.plus") }
+    /// The "+" the tab wore, over the pink of its own bubble.
+    static var plusImage: UIImage? { CreateBarPicture.image }
 
     /// A guest's Sign in: the owner's door IN OUTLINE, the arrow coming in
     /// (`core.login`) — the owner's choice of 2026-12-18 (#3013), which
