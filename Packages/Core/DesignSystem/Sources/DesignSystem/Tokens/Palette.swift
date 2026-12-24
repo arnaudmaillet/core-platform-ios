@@ -89,12 +89,12 @@ public enum Palette {
     public static let brandText = dynamic(theme.primaryText)
 
     /// Text that carries the primary ON A DARK GROUND, in either appearance
-    /// (the owner, 2026-12-19): over media, and on the glass over it — the
-    /// media page's Follow first. The primary lifted to `FF80AF` (the
-    /// loader's second step, the same hue): 4.84:1 on a dark glass's
-    /// `3A3A3C`, where the primary read 3.58:1; `FFA3C5` under Increased
-    /// Contrast. Never on a light ground (1.9:1 on white): text there
-    /// wears `brandText`.
+    /// (the owner, 2026-12-19): over media, and on the glass over it (the
+    /// media page's Follow, until it became a badge on the face, #3151). The
+    /// primary lifted to `FF80AF` (the loader's second step, the same hue):
+    /// 4.84:1 on a dark glass's `3A3A3C`, where the primary read 3.58:1;
+    /// `FFA3C5` under Increased Contrast. Never on a light ground (1.9:1 on
+    /// white): text there wears `brandText`.
     public static let brandTextOnDark = dynamic(theme.primaryTextOnDark)
 
     /// A prominent filled button's ground, an active chip.

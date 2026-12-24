@@ -1,9 +1,9 @@
 import Testing
 import UIKit
-@testable import ShareSheet
+@testable import DesignSystem
 
-/// The face's cut for its check (#2719; the owner 2026-12-05): the round face
-/// less a disc round the check, tips rounded, opening from nothing so the
+/// The face's cut for its badge (#2719; the owner 2026-12-05): the round face
+/// less a disc round the badge, tips rounded, opening from nothing so the
 /// morph has no jump.
 struct FaceBadgeCutTests {
     private static let diameter: CGFloat = 56

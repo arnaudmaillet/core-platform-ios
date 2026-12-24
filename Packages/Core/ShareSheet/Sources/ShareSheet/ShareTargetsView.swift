@@ -36,7 +36,7 @@ final class ShareTargetsView: UIView {
     private let row = UIStackView()
     /// Each face's check and button, by target, so a selection flips them in
     /// place rather than rebuilding the row.
-    private var checks: [ShareTarget: (badge: UIView, button: UIButton, cut: CAShapeLayer)] = [:]
+    private var checks: [ShareTarget: (face: BadgedFaceView, button: UIButton)] = [:]
     /// Who is selected, mirrored from the sheet: a render keeps their checks.
     private var selectedTargets: Set<ShareTarget> = []
     private let imagePipeline: ImagePipeline?
@@ -111,65 +111,19 @@ final class ShareTargetsView: UIView {
         guard let item = checks[target] else { return }
         item.button.accessibilityValue = selected ? "Selected" : "Not selected"
         item.button.accessibilityTraits = selected ? [.button, .selected] : .button
-        guard item.badge.isHidden == selected || item.badge.alpha != (selected ? 1 : 0) else { return }
-        // The face opens round the check as it comes, and closes as it goes:
-        // one spring for both, from wherever an interrupted one had got to.
-        let target = Self.checkCut(progress: selected ? 1 : 0)
-        let from = item.cut.presentation()?.path ?? item.cut.path
-        item.cut.path = target
-        guard animated, !MotionPreference.reducesMotion else {
-            item.cut.removeAllAnimations()
-            item.badge.transform = .identity
-            item.badge.alpha = selected ? 1 : 0
-            item.badge.isHidden = !selected
-            return
-        }
-        let morph = CASpringAnimation(keyPath: "path")
-        morph.fromValue = from
-        morph.toValue = target
-        morph.stiffness = Self.checkSpringStiffness
-        morph.damping = 2 * sqrt(Self.checkSpringStiffness)
-        morph.duration = morph.settlingDuration
-        item.cut.add(morph, forKey: "cut")
-        item.badge.isHidden = false
-        UIView.animate(springDuration: morph.settlingDuration * 0.6, bounce: 0) {
-            item.badge.transform = selected ? .identity : CGAffineTransform(scaleX: 0.01, y: 0.01)
-            item.badge.alpha = selected ? 1 : 0
-        } completion: { _ in
-            guard item.badge.alpha == 0 else { return }
-            item.badge.isHidden = true
-        }
+        item.face.setBadgeShown(selected, animated: animated)
     }
 
-    // MARK: - The check's cut
-
-    /// The check's size, the gap the cut leaves round it, and its tips'
-    /// rounding; the check sits on the face's edge, bottom trailing.
-    private static let checkSide: CGFloat = 22
-    private static let checkGap: CGFloat = 2.5
-    private static let checkTipRadius: CGFloat = 3
-    private static let checkSpringStiffness: CGFloat = 320
-
-    /// The check's centre in the face: on its circle, at the bottom
-    /// trailing diagonal.
-    private static var checkCenter: CGPoint {
-        let radius = Metrics.avatarDiameter / 2
-        let offset = radius * cos(.pi / 4)
-        return CGPoint(x: radius + offset, y: radius + offset)
-    }
-
-    /// The face's outline with the check's cut open to `progress`.
-    private static func checkCut(progress: CGFloat) -> CGPath {
-        FaceBadgeCut.path(
-            diameter: Metrics.avatarDiameter, center: checkCenter, cutRadius: checkSide / 2 + checkGap,
-            tipRadius: checkTipRadius, progress: progress
-        )
-    }
+    /// The check on its face: the gap the cut leaves round it, and its tips'
+    /// rounding.
+    private static let checkedFace = BadgedFaceView.Geometry(
+        diameter: Metrics.avatarDiameter, badgeSide: 22, gap: 2.5, tipRadius: 3
+    )
 
     #if DEBUG
     /// The faces wearing a check, in row order. Tests.
     var debugCheckedTargets: [ShareTarget] {
-        checks.filter { !$0.value.badge.isHidden && $0.value.badge.alpha > 0 }.map(\.key)
+        checks.filter { $0.value.face.showsBadge }.map(\.key)
     }
     #endif
 
@@ -256,49 +210,34 @@ final class ShareTargetsView: UIView {
             action: { [weak self] in self?.onSelect?(target) }
         )
         if let button = item as? UIButton, let check = checks[target] {
-            checks[target] = (check.badge, button, check.cut)
+            checks[target] = (check.face, button)
             setSelected(selectedTargets.contains(target), for: target, animated: false)
         }
         return item
     }
 
     /// The face with its check (#2719): the brand's filled check on the
-    /// face's edge, bottom trailing, set in a cut of the face whose tips are
-    /// rounded (`FaceBadgeCut`; the owner 2026-12-05, as the map's row). Hidden
-    /// until selected.
+    /// face's edge, bottom right, set in a cut of the face whose tips are
+    /// rounded (`BadgedFaceView`; the owner 2026-12-05, as the map's row).
+    /// Hidden until selected.
     private func withCheck(_ well: UIView, for target: ShareTarget) -> UIView {
-        let side = Self.checkSide
-        let badge = UIView()
-        badge.isHidden = true
-        badge.alpha = 0
-        badge.isUserInteractionEnabled = false
-        let cut = CAShapeLayer()
-        cut.frame = CGRect(x: 0, y: 0, width: Metrics.avatarDiameter, height: Metrics.avatarDiameter)
-        cut.path = Self.checkCut(progress: 0)
-        well.layer.mask = cut
         let check = UIImageView(image: AppSymbol.checkCircle.image(role: .mark))
-        check.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: side, weight: .regular)
+        check.preferredSymbolConfiguration = UIImage.SymbolConfiguration(
+            pointSize: Self.checkedFace.badgeSide, weight: .regular
+        )
         check.tintColor = Palette.tint
         check.contentMode = .center
-        let face = UIView()
-        face.isUserInteractionEnabled = false
-        face.addSubview(well)
-        face.addSubview(badge)
+        let badge = UIView()
+        check.translatesAutoresizingMaskIntoConstraints = false
         badge.addSubview(check)
-        for view in [well, badge, check] { view.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            well.topAnchor.constraint(equalTo: face.topAnchor),
-            well.bottomAnchor.constraint(equalTo: face.bottomAnchor),
-            well.leadingAnchor.constraint(equalTo: face.leadingAnchor),
-            well.trailingAnchor.constraint(equalTo: face.trailingAnchor),
-            badge.widthAnchor.constraint(equalToConstant: side),
-            badge.heightAnchor.constraint(equalToConstant: side),
-            badge.centerXAnchor.constraint(equalTo: well.leadingAnchor, constant: Self.checkCenter.x),
-            badge.centerYAnchor.constraint(equalTo: well.topAnchor, constant: Self.checkCenter.y),
             check.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
             check.centerYAnchor.constraint(equalTo: badge.centerYAnchor)
         ])
-        checks[target] = (badge, UIButton(), cut)
+        let face = BadgedFaceView(face: well, badge: badge, geometry: Self.checkedFace)
+        face.translatesAutoresizingMaskIntoConstraints = false
+        face.isUserInteractionEnabled = false
+        checks[target] = (face, UIButton())
         return face
     }
 

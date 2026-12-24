@@ -22,15 +22,15 @@ final class SnapChromeCommentSurfaces {
     /// by construction and the card stays pixel-identical to the landed page.
     let commentTicker = SnapCommentTickerView()
 
-    /// The subtitle zone, directly above the band: a persistent pill of
-    /// semantic comments, one at a time, with the count bubble leading it.
+    /// The subtitle zone, directly above the band: a persistent row of
+    /// semantic comments, one at a time (`MediaCommentView`, #3151).
     /// Same content contract as the band (arrives only via
     /// `updateCommentStreams`, so the flight replica's zone is empty by
     /// construction) and the same visibility-scoped activation, so the
     /// zone rides a page being dragged in.
     let subtitleView = SnapSubtitleView()
 
-    /// The comments empty state: a static "No comments yet" pill occupying
+    /// The comments empty state: a static "No comments yet" row occupying
     /// the band's slot when the post is KNOWN to have zero comments — the
     /// one case where every comment surface above legitimately gates itself
     /// away and the zone would otherwise read as unexplained blank space.
@@ -94,7 +94,7 @@ final class SnapChromeCommentSurfaces {
         let onCaption = scrim.topAnchor.constraint(equalTo: caption.topAnchor, constant: -SnapPageScrim.scrimLead)
         // ⚠️ UNDER THE SURFACES' COMPRESSION RESISTANCE (750, #2759, the
         // owner's device): at an equal 750 the solver could keep the scrim
-        // on the caption and squash the stream to 0 pt instead, its pill
+        // on the caption and squash the stream to 0 pt instead, its row
         // drawn 22 pt low until a later pass gave it its height back — a jump
         // on the page's first frames.
         onCaption.priority = .defaultHigh - 1
@@ -211,7 +211,6 @@ final class SnapChromeCommentSurfaces {
         case .stream:
             commentTicker.setComments([])
             commentTicker.setReservesBand(false)
-            subtitleView.setCommentCount(streams.commentCount)
             subtitleView.setCues(streams.everyCue, upNext: streams.upNextID)
         case nil:
             commentTicker.setComments([])
@@ -237,17 +236,16 @@ final class SnapChromeCommentSurfaces {
         // Loaded, the band follows the bubbles: none, it goes. A SEED (top
         // comments from the cache, not loaded) knows nearly as well — a seed
         // with cues and no bubbles reserved the band by the card's count and
-        // left the pill floating over a hole until the load collapsed it
+        // left the stream floating over a hole until the load collapsed it
         // (filmed on a device, 25 September 2026). Only a page with no
         // streams at all keeps the card's guess.
         if streams.isLoaded || streams.commentCount > 0 {
             commentTicker.setReservesBand(!streams.reactions.isEmpty)
         }
-        subtitleView.setCommentCount(streams.commentCount)
         subtitleView.setCues(streams.subtitles)
         // THE COUNT IS THE WHOLE CONDITION (product rule 2026-08-08): no
-        // comments → the pill; one or more → the comment stream speaks for
-        // the post and the pill stays down. The zone is never blank on
+        // comments → the empty state; one or more → the comment stream speaks for
+        // the post and the empty state stays down. The zone is never blank on
         // either side of that line, and this view is not where that is
         // enforced — `SubtitleCommentBuilder` guarantees a non-empty cue
         // list for any post the band isn't already carrying, so "has
@@ -256,7 +254,7 @@ final class SnapChromeCommentSurfaces {
         // stream and removed; the stream itself is the answer.
         //
         // `isLoaded` is the load/zero seam: an unloaded stream carries a
-        // zero count too, so without it the pill would flash on every page
+        // zero count too, so without it the empty state would flash on every page
         // while its fetch is in flight.
         commentEmptyState.setVisible(streams.isLoaded && streams.commentCount == 0)
     }
@@ -288,7 +286,7 @@ final class SnapChromeCommentSurfaces {
 
     /// Cycles while the owning cell is on screen — the band's visibility
     /// seam (plus the settle backstop for foregrounding), NOT playback's
-    /// settle scope: the persistent pill is static content between
+    /// settle scope: the persistent row is static content between
     /// handoffs, so it must ride a half-dragged page like the caption
     /// does instead of popping in after settle.
     func setSubtitlesActive(_ active: Bool) {

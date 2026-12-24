@@ -8,45 +8,13 @@ import UIKit
 @testable import Feed
 
 /// The media page under the default layout (#3044, #3056, the only one since
-/// #3060): ♥ ☆ ↗ on the author line after Follow, the caption and the sound
+/// #3060): ♥ ☆ ↗ at the author line's end, the caption and the sound
 /// bubble one 40 pt row. The comment row is the stack's toolbar
 /// (`SnapPageToolbarTests`, #3090).
 @MainActor
 struct SnapMediaPageActionsTests {
-    typealias Fit = SnapAuthorLineFit
     typealias Actions = SnapAuthorLineActions
     typealias Line = SnapAuthorLineView.Metrics
-
-    /// The line the actions beside Follow take: from the screen's middle
-    /// to the line's end (2026-12-21).
-    private static func actions(screen: CGFloat) -> CGFloat {
-        Fit.actionsSpan(screenWidth: screen)
-    }
-
-    /// Follow's word, as the line measures it.
-    private static var followWord: CGFloat {
-        let button = AuthorFollowBareButton(wording: .follow)
-        button.show(.follow, animated: false)
-        return button.intrinsicContentSize.width
-    }
-
-    private static func input(screen: CGFloat, name: CGFloat, follows: Bool = true) -> Fit.Input {
-        Fit.Input(
-            width: Fit.lineWidth(screenWidth: screen), face: Line.faceSide, faceGap: Line.faceGap, name: name,
-            followWord: follows ? followWord : nil, followRound: Line.followHeight, followGap: Line.followGap,
-            actions: actions(screen: screen), actionsGap: Line.actionsGap
-        )
-    }
-
-    /// The width the line's pieces take for `result`.
-    private static func used(_ input: Fit.Input, _ result: Fit.Result) -> CGFloat {
-        let follow: CGFloat = switch result.follow {
-        case .none: 0
-        case .word: input.followGap + (input.followWord ?? 0)
-        case .round: input.followGap + input.followRound
-        }
-        return input.face + input.faceGap + result.nameWidth + follow + input.actionsGap + input.actions
-    }
 
     // MARK: - Half the line, equal slots (2026-12-20)
 
@@ -89,90 +57,58 @@ struct SnapMediaPageActionsTests {
         }
     }
 
-    // MARK: - The width priority (pure)
+    // MARK: - The width priority
 
-    /// The actions keep their width on every phone, whatever the name: the
-    /// line never overflows, so nothing of them is cut; the name gives way.
+    /// The actions keep the screen's right half on every phone, whatever the
+    /// name; the name gives way before them, with the badge or without it.
     @Test(arguments: [375, 393, 440] as [CGFloat])
-    func theActionsKeepTheirWidthAndTheNameGivesWay(_ screen: CGFloat) {
-        for name in [30, 88, 140, 260] as [CGFloat] {
-            for follows in [true, false] {
-                let input = Self.input(screen: screen, name: name, follows: follows)
-                let result = Fit.resolve(input)
-                #expect(Self.used(input, result) <= input.width + 0.5, "\(screen) pt, a \(name) pt name overflows")
-                #expect(result.nameWidth <= name)
-                #expect(result.truncatesName == (result.nameWidth < name - 0.5))
-            }
+    func theActionsKeepTheirWidthAndTheNameGivesWay(_ width: CGFloat) throws {
+        let (chrome, _) = Self.page(width: width, name: "Maximiliana Rosalind Featherstonehaugh")
+        let line = chrome.actionColumn.authorLine
+        let group = try #require(line.actions)
+        var names: [CGRect] = []
+        for offer in [AuthorFollowOffer.follow, .following] {
+            line.drawAuthorFollow(offer, animated: false)
+            chrome.layoutIfNeeded()
+            #expect(abs(group.bounds.width - width * Line.actionsShare) < 0.5)
+            let name = chrome.debugFrame(of: line.nameLabel)
+            #expect(name.maxX <= width / 2 - Line.actionsGap + 0.5, "the name runs under the actions: \(name)")
+            #expect(name.maxX >= width / 2 - Line.actionsGap - 1, "the name is cut before its room ends: \(name)")
+            names.append(name)
         }
+        #expect(names[0] == names[1], "the name moved with the badge")
     }
 
-    /// A long name: with the actions on half the line, the round Follow on
-    /// every phone; the word only where it leaves the name its floor.
-    @Test(arguments: [375, 393, 440] as [CGFloat])
-    func aLongNameFoldsFollowOnANarrowPhone(_ screen: CGFloat) {
-        let result = Fit.resolve(Self.input(screen: screen, name: 240))
-        #expect(result.follow == .round, "\(screen) pt: \(result)")
-        #expect(result.follow != .none)
-        #expect(result.truncatesName)
-        #expect(result.nameWidth >= Fit.nameFloor || result.follow == .round, "the word left the name under its floor")
+    // MARK: - One height (#3151)
+
+    /// The face and an action, an icon over its count, are the same height
+    /// within a point, and the face's centre is the middle of what an action
+    /// shows: from the heart's ink to its digits' foot.
+    @Test func theFaceAndTheActionsReadAsOneHeight() throws {
+        #expect(abs(Actions.blockHeight - Line.faceSide) <= 1, "an action is \(Actions.blockHeight) pt tall")
+        let (chrome, _) = Self.page()
+        let line = chrome.actionColumn.authorLine
+        let group = try #require(line.actions)
+        let icon = try #require(group.debugButton(.like))
+        let top = icon.frame.midY - Actions.iconInk / 2
+        let digits = try #require(group.subviews.compactMap { $0 as? UILabel }.first { $0.text == "309" })
+        let foot = digits.frame.midY - Actions.countFont.lineHeight / 2 + Actions.countFont.ascender
+        let centre = group.convert(CGPoint(x: 0, y: (top + foot) / 2), to: line).y
+        #expect(abs(centre - line.face.frame.midY) <= 0.5, "the actions' middle is \(centre - line.face.frame.midY) pt off the face's")
     }
 
-    /// A short name keeps the word where the left half has room for both;
-    /// on a 375 pt phone, with the actions on half the line, the word does
-    /// not fit beside even a short name, and Follow is round (2026-12-20).
-    @Test(arguments: [375, 393, 440] as [CGFloat])
-    func aShortNameKeepsTheWordWhereItFits(_ screen: CGFloat) {
-        let result = Fit.resolve(Self.input(screen: screen, name: 40))
-        #expect(result.follow == (screen == 375 ? .round : .word), "\(screen) pt: \(result)")
-        #expect(!result.truncatesName)
-    }
-
-    /// With no Follow (followed, the viewer's own post), the name takes the
-    /// room Follow had.
-    @Test(arguments: [375, 393, 440] as [CGFloat])
-    func withNoFollowTheNameTakesItsRoom(_ screen: CGFloat) {
-        let without = Fit.resolve(Self.input(screen: screen, name: 400, follows: false))
-        let with = Fit.resolve(Self.input(screen: screen, name: 400))
-        #expect(without.follow == .none)
-        #expect(without.nameWidth > with.nameWidth)
-        let input = Self.input(screen: screen, name: 400, follows: false)
-        #expect(abs(Self.used(input, without) - input.width) < 0.5, "the name did not take the room")
-    }
-
-    // MARK: - The fold's threshold
-
-    /// Follow folds exactly when its word would leave a name that needs
-    /// more than the floor under it; a name shorter than the floor that fits
-    /// beside the word keeps it.
-    @Test func followFoldsAtTheNamesFloor() {
-        func input(room besideWord: CGFloat, name: CGFloat) -> Fit.Input {
-            // A line whose name has `besideWord` beside the word.
-            let fixed: CGFloat = 36 + 8 + 12 + 70 + 12 + 136
-            return Fit.Input(width: fixed + besideWord, face: 36, faceGap: 8, name: name, followWord: 70,
-                             followRound: 34, followGap: 12, actions: 136, actionsGap: 12)
-        }
-        let floor = Fit.nameFloor
-        #expect(Fit.resolve(input(room: floor, name: 200)).follow == .word, "at the floor, the word")
-        #expect(Fit.resolve(input(room: floor - 0.5, name: 200)).follow == .round, "under it, the round button")
-        #expect(Fit.resolve(input(room: 60, name: 50)).follow == .word, "a short name that fits keeps the word")
-        #expect(Fit.resolve(input(room: 60, name: 61)).follow == .round)
-        let folded = Fit.resolve(input(room: floor - 1, name: 200))
-        #expect(abs(folded.nameWidth - (floor - 1 + 70 - 34)) < 0.5, "the round button gave the name its room")
-    }
-
-    /// The floor holds about 8 characters and an ellipsis at the name's
-    /// size (the owner's ~88 pt).
-    @Test func theFloorHoldsAboutEightCharacters() {
-        let font = UIFont.scaledFont(forTextStyle: Line.nameTextStyle, weight: Line.nameWeight)
-        let eight = ("Bruno Co…" as NSString).size(withAttributes: [.font: font]).width
-        #expect(eight <= Fit.nameFloor + 0.5, "8 characters measure \(eight) pt")
-        #expect(eight >= Fit.nameFloor - 24, "the floor holds far more than 8 characters: \(eight) pt")
+    /// The face grew upward (#3151): the line's foot stands where it did, one
+    /// gap over the caption, which did not move.
+    @Test func theLineStandsOnTheCaptionAsBefore() {
+        let (chrome, _) = Self.page()
+        let line = chrome.debugFrame(of: chrome.actionColumn.authorLine)
+        #expect(abs(line.height - Line.faceSide) < 0.5)
+        #expect(abs(chrome.debugCaptionFrame.minY - line.maxY - Line.captionGap) <= 1, "\(line) over \(chrome.debugCaptionFrame)")
     }
 
     // MARK: - The page
 
-    /// The icons stand on the author line, at its trailing end, after
-    /// Follow; the footer draws nothing under the toolbar.
+    /// The icons stand on the author line, at its trailing end; the footer draws nothing under the toolbar.
     @Test func theActionsStandOnTheAuthorLine() throws {
         let (chrome, footer) = Self.page()
         let line = chrome.actionColumn.authorLine
@@ -185,7 +121,6 @@ struct SnapMediaPageActionsTests {
         let lineFrame = chrome.debugFrame(of: line)
         #expect(abs(chrome.debugFrame(of: group).maxX - chrome.bounds.maxX) < 0.5)
         #expect(abs(lineFrame.maxX - chrome.debugSoundStationFrame.maxX) < 0.5)
-        #expect(abs(lineFrame.width - Fit.lineWidth(screenWidth: chrome.bounds.width)) < 0.5)
         // Centred on the face.
         let face = chrome.debugFrame(of: line.avatarView)
         #expect(abs(chrome.debugFrame(of: group).midY - face.midY) < 0.5)
@@ -272,45 +207,6 @@ struct SnapMediaPageActionsTests {
         #expect(Actions.label(for: .save, liked: false, saved: true) == "Saved")
     }
 
-    // MARK: - Follow's glyph
-
-    /// Folded, Follow is the person-plus glyph alone, and VoiceOver still
-    /// says "Follow"; a request hides it, folded or not (the line says
-    /// "Requested", 2026-12-19).
-    @Test func theFoldedFollowIsThePersonPlusAndSaysFollow() {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let button = AuthorFollowBareButton(wording: .follow)
-        window.addSubview(button)
-        button.personName = "Bruno Costa"
-        button.show(.followBack, animated: false)
-        let label = button.accessibilityLabel
-        button.setFolded(true)
-        #expect(button.face == .glyph(.signup))
-        #expect(button.configuration?.attributedTitle == nil)
-        #expect(button.accessibilityLabel == label && label == "Follow Bruno Costa")
-        #expect(button.showsGlyph)
-        button.show(.requested, animated: false)
-        #expect(button.isHidden, "a Requested state on the folded Follow")
-        button.show(.follow, animated: false)
-        #expect(button.face == .glyph(.signup))
-        button.setFolded(false)
-        #expect(button.face == .word("Follow"))
-    }
-
-    /// On a 375 pt phone, a long name folds Follow on the line itself.
-    @Test func aLongNameOnANarrowPhoneFoldsFollow() {
-        let (chrome, _) = Self.page(width: 375, name: "Maximiliana Rosalind Featherstonehaugh")
-        let line = chrome.actionColumn.authorLine
-        line.drawAuthorFollow(.follow, animated: false)
-        chrome.layoutIfNeeded()
-        line.layoutIfNeeded()
-        #expect(line.followButton.isFolded, "a long name kept the word on a 375 pt phone")
-        // The actions stand whole: the screen's right half (2026-12-21).
-        #expect(abs((line.actions?.bounds.width ?? 0) - chrome.bounds.width * Line.actionsShare) < 0.5)
-    }
-
     // MARK: - Targets and VoiceOver
 
     /// Every action's target is at least 44 pt each way, and VoiceOver reads
@@ -329,7 +225,7 @@ struct SnapMediaPageActionsTests {
         }
         let elements = line.accessibilityElements ?? []
         #expect(elements.count == 5)
-        #expect(elements[1] as? AuthorFollowBareButton === line.followButton)
+        #expect(elements[1] as? SnapAuthorFollowBadge === line.followBadge)
         let labels = elements.dropFirst(2).compactMap { ($0 as? NSObject)?.accessibilityLabel }
         #expect(labels == ["Like", "Save", "Share"])
         #expect((group.accessibilityElements ?? []).count == 3, "the group reads more than ♥ ☆ ↗")
@@ -382,7 +278,7 @@ struct SnapMediaPageActionsTests {
 
     /// The actions' group is the screen's right half, edge to edge: its
     /// icons centred on the half's axis (three quarters of the screen),
-    /// whatever the line's insets; Follow is as tall as the face.
+    /// whatever the line's insets.
     @Test(arguments: [375, 440] as [CGFloat])
     func theActionsAreCentredOnTheScreensRightHalf(_ width: CGFloat) throws {
         let (chrome, _) = Self.page(width: width)
@@ -395,7 +291,6 @@ struct SnapMediaPageActionsTests {
         let centres = Actions.Action.allCases.map { group.convert(CGPoint(x: group.restCentre(of: $0), y: 0), to: chrome).x }
         #expect(abs(centres[1] - width * 0.75) < 0.5, "the star is off the half's axis")
         #expect(abs((centres[1] - centres[0]) - (centres[2] - centres[1])) < 0.5, "the icons are not evenly spread")
-        #expect(abs(line.followButton.bounds.height - Line.faceSide) < 0.5, "Follow is not the face's height")
     }
 
     /// The page strip stands midway between the caption's letters and the

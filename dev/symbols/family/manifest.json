@@ -3110,6 +3110,10 @@
     {
       "symbol": "core.comment.link",
       "issue": "#3008: the ↗ sibling of core.comment.open (\"opens elsewhere\"), drawn the same evening and imported with it; the owner chose → for View comments, so no place yet"
+    },
+    {
+      "symbol": "core.transparency",
+      "issue": "#3151: its one place was the see-through end of Settings' Background slider for the subtitles, which is gone"
     }
   ]
 }

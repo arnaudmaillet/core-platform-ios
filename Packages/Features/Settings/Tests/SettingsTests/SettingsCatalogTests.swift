@@ -69,13 +69,14 @@ struct SettingsCatalogTests {
         }
     }
 
-    /// The reaction band has no Background row any more (#2339): the capsules
-    /// it tinted are gone, the letters wear their own outline. The
-    /// subtitles keep theirs.
-    @Test func theReactionBandHasNoBackgroundRow() {
+    /// Neither the reaction band (#2339) nor the subtitles (#3151) have a
+    /// Background row: the grounds they tinted are gone, the letters wear
+    /// their own outline.
+    @Test func commentsOnMediaHaveNoBackgroundRow() {
         #expect(AppPreferencesViewController.items(in: .band) == [.bandSwitch, .opacity, .speed, .dontCoverPeople])
         #expect(!AppPreferencesViewController.footer(.band).contains("Background"))
-        #expect(AppPreferencesViewController.items(in: .subtitles) == [.subtitlesSwitch, .subtitleBackground])
+        #expect(AppPreferencesViewController.items(in: .subtitles) == [.subtitlesSwitch])
+        #expect(!AppPreferencesViewController.footer(.subtitles).contains("Background"))
     }
 
     /// Save Battery in Low Power Mode sits on its own under App and Device and says

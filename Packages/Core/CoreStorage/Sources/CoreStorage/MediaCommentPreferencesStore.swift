@@ -17,8 +17,6 @@ public struct MediaCommentPreferences: Codable, Equatable, Sendable {
     }
 
     public static let opacityRange: ClosedRange<Double> = 0.3...1
-    /// The subtitle pill's fill. 0 leaves the text bare over the media.
-    public static let subtitleBackgroundRange: ClosedRange<Double> = 0...0.9
 
     public var showsReactionBand: Bool
     /// Bubble opacity, clamped to `opacityRange`.
@@ -26,14 +24,12 @@ public struct MediaCommentPreferences: Codable, Equatable, Sendable {
         didSet { bandOpacity = Self.clamp(bandOpacity, to: Self.opacityRange) }
     }
     public var bandSpeed: BandSpeed
-    // The band's Background (`bandBackgroundOpacity`, #2172's capsule tint)
-    // is gone with the capsules (#2339): the letters carry their own outline.
-    // A value an older build stored is ignored on decoding, never a failure.
+    // The two Backgrounds are gone with the grounds they tinted: the band's
+    // (`bandBackgroundOpacity`, #2339) and the subtitles'
+    // (`subtitleBackgroundOpacity`, #3151). The letters carry their own
+    // outline. A value an older build stored is ignored on decoding, never a
+    // failure.
     public var showsSubtitles: Bool
-    /// Fill behind the subtitle pill, clamped to `subtitleBackgroundRange`.
-    public var subtitleBackgroundOpacity: Double {
-        didSet { subtitleBackgroundOpacity = Self.clamp(subtitleBackgroundOpacity, to: Self.subtitleBackgroundRange) }
-    }
     /// Lowercased; a comment whose body contains one is never shown on media.
     public var mutedKeywords: [String]
     /// Lowercased handles without "@"; their comments are never shown on media.
@@ -47,7 +43,6 @@ public struct MediaCommentPreferences: Codable, Equatable, Sendable {
         bandOpacity: Double = 1,
         bandSpeed: BandSpeed = .normal,
         showsSubtitles: Bool = true,
-        subtitleBackgroundOpacity: Double = 0.45,
         mutedKeywords: [String] = [],
         mutedHandles: [String] = [],
         avoidsPeople: Bool = false
@@ -56,7 +51,6 @@ public struct MediaCommentPreferences: Codable, Equatable, Sendable {
         self.bandOpacity = Self.clamp(bandOpacity, to: Self.opacityRange)
         self.bandSpeed = bandSpeed
         self.showsSubtitles = showsSubtitles
-        self.subtitleBackgroundOpacity = Self.clamp(subtitleBackgroundOpacity, to: Self.subtitleBackgroundRange)
         self.mutedKeywords = mutedKeywords
         self.mutedHandles = mutedHandles
         self.avoidsPeople = avoidsPeople
@@ -64,14 +58,14 @@ public struct MediaCommentPreferences: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case showsReactionBand, bandOpacity, bandSpeed
-        case showsSubtitles, subtitleBackgroundOpacity
+        case showsSubtitles
         case mutedKeywords, mutedHandles, avoidsPeople
     }
 
     /// Every key is optional: preferences saved by an older build (before a
     /// field existed) keep what they had and default the rest, instead of
     /// failing to decode and losing everything. A key no field reads any
-    /// more (`bandBackgroundOpacity`, #2339) is skipped.
+    /// more (the two Backgrounds, above) is skipped.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = MediaCommentPreferences()
@@ -80,8 +74,6 @@ public struct MediaCommentPreferences: Codable, Equatable, Sendable {
             bandOpacity: try container.decodeIfPresent(Double.self, forKey: .bandOpacity) ?? defaults.bandOpacity,
             bandSpeed: try container.decodeIfPresent(BandSpeed.self, forKey: .bandSpeed) ?? defaults.bandSpeed,
             showsSubtitles: try container.decodeIfPresent(Bool.self, forKey: .showsSubtitles) ?? defaults.showsSubtitles,
-            subtitleBackgroundOpacity: try container.decodeIfPresent(Double.self, forKey: .subtitleBackgroundOpacity)
-                ?? defaults.subtitleBackgroundOpacity,
             mutedKeywords: try container.decodeIfPresent([String].self, forKey: .mutedKeywords) ?? defaults.mutedKeywords,
             mutedHandles: try container.decodeIfPresent([String].self, forKey: .mutedHandles) ?? defaults.mutedHandles,
             avoidsPeople: try container.decodeIfPresent(Bool.self, forKey: .avoidsPeople) ?? defaults.avoidsPeople

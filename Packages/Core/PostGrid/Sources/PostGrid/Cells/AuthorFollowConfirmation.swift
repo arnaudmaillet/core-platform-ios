@@ -3,9 +3,9 @@ import UIKit
 
 /// THE FOLLOW'S CONFIRMATION AND THE REQUEST'S MENU (#2419, #3035). The
 /// confirmation's beat is the lists' and the text page's Follow's
-/// (`AuthorFollowButton`); the media page's (`AuthorFollowBareButton`)
+/// (`AuthorFollowButton`); the media page's badge (`SnapAuthorFollowBadge`)
 /// shows none — it goes at once (the owner, 2026-12-19). What a tap on
-/// Requested offers is both buttons', written once (`cancelRequestMenu`).
+/// Requested offers is written once (`cancelRequestMenu`).
 /// Their words and VoiceOver labels are the offer's
 /// (`AuthorFollowOffer+Button`).
 ///

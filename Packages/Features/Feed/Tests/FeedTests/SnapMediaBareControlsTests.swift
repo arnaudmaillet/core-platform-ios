@@ -8,8 +8,8 @@ import UIKit
 @testable import Feed
 
 /// ON A MEDIA PAGE GLASS MEANS A FIXED CONTROL (#3143): the post's own block,
-/// its author line, its caption and its sound, wears none. Follow stands
-/// bare, the cover is a still rounded square, and nothing else moved.
+/// its author line, its caption and its sound, wears none. The cover is a
+/// still rounded tile (#3151), and nothing else moved.
 @MainActor
 struct SnapMediaBareControlsTests {
     private static let screenHeight: CGFloat = 852
@@ -25,7 +25,7 @@ struct SnapMediaBareControlsTests {
     }
 
     /// A media page's chrome under the default layout, in a window, a sound
-    /// on it and Follow offered.
+    /// on it and Follow on the author's face.
     private static func page(
         width: CGFloat = 393, name: String = "Bruno", cover: SoundRecordGlass.Bare? = nil
     ) -> (UIWindow, SnapChromeView) {
@@ -63,7 +63,7 @@ struct SnapMediaBareControlsTests {
     /// No glass on the author line, on the caption or around the sound,
     /// whichever cover it wears; a page without the actions on its line (a
     /// text page, the classic layout) keeps the column's.
-    @Test(arguments: [SoundRecordGlass.Bare.square, .record])
+    @Test(arguments: [SoundRecordGlass.Bare.tile, .record])
     func thePostsOwnBlockWearsNoGlass(_ cover: SoundRecordGlass.Bare) {
         let (window, chrome) = Self.page(cover: cover)
         defer { window.isHidden = true }
@@ -84,23 +84,25 @@ struct SnapMediaBareControlsTests {
 
     // MARK: - The cover
 
-    /// With no flag, a rounded square of 36 pt that stands still while the
-    /// sound plays; its right edge on the 16 pt margin, on the caption's
-    /// line; its touch 44 pt.
+    /// With no flag, the map's rounded tile, 36 pt (#3151), that stands still
+    /// while the sound plays; its right edge on the 16 pt margin, on the
+    /// caption's line; its touch 44 pt.
     @Test(arguments: [375, 440] as [CGFloat])
-    func theCoverIsAStillRoundedSquareOnTheMargin(_ width: CGFloat) throws {
-        #expect(SnapMediaCover.shape(spins: false) == .square)
+    func theCoverIsAStillRoundedTileOnTheMargin(_ width: CGFloat) throws {
+        #expect(SnapMediaCover.shape(spins: false) == .tile)
         let (window, chrome) = Self.page(width: width)
         defer { window.isHidden = true }
         let bubble = chrome.debugSoundBubble
-        #expect(bubble.bareCover == .square)
+        #expect(bubble.bareCover == .tile)
         let cover = bubble.debugRecord.cover
-        #expect(cover.bounds.size == CGSize(width: 36, height: 36) && cover.layer.cornerRadius == 8)
+        #expect(cover.bounds.size == CGSize(width: 36, height: 36))
+        let tile = AvatarShape.roundedTile.path(in: cover.bounds).cgPath
+        #expect((cover.layer.mask as? CAShapeLayer)?.path == tile, "the cover is not the map's shape")
         let frame = chrome.debugFrame(of: cover)
         #expect(abs(frame.maxX - (width - 16)) < 0.5, "the cover ends at \(frame.maxX) of \(width)")
         #expect(abs(frame.midY - chrome.debugCaptionFrame.midY) <= 1, "the cover is off the caption's line")
         chrome.actionColumn.setSoundSpinning(true)
-        #expect(!bubble.debugIsSpinning, "the square turns")
+        #expect(!bubble.debugIsSpinning, "the tile turns")
 
         let target = chrome.debugFrame(of: bubble)
         #expect(target.width >= 44 && target.height >= 44, "the target is \(target.size)")
@@ -133,106 +135,5 @@ struct SnapMediaBareControlsTests {
         let (window, chrome) = Self.page(width: width)
         defer { window.isHidden = true }
         #expect(abs(chrome.debugCaptionFrame.maxX - (width - 12 - 40 - 12)) < 0.5, "\(chrome.debugCaptionFrame)")
-    }
-
-    // MARK: - Follow
-
-    /// Where everything but Follow stands on the line. A name cut short is
-    /// given Follow's room once it goes (#3044), so its width is not read.
-    private static func places(on line: SnapAuthorLineView) -> [CGPoint] {
-        let buttons = SnapAuthorLineActions.Action.allCases.compactMap { line.actions?.debugButton($0) }
-        return ([line.avatarView, line.nameLabel, line.contextLine] + buttons).map { view in
-            view.convert(view.bounds.origin, to: line)
-        }
-    }
-
-    /// Follow leaves and comes back, as the word and as the glyph, and
-    /// nothing else on the line moves, during the fade or after it.
-    @Test(arguments: [("Bruno", CGFloat(440)), ("Maximiliana Rosalind Featherstonehaugh", 375)])
-    func nothingMovesAsFollowComesAndGoes(_ name: String, _ width: CGFloat) {
-        let (window, chrome) = Self.page(width: width, name: name)
-        defer { window.isHidden = true }
-        let line = chrome.actionColumn.authorLine
-        let button = line.followButton
-        #expect(button.showsGlyph == (width == 375), "the premise: a word on a wide screen, a glyph on a narrow one")
-        let before = Self.places(on: line)
-        let stood = button.convert(button.bounds, to: line)
-        let nameWidth = line.nameLabel.bounds.width
-
-        line.drawAuthorFollow(.following, animated: true)
-        Self.settleLayout(chrome)
-        #expect(button.isLeaving && button.alpha == 0, "Follow did not go at once")
-        #expect(Self.places(on: line) == before, "the line moved during the fade")
-        #expect(line.nameLabel.bounds.width == nameWidth, "the name was cut again during the fade")
-        button.debugFinishLeaving()
-        Self.settleLayout(chrome)
-        #expect(button.isHidden && Self.places(on: line) == before, "the line moved once Follow had gone")
-
-        line.drawAuthorFollow(.follow, animated: true)
-        Self.settleLayout(chrome)
-        #expect(Self.places(on: line) == before, "the line moved as Follow came back")
-        #expect(line.nameLabel.bounds.width == nameWidth, "the name was cut elsewhere")
-        #expect(button.convert(button.bounds, to: line) == stood, "Follow came back elsewhere")
-    }
-
-    /// The touch is 44 pt through the line, whose own height is 36.
-    @Test(arguments: [375, 440] as [CGFloat])
-    func followsTouchReaches44PointsThroughTheLine(_ width: CGFloat) {
-        let (window, chrome) = Self.page(width: width)
-        defer { window.isHidden = true }
-        let line = chrome.actionColumn.authorLine
-        let button = line.followButton
-        let frame = chrome.debugFrame(of: button)
-        for y in [frame.midY - 21.5, frame.midY, frame.midY + 21.5] {
-            let hit = chrome.hitTest(CGPoint(x: frame.midX, y: y), with: nil)
-            #expect(hit === button, "\(y - frame.midY) pt off the centre")
-        }
-        line.drawAuthorFollow(.following, animated: false)
-        Self.settleLayout(chrome)
-        let hit = chrome.hitTest(CGPoint(x: frame.midX, y: frame.midY - 21.5), with: nil)
-        #expect(hit !== button, "a hidden Follow takes a tap")
-    }
-
-    /// The glyph is drawn at the ♥'s size, centred on the face, and it wears
-    /// the shadow of the words beside it.
-    @Test func theGlyphIsTheHeartsSizeAndCentredOnTheFace() throws {
-        let (window, chrome) = Self.page(width: 375, name: "Maximiliana Rosalind Featherstonehaugh")
-        defer { window.isHidden = true }
-        let line = chrome.actionColumn.authorLine
-        try #require(line.followButton.showsGlyph)
-        let heart = try #require(line.actions?.debugButton(.like))
-        let heartInk = try #require(Self.ink(of: heart))
-        let glyphInk = try #require(Self.ink(of: line.followButton))
-        let gap = abs(glyphInk.height - heartInk.height)
-        #expect(gap <= 1.5, "the glyph is \(glyphInk.size), the heart \(heartInk.size)")
-        let centre = line.followButton.convert(CGPoint(x: glyphInk.midX, y: glyphInk.midY), to: line)
-        #expect(abs(centre.y - line.avatarView.frame.midY) <= 1.5, "the glyph is off the face's centre: \(centre.y)")
-        #expect(line.followButton.layer.shadowOpacity == line.nameLabel.layer.shadowOpacity)
-        #expect(line.followButton.layer.shadowOpacity > 0)
-    }
-
-    /// The box of what a button's image view draws, in the button.
-    private static func ink(of button: UIButton) -> CGRect? {
-        button.layoutIfNeeded()
-        let pictures = tree(button).compactMap { $0 as? UIImageView }
-        guard let picture = pictures.first(where: { $0.image != nil }) else { return nil }
-        let size = picture.bounds.size
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
-        let drawn = UIGraphicsImageRenderer(size: size, format: format).image { picture.layer.render(in: $0.cgContext) }
-        guard let image = drawn.cgImage else { return nil }
-        let width = image.width, height = image.height
-        var alpha = [UInt8](repeating: 0, count: width * height)
-        guard let context = CGContext(
-            data: &alpha, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
-            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue
-        ) else { return nil }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        let inked = alpha.indices.filter { alpha[$0] > 100 }
-        guard let top = inked.first, let bottom = inked.last else { return nil }
-        let columns = inked.map { $0 % width }
-        guard let left = columns.min(), let right = columns.max() else { return nil }
-        let box = CGRect(x: left, y: top / width, width: right - left + 1, height: bottom / width - top / width + 1)
-        return picture.convert(box.applying(CGAffineTransform(scaleX: 0.5, y: 0.5)), to: button)
     }
 }

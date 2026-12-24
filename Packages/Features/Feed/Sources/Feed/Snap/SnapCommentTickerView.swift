@@ -13,7 +13,7 @@ import ThreadKit
 /// # Readable over any picture (#2339)
 /// No capsule, no blur: each reaction's white letters wear a thin dark
 /// outline OUTSIDE their shapes and a light shadow, drawn once into the
-/// text's own picture (`OutlinedTickerLabel`) and then only moved — what
+/// text's own picture (`MediaCommentView`) and then only moved — what
 /// video captions and Bilibili's danmaku do. Since #1983 the page's scrim
 /// stops at the caption, and naked white text read poorly over a white
 /// picture; #2172's blurred capsules fixed that but looked coarse (the
@@ -100,7 +100,7 @@ final class SnapCommentTickerView: UIView {
     /// the index is what makes bidirectional backfill well-defined. A class:
     /// flight bookkeeping mutates as ownership moves between CA and touch.
     private final class Bubble {
-        let view: TickerBubbleView
+        let view: MediaCommentView
         let width: CGFloat
         let itemIndex: Int
         /// The reaction it shows — what a fresh tape entry avoids repeating
@@ -112,7 +112,7 @@ final class SnapCommentTickerView: UIView {
         var flightStartX: CGFloat = 0
         var flightStartTime: CFTimeInterval = 0
 
-        init(view: TickerBubbleView, width: CGFloat, itemIndex: Int, itemID: String) {
+        init(view: MediaCommentView, width: CGFloat, itemIndex: Int, itemID: String) {
             self.view = view
             self.width = width
             self.itemIndex = itemIndex
@@ -178,7 +178,7 @@ final class SnapCommentTickerView: UIView {
     /// one must not touch a bubble a newer owner already controls.
     private var generation = 0
     private var spawnTimers: [Timer?] = Array(repeating: nil, count: SnapCommentTickerView.laneCount)
-    private var pool: [TickerBubbleView] = []
+    private var pool: [MediaCommentView] = []
     /// Measures TEXT widths without touching the pool — spawns and backfill
     /// must know a bubble's width before deciding whether it is even on
     /// screen (the avatar column is a fixed addend, added in
@@ -188,7 +188,7 @@ final class SnapCommentTickerView: UIView {
     /// one glyph it draws as, not as its letters.
     private let measuringLabel: UILabel = {
         let label = EmoteLabel()
-        label.font = TickerBubbleView.font
+        label.font = MediaCommentRole.danmaku.font
         return label
     }()
     /// The pipeline bubble avatars load through — set at configure (see
@@ -211,7 +211,7 @@ final class SnapCommentTickerView: UIView {
     var increasesContrast: () -> Bool = { UIAccessibility.isDarkerSystemColorsEnabled }
     /// The letters' outline this stream draws with (#2339): read when it
     /// starts, like the speed, never mid-flight.
-    private(set) var textOutline = TickerBubbleView.outline(increasedContrast: false)
+    private(set) var textOutline = OutlinedText.outline(increasedContrast: false)
     /// Where the band reads its appearance when a stream starts — the app's
     /// store; a test hands its own.
     var appearanceStore: MediaCommentPreferencesStore = .standard
@@ -457,7 +457,7 @@ final class SnapCommentTickerView: UIView {
         #if DEBUG
         debugTrainsLaid += 1
         #endif
-        textOutline = TickerBubbleView.outline(increasedContrast: increasesContrast())
+        textOutline = OutlinedText.outline(increasedContrast: increasesContrast())
         startTape()
         // ⚠️ NO PRE-FILL (#2000, the owner): every lane's first bubble enters
         // at the edge, lane 0 at once and the others staggered, and the steady
@@ -595,7 +595,7 @@ final class SnapCommentTickerView: UIView {
     ) -> Bubble {
         let view = dequeueBubble()
         view.configure(
-            text: item.text, avatarURL: item.avatarURL, monogram: item.monogram, pipeline: imagePipeline,
+            text: item.text, face: .person(monogram: item.monogram, url: item.avatarURL), pipeline: imagePipeline,
             outline: textOutline
         )
         view.alpha = Self.bubbleOpacity
@@ -929,7 +929,7 @@ final class SnapCommentTickerView: UIView {
 
     #if DEBUG
     /// Every bubble on screen, in flight or not (#2339).
-    var debugBubbles: [TickerBubbleView] { laneBubbles.joined().map(\.view) }
+    var debugBubbles: [MediaCommentView] { laneBubbles.joined().map(\.view) }
     #endif
 
     /// The clock flights and coasts are stamped and frozen with:
@@ -1046,16 +1046,15 @@ final class SnapCommentTickerView: UIView {
         // The leading inset, the avatar column (circle + gap) and the
         // trailing room are fixed addends; the text takes whatever
         // remains up to the band cap.
-        let full = TickerBubbleView.avatarInset + TickerBubbleView.avatarDiameter + TickerBubbleView.avatarGap
-            + ceil(textWidth) + TickerBubbleView.trailingPadding
+        let full = MediaCommentRole.danmaku.width(forText: ceil(textWidth))
         return min(full, bandWidth * 0.9)
     }
 
-    private func dequeueBubble() -> TickerBubbleView {
-        pool.popLast() ?? TickerBubbleView()
+    private func dequeueBubble() -> MediaCommentView {
+        pool.popLast() ?? MediaCommentView(role: .danmaku)
     }
 
-    private func recycle(_ bubble: TickerBubbleView) {
+    private func recycle(_ bubble: MediaCommentView) {
         bubble.removeFromSuperview()
         bubble.prepareForReuse()
         // Steady state needs a handful per lane; a wide scrub can hold a few
@@ -1096,184 +1095,5 @@ private final class DisplayLinkProxy: NSObject {
             return
         }
         ticker.coastTick(link)
-    }
-}
-
-/// A pooled danmaku bubble: a compact author avatar leading semibold caption
-/// text, a `[avatar] [text]` row straight over the media (#2339). The whole
-/// bubble is ONE view whose layer the conveyor animates on `position.x`; the
-/// avatar and text ride it as a unit.
-///
-/// ⚠️ THE OUTLINE AND THE SHADOW ARE DRAWN INTO THE TEXT'S PICTURE, ONCE
-/// (`OutlinedTickerLabel`), when the bubble is configured: the moving layer
-/// carries a finished bitmap. Never a `layer.shadow*` (or a blur, or a mask)
-/// on a moving bubble: each forces an offscreen render pass per frame per
-/// bubble over the video. The bubble is the lane's height: a roomier one
-/// grows the band and the whole corner sized from it (#1990, declined).
-final class TickerBubbleView: UIView {
-    /// Sized to fit within the lane: `CommentBandMetrics.bubbleAvatarDiameter`.
-    static let avatarDiameter = CommentBandMetrics.bubbleAvatarDiameter
-    /// The avatar's inset from the bubble's leading edge.
-    static let avatarInset: CGFloat = 1
-    static let avatarGap: CGFloat = 6
-    /// The room after the text: the next bubble keeps `interItemGap` beyond.
-    static let trailingPadding: CGFloat = Spacing.sm
-    static let textInsets = CommentBandMetrics.bubbleTextInsets
-    static let font = UIFont.scaledFont(forTextStyle: .caption1, weight: .semibold)
-
-    // MARK: The letters' outline and shadow (#2339)
-
-    /// The outline drawn outside the letters: its width (outside the glyph's
-    /// edge, in points) and its ink.
-    struct TextOutline: Equatable {
-        let width: CGFloat
-        let color: UIColor
-    }
-
-    /// About 1 pt for the 12 pt text, as the danmaku libraries draw it
-    /// (danmaku-lite 1.25, DanmakuConvert 1.0); 0.75 and 1.25 were compared.
-    static let outlineWidth: CGFloat = 1
-    /// Increased Contrast widens it this much, and makes its ink opaque.
-    static let increasedContrastExtraWidth: CGFloat = 0.25
-    /// Black at 65 %, measured against an opaque dark grey (#3A3A3C) and
-    /// opaque black: over white it reads #595959 (7:1 against the white
-    /// letters), over a dark picture it melts into it where it isn't needed,
-    /// over a colour it takes a little of it, so it looks less drawn.
-    static let outlineInk = UIColor(white: 0, alpha: 0.65)
-    /// The light shadow over the outline: black 30 %, 2 pt blur, no offset.
-    /// It softens the outline's edge so the letters don't look cut out.
-    static let shadowColor = UIColor(white: 0, alpha: 0.3)
-    static let shadowBlur: CGFloat = 2
-
-    /// The outline for the current contrast setting.
-    static func outline(increasedContrast: Bool) -> TextOutline {
-        var width = outlineWidth
-        var ink = outlineInk
-        #if DEBUG
-        // `-danmaku-outline-width 0.75` and `-danmaku-outline-ink grey`
-        // (`black65`, `grey`, `black`): the comparisons, on the device.
-        let arguments = ProcessInfo.processInfo.arguments
-        if let value = LaunchArgument.danmakuOutlineWidth.doubleValue(in: arguments), value >= 0 {
-            width = CGFloat(value)
-        }
-        if let choice = LaunchArgument.danmakuOutlineInk.value(in: arguments) {
-            switch choice {
-            case "grey": ink = UIColor(white: 0.23, alpha: 1)
-            case "black": ink = UIColor(white: 0, alpha: 1)
-            default: break
-            }
-        }
-        #endif
-        guard increasedContrast else { return TextOutline(width: width, color: ink) }
-        return TextOutline(width: width + increasedContrastExtraWidth, color: ink.withAlphaComponent(1))
-    }
-
-    /// THE app's avatar (#1308): the author's initials as a permanent floor,
-    /// the picture dissolved over them when it lands. The bubble used to load
-    /// the picture by hand into a bare image view over a grey disc, so an
-    /// author with no picture — or one late or failed — was an empty disc.
-    let avatarView = AvatarView(diameter: TickerBubbleView.avatarDiameter, size: .avatar)
-    /// Emotes ride the band: the players are subviews of the label, so they
-    /// travel with the bubble's own flight and cost nothing per frame.
-    private let label = OutlinedTickerLabel()
-
-    init() {
-        super.init(frame: .zero)
-        isUserInteractionEnabled = false
-        // The band is always over the media, in white: the disc wears the
-        // dark appearance's plate and ink whatever the app's.
-        avatarView.overrideUserInterfaceStyle = .dark
-        addSubview(avatarView)
-        label.font = Self.font
-        label.textColor = .white
-        label.lineBreakMode = .byTruncatingTail
-        addSubview(label)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let diameter = Self.avatarDiameter
-        avatarView.frame = CGRect(x: Self.avatarInset, y: (bounds.height - diameter) / 2, width: diameter, height: diameter)
-        let textX = Self.avatarInset + diameter + Self.avatarGap
-        // The text's box as before, the label `inkMargin` bigger all round:
-        // the outline and the shadow are drawn past the letters, and a label
-        // draws nothing outside its bounds.
-        let margin = OutlinedTickerLabel.inkMargin
-        label.frame = CGRect(
-            x: textX, y: 0, width: max(0, bounds.width - textX - Self.trailingPadding), height: bounds.height
-        ).insetBy(dx: -margin, dy: -margin)
-    }
-
-    /// Sets the text, its outline, the author's initials, and their picture
-    /// over them — a missing url or pipeline leaves the initials, never an
-    /// empty disc.
-    func configure(
-        text: String, avatarURL: URL?, monogram: String, pipeline: ImagePipeline?,
-        outline: TextOutline = TickerBubbleView.outline(increasedContrast: false)
-    ) {
-        label.outline = outline
-        label.text = text
-        avatarView.setMonogram(monogram)
-        avatarView.setPicture(avatarURL, pipeline: pipeline)
-    }
-
-    /// Pool hygiene: back to the initials alone (the load cancelled), and no
-    /// text — a recycled bubble never shows the previous author.
-    func prepareForReuse() {
-        avatarView.reset()
-        label.text = nil
-    }
-
-    #if DEBUG
-    /// The text's label, its outline and its shadow (#2339).
-    var debugLabel: OutlinedTickerLabel { label }
-    #endif
-}
-
-/// The danmaku's text (#2339): white letters with a thin outline OUTSIDE
-/// their shapes and a light shadow, drawn into the label's own picture.
-///
-/// - **Outside only:** the text is drawn twice. First stroked, twice the
-///   outline's width (a stroke straddles the glyph's edge), with round joins
-///   so the letters' corners don't spike, recoloured to the outline's ink;
-///   then the white fill over it, which hides the stroke's inner half. The
-///   letters keep their full shape — CoreText's plain stroke attribute thins
-///   them and closes "e" and "a" at 12 pt.
-/// - **One shadow for the ring:** the stroke pass is one transparency layer
-///   cast with the shadow, so overlapping strokes don't darken it twice.
-/// - **Drawn once:** only when the text or the outline changes; flights move
-///   the finished bitmap.
-final class OutlinedTickerLabel: EmoteLabel {
-    /// How far past the text's box the label reaches, on every side: the
-    /// widest outline (1.25 pt, Increased Contrast) plus the shadow's blur.
-    static let inkMargin: CGFloat = 4
-
-    var outline = TickerBubbleView.outline(increasedContrast: false) {
-        didSet { if outline != oldValue { setNeedsDisplay() } }
-    }
-
-    /// Where the text is drawn: the label's bounds less the margin, so the
-    /// layout, the truncation and the emotes are exactly the plain label's.
-    override func emoteTextRect(forBounds bounds: CGRect) -> CGRect {
-        bounds.insetBy(dx: Self.inkMargin, dy: Self.inkMargin)
-    }
-
-    override func drawText(in rect: CGRect) {
-        let textRect = emoteTextRect(forBounds: rect)
-        guard outline.width > 0, let context = UIGraphicsGetCurrentContext() else {
-            super.drawText(in: textRect)
-            return
-        }
-        // The outline under its shadow, then the white letters whole over it:
-        // the shared drawing (`OutlinedText`, also the map row's name, #2813).
-        OutlinedText.draw(
-            in: context, rect: rect, width: outline.width, ink: outline.color,
-            shadowColor: TickerBubbleView.shadowColor, shadowBlur: TickerBubbleView.shadowBlur
-        ) {
-            super.drawText(in: textRect)
-        }
     }
 }

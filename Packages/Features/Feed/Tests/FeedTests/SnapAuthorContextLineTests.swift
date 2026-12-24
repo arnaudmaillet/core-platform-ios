@@ -10,15 +10,16 @@ import UIKit
 
 /// THE MEDIA PAGE'S AUTHOR LINE (#3035, the owner 2026-12-19): the name over
 /// one line that says who the author is to the viewer, the two centred on
-/// the face, and Follow on glass — never "Follow back".
+/// the face, and Follow a "+" on the face (#3151; the badge's own tests:
+/// `SnapAuthorFollowBadgeTests`).
 ///
 /// ```
-///   (◉) Noah Brandt   ( Follow )
-///       Follows you
-///   (◉) Tessa Lima
-///       👥 Friends
-///   (◉) Rita Moreno   ( Follow )
-///       @rita.moreno
+///   (◉)⊕  Noah Brandt
+///         Follows you
+///   (◉)   Tessa Lima
+///         👥 Friends
+///   (◉)⊕  Rita Moreno
+///         @rita.moreno
 /// ```
 @MainActor
 struct SnapAuthorContextLineTests {
@@ -53,8 +54,8 @@ struct SnapAuthorContextLineTests {
     /// The line as words: what a picture of it would show, in order.
     private static func snapshot(_ line: SnapAuthorLineView) -> String {
         let glyph = line.contextLine.debugShowsGlyph ? "👥 " : ""
-        let follow = line.followButton.isHidden ? "" : "  ( \(line.followButton.face.word ?? "") )"
-        return "(◉) \(line.nameLabel.name)\(follow) / \(glyph)\(line.contextLine.text ?? "")"
+        let follow = line.followBadge.isHidden ? "" : "⊕"
+        return "(◉)\(follow) \(line.nameLabel.name) / \(glyph)\(line.contextLine.text ?? "")"
     }
 
     private static func frame(of view: UIView, in line: SnapAuthorLineView) -> CGRect {
@@ -64,9 +65,9 @@ struct SnapAuthorContextLineTests {
     // MARK: - The three states
 
     @Test(arguments: [
-        ("Noah Brandt", "noah", FollowRelation.followedBy, "(◉) Noah Brandt  ( Follow ) / Follows you"),
+        ("Noah Brandt", "noah", FollowRelation.followedBy, "(◉)⊕ Noah Brandt / Follows you"),
         ("Tessa Lima", "tessa", .mutual, "(◉) Tessa Lima / 👥 Friends"),
-        ("Rita Moreno", "rita.moreno", .notFollowing, "(◉) Rita Moreno  ( Follow ) / @rita.moreno"),
+        ("Rita Moreno", "rita.moreno", .notFollowing, "(◉)⊕ Rita Moreno / @rita.moreno"),
     ])
     func theThreeStates(_ name: String, _ handle: String, _ relation: FollowRelation, _ expected: String) throws {
         let line = Self.line(name: name, handle: handle, relation: relation)
@@ -81,36 +82,29 @@ struct SnapAuthorContextLineTests {
         #expect(abs((name.minY + context.maxY) / 2 - face.midY) < 1, "the lines are not centred on the face")
         #expect(abs(name.minX - context.minX) < 0.5, "the lines do not start together")
         #expect(face.width == SnapAuthorLineView.Metrics.faceSide)
-        if !line.followButton.isHidden {
-            let follow = Self.frame(of: line.followButton, in: line)
-            #expect(abs(follow.midY - face.midY) < 0.5, "Follow is not on the face's centre")
-            #expect(follow.minX >= max(name.maxX, context.maxX), "a line runs under Follow")
-            #expect(line.followButton.face == .word("Follow"), "Follow over media is not the one word")
-        }
+        #expect(abs(name.minX - (face.maxX + 12)) < 0.5, "the name starts elsewhere with this relation")
     }
 
-    /// At the default text size the two lines fit beside the 36 pt face,
-    /// which is why it stays 36 rather than the band's 40.
+    /// At the default text size the two lines fit beside the 40 pt face, the
+    /// line's height.
     @Test func theTwoLinesFitTheFace() {
         let line = Self.line(name: "Noah Brandt", handle: "noah", relation: .followedBy)
         let name = Self.frame(of: line.nameLabel, in: line)
         let context = Self.frame(of: line.contextLine, in: line)
+        #expect(SnapAuthorLineView.Metrics.faceSide == 40)
         #expect(context.maxY - name.minY <= SnapAuthorLineView.Metrics.faceSide + 0.5)
         #expect(abs(line.bounds.height - SnapAuthorLineView.Metrics.faceSide) < 0.5, "the line grew past the face")
     }
 
-    /// Both lines give way before Follow, which is never cut.
-    @Test func longWordsGiveWayBeforeFollow() {
+    /// Both lines give way inside the line, whatever their words.
+    @Test func longWordsAreCutInsideTheLine() {
         let line = Self.line(
             name: "Maximilian Alexander von Hohenzollern the Third",
-            handle: "maximilian.alexander.von.hohenzollern", relation: .notFollowing
+            handle: "maximilian.alexander.von.hohenzollern.the.third.of.the.house", relation: .notFollowing
         )
-        let button = line.followButton
-        #expect(button.bounds.width >= button.intrinsicContentSize.width - 0.5, "Follow was cut")
         #expect(line.contextLine.debugWordsAreTruncated, "the handle did not give way")
-        let follow = Self.frame(of: button, in: line)
-        #expect(Self.frame(of: line.nameLabel, in: line).maxX <= follow.minX)
-        #expect(Self.frame(of: line.contextLine, in: line).maxX <= follow.minX)
+        #expect(Self.frame(of: line.nameLabel, in: line).maxX <= line.bounds.maxX + 0.5)
+        #expect(Self.frame(of: line.contextLine, in: line).maxX <= line.bounds.maxX + 0.5)
     }
 
     /// VoiceOver reads one element: the name and the line.
@@ -151,15 +145,12 @@ struct SnapAuthorContextLineTests {
 
         marks.store.setRelation(.followedBy, for: noah)
         #expect(line.contextLine.text == "Follows you")
-        #expect(line.followButton.face == .word("Follow"), "the line's Follow says Follow back")
-        #expect(!line.followButton.isHidden && line.followButton.alpha == 1, "Follow did not come")
+        #expect(line.face.showsBadge && !line.followBadge.isHidden, "Follow did not come")
         line.layoutIfNeeded()
 
         marks.store.setRelation(.mutual, for: noah)
-        #expect(line.followButton.isLeaving || line.followButton.isHidden, "Follow showed a confirmation instead of going")
-        #expect(line.followButton.alpha == 0, "Follow did not go at once")
-        line.followButton.debugFinishLeaving()
-        #expect(line.followButton.isHidden)
+        #expect(!line.face.showsBadge, "Follow showed a confirmation instead of going")
+        #expect(line.followBadge.alpha == 0, "Follow did not go at once")
         #expect(line.contextLine.text == "Friends", "Follows you did not become Friends with the button")
         #expect(line.contextLine.debugShowsGlyph)
         #expect(line.contextLine.superview?.accessibilityLabel == "Noah Brandt, friend")
@@ -186,7 +177,7 @@ extension SnapAuthorContextLineTests {
         line.frame.origin = CGPoint(x: 16, y: 200)
         pager.addSubview(line)
         line.layoutIfNeeded()
-        let button = line.followButton
+        let button = line.followBadge
         let claim = try #require(button.gestureRecognizers?.compactMap { $0 as? TouchClaimRecognizer }.first)
         #expect(claim.shouldBeRequiredToFail(by: pager.panGestureRecognizer), "a drag on Follow pages the feed")
         #expect(claim.shouldBeRequiredToFail(by: dismiss), "a drag on Follow starts the dismiss")

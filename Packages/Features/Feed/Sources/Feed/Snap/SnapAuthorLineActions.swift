@@ -3,12 +3,12 @@ import DesignSystem
 import PostGrid
 import UIKit
 
-/// The media page's actions, on the author line after Follow (#3044, the
+/// The media page's actions, at the author line's end (#3044, the
 /// default since #3060): ♥ ☆ ↗, each with its count under it.
 ///
 /// ```
-///   (◉) Bruno Co…    Follow     ♥     ☆     ↗
-///       Follows y…              309   40    716
+///   (◉)  Bruno Costa        ♥     ☆     ↗
+///     ⊕  Follows you       309   40    716
 /// ```
 ///
 /// - **The screen's right half** (the owner, 2026-12-20 and 2026-12-21):
@@ -42,8 +42,19 @@ final class SnapAuthorLineActions: UIView {
     static let countFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
     static let countGap: CGFloat = 2
     static var countHeight: CGFloat { ceil(countFont.lineHeight) }
-    /// Icon, gap and count.
+    /// Icon, gap and count: the author's face's height (#3151).
     static var blockHeight: CGFloat { iconSide + countGap + countHeight }
+    /// The glyph's ink in its square: the heart's, 22 pt of the 24.
+    static let iconInk: CGFloat = 22
+    /// THE BLOCK'S CENTRE BY WHAT IS SEEN (#3151), from its top: from the
+    /// icon's ink down to the digits' foot — a digit has nothing under its
+    /// baseline, so the block's own middle sits about 1 pt too low, and the
+    /// icon read higher than the face.
+    static var visibleCentre: CGFloat {
+        let top = (iconSide - iconInk) / 2
+        let baseline = (countHeight - countFont.lineHeight) / 2 + countFont.ascender
+        return (top + iconSide + countGap + baseline) / 2
+    }
     /// The smallest a tap's target is, each way.
     static let minimumTarget: CGFloat = 44
 
@@ -161,7 +172,7 @@ final class SnapAuthorLineActions: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let pitch = slotPitch
-        let iconY = (bounds.midY - Self.blockHeight / 2).rounded()
+        let iconY = (bounds.midY - Self.visibleCentre).rounded()
         for action in Action.allCases {
             guard let button = buttons[action], let label = countLabels[action] else { continue }
             let centre = restCentre(of: action)

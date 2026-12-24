@@ -41,11 +41,9 @@ import UIKit
 /// band; a text page's caption row keeps "Follow back" (`.offer`).
 ///
 /// OVER MEDIA IS ANOTHER BUTTON (#3035, the owner on device, 2026-12-19):
-/// the media page's author line wears a bare one, with no glass and no
-/// ground (`AuthorFollowBareButton`, #3143), and it shows no "✓
-/// Following": it goes at once. The two share the offer's words and
-/// VoiceOver (`AuthorFollowOffer+Button`) and the request's menu
-/// (`AuthorFollowOffer.cancelRequestMenu`).
+/// the media page's author wears a "+" on the face (`SnapAuthorFollowBadge`
+/// in Feed, #3151), and it shows no "✓ Following": it goes at once. The two
+/// share the offer's rules and VoiceOver (`AuthorFollowOffer+Button`).
 public final class AuthorFollowButton: AppButton {
     /// How long "✓ Following" stays before the button folds (#2409's
     /// confirmation, the same here).

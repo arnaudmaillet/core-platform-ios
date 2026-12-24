@@ -519,11 +519,8 @@ struct SnapLayoutsTests {
 
     // MARK: - The author line
 
-    @Test(arguments: [
-        (FollowRelation.notFollowing, AuthorFollowOffer.follow),
-        (.followedBy, .followBack),
-    ])
-    func theAuthorLineOffersFollow(_ relation: FollowRelation, _ offer: AuthorFollowOffer) throws {
+    @Test(arguments: [FollowRelation.notFollowing, .followedBy])
+    func theAuthorLineOffersFollow(_ relation: FollowRelation) throws {
         let feed = Self.screen().feed
         feed.followStore.setRelation(relation, for: ProfileID("tessa"))
         let chrome = Self.chrome(.authorOnTop)
@@ -532,14 +529,11 @@ struct SnapLayoutsTests {
         let line = chrome.actionColumn.authorLine
         #expect(!line.isHidden)
         #expect(line.nameLabel.name == "Tessa Lima")
-        #expect(line.followButton.offer == offer)
-        #expect(!line.followButton.isHidden, "no Follow on the author line")
-        let face = AuthorFollowBareButton.face(for: offer, wording: .follow)
-        #expect(line.followButton.face == face, "Follow over media says more than Follow (#3035)")
+        #expect(line.face.showsBadge && !line.followBadge.isHidden, "no Follow on the author's face")
+        #expect(line.followBadge.accessibilityLabel == "Follow Tessa Lima", "Follow over media says more than Follow (#3035)")
         let lineFrame = line.convert(line.bounds, to: chrome)
         let caption = chrome.captionLabel.convert(chrome.captionLabel.bounds, to: chrome)
         #expect(lineFrame.maxY <= caption.minY + 0.5, "the line is not above the caption: \(lineFrame) \(caption)")
-        #expect(abs(line.followButton.bounds.height - SnapAuthorLineView.Metrics.followHeight) < 1)
         #expect(line.avatarView.bounds.width == SnapAuthorLineView.Metrics.faceSide)
         #expect(chrome.actionColumn.layoutInteractionRoots.contains(line), "the line takes no taps")
         #expect(!line.subviews.contains { $0 is SnapAuthorIdentityView }, "the line wears a pill")
@@ -554,7 +548,7 @@ struct SnapLayoutsTests {
         feed.bindAuthorLine(of: chrome, to: Self.model())
         chrome.layoutIfNeeded()
         let line = chrome.actionColumn.authorLine
-        #expect(line.followButton.isHidden, "a Requested button on the author line")
+        #expect(!line.face.showsBadge && line.followBadge.isHidden, "a badge on an author already asked")
         #expect(line.contextLine.text == "Requested", "the line does not say Requested")
     }
 
@@ -566,13 +560,14 @@ struct SnapLayoutsTests {
         let chrome = Self.chrome(.authorOnTop)
         feed.bindAuthorLine(of: chrome, to: Self.model())
         let line = chrome.actionColumn.authorLine
-        line.followButton.onFollow?()
+        #expect(line.face.showsBadge)
+        line.followBadge.sendActions(for: .primaryActionTriggered)
         #expect(feed.followStore.relation(for: ProfileID("tessa")) == .following, "the tap did not follow")
-        #expect(line.followButton.isHidden, "Follow did not fold")
+        #expect(!line.face.showsBadge, "the badge stayed after the follow")
         #expect(!line.isHidden && line.nameLabel.name == "Tessa Lima")
         feed.followStore.setRelation(.viewer, for: ProfileID("me"))
         feed.bindAuthorLine(of: chrome, to: Self.model(id: "p2", authorID: "me"))
-        #expect(line.followButton.isHidden, "a Follow on the viewer's own post")
+        #expect(!line.face.showsBadge, "a Follow on the viewer's own post")
     }
 
     /// Classic and a text page: no author line.

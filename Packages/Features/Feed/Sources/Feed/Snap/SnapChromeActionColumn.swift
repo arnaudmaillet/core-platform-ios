@@ -347,7 +347,7 @@ final class SnapChromeActionColumn {
     }
 
     /// Turns the sound bubble's cover while the post plays — where it is a
-    /// record: a media page's square stands still (#3143).
+    /// record: a media page's tile stands still (#3143).
     func setSoundSpinning(_ spinning: Bool) {
         soundBubble.setSpinning(spinning)
     }
@@ -397,7 +397,9 @@ final class SnapChromeActionColumn {
         NSLayoutConstraint.activate([
             line.leadingAnchor.constraint(equalTo: host.captionLabel.leadingAnchor),
             beforeColumn,
-            line.bottomAnchor.constraint(equalTo: host.captionLabel.topAnchor, constant: -Spacing.sm),
+            line.bottomAnchor.constraint(
+                equalTo: host.captionLabel.topAnchor, constant: -SnapAuthorLineView.Metrics.captionGap
+            ),
         ])
         builtAuthorLine = line
         return line

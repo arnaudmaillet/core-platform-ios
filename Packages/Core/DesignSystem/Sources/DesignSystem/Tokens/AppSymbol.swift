@@ -170,8 +170,7 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case logout = "core.logout"
     case logoutFill = "core.logout.fill"
     /// Sign up: the owner's person with a plus (#2894), the sign-up page's
-    /// picture — also Follow's folded face over media (#3044,
-    /// `AuthorFollowBareButton.setFolded`), the mirror of `unfollow`.
+    /// picture — also Follow in a card's menu, the mirror of `unfollow`.
     case signup = "core.signup"
     case signupFill = "core.signup.fill"
     /// Nothing here, unavailable: the gallery's frame, barred (#2894). Its

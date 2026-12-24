@@ -147,3 +147,45 @@ enum AvatarShapeMask {
         view.layer.cornerCurve = shape.cornerCurve
     }
 }
+
+/// A view cut to an avatar's shape, with a thin line on its edge: the shape's
+/// path is the mask AND the stroke, so the line follows the curve exactly. A
+/// layer's border cannot: it follows a corner radius, and the rounded tile
+/// has none (the media page's sound cover, #3151).
+///
+/// `apply` it from the host's layout pass, with the view's bounds set; nil
+/// takes both away.
+@MainActor
+public final class AvatarShapeOutline {
+    private let line = CAShapeLayer()
+
+    public init(color: UIColor, width: CGFloat) {
+        line.fillColor = nil
+        line.strokeColor = color.cgColor
+        // The mask hides the stroke's outer half: twice the width leaves it
+        // whole inside the edge.
+        line.lineWidth = width * 2
+        // Over the view's own subviews (a cover's bone), as a border is.
+        line.zPosition = 1
+    }
+
+    public func apply(_ shape: AvatarShape?, to view: UIView) {
+        guard let shape else {
+            guard line.superlayer != nil else { return }
+            line.removeFromSuperlayer()
+            view.layer.mask = nil
+            return
+        }
+        AvatarShapeMask.apply(shape, to: view)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if line.superlayer !== view.layer { view.layer.addSublayer(line) }
+        line.frame = view.bounds
+        line.path = shape.path(in: view.bounds).cgPath
+        CATransaction.commit()
+    }
+
+    #if DEBUG
+    public var debugLine: CAShapeLayer { line }
+    #endif
+}
