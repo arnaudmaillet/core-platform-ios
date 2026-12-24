@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """Choose which package test lanes a run needs.
 
-Every lane is a cold build of the shared dependency graph, so testing all
-eighteen for a change that touches one of them is most of what a run costs. A
-pull request only needs the packages it changed and the packages that depend on
-them, transitively.
+A PULL REQUEST TESTS THE PACKAGES IT CHANGES, AND NOTHING ELSE (#3152). It used
+to test every package that depends on them too, at any depth: 19 Mac jobs for
+the median pull request, 217 minutes of machine, and about three hours to go
+green on the five macOS runners GitHub gives. Replayed on 83 runs, the changed
+packages alone take 4 jobs and 51 minutes.
 
-The closure is the whole safety argument, so it is computed from the manifests
-rather than from a hand-written table: `Package.swift` declares its local
-dependencies as `.package(path: "../../Kit/CoreModels")`, and a package is
-affected when anything it depends on, at any depth, was touched.
+What this gives up, on the owner's decision: a change that breaks a package
+depending on it is found by develop's run, after the merge. Three things bound
+it. `build app` compiles every package in every pull request, so only a test
+can break unseen. Pushes to develop always run the full set. And anything the
+mapping does not recognise selects everything, so a new top-level directory
+fails safe rather than silently testing nothing.
 
-Two backstops for the case where that reasoning is wrong. Pushes to develop
-always run the full set, so an incomplete closure surfaces on the branch rather
-than staying hidden. And anything the mapping does not recognise selects
-everything, so a new top-level directory fails safe rather than silently
-testing nothing.
+A pull request that wants the packages depending on its own (a change to a
+shared contract, say) asks for them with the label `ci: test dependents`, set
+before the push: the closure is computed from the manifests, where
+`Package.swift` declares its local dependencies as
+`.package(path: "../../Kit/CoreModels")`.
 """
 
 import json
@@ -58,10 +61,10 @@ LANE_MINUTES = {
 DEFAULT_LANE_MINUTES = 5.0
 
 # The repository's guards read every source and every manifest, so a change
-# anywhere can break one: every run that builds anything runs their lane
-# (#2371). It depends on nothing and takes about a minute, so it sorts last.
-ALWAYS = ("Packages/Tools/RepoGuards",)
-LANE_MINUTES["RepoGuards"] = 1.0
+# anywhere can break one: every run that builds anything runs them (#2371).
+# They need no simulator, so they run on Ubuntu (ci.yml, `guards`), where a
+# machine is always free, and never take a lane (#3152).
+UBUNTU_LANES = ("Packages/Tools/RepoGuards",)
 
 # Lanes split across jobs (#2370): Feed runs ~2,600 tests, about 10 of its 17
 # minutes in execution, and ends most wide runs. `test_shard.py` balances its
@@ -88,7 +91,7 @@ BATCH_MINUTES = 12.0
 # the Mac: a new package needs no entry to be tested, only to be moved.
 HOSTED_LANES = {
     "CoreModels", "AuthInterface", "CoreStorage", "CoreRealtime", "LocalStore",
-    "CacheKit", "EntityStore", "CoreNetworking", "RepoGuards", "LaunchArguments",
+    "CacheKit", "EntityStore", "CoreNetworking", "LaunchArguments",
     "TestSupport",
     "Chat", "Search", "Auth", "Notifications", "StickerKit", "ShareSheet",
 }
@@ -194,8 +197,8 @@ def batched(small):
     """Small lanes packed into jobs of about `BATCH_MINUTES` each.
 
     First fit, longest first: each lane joins the first job it still fits in,
-    so a one-minute lane (RepoGuards, on every run) rides along with others
-    instead of paying a job's fixed cost alone.
+    so a one-minute lane rides along with others instead of paying a job's
+    fixed cost alone.
     """
     jobs, loads = [], []
     for e in sorted(small, key=lambda e: -LANE_MINUTES.get(e["label"], DEFAULT_LANE_MINUTES)):
@@ -285,36 +288,34 @@ def docs_only(files):
     return bool(files) and all(is_doc(f) for f in files)
 
 
+def choose(pkgs, files, dependents=False):
+    """(package dirs to test, whether to build the app, why).
+
+    `files` is what the pull request changes, None when it is not one or the
+    change cannot be read. `dependents` adds the packages that depend on the
+    changed ones, at any depth.
+    """
+    testable = {d for d, m in pkgs.items() if m["has_tests"] and d not in UBUNTU_LANES}
+    if files is None:
+        return testable, True, "not a pull request, or no diff - testing everything"
+    if docs_only(files):
+        return set(), False, "documentation only - nothing to build or test"
+    touched = select(pkgs, files)
+    if touched is None:
+        return testable, True, "change reaches outside the packages - testing everything"
+    if not touched:
+        return set(), True, "no package touched - app build and guards only"
+    names = ", ".join(sorted(pkgs[d]["name"] for d in touched))
+    if dependents:
+        return closure(pkgs, touched) & testable, True, f"touched: {names}, and what depends on them"
+    return touched & testable, True, f"touched: {names}"
+
+
 def main():
     pkgs = packages()
     base = os.environ.get("BASE_SHA", "").strip()
-    testable = {d for d, m in pkgs.items() if m["has_tests"]}
-    # The app build runs unless the change is documentation only.
-    build_app = True
-
-    if not base:
-        chosen, why = testable, "not a pull request - testing everything"
-    else:
-        files = changed_files(base)
-        if files is None:
-            chosen, why = testable, f"cannot diff against {base[:7]} - testing everything"
-        elif docs_only(files):
-            chosen, why = set(), "documentation only - nothing to build or test"
-            build_app = False
-        else:
-            touched = select(pkgs, files)
-            if touched is None:
-                chosen, why = testable, "change reaches outside the packages - testing everything"
-            elif not touched:
-                chosen, why = set(), "no package touched - app build only"
-            else:
-                affected = closure(pkgs, touched)
-                chosen = affected & testable
-                names = ", ".join(sorted(pkgs[d]["name"] for d in touched))
-                why = f"touched: {names}"
-
-    if build_app:
-        chosen = set(chosen) | {d for d in ALWAYS if d in testable}
+    dependents = os.environ.get("TEST_DEPENDENTS", "").strip() == "true"
+    chosen, build_app, why = choose(pkgs, changed_files(base) if base else None, dependents)
 
     hosted_only = os.environ.get("MACOS_RUNNER", "").strip() == "github"
     # GitHub's hosted macOS capacity out (#2484's runs, 2026-11-17: lanes
