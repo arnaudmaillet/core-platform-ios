@@ -5,8 +5,8 @@ import UIKit
 @testable import PostGrid
 
 /// THE FOLLOW BESIDE THE LINE UNDER AN AUTHOR'S NAME (#3035): worded per
-/// host — "Follow" where the line says "Follows you" (over media:
-/// `AuthorFollowBareButtonTests`). The line itself: `AuthorContextLineTests` (CoreModels) and
+/// host — "Follow" where the line says "Follows you" (over media, a badge:
+/// `SnapAuthorFollowBadgeTests` in Feed). The line itself: `AuthorContextLineTests` (CoreModels) and
 /// `AuthorContextLineViewTests` (MediaUI), since #3041.
 @MainActor
 struct AuthorFollowWordingTests {

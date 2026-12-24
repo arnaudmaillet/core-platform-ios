@@ -152,13 +152,10 @@ struct SnapCommentEmptyStateTests {
         #expect(prompt.isHidden == false)
     }
 
-    /// THE ROW SHAPE. The empty state stands in a comment row's place, so it
-    /// is built like one: `[avatar slot] [gap] [content]`. It used to be a
-    /// single pill with the glyph inside it as a text attachment, which put
-    /// the WORDS on the leading axis where every comment row puts its
-    /// AVATAR — the placeholder sat half a slot left of the thing it stands
-    /// in for.
-    @Test func thePromptIsBuiltLikeACommentRow() throws {
+    /// THE SHARED ROW (#3151). The empty state stands in a comment's place and
+    /// is drawn by a comment's own view, in the stream's role: its glyph where
+    /// a face would be, its words in the same outlined letters, no ground.
+    @Test func thePromptIsACommentRowWithAGlyphForAFace() throws {
         let chrome = makeChrome()
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 34, right: 0))
         let prompt = try emptyState(in: chrome)
@@ -167,19 +164,17 @@ struct SnapCommentEmptyStateTests {
         ))
         chrome.layoutIfNeeded()
 
-        let slot = try #require(prompt.subviews.first { $0 !== prompt.subviews.compactMap { $0 as? UILabel }.first })
-        let pill = try #require(prompt.subviews.compactMap { $0 as? SubtitlePillLabel }.first)
-
-        // The glyph's seat IS the avatar's: same diameter, same circle, on
-        // the row's own leading edge — one constant, so the two can't drift.
-        #expect(slot.frame.width == SnapSubtitleView.avatarDiameter)
-        #expect(slot.frame.height == SnapSubtitleView.avatarDiameter)
-        #expect(slot.frame.minX == 0)
-        #expect(slot.layer.cornerRadius == SnapSubtitleView.avatarDiameter / 2)
-        // Content slot: the cue's gap off the avatar's trailing edge.
-        #expect(abs(pill.frame.minX - (slot.frame.maxX + Spacing.sm)) < 0.5)
-        // Both centred on the row, as the cue's avatar and pill are.
-        #expect(abs(pill.frame.midY - slot.frame.midY) < 0.5)
+        #expect(prompt.subviews.count == 1 && prompt.subviews.first === prompt.debugRow)
+        let row = prompt.debugRow, stream = MediaCommentRole.stream
+        #expect(row.role.faceSide == stream.faceSide && row.role.font == stream.font)
+        #expect(row.avatarView.picture.image != nil, "no glyph in the face's place")
+        #expect(row.avatarView.frame.minX == 0 && row.avatarView.frame.width == stream.faceSide)
+        #expect(abs(row.avatarView.frame.midY - prompt.bounds.midY) < 0.5)
+        #expect(row.debugLabel.outline == OutlinedText.outline(increasedContrast: false))
+        #expect(row.debugLabel.text == SnapCommentEmptyStateView.promptText)
+        #expect((row.debugLabel.backgroundColor?.cgColor.alpha ?? 0) == 0 && row.backgroundColor == nil, "a ground")
+        // The words whole, on one line.
+        #expect(prompt.bounds.width >= row.fittingWidth - 0.5, "the words are cut")
     }
 
     /// The zone and the empty state occupy ONE leading column: whichever of
@@ -210,9 +205,8 @@ struct SnapCommentEmptyStateTests {
 
     // MARK: - The label's dwell
 
-    private func pill(in prompt: SnapCommentEmptyStateView) throws -> SubtitlePillLabel {
-        try #require(prompt.subviews.compactMap { $0 as? SubtitlePillLabel }.first)
-    }
+    /// The words alone: the glyph beside them never dims.
+    private func words(in prompt: SnapCommentEmptyStateView) -> CALayer { prompt.debugRow.textLayer }
 
     /// The words hold at full strength for a reading beat, then settle onto
     /// a parked resting opacity — MUTED, never gone. Ending ON the model
@@ -221,18 +215,18 @@ struct SnapCommentEmptyStateTests {
     @Test func theLabelDwellsThenSettlesToMuted() throws {
         let chrome = makeChrome()
         let prompt = try emptyState(in: chrome)
-        let label = try pill(in: prompt)
+        let label = words(in: prompt)
 
         chrome.updateCommentStreams(FeedViewModel.CommentStreams(
             reactions: [], subtitles: [], commentCount: 0
         ))
         // Not yet on screen: no clock. A dwell armed at the dequeue pull
         // would burn off-screen and the words would be gone on arrival.
-        #expect(label.layer.animation(forKey: "empty-state-label-dwell") == nil)
-        #expect(label.layer.opacity == 1)
+        #expect(label.animation(forKey: "empty-state-label-dwell") == nil)
+        #expect(label.opacity == 1)
 
         chrome.setSubtitlesActive(true)
-        let dwell = try #require(label.layer.animation(forKey: "empty-state-label-dwell") as? CAKeyframeAnimation)
+        let dwell = try #require(label.animation(forKey: "empty-state-label-dwell") as? CAKeyframeAnimation)
         let resting = Double(SnapCommentEmptyStateView.labelRestingOpacity)
         #expect((dwell.values as? [NSNumber])?.map(\.doubleValue) == [1, 1, resting])
         #expect(dwell.fillMode == .forwards)
@@ -243,7 +237,7 @@ struct SnapCommentEmptyStateTests {
         #expect(abs(holdUntil * dwell.duration - SnapCommentEmptyStateView.labelDwell) < 0.001)
         // Parked at the resting value, so the fill-forwards end and the
         // model agree.
-        #expect(label.layer.opacity == SnapCommentEmptyStateView.labelRestingOpacity)
+        #expect(label.opacity == SnapCommentEmptyStateView.labelRestingOpacity)
         // Muted, not gone: still readable, no longer prominent.
         #expect(SnapCommentEmptyStateView.labelRestingOpacity > 0.1)
         #expect(SnapCommentEmptyStateView.labelRestingOpacity < 1)
@@ -254,25 +248,25 @@ struct SnapCommentEmptyStateTests {
     @Test func leavingTheScreenRewindsTheDwell() throws {
         let chrome = makeChrome()
         let prompt = try emptyState(in: chrome)
-        let label = try pill(in: prompt)
+        let label = words(in: prompt)
         chrome.updateCommentStreams(FeedViewModel.CommentStreams(
             reactions: [], subtitles: [], commentCount: 0
         ))
 
         chrome.setSubtitlesActive(true)
-        #expect(label.layer.animation(forKey: "empty-state-label-dwell") != nil)
+        #expect(label.animation(forKey: "empty-state-label-dwell") != nil)
 
         chrome.setSubtitlesActive(false)
-        #expect(label.layer.animation(forKey: "empty-state-label-dwell") == nil)
-        #expect(label.layer.opacity == 1)
+        #expect(label.animation(forKey: "empty-state-label-dwell") == nil)
+        #expect(label.opacity == 1)
 
         chrome.setSubtitlesActive(true)
-        #expect(label.layer.animation(forKey: "empty-state-label-dwell") != nil)
+        #expect(label.animation(forKey: "empty-state-label-dwell") != nil)
 
         // Reuse clears the seam too, so the next post's words are not
         // already spent when its stream lands.
         chrome.reset()
-        #expect(label.layer.opacity == 1)
+        #expect(label.opacity == 1)
     }
 
     /// CLOSING THE COMMENTS REWINDS THE BEAT. Coming back out of the
@@ -282,12 +276,12 @@ struct SnapCommentEmptyStateTests {
     @Test func closingTheCommentsReadsTheWordsAgain() throws {
         let chrome = makeChrome()
         let prompt = try emptyState(in: chrome)
-        let label = try pill(in: prompt)
+        let label = words(in: prompt)
         chrome.updateCommentStreams(FeedViewModel.CommentStreams(
             reactions: [], subtitles: [], commentCount: 0
         ))
         chrome.setSubtitlesActive(true)
-        let first = try #require(label.layer.animation(forKey: "empty-state-label-dwell"))
+        let first = try #require(label.animation(forKey: "empty-state-label-dwell"))
 
         // Engaged: the chrome fades out, beat included.
         chrome.setCommentsEngaged(true)
@@ -296,9 +290,9 @@ struct SnapCommentEmptyStateTests {
         // …and back. A NEW animation, from full strength.
         chrome.setCommentsEngaged(false)
         #expect(chrome.alpha == 1)
-        let second = try #require(label.layer.animation(forKey: "empty-state-label-dwell"))
+        let second = try #require(label.animation(forKey: "empty-state-label-dwell"))
         #expect(second !== first)
-        #expect(label.layer.opacity == SnapCommentEmptyStateView.labelRestingOpacity)
+        #expect(label.opacity == SnapCommentEmptyStateView.labelRestingOpacity)
     }
 
     /// The interactive pull-down shares the seam: it lands on the same
@@ -307,7 +301,7 @@ struct SnapCommentEmptyStateTests {
     @Test func onlyAFullReturnToRestRewindsTheBeat() throws {
         let chrome = makeChrome()
         let prompt = try emptyState(in: chrome)
-        let label = try pill(in: prompt)
+        let label = words(in: prompt)
         chrome.updateCommentStreams(FeedViewModel.CommentStreams(
             reactions: [], subtitles: [], commentCount: 0
         ))
@@ -315,19 +309,19 @@ struct SnapCommentEmptyStateTests {
 
         chrome.setCommentsEngagedProgress(0)
         chrome.setCommentsEngagedProgress(0.4) // dragging out…
-        let midDrag = label.layer.animation(forKey: "empty-state-label-dwell")
+        let midDrag = label.animation(forKey: "empty-state-label-dwell")
         chrome.setCommentsEngagedProgress(0) // …and it springs back
-        #expect(label.layer.animation(forKey: "empty-state-label-dwell") === midDrag)
+        #expect(label.animation(forKey: "empty-state-label-dwell") === midDrag)
 
         // Committing to the end is what rewinds it.
         chrome.setCommentsEngagedProgress(0.7)
         chrome.setCommentsEngagedProgress(1)
-        let rewound = try #require(label.layer.animation(forKey: "empty-state-label-dwell"))
+        let rewound = try #require(label.animation(forKey: "empty-state-label-dwell"))
         #expect(rewound !== midDrag)
 
         // Already at rest: nothing re-arms on a repeated write.
         chrome.setCommentsEngagedProgress(1)
-        #expect(label.layer.animation(forKey: "empty-state-label-dwell") === rewound)
+        #expect(label.animation(forKey: "empty-state-label-dwell") === rewound)
     }
 
     /// The row's geometry survives the settle untouched, so the whole slot —
@@ -337,7 +331,7 @@ struct SnapCommentEmptyStateTests {
         let chrome = makeChrome()
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 34, right: 0))
         let prompt = try emptyState(in: chrome)
-        let label = try pill(in: prompt)
+        let label = words(in: prompt)
         var taps = 0
         chrome.onCommentsTapped = { taps += 1 }
 
@@ -359,13 +353,13 @@ struct SnapCommentEmptyStateTests {
         // the row, which is the chrome's declared interaction root.
         // …and a touch in the text column still resolves through the
         // arbitration. The ROW answers for that column whatever the label's
-        // opacity, because a `UILabel` is not interactive to begin with —
+        // opacity, because the comment view takes no touch to begin with —
         // which is why the resting value can be tuned freely (or taken to 0)
         // without the tap target moving with it. Asserted through the real
         // predicate: a hit on an interaction root ITSELF, not a descendant.
         let inTextColumn = CGPoint(x: label.frame.midX, y: label.frame.midY)
         let hit = try #require(prompt.hitTest(inTextColumn, with: nil))
-        #expect(label.isUserInteractionEnabled == false)
+        #expect(!prompt.debugRow.isUserInteractionEnabled)
         #expect(hit === prompt)
         #expect(chrome.interactionRoots.contains(prompt))
         #expect(SnapFeedCell.isInteractiveTouch(

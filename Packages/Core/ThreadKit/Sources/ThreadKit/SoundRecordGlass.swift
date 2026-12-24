@@ -68,17 +68,26 @@ public final class SoundRecordGlass: UIView {
     /// The cover with no glass (#3143): the picture itself, in a thin light
     /// outline that keeps a dark cover visible on a dark ground.
     public enum Bare: Equatable, Sendable {
-        /// A rounded square, an album cover's shape. It never turns.
-        case square
+        /// The app's rounded tile, as the map's media (#3151). It never turns.
+        case tile
         /// Round, turning while the sound plays (`setSpinning`).
         case record
 
         /// The cover's side.
         public static let side: CGFloat = 36
-        static let squareCorner: CGFloat = 8
         static let outlineWidth: CGFloat = 0.7
         static let outline = UIColor(white: 1, alpha: 0.35)
+
+        /// Its outline: the picture's mask, and its thin line's path.
+        var shape: AvatarShape {
+            switch self {
+            case .tile: .roundedTile
+            case .record: .circle
+            }
+        }
     }
+
+    private let bareOutline = AvatarShapeOutline(color: Bare.outline, width: Bare.outlineWidth)
 
     /// The bare cover's shape; nil, the record in its glass (`drawsGlass`).
     public var bare: Bare? {
@@ -89,13 +98,11 @@ public final class SoundRecordGlass: UIView {
     }
 
     private func applyBare() {
-        // ⚠️ The glass clips its content to a capsule: a square's corners
+        // ⚠️ The glass clips its content to a capsule: a tile's corners
         // stand outside it.
         glass.clipsToBounds = bare == nil
         glass.cornerConfiguration = bare == nil ? .capsule() : .uniformCorners(radius: .fixed(0))
-        cover.layer.borderWidth = bare == nil ? 0 : Bare.outlineWidth
-        cover.layer.borderColor = Bare.outline.cgColor
-        if bare == .square { cover.layer.removeRecordSpin() }
+        if bare == .tile { cover.layer.removeRecordSpin() }
         applyGlass()
         setNeedsLayout()
     }
@@ -122,8 +129,10 @@ public final class SoundRecordGlass: UIView {
         let wanted = bare == nil ? coverSide ?? rimmed.width : Bare.side
         let side = min(wanted, rimmed.width, rimmed.height)
         cover.frame = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
-        cover.layer.cornerRadius = bare == .square ? Bare.squareCorner : side / 2
-        cover.layer.cornerCurve = bare == .square ? .continuous : .circular
+        // The corner under the mask, so a copy that drops it keeps the shape.
+        cover.layer.cornerRadius = (bare?.shape ?? .circle).cornerRadius(side: side)
+        cover.layer.cornerCurve = .circular
+        bareOutline.apply(bare?.shape, to: cover)
     }
 
     /// The press: the glass and the record grow together, and settle back.
@@ -144,9 +153,9 @@ public final class SoundRecordGlass: UIView {
     }
 
     /// Turns the record while the post plays audibly; Reduce Motion stills
-    /// it, and a bare square (#3143) never turns.
+    /// it, and a bare tile (#3143) never turns.
     public func setSpinning(_ spinning: Bool) {
-        guard bare != .square else { return }
+        guard bare != .tile else { return }
         cover.layer.setRecordSpinning(spinning, reducesMotion: MotionPreference.reducesMotion)
     }
 

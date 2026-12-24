@@ -2,7 +2,7 @@
 
 Issue: #2946, step 1 (the report) · Author: Claude (agent session), for the owner · Read at `develop` `7eeb2a489` (2026-12-15) · Nothing is removed here: step 2's batched pull requests do that, from this report.
 
-> Since this report: #3019 deleted the text window and the map's text flight, with `-no-text-reveal`, `-text-reveal-plain`, `-text-reveal-log`, `-text-grab-demo`, `PostListOpening` and `makeWindowStandIn`. Their rows below are history.
+> Since this report: #3019 deleted the text window and the map's text flight, with `-no-text-reveal`, `-text-reveal-plain`, `-text-reveal-log`, `-text-grab-demo`, `PostListOpening` and `makeWindowStandIn`. #3151 deleted the subtitles' ground, with `-comment-blur`, `-danmaku-outline-ink` and `-danmaku-outline-width`. Their rows below are history.
 
 The owner, 2026-12-15: "I think we need an audit of what's dead and unused in the code". This report lists every debug flag and every launch argument with a status, the Swift declarations no code uses, the assets and resources no code names, and what the removed features left behind. Each finding names its evidence. Where the evidence does not settle a question, the status is **pending** and the question is the owner's.
 

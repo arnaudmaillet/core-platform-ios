@@ -98,15 +98,8 @@ struct CommentPreferencesStreamTests {
         #expect(preferences.bandOpacity == 1)
     }
 
-    @Test func theSubtitleBackgroundDefaultsToTodaysLookAndIsClamped() {
-        var preferences = MediaCommentPreferences()
-        #expect(preferences.subtitleBackgroundOpacity == 0.45)
-        preferences.subtitleBackgroundOpacity = -1
-        #expect(preferences.subtitleBackgroundOpacity == 0)
-    }
-
-    /// Preferences saved before the background settings existed keep every
-    /// choice they had: the new fields default instead of the decode failing
+    /// Preferences an older build saved keep every choice they had: a field
+    /// added since defaults instead of the decode failing
     /// and resetting everything.
     @Test func preferencesFromAnOlderBuildStillDecode() throws {
         let legacy = Data("""
@@ -119,15 +112,6 @@ struct CommentPreferencesStreamTests {
         #expect(decoded.mutedKeywords == ["spoiler"])
         let roundTrip = try JSONDecoder().decode(MediaCommentPreferences.self, from: JSONEncoder().encode(decoded))
         #expect(roundTrip == decoded)
-    }
-
-    @Test func theSubtitlePillReadsTheStore() {
-        let store = MediaCommentPreferencesStore(defaults: UserDefaults(suiteName: "fills-\(UUID().uuidString)")!)
-        store.update { $0.subtitleBackgroundOpacity = 0.2 }
-        let reset = MediaCommentPreferencesStore(defaults: UserDefaults(suiteName: "reset-\(UUID().uuidString)")!)
-        defer { SubtitlePillLabel.refreshFill(from: reset) }
-        SubtitlePillLabel.refreshFill(from: store)
-        #expect(abs(SubtitlePillLabel.fillOpacity - 0.2) < 0.001)
     }
 
     @Test func theStorePersistsAndAnnouncesOnlyRealChanges() {

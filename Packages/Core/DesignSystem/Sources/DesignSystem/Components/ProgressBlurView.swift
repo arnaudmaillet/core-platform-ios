@@ -2,8 +2,8 @@ import UIKit
 
 /// A blur whose strength is a fraction (0…1) of its material — a paused
 /// `UIViewPropertyAnimator` whose `fractionComplete` IS the strength. The
-/// drawer's veil and the media page's subtitle pills (`-comment-blur`) wear
-/// it; Feed carried a copy with a tween until #2390.
+/// drawer's veil and the reaction rail's ground wear it; Feed carried a copy
+/// with a tween until #2390.
 ///
 /// - No material at init: an eager `UIBlurEffect` stalls a headless CI run;
 ///   it arrives with the first non-zero strength.

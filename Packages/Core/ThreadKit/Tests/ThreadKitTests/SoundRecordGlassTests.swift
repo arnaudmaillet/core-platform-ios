@@ -47,45 +47,54 @@ struct SoundRecordGlassTests {
 
     // MARK: - Bare (#3143)
 
-    /// The cover alone: 36 pt, no glass, a thin light outline, its corners
-    /// not clipped by the glass's capsule; back in its glass, all as before.
+    /// The outline's stroke on the cover, when it wears one.
+    private func outline(on cover: UIView) -> CAShapeLayer? {
+        cover.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first { $0.strokeColor != nil }
+    }
+
+    /// The cover alone: 36 pt, no glass, the map's rounded tile as its mask
+    /// and as its thin light outline (#3151), its corners not clipped by the
+    /// glass's capsule; back in its glass, all as before.
     @Test func aBareCoverStandsWithNoGlass() throws {
         let record = SoundRecordGlass()
         let window = hosted(record, side: 44)
         defer { window.isHidden = true }
         let glass = try #require(effectViews(in: record).first)
-        record.bare = .square
+        record.bare = .tile
         record.layoutIfNeeded()
         #expect(glass.effect == nil && !glass.clipsToBounds, "the glass is still there")
         #expect(record.cover.bounds.size == CGSize(width: 36, height: 36))
         #expect(record.cover.center == CGPoint(x: 22, y: 22))
-        #expect(record.cover.layer.cornerRadius == 8)
-        #expect(record.cover.layer.borderWidth > 0 && record.cover.layer.borderWidth < 1)
+        let tile = AvatarShape.roundedTile.path(in: CGRect(x: 0, y: 0, width: 36, height: 36)).cgPath
+        #expect((record.cover.layer.mask as? CAShapeLayer)?.path == tile, "the cover is not cut to the map's shape")
+        #expect(outline(on: record.cover)?.path == tile, "the outline does not follow the cut")
         record.bare = .record
         record.layoutIfNeeded()
         #expect(glass.effect == nil && record.cover.layer.cornerRadius == 18, "the bare record is not round")
+        #expect(outline(on: record.cover)?.path == AvatarShape.circle.path(in: record.cover.bounds).cgPath)
         record.bare = nil
         record.layoutIfNeeded()
-        #expect(glass.effect is UIGlassEffect && glass.clipsToBounds && record.cover.layer.borderWidth == 0)
+        #expect(glass.effect is UIGlassEffect && glass.clipsToBounds)
+        #expect(record.cover.layer.mask == nil && outline(on: record.cover) == nil, "the outline stayed in the glass")
         #expect(record.cover.layer.cornerRadius == record.cover.bounds.width / 2)
     }
 
-    /// A square never turns; the record takes the turn up, and a record
-    /// that becomes a square stands upright.
+    /// A tile never turns; the record takes the turn up, and a record that
+    /// becomes a tile stands upright.
     @Test func onlyTheRoundCoverTurns() {
         guard !MotionPreference.reducesMotion else { return }
         let bubble = SnapSoundBubbleButton()
         let window = hosted(bubble)
         defer { window.isHidden = true }
         bubble.setFace(SnapSoundFace(coverURL: nil, isAvailable: true), pipeline: nil)
-        bubble.bareCover = .square
+        bubble.bareCover = .tile
         bubble.setSpinning(true)
-        #expect(!bubble.debugIsSpinning, "a square cover turns")
+        #expect(!bubble.debugIsSpinning, "a tile turns")
         bubble.bareCover = .record
         #expect(bubble.debugIsSpinning, "the record did not take the turn up")
         bubble.setSpinning(false)
-        bubble.bareCover = .square
+        bubble.bareCover = .tile
         let cover = bubble.debugRecord.cover.layer
-        #expect(cover.animation(forKey: "sound.recordSpin") == nil && cover.speed == 1, "the square kept its angle")
+        #expect(cover.animation(forKey: "sound.recordSpin") == nil && cover.speed == 1, "the tile kept its angle")
     }
 }

@@ -1,15 +1,17 @@
 import UIKit
 
-/// The face's cut for its selection check (#2719; the owner 2026-12-05: "une
-/// découpe et lissage de l'avatar pour le badge", as the map's row cuts its
-/// faces for a friend's mark, #2726): the round face less a disc around the
-/// check, with the two tips where the cut meets the circle rounded off.
+/// A round face's cut for a round badge on its circle: the face less a disc
+/// around the badge, with the two tips where the cut meets the circle rounded
+/// off. Drawn first for the share sheet's selection check (#2719; the owner
+/// 2026-12-05: "une découpe et lissage de l'avatar pour le badge", as the
+/// map's row cuts its faces for a friend's mark, #2726), then for the media
+/// page's Follow badge (#3151). `BadgedFaceView` wears it.
 ///
 /// `progress` grows the cut from nothing (0, the whole face) to its size (1).
 /// Every progress gives a path of the SAME points, so Core Animation morphs
-/// one into the other: the cut opens as the check comes and closes as it
+/// one into the other: the cut opens as the badge comes and closes as it
 /// goes, with no jump at either end.
-enum FaceBadgeCut {
+public enum FaceBadgeCut {
     /// Points per part of the outline: the face's arc, each tip's rounding,
     /// the cut's arc. Fixed, so every progress has the same count.
     private static let faceSteps = 120
@@ -19,7 +21,7 @@ enum FaceBadgeCut {
     /// The face of `diameter` less a disc of `cutRadius` around `center` — a
     /// point on the face's circle — each tip rounded by `tipRadius`, both
     /// scaled by `progress`.
-    static func path(
+    public static func path(
         diameter: CGFloat, center: CGPoint, cutRadius: CGFloat, tipRadius: CGFloat, progress: CGFloat
     ) -> CGPath {
         let scale = min(max(progress, 0.001), 1)

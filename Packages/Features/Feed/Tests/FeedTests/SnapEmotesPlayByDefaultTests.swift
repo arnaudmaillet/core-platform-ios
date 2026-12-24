@@ -84,7 +84,7 @@ struct SnapEmotesPlayByDefaultTests {
         }
     }
 
-    @Test func theSubtitlePillPlacesItsEmotesWhileItsModelOpacityIsZero() async throws {
+    @Test func theStreamPlacesItsEmotesWhileItsModelOpacityIsZero() async throws {
         try await hosting { window in
             let view = SnapSubtitleView(frame: CGRect(x: 0, y: 0, width: 350, height: 60))
             window.addSubview(view)
@@ -92,9 +92,10 @@ struct SnapEmotesPlayByDefaultTests {
             view.setActive(true)
             window.layoutIfNeeded()
 
-            let label = try #require(emoteLabels(in: view).first { $0.layer.animation(forKey: "subtitle-cue") != nil })
+            let label = try #require(emoteLabels(in: view).first)
+            #expect(view.debugRow.layer.animation(forKey: "subtitle-cue") != nil)
             try await settle(window) { placedPlayers(label) > 0 }
-            #expect(label.layer.opacity == 0, "the model stays parked at 0")
+            #expect(view.debugRow.layer.opacity == 0, "the model stays parked at 0")
             #expect(placedPlayers(label) == 2)
         }
     }

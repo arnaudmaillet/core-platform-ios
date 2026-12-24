@@ -1,4 +1,5 @@
 import CoreStorage
+import DesignSystem
 import Testing
 import UIKit
 @testable import Feed
@@ -551,7 +552,7 @@ struct SnapCommentTickerViewTests {
             #expect(!ticker.debugBubbles.isEmpty)
             @MainActor func expectBare(_ moment: String, sourceLocation: SourceLocation = #_sourceLocation) {
                 // Nothing in the band but its bubbles: no surface behind them.
-                #expect(ticker.subviews.allSatisfy { $0 is TickerBubbleView }, "a surface in the band \(moment)",
+                #expect(ticker.subviews.allSatisfy { $0 is MediaCommentView }, "a surface in the band \(moment)",
                         sourceLocation: sourceLocation)
                 #expect(ticker.layer.mask == nil, "the band masked \(moment)", sourceLocation: sourceLocation)
                 #expect(ticker.layer.sublayers?.allSatisfy { sublayer in ticker.subviews.contains { $0.layer === sublayer } } ?? true,
@@ -593,18 +594,17 @@ struct SnapCommentTickerViewTests {
         #expect(SnapCommentTickerView.bandHeight == 2 * lane + 3)
         let ticker = SnapCommentTickerView(frame: .zero)
         #expect(ticker.intrinsicContentSize.height == SnapCommentTickerView.bandHeight)
-        #expect(TickerBubbleView.textInsets == UIEdgeInsets(top: 3, left: 0, bottom: 3, right: 0))
     }
 
     /// The outline: about 1 pt of black at 65 %; Increased Contrast widens it
     /// by a quarter point and makes it opaque.
     @Test func theOutlineFollowsTheContrastSetting() {
-        let standard = TickerBubbleView.outline(increasedContrast: false)
+        let standard = OutlinedText.outline(increasedContrast: false)
         #expect(standard.width == 1)
-        #expect(standard.color == UIColor(white: 0, alpha: 0.65))
-        let contrast = TickerBubbleView.outline(increasedContrast: true)
+        #expect(standard.ink == UIColor(white: 0, alpha: 0.65))
+        let contrast = OutlinedText.outline(increasedContrast: true)
         #expect(contrast.width == 1.25)
-        #expect(contrast.color == UIColor(white: 0, alpha: 1))
+        #expect(contrast.ink == UIColor(white: 0, alpha: 1))
     }
 
     /// The band reads Increased Contrast when its stream starts, and every
@@ -616,37 +616,39 @@ struct SnapCommentTickerViewTests {
             plain.setActive(true)
             plain.debugFillBand()
             #expect(!plain.debugBubbles.isEmpty)
-            #expect(plain.debugBubbles.allSatisfy { $0.debugLabel.outline == TickerBubbleView.outline(increasedContrast: false) })
+            #expect(plain.debugBubbles.allSatisfy { $0.debugLabel.outline == OutlinedText.outline(increasedContrast: false) })
 
             let contrast = makeTicker(in: window)
             contrast.increasesContrast = { true }
             contrast.setActive(true)
             contrast.debugFillBand()
             #expect(!contrast.debugBubbles.isEmpty)
-            #expect(contrast.debugBubbles.allSatisfy { $0.debugLabel.outline == TickerBubbleView.outline(increasedContrast: true) })
+            #expect(contrast.debugBubbles.allSatisfy { $0.debugLabel.outline == OutlinedText.outline(increasedContrast: true) })
         }
     }
 
     /// The light shadow: black at 30 %, a 2 pt blur, no offset (drawn with
-    /// `.zero` in `OutlinedTickerLabel.drawText(in:)`).
+    /// `.zero` in `OutlinedText.draw`).
     @Test func theShadowIsLight() {
-        #expect(TickerBubbleView.shadowColor == UIColor(white: 0, alpha: 0.3))
-        #expect(TickerBubbleView.shadowBlur == 2)
-        #expect(OutlinedTickerLabel.inkMargin >= TickerBubbleView.outline(increasedContrast: true).width + TickerBubbleView.shadowBlur,
+        #expect(OutlinedText.shadowColor == UIColor(white: 0, alpha: 0.3))
+        #expect(OutlinedText.shadowBlur == 2)
+        #expect(OutlinedText.inkMargin >= OutlinedText.outline(increasedContrast: true).width + OutlinedText.shadowBlur,
                 "the label's margin cuts the outline or its shadow")
     }
 
     /// The label's text box is the plain one: the bubble's text column, the
     /// label only `inkMargin` bigger all round for the ink past the letters.
     @Test func theLabelReachesPastTheTextBoxByItsMargin() {
-        let bubble = TickerBubbleView()
+        let bubble = MediaCommentView(role: .danmaku)
         bubble.frame = CGRect(x: 0, y: 0, width: 160, height: 22)
         bubble.layoutIfNeeded()
-        let textX = TickerBubbleView.avatarInset + TickerBubbleView.avatarDiameter + TickerBubbleView.avatarGap
-        let margin = OutlinedTickerLabel.inkMargin
+        // The danmaku's own numbers (#2339): 1 pt, a 20 pt face, 6 pt, and 8 pt
+        // after the text.
+        let textX: CGFloat = 1 + 20 + 6
+        let margin = OutlinedText.inkMargin
         let label = bubble.debugLabel
         #expect(label.frame == CGRect(x: textX - margin, y: -margin,
-                                      width: 160 - textX - TickerBubbleView.trailingPadding + 2 * margin,
+                                      width: 160 - textX - 8 + 2 * margin,
                                       height: 22 + 2 * margin))
         #expect(label.emoteTextRect(forBounds: label.bounds) == label.bounds.insetBy(dx: margin, dy: margin))
     }
@@ -654,13 +656,13 @@ struct SnapCommentTickerViewTests {
     /// The pixels the label draws on a transparent ground: the count of
     /// white ones (the letters) and of dark, fairly opaque ones (the
     /// outline; the shadow alone stays under 30 %).
-    private func inkCounts(_ outline: TickerBubbleView.TextOutline) -> (white: Int, dark: Int) {
-        let label = OutlinedTickerLabel()
-        label.font = TickerBubbleView.font
+    private func inkCounts(_ outline: OutlinedText.Outline) -> (white: Int, dark: Int) {
+        let label = OutlinedCommentLabel()
+        label.font = MediaCommentRole.danmaku.font
         label.textColor = .white
         label.text = "GG ae so good"
         label.outline = outline
-        label.frame = CGRect(x: 0, y: 0, width: 160, height: 22 + 2 * OutlinedTickerLabel.inkMargin)
+        label.frame = CGRect(x: 0, y: 0, width: 160, height: 22 + 2 * OutlinedText.inkMargin)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
         format.opaque = false
@@ -695,8 +697,8 @@ struct SnapCommentTickerViewTests {
     /// doesn't have, and the white letters keep their full shape (a stroke
     /// across the glyph's edge would eat into them).
     @Test func theOutlineIsDrawnOutsideTheLetters() {
-        let plain = inkCounts(TickerBubbleView.TextOutline(width: 0, color: .clear))
-        let outlined = inkCounts(TickerBubbleView.outline(increasedContrast: false))
+        let plain = inkCounts(OutlinedText.Outline(width: 0, ink: .clear))
+        let outlined = inkCounts(OutlinedText.outline(increasedContrast: false))
         #expect(plain.white > 100, "the label drew no letters: \(plain)")
         #expect(plain.dark == 0, "a ring without an outline: \(plain)")
         #expect(outlined.dark > plain.white / 4, "no ring around the letters: \(outlined) vs \(plain)")

@@ -24,7 +24,7 @@ package final class AppPreferencesViewController: UIViewController {
         case animatedEmojis
         case bandSwitch, opacity, speed, dontCoverPeople
         case mutedWords, mutedAccounts
-        case subtitlesSwitch, subtitleBackground
+        case subtitlesSwitch
         case appLanguage
     }
 
@@ -165,7 +165,7 @@ package final class AppPreferencesViewController: UIViewController {
                 + Self.backgroundPlayNote
         case .band: "The short reactions that scroll over videos and photos. Don't Cover People lets reactions pass behind the people in a playing video; it pauses in Low Power Mode or when your iPhone is hot."
         case .muted: "Comments with these words, or from these accounts, never appear in the reaction band or the subtitles. They still show in the comments."
-        case .subtitles: "Comments shown as captions above the reaction band. Background is the shade behind each caption."
+        case .subtitles: "Comments shown as captions above the reaction band."
         }
     }
 
@@ -274,7 +274,7 @@ package final class AppPreferencesViewController: UIViewController {
         case .emojis: [.animatedEmojis]
         case .band: [.bandSwitch, .opacity, .speed, .dontCoverPeople]
         case .muted: [.mutedWords, .mutedAccounts]
-        case .subtitles: [.subtitlesSwitch, .subtitleBackground]
+        case .subtitles: [.subtitlesSwitch]
         case .language: [.appLanguage]
         }
     }
@@ -388,14 +388,6 @@ package final class AppPreferencesViewController: UIViewController {
                 // the faint end, the full disc at the solid one.
                 symbols: (AppSymbol.circleDashed.rawValue, AppSymbol.circle.name(role: .mark))
             ) { $0.bandOpacity = $1 }
-        case .subtitleBackground:
-            installSlider(
-                in: cell, title: "Background", range: MediaCommentPreferences.subtitleBackgroundRange,
-                value: preferences.subtitleBackgroundOpacity, isEnabled: preferences.showsSubtitles,
-                // The see-through end, the owner's checkerboard; the opaque one,
-                // their square, filled (#2958).
-                symbols: (AppSymbol.transparency.rawValue, AppSymbol.squareShape.name(role: .mark))
-            ) { $0.subtitleBackgroundOpacity = $1 }
         case .speed:
             cell.contentConfiguration = nil
             let speeds = MediaCommentPreferences.BandSpeed.allCases
@@ -423,7 +415,6 @@ package final class AppPreferencesViewController: UIViewController {
             cell.contentConfiguration = Self.label("Show Subtitles", symbol: AppSymbol.captions.rawValue)
             cell.accessories = [switchAccessory(isOn: preferences.showsSubtitles) { [weak self] isOn in
                 self?.store.update { $0.showsSubtitles = isOn }
-                self?.reconfigure([.subtitleBackground])
             }]
         }
     }

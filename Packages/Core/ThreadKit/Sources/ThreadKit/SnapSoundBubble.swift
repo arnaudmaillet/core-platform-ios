@@ -110,8 +110,8 @@ public struct SnapSoundFace: Equatable {
 ///   with `core.chevron.up` in the same glass (`setShowsReturn`): the host's tap
 ///   then goes back to the top, and its hold arms the sheet.
 /// - A greyed `music.note.slash`, refusing both, on a post with no sound.
-/// - On a media page the cover stands bare and still, a rounded square
-///   (`bareCover`, #3143).
+/// - On a media page the cover stands bare and still, the map's
+///   rounded tile (`bareCover`, #3143, #3151).
 /// - Elsewhere it turns like a record while the post plays AUDIBLY
 ///   (`setSpinning`): it says the sound is playing, so it follows play,
 ///   pause and mute, and Reduce Motion — not the idle calm (#650), which
@@ -148,7 +148,7 @@ public final class SnapSoundBubbleButton: UIButton {
     }
     /// The cover alone, with no glass around it (#3143), and its shape; nil,
     /// the record as `drawsGlass` says. The turn asked for follows the shape:
-    /// a square stands still, a record takes it up.
+    /// a tile stands still, a record takes it up.
     public var bareCover: SoundRecordGlass.Bare? {
         get { record.bare }
         set {

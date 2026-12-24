@@ -72,7 +72,7 @@ extension SnapFeedViewController: SnapLayoutBarsHost {
             guard let self else { return }
             viewModel.didTapAuthorPill(author, isViewer: followStore.relation(for: author) == .viewer)
         }
-        line.followButton.onFollow = { [weak self, weak line] in
+        line.followBadge.onFollow = { [weak self, weak line] in
             guard let self, let line else { return }
             followStore.follow(author, handle: handle, name: name, from: line)
         }

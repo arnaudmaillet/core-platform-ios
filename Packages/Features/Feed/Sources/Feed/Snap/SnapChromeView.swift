@@ -510,8 +510,8 @@ final class SnapChromeView: UIView {
         // so cue presence/absence can never move the stack below. The slot
         // spans from the caption's leading edge to the shortcut rail — the
         // zone no longer runs the full width; the trailing column is the
-        // rail's. The view left-aligns its pill inside the slot, so the
-        // pill's left edge locks to the caption's leading margin — cues
+        // rail's. The view left-aligns its row inside the slot, so the
+        // face's left edge locks to the caption's leading margin — cues
         // stack on the caption's text axis — and long cues grow toward the
         // rail's clearance.
         subtitleView.constrain(in: self) { parent in
@@ -519,7 +519,7 @@ final class SnapChromeView: UIView {
             subtitleView.trailingAnchor.constraint(equalTo: railSeat.leadingAnchor, constant: -Spacing.md)
         }
         // The zone holds the band's seat, one md above the caption floor —
-        // the slot the empty-state pill occupies too, so every comment
+        // the slot the empty state occupies too, so every comment
         // surface starts at one position. The band stands on the zone, md
         // above it; its trailing end follows the rail (`setBandMeetsRail`).
         // On the caption — always two lines tall on a media page since #2252
@@ -533,7 +533,7 @@ final class SnapChromeView: UIView {
         // The comments empty state sits in the BAND's slot (bottom on the
         // caption's top, leading on the caption's text axis — where a
         // zero-comment page's blank zone actually is), not the subtitle
-        // zone's: with no comments there is no band, and the pill hugging
+        // zone's: with no comments there is no band, and the row hugging
         // the caption reads as the comment container's own placeholder
         // rather than a stray cue. Another overlay on the one-directional
         // chain: it constrains onto the caption, nothing constrains onto
