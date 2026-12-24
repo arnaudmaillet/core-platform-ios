@@ -86,14 +86,44 @@ jobs:
         id: list
         env:
           # Empty on a push to develop, which is what makes that run the full
-          # set — the backstop for a closure this script got wrong.
+          # set: the only one that tests what depends on a changed package.
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           # `github` (the Mac off): every lane goes to the hosted job.
           MACOS_RUNNER: ${{ vars.MACOS_RUNNER }}
           # `1` (GitHub's macOS capacity out): the hosted lanes go to the Mac
           # too. MACOS_RUNNER=github wins when both are set.
           HOSTED_LANES_ON_MAC: ${{ vars.HOSTED_LANES_ON_MAC }}
+          # A pull request tests only the packages it changes (#3152). With
+          # this label, set before the push, also those that depend on them.
+          TEST_DEPENDENTS: "${{ contains(github.event.pull_request.labels.*.name, 'ci: test dependents') }}"
         run: python3 .github/scripts/select_packages.py
+
+  # ── The repository's guards ──────────────────────────────────────────────
+  # `Packages/Tools/RepoGuards` reads the sources and the manifests: Foundation
+  # and Swift Testing, no simulator. It ran in a macOS lane on every run, 11
+  # minutes of it in one test (#3152). On Ubuntu a machine is always free, and
+  # the whole job takes under two minutes. The image is named, not
+  # `ubuntu-latest`, because the job uses the Swift that comes with it.
+  guards:
+    name: guards
+    needs: discover
+    if: ${{ needs.discover.outputs.app == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the repository's guards
+        run: |
+          swift --version
+          swift test --package-path Packages/Tools/RepoGuards
+
+  scripts:
+    name: pipeline scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover .github/scripts/tests
 
   # ── The app itself ───────────────────────────────────────────────────────
   # Runs alongside the test lanes. It is the whole critical path of a pull
@@ -635,7 +665,7 @@ jobs:
   # gated on anything.
   build-test:
     name: build-test
-    needs: [discover, build-app, test, test-hosted, compile-tests, lint]
+    needs: [discover, guards, scripts, build-app, test, test-hosted, compile-tests, lint]
     # !cancelled(), not always(): with always() a cancelled run would still
     # report a red required check instead of no check at all.
     if: ${{ !cancelled() }}
@@ -645,6 +675,8 @@ jobs:
         run: |
           set -uo pipefail
           echo "discover:  ${{ needs.discover.result }}"
+          echo "guards:    ${{ needs.guards.result }}"
+          echo "scripts:   ${{ needs.scripts.result }}"
           echo "build-app: ${{ needs.build-app.result }}"
           echo "test:      ${{ needs.test.result }}"   # aggregate of the Mac's lanes
           echo "test-hosted: ${{ needs.test-hosted.result }}"   # and the hosted ones
@@ -658,7 +690,13 @@ jobs:
             success/*|skipped/false) ;;
             *) FAILED+=("build-app") ;;
           esac
-          # "skipped" is a pass here: it means the change could not reach any
+          # The guards follow the app build: skipped for documentation alone.
+          case "${{ needs.guards.result }}/${{ needs.discover.outputs.app }}" in
+            success/*|skipped/false) ;;
+            *) FAILED+=("guards") ;;
+          esac
+          [ "${{ needs.scripts.result }}" = "success" ] || FAILED+=("scripts")
+          # "skipped" is a pass here: it means the change touched no tested
           # package. Without this the required check fails on a docs-only or
           # app-only pull request.
           case "${{ needs.test.result }}" in
@@ -686,7 +724,7 @@ jobs:
           if [ "${{ needs.build-app.result }}" = "skipped" ]; then
             echo "Documentation-only change: nothing to build or test."
           elif [ "${{ needs.test.result }}" = "skipped" ] && [ "${{ needs.test-hosted.result }}" = "skipped" ]; then
-            echo "App builds (Debug, Release, Demo) passed. No package could be reached by this change, so no lane ran."
+            echo "App builds (Debug, Release, Demo) passed. This change touches no tested package, so no lane ran."
           else
             echo "App builds (Debug, Release, Demo) and every selected package test passed."
           fi
