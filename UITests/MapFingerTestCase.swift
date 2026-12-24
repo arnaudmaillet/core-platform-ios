@@ -7,11 +7,11 @@ class MapFingerTestCase: XCTestCase {
 
     /// The map at `region` (latitude, longitude, degrees), its faces and its
     /// count readable without VoiceOver.
-    func open(_ region: String) -> XCUIApplication {
+    func open(_ region: String, _ more: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-mock-auto-login", "-idle-calm-off", "-select-tab", "0", "-maps-set-region", region, "-maps-a11y-dump",
-        ]
+        ] + more
         app.launch()
         XCTAssertTrue(countOrFace(in: app).waitForExistence(timeout: 30), "the map never showed a face")
         sleep(6)
@@ -20,7 +20,7 @@ class MapFingerTestCase: XCTestCase {
 
     /// Where the reticle is drawn: the middle of what the bars leave.
     func reticle(in app: XCUIApplication) -> CGPoint {
-        CGPoint(x: app.frame.midX, y: app.frame.height * 0.451)
+        CGPoint(x: app.frame.midX, y: app.frame.height * 0.4755)
     }
 
     /// "Lyon, 3 posts".

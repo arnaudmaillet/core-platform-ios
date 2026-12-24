@@ -14,7 +14,7 @@ import UIKit
 extension MapboxCanvas {
     /// Where the pick looks, and whose centre it leans to: the free map
     /// (#2766) — the map view less the room the screen's chrome takes (the
-    /// top bar, the row and the locate row above it, the side margins,
+    /// top bar, the row and the card above it, the side margins,
     /// `topThreeChrome`). Without it (a canvas on its own), its safe area.
     var topThreeViewport: CGRect {
         mapView.bounds.inset(by: topThreeChrome?() ?? mapView.safeAreaInsets)

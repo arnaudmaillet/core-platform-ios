@@ -100,20 +100,8 @@ struct CurrentCountryTests {
         #expect(!row.isHidden)
         #expect(row.face == .card(.notAsked))
 
-        row.apply(.button(.allowed))
-        #expect(row.face == .button(.allowed))
-
         row.apply(.none)
         #expect(row.isHidden)
-    }
-
-    @Test func theRowOutsideItsButtonIsTheMaps() {
-        let row = MapLocationControlsView(frame: CGRect(x: 0, y: 0, width: 402, height: 44))
-        row.apply(.button(.notAsked))
-        row.layoutIfNeeded()
-        // The leading half of the row holds nothing but map.
-        #expect(row.hitTest(CGPoint(x: 40, y: 22), with: nil) == nil)
-        #expect(row.hitTest(CGPoint(x: 402 - 16 - 22, y: 22), with: nil) != nil, "the button takes its own taps")
     }
 
     @Test func tappingReportsThePermissionShown() {

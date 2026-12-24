@@ -27,8 +27,8 @@ extension MapsViewController {
     @MainActor private static var saidTokenIsMissing = false
 
     /// The edge zoom's strips (#2668) end above the bottom chrome: the top
-    /// of its highest row showing (the locate row, the row of people and
-    /// places, #2703), in the map's view.
+    /// of its highest row showing (the "See posts around you" card, the
+    /// row of people and places, #2703), in the map's view.
     func wireEdgeZoomChrome() {
         guard let mapbox = canvas as? MapboxCanvas, mapbox.edgeZoom != nil else { return }
         mapbox.edgeZoomBottomChrome = { [weak self] in
@@ -52,7 +52,8 @@ extension MapsViewController {
 
     /// The chrome the faces keep clear of and the Mapbox marks sit above
     /// (#2921), in the map's view: the top bar with the status bar over it,
-    /// the locate button, and the row with the tab bar under it — the row's
+    /// the "See posts around you" card, and the row with the tab bar under
+    /// it — the row's
     /// band runs to the screen's bottom. Hidden bars take no room.
     var calmChrome: MapCalmChrome {
         let bounds = mapView.bounds
@@ -60,7 +61,7 @@ extension MapsViewController {
         let barBottom = view.safeAreaInsets.top
         chrome.frames.append(CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: barBottom))
         if barsStack.window != nil, barsStack.alpha > 0.01 {
-            if let locate = locationControls.shownControlFrame(in: mapView) { chrome.frames.append(locate) }
+            if let card = locationControls.shownControlFrame(in: mapView) { chrome.frames.append(card) }
             if !filterBar.isHidden, filterBar.bounds.height > 0 {
                 let top = filterBar.convert(filterBar.bounds, to: mapView).minY
                 chrome.frames.append(CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top))

@@ -30,6 +30,9 @@ extension MapsViewController {
         NotificationCenter.default.addObserver(
             self, selector: #selector(currentCountryChanged), name: .currentCountryDidChange, object: nil
         )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(currentPlaceBecameKnown), name: .currentPlaceIsKnown, object: nil
+        )
         updateGuestLock(animated: false)
         updateLocationControls()
         #if DEBUG
@@ -151,6 +154,8 @@ extension MapsViewController {
         cancelPendingOffer()
         if offerSheet != nil { closeOffer(returning: false) }
         selectionFollower.viewerMovedMap()
+        // They asked where they are, then went elsewhere: no flight (#3162).
+        locateFlight.cancel()
     }
 
     /// Lifts a locked country, flies the map to it above its sheet, and

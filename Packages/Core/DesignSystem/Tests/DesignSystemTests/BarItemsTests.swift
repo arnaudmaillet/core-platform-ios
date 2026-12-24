@@ -48,6 +48,23 @@ struct BarItemsTests {
         #expect(primary.identifier == "test.follow")
     }
 
+    /// An icon at work (#3162): the loader comes and goes on the SAME item,
+    /// which keeps its picture, its word and its identifier.
+    @Test func anIconGoesBusyInPlace() {
+        let image = UIImage(systemName: "bell")
+        let item = BarItems.icon(id: "test.locate", image: image, label: "Locate") {}
+        BarItems.setBusy(true, on: item, label: "Finding")
+        #expect(item.customView?.accessibilityLabel == "Finding")
+        #expect(item.accessibilityLabel == "Finding", "the item's words are read over its view's")
+        #expect(item.customView?.intrinsicContentSize.width == BarItems.iconWidth, "another bubble")
+        let loader = item.customView
+        BarItems.setBusy(true, on: item, label: "Finding")
+        #expect(item.customView === loader, "a second busy starts the loader again")
+        BarItems.setBusy(false, on: item, label: "Finding")
+        #expect(item.customView == nil && item.image == image)
+        #expect(item.identifier == "test.locate" && item.accessibilityLabel == "Locate")
+    }
+
     /// A control at work (#1775): the loader, under the control's own
     /// identifier so the bar morphs the word into it, turning on screen,
     /// read as what it is doing.

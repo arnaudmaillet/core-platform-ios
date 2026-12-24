@@ -15,45 +15,69 @@ extension MapsViewController {
     // MARK: - Location (guest mode §3.1)
 
     /// The card while nothing is open and location isn't allowed — the one
-    /// thing that would open a country; the locate button otherwise.
+    /// thing that would open a country — and the bar's arrow (#3162).
     func updateLocationControls() {
         locationControls.apply(Self.locationControlsFace(
             permission: locator?.permission, guestLocked: isGuestLocked,
             hasNoOpenCountry: countryAccess?.hasNoOpenCountry
         ))
+        if let permission = locator?.permission { locateItem.apply(permission) }
     }
 
-    /// The controls' face. The guest without location's way out is the bar's
-    /// "Allow location" now (#1907, `GuestLocationOffering`): no card for
-    /// them; a member with no open country keeps it. Pure, for tests.
+    /// The row's face. The guest without location's way out is the bar's
+    /// "Allow location" (#1907, `GuestLocationOffering`): no card for them; a
+    /// member with no open country keeps it. Pure, for tests.
     static func locationControlsFace(
         permission: LocationPermission?, guestLocked: Bool, hasNoOpenCountry: Bool?
     ) -> MapLocationControlsView.Face {
-        guard let permission, !guestLocked, let hasNoOpenCountry else { return .none }
-        return hasNoOpenCountry && permission != .allowed ? .card(permission) : .button(permission)
+        guard let permission, permission != .allowed, !guestLocked, hasNoOpenCountry == true else { return .none }
+        return .card(permission)
     }
 
-    /// Asks in context — the only place location is ever asked for — or, once
-    /// denied, sends the person to Settings, the only place it can change.
-    func locationControlTapped(_ permission: LocationPermission) {
-        switch permission {
-        case .denied:
-            guard let settings = URL(string: UIApplication.openSettingsURLString) else { return }
-            UIApplication.shared.open(settings)
-        case .notAsked:
-            fliesToCurrentCountry = true
-            locator?.requestPermission()
-        case .allowed:
-            if let code = locator?.currentCountry {
-                showCountry(code)
-            } else {
-                // No fix yet (#1775): the button waits with the loader until
-                // the country is known, and says so if it never is.
-                fliesToCurrentCountry = true
-                waitForFix()
-            }
-            locator?.requestPermission()
+    /// The bar's arrow, the card, or the guest's "Allow location": to where
+    /// the person is (#3162). It asks in context — the only place location is
+    /// ever asked for — or, once denied, opens Settings, the only place it
+    /// can change.
+    func locateTapped() {
+        // One move of the map: the opening's, still on its way, gives way.
+        mvp.ownAreaWait?.cancel()
+        locateFlight.start()
+    }
+
+    func makeLocateFlight() -> MapLocateFlight {
+        MapLocateFlight(actions: .init(
+            permission: { [weak self] in self?.locator?.permission },
+            place: { [weak self] in self?.placeToFlyTo },
+            request: { [weak self] in self?.locator?.requestPermission() },
+            openSettings: {
+                guard let settings = URL(string: UIApplication.openSettingsURLString) else { return }
+                UIApplication.shared.open(settings)
+            },
+            fly: { [weak self] place in self?.flyHere(place) },
+            wait: { [weak self] waiting in self?.waitForPlace(waiting) }
+        ))
+    }
+
+    /// Where the person is, once the map may go there: while countries are
+    /// closed, not before the country is known to be theirs.
+    private var placeToFlyTo: CLLocationCoordinate2D? {
+        if let countryAccess, !countryAccess.opensEveryCountry, locator?.currentCountry == nil { return nil }
+        return locator?.currentPlace
+    }
+
+    /// Centred in the free part of the map, at the edge zoom's City stop; a
+    /// closed country still makes its offer.
+    private func flyHere(_ place: CLLocationCoordinate2D) {
+        if let countryAccess, let code = locator?.currentCountry, !countryAccess.isUnlocked(code) {
+            showCountry(code)
+            return
         }
+        // The face heard till now is left behind: the rest looks again.
+        (canvas as? MapboxCanvas)?.focusNav.viewerMoved()
+        canvas.setVisibleRect(
+            MapAuthorFlight.frame([place], size: view.bounds.size, insets: chromeInsets),
+            motion: MapSelectionFollower.flight
+        )
     }
 
     /// Whether a viewer sees the locked guest showcase: a guest whose location
@@ -77,7 +101,7 @@ extension MapsViewController {
 
     /// Re-reads the lock and applies it: the veil, the world view, the map's
     /// interaction, the pills and the compass. Unlocking fades the veil out
-    /// and flies to the current country once it is known.
+    /// and flies to where the viewer is once it is known.
     func updateGuestLock(animated: Bool) {
         let locked = Self.guestLocationLocked(
             isMember: isMember(), permission: locator?.permission,
@@ -102,14 +126,10 @@ extension MapsViewController {
         updateLocationControls()
         onGuestLocationOfferChange?(locked)
         guard wasLocked, !locked else { return }
-        // Unlocked: to the viewer's country, as the card promised.
-        if let code = locator?.currentCountry {
-            fliesToCurrentCountry = false
-            showCountry(code)
-        } else {
-            fliesToCurrentCountry = true
-            scheduleQuery()
-        }
+        // Unlocked: to where they are, as "Allow location" promised — asked
+        // from the bar already, or allowed from Settings.
+        if locator?.currentPlace == nil { scheduleQuery() }
+        if !locateFlight.isPending { locateFlight.start() }
     }
 
     /// The whole world, without animation — on the first frame, so a locked
@@ -129,24 +149,25 @@ extension MapsViewController {
            countryAccess?.isUnlocked(selected) == false, presentedViewController == nil {
             countryLayer.select(nil)
         }
-        guard fliesToCurrentCountry, let code = locator?.currentCountry else { return }
-        fliesToCurrentCountry = false
-        locationControls.setLocating(false)
-        showCountry(code)
+        locateFlight.update()
     }
 
-    /// The locate button waits for the first fix; past `takingLonger` the
-    /// wait ends and the viewer is told (the controls' `LoadingClock`).
-    private func waitForFix() {
-        locationControls.setLocating(true) { [weak self] in
+    /// The device's first position (#3162): the arrow waiting for it goes.
+    @objc func currentPlaceBecameKnown() {
+        locateFlight.update()
+    }
+
+    /// The arrow waits for the first position; past `takingLonger` the wait
+    /// ends and the viewer is told (the item's `LoadingClock`).
+    private func waitForPlace(_ waiting: Bool) {
+        locateItem.setWaiting(waiting) { [weak self] in
             guard let self else { return }
-            fliesToCurrentCountry = false
+            locateFlight.cancel()
             Feedback.failure(Self.noFixMessage, from: self)
         }
     }
 
     static let noFixMessage = "Couldn't find where you are. Try again."
-
 
     /// Whether `pin`'s post is OPEN to the viewer: its country is unlocked (or
     /// there is nothing locked at all). A pin just offshore is its coast's
@@ -229,7 +250,7 @@ extension MapsViewController {
         ])
         barsStack.addArrangedSubview(locationControls)
         barsStack.addArrangedSubview(filterBar)
-        locationControls.onTap = { [weak self] permission in self?.locationControlTapped(permission) }
+        locationControls.onTap = { [weak self] _ in self?.locateTapped() }
         configureRow()
     }
 }

@@ -13,7 +13,7 @@ import Foundation
 /// - **What the account bought is not touched**: this never reads nor writes
 ///   the unlocks. `CountryAccessService` finds them back with `-economy`.
 /// - **The device's country** is still known when location is allowed, for
-///   the locate button; it opens nothing.
+///   the location arrow; it opens nothing.
 @MainActor
 public final class OpenCountryAccess: CountryAccess {
     private let locator: (any CurrentCountryLocating)?

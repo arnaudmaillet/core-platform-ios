@@ -107,7 +107,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// Whether the viewer is 13–17 (`TeenProtections.isMinor`): their
         /// reader from the map is finite (#2926).
         public var isMinor: @MainActor () -> Bool
-        /// Where the device is, for the locate button and the "See posts
+        /// Where the device is, for the location arrow and the "See posts
         /// around you" card.
         public var locator: any CurrentCountryLocating
         /// Whether the viewer gave the account's analytics consent (Settings →

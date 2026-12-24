@@ -241,6 +241,27 @@ public enum BarItems {
         UIBarButtonItem(customView: view)
     }
 
+    /// Puts the kit's loader in an icon item's place and takes it out again,
+    /// on the item itself (R3): the same instance, bubble and width (#3162).
+    /// The item keeps its image; VoiceOver reads `label` meanwhile, then the
+    /// item's own words again.
+    public static func setBusy(_ busy: Bool, on item: UIBarButtonItem, label: String) {
+        let loader = item.customView as? BarBusyView
+        guard busy != (loader != nil) else { return }
+        guard let loader else {
+            let loader = BarBusyView(label: label, width: iconWidth)
+            loader.replacedWords = (item.accessibilityLabel, item.accessibilityHint)
+            item.customView = loader
+            // The item's words go over its view's.
+            item.accessibilityLabel = label
+            item.accessibilityHint = nil
+            return
+        }
+        item.customView = nil
+        item.accessibilityLabel = loader.replacedWords.label
+        item.accessibilityHint = loader.replacedWords.hint
+    }
+
     /// A control at work (#1775, the owner 2026-10-28): the word of a Save,
     /// a Confirm or a Link becomes the kit's loader under the SAME
     /// identifier, so the bar morphs one into the other (R3) — and back to
@@ -265,6 +286,9 @@ public enum BarItems {
     /// The bar's glass bubbles' height on iOS 27 (iPhone 18 Pro), which a
     /// stretched item matches.
     public static let bubbleHeight: CGFloat = 48
+    /// The width the bar gives an icon item inside its round bubble, measured
+    /// on iOS 27.0: what a view in its place takes to keep that bubble.
+    static let iconWidth: CGFloat = 36
 }
 
 /// THE BAR KEEPS WHAT STAYS (#2331, the owner 2026-11-11) — one group's
@@ -377,8 +401,12 @@ public final class BarItemStore {
 /// bar draws, turning while on screen.
 final class BarBusyView: UIView {
     private let loader = AppLoaderView(size: .medium)
+    private let width: CGFloat
+    /// The words of the item it stands in for (`BarItems.setBusy`).
+    var replacedWords: (label: String?, hint: String?) = (nil, nil)
 
-    init(label: String) {
+    init(label: String, width: CGFloat = BarItems.bubbleHeight) {
+        self.width = width
         super.init(frame: .zero)
         loader.hidesWhenStopped = false
         loader.isAccessibilityElement = false
@@ -399,7 +427,7 @@ final class BarBusyView: UIView {
 
     /// Square, as an icon item's bubble.
     override var intrinsicContentSize: CGSize {
-        CGSize(width: BarItems.bubbleHeight, height: UIView.noIntrinsicMetric)
+        CGSize(width: width, height: UIView.noIntrinsicMetric)
     }
 
     override func didMoveToWindow() {
