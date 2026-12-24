@@ -221,18 +221,36 @@ struct SnapPaginationHoldTests {
         #expect(feed.pageLoaders.debugFoot == .nothing, "the retry stayed up while loading")
     }
 
-    /// VoiceOver's page scroll past the last loaded post is the hold's, and
-    /// an earlier post's is the scroll view's.
-    @Test func voiceOversScrollRespectsTheHold() async throws {
+    /// VoiceOver forward past the last loaded post is the hold's (#3146): it
+    /// waits for the next page and moves to its first post when it lands.
+    @Test(arguments: [UIAccessibilityScrollDirection.down, .next])
+    func voiceOversForwardPastTheEndWaitsAndMovesOn(_ forward: UIAccessibilityScrollDirection) async throws {
         let source = GatedPages()
         let feed = try #require(await feed(source))
         let settled = try settleOnLast(feed)
         let pager = try #require(settled as? SnapFeedCollectionView)
         #expect(await settle { source.isWaiting })
 
-        #expect(pager.scrollsPastEnd?(.up) == true, "VoiceOver's next past the end was not held")
-        #expect(feed.pageLoaders.hold.wantsNext)
-        #expect(pager.scrollsPastEnd?(.down) == nil, "VoiceOver's previous was taken")
+        #expect(pager.accessibilityScroll(forward), "VoiceOver's next past the end was not taken")
+        #expect(feed.pageLoaders.hold.wantsNext, "VoiceOver's next past the end was not held")
+        source.open(failing: false)
+        #expect(await settle { feed.pageLoaders.debugMovedOnTo == 3 }, "the asked feed did not move on")
+    }
+
+    /// Backward on the last loaded post is left to the scroll view, which goes
+    /// to the previous post, and asks for nothing.
+    @Test(arguments: [UIAccessibilityScrollDirection.up, .previous])
+    func voiceOversBackwardIsTheScrollViews(_ backward: UIAccessibilityScrollDirection) async throws {
+        let source = GatedPages()
+        let feed = try #require(await feed(source))
+        let settled = try settleOnLast(feed)
+        let pager = try #require(settled as? SnapFeedCollectionView)
+        #expect(await settle { source.isWaiting })
+        let answers = try #require(pager.scrollsPastEnd)
+
+        #expect(answers(backward) == nil, "VoiceOver's previous was taken")
+        #expect(!feed.pageLoaders.hold.wantsNext, "going back asked for the next post")
+        #expect(feed.pageLoaders.debugFoot == .nothing, "going back shows the loader")
     }
 }
 
