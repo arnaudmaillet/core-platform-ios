@@ -1,0 +1,30 @@
+# Relaunches a CI run that is red only because GitHub never gave its jobs a
+# machine (#3152). The rule, and why, is in .github/scripts/relaunch.py: never
+# when a job really failed, only for the latest commit, at most four times.
+# It looks at every run that ends, green ones too: develop's run waits for the
+# pull requests' before it relaunches.
+#
+# `workflow_run` always runs develop's copy of this file and of the script, so
+# a pull request can neither change nor trigger anything else with its token.
+name: relaunch
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  relaunch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Relaunch what never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 .github/scripts/relaunch.py
