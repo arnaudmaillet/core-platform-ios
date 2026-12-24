@@ -12,6 +12,13 @@ extension PostDraftStore {
     }
 }
 
+extension UserDefaults {
+    /// Defaults of the test's own; the same ones for the same `name`.
+    static func forTest(_ name: String = "upload-test-\(UUID().uuidString)") -> UserDefaults {
+        UserDefaults(suiteName: name) ?? .standard
+    }
+}
+
 extension UploadFeatureBuilder {
     /// The builder with an outbox of its own over the same drafts, reading
     /// `library` when the test has one.
@@ -26,7 +33,7 @@ extension UploadFeatureBuilder {
             outbox: PostOutbox(
                 publisher: PostPublisher(composer: composer, photoLibrary: PhotoLibrarySaver()), drafts: drafts.media,
                 makeLibrary: { library ?? UploadLibrary.make(fakeClips: nil) },
-                surroundings: FakeSurroundings()
+                surroundings: FakeSurroundings(), defaults: .forTest()
             )
         )
     }
@@ -37,6 +44,10 @@ extension UploadFeatureBuilder {
 final class FakeSurroundings: OutboxSurroundings {
     var isOnline = true { didSet { if !isOnline { interruptions += 1 }; onChange?() } }
     var isInBackground = false { didSet { if isInBackground { interruptions += 1 }; onChange?() } }
+    /// Behind the lock screen, say; no change is told, as none is by iOS.
+    var isInactive = false
+    var isActive: Bool { !isInBackground && !isInactive }
+    var isCovered = false
     private(set) var interruptions = 0
     var onChange: (() -> Void)?
     /// What the outbox asked for: background time, and each wait before a try.

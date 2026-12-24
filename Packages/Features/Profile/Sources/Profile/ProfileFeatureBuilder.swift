@@ -98,6 +98,9 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         /// A post of the viewer's own the server deleted here (#896): the
         /// feeds and For You drop it too.
         public var onPostDeleted: @MainActor (PostID) -> Void
+        /// The author's posts published here, before the server lists them
+        /// (#3108): in their gallery at once.
+        public var justPublished: JustPublishedPosts
         /// The app's viewer channel (#2376): the shared cache forgets on a
         /// viewer change, the switchers publish a switch on it, and every
         /// profile screen follows that switch.
@@ -135,6 +138,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             knownIdentity: @escaping @MainActor (ProfileID, ProfileIdentityStub?) -> ProfileIdentityStub?,
             followEvents: FollowGraphEvents,
             onPostDeleted: @escaping @MainActor (PostID) -> Void,
+            justPublished: JustPublishedPosts,
             viewerEvents: ViewerEvents,
             commentFollows: PostCommentFollowStore?,
             makeOutgoingPosts: @escaping @MainActor () -> any OutgoingPostsCard
@@ -165,6 +169,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             self.knownIdentity = knownIdentity
             self.followEvents = followEvents
             self.onPostDeleted = onPostDeleted
+            self.justPublished = justPublished
             self.viewerEvents = viewerEvents
             self.commentFollows = commentFollows
             self.makeOutgoingPosts = makeOutgoingPosts
@@ -246,6 +251,10 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
     /// For You drop the post. (Settings → Recently Deleted restores, through
     /// `SettingsAssembly`.)
     private let onPostDeleted: @MainActor (PostID) -> Void
+    private let justPublished: JustPublishedPosts
+    /// Keeps the gallery kept for the next visit up to date while no screen of
+    /// the author's is alive to (`ProfileCache.add`).
+    private let publishedObservation: StoreObservation
     /// The app's viewer channel (#2376), for the switchers and the screens.
     private let viewerEvents: ViewerEvents
     /// The gallery menus' notifications row (#2715); nil: none.
@@ -280,10 +289,15 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         knownIdentity = dependencies.knownIdentity
         followEvents = dependencies.followEvents
         onPostDeleted = dependencies.onPostDeleted
+        justPublished = dependencies.justPublished
         viewerEvents = dependencies.viewerEvents
         commentFollows = dependencies.commentFollows
         makeOutgoingPosts = dependencies.makeOutgoingPosts
         cache.observe(followEvents)
+        publishedObservation = dependencies.justPublished.observe { [cache, unowned posts = dependencies.justPublished] in
+            let byAuthor = Dictionary(grouping: posts.awaited(on: .gallery), by: \.author.id)
+            for (author, entries) in byAuthor { cache.add(entries.map { GalleryPost(published: $0) }, to: author) }
+        }
     }
 
     private func makeSwitcherFactory() -> ProfileSwitcherMenuFactory {
@@ -344,6 +358,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
                 cache: cache,
                 followEvents: followEvents,
                 shareLinks: repository,
+                justPublished: justPublished,
                 postDeleted: onPostDeleted
             ),
             imagePipeline: imagePipeline,
@@ -444,6 +459,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             cache: cache,
             followEvents: followEvents,
             lookup: lookup,
+            justPublished: justPublished,
             // A routed profile can be the viewer's own (a link to it).
             postDeleted: onPostDeleted
         )

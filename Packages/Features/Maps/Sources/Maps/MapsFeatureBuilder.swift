@@ -101,6 +101,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// What the Shop's Profile shelf sells (#944). Nil on the fleet, like
         /// the shop itself: none is sold.
         public var profileItems: (any ProfileItemSelling)?
+        /// The viewer's posts published here, before the tiles hold them
+        /// (#3108): on the map at once.
+        public var justPublished: JustPublishedPosts
         /// Whether the viewer has an account. A guest has no people: no
         /// favourites dock, no Friends / Following rows.
         public var isMember: @MainActor () -> Bool
@@ -156,6 +159,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             countryAccess: (any CountryAccess)?,
             stakePacks: (any StakePackSelling)?,
             profileItems: (any ProfileItemSelling)?,
+            justPublished: JustPublishedPosts,
             isMember: @escaping @MainActor () -> Bool,
             isMinor: @escaping @MainActor () -> Bool,
             locator: any CurrentCountryLocating,
@@ -190,6 +194,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.countryAccess = countryAccess
             self.stakePacks = stakePacks
             self.profileItems = profileItems
+            self.justPublished = justPublished
             self.isMember = isMember
             self.isMinor = isMinor
             self.locator = locator
@@ -240,6 +245,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let locator: any CurrentCountryLocating
     private let stakePacks: (any StakePackSelling)?
     private let profileItems: (any ProfileItemSelling)?
+    private let justPublished: JustPublishedPosts
     private let isMember: @MainActor () -> Bool
     private let isMinor: @MainActor () -> Bool
     /// Names the places at the seams (#2927).
@@ -260,6 +266,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         let localStore = dependencies.localStore
         self.pinsCache = localStore.map(MapPinsLocalCache.init(store:))
         self.peopleCache = localStore.map(MapPeopleLocalCache.init(store:))
+        self.justPublished = dependencies.justPublished
         self.isMember = dependencies.isMember
         self.isMinor = dependencies.isMinor
         self.areaNamer = MapboxAreaNamer(token: MapboxAreaNamer.bundleToken())
@@ -380,7 +387,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             viewModel: MapsViewModel(
                 repository: repository,
                 decorate: placeDecoration,
-                localCache: pinsCache
+                localCache: pinsCache,
+                justPublished: justPublished
             ),
             rowPeople: rowPeople,
             followEvents: followEvents,

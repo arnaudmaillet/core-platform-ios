@@ -202,11 +202,18 @@ final class RouteResolver: Router {
             // The search's "View on map" (#2713): the map is the Home tab's
             // root, and it follows the person once it is the top screen again
             // — a flight started under a sliding screen would land unseen.
-            navigator.selectTab(.home)
-            guard let navigation = navigator.activeNavigationController else { return }
-            navigation.popToRootViewController(animated: true)
-            navigation.whenAtRest { [weak navigation] in
-                (navigation?.viewControllers.first as? any MapPersonFocusing)?.focusOnMap(person)
+            onRoot(of: .home, using: navigator) { root in (root as? any MapPersonFocusing)?.focusOnMap(person) }
+
+        case .postOnMap(let post, let point):
+            onRoot(of: .home, using: navigator) { [weak self] root in
+                guard let map = root as? any MapPostShowing else { return }
+                map.showPost(post, at: point) { self?.openUnshown(post, over: root) }
+            }
+
+        case .ownPost(let post):
+            onRoot(of: .profile, using: navigator) { [weak self] root in
+                guard let profile = root as? any OwnPostShowing else { return }
+                profile.showOwnPost(post) { self?.openUnshown(post, over: root) }
             }
 
         case .profile(let profileID, let stub):
@@ -468,6 +475,27 @@ extension RouteResolver {
         default:
             return nil
         }
+    }
+
+    /// `tab`, back at its root, which `then` is handed once it is the top
+    /// screen again and nothing moves.
+    private func onRoot(
+        of tab: AppTab, using navigator: AppNavigating, then: @escaping @MainActor (UIViewController) -> Void
+    ) {
+        navigator.selectTab(tab)
+        guard let navigation = navigator.activeNavigationController else { return }
+        navigation.popToRootViewController(animated: true)
+        navigation.whenAtRest { [weak navigation] in
+            if let root = navigation?.viewControllers.first { then(root) }
+        }
+    }
+
+    /// `post` never showed on `root`: opened all the same, without a flight
+    /// from it — unless the viewer has gone elsewhere meanwhile.
+    private func openUnshown(_ post: PostID, over root: UIViewController) {
+        guard let navigation = navigator?.activeNavigationController, navigation.topViewController === root,
+              navigation.presentedViewController == nil else { return }
+        route(to: .postStream([post]))
     }
 
     /// Records a profile push for the repeat filter, under the route's own

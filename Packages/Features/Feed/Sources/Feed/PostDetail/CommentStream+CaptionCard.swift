@@ -10,7 +10,7 @@ extension CommentStream {
     var drawsCaptionCard: Bool { host.captionCard != nil }
 
     /// The card's post: the panel's entry projected as every surface drawing
-    /// a post from a `FeedEntry` does (`DiscoverRepository.galleryPost`), or,
+    /// a post from a `FeedEntry` does (`GalleryPost(entry:)`), or,
     /// until the post is known, what the opener seeded — the same words, the
     /// same face, so the row moves nothing when the entry lands. With the
     /// panel's counts: the like count it shows and its comment count.
@@ -21,7 +21,7 @@ extension CommentStream {
         var post: GalleryPost
         var seededAge: String?
         if let model = host.latestPost {
-            post = DiscoverRepository.galleryPost(from: model.entry)
+            post = GalleryPost(entry: model.entry)
         } else if let seed = host.seededCaption, let id = host.viewModel.postID {
             post = GalleryPost(
                 id: id, kind: .text, isRepost: false, thumbnailURL: nil, caption: seed.text, publishedAtMS: 0,

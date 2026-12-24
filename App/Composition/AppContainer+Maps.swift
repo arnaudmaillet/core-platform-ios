@@ -188,6 +188,8 @@ extension AppContainer {
             countryAccess: mapCountryAccess,
             stakePacks: stakePacks,
             profileItems: profileItems,
+            // The viewer's new post is on the map at once (#3108).
+            justPublished: justPublishedPosts,
             // A guest has no people: no favourites dock, no Friends / Following.
             isMember: { [unowned self] in self.memberGate.isMember },
             // 13–17: the map's reader is finite (#2926).

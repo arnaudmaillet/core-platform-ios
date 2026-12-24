@@ -1,5 +1,6 @@
 import AuthInterface
 import CoreModels
+import CoreStorage
 import Foundation
 import LocalStore
 import PostGrid
@@ -119,10 +120,11 @@ struct ProfileGalleryRevisitTests {
 
     private func visit(
         _ gallery: RevisitGallery, cache: ProfileCache, profiles: RevisitProfiles = RevisitProfiles(),
-        postDeleted: (@MainActor (PostID) -> Void)? = nil
+        justPublished: JustPublishedPosts? = nil, postDeleted: (@MainActor (PostID) -> Void)? = nil
     ) -> (ProfileViewModel, Shown) {
         let viewModel = ProfileViewModel(
-            repository: profiles, gallery: gallery, source: .profile(id), cache: cache, postDeleted: postDeleted
+            repository: profiles, gallery: gallery, source: .profile(id), cache: cache,
+            justPublished: justPublished, postDeleted: postDeleted
         )
         let shown = Shown()
         viewModel.onGalleryChange = { shown.snapshots.append($0) }
@@ -164,6 +166,95 @@ struct ProfileGalleryRevisitTests {
         #expect(shown.snapshots.allSatisfy { $0.activity != .loading })
         // Alive throughout: the screen holds its view model.
         withExtendedLifetime(viewModel) {}
+    }
+
+    // MARK: The author's new post (#3108)
+
+    private func published(_ raw: String, by author: String = "prof-1") -> FeedEntry {
+        let author = ProfileID(author)
+        return FeedEntry(
+            post: Post(id: PostID(raw), authorID: author, caption: raw, attachments: [], publishedAt: Date()),
+            author: AuthorSummary(id: author, handle: "ada", displayName: "Ada", avatarURL: nil)
+        )
+    }
+
+    /// At the top at once, counted from 0, and once when the server's list
+    /// comes with it.
+    @Test func aNewPostIsOnTheProfileAtOnceAndOnlyOnce() async throws {
+        let gallery = twoPages()
+        let posts = JustPublishedPosts(viewerEvents: ViewerEvents())
+        let cache = ProfileCache()
+        let (viewModel, shown) = visit(gallery, cache: cache, justPublished: posts)
+        try #require(await settle { ids(shown.snapshots.last?.activity) == ["a", "b"] })
+        let asks = await gallery.firstPageAsks
+
+        posts.add(published("someone-elses", by: "tom"))
+        posts.add(published("new"))
+
+        #expect(ids(shown.snapshots.last?.activity) == ["new", "a", "b"], "it waited for a reload")
+        #expect(await gallery.firstPageAsks == asks)
+        guard case .content(let tiles)? = shown.snapshots.last?.activity else { return }
+        #expect(tiles.first?.reactionCount == 0 && tiles.first?.commentCount == 0)
+        #expect(cache.gallery(for: id)?.authored?.posts.map(\.id.rawValue) == ["new", "a", "b"])
+
+        // The server's list does not hold it yet, then does.
+        viewModel.refresh()
+        try #require(await settle { await gallery.firstPageAsks > asks })
+        await settle()
+        #expect(ids(shown.snapshots.last?.activity) == ["new", "a", "b"], "an older list took it off")
+        await gallery.setAuthored(
+            GalleryPage(posts: [post("new", at: 70), post("a", at: 60), post("b", at: 50)], nextPageToken: "a2"),
+            for: nil
+        )
+        #expect(await settle {
+            // Ignored while one is in flight.
+            viewModel.refresh()
+            return posts.awaited(on: .gallery, by: id).isEmpty
+        })
+        #expect(await settle { ids(shown.snapshots.last?.activity) == ["new", "a", "b"] })
+    }
+
+    /// The map drops it as the grid does, before the delete is sent.
+    @Test func deletingANewPostTakesItOffTheMapTooAndUndoBringsItBack() async throws {
+        let posts = JustPublishedPosts(viewerEvents: ViewerEvents())
+        let (viewModel, shown) = visit(
+            twoPages(), cache: ProfileCache(), profiles: RevisitProfiles(relationship: .me), justPublished: posts
+        )
+        try #require(await settle { ids(shown.snapshots.last?.activity) == ["a", "b"] && viewModel.isRelationshipSettled })
+        posts.add(published("new"))
+        var pending: UndoableAction?
+        viewModel.onUndoable = { pending = $0 }
+
+        viewModel.deletePost(PostID("new"))
+        #expect(posts.awaited(on: .map).isEmpty && posts.isWithheld(PostID("new")))
+        #expect(ids(shown.snapshots.last?.activity) == ["a", "b"])
+        try #require(pending).undo()
+        #expect(posts.contains(PostID("new")))
+        #expect(await settle { ids(shown.snapshots.last?.activity) == ["new", "a", "b"] })
+    }
+
+    /// No screen of the author's was up when it was posted.
+    @Test func theNextVisitOpensOnTheNewPost() async throws {
+        let cache = ProfileCache()
+        let gallery = twoPages()
+        try await firstVisit(gallery, cache: cache)
+        let posts = JustPublishedPosts(viewerEvents: ViewerEvents())
+        posts.add(published("new"))
+
+        let (viewModel, shown) = visit(gallery, cache: cache, justPublished: posts)
+
+        #expect(ids(shown.snapshots.first?.activity) == ["new", "a", "b", "c"])
+        withExtendedLifetime(viewModel) {}
+    }
+
+    /// The gallery kept on the device has it for the next launch.
+    @Test func theKeptGalleryTakesTheNewPostOnce() async throws {
+        let cache = ProfileCache()
+        try await firstVisit(twoPages(), cache: cache)
+        cache.add([post("new", at: 70), post("a", at: 60)], to: id)
+        #expect(cache.gallery(for: id)?.authored?.posts.map(\.id.rawValue) == ["new", "a", "b", "c"])
+        cache.add([post("new", at: 70)], to: ProfileID("never-visited"))
+        #expect(cache.gallery(for: ProfileID("never-visited")) == nil, "a gallery of one post for a whole profile")
     }
 
     @Test func aRevisitRevalidatesInPlace() async throws {

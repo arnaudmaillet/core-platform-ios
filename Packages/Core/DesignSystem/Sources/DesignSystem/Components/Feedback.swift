@@ -89,17 +89,19 @@ public enum Feedback {
     ///   - source: the screen the action was taken on. The toast goes to the
     ///     topmost presented screen over it, or to `source` itself when
     ///     nothing covers it (see `host(for:)`).
+    ///   - cover: a picture in the symbol's place, for a toast about one post.
     ///   - action: one trailing action ("Retry", "View"); the toast leaves
     ///     once it has run.
     @discardableResult
     public static func success(
         _ message: String,
         symbol: String? = Kind.success.defaultSymbol,
+        cover: UIImage? = nil,
         from source: UIViewController,
         action: ToastView.Action? = nil,
         id: String? = nil
     ) -> ToastView {
-        show(.success, message, symbol: symbol, from: source, action: action, id: id)
+        show(.success, message, symbol: symbol, cover: cover, from: source, action: action, id: id)
     }
 
     /// The action did not happen: a failure-style toast and an error haptic.
@@ -123,11 +125,12 @@ public enum Feedback {
     public static func warning(
         _ message: String,
         symbol: String? = Kind.warning.defaultSymbol,
+        cover: UIImage? = nil,
         from source: UIViewController,
         action: ToastView.Action? = nil,
         id: String? = nil
     ) -> ToastView {
-        show(.warning, message, symbol: symbol, from: source, action: action, id: id)
+        show(.warning, message, symbol: symbol, cover: cover, from: source, action: action, id: id)
     }
 
     /// An action the viewer can take back (#954): a confirmation toast with
@@ -210,6 +213,7 @@ public enum Feedback {
         _ kind: Kind,
         _ message: String,
         symbol: String?,
+        cover: UIImage? = nil,
         from source: UIViewController,
         action: ToastView.Action?,
         undoable: ToastView.Undoable? = nil,
@@ -224,13 +228,13 @@ public enum Feedback {
             // The scene's overlay (#954), under the top bar of the screen in
             // view (#2143): the toast outlives the screen.
             toast = overlay.present(
-                message, symbol: symbol, style: kind.style, action: action, undoable: undoable,
+                message, symbol: symbol, cover: cover, style: kind.style, action: action, undoable: undoable,
                 id: id, isCondition: isCondition, length: length, interfaceStyle: pinnedStyle(of: host)
             )
         } else {
             // No scene to draw over (a package test host): in the screen.
             toast = ToastView.present(
-                message, symbol: symbol, style: kind.style, action: action, undoable: undoable,
+                message, symbol: symbol, cover: cover, style: kind.style, action: action, undoable: undoable,
                 id: id, isCondition: isCondition, length: length, in: host.view
             )
         }

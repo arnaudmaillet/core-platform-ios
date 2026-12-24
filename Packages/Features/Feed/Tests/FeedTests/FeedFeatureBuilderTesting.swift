@@ -28,7 +28,8 @@ extension FeedFeatureBuilder.Dependencies {
         viewHistory: PostViewHistoryStore,
         unavailablePosts: UnavailablePosts,
         savedSounds: SavedSoundStore,
-        viewerProfile: @escaping @MainActor () -> ProfileID?
+        viewerProfile: @escaping @MainActor () -> ProfileID?,
+        router: (any Router)? = nil
     ) -> Self {
         Self(
             repository: repository,
@@ -36,7 +37,7 @@ extension FeedFeatureBuilder.Dependencies {
             commentsProvider: commentsProvider,
             realtime: nil,
             composedPosts: ComposedPostChannel(),
-            router: InertFeedRouter(),
+            router: router ?? InertFeedRouter(),
             imagePipeline: imagePipeline,
             videoPlayback: videoPlayback,
             makeProfileSwitcher: { nil },

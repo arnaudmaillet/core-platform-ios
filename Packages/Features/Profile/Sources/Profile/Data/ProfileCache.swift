@@ -2,6 +2,7 @@ import AuthInterface
 import CoreModels
 import Foundation
 import LocalStore
+import PostGrid
 import ProfileData
 
 /// Last-known profiles, keyed by id — the "stale" half of stale-while-revalidate.
@@ -192,6 +193,17 @@ public final class ProfileCache {
             liked: gallery.liked
         )
         touch(id)
+        persist(id)
+    }
+
+    /// Puts posts `id` has just published (#3108) on the gallery kept for the
+    /// next visit, which may open without asking the network (`isFresh`), on
+    /// the next launch as on this one.
+    func add(_ published: [GalleryPost], to id: ProfileID) {
+        loadFromDisk(id)
+        guard let kept = entries[id]?.gallery?.authored?.posts,
+              let grown = ProfileGalleryStore.adding(published, on: kept) else { return }
+        entries[id]?.gallery?.authored?.posts = grown
         persist(id)
     }
 

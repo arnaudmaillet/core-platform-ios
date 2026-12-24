@@ -125,18 +125,26 @@ public struct PostMenuRows {
     /// ⚠️ **NEVER ITS MEDIA'S OWN ADDRESS** (#3111). It used to hand over the
     /// clip's or the picture's URL, which opened the bare file for anyone, a
     /// post its author keeps from being saved included.
-    static func shareItems(for post: GalleryPost) -> [Any] {
+    static func shareItems(for post: GalleryPost) -> [Any] { shareItems(of: post.id, caption: post.caption) }
+
+    static func shareItems(of id: PostID, caption: String) -> [Any] {
         var items: [Any] = []
-        if !post.caption.isEmpty { items.append(post.caption) }
-        if let link = AppRoute.postLink(post.id) { items.append(link) }
+        if !caption.isEmpty { items.append(caption) }
+        if let link = AppRoute.postLink(id) { items.append(link) }
         return items
     }
 
     /// The system share sheet with the post's words and its link — what the
     /// post screen shares (`SnapFeedViewController.presentShareSheet`).
     static public func presentShareSheet(for post: GalleryPost, from anchor: UIView) {
+        presentShareSheet(of: post.id, caption: post.caption, from: anchor)
+    }
+
+    /// The same, for a page that holds its post's id and words (a text post's
+    /// own page, #3108).
+    static public func presentShareSheet(of id: PostID, caption: String, from anchor: UIView) {
         guard let host = screen(of: anchor) else { return }
-        let items = shareItems(for: post)
+        let items = shareItems(of: id, caption: caption)
         guard !items.isEmpty else { return }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = anchor

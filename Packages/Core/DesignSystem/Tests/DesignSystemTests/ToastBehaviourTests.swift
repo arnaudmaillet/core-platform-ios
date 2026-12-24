@@ -52,6 +52,23 @@ struct ToastBehaviourTests {
         ToastView.present(message, symbol: nil, style: style, action: action, in: container)
     }
 
+    // MARK: - What it leads with
+
+    /// A toast about a post leads with its cover (#3108), in the glyph's place.
+    @Test func aCoverStandsWhereTheGlyphDoes() throws {
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 50)).image { $0.fill(CGRect(x: 0, y: 0, width: 40, height: 50)) }
+        try hosting { host, _ in
+            let toast = ToastView.present(
+                "Your post is live", symbol: AppSymbol.send.rawValue, cover: cover, style: .confirmation, in: host
+            )
+            host.layoutIfNeeded()
+            let badge = try #require(toast.debugMark as? ToastBadge)
+            #expect(badge.glyph.image === cover)
+            #expect(badge.bounds.size == CGSize(width: ToastBadge.side, height: ToastBadge.side))
+            #expect(badge.glyph.frame == badge.bounds, "the cover does not fill the disc")
+        }
+    }
+
     // MARK: - How long
 
     @Test func aShortConfirmationStaysFourSeconds() {
@@ -222,6 +239,16 @@ struct ToastBehaviourTests {
             #expect(shown.isAccessibilityElement)
             #expect(shown.accessibilityLabel == "Couldn't send")
             #expect(shown.accessibilityCustomActions?.map(\.name) == ["Retry", "Dismiss"])
+        }
+    }
+
+    /// An action whose word says too little out of sight has a longer name.
+    @Test func voiceOverSaysWhatTheActionDoes() {
+        hosting { container, _ in
+            let view = ToastView.Action("View", spoken: "View your post on the map") {}
+            let shown = toast("Your post is live", action: view, in: container)
+            #expect(shown.actionButton?.configuration?.title ?? shown.actionButton?.currentTitle == "View")
+            #expect(shown.accessibilityCustomActions?.map(\.name) == ["View your post on the map", "Dismiss"])
         }
     }
 

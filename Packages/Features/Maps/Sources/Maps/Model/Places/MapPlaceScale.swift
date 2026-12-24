@@ -63,7 +63,8 @@ struct MapPlaceScale: Equatable, Sendable {
 
     /// `pins` as the map draws them at this scale: a post at a point as it
     /// is; of the City posts of one city, or the Country posts of one
-    /// country, the most liked, one an author (`author`, nil when unknown),
+    /// country, the last one the viewer has just published (#3108) then the
+    /// most liked, one an author (`author`, nil when unknown),
     /// as many as a ring holds (`PlacementRingTuning.faces`): they all stand
     /// at the place's centre. The others are in the place's count and its
     /// page. `pins`' order kept. Pure.
@@ -83,7 +84,8 @@ struct MapPlaceScale: Equatable, Sendable {
     }
 
     private static func leads(_ pin: MapPin, _ other: MapPin) -> Bool {
-        pin.likeCount != other.likeCount
+        if pin.publishedRank != other.publishedRank { return pin.publishedRank ?? 0 > other.publishedRank ?? 0 }
+        return pin.likeCount != other.likeCount
             ? pin.likeCount > other.likeCount : pin.postID.rawValue < other.postID.rawValue
     }
 }

@@ -3,6 +3,7 @@ import CryptoKit
 import FeedInterface
 import CoreContracts
 import CoreNetworking
+import EntityStore
 import MediaCore
 import MediaPlayback
 import CoreModels
@@ -196,6 +197,9 @@ public protocol PostComposing: Sendable {
     /// signed-in account holds no such profile, so nothing goes out.
     func author(profile id: String?) async throws -> AuthorSummary?
 
+    /// What `author` has posted already (#3108); nil when it could not be read.
+    func earlierPosts(of author: ProfileID) async -> EarlierPosts?
+
     /// Runs the full media.v1 upload + post.v1 create/publish flow as `author`
     /// — one of the signed-in account's profiles; nil means its first — and,
     /// on success, publishes the new entry to the shared `ComposedPostChannel`
@@ -262,6 +266,9 @@ public protocol PostComposing: Sendable {
 public extension PostComposing {
     /// Composers with no account behind them (fakes): whoever they post as.
     func author(profile id: String?) async throws -> AuthorSummary? { nil }
+
+    /// Composers that read nothing back (fakes).
+    func earlierPosts(of author: ProfileID) async -> EarlierPosts? { nil }
 
     /// Composers that send no voice (fakes).
     @discardableResult
@@ -336,6 +343,11 @@ public actor PostComposer: PostComposing {
     private let composedChannel: ComposedPostChannel
     /// Makes and sends the pictures and the clips (#3107).
     private let mediaSender: PostMediaSender
+    /// The app's posts: a new one is there, whole, before any screen hears of it.
+    private let entities: any PostEntityWriting
+    /// Where the author sees their new post before the server lists it: their
+    /// profile and the map (#3108). Done before the post is said to be out.
+    private let onPublished: @Sendable (FeedEntry) async -> Void
     /// Where a published clip goes for the author's own playback (#898).
     private let publishedVideos: PublishedVideoFiles
     private let now: @Sendable () -> Date
@@ -364,6 +376,8 @@ public actor PostComposer: PostComposing {
         uploadTransport: any MediaUploadTransport,
         imagePipeline: ImagePipeline,
         composedChannel: ComposedPostChannel,
+        entities: any PostEntityWriting,
+        onPublished: @escaping @Sendable (FeedEntry) async -> Void,
         encoder: MediaEncoder = MediaEncoder(),
         videoExporter: VideoExporter = VideoExporter(),
         posterFrame: @escaping @Sendable (ExportedVideo) async -> UIImage? = {
@@ -395,6 +409,8 @@ public actor PostComposer: PostComposing {
         }
         self.imagePipeline = imagePipeline
         self.composedChannel = composedChannel
+        self.entities = entities
+        self.onPublished = onPublished
         self.publishedVideos = publishedVideos
         self.mediaSender = PostMediaSender(
             encoder: encoder, videoExporter: videoExporter, posterFrame: posterFrame,
@@ -466,26 +482,26 @@ public actor PostComposer: PostComposing {
         PublishTrace.note("creating the post")
         // ⚠️ ASKED AGAIN ONLY UNDER A KEY: the server answers with the post it
         // made, never with a second one (#795).
-        let postID = try await (idempotencyKey.isEmpty ? NetworkRetry.none : retry).run("the post's creation") {
+        let created = try await (idempotencyKey.isEmpty ? NetworkRetry.none : retry).run("the post's creation") {
             // ⚠️ THE UPLOAD TOOK A WHILE, AND ITS AUTHOR MAY HAVE SIGNED OUT (#3107):
             // under another account's session, nothing is created.
             guard try await resolveAccount(refresh: false).accountID == viewer.accountID else {
                 throw ComposeError.notAuthenticated
             }
-            let postID = try await createDraft(
+            let draft = try await createDraft(
                 profileID: viewer.author.id, caption: trimmedCaption, attachments: attachmentInputs, place: place,
                 idempotencyKey: idempotencyKey, sound: sound?.reference
             )
-            try await publishDraft(postID: postID, profileID: viewer.author.id)
-            return postID
+            try await publishDraft(postID: draft.id, profileID: viewer.author.id)
+            return draft
         }
-        PublishTrace.note("post created and published, \(postID.rawValue)")
+        PublishTrace.note("post created and published, \(created.id.rawValue)")
         progress(1)
         keepPublishedClips(exports, in: &optimisticAttachments)
 
         let entry = FeedEntry(
             post: Post(
-                id: postID,
+                id: created.id,
                 authorID: viewer.author.id,
                 caption: MentionText.shown(trimmedCaption),
                 attachments: optimisticAttachments,
@@ -493,7 +509,7 @@ public actor PostComposer: PostComposing {
                 allowsSaving: true,
                 soundReference: sound?.reference,
                 soundOrigin: sound?.origin
-            ),
+            ).with(mapPoint: created.point),
             author: viewer.author,
             likeCount: 0
         )
@@ -505,8 +521,27 @@ public actor PostComposer: PostComposing {
         for piece in sent {
             if let url = piece.attachment.thumbnailURL { imagePipeline.store(piece.face, for: url) }
         }
-        await composedChannel.publish(entry)
+        await announce(entry)
         return entry
+    }
+
+    /// The post is out: every screen may show it at once (#3108), its numbers
+    /// at 0 until a read brings the real ones.
+    private func announce(_ entry: FeedEntry) async {
+        entities.upsert([entry], tier: .recent, counts: .ifUnknown)
+        entities.mergeCounts(
+            [entry.post.id: PostCounts(likes: 0, comments: 0)], tier: .recent, freshness: .ifUnknown
+        )
+        await onPublished(entry)
+        await composedChannel.publish(entry)
+    }
+
+    public func earlierPosts(of author: ProfileID) async -> EarlierPosts? {
+        var request = Post_V1_ListPostsByProfileRequest()
+        request.profileID = author.rawValue
+        request.limit = 10
+        guard let body = await postClient.listPostsByProfile(request: request, headers: [:]).message else { return nil }
+        return EarlierPosts(newest: Set(body.posts.map { PostID($0.postID) }), hasMore: !body.nextToken.isEmpty)
     }
 
     // MARK: - Voice posts (#2209)
@@ -531,22 +566,22 @@ public actor PostComposer: PostComposing {
         // A tenth of a second, as the server keeps it.
         let duration = (voice.duration * 10).rounded() / 10
         let served = PostVoice(assetID: asset.assetID, url: asset.url, duration: duration, waveform: voice.waveform)
-        let postID = try await createDraft(
+        let created = try await createDraft(
             profileID: viewer.author.id, caption: trimmedCaption, attachments: [],
             place: place, idempotencyKey: idempotencyKey, voice: served
         )
-        try await publishDraft(postID: postID, profileID: viewer.author.id)
+        try await publishDraft(postID: created.id, profileID: viewer.author.id)
         // The author's own voice plays at once, from the take (#2209).
         let local = PostVoice(assetID: asset.assetID, url: voice.fileURL, duration: duration, waveform: voice.waveform)
         let entry = FeedEntry(
             post: Post(
-                id: postID, authorID: viewer.author.id, caption: MentionText.shown(trimmedCaption), attachments: [],
+                id: created.id, authorID: viewer.author.id, caption: MentionText.shown(trimmedCaption), attachments: [],
                 publishedAt: now(), voice: local
-            ),
+            ).with(mapPoint: created.point),
             author: viewer.author,
             likeCount: 0
         )
-        await composedChannel.publish(entry)
+        await announce(entry)
         return entry
     }
 
@@ -559,22 +594,22 @@ public actor PostComposer: PostComposing {
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         try PostRules.check(items: 0, caption: trimmedCaption)
         let viewer = try await resolveViewer(as: author)
-        let postID = try await createDraft(
+        let created = try await createDraft(
             profileID: viewer.author.id, caption: trimmedCaption, attachments: [],
             place: place, idempotencyKey: idempotencyKey, embed: embed
         )
-        try await publishDraft(postID: postID, profileID: viewer.author.id)
+        try await publishDraft(postID: created.id, profileID: viewer.author.id)
         // The card as the author's screen knew it, until the next read
         // hydrates it for whoever reads the post.
         let entry = FeedEntry(
             post: Post(
-                id: postID, authorID: viewer.author.id, caption: MentionText.shown(trimmedCaption), attachments: [],
+                id: created.id, authorID: viewer.author.id, caption: MentionText.shown(trimmedCaption), attachments: [],
                 publishedAt: now(), embed: embed
-            ),
+            ).with(mapPoint: created.point),
             author: viewer.author,
             likeCount: 0
         )
-        await composedChannel.publish(entry)
+        await announce(entry)
         return entry
     }
 
@@ -623,7 +658,7 @@ public actor PostComposer: PostComposing {
         profileID: ProfileID, caption: String, attachments: [Post_V1_MediaAttachmentInput],
         place: PostPlaceChoice, idempotencyKey: String, voice: PostVoice? = nil, embed: PostEmbed? = nil,
         sound: PostSoundReference? = nil
-    ) async throws -> PostID {
+    ) async throws -> (id: PostID, point: PostPlacePoint?) {
         var request = Post_V1_CreatePostRequest()
         request.profileID = profileID.rawValue
         request.kind = PostRules.kind(of: attachments)
@@ -638,7 +673,7 @@ public actor PostComposer: PostComposing {
         if let embed { PostEmbedWire.write(embed, to: &request) }
         // Where it stands on the map (#3100), whatever its kind: never finer
         // than the author's level and the ceilings above it.
-        await places.write(place, by: profileID, to: &request)
+        let point = await places.write(place, by: profileID, to: &request)
         // The app's own sound it is set to (#3113). ⚠️ Never a song from the
         // author's files: that one is in their video, and nobody's to claim.
         if let sound { request.audioRef = PostSoundWire.message(for: sound) }
@@ -661,7 +696,7 @@ public actor PostComposer: PostComposing {
                 response.message, errorMessage: response.error?.message, exception: response.error?.exception,
                 failure: response.error.flatMap { NetworkFailure.of($0) }
             )
-            return PostID(body.postID)
+            return (PostID(body.postID), point)
         }
     }
 

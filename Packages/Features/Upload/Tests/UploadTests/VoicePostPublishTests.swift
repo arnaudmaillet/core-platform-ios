@@ -4,6 +4,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import EntityStore
 import FeedInterface
 import Foundation
 import MediaCore
@@ -47,7 +48,7 @@ struct VoicePostPublishTests {
             authSession: Session(),
             uploadTransport: MockMediaUploadTransport(store: blobStore),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            composedChannel: ComposedPostChannel(),
+            composedChannel: ComposedPostChannel(), entities: EntityStore(), onPublished: { _ in },
             publishedVideos: PublishedVideoFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
         )
         let voice = try take()

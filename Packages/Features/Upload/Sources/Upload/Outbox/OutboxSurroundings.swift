@@ -1,5 +1,6 @@
 import CoreModels
 import CoreNetworking
+import DesignSystem
 import UIKit
 
 /// What the outbox knows of the phone around it (#3107): the network, whether
@@ -8,6 +9,11 @@ import UIKit
 protocol OutboxSurroundings: AnyObject {
     var isOnline: Bool { get }
     var isInBackground: Bool { get }
+    /// In front and answering touches: not behind the lock screen, the app
+    /// switcher or a system prompt.
+    var isActive: Bool { get }
+    /// Whether the app itself hides its screens: its own lock, a pause screen.
+    var isCovered: Bool { get }
     /// How many times the network was lost or the app was left so far. A
     /// publish that failed while it moved was cut short, not refused.
     var interruptions: Int { get }
@@ -15,7 +21,7 @@ protocol OutboxSurroundings: AnyObject {
     var onChange: (() -> Void)? { get set }
     /// Asks iOS for time to finish, or gives it back.
     func holdBackgroundTime(_ isNeeded: Bool)
-    /// Waits before a post is tried again.
+    /// Waits: before a post is tried again, or between two looks.
     func pause(_ delay: Duration) async throws
 }
 
@@ -26,6 +32,14 @@ final class AppSurroundings: OutboxSurroundings {
     private(set) var interruptions = 0
     var isOnline: Bool { connectivity.isOnline }
     var isInBackground: Bool { application.applicationState == .background }
+    var isActive: Bool { application.applicationState == .active }
+    /// Those stand in an `AppWindow` of their own, above the app's (App Lock,
+    /// the time limits).
+    var isCovered: Bool {
+        application.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).contains {
+            $0 is AppWindow && !$0.isHidden && $0.windowLevel > .normal
+        }
+    }
 
     private let connectivity: ConnectivityMonitor
     private let application = UIApplication.shared

@@ -143,6 +143,7 @@ final class ToastOverlay {
     func present(
         _ message: String,
         symbol: String?,
+        cover: UIImage? = nil,
         style: ToastView.Style,
         action: ToastView.Action? = nil,
         undoable: ToastView.Undoable? = nil,
@@ -158,7 +159,7 @@ final class ToastOverlay {
         window.isHidden = false
         window.layoutIfNeeded()
         let toast = ToastView.present(
-            message, symbol: symbol, style: style, action: action, undoable: undoable,
+            message, symbol: symbol, cover: cover, style: style, action: action, undoable: undoable,
             id: id, isCondition: isCondition, length: length, in: container, ceiling: ceiling.bottomAnchor
         )
         // ⚠️ ON THE NEXT TURN, NOT AT ONCE (filmed, 2026-11-06): a toast

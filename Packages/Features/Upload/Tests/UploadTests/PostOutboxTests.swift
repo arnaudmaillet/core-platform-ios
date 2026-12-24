@@ -53,6 +53,11 @@ struct PostOutboxTests {
             return AuthorSummary(id: ProfileID(id), handle: id, displayName: id, avatarURL: nil)
         }
 
+        /// What the server lists of anyone's posts; nil: it does not answer.
+        private var earlier: EarlierPosts?
+        func earlierPosts(of author: ProfileID) async -> EarlierPosts? { earlier }
+        func list(_ posts: EarlierPosts) { earlier = posts }
+
         func signIn(as profiles: Set<String>) { self.profiles = profiles }
         /// The publish waiting the longest gets its answer.
         func land() { answers.isEmpty ? () : answers.removeFirst().resume() }
@@ -122,7 +127,8 @@ struct PostOutboxTests {
         let drafts = PostDraftStore(name: name, scope: scope)
         let outbox = PostOutbox(
             publisher: PostPublisher(composer: composer, photoLibrary: PhotoLibrarySaver()), drafts: drafts.media,
-            makeLibrary: { [library] in library }, surroundings: phone
+            makeLibrary: { [library] in library }, surroundings: phone,
+            defaults: .forTest(name)
         )
         let said = Outcomes()
         said.observation = outbox.observeOutcomes { [weak said] in said?.all.append($0) }
@@ -148,6 +154,38 @@ struct PostOutboxTests {
         if case .failed = phase(outbox) { true } else { false }
     }
 
+    // MARK: - What lands (#3108)
+
+    /// Where it stands, and whether it is the first, go with the word that it
+    /// is live.
+    @Test func theFirstPostIsSaidOnceAndTheNextIsLikeAnyOther() async throws {
+        await composer.list(EarlierPosts(newest: [], hasMore: false))
+        let app = launch()
+        for caption in ["Hello", "Again"] {
+            #expect(await flow(app.drafts, caption).keeper.post(through: app.outbox))
+            let sent = caption == "Hello" ? 1 : 2
+            #expect(await settle { await composer.calls.count == sent })
+            await composer.land()
+            #expect(await settle { app.said.all.count == sent })
+        }
+        #expect(app.said.all == [
+            .published(.landed("post-Hello", isFirst: true)), .published(.landed("post-Again")),
+        ])
+    }
+
+    /// The phone was locked while it went out: the word waits for its author.
+    @Test func aPostThatLandsWhileAwayIsSaidOnTheWayBack() async throws {
+        let app = launch()
+        #expect(await flow(app.drafts, "Hello").keeper.post(through: app.outbox))
+        #expect(await settle { await composer.calls.count == 1 })
+        phone.isInBackground = true
+        await composer.land()
+        #expect(await settle { app.outbox.posts.isEmpty })
+        #expect(app.said.all.isEmpty, "said to nobody")
+        phone.isInBackground = false
+        #expect(await settle { app.said.all == [.published(.landed("post-Hello"))] })
+    }
+
     // MARK: - Behind the app
 
     /// The flow lets go at once, long before the answer; the draft goes with it.
@@ -164,7 +202,7 @@ struct PostOutboxTests {
         #expect(await composer.calls.first?.author == "one")
         await composer.land()
 
-        #expect(await settle { app.said.all == [.published(PostID("post-Sunday"), copyFailed: false)] })
+        #expect(await settle { app.said.all == [.published(.landed("post-Sunday"))] })
         #expect(app.outbox.posts.isEmpty)
         #expect(app.drafts.media.drafts.isEmpty)
     }
@@ -341,7 +379,7 @@ struct PostOutboxTests {
         #expect(calls[0].key == calls[1].key)
         #expect(calls[0].uploadKeys == calls[1].uploadKeys)
         await composer.landTheLast()
-        #expect(await settle { next.said.all == [.published(PostID("post-Cut"), copyFailed: false)] })
+        #expect(await settle { next.said.all == [.published(.landed("post-Cut"))] })
         withExtendedLifetime(first.outbox) {}
     }
 
@@ -431,7 +469,7 @@ struct PostOutboxTests {
         #expect(await settle { await composer.calls.count == 2 })
         await composer.land()
 
-        #expect(await settle { app.said.all == [.published(PostID("post-Flight"), copyFailed: false)] })
+        #expect(await settle { app.said.all == [.published(.landed("post-Flight"))] })
         let calls = await composer.calls
         #expect(calls[0].key == calls[1].key && calls[0].uploadKeys == calls[1].uploadKeys)
     }
@@ -654,5 +692,11 @@ struct PostOutboxTests {
         #expect(await settle { hasFailed(app.outbox) })
         #expect(await composer.calls.count == 1, "it went out under another account")
         #expect(app.outbox.posts.map(\.text) == ["Mine"])
+    }
+}
+
+private extension PublishedPost {
+    static func landed(_ id: String, isFirst: Bool = false) -> PublishedPost {
+        PublishedPost(id: PostID(id), coverURL: nil, mapPoint: nil, isFirst: isFirst, copyFailed: false)
     }
 }

@@ -156,6 +156,7 @@ struct TextPostAssembly {
             attaching: attached
         )
         composer.drafting = drafting
+        composer.commentFollows = dependencies.commentFollows
         if publisher.outlivesItsPage { composer.onLeftBehind = { publisher.pageDidClose() } }
         let navigation = UINavigationController(rootViewController: composer)
         navigation.adoptSheet()

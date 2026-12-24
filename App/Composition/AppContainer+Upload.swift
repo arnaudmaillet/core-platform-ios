@@ -88,7 +88,7 @@ extension AppContainer {
     /// drafts, behind whatever the viewer is doing (#3107).
     func makePostOutbox() -> PostOutbox {
         PostOutbox(
-            composer: postComposer, drafts: postDraftStore,
+            composer: postComposer, drafts: postDraftStore, justPublished: justPublishedPosts,
             fakeLibraryClips: Self.fakeLibraryClips, connectivity: .shared
         )
     }
@@ -172,6 +172,10 @@ extension AppContainer {
                 uploadTransport: uploadTransport,
                 imagePipeline: imagePipeline,
                 composedChannel: composedPostChannel,
+                entities: entityStore,
+                onPublished: { [justPublishedPosts, storageScope] entry in
+                    await justPublishedPosts.add(entry, viewedBy: storageScope.owner)
+                },
                 // The author's just-published clips (#898): the app's one.
                 publishedVideos: publishedVideos,
                 // A call cut short costs no upload (#3107).

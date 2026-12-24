@@ -92,7 +92,7 @@ struct PostStandingLeakTests {
         #expect(FeedLocalCache.postView(from: entry.post).moderation == .unspecified)
         let json = String(decoding: try JSONEncoder().encode(entry), as: UTF8.self).lowercased()
         #expect(!json.contains("limited") && !json.contains("standing") && !json.contains("moderation"))
-        #expect(!String(describing: DiscoverRepository.galleryPost(from: entry)).lowercased().contains("standing"))
+        #expect(!String(describing: GalleryPost(entry: entry)).lowercased().contains("standing"))
     }
 
     /// The decision is reversed while the app is open: the next read takes the

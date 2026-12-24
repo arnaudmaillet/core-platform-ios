@@ -5,6 +5,7 @@ import MediaCore
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import EntityStore
 import Foundation
 import MediaCoreFixtures
 import Testing
@@ -41,7 +42,7 @@ struct MentionRefusalTests {
             viewer: nil,
             uploadTransport: MockMediaUploadTransport(store: blobStore, faults: faults),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            composedChannel: ComposedPostChannel(),
+            composedChannel: ComposedPostChannel(), entities: EntityStore(), onPublished: { _ in },
             publishedVideos: PublishedVideoFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
         )
     }

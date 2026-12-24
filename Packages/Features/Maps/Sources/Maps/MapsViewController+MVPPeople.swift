@@ -33,6 +33,8 @@ final class MapMVPState {
     var openingTouches = 0
     /// The opening's wait for the viewer's place.
     var ownAreaWait: Task<Void, Never>?
+    /// A post the map is being taken to (#3108, `showPost`).
+    var postShowing = MapPostShowingState()
     /// The reader open from the map (#2926).
     var reader: MapReaderSession?
     /// Whether the viewer is 13–17 (#2926): their reader is finite.

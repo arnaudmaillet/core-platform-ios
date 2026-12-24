@@ -1,5 +1,6 @@
 import CoreLocation
 import CoreModels
+import UIKit
 
 /// What the preview's map frames for a choice (#3102): the scale the post is
 /// seen at, and where its face stands — the very point others receive. Pure.
@@ -26,11 +27,49 @@ struct PostPlaceScene: Equatable {
             let code = areas.country(latitude: place.latitude, longitude: place.longitude)?.countryCode
             return PostPlaceScene(region: code.flatMap(bounds) ?? world, point: nil)
         }
-        if level == .country, let region = point.area?.countryCode.flatMap(bounds) {
-            return PostPlaceScene(region: region, point: point)
-        }
+        return PostPlaceScene(region: region(around: point, bounds: bounds), point: point)
+    }
+
+    /// What frames a published post's point: its country, or its point at the
+    /// scale its level is shown at.
+    static func region(
+        around point: PostPlacePoint,
+        bounds: (_ countryCode: String) -> MapRegion? = { CountryAtlas.shared.country(code: $0).map(region(of:)) }
+    ) -> MapRegion {
+        if point.level == .country, let region = point.area?.countryCode.flatMap(bounds) { return region }
         let centre = CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude)
-        return PostPlaceScene(region: MapRegion(center: centre, span: square(span(level))), point: point)
+        return MapRegion(center: centre, span: square(span(point.level)))
+    }
+
+    /// What the map shows to look at a published post (#3108): its point on
+    /// the reticle — the middle of what `insets`, the chrome's, leave of a
+    /// view of `size` — at the scale its level is shown at, wider when the map
+    /// asks for more to show it (`MapPlaceScale`).
+    static func frame(around point: PostPlacePoint, size: CGSize, insets: UIEdgeInsets) -> MapRect {
+        let whole = MapboxCameraMath.rect(of: region(around: point))
+        let centre = MapPoint(CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude))
+        var wider = 1.0
+        while true {
+            let (width, height) = (whole.width * wider, whole.height * wider)
+            let frame = MapRect(x: centre.x - width / 2, y: centre.y - height / 2, width: width, height: height)
+                .fitting(in: size, insets: insets)
+            if wider > 8 || shows(point.level, in: frame) { return frame }
+            wider *= 1.25
+        }
+    }
+
+    private static func shows(_ level: PostPlacePrecision, in frame: MapRect) -> Bool {
+        let top = MapPoint(x: frame.midX, y: frame.minY).coordinate.latitude
+        let bottom = MapPoint(x: frame.midX, y: frame.maxY).coordinate.latitude
+        var scale = MapPlaceScale()
+        scale.follow(latitudeSpan: top - bottom)
+        return scale.shows(level)
+    }
+
+    /// Whether the map, showing `now`, flies to `frame`: the face is out of
+    /// view, or seen from farther out. Never out from a face in view.
+    static func flies(to frame: MapRect, from now: MapRect, isInView: Bool) -> Bool {
+        !isInView || now.width > frame.width * 1.1
     }
 
     /// The least a country is framed at, in degrees of latitude: past the

@@ -131,6 +131,15 @@ public struct MapPin: Sendable, Equatable, Identifiable {
     /// The city or the country it stands for, at City and Country level.
     public let area: PostPlaceArea?
 
+    /// The viewer published it from here since the app opened (#3108). With
+    /// no like yet it would rank last and stand behind the others' posts: it
+    /// goes first instead, for its author to see it, and its face lands once
+    /// (`MapFaceRecord.landing`). The newest has the highest rank: of two
+    /// published at the same place, it is the one seen. Nil: any other post.
+    public private(set) var publishedRank: Int?
+
+    public var isJustPublished: Bool { publishedRank != nil }
+
     /// Whether this marker shows a symbol instead of a cover image.
     public var isText: Bool { kind == .text }
 
@@ -244,6 +253,13 @@ public struct MapPin: Sendable, Equatable, Identifiable {
             hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01B3
         }
         return Int(hash % 997)
+    }
+
+    /// The same pin as one the viewer has just published, or not (nil).
+    func justPublished(_ rank: Int?) -> MapPin {
+        var copy = self
+        copy.publishedRank = rank
+        return copy
     }
 
     /// The same pin carrying its counter projection — the hydration seam

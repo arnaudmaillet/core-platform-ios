@@ -4,6 +4,7 @@ import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
 import CoreStorage
+import EntityStore
 import Foundation
 import MediaCore
 import MediaCoreFixtures
@@ -80,7 +81,8 @@ struct OutboxRealComposerTests {
             postClient: Post_V1_PostServiceClient(client: client),
             profileClient: Profile_V1_ProfileServiceClient(client: client),
             authSession: Session(), uploadTransport: transport,
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), composedChannel: ComposedPostChannel(),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+            composedChannel: ComposedPostChannel(), entities: EntityStore(), onPublished: { _ in },
             publishedVideos: PublishedVideoFiles(
                 root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
             )
@@ -91,11 +93,11 @@ struct OutboxRealComposerTests {
         let drafts = PostDraftStore.forTest(scope: StorageScope(owner: .member(account: "acc", profile: nil)))
         let outbox = PostOutbox(
             publisher: PostPublisher(composer: composer, photoLibrary: PhotoLibrarySaver()), drafts: drafts.media,
-            makeLibrary: { library }, surroundings: FakeSurroundings()
+            makeLibrary: { library }, surroundings: FakeSurroundings(), defaults: .forTest()
         )
         var published: [PostID] = []
         let observation = outbox.observeOutcomes { outcome in
-            if case .published(let id, _) = outcome { published.append(id) }
+            if case .published(let post) = outcome { published.append(post.id) }
         }
         defer { withExtendedLifetime(observation) {} }
         let flow = MediaPostFlow(library: library, work: drafts.media.begin(), places: FakePlaceChoosers())

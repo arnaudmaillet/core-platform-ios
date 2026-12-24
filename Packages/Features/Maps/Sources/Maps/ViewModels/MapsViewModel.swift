@@ -1,5 +1,6 @@
 import CoreModels
 import CoreNetworking
+import CoreStorage
 import Foundation
 import LaunchArguments
 import LocalStore
@@ -26,6 +27,13 @@ public final class MapsViewModel {
     /// start puts on the map before the first answer. Nil keeps the map in
     /// memory only (tests, previews).
     private let localCache: MapPinsLocalCache?
+
+    /// The viewer's posts the tiles have yet to hold (#3108): on the map at
+    /// once, where they are and when what the map shows would hold them.
+    private let justPublished: JustPublishedPosts?
+    private var publishedObservation: StoreObservation?
+    /// A post was published, before its pin is among the map's.
+    var onPublished: (() -> Void)?
 
     /// Authoritative id → pin state; the diff is computed against this.
     private var pins: [PostID: MapPin] = [:]
@@ -101,11 +109,39 @@ public final class MapsViewModel {
     init(
         repository: any GeoDiscoveryProviding,
         decorate: @escaping ([MapPin]) -> [MapPin] = { $0 },
-        localCache: MapPinsLocalCache?
+        localCache: MapPinsLocalCache?,
+        justPublished: JustPublishedPosts? = nil
     ) {
         self.repository = repository
         self.decorate = decorate
         self.localCache = localCache
+        self.justPublished = justPublished
+        publishedObservation = justPublished?.observe { [weak self] in self?.publishedChanged() }
+    }
+
+    // MARK: - The viewer's new posts (#3108)
+
+    /// One was published, or deleted. The answers kept are from before it.
+    private func publishedChanged() {
+        answers.removeAll()
+        if justPublished?.awaited(on: .map).isEmpty == false { onPublished?() }
+        apply(Array(pins.values))
+    }
+
+    /// `incoming` with the viewer's new posts in it, once each: the tile's
+    /// own pin when it holds one already. One deleted here goes, whichever
+    /// answer holds it.
+    private func withPublished(_ incoming: [MapPin]) -> [MapPin] {
+        guard let justPublished else { return incoming }
+        let held = incoming.filter {
+            !justPublished.isWithheld($0.postID) && (!$0.isJustPublished || justPublished.contains($0.postID))
+        }
+        let known = Set(held.map(\.postID))
+        let awaited = justPublished.awaited(on: .map).filter { entry in
+            !known.contains(entry.post.id) && activeFilter?.holds(entry.author.id) != false
+        }
+        let new = decorate(awaited.compactMap(MapPin.init(published:)).filter { lastViewport?.contains($0) == true })
+        return (held + new).map { $0.justPublished(justPublished.rank(of: $0.postID)) }
     }
 
     /// Puts the pins of the last viewports back on the map (#893): what the
@@ -192,6 +228,9 @@ public final class MapsViewModel {
         // A level already seen shows its faces at once; the query refreshes.
         if filter == nil, let seen = answers.pins(for: viewport) {
             apply(decorate(seen))
+        } else if justPublished?.awaited(on: .map).isEmpty == false {
+            // The viewer's new post does not wait for the answer.
+            apply(Array(pins.values))
         }
         #if DEBUG
         MapZoomTimeline.mark("query sent", "z=\(viewport.zoomLevel)")
@@ -249,6 +288,7 @@ public final class MapsViewModel {
                 FileHandle.standardError.write(Data(line.utf8))
             }
             #endif
+            self.justPublished?.answered(result.pins.map(\.postID), on: .map)
             self.shownPeriod = result.period
             self.apply(pins)
             self.onTileCount?(result.tileCount)
@@ -285,7 +325,7 @@ public final class MapsViewModel {
 
     /// Reconciles the authoritative state with `incoming` and emits the diff.
     private func apply(_ incoming: [MapPin]) {
-        let diff = MapAnnotationDiffer.diff(from: pins, to: incoming)
+        let diff = MapAnnotationDiffer.diff(from: pins, to: withPublished(incoming))
         guard !diff.isEmpty else { return }
         for pin in diff.removed { pins[pin.postID] = nil }
         for pin in diff.added { pins[pin.postID] = pin }

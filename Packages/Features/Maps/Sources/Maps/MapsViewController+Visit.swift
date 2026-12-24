@@ -33,7 +33,8 @@ extension MapsViewController {
         guard let visits = mvp.visits, MapVisitOpening.startsNewVisit(away: visits.away(at: now)),
               let opening = beginVisit(at: now, isLaunch: false) else { return }
         if let seenPeople { rowFeed.lastVisit = seenPeople.startVisit(at: now) }
-        guard opening.opensOnOwnArea, !isGuestLocked else { return }
+        // Come for a post (#3108): the map is on its way to it.
+        guard opening.opensOnOwnArea, !isGuestLocked, mvp.postShowing.task == nil else { return }
         if let region = opening.region(here: locator?.currentPlace, neighbourhood: Self.defaultRegion.span),
            MapVisitOpening.moves(from: canvas.region, to: region) {
             canvas.setRegion(region, animated: false)

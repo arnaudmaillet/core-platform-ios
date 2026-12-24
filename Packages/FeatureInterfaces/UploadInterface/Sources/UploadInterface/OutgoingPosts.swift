@@ -46,13 +46,36 @@ public struct OutgoingPost: Equatable, Sendable, Identifiable {
     }
 }
 
+/// A post that has just gone out: what is said of it, and where it is opened
+/// from (#3108).
+public struct PublishedPost: Equatable, Sendable {
+    public let id: PostID
+    /// Its cover, already in the image pipeline; nil for words and a voice.
+    public let coverURL: URL?
+    /// Where it stands on the map, at its level; nil off the map.
+    public let mapPoint: PostPlacePoint?
+    /// Its author's first post ever, as far as is known when it lands.
+    public let isFirst: Bool
+    /// The post is up, but the copy its author asked for could not be kept in
+    /// Photos.
+    public let copyFailed: Bool
+
+    public init(id: PostID, coverURL: URL?, mapPoint: PostPlacePoint?, isFirst: Bool, copyFailed: Bool) {
+        self.id = id
+        self.coverURL = coverURL
+        self.mapPoint = mapPoint
+        self.isFirst = isFirst
+        self.copyFailed = copyFailed
+    }
+}
+
 /// What there is to say about a post's publish.
 public enum OutgoingPostOutcome: Equatable, Sendable {
     /// It was posted with no network, and waits for one.
     case waiting(id: String)
-    /// `copyFailed`: the post is up, but the copy its author asked for could
-    /// not be kept in Photos.
-    case published(PostID, copyFailed: Bool)
+    /// It is out. Said once the viewer is back when it went out with the app
+    /// away: the latest alone, or the first post ever if it is one of them.
+    case published(PublishedPost)
     /// It is in the drafts, with the reason, and `retry(_:)` sends it again
     /// where that can help (`OutgoingPost.canRetry`).
     case failed(id: String)

@@ -739,6 +739,7 @@ final class PostDetailViewController: UIViewController {
         // Retained for the caption row: the stream's first item renders from
         // this, and a re-render must not have to go back to the view model.
         let hadCaption = latestPost?.hasCaption == true
+        let reworded = latestPost.map { $0.caption != model.caption } ?? false
         latestPost = model
         for stream in streams where model.hasCaption != hadCaption || stream.hasAppliedStream {
             // The apply that FIRST introduces the caption row lands without
@@ -753,13 +754,12 @@ final class PostDetailViewController: UIViewController {
             // `.light` at every step. The appearance was never wrong — the
             // row was being faded in.
             //
-            // There is nothing to animate FROM in any case: the caption is
-            // the post's own content arriving, exactly like the cold load
-            // the first apply already lands unanimated.
+            // Nor is there anything to animate from: the post's own content.
             stream.applyStream(animated: Self.animatesStreamApply(
                 hasAppliedStream: stream.hasAppliedStream,
                 introducesCaption: model.hasCaption && !hadCaption
             ))
+            if reworded { stream.reconfigureCaption() } // Same row, new words (#3108).
         }
     }
 

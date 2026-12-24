@@ -124,31 +124,6 @@ import UIKit
 @MainActor
 public final class ToastView: UIView {
 
-    /// The ink a toast's glyph is drawn in: a glyph with a colour of its own
-    /// keeps it — the Points heart its pink, the saved star its gold (#1190:
-    /// a like's toast drew its heart in the label's ink) — on a toast that
-    /// says things went well; any other glyph takes the style's ink.
-    /// The leading disc's fill and its glyph's ink (`ToastBadge`): the
-    /// glyph's own colour where it has one, else the style's — the app's
-    /// primary for what went well.
-    static func badgeColours(symbol: String, style: Style) -> (fill: UIColor, ink: UIColor) {
-        switch style {
-        case .failure: return (.systemRed, .white)
-        case .warning: return (Warning.glyphTint, .black)
-        case .confirmation, .loading:
-            let own = glyphTint(symbol: symbol, style: style)
-            return own == style.glyphTint ? (Palette.primaryFill, Palette.onPrimary) : (own, .white)
-        }
-    }
-
-    static func glyphTint(symbol: String, style: Style) -> UIColor {
-        guard style == .confirmation else { return style.glyphTint }
-        switch symbol {
-        case LikesSymbol.glyph: return LikesSymbol.tint
-        case SaveStar.glyph: return SaveStar.tint
-        default: return style.glyphTint
-        }
-    }
     enum Metrics {
         /// Gap between the capsule and the anchor it hangs from (#2143).
         static let topGap: CGFloat = Spacing.sm
@@ -242,14 +217,14 @@ public final class ToastView: UIView {
         }
     }
 
-    /// The trailing action ("Retry", "View"): its title, and what it does.
+    /// The trailing action ("Retry", "View"): its title — VoiceOver's, `spoken` — and what it does.
     /// The toast leaves once it has run.
     public struct Action {
-        public let title: String
+        public let title, spoken: String
         public let handler: @MainActor () -> Void
 
-        public init(_ title: String, handler: @escaping @MainActor () -> Void) {
-            self.title = title
+        public init(_ title: String, spoken: String? = nil, handler: @escaping @MainActor () -> Void) {
+            (self.title, self.spoken) = (title, spoken ?? title)
             self.handler = handler
         }
     }
@@ -285,6 +260,8 @@ public final class ToastView: UIView {
     struct Content {
         var message: String
         var symbol: String?
+        /// A picture in the glyph's place: the cover of the post it is about.
+        var cover: UIImage?
         var style: Style
         var action: Action?
         var undoable: Undoable?
@@ -298,12 +275,13 @@ public final class ToastView: UIView {
         var isCondition = false
 
         init(
-            message: String, symbol: String?, style: Style, action: Action?,
+            message: String, symbol: String?, cover: UIImage? = nil, style: Style, action: Action?,
             undoable: Undoable?, id: String?, isCondition: Bool = false, length: Length = .standard
         ) {
             self.isCondition = isCondition
             self.message = message
             self.symbol = symbol
+            self.cover = cover
             self.style = style
             // Undo IS the toast's action: the trailing control, a tap on the
             // bubble, and VoiceOver's custom action.
@@ -455,6 +433,7 @@ public final class ToastView: UIView {
     static func present(
         _ message: String,
         symbol: String?,
+        cover: UIImage? = nil,
         style: Style,
         action: Action? = nil,
         undoable: Undoable? = nil,
@@ -465,7 +444,7 @@ public final class ToastView: UIView {
         ceiling: NSLayoutYAxisAnchor? = nil
     ) -> ToastView {
         let content = Content(
-            message: message, symbol: symbol, style: style, action: action,
+            message: message, symbol: symbol, cover: cover, style: style, action: action,
             undoable: undoable, id: id, isCondition: isCondition, length: length
         )
         let shown = stack(in: container)
@@ -1361,9 +1340,8 @@ public final class ToastView: UIView {
             let spinner = AppLoaderView(size: .medium)
             spinner.startAnimating()
             arranged.append(spinner)
-        } else if let symbol = content.symbol, let image = Self.markGlyph(symbol) {
-            let colours = Self.badgeColours(symbol: symbol, style: content.style)
-            arranged.append(ToastBadge(image: image, fill: colours.fill, ink: colours.ink))
+        } else if let badge = Self.badge(of: content) {
+            arranged.append(badge)
             leadsWithDisc = true
         }
         arranged.append(texts)
@@ -1409,7 +1387,7 @@ public final class ToastView: UIView {
         accessibilityLabel = content.message
         var actions: [UIAccessibilityCustomAction] = []
         if let action = content.action {
-            actions.append(UIAccessibilityCustomAction(name: action.title) { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: action.spoken) { [weak self] _ in
                 self?.runAction()
                 return true
             })

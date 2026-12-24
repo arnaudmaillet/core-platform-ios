@@ -25,14 +25,18 @@ struct MapScreenReturnTests {
         func playableURL(for url: URL) async throws -> URL { url }
     }
 
-    private static func screen(_ canvas: FakeMapCanvas) throws -> MapsViewController {
+    static func screen(
+        _ canvas: FakeMapCanvas, justPublished: JustPublishedPosts? = nil
+    ) throws -> MapsViewController {
         let home = MapLoadJourney.home
         let pins = MapLoadRig.field("home", around: home, zoom: 13, rows: 6, columns: 4)
         let defaults = try #require(UserDefaults(suiteName: "MapScreenReturnTests-\(UUID().uuidString)"))
         canvas.visibleRect = MapboxCameraMath.visibleRect(center: home, zoom: 13, size: canvas.view.bounds.size)
         canvas.region = MapRegion(center: home, span: MapSpan(latitudeDelta: 0.05, longitudeDelta: 0.05))
         return MapsViewController(
-            viewModel: MapsViewModel(repository: Posts(pins: pins)), rowPeople: MapRowFeedTests.Source([]),
+            viewModel: MapsViewModel(
+                repository: Posts(pins: pins), localCache: nil, justPublished: justPublished
+            ), rowPeople: MapRowFeedTests.Source([]),
             followEvents: nil, favorites: MapFavoritesStore(defaults: defaults, scope: StorageScope()),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             videoPlayback: VideoPlaybackController(source: NoClip(), poolSize: 1, capacity: 1),
