@@ -1,4 +1,6 @@
+import CoreNavigation
 import Testing
+import UIKit
 @testable import Maps
 
 // The locked guest map (#564).
@@ -46,6 +48,17 @@ struct GuestMapLockTests {
         // country band (`MapDepthClamp`).
         #expect(MapsViewController.mapIsInteractive(inert: false, guestLocked: true))
         #expect(!MapsViewController.mapIsInteractive(inert: true, guestLocked: true))
+    }
+
+    /// The "+" keeps its colour while a post opens or closes (#3139); the
+    /// bell and search are switched off with the map.
+    @Test func onlyTheCreateItemStaysEnabledWhileAPostMoves() {
+        let create = UIBarButtonItem(), search = UIBarButtonItem()
+        create.identifier = CreateBarItem.identifier
+        search.identifier = "explore.search"
+        #expect(MapsViewController.staysEnabled(create))
+        #expect(!MapsViewController.staysEnabled(search))
+        #expect(!MapsViewController.staysEnabled(UIBarButtonItem()))
     }
 
     /// The guest without location's way out is the bar's "Allow location"

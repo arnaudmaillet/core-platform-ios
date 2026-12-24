@@ -23,7 +23,7 @@ final class HomeTabCoordinator: TabCoordinator {
 
     private let container: AppContainer
     private let notificationsButtonItem: UIBarButtonItem
-    /// The "+" (a member's) or Sign in (a guest's), just inboard of search
+    /// The "+" (a member's) or Sign in (a guest's), at the screen's edge
     /// (#2489). Built by the shell, which opens what it offers.
     private let createItem: CreateBarItem
     /// The trailing group, handed to the bar only when its list changes (R3).
@@ -87,8 +87,8 @@ final class HomeTabCoordinator: TabCoordinator {
         // The avatar that used to sit to its right is gone: Profile is a root
         // tab now, and two entry points to one destination is one too many.
         // ⚠️ THE BELL MOVED TO THE LEADING EDGE. The balance that stood
-        // inboard of the search went (#2336), and the tab bar's "+" came in
-        // its place (#2489): the header reads `[bell] … [+][search]`.
+        // inboard of the search went (#2336), and the tab bar's "+" came to
+        // the bar (#2489): the header reads `[bell] … (search) (+)` (#3139).
         // ⚠️ NO TITLE IN THE BAR. "Maps" (the tab's name then; "Home" now)
         // was written here for a while (the controller is navigation-agnostic,
         // so the coordinator was the one place to write it); it went with For
@@ -108,8 +108,8 @@ final class HomeTabCoordinator: TabCoordinator {
         // Profile tab's badge presents the sheet at launch (#2455).
     }
 
-    /// The header for the viewer now: a member's `[bell] … [+][search]`, a
-    /// guest's `… [Sign in][search]` (#1146, the owner 2026-10-14: no bell
+    /// The header for the viewer now: a member's `[bell] … (search) (+)`, a
+    /// guest's `… (search) (Sign in)` (#1146, the owner 2026-10-14: no bell
     /// for a guest; #2489: the "+" and Sign in). No balance for either
     /// (#2336). Run at start and on every sign-up and sign-out, so the items
     /// come and go without a relaunch.
@@ -133,8 +133,8 @@ final class HomeTabCoordinator: TabCoordinator {
     private func applyBarItems() {
         guard let map = mapViewController else { return }
         let isMember = container.memberGate.isMember
-        // ⚠️ `[0]` IS THE SCREEN EDGE: search holds the corner, the "+" (or
-        // a guest's Sign in) just inboard (#2489) — the same item, re-dressed
+        // ⚠️ `[0]` IS THE SCREEN EDGE: the "+" (or a guest's Sign in) holds
+        // the corner, search just inboard (#3139) — the same item, re-dressed
         // in place on a sign-in or a sign-out, so the list does not change
         // and the bar is not handed it again. No balance on the map (#2336).
         // No Shop door (#1494, the owner 2026-10-21): the Rewards sheet's
@@ -142,7 +142,7 @@ final class HomeTabCoordinator: TabCoordinator {
         createItem.showSignIn(!isMember)
         trailingItems.apply(trailing: createItem.trailingGroup(search: searchButtonItem), to: map, animated: false)
         guard isMember else {
-            // `[Allow location] … [Sign in][search]` while the guest's location is not
+            // `[Allow location] … (search) (Sign in)` while the guest's location is not
             // allowed (#1907); the leading slot is empty otherwise.
             let offering = map as? any GuestLocationOffering
             let items = offering?.offersGuestLocation == true ? [allowLocationItem(for: offering)] : []

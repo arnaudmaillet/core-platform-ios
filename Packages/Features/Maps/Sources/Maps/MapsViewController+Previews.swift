@@ -31,13 +31,23 @@ extension MapsViewController {
     /// The map's own bar items go with it: they sit ABOVE the transition
     /// container, so neither the hero's shield nor the reveal's host covers
     /// them, and the bell pushes onto the very stack the flight is animating.
+    /// All but the "+" (`staysEnabled`).
     func applyMapInteraction() {
         let inert = openGate.mapIsInert
         // The guest lock rides the SAME write (#564): two writers of one
         // property would undo each other.
         mapView.isUserInteractionEnabled = Self.mapIsInteractive(inert: inert, guestLocked: isGuestLocked)
         navigationItem.leftBarButtonItems?.forEach { $0.isEnabled = !inert }
-        navigationItem.rightBarButtonItems?.forEach { $0.isEnabled = !inert }
+        navigationItem.rightBarButtonItems?.forEach { $0.isEnabled = !inert || Self.staysEnabled($0) }
+    }
+
+    /// The "+" (a guest's Sign in) keeps its colour while a post opens or
+    /// closes (#3139): a prominent item switched off turns grey, and it came
+    /// back grey for about a second at every close, then jumped to pink. It
+    /// needs no lock: what it opens is presented over the tab bar, never
+    /// pushed onto the stack the flight animates.
+    static func staysEnabled(_ item: UIBarButtonItem) -> Bool {
+        item.identifier == CreateBarItem.identifier
     }
 
     /// Warms the visible posts' data, the top three's first: the heard face

@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import CoreNavigation
 
-/// The "+" in Explore's top bar (#2489): just inboard of search, a menu
+/// The "+" in the map's top bar (#2489, #3139): at the screen's edge, a menu
 /// whose rows open their destination, and a guest's Sign in in its place —
 /// the same item, re-dressed in place.
 @MainActor
@@ -48,7 +48,8 @@ struct CreateBarItemTests {
         #expect(create.item.identifier == CreateBarItem.identifier)
         #expect(create.item.accessibilityLabel == "Create")
         #expect(create.item.primaryAction == nil)
-        #expect(create.item.style == .plain)
+        #expect(create.item.style == .prominent, "the screen's one primary action (#3139)")
+        #expect(create.item.tintColor == Palette.prominentGlassTint)
         let titles = create.item.menu?.children.map(\.title)
         #expect(titles == ["Camera", "Upload Media", "Text Post"])
     }
@@ -104,14 +105,14 @@ struct CreateBarItemTests {
         #expect(create.item.menu?.children.first?.title == "Continue your post?")
     }
 
-    /// `[0]` is the screen edge: search there, the "+" just inboard.
-    @Test func theItemStandsJustBeforeSearch() {
+    /// `[0]` is the screen edge: the "+" there, search just inboard (#3139).
+    @Test func theItemHoldsTheEdgeAndSearchStandsInboard() {
         let (create, _) = make()
         let search = makeSearch()
         let group = create.trailingGroup(search: search)
         #expect(group.count == 2)
-        #expect(group.first === search)
-        #expect(group.last === create.item)
+        #expect(group.first === create.item)
+        #expect(group.last === search)
     }
 
     /// Two bubbles, never one shared platter (#3093): a member's "+" and a
@@ -155,12 +156,51 @@ struct CreateBarItemTests {
         let item = create.item
         create.showSignIn(true)
         #expect(create.item === item)
+        #expect(create.item.style == .prominent && create.item.tintColor == Palette.prominentGlassTint)
         create.showSignIn(false)
         #expect(create.item === item)
         #expect(create.item.menu?.children.count == 3)
         #expect(create.item.primaryAction == nil)
-        #expect(create.item.style == .plain)
+        #expect(create.item.style == .prominent && create.item.tintColor == Palette.prominentGlassTint)
         #expect(create.item.accessibilityLabel == "Create")
         #expect(create.item.image != nil)
+    }
+
+    /// The pink that covers what a menu closed early leaves in tinted glass:
+    /// in the light appearance only, where the glass is as opaque as it.
+    @Test func thePlusCarriesItsPinkInLightOnly() throws {
+        let light = try picture(.light), dark = try picture(.dark)
+        for image in [CreateBarPicture.image, light, dark] {
+            #expect(image.size == CGSize(width: 44, height: 44), "the bubble would grow with it: \(image.size)")
+        }
+        #expect(light.renderingMode == .alwaysOriginal && dark.renderingMode == .alwaysOriginal)
+        #expect(light.size == dark.size && light.alignmentRectInsets == dark.alignmentRectInsets, "the plus must not move")
+        // Beside the plus, inside the leftover; then the bubble's own edge.
+        #expect(try alpha(of: light, x: 0.32, y: 0.32) > 0.99)
+        #expect(try alpha(of: dark, x: 0.32, y: 0.32) == 0)
+        #expect(try alpha(of: light, x: 0.5, y: 0.01) < 0.2, "an edge would show on the glass")
+        // The plus itself, in both.
+        #expect(try alpha(of: light, x: 0.5, y: 0.5) > 0.9)
+        #expect(try alpha(of: dark, x: 0.5, y: 0.5) > 0.9)
+    }
+
+    /// As a view in a window of that appearance gets it.
+    private func picture(_ style: UIUserInterfaceStyle) throws -> UIImage {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.overrideUserInterfaceStyle = style
+        window.updateTraitsIfNeeded()
+        return try #require(CreateBarPicture.image.imageAsset?.image(with: window.traitCollection))
+    }
+
+    private func alpha(of image: UIImage, x: CGFloat, y: CGFloat) throws -> CGFloat {
+        let picture = try #require(image.cgImage)
+        var pixel: [UInt8] = [0, 0, 0, 0]
+        let context = try #require(CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let width = CGFloat(picture.width), height = CGFloat(picture.height)
+        context.draw(picture, in: CGRect(x: -x * width, y: -(1 - y) * height, width: width, height: height))
+        return CGFloat(pixel[3]) / 255
     }
 }
