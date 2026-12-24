@@ -13,8 +13,12 @@ protocol MapMarkerDressing: UIView {
     /// Whether the marker is showing a picture of its post — a sheet, a cover,
     /// or a face that needs neither.
     var isDressed: Bool { get }
-    /// Fired once, the first time `isDressed` becomes true after a `configure`.
-    var onDressed: (() -> Void)? { get set }
+    /// Told each time a picture LANDS on the marker after its `configure`, or
+    /// a face fails and its glyph is back: a cover, a preview sheet, an icon
+    /// or an author's face, whether the marker was dressed before it or not.
+    /// However late (#3149): the store watches a marker for a time, and draws
+    /// what lands after it because it is told.
+    var onPictureChange: (() -> Void)? { get set }
 }
 
 /// A lone pin's marker, as it is drawn: the post's `thumbnail_url` as a small
@@ -76,15 +80,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
         return card.wornPreview != nil || card.imageView.image != nil
     }
 
-    var onDressed: (() -> Void)?
-
-    /// Called at the end of every path that can dress the card. Fires at most
-    /// once per `configure`, and only when there is something to see.
-    private func reportDressed() {
-        guard isDressed, let report = onDressed else { return }
-        onDressed = nil
-        report()
-    }
+    var onPictureChange: (() -> Void)?
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
@@ -96,7 +92,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
         applyFace(.media)
         // No marker moves on the calm map (#2599, #2610).
         MapCalmMotion.still(card)
-        card.coverSlot.onChange = { [weak self] _ in self?.reportDressed() }
+        card.coverSlot.onChange = { [weak self] _ in self?.onPictureChange?() }
     }
 
     @available(*, unavailable)
@@ -189,7 +185,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
                     guard let art = try? await previewCatalog.art(for: sheetID) else { return }
                     guard let self, self.representedID == id else { return }
                     self.card.setPreviewSheet((art, phase))
-                    self.reportDressed()
+                    self.onPictureChange?()
                 }
             }
         }
@@ -212,6 +208,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
                 guard let art = try? await iconCatalog.art(for: iconID) else { return }
                 guard let self, self.representedID == id else { return }
                 self.applyIconArt((art, phase))
+                self.onPictureChange?()
             }
             // No `return`: an icon pin IS a text post, so it falls through to
             // the author load below — the FLOOR the card shows while the
@@ -222,7 +219,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
         // the pin knows one (`dev/issues/BACKEND_MAP_PIN_AUTHOR.md`), and the
         // glyph without one.
         if pin.isText, let avatar = pin.authorAvatarURL {
-            card.loadTextAvatar(avatar, pipeline: imagePipeline)
+            card.loadTextAvatar(avatar, pipeline: imagePipeline) { [weak self] in self?.onPictureChange?() }
         }
     }
 

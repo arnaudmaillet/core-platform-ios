@@ -97,8 +97,8 @@ final class MapFacesScene {
     private var layoutBearing = 0.0
 
     // Pictures.
-    private var pictures: [String: MapFacePicture] = [:]
-    private var pictureVersions: [String: Int] = [:]
+    private(set) var pictures: [String: MapFacePicture] = [:]
+    private(set) var pictureVersions: [String: Int] = [:]
     /// Each face's kind's badge (#2756); with its author (`authors`), its
     /// ONE round badge's picture (#3046, `MapFacesScene+Authors`).
     var badges: [String: MapFaceBadge] = [:]
