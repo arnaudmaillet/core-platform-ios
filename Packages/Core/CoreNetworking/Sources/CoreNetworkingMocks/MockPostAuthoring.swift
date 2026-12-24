@@ -3,6 +3,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import Foundation
+import LaunchArguments
 
 /// Mutable store of client-authored posts, shared between the authoring mock
 /// (writes) and MockSocialServices (reads), so a post created this session is
@@ -27,19 +28,32 @@ public final class MockPostStore: @unchecked Sendable {
         /// Where the post stands on the map and at which level (#3101), its
         /// point never finer than that level. Nil: not on the map.
         var place: PostPlacePoint?
+        /// When its exact place shows (#3104), in milliseconds since 1970:
+        /// around its neighbourhood until then, for good at `.max`.
+        var exactAtMS: Int64?
 
         /// What the post's pin wears: its poster, else its picture; empty for
         /// a text post.
         var coverURL: String { thumbnailURL.isEmpty ? media?.url ?? "" : thumbnailURL }
 
-        /// The place as the post itself carries it.
-        var sharedLocation: Post_V1_GeoPoint? {
-            place.map { place in
-                var point = Post_V1_GeoPoint()
-                point.lat = place.latitude
-                point.lng = place.longitude
-                return point
+        /// The level the post shows at now.
+        func level(at nowMS: Int64) -> PostPlacePrecision? {
+            guard let place else { return nil }
+            guard place.level == .precise, let exactAtMS, nowMS < exactAtMS else { return place.level }
+            return .neighbourhood
+        }
+
+        /// The place as the post itself carries it now.
+        func sharedLocation(at nowMS: Int64) -> Post_V1_GeoPoint? {
+            guard let place else { return nil }
+            var shown = (latitude: place.latitude, longitude: place.longitude)
+            if level(at: nowMS) == .neighbourhood {
+                shown = NeighbourhoodCell.centre(latitude: shown.latitude, longitude: shown.longitude)
             }
+            var point = Post_V1_GeoPoint()
+            point.lat = shown.latitude
+            point.lng = shown.longitude
+            return point
         }
     }
 
@@ -88,7 +102,34 @@ public final class MockPostStore: @unchecked Sendable {
     /// How long a key names its first post (post.v1: 24 hours).
     static let keyWindowMS: Int64 = 24 * 60 * 60 * 1000
 
-    public init() {}
+    /// The server's clock, and how long it holds an exact place back for its
+    /// author to leave (#3104): `-mock-exact-place-delay <seconds>` shortens it.
+    private let now: @Sendable () -> Date
+    private let exactPlaceDelay: TimeInterval
+
+    public init(now: @escaping @Sendable () -> Date = { Date() }, exactPlaceDelay: TimeInterval? = nil) {
+        self.now = now
+        self.exactPlaceDelay = exactPlaceDelay ?? LaunchArgument.mockExactPlaceDelay.doubleValue()
+            ?? PostPlaceChoice.departureDelay
+    }
+
+    var nowMS: Int64 { Int64(now().timeIntervalSince1970 * 1000) }
+
+    // MARK: - An exact place held back (#3104)
+
+    /// When `postID` moves to its exact place; nil when nothing is held back.
+    public func exactPlaceDate(of postID: String) -> Date? {
+        guard let at = record(for: postID)?.exactAtMS, at != .max, at > nowMS else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(at) / 1000)
+    }
+
+    public func showExactPlace(of postID: String) {
+        lock.withLock { drafts[postID]?.exactAtMS = nil }
+    }
+
+    public func keepAroundNeighbourhood(_ postID: String) {
+        lock.withLock { drafts[postID]?.exactAtMS = .max }
+    }
 
     /// Every post created this session, published or not — what a test
     /// counts to see that a replayed CreatePost made nothing new.
@@ -104,21 +145,22 @@ public final class MockPostStore: @unchecked Sendable {
     func create(
         profileID: String, caption: String, media: (url: String, width: Int, height: Int)?,
         thumbnailURL: String = "", voice: PostVoice? = nil, embed: PostEmbed? = nil, place: PostPlacePoint? = nil,
-        idempotencyKey: String = ""
+        holdsExactPlace: Bool = false, idempotencyKey: String = ""
     ) -> String {
         lock.withLock {
-            let nowMS = Int64(Date().timeIntervalSince1970 * 1000)
+            let createdMS = nowMS
             let scope = profileID + "|" + idempotencyKey
-            if !idempotencyKey.isEmpty, let first = keyed[scope], nowMS - first.atMS < Self.keyWindowMS {
+            if !idempotencyKey.isEmpty, let first = keyed[scope], createdMS - first.atMS < Self.keyWindowMS {
                 return first.postID
             }
             let postID = "post-authored-\(UUID().uuidString.prefix(8))"
             drafts[postID] = DraftRecord(
                 postID: postID, profileID: profileID, caption: caption,
-                media: media, createdAtMS: nowMS, published: false, voice: voice,
-                embed: embed, thumbnailURL: thumbnailURL, place: place
+                media: media, createdAtMS: createdMS, published: false, voice: voice,
+                embed: embed, thumbnailURL: thumbnailURL, place: place,
+                exactAtMS: holdsExactPlace ? createdMS + Int64(exactPlaceDelay * 1000) : nil
             )
-            if !idempotencyKey.isEmpty { keyed[scope] = (postID, nowMS) }
+            if !idempotencyKey.isEmpty { keyed[scope] = (postID, createdMS) }
             return postID
         }
     }
@@ -213,6 +255,7 @@ public final class MockPostAuthoringService: @unchecked Sendable {
                 latitude: request.location.lat, longitude: request.location.lng,
                 at: PostPlaceWire.level(in: request) ?? .standard
             ) : nil,
+            holdsExactPlace: PostPlaceWire.waitsForDeparture(in: request),
             idempotencyKey: request.idempotencyKey
         )
 

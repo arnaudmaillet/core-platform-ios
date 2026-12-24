@@ -57,12 +57,25 @@ public struct PostPlaceRules: Sendable, Equatable {
         return allowed
     }
 
+    /// The level `choice` is published at. A wait the server can't keep is a
+    /// neighbourhood for good, never the exact place at once.
+    public func publishedLevel(of choice: PostPlaceChoice) -> PostPlacePrecision {
+        let level = published(choice.level)
+        guard level == .precise, choice.waitsForDeparture, !serverKeepsLevels else { return level }
+        return .neighbourhood
+    }
+
+    /// Whether the exact place is sent for the server to hold back (#3104).
+    public func waits(_ choice: PostPlaceChoice) -> Bool {
+        choice.waitsForDeparture && choice.place != nil && publishedLevel(of: choice) == .precise
+    }
+
     /// All that may leave the device about `choice`'s place: nil sends no
     /// place.
     public func sent(_ choice: PostPlaceChoice, in areas: PostPlaceAreas) -> PostPlacePoint? {
         guard let place = choice.place else { return nil }
         return areas.point(
-            latitude: place.latitude, longitude: place.longitude, at: published(choice.level)
+            latitude: place.latitude, longitude: place.longitude, at: publishedLevel(of: choice)
         )
     }
 

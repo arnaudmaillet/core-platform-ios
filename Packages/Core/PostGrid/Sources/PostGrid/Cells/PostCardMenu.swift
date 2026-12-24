@@ -47,6 +47,9 @@ public enum PostCardMenuAction {
 
     /// Change it.
     case edit(perform: () -> Void)
+    /// Its exact place is held back until its author has left (#3104): when
+    /// it shows, and the two ways to settle it now.
+    case heldPlace(until: Date, showNow: () -> Void, keepAround: () -> Void)
     /// Remove it.
     case delete(perform: () -> Void)
     /// Takes the post out of the viewer's viewing history (#1344).
@@ -80,7 +83,7 @@ public enum PostCardMenuAction {
         case .copyText, .copyLink: .copy
         case .save, .repost, .comment, .like: .palette
         case .share, .selectText, .commentNotifications: .post
-        case .edit, .delete, .removeFromHistory: .own
+        case .edit, .heldPlace, .delete, .removeFromHistory: .own
         case .viewProfile, .follow, .unfollow, .hide, .mute, .block, .report: .author
         }
     }
@@ -103,6 +106,7 @@ public enum PostCardMenuAction {
         case .selectText: "Select Text"
         case .commentNotifications(let isOn, _): isOn ? "Turn off notifications" : "Turn on notifications"
         case .edit: "Edit post"
+        case .heldPlace: "Exact place"
         case .delete: "Delete post"
         case .removeFromHistory: "Remove from History"
         case .viewProfile: "View Profile"
@@ -130,6 +134,7 @@ public enum PostCardMenuAction {
         case .selectText: "core.select.text"
         case .commentNotifications(let isOn, _): (isOn ? AppSymbol.bellSlash : .bell).rawValue
         case .edit: "core.edit"
+        case .heldPlace: AppSymbol.mappin.rawValue
         case .delete: AppSymbol.trash.rawValue
         case .removeFromHistory: "core.history.clear"
         case .viewProfile: AppSymbol.profileCircle.rawValue
@@ -158,6 +163,14 @@ public enum PostCardMenuAction {
         case .like(_, let amounts):
             // The amounts, under the heart (the owner's choice).
             return UIMenu(title: title, image: image, children: amounts.children)
+        case .heldPlace(let date, let showNow, let keepAround):
+            return UIMenu(
+                title: title, subtitle: "Around the neighbourhood " + TimeText.phrase(.until, date), image: image,
+                children: [
+                    UIAction(title: "Show It Now") { _ in showNow() },
+                    UIAction(title: "Keep It Around the Neighbourhood") { _ in keepAround() }
+                ]
+            )
         default:
             let perform = handler
             return UIAction(title: title, image: image, attributes: attributes) { _ in perform?() }
@@ -175,7 +188,7 @@ public enum PostCardMenuAction {
             perform
         case .repost(_, let perform), .copyLink(let perform):
             perform
-        case .like:
+        case .like, .heldPlace:
             nil
         }
     }

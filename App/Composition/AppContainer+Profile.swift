@@ -201,7 +201,8 @@ extension AppContainer {
             // on a viewer change, and the switchers publish on it.
             viewerEvents: viewerEvents,
             // The gallery menus' notifications row (#2715).
-            commentFollows: postCommentFollows
+            commentFollows: postCommentFollows,
+            placeReleases: placeReleases
         ))
     }
 }

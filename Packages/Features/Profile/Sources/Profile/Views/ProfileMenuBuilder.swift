@@ -225,14 +225,20 @@ enum ProfileMenuBuilder {
     /// — sitting on a row, worded differently, reachable while the header says
     /// the opposite — is how two truths about one relationship end up on screen
     /// at once.
+    ///
+    /// `heldPlace`: the post's exact place is still held back (#3104).
     static func galleryMenuActions(
         isViewerPost: Bool,
         canReport: Bool,
+        heldPlace: PostCardMenuAction? = nil,
         onDelete: @escaping () -> Void,
         onReport: @escaping () -> Void
     ) -> [PostCardMenuAction] {
         if isViewerPost {
-            return [.edit {}, .delete(perform: onDelete)]
+            var own: [PostCardMenuAction] = [.edit {}]
+            if let heldPlace { own.append(heldPlace) }
+            own.append(.delete(perform: onDelete))
+            return own
         }
         guard canReport else { return [] }
         return [.report(perform: onReport)]

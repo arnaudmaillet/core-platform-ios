@@ -25,10 +25,12 @@ import UIKit
 /// off, with the reason (`PostPlaceRules.cap`); one the server can't hold is
 /// absent.
 final class PostPlaceSheetViewController: UIViewController {
-    private enum Section: Hashable { case levels, place }
+    private enum Section: Hashable { case levels, wait, place }
 
     private enum Item: Hashable {
         case level(PostPlacePrecision)
+        /// "Show it after I leave" (#3104).
+        case wait
         case changePlace
         /// Settings → Location Sharing, when it is what refuses a level.
         case locationSharing
@@ -43,6 +45,7 @@ final class PostPlaceSheetViewController: UIViewController {
     private var previewHeight: NSLayoutConstraint?
     private var list: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
+    private lazy var waitSwitch = makeWaitSwitch()
 
     init(chooser: PostPlaceChooser, explains: Bool) {
         self.chooser = chooser
@@ -145,8 +148,9 @@ final class PostPlaceSheetViewController: UIViewController {
 
     private func applySnapshot(animated: Bool) {
         var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
-        snapshot.appendSections([.levels, .place])
+        snapshot.appendSections(chooser.offersToWait ? [.levels, .wait, .place] : [.levels, .place])
         snapshot.appendItems(levels.map(Item.level), toSection: .levels)
+        if chooser.offersToWait { snapshot.appendItems([.wait], toSection: .wait) }
         snapshot.appendItems([.changePlace], toSection: .place)
         if isRefusedByTheProfile { snapshot.appendItems([.locationSharing], toSection: .place) }
         if needsLocation { snapshot.appendItems([.appSettings], toSection: .place) }
@@ -202,7 +206,7 @@ final class PostPlaceSheetViewController: UIViewController {
             guard let self else { return }
             let section = dataSource.sectionIdentifier(for: indexPath.section)
             cell.tag = section == .levels ? Self.levelsFooterTag : 0
-            show(section == .levels ? levelsFooter : PostPlaceCopy.footer, in: cell)
+            show(section == .levels ? levelsFooter : section == .place ? PostPlaceCopy.footer : nil, in: cell)
         }
         dataSource.supplementaryViewProvider = { list, kind, indexPath in
             kind == UICollectionView.elementKindSectionHeader
@@ -220,7 +224,6 @@ final class PostPlaceSheetViewController: UIViewController {
     }
 
     private func configure(_ cell: UICollectionViewListCell, for item: Item) {
-        cell.accessories = []
         cell.accessibilityTraits.remove([.selected, .notEnabled])
         guard case .level(let level) = item else { return configureAction(cell, for: item) }
         let isRefused = chooser.rules.cap(on: level) != nil
@@ -230,20 +233,24 @@ final class PostPlaceSheetViewController: UIViewController {
         content.secondaryText = chooser.copy.detail(level)
         content.secondaryTextProperties.color = .secondaryLabel
         cell.contentConfiguration = content
-        if isChosen(level) {
-            cell.accessories = [.checkmark()]
-            cell.accessibilityTraits.insert(.selected)
-        }
+        // The mark goes where the author tapped, at once: the loader stands
+        // where the check will, until the device knows the place.
+        let isOnItsWay = level == .precise && chooser.isFindingExactPlace
+        cell.accessories = isOnItsWay ? [.busy()] : isChosen(level) ? [.checkmark()] : []
+        cell.accessibilityValue = isOnItsWay ? PostPlaceCopy.findingExact : nil
+        if isChosen(level) { cell.accessibilityTraits.insert(.selected) }
         if isRefused { cell.accessibilityTraits.insert(.notEnabled) }
         cell.accessibilityIdentifier = "postPlace.level.\(level.rawValue)"
     }
 
     /// The level the post goes out at: a refused choice shows where it lands.
     private func isChosen(_ level: PostPlacePrecision) -> Bool {
-        chooser.rules.published(chooser.choice.level) == level
+        if chooser.isFindingExactPlace { return level == .precise }
+        return chooser.rules.published(chooser.choice.level) == level
     }
 
     private func configureAction(_ cell: UICollectionViewListCell, for item: Item) {
+        if item == .wait { return configureWait(cell) }
         var content = UIListContentConfiguration.cell()
         switch item {
         case .changePlace:
@@ -256,11 +263,42 @@ final class PostPlaceSheetViewController: UIViewController {
         case .appSettings:
             content.text = "Turn on location in Settings"
             content.image = AppSymbol.location.image(role: .control)
-        case .level: break
+        case .level, .wait: break
         }
         content.imageProperties.tintColor = .label
         cell.contentConfiguration = content
         cell.accessories = item == .appSettings ? [] : [.disclosureIndicator()]
+    }
+
+    /// The row's one switch, for as long as the sheet lives: a new one at each
+    /// refresh cut its own animation short. Laid out before it is shown, or
+    /// its thumb grew out of a corner while the row came in.
+    private func makeWaitSwitch() -> UISwitch {
+        let toggle = UISwitch()
+        toggle.accessibilityLabel = PostPlaceCopy.waitTitle
+        toggle.addAction(UIAction { [weak self] action in
+            guard let toggle = action.sender as? UISwitch else { return }
+            self?.chooser.wait(toggle.isOn)
+        }, for: .valueChanged)
+        UIView.performWithoutAnimation {
+            toggle.sizeToFit()
+            toggle.layoutIfNeeded()
+        }
+        return toggle
+    }
+
+    private func configureWait(_ cell: UICollectionViewListCell) {
+        var content = UIListContentConfiguration.subtitleCell()
+        content.text = PostPlaceCopy.waitTitle
+        content.secondaryText = chooser.copy.waitDetail
+        content.secondaryTextProperties.color = .secondaryLabel
+        cell.contentConfiguration = content
+        let isOn = chooser.choice.waitsForDeparture
+        if waitSwitch.isOn != isOn { waitSwitch.setOn(isOn, animated: waitSwitch.window != nil) }
+        cell.accessories = [
+            .customView(configuration: .init(customView: waitSwitch, placement: .trailing(displayed: .always)))
+        ]
+        cell.accessibilityIdentifier = "postPlace.wait"
     }
 
     private func changePlace() {
@@ -280,7 +318,32 @@ final class PostPlaceSheetViewController: UIViewController {
     var debugOffersLocationSharing: Bool { isRefusedByTheProfile }
     var debugOffersAppSettings: Bool { needsLocation }
     var debugFooter: String? { levelsFooter }
+    /// The "Show it after I leave" row's switch, nil while the row isn't there.
+    var debugWaitSwitch: UISwitch? {
+        list.layoutIfNeeded()
+        guard let index = dataSource.indexPath(for: .wait), let cell = list.cellForItem(at: index),
+              waitSwitch.isDescendant(of: cell) else { return nil }
+        return waitSwitch
+    }
     var debugPreview: PostPlacePreviewView { preview }
+    /// The levels whose row wears a check, and the ones whose row wears the loader.
+    var debugMarks: (checked: [PostPlacePrecision], busy: [PostPlacePrecision]) {
+        list.layoutIfNeeded()
+        var marks: (checked: [PostPlacePrecision], busy: [PostPlacePrecision]) = ([], [])
+        for level in levels {
+            guard let index = dataSource.indexPath(for: .level(level)),
+                  let cell = list.cellForItem(at: index) as? UICollectionViewListCell else { continue }
+            for accessory in cell.accessories {
+                if case .checkmark = accessory.accessoryType { marks.checked.append(level) }
+                if case .customView(let view) = accessory.accessoryType, view is RowBusyView { marks.busy.append(level) }
+            }
+        }
+        return marks
+    }
+    func debugTap(_ level: PostPlacePrecision) {
+        guard let index = dataSource.indexPath(for: .level(level)) else { return }
+        collectionView(list, didSelectItemAt: index)
+    }
     #endif
 }
 
@@ -288,6 +351,7 @@ extension PostPlaceSheetViewController: UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         switch dataSource.itemIdentifier(for: indexPath) {
         case .level(let level): return chooser.rules.cap(on: level) == nil
+        case .wait: return false
         default: return true
         }
     }
@@ -300,7 +364,9 @@ extension PostPlaceSheetViewController: UICollectionViewDelegate {
         collectionView.deselectItem(at: indexPath, animated: true)
         switch dataSource.itemIdentifier(for: indexPath) {
         case .level(let level):
-            guard level != chooser.choice.level else { return }
+            // The level it had is another choice while the exact place is
+            // being found.
+            guard chooser.isFindingExactPlace ? level != .precise : level != chooser.choice.level else { return }
             Haptics.play(.tick)
             Task { await chooser.choose(level) }
         case .changePlace:
@@ -309,7 +375,7 @@ extension PostPlaceSheetViewController: UICollectionViewDelegate {
             navigationController?.pushViewController(chooser.dependencies.makeLocationSharing(), animated: true)
         case .appSettings:
             chooser.dependencies.openAppSettings()
-        case nil:
+        case .wait, nil:
             break
         }
     }

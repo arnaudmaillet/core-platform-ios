@@ -1,3 +1,4 @@
+import CoreLocation
 import CoreModels
 import CoreStorage
 import MapsInterface
@@ -51,6 +52,10 @@ final class PostPlaceChooser: PostPlaceChoosing {
     /// The sheet, while it is up: told of every change.
     var onRefresh: (() -> Void)?
 
+    /// "Show it after I leave" as the author left it; on until they say no.
+    private var wantsToWait = true
+    /// The draft this started from was waiting.
+    private var keptWait = false
     /// The post went out once: its place is settled (`choiceToPublish`).
     private var isSettled = false
     private let row = PostPlaceRowView()
@@ -60,18 +65,24 @@ final class PostPlaceChooser: PostPlaceChoosing {
     private var namedPoint: PostPlacePoint?
     /// The profile's ceilings were read: before that, no place is named.
     private var knowsRules = false
-    /// The device is asked for its exact position.
-    private(set) var isFindingExactPlace = false
+    /// The device is asked for its exact position: "Exact place" is the
+    /// author's choice already, and its row says it is on its way.
+    var isFindingExactPlace: Bool { exactSearch != nil }
+    /// Which search is awaited: any other choice, or another place, drops it.
+    private var exactSearch: UUID?
 
     init(subject: PostPlaceSubject, choice: PostPlaceChoice?, dependencies: Dependencies) {
         self.subject = subject
         self.dependencies = dependencies
         rules = dependencies.firstRules
         self.choice = choice ?? Self.freshChoice(dependencies)
+        takeTheWait(of: self.choice)
         followThePost()
+        settleTheWait()
         nameThePlace()
         dependencies.locator.onChange = { [weak self] in
             self?.followThePost()
+            self?.settleTheWait()
             self?.refresh()
         }
         viewerObserver = dependencies.viewerEvents.onViewerChange { [weak self] in self?.reloadRules() }
@@ -81,7 +92,12 @@ final class PostPlaceChooser: PostPlaceChoosing {
     }
 
     var copy: PostPlaceCopy {
-        PostPlaceCopy(choice: choice, rules: rules, areas: dependencies.areas, area: area)
+        var exact = choice
+        exact.level = .precise
+        return PostPlaceCopy(
+            choice: choice, rules: rules, areas: dependencies.areas, area: area,
+            exactCanWait: offersToWait(for: exact)
+        )
     }
 
     var permission: LocationPermission { dependencies.locator.permission }
@@ -105,14 +121,23 @@ final class PostPlaceChooser: PostPlaceChoosing {
     func restore(_ choice: PostPlaceChoice?) {
         isSettled = false
         awaitsExactPlace = false
-        self.choice = choice ?? Self.freshChoice(dependencies)
+        exactSearch = nil
+        let start = choice ?? Self.freshChoice(dependencies)
+        takeTheWait(of: start)
+        self.choice = start
         followThePost()
+        settleTheWait()
     }
 
-    func postDidChange() { followThePost() }
+    func postDidChange() {
+        followThePost()
+        settleTheWait()
+    }
 
     func choiceToPublish() -> PostPlaceChoice {
         isSettled = true
+        // An exact place found now would make a retry another post.
+        exactSearch = nil
         return choice
     }
 
@@ -123,16 +148,19 @@ final class PostPlaceChooser: PostPlaceChoosing {
     /// still from where it was made.
     private func followThePost() {
         guard !isSettled, choice.place?.origin != .picked else { return }
-        choice.place = subject.mediaPlace() ?? choice.place ?? dependencies.locator.place
+        var next = choice
+        next.place = subject.mediaPlace() ?? choice.place ?? dependencies.locator.place
+        take(next)
     }
 
     func pick(_ place: PostPlace) {
         isSettled = false
         var next = choice
         next.place = place
-        if awaitsExactPlace { next.level = .precise }
+        if awaitsExactPlace || isFindingExactPlace { next.level = .precise }
+        exactSearch = nil
         awaitsExactPlace = false
-        choice = next
+        take(next)
         refresh()
     }
 
@@ -150,24 +178,76 @@ final class PostPlaceChooser: PostPlaceChoosing {
         awaitsExactPlace = false
         // The device's position is kilometres wide: never an exact place.
         if level == .precise, choice.place?.origin ?? .device == .device {
-            let before = choice
-            isFindingExactPlace = true
+            guard !isFindingExactPlace else { return }
+            let search = UUID()
+            exactSearch = search
             refresh()
             let found = await dependencies.locator.exactPlace()
-            isFindingExactPlace = false
             // The author chose something else meanwhile.
-            guard choice.level == before.level, choice.place?.origin ?? .device == .device else { return refresh() }
+            guard exactSearch == search else { return }
+            exactSearch = nil
+            guard choice.place?.origin ?? .device == .device else { return refresh() }
             guard let exact = found else {
                 awaitsExactPlace = true
                 refresh()
                 return
             }
-            choice = PostPlaceChoice(place: exact, level: .precise)
+            take(PostPlaceChoice(place: exact, level: .precise))
+            refresh()
             return
         }
-        choice.level = level
+        exactSearch = nil
+        var next = choice
+        next.level = level
+        take(next)
         dependencies.defaults.remember(level)
         refresh()
+    }
+
+    // MARK: - After I leave (#3104)
+
+    /// Within this of the device, the post's place is where its author is:
+    /// the device's own position is kilometres wide.
+    static let hereMetres: CLLocationDistance = 5_000
+
+    /// Whether the sheet offers "Show it after I leave": an exact place,
+    /// where the author is now, on a server that can hold it back. A place
+    /// picked elsewhere gives nothing away.
+    var offersToWait: Bool { offersToWait(for: choice) }
+
+    private func offersToWait(for choice: PostPlaceChoice) -> Bool {
+        guard rules.serverKeepsLevels, rules.published(choice.level) == .precise,
+              let place = choice.place else { return false }
+        // Nothing says the author left since the draft was kept.
+        guard let device = dependencies.locator.place else { return keptWait || place.origin == .device }
+        let gap = CLLocation(latitude: place.latitude, longitude: place.longitude)
+            .distance(from: CLLocation(latitude: device.latitude, longitude: device.longitude))
+        return gap <= Self.hereMetres
+    }
+
+    func wait(_ isOn: Bool) {
+        isSettled = false
+        wantsToWait = isOn
+        settleTheWait()
+        refresh()
+    }
+
+    private func takeTheWait(of choice: PostPlaceChoice) {
+        keptWait = choice.level == .precise && choice.waitsForDeparture
+        wantsToWait = choice.level != .precise || choice.waitsForDeparture
+    }
+
+    /// On where it is offered, until the author switches it off; never after
+    /// the post went out, or a retry would be another post.
+    private func settleTheWait() { take(choice) }
+
+    /// ⚠️ **ONE CHANGE, NEVER TWO.** `next` is told with its wait settled:
+    /// told first without it, the sheet's row came in with its switch off,
+    /// and was drawn again, on, in the middle of its own arrival.
+    private func take(_ next: PostPlaceChoice) {
+        var next = next
+        if !isSettled { next.waitsForDeparture = offersToWait(for: next) && wantsToWait }
+        choice = next
     }
 
     // MARK: - The names
@@ -204,6 +284,7 @@ final class PostPlaceChooser: PostPlaceChoosing {
             #endif
             self?.rules = read
             self?.knowsRules = true
+            self?.settleTheWait()
             self?.nameThePlace()
             self?.refresh()
         }

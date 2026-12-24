@@ -257,6 +257,130 @@ struct PostPlaceChooserTests {
         #expect(sheet.debugLevels == [.neighbourhood, .precise, .offMap])
     }
 
+    // MARK: - After I leave (#3104)
+
+    @Test func anExactPlaceWhereTheAuthorIsWaitsUntilTheyLeft() async throws {
+        let rig = try makeRig(area: nil)
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        #expect(!chooser.offersToWait, "nothing exact to hold back")
+        await chooser.choose(.precise)
+        #expect(chooser.offersToWait && chooser.choice.waitsForDeparture, "on by default")
+        #expect(chooser.debugRowValue == "Skatepark de Bercy, in 3 hours")
+        #expect(chooser.copy.waitDetail
+            == "Appears at the exact place in about 3 hours. Until then, around Paris.")
+        chooser.wait(false)
+        #expect(!chooser.choice.waitsForDeparture && chooser.debugRowValue == "Skatepark de Bercy")
+        await chooser.choose(.neighbourhood)
+        await chooser.choose(.precise)
+        #expect(!chooser.choice.waitsForDeparture, "switched back on by itself")
+    }
+
+    /// The switch only shows once "Exact place" is chosen, so that level says
+    /// it exists, wherever the switch would be offered and nowhere else.
+    @Test func exactPlaceSaysThatItCanWait() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let here = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        let said = "Skatepark de Bercy\nYou can show it only after you leave"
+        #expect(here.copy.detail(.precise) == said)
+        await here.choose(.precise)
+        #expect(here.copy.detail(.precise) == said, "the row changed height as the switch came in")
+
+        let bellecour = PostPlace(name: "Place Bellecour", latitude: 45.764, longitude: 4.8357)
+        #expect(rig.chooser(startingAt: PostPlaceChoice(place: bellecour)).copy.detail(.precise) == "Place Bellecour")
+        let old = PostPlaceRules(isMinor: false, isCityLevel: false, isGhost: false, serverKeepsLevels: false)
+        let onOldServer = try makeRig(rules: old)
+        onOldServer.device.place = rig.device.place
+        #expect(onOldServer.chooser(startingAt: PostPlaceChoice(place: Self.gate)).copy.detail(.precise)
+            == "Skatepark de Bercy")
+    }
+
+    /// The owner's recording of 2026-12-23: the row came in with its switch
+    /// off, then a second switch, on, was drawn over it.
+    @Test func theSwitchIsOnFromTheFirstTimeItIsShown() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: Self.gate.latitude, longitude: Self.gate.longitude, origin: .device)
+        rig.device.exact = rig.device.place
+        let chooser = rig.chooser()
+        var shown: [Bool] = []
+        chooser.onRefresh = { [weak chooser] in
+            guard let chooser, chooser.offersToWait else { return }
+            shown.append(chooser.choice.waitsForDeparture)
+        }
+        await chooser.choose(.precise)
+        #expect(!shown.isEmpty && shown.allSatisfy { $0 }, "the row was shown with its switch off: \(shown)")
+    }
+
+    @Test func theRowKeepsItsOneSwitch() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: Self.gate.latitude, longitude: Self.gate.longitude, origin: .device)
+        rig.device.exact = rig.device.place
+        let chooser = rig.chooser()
+        let sheet = PostPlaceSheetViewController(chooser: chooser, explains: false)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = sheet
+        window.isHidden = false
+        defer { window.isHidden = true }
+        #expect(sheet.debugWaitSwitch == nil)
+        await chooser.choose(.precise)
+        let first = try #require(sheet.debugWaitSwitch)
+        #expect(first.isOn && first.bounds.size != .zero)
+        chooser.wait(false)
+        #expect(sheet.debugWaitSwitch === first && !first.isOn)
+    }
+
+    @Test func aPlacePickedElsewhereShowsNoSwitch() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: 45.76, longitude: 4.83, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        await chooser.choose(.precise)
+        #expect(!chooser.offersToWait && !chooser.choice.waitsForDeparture)
+        // A draft that waited goes on waiting while nothing says they left.
+        rig.device.place = nil
+        let waiting = PostPlaceChoice(place: Self.gate, level: .precise, waitsForDeparture: true)
+        #expect(rig.chooser(startingAt: waiting).choiceToPublish().waitsForDeparture)
+        // Taken up elsewhere, its author has left: it no longer waits.
+        rig.device.place = PostPlace(latitude: 45.76, longitude: 4.83, origin: .device)
+        #expect(!rig.chooser(startingAt: waiting).choiceToPublish().waitsForDeparture)
+        // Nor where the device is unknown.
+        rig.device.place = nil
+        let unknown = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        await unknown.choose(.precise)
+        #expect(!unknown.offersToWait)
+    }
+
+    @Test func aServerThatCannotHoldItBackIsNotOfferedTheSwitch() async throws {
+        let today = PostPlaceRules(isMinor: false, isCityLevel: false, isGhost: false, serverKeepsLevels: false)
+        let rig = try makeRig(rules: today)
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        await chooser.choose(.precise)
+        #expect(!chooser.offersToWait && !chooser.choice.waitsForDeparture)
+    }
+
+    /// Once the post went out, the device's moves change nothing of it.
+    @Test func nothingFollowsTheDeviceOnceThePostIsOut() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        await chooser.choose(.precise)
+        let sent = chooser.choiceToPublish()
+        rig.device.place = PostPlace(latitude: 45.76, longitude: 4.83, origin: .device)
+        rig.device.onChange?()
+        #expect(chooser.choice == sent && sent.waitsForDeparture)
+    }
+
+    /// Exact again after a post that didn't go out: it waits again.
+    @Test func aChoiceAfterAFailedPostWaitsAgain() async throws {
+        let rig = try makeRig()
+        rig.device.place = PostPlace(latitude: 48.85, longitude: 2.37, origin: .device)
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        #expect(!chooser.choiceToPublish().waitsForDeparture)
+        await chooser.choose(.precise)
+        #expect(chooser.choiceToPublish().waitsForDeparture)
+    }
+
     // MARK: - The ceilings
 
     @Test func refusedLevelsStayWithTheirReason() async throws {
