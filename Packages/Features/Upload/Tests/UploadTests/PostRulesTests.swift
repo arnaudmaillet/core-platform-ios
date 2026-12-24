@@ -4,6 +4,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import EntityStore
 import Foundation
 import MediaCore
 import MediaCoreFixtures
@@ -57,7 +58,7 @@ struct PostRulesTests {
             authSession: Session(),
             uploadTransport: MockMediaUploadTransport(store: blobs),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            composedChannel: ComposedPostChannel(),
+            composedChannel: ComposedPostChannel(), entities: EntityStore(), onPublished: { _ in },
             posterFrame: posterFrame,
             publishedVideos: PublishedVideoFiles(
                 root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)

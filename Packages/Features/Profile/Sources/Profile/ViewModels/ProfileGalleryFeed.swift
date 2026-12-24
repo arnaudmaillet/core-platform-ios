@@ -1,5 +1,6 @@
 import CoreModels
 import CoreNetworking
+import CoreStorage
 import DesignSystem
 import PostGrid
 import ProfileData
@@ -39,19 +40,40 @@ final class ProfileGalleryFeed {
     private let gallery: (any ProfileGalleryProviding)?
     private let galleryPreferences: GalleryPreferences?
     private let cache: ProfileCache?
+    /// The author's posts the server has not listed yet (#3108).
+    private let justPublished: JustPublishedPosts?
+    private var publishedObservation: StoreObservation?
 
     init(
         host: any ProfileGalleryFeedHost,
         gallery: (any ProfileGalleryProviding)?,
         galleryPreferences: GalleryPreferences?,
         cache: ProfileCache?,
+        justPublished: JustPublishedPosts?,
         postDeleted: (@MainActor (PostID) -> Void)?
     ) {
         self.host = host
         self.gallery = gallery
         self.galleryPreferences = galleryPreferences
         self.cache = cache
+        self.justPublished = justPublished
         self.postDeleted = postDeleted
+        publishedObservation = justPublished?.observe { [weak self] in
+            guard let self, let author = self.host.profile?.id, addPublished() else { return }
+            rememberGallery(of: author)
+            renderGallery()
+        }
+    }
+
+    /// Puts the profile's just-published posts on the pages held. Whether there
+    /// were any to put.
+    @discardableResult
+    private func addPublished() -> Bool {
+        guard let author = host.profile?.id,
+              let posts = justPublished?.awaited(on: .gallery, by: author).map({ GalleryPost(published: $0) }),
+              !posts.isEmpty else { return false }
+        galleryStore.addPublished(posts)
+        return true
     }
 
     /// The corpora, their paging and failures, and the pages built from them
@@ -72,6 +94,7 @@ final class ProfileGalleryFeed {
     /// The pages a cache seed puts back (`ProfileViewModel.seedFromCache`).
     func restore(_ pages: ProfileGalleryStore.Corpora) {
         galleryStore.restore(pages)
+        addPublished()
     }
 
     /// The gallery's half of a follow change (`ProfileViewerRelation.isFollowing`).
@@ -140,7 +163,10 @@ final class ProfileGalleryFeed {
         let author = profile.id
         let cache = cache
         let postDeleted = postDeleted
+        let justPublished = justPublished
         galleryStore.hidePendingRemoval(postID)
+        // A new post leaves the map with the grid, before the delete is sent.
+        justPublished?.withhold(postID)
         renderGallery()
         let action = UndoableAction(
             message: "Post deleted",
@@ -165,6 +191,7 @@ final class ProfileGalleryFeed {
                         self.rememberGallery(of: author)
                         self.renderGallery()
                     } catch {
+                        justPublished?.restore(postID)
                         guard let self else { return }
                         self.galleryStore.unhidePendingRemoval(postID)
                         self.renderGallery()
@@ -173,6 +200,7 @@ final class ProfileGalleryFeed {
                 }
             },
             undo: { [weak self] in
+                justPublished?.restore(postID)
                 self?.galleryStore.unhidePendingRemoval(postID)
                 self?.renderGallery()
             }
@@ -261,6 +289,9 @@ final class ProfileGalleryFeed {
                 authored: authored, authoredFailure: authoredFailure,
                 tagged: tagged, taggedFailure: taggedFailure
             )
+            // A post published since the page was asked for is not on it.
+            if let authored { self.justPublished?.answered(authored.posts.map(\.id), on: .gallery) }
+            self.addPublished()
             self.rememberGallery(of: profile.id)
             self.galleryLoadFailed = authoredFailure != nil || taggedFailure != nil
             self.galleryLoad = nil

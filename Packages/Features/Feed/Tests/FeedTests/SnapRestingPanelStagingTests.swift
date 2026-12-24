@@ -4,6 +4,7 @@ import FeedInterface
 import MediaCore
 import MediaCoreFixtures
 import MediaPlayback
+import PostGridSeam
 import Testing
 import TestSupport
 import ThreadKit
@@ -455,7 +456,7 @@ struct SnapRestingPanelStagingTests {
         let standIn = try #require(feed.debugPanelStaging.standIns[PostID("b")]?.placeholder)
         let drawn = try #require(standIn.debugCardPost)
         let held = try #require(MuteProvider().peekPost(PostID("b")))
-        let panels = DiscoverRepository.galleryPost(from: held)
+        let panels = GalleryPost(entry: held)
         #expect(drawn.publishedAtMS == panels.publishedAtMS, "the stand-in dates its card otherwise")
         #expect(drawn.authorHandle == panels.authorHandle)
         #expect(drawn.commentCount == 2, "the stand-in's card has no count")

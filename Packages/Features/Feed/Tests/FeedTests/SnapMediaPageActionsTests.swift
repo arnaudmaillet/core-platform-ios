@@ -181,6 +181,12 @@ struct SnapMediaPageActionsTests {
         #expect(group.actionElements[Actions.Action.like.rawValue].accessibilityValue?.isEmpty == false, "read with the icon")
     }
 
+    /// Nobody liked it yet: no stand-in count either (#3108).
+    @Test func aPostJustOutStartsAtZeroEverywhere() {
+        let group = Self.page(likes: 0).1.actionGroup
+        #expect([Actions.Action.like, .save, .share].map { group.count(for: $0) ?? 0 } == [0, 0, 0])
+    }
+
     /// The icons are controls (#2777, role 1): the heart and the star fill
     /// when on.
     @Test func theHeartAndTheStarFillWhenOn() {
@@ -281,7 +287,7 @@ struct SnapMediaPageActionsTests {
     /// A media page's chrome under #2651's layout, its footer applied as the
     /// screen applies it.
     private static func page(
-        width: CGFloat = 393, name: String = "Bruno Costa", comments: Int64 = 2
+        width: CGFloat = 393, name: String = "Bruno Costa", comments: Int64 = 2, likes: Int64 = 309
     ) -> (SnapChromeView, SnapPageFooterView) {
         let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: width, height: 852))
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
@@ -290,7 +296,7 @@ struct SnapMediaPageActionsTests {
         chrome.configure(with: model)
         chrome.actionColumn.authorLine.setAuthor(model, pipeline: nil)
         chrome.setActionsOnAuthorLine(true)
-        SnapPageFooter.apply(to: chrome, shows: true, model: model, likeCount: 309)
+        SnapPageFooter.apply(to: chrome, shows: true, model: model, likeCount: likes)
         chrome.layoutIfNeeded()
         let footer = SnapPageFooter.installed(in: chrome)!
         footer.layoutIfNeeded()

@@ -23,16 +23,19 @@ struct PostPlaceGate: Sendable {
     /// Writes `choice`'s place on `request` at what `author` may publish; no
     /// place at all when there is none, off the map, or when the ceilings
     /// cannot be read: a place finer than the profile allows cannot be taken
-    /// back, and publishing never fails for a place.
-    func write(_ choice: PostPlaceChoice, by author: ProfileID, to request: inout Post_V1_CreatePostRequest) async {
+    /// back, and publishing never fails for a place. Returns what was written.
+    func write(
+        _ choice: PostPlaceChoice, by author: ProfileID, to request: inout Post_V1_CreatePostRequest
+    ) async -> PostPlacePoint? {
         guard choice.place != nil, choice.level != .offMap,
               let rules = await rules(for: author),
-              let sent = rules.sent(choice, in: areas) else { return }
+              let sent = rules.sent(choice, in: areas) else { return nil }
         var point = Post_V1_GeoPoint()
         point.lat = sent.latitude
         point.lng = sent.longitude
         request.location = point
         if serverKeepsLevels { PostPlaceWire.write(sent.level, to: &request) }
+        return sent
     }
 
     /// The rules `author` publishes under; nil when they could not be read.

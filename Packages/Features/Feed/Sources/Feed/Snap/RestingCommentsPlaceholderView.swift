@@ -69,7 +69,7 @@ final class RestingCommentsPlaceholderView: UIView {
         var bind: ((PostGridListRowCell) -> Void)?
         var streamBottom: CGFloat
         /// The post as the source holds it, projected as the panel's card
-        /// projects it (`DiscoverRepository.galleryPost`): its handle and its
+        /// projects it (`GalleryPost(entry:)`): its handle and its
         /// date. Nil: the seed, as the panel draws it before its post lands.
         var post: GalleryPost?
         /// The count the panel's card shows: the comments its Recent holds,

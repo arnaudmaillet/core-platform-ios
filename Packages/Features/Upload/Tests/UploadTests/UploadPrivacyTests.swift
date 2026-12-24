@@ -3,6 +3,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import EntityStore
 import Foundation
 import ImageIO
 import MediaCore
@@ -61,7 +62,7 @@ struct UploadPrivacyTests {
             authSession: Session(),
             uploadTransport: wire,
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            composedChannel: ComposedPostChannel(),
+            composedChannel: ComposedPostChannel(), entities: EntityStore(), onPublished: { _ in },
             publishedVideos: PublishedVideoFiles(root: clips)
         ), wire)
     }

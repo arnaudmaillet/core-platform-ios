@@ -312,7 +312,7 @@ struct SnapFeedAssembly {
             openFeedHero: { [self] ids, presenter, origin in
                 presentSnapFeedHero(postIDs: ids, from: presenter, origin: origin)
             },
-            galleryPost: { [self] id in heldPosts.heldEntry(id).map(DiscoverRepository.galleryPost(from:)) },
+            galleryPost: { [self] id in heldPosts.heldEntry(id).map { GalleryPost(entry: $0) } },
             // …and the posts the grid lists from outside the feed: loaded into
             // the same cache, which `galleryPost` then answers from.
             prewarmPosts: { ids in await repository.prewarm(ids) }

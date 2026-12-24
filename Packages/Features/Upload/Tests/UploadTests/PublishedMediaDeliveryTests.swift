@@ -5,6 +5,7 @@ import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
 import CryptoKit
+import EntityStore
 import Foundation
 import MediaCore
 import MediaCoreFixtures
@@ -69,7 +70,7 @@ struct PublishedMediaDeliveryTests {
                 authSession: Session(),
                 uploadTransport: wire,
                 imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-                composedChannel: ComposedPostChannel(),
+                composedChannel: ComposedPostChannel(), entities: EntityStore(), onPublished: { _ in },
                 publishedVideos: PublishedVideoFiles(root: clips)
             )
             let entry = try await composer.publish(media: [media], caption: "mine", as: nil)

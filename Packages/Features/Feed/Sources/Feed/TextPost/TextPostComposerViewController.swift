@@ -43,8 +43,10 @@ final class TextPostComposerViewController: UIViewController {
     /// Tells the publisher the page closed with its post on its way, which goes
     /// on without it (#3107). Nil: a post on its way holds the page.
     var onLeftBehind: (() -> Void)?
+    /// The published post's bell, as its menu's row (#2715).
+    var commentFollows: PostCommentFollowStore?
     private let imagePipeline: ImagePipeline
-    private let router: (any Router)?
+    let router: (any Router)?
     private let wallet: (any WalletReading)?
     private let makeWalletSheet: (@MainActor () -> UIViewController)?
 
@@ -104,7 +106,7 @@ final class TextPostComposerViewController: UIViewController {
     // MARK: The published post's chrome
 
     private var publishedModel: FeedItemDisplayModel?
-    private var publishedEntry: FeedEntry?
+    private(set) var publishedEntry: FeedEntry?
     private let authorPill = SnapAuthorIdentityView()
     private let attribution = SnapMediaAttributionView()
     /// The comments' Popular | Recent selector (#2007), bound to the panel.
@@ -156,8 +158,9 @@ final class TextPostComposerViewController: UIViewController {
         self.makeWalletSheet = makeWalletSheet
         self.bookmarks = bookmarks
         super.init(nibName: nil, bundle: nil)
-        savedObservation = entities?.observePosts { [weak self] change in
+        savedObservation = entities?.observePosts { [weak self, weak entities] change in
             guard let self, let id = self.publishedModel?.id, change.contains(id) else { return }
+            if let entities { self.showEditedCaption(from: entities) }
             // Its counts move here too: only a changed save re-draws.
             let saved = self.bookmarks.isSaved(id.rawValue)
             guard SnapToolbarComposer.bookmarkSymbol(saved: saved) != self.drawnBookmarkSymbol else { return }
@@ -792,11 +795,7 @@ final class TextPostComposerViewController: UIViewController {
         attribution.setPost(model, pipeline: imagePipeline)
         bookmarkItem.isEnabled = true
         refreshBookmarkGlyph()
-        moreItem.menu = UIMenu(children: [
-            UIAction(title: "Share", image: UIImage.symbol(named: PostActionSymbol.share)) { [weak self] _ in
-                self?.sharePost()
-            },
-        ])
+        moreItem.menu = makePublishedMenu()
         moreItem.isEnabled = true
         setToolbarItems(SnapFooterToolbar.items(
             leading: attribution,
@@ -911,11 +910,16 @@ final class TextPostComposerViewController: UIViewController {
         bookmarkItem.image = SnapFooterToolbar.saveImage(saved: saved)
     }
 
-    private func sharePost() {
-        guard let caption = publishedEntry?.post.caption else { return }
-        let activity = UIActivityViewController(activityItems: [caption], applicationActivities: nil)
-        activity.popoverPresentationController?.sourceView = view
-        present(activity, animated: true)
+    /// The post's words changed under the page (#3109): what it shares, copies
+    /// and names itself by follows. The panel redraws its own row.
+    private func showEditedCaption(from entities: any EntityReading) {
+        guard let entry = publishedEntry, let edit = entities.post(entry.post.id)?.captionEdit,
+              edit.text != entry.post.caption else { return }
+        let edited = entry.replacingCaption(edit.text)
+        let model = FeedDisplayModelBuilder().build(edited, now: Date())
+        publishedEntry = edited
+        publishedModel = model
+        attribution.setPost(model, pipeline: imagePipeline)
     }
 
     // MARK: - Debug

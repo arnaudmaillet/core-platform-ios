@@ -29,6 +29,7 @@ struct ViewerStoreGuardTests {
         "SectionPresenceStore",
         "TeenProtections",
         "UnavailablePosts",
+        "JustPublishedPosts",
         "VoicePlayedStore",
         "PublishedVideoFiles",
         "WalletStore",

@@ -33,12 +33,12 @@ struct FeedHeldPosts {
         }
         // The repository keeps a post as it was fetched: an edit made since is
         // the store's (#3109).
-        return found.mapValues { DiscoverRepository.galleryPost(from: entities.withCaptionEdit($0)) }
+        return found.mapValues { GalleryPost(entry: entities.withCaptionEdit($0)) }
     }
 
     @MainActor
     public func heldGalleryPost(_ id: PostID) -> GalleryPost? {
-        guard var post = heldEntry(id).map(DiscoverRepository.galleryPost(from:)) else { return nil }
+        guard var post = heldEntry(id).map({ GalleryPost(entry: $0) }) else { return nil }
         // A like count the store does not know is the card's unknown state,
         // not a zero (#1863): the hydration's counter read fills it.
         if repository.peekPost(id) == nil, entities.post(id)?.likeCount == nil { post.reactionCount = nil }

@@ -198,7 +198,7 @@ extension SnapCommentsCoordinator {
             // The card the panel draws once its post is in: its handle, its
             // date, and the count its Recent holds (the owner's device,
             // 2026-12-12: the swap changed them).
-            post: host.viewModel.peekPost(id).map(DiscoverRepository.galleryPost(from:)),
+            post: host.viewModel.peekPost(id).map { GalleryPost(entry: $0) },
             commentCount: standInCommentCount(for: id, model: model)
         )
         return RestingCommentsPlaceholderView(

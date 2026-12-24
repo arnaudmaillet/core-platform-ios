@@ -71,6 +71,9 @@ struct MapFaceRecord {
     var foldsTo: CGVector?
     /// It left the map: it springs out, then goes.
     var isLeaving = false
+    /// How its first face arrives, once (#3108): the post its author has just
+    /// published. Nil: as any other.
+    var landing: MapFaceLanding?
     var motion: MapFaceMotion
     /// What it shows now (stepped while it moves).
     var current: MapFaceMotion.Sample
@@ -320,7 +323,7 @@ struct MapFacesModel {
     @discardableResult
     mutating func upsert(
         id: String, coordinate: CLLocationCoordinate2D, priority: PlacementPriority, isLocked: Bool,
-        shape: MapFaceShape = .circle
+        shape: MapFaceShape = .circle, landing: MapFaceLanding? = nil
     ) -> Bool {
         if var record = records[id] {
             record.coordinate = coordinate
@@ -335,7 +338,7 @@ struct MapFacesModel {
         let hidden = MapFaceMotion.Sample(dx: 0, dy: 0, scale: 0, opacity: 0, dot: 1, corner: corner)
         records[id] = MapFaceRecord(
             id: id, coordinate: coordinate, anchor: MapFaceAnchor(coordinate), priority: priority,
-            isLocked: isLocked, shape: shape, motion: MapFaceMotion(
+            isLocked: isLocked, shape: shape, landing: landing, motion: MapFaceMotion(
                 offset: .zero, scale: 0, opacity: 0, dot: 1, corner: corner, config: springs
             ), current: hidden
         )
@@ -770,7 +773,13 @@ struct MapFacesModel {
         let goal = goal(of: record)
         guard goal != record.motion.target || !record.motion.isSettled(at: time) else { return }
         let entering = record.current.scale <= 0.001 || record.current.opacity <= 0.001
-        if entering, record.tier != nil, !record.isLeaving {
+        // A face waits for its picture as a dot: it lands when it has one.
+        let isFace = goal.dot == 0 && record.tier != nil && !record.isLeaving
+        let landing = isFace ? record.landing : nil
+        if isFace { record.landing = nil }
+        if let landing {
+            record.motion.snap(landing == .falls && !reduceMotion ? Self.above(goal) : Self.unseen(goal), at: time)
+        } else if entering, record.tier != nil, !record.isLeaving {
             // Enter at the slot: from nothing, where it will stand — or out
             // of the place it comes from (#3161).
             let from = entrances[id] ?? CGVector(dx: goal.dx, dy: goal.dy)

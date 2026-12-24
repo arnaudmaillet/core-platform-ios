@@ -1,4 +1,5 @@
 import CoreLocation
+import CoreModels
 @preconcurrency import MapboxMaps
 import MediaCore
 import UIKit
@@ -87,6 +88,7 @@ final class MapboxMarkerStore {
     private var ticker: CADisplayLink?
     private var tick = 0
     private var newlyDrawn: [any MapMarker] = []
+    private var landed: Set<PostID> = []
 
     init(
         faces layer: MapFacesScene, imagePipeline: ImagePipeline,
@@ -210,7 +212,8 @@ final class MapboxMarkerStore {
     private static func sortKey(of entry: Entry) -> Double {
         let pin = (entry.marker as? MapAnnotation)?.pin
         return MapboxMarkerFeature.sortKey(
-            isLocked: entry.view.card.dress.isLocked, likes: Int(clamping: pin?.likeCount ?? 0)
+            isLocked: entry.view.card.dress.isLocked, likes: Int(clamping: pin?.likeCount ?? 0),
+            published: pin?.publishedRank
         )
     }
 
@@ -271,11 +274,18 @@ final class MapboxMarkerStore {
         }
         if !entry.inSource {
             entry.inSource = true
-            layer.add([feature(of: entry)])
+            layer.add([feature(of: entry)], landing: lands(entry))
             newlyDrawn.append(entry.marker)
         } else if entry.drawnSortKey != Self.sortKey(of: entry) {
             layer.update([feature(of: entry)])
         }
+    }
+
+    /// Whether `entry`'s face lands (#3108): a post just published, the first
+    /// time it is drawn. Panned away and back to, it is a face like another.
+    private func lands(_ entry: Entry) -> Bool {
+        guard let pin = (entry.marker as? MapAnnotation)?.pin, pin.isJustPublished else { return false }
+        return landed.insert(pin.postID).inserted
     }
 
     private func flushFirstDraws() {

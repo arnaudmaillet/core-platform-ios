@@ -103,6 +103,27 @@ final class ToastBadge: UIView {
             glyph.centerXAnchor.constraint(equalTo: parent.centerXAnchor)
             glyph.centerYAnchor.constraint(equalTo: parent.centerYAnchor)
         }
+        holdSide()
+    }
+
+    /// A post's cover fills the disc (#3108).
+    init(cover: UIImage) {
+        glyph = UIImageView(image: cover)
+        super.init(frame: .zero)
+        layer.cornerRadius = Self.side / 2
+        layer.cornerCurve = .circular
+        clipsToBounds = true
+        glyph.contentMode = .scaleAspectFill
+        glyph.constrain(in: self) { parent in
+            glyph.topAnchor.constraint(equalTo: parent.topAnchor)
+            glyph.bottomAnchor.constraint(equalTo: parent.bottomAnchor)
+            glyph.leadingAnchor.constraint(equalTo: parent.leadingAnchor)
+            glyph.trailingAnchor.constraint(equalTo: parent.trailingAnchor)
+        }
+        holdSide()
+    }
+
+    private func holdSide() {
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.side),
             heightAnchor.constraint(equalToConstant: Self.side),

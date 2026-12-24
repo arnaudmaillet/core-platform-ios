@@ -45,7 +45,7 @@ struct PostVoiceProjectionTests {
         let post = FeedRepository.makePost(from: view(withVoice: false, caption: "With [@ann.b](profile:prof-9)!"))
         #expect(post.caption == "With @ann.b!")
         #expect(FeedDisplayModelBuilder().build(entry(post), now: Date()).caption == "With @ann.b!")
-        #expect(DiscoverRepository.galleryPost(from: entry(post)).caption == "With @ann.b!")
+        #expect(GalleryPost(entry: entry(post)).caption == "With @ann.b!")
     }
 
     @Test func theFeedPageCarriesItAndStaysText() {
@@ -58,7 +58,7 @@ struct PostVoiceProjectionTests {
 
     @Test func theGridTileCarriesItAndStaysText() {
         let post = FeedRepository.makePost(from: view(withVoice: true))
-        let tile = DiscoverRepository.galleryPost(from: entry(post))
+        let tile = GalleryPost(entry: entry(post))
         #expect(tile.voice == voice && tile.hasVoice)
         #expect(tile.kind == .text)
         // And the page a tile opens is seeded speaking.

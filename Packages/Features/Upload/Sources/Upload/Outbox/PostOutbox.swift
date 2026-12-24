@@ -38,32 +38,44 @@ public final class PostOutbox: OutgoingPostsHandling {
     private var settled: Set<String> = []
     /// How many of those are being read back, not jobs yet.
     private var resuming = 0
+    /// Whether the post that lands is its author's first (#3108).
+    private let firstPosts: FirstPosts
     /// Waiting for the network, or for the app to come back.
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private let changes = StoreChanges<Void>()
     private let outcomes = StoreChanges<OutgoingPostOutcome>()
+    /// Says the posts that landed, at once or when the viewer is back.
+    private let landings: PublishedWhileAway
     private var draftsObservation: StoreObservation?
 
     /// The app's one outbox, over the app's one store of drafts.
     public convenience init(
-        composer: any PostComposing, drafts: PostDraftStore,
+        composer: any PostComposing, drafts: PostDraftStore, justPublished: JustPublishedPosts,
         fakeLibraryClips: FakeLibraryClips?, connectivity: ConnectivityMonitor
     ) {
         self.init(
             publisher: PostPublisher(composer: composer, photoLibrary: PhotoLibrarySaver()), drafts: drafts.media,
             makeLibrary: { UploadLibrary.make(fakeClips: fakeLibraryClips) },
-            surroundings: AppSurroundings(connectivity: connectivity)
+            surroundings: AppSurroundings(connectivity: connectivity), defaults: .standard,
+            isStillThere: { justPublished.contains($0) }
         )
     }
 
     init(
         publisher: PostPublisher, drafts: MediaDraftStore,
-        makeLibrary: @escaping @MainActor () -> any MediaLibraryRecalling, surroundings: any OutboxSurroundings
+        makeLibrary: @escaping @MainActor () -> any MediaLibraryRecalling, surroundings: any OutboxSurroundings,
+        defaults: UserDefaults, isStillThere: @escaping (PostID) -> Bool = { _ in true }
     ) {
         self.publisher = publisher
+        firstPosts = FirstPosts(defaults: defaults) { [composer = publisher.composer] in
+            await composer.earlierPosts(of: $0)
+        }
         self.drafts = drafts
         self.makeLibrary = makeLibrary
         self.surroundings = surroundings
+        landings = PublishedWhileAway(surroundings: surroundings, isStillThere: isStillThere) { [outcomes] in
+            outcomes.send(.published($0))
+        }
         surroundings.onChange = { [weak self] in self?.surroundingsChanged() }
         draftsObservation = drafts.changes.observeOnMain { [weak self] in self?.draftsChanged() }
         resumeInterrupted()
@@ -77,6 +89,7 @@ public final class PostOutbox: OutgoingPostsHandling {
     private func surroundingsChanged() {
         changes.send()
         wake()
+        landings.sayWhenBack()
     }
 
     /// The uploads ended while the app was away: the time iOS took back is asked
@@ -210,6 +223,7 @@ public final class PostOutbox: OutgoingPostsHandling {
         guard job.work.owner.isSameAccount(as: drafts.owner) else { throw ComposeError.notAuthenticated }
         let profile = post.draft.authorID ?? job.work.owner.profile
         let author = try await publisher.composer.author(profile: profile)
+        if let author { firstPosts.prepare(author.id) }
         post.draft.voice = try post.draft.voice.map(Self.outOfTheCopy)
         // Past this share, only the post's creation is left.
         let share = PostPublisher.preparationShare
@@ -275,14 +289,19 @@ public final class PostOutbox: OutgoingPostsHandling {
 
     private func end(_ job: OutboxJob, _ result: Result<PostPublisher.Published, any Error>) {
         let isTold = isShown(job)
+        let landed = (try? result.get()).map { published in
+            PublishedPost(
+                published.entry, copyFailed: published.copyFailed,
+                isFirst: firstPosts.land(published.entry.post.id, by: published.entry.author.id)
+            )
+        }
         jobs.removeAll { $0 === job }
         changes.send()
         if isTold {
-            switch result {
-            case .success(let published):
-                outcomes.send(.published(published.entry.post.id, copyFailed: published.copyFailed))
-            case .failure where job.isCancelled: outcomes.send(.cancelled(id: job.work.id))
-            case .failure: outcomes.send(.failed(id: job.work.id))
+            if let landed {
+                landings.landed(landed)
+            } else {
+                outcomes.send(job.isCancelled ? .cancelled(id: job.work.id) : .failed(id: job.work.id))
             }
         }
         job.page?.answer(result.map(\.entry))
@@ -358,7 +377,8 @@ public final class PostOutbox: OutgoingPostsHandling {
     }
 
     public func observeOutcomes(_ onOutcome: @escaping @MainActor (OutgoingPostOutcome) -> Void) -> AnyObject {
-        outcomes.observeOnMain { onOutcome($0) }
+        defer { landings.isHeard = true }
+        return outcomes.observeOnMain { onOutcome($0) }
     }
 
     public func retry(_ id: String) {
@@ -397,6 +417,16 @@ private extension StorageScope.Owner {
     func isSameAccount(as other: Self) -> Bool {
         if case .member(let mine, _) = self, case .member(let theirs, _) = other { return mine == theirs }
         return self == other
+    }
+}
+
+private extension PublishedPost {
+    init(_ entry: FeedEntry, copyFailed: Bool, isFirst: Bool) {
+        let cover = entry.post.attachments.first
+        self.init(
+            id: entry.post.id, coverURL: cover?.thumbnailURL ?? cover?.url, mapPoint: entry.post.mapPoint,
+            isFirst: isFirst, copyFailed: copyFailed
+        )
     }
 }
 

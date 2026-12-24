@@ -8,6 +8,7 @@ import MediaPlayback
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import EntityStore
 import Foundation
 import MediaPlaybackFixtures
 import Testing
@@ -87,7 +88,7 @@ struct PostComposerTests {
             viewer: viewer,
             uploadTransport: MockMediaUploadTransport(store: blobStore),
             imagePipeline: pipeline,
-            composedChannel: channel,
+            composedChannel: channel, entities: EntityStore(), onPublished: { _ in },
             videoExporter: videoExporter,
             posterFrame: posterFrame ?? { await VideoExporter().posterImage(for: $0) },
             publishedVideos: publishedVideos

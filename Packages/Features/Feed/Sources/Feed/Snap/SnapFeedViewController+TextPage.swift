@@ -129,28 +129,20 @@ extension SnapFeedViewController {
         return commentBell.barItem(for: id, authorID: modelsByID[id]?.authorID)
     }
 
-    /// The card's "...": the post's share, its bell's row (#2715) and its
-    /// words, then its author.
+    /// The card's "...": a text page's rows (`TextPageMenu`).
     private func captionCardMenuActions(for id: PostID) -> [PostCardMenuAction] {
-        var actions: [PostCardMenuAction] = [.share { [weak self] in self?.presentShareSheet(for: id) }]
-        if let row = PostCommentNotifications.menuRow(
-            postID: id.rawValue, authorID: modelsByID[id]?.authorID.rawValue, store: commentBell.store, from: view
-        ) {
-            actions.append(row)
-        }
-        if let caption = modelsByID[id]?.caption, !caption.isEmpty {
-            actions.append(.copyText { UIPasteboard.general.string = caption })
-        }
-        if let author = modelsByID[id]?.authorID {
-            if followStore.relation(for: author) == .viewer {
-                actions.append(.edit { [weak self] in self?.viewModel.editPost(id) })
-            }
-            actions.append(.viewProfile { [weak self] in
-                guard let self else { return }
+        let author = modelsByID[id]?.authorID
+        return TextPageMenu(
+            postID: id, authorID: author, caption: modelsByID[id]?.caption ?? "",
+            isOwn: author.map { followStore.relation(for: $0) == .viewer } ?? false,
+            commentFollows: commentBell.store,
+            share: { [weak self] in self?.presentShareSheet(for: id) },
+            edit: { [weak self] in self?.viewModel.editPost(id) },
+            viewProfile: { [weak self] in
+                guard let self, let author else { return }
                 viewModel.didTapAuthorPill(author, isViewer: followStore.relation(for: author) == .viewer)
-            })
-        }
-        return actions
+            }
+        ).rows(from: view)
     }
 }
 

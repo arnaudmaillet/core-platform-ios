@@ -4,6 +4,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import EntityStore
 import Foundation
 import MediaCore
 import MediaCoreFixtures
@@ -125,7 +126,7 @@ struct PostPublishReplayTests {
             authSession: Session(),
             uploadTransport: MockMediaUploadTransport(store: blobs),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            composedChannel: ComposedPostChannel(),
+            composedChannel: ComposedPostChannel(), entities: EntityStore(), onPublished: { _ in },
             publishedVideos: PublishedVideoFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)),
             // No wall clock: the waits are there, and take no time.
             inFlightRetryDelays: Array(repeating: .zero, count: waits)

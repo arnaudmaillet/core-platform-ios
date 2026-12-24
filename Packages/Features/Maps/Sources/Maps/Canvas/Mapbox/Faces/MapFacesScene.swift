@@ -258,7 +258,7 @@ final class MapFacesScene {
         isInstalled = true
     }
 
-    func add(_ features: [Feature]) { take(features) }
+    func add(_ features: [Feature], landing: Bool = false) { take(features, landing: landing) }
     func update(_ features: [Feature]) { take(features) }
 
     func remove(_ ids: [String]) {
@@ -336,8 +336,12 @@ final class MapFacesScene {
         return (id, point.coordinates, rank)
     }
 
-    private func take(_ features: [Feature]) {
+    private func take(_ features: [Feature], landing: Bool = false) {
         var changed = false
+        // Laid now, whatever layout an app's camera move held (#3108). Its
+        // motion: the app's own switch too, read as it lands.
+        if landing { releaseLayout() }
+        let arrival: MapFaceLanding? = landing ? (MotionPreference.reducesMotion ? .fades : .falls) : nil
         for feature in features {
             guard let marker = Self.marker(from: feature) else { continue }
             // The layer's order (`MapboxMarkerFeature.sortKey`): open over
@@ -348,7 +352,7 @@ final class MapFacesScene {
                 id: marker.id, coordinate: marker.coordinate,
                 priority: PlacementPriority(rank: .rest, score: marker.rank),
                 isLocked: isLocked,
-                shape: shapes[marker.id] ?? .circle
+                shape: shapes[marker.id] ?? .circle, landing: arrival
             )
             if isNew { model.setBubble(bubbles.contains(marker.id), for: marker.id) }
             // Its words came first (#2952): its tile with it.

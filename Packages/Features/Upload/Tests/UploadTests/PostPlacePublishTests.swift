@@ -4,6 +4,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import EntityStore
 import FeedInterface
 import Foundation
 import MediaCore
@@ -99,7 +100,7 @@ struct PostPlacePublishTests {
             authSession: Session(),
             uploadTransport: MockMediaUploadTransport(store: blobs),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            composedChannel: ComposedPostChannel(),
+            composedChannel: ComposedPostChannel(), entities: EntityStore(), onPublished: { _ in },
             publishedVideos: PublishedVideoFiles(root: root),
             isMinor: { isMinor },
             placeAreas: Self.areas,

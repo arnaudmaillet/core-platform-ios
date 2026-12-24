@@ -43,6 +43,8 @@ public final class ProfileViewModel {
     private let mapFavorites: (any MapProfileFavoriting)?
     private let reporting: (any ContentReporting)?
     private let gallery: (any ProfileGalleryProviding)?
+    /// The author's new posts, before the server lists them (#3108).
+    private let justPublished: JustPublishedPosts?
     /// The global gallery-filter preference. nil (tests, minimal setups)
     /// means "session-local": the filter starts at the default and isn't
     /// persisted.
@@ -132,7 +134,8 @@ public final class ProfileViewModel {
     /// The gallery's pages, their paging and the tabs' source
     /// (`ProfileGalleryFeed`, #2522).
     private(set) lazy var galleryFeed = ProfileGalleryFeed(
-        host: self, gallery: gallery, galleryPreferences: galleryPreferences, cache: cache, postDeleted: postDeleted
+        host: self, gallery: gallery, galleryPreferences: galleryPreferences, cache: cache,
+        justPublished: justPublished, postDeleted: postDeleted
     )
     var galleryStore: ProfileGalleryStore { galleryFeed.galleryStore }
     public var galleryFilter: GalleryFilter { galleryFeed.galleryFilter }
@@ -151,10 +154,12 @@ public final class ProfileViewModel {
         followEvents: FollowGraphEvents? = nil,
         shareLinks: (any ShareLinkManaging)? = nil,
         lookup: ProfileLookingUp? = nil,
+        justPublished: JustPublishedPosts? = nil,
         postDeleted: (@MainActor (PostID) -> Void)? = nil
     ) {
         self.repository = repository
         self.lookup = lookup
+        self.justPublished = justPublished
         self.postDeleted = postDeleted
         if case .lookup(let reference) = source { self.reference = reference } else { self.reference = nil }
         self.shareLinks = shareLinks

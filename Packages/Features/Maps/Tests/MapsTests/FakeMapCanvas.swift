@@ -5,7 +5,7 @@ import UIKit
 /// A map engine with no engine (#2611): it holds what it is told and reports
 /// it back, so what reads the seam is tested without an engine.
 @MainActor
-final class FakeMapCanvas: MapCanvas {
+final class FakeMapCanvas: MapMarkerHearing {
     let view = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
     weak var delegate: (any MapCanvasDelegate)?
 
@@ -39,7 +39,11 @@ final class FakeMapCanvas: MapCanvas {
 
     func setCamera(_ camera: MapCamera, motion: MapCameraMotion) { self.camera = camera }
     func setRegion(_ region: MapRegion, motion: MapCameraMotion) { self.region = region }
-    func setVisibleRect(_ rect: MapRect, motion: MapCameraMotion) { visibleRect = rect }
+    func setVisibleRect(_ rect: MapRect, motion: MapCameraMotion) {
+        visibleRect = rect
+        onVisibleRect?(rect, motion)
+    }
+    var onVisibleRect: ((MapRect, MapCameraMotion) -> Void)?
     func fit(_ rect: MapRect, insets: UIEdgeInsets, motion: MapCameraMotion) { visibleRect = rect }
 
     func markers(in rect: MapRect) -> [any MapMarker] {
@@ -54,7 +58,8 @@ final class FakeMapCanvas: MapCanvas {
 
     var departingMarkers: [String: any MapMarker] { [:] }
     func reclaimMarker(_ id: String) -> (any MapMarker)? { nil }
-    func refreshMarker(_ marker: any MapMarker) {}
+    func refreshMarker(_ marker: any MapMarker) { refreshed.append(marker) }
+    private(set) var refreshed: [any MapMarker] = []
     func markerCard(for marker: any MapMarker) -> PinCardView? { nil }
 
     func setMarkerHidden(_ hidden: Bool, for marker: any MapMarker) {
@@ -64,6 +69,28 @@ final class FakeMapCanvas: MapCanvas {
     func selectMarker(_ marker: any MapMarker) {
         selected.append(marker)
         delegate?.canvas(self, didTap: marker, picture: nil)
+    }
+
+    // MARK: A face asked for by name (`MapMarkerHearing`)
+
+    var fingerTouches = 0
+    /// Whether a marker's face is drawn, 48 pt wide on its point.
+    var draws: (any MapMarker) -> Bool = { _ in true }
+    /// The face heard; asked for another, it does as `onHear` says.
+    var heard: (any MapMarker)?
+    var onHear: ((any MapMarker) -> Void)?
+
+    func drawnMarkerFrame(for marker: any MapMarker) -> CGRect? {
+        guard draws(marker) else { return nil }
+        let point = point(for: marker.coordinate)
+        return CGRect(x: point.x - 24, y: point.y - 24, width: 48, height: 48)
+    }
+
+    func hears(_ marker: any MapMarker) -> Bool { heard === marker }
+
+    func hear(_ marker: any MapMarker) {
+        guard let onHear else { return heard = marker }
+        onHear(marker)
     }
 
     let countries: any MapCountryLayer = FakeCountryLayer()

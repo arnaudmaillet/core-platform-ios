@@ -32,6 +32,7 @@ struct DirectPipelineReadGuardTests {
         "MapHeardCovers.swift": "the heard face's sharp cover, handed to the GPU as a frame (#2811): the map's faces draw in Metal, no view to hold a slot",
         "MapsViewController+MVPPeople.swift": "the author marks' small avatars, drawn into the faces' Metal atlas (#2925): no view to hold a slot",
         "ProfileFeatureBuilder.swift": "an account switcher's face, handed to a menu",
+        "MainTabCoordinator+OutgoingPosts.swift": "a new post's cover, already held, handed to its toast (#3108): a toast waits for no picture",
         "ProfileSwitcherMenuFactory.swift": "a menu row's image (UIMenu draws no view of ours)",
         // Pictures drawn as an IMAGE (a list configuration, a button
         // configuration), where no slot can stand: they wait on the media

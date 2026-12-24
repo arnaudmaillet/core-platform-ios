@@ -272,6 +272,14 @@ final class ProfileGalleryStore {
         authored?.removeAll { $0.id == postID }
     }
 
+    /// Posts the author has just published, that no page has held yet (#3108).
+    /// Nothing while the corpus is loading, or failed: its page says what the
+    /// tab holds, and they are put on it then.
+    func addPublished(_ posts: [GalleryPost]) {
+        guard let shown = authored, let grown = Self.adding(posts, on: shown) else { return }
+        authored = grown
+    }
+
     // MARK: - Derived
 
     /// The tokens the active source reads through: authored for Posts and
@@ -387,6 +395,14 @@ final class ProfileGalleryStore {
         let known = Set((shown ?? []).map(\.id))
         let fresh = page.filter { !known.contains($0.id) }
         return fresh.isEmpty ? nil : (shown ?? []) + fresh
+    }
+
+    /// `published` on top of `shown`, newest first, or nil when it holds them
+    /// all already.
+    nonisolated static func adding(_ published: [GalleryPost], on shown: [GalleryPost]) -> [GalleryPost]? {
+        let known = Set(shown.map(\.id))
+        let new = published.filter { !known.contains($0.id) }
+        return new.isEmpty ? nil : new + shown
     }
 
     /// A revalidated first page over a corpus that runs past it: the page

@@ -99,6 +99,13 @@ public enum AppRoute: Equatable, Sendable {
     /// their most active group. The origin has checked they have posts on
     /// the map: one with none says so where they are, and never leaves.
     case personOnMap(ProfileID)
+    /// The map, on a post the viewer has just published (#3108): the Home tab,
+    /// back to the map at its root, and the map on the post's face, heard. A
+    /// tap on it opens the post.
+    case postOnMap(PostID, at: PostPlacePoint)
+    /// One of the viewer's own posts, opened from its tile on their profile
+    /// (#3108): the Profile tab, back to its root. For a post on no map.
+    case ownPost(PostID)
     /// Settings → Family and Teens, on the supervision with this account (the
     /// other side) when it still exists — a supervision notification's tap
     /// (#1106). A link that has ended opens the page alone.

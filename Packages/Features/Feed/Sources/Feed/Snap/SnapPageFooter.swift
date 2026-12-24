@@ -79,8 +79,11 @@ enum SnapPageFooter {
             }
         }
         group.setCount(likeCount.map { Int(clamping: $0) }, for: .like)
-        group.setCount(saveCountShown(on: model.id), for: .save)
-        group.setCount(shareCountShown(real: shareCount, on: model.id), for: .share)
+        // Nobody has liked it yet: a post just out (#3108), whose numbers start
+        // at 0, never a stand-in's thousands.
+        let isNew = likeCount == 0
+        group.setCount(isNew ? 0 : saveCountShown(on: model.id), for: .save)
+        group.setCount(isNew ? Int(clamping: shareCount ?? 0) : shareCountShown(real: shareCount, on: model.id), for: .share)
     }
 
     /// ☆'s count: FAKE until backend#1005 sends the post's save count;

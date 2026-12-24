@@ -751,6 +751,7 @@ final class MapsViewController: UIViewController {
             MainActor.assumeIsolated {
                 // Back from Settings with location allowed: unlocked (#564).
                 self?.updateGuestLock(animated: true)
+                self?.showPublishedWhileAway()
                 self?.refreshHeardFace()
                 self?.usageForeground()
             }

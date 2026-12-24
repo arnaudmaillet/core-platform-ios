@@ -93,6 +93,10 @@ public struct Post: Sendable, Equatable, Codable {
     /// so itself. ⚠️ Nil follows the author's default, which the server applies
     /// and does not tell.
     public let allowsSoundReuse: Bool?
+    /// Where the post was put on the map, at its author's level: known only for
+    /// a post this device has just published (#3108), nil on every post read
+    /// from the server, and off the map. ⚠️ Never written with the post.
+    public var mapPoint: PostPlacePoint?
     // No "likes hidden" (#1713, the owner): a post's likes always show — the
     // client honours no hiding, and an old snapshot's key is ignored.
 
@@ -117,11 +121,26 @@ public struct Post: Sendable, Equatable, Codable {
 
     /// The same post, its reused sound's origin read.
     public func with(soundOrigin origin: PostSoundOrigin) -> Post {
-        Post(
+        var post = Post(
             id: id, authorID: authorID, caption: caption, attachments: attachments, publishedAt: publishedAt,
             voice: voice, embed: embed, allowsSaving: allowsSaving, soundReference: soundReference,
             soundOrigin: origin, allowsSoundReuse: allowsSoundReuse
         )
+        post.mapPoint = mapPoint
+        return post
+    }
+
+    /// The same post, standing on the map at `point`.
+    public func with(mapPoint point: PostPlacePoint?) -> Post {
+        var post = self
+        post.mapPoint = point
+        return post
+    }
+
+    /// All but `mapPoint`.
+    private enum CodingKeys: String, CodingKey {
+        case id, authorID, caption, attachments, publishedAt, voice, embed, allowsSaving
+        case soundReference, soundOrigin, allowsSoundReuse
     }
 
     public init(from decoder: any Decoder) throws {
@@ -151,7 +170,7 @@ public extension Post {
             id: id, authorID: authorID, caption: caption, attachments: attachments, publishedAt: publishedAt,
             voice: voice, embed: embed, allowsSaving: allowsSaving, soundReference: soundReference,
             soundOrigin: soundOrigin, allowsSoundReuse: allowsSoundReuse
-        )
+        ).with(mapPoint: mapPoint)
     }
 }
 

@@ -5,6 +5,7 @@ import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
 import CoreStorage
+import EntityStore
 import Foundation
 import MediaCore
 import MediaCoreFixtures
@@ -198,7 +199,7 @@ struct PostMediaSenderTests {
             profileClient: Profile_V1_ProfileServiceClient(client: client),
             authSession: Session(), uploadTransport: depot,
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), composedChannel: ComposedPostChannel(),
-            posterFrame: posterFrame,
+            entities: EntityStore(), onPublished: { _ in }, posterFrame: posterFrame,
             publishedVideos: PublishedVideoFiles(
                 root: FileManager.default.temporaryDirectory
                     .appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -228,7 +229,8 @@ struct PostMediaSenderTests {
         let drafts = PostDraftStore(name: name, scope: StorageScope(owner: .member(account: "acc", profile: nil)))
         let outbox = PostOutbox(
             publisher: PostPublisher(composer: composer ?? self.composer(), photoLibrary: PhotoLibrarySaver()),
-            drafts: drafts.media, makeLibrary: { library }, surroundings: phone
+            drafts: drafts.media, makeLibrary: { library }, surroundings: phone,
+            defaults: .forTest(name)
         )
         return (drafts, outbox)
     }

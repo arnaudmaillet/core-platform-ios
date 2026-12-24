@@ -45,6 +45,8 @@ extension MapsViewController {
         }
         mapbox.faces.levels.onNamesStale = { [weak mapbox] in mapbox?.layPlaceNames() }
         viewModel.onAnswered = { [weak self] in self?.refreshPlaceCounts() }
+        // The viewer's new post (#3108): its place counts it.
+        viewModel.onPublished = { [weak self] in self?.refreshPlaceCounts(force: true) }
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             (self.canvas as? MapboxCanvas)?.layPlaceNames()
         }

@@ -1,10 +1,12 @@
 import CoreModels
+import CoreNavigation
 import CoreStorage
 import DesignSystem
 import EntityStore
 import FeedInterface
 import MediaCore
 import MediaCoreFixtures
+import PostGrid
 import Testing
 import UIKit
 @testable import Feed
@@ -125,7 +127,8 @@ struct TextPostComposePageTests {
         contentSize: UIContentSizeCategory = .large,
         entities: EntityStore? = nil,
         bookmarks: PostBookmarkStore? = nil,
-        recordsVoice: Bool = false
+        recordsVoice: Bool = false,
+        router: (any Router)? = nil
     ) async throws -> Page {
         let posts = RememberingFeed()
         let comments = ViewerComments()
@@ -149,7 +152,8 @@ struct TextPostComposePageTests {
             viewHistory: PostViewHistoryStore(scope: StorageScope()),
             unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents()),
             savedSounds: SavedSoundStore(scope: StorageScope()),
-            viewerProfile: { nil }
+            viewerProfile: { nil },
+            router: router
         )).makeTextPostScreen(publisher: publisher, bookmarks: pile, recordsVoice: recordsVoice)
         let navigation = try #require(screen as? UINavigationController)
         #expect(navigation.modalPresentationStyle == .pageSheet, "a sheet, not a full screen")
@@ -449,6 +453,57 @@ struct TextPostComposePageTests {
         try await settle { !page.comments.added.isEmpty }
 
         #expect(page.comments.added == [PostID("post-new")])
+    }
+
+    // MARK: - Its menu (#3108)
+
+    private final class Routes: Router {
+        private(set) var asked: [AppRoute] = []
+        func route(to route: AppRoute) { asked.append(route) }
+    }
+
+    /// The new post's page offers its author the menu of any other text post of
+    /// theirs, *Edit post* with it. It offered Share alone.
+    @Test func thePublishedPageOffersTheMenuOfAnyOtherTextPost() async throws {
+        let routes = Routes()
+        let page = try await openPage(router: routes)
+        #expect(page.composer.publishedMenuRows().isEmpty, "a draft has nothing to act on")
+
+        try await publish(page)
+
+        let rows = page.composer.publishedMenuRows()
+        #expect(rows.map(\.title) == ["Share", "Copy Text", "Edit post", "View Profile"])
+        #expect(page.composer.toolbarItems?.contains { $0.menu != nil } == true)
+        for case .edit(let perform) in rows { perform() }
+        #expect(routes.asked == [.editPost(PostID("post-new"))])
+    }
+
+    /// The page and the reader read one set of rows, so neither can miss one.
+    @Test func thePageAndTheReaderShareOneSetOfRows() {
+        func titles(isOwn: Bool, caption: String) -> [String] {
+            TextPageMenu(
+                postID: PostID("p"), authorID: ProfileID("a"), caption: caption, isOwn: isOwn, commentFollows: nil,
+                share: {}, edit: {}, viewProfile: {}
+            ).rows(from: UIView()).map(\.title)
+        }
+        #expect(titles(isOwn: true, caption: "words") == ["Share", "Copy Text", "Edit post", "View Profile"])
+        #expect(titles(isOwn: false, caption: "words") == ["Share", "Copy Text", "View Profile"])
+        #expect(titles(isOwn: true, caption: "") == ["Share", "Edit post", "View Profile"], "a voice alone has no words")
+    }
+
+    /// Edited from its own menu, the page says and shares the new words.
+    @Test func anEditMadeFromThePageIsWhatItCopiesAndShares() async throws {
+        let entities = EntityStore()
+        let page = try await openPage(entities: entities)
+        try await publish(page, "Helo")
+
+        entities.editCaption("Hello", of: PostID("post-new"))
+
+        #expect(page.composer.publishedEntry?.post.caption == "Hello")
+        // Its own row too: it kept the old words.
+        try await settle {
+            Self.all(CaptionBubbleCell.self, in: page.panel.view).contains { Self.texts(in: $0).contains("Hello") }
+        }
     }
 
     // MARK: - Saved (#1067)

@@ -517,6 +517,10 @@ final class AppContainer {
     /// The sounds the viewer saved, behind the sound sheet's star.
     private(set) lazy var savedSounds = SavedSoundStore(scope: storageScope)
 
+    /// The viewer's posts published here (#3108), for the profile and the map
+    /// to show before the server's lists hold them.
+    private(set) lazy var justPublishedPosts = JustPublishedPosts(viewerEvents: viewerEvents)
+
     /// The posts the server withholds from this viewer (#2048), learnt on any
     /// feed and dropped from every grid page.
     private(set) lazy var unavailablePosts = UnavailablePosts(viewerEvents: viewerEvents)
