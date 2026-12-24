@@ -12,7 +12,9 @@ extension UploadFeatureBuilder {
     func makeTextPostScreen(attaching embed: PostEmbed?, openingDraft id: String?) -> UIViewController {
         textPostScreens().makeTextPostScreen(
             // One per screen: its retries share a key.
-            publisher: ComposerTextPostPublisher(composer: composer),
+            publisher: OutboxTextPostPublisher(
+                outbox: outbox, showcases: ComposerTextPostPublisher(composer: composer)
+            ),
             attaching: embed,
             drafting: TextPostDrafting(openingDraftID: id) { [self] in try await makeDraftViewController($0) }
         )
@@ -36,6 +38,11 @@ extension UploadFeatureBuilder {
                 stack.topViewController?.closeScreen()
                 return
             }
+            if let words = try takeUpWords(id) {
+                await stack.keeper?.setAside()
+                stack.replacePresentation(with: words)
+                return
+            }
             // Read first: a draft that cannot be opened leaves all as it was.
             let restored = try await restore(openCopy(of: id), isSaved: true)
             await stack.keeper?.setAside()
@@ -49,7 +56,25 @@ extension UploadFeatureBuilder {
 
     /// A media draft, in a flow of its own.
     func makeDraftViewController(_ id: String) async throws -> UIViewController {
-        try await makeNavigation(for: openCopy(of: id), isSaved: true)
+        if let words = try takeUpWords(id) { return words }
+        return try await makeNavigation(for: openCopy(of: id), isSaved: true)
+    }
+
+    /// A text or voice post that did not go out (#3107) is written on the Text
+    /// Post page, whose drafts are the text ones: it joins them, and opens.
+    /// Nil for a post with media.
+    private func takeUpWords(_ id: String) throws -> UIViewController? {
+        guard let failed = drafts.media.drafts.first(where: { $0.id == id }), failed.words != nil else { return nil }
+        let folder = drafts.media.folder(of: id)
+        let post = try StoredPost.read(folder.content())
+        let voice = post.voice.map {
+            PostDraftVoiceTake(fileURL: folder.file(named: $0.file), duration: $0.seconds, waveform: $0.waveform)
+        }
+        guard let draft = drafts.save(post.caption ?? "", voice: voice, place: post.place) else {
+            throw DraftOpenError.unreadable
+        }
+        drafts.media.remove([id]).commit()
+        return makeTextPostScreen(attaching: nil, openingDraft: draft.id)
     }
 
     private func openCopy(of id: String) async throws -> MediaDraftWork {

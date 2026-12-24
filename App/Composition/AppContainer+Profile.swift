@@ -23,6 +23,7 @@ import ProfileData
 import ProfileInterface
 import SettingsInterface
 import UIKit
+import UploadInterface
 import Wallet
 
 // Profile (#2375): the profile's repositories and builder, the account and the
@@ -208,7 +209,8 @@ extension AppContainer {
             // on a viewer change, and the switchers publish on it.
             viewerEvents: viewerEvents,
             // The gallery menus' notifications row (#2715).
-            commentFollows: postCommentFollows
+            commentFollows: postCommentFollows,
+            makeOutgoingPosts: { [unowned self] in self.uploadFeature.makeOutgoingPostsCard() }
         ))
     }
 }

@@ -106,16 +106,14 @@ extension UploadFeatureBuilder {
         return editor
     }
 
-    /// ⚠️ THE SCREEN DISMISSES ITSELF, and a published post is broadcast on
-    /// `ComposedPostChannel`: all there is to do here is let go of its draft.
-    /// The keeper is held by this screen, so a post that lands, or fails, once
-    /// the flow has closed still finds its copy.
+    /// The last screen: its "Post" hands the stored copy to the outbox, and
+    /// the flow closes.
     func makeFinalisation(for flow: MediaPostFlow) -> NewPostViewController {
         let draft = flow.draft, keeper = flow.keeper
         let items = draft.items
         let screen = NewPostViewController(
-            items: items, edits: draft.edits, library: flow.library(for: items), composer: composer, draft: draft
-        ) { _ in keeper.published() }
+            items: items, edits: draft.edits, library: flow.library(for: items), draft: draft
+        ) { [outbox] in await keeper.post(through: outbox) }
         flow.captures.hold(items, by: screen)
         return screen
     }

@@ -73,4 +73,48 @@ struct TabAvatarBadgeTests {
         #expect(centre.x + dot.diameter / 2 + TabAvatarBadge.cutoutGap <= side + 0.001)
         #expect(centre.y - dot.diameter / 2 - TabAvatarBadge.cutoutGap >= -0.001)
     }
+
+    // MARK: - A post on its way (#3107)
+
+    /// The point on the ring at `share` of a turn from its top.
+    private func onRing(_ share: Double, of image: UIImage) -> CGPoint {
+        let radius = (TabAvatarBadge.avatarSide - TabAvatarBadge.ringWidth) / 2
+        let angle = 2 * Double.pi * share - .pi / 2
+        return CGPoint(
+            x: image.size.width / 2 + radius * CGFloat(cos(angle)),
+            y: image.size.height / 2 + radius * CGFloat(sin(angle))
+        )
+    }
+
+    /// The bar's item keeps its size, and its place, whatever the post does.
+    @Test func theRingChangesNoSize() {
+        let plain = TabAvatarBadge.image(avatar: avatar(), badged: false)
+        for outgoing in [TabAvatarBadge.Outgoing.posting(0), .posting(0.5), .posting(1), .failed] {
+            let ringed = TabAvatarBadge.image(avatar: avatar(), badged: false, outgoing: outgoing)
+            #expect(ringed.size == plain.size)
+            #expect(ringed.renderingMode == .alwaysOriginal)
+            let centre = CGPoint(x: ringed.size.width / 2, y: ringed.size.height / 2)
+            #expect(TabAvatarBadge.alpha(of: ringed, at: centre) == 1, "the face moved")
+        }
+    }
+
+    /// The share done is solid from the top, the rest a faint track, with
+    /// clear glass between the ring and the face.
+    @Test func theRingFillsWithTheShareDone() {
+        let image = TabAvatarBadge.image(avatar: avatar(), badged: false, outgoing: .posting(0.5))
+        #expect(TabAvatarBadge.alpha(of: image, at: onRing(0.25, of: image)) > 0.95)
+        let left = TabAvatarBadge.alpha(of: image, at: onRing(0.75, of: image))
+        #expect(left > 0.1 && left < 0.6, "what is left to do looks done: \(left)")
+        let reach = TabAvatarBadge.avatarSide / 2 - TabAvatarBadge.ringWidth - TabAvatarBadge.ringGap / 2
+        let gap = CGPoint(x: image.size.width / 2 - reach, y: image.size.height / 2)
+        #expect(TabAvatarBadge.alpha(of: image, at: gap) < 0.5, "the ring touches the face")
+    }
+
+    /// A failure is a whole ring and a mark, whatever else the tab wears.
+    @Test func aFailureIsAWholeRingWithItsMark() {
+        let image = TabAvatarBadge.image(avatar: avatar(), badged: true, outgoing: .failed)
+        #expect(TabAvatarBadge.alpha(of: image, at: onRing(0.75, of: image)) > 0.95)
+        let bare = TabAvatarBadge.image(avatar: avatar(), badged: false, outgoing: .posting(1))
+        #expect(image.pngData() != bare.pngData())
+    }
 }

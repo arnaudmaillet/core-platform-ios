@@ -44,6 +44,17 @@ struct StoredPost: Codable, Equatable, Sendable {
     /// "On the map" said it (#3102); nil before that row was reached. The exact
     /// point may be kept here: the draft never leaves the device (`PostPlace`).
     var place: PostPlaceChoice?
+    /// The profile a text or voice post is by, when its page showed another
+    /// than the active one.
+    var author: String?
+    /// The recording a voice post starts with (#3107).
+    var voice: Voice?
+
+    struct Voice: Codable, Equatable, Sendable {
+        var file: String
+        var seconds: Double
+        var waveform: [UInt8]
+    }
 
     struct Item: Codable, Equatable, Sendable {
         /// The Photos library's identifier, or the capture's.

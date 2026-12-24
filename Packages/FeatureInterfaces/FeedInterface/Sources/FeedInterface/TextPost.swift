@@ -33,6 +33,12 @@ public protocol TextPostPublishing: Sendable {
     func publishTextPost(
         _ text: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?
     ) async throws -> FeedEntry
+    /// Whether a post on its way goes on once the page that sent it is closed
+    /// (#3107): the page may then be left before it lands.
+    var outlivesItsPage: Bool { get }
+    /// The page closed with its post on its way: a failure is no longer the
+    /// page's to say.
+    @MainActor func pageDidClose()
 }
 
 /// A publisher that sends no embed (fakes, previews): it refuses a showcase
@@ -47,6 +53,9 @@ public struct TextPostVoiceUnsupported: Error, Equatable {
 }
 
 public extension TextPostPublishing {
+    var outlivesItsPage: Bool { false }
+    @MainActor func pageDidClose() {}
+
     func publishTextPost(_ text: String, voice: TextPostVoice?, as author: AuthorSummary?) async throws -> FeedEntry {
         guard voice == nil else { throw TextPostVoiceUnsupported() }
         return try await publishTextPost(text, as: author)

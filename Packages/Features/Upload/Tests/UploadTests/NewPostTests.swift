@@ -157,6 +157,9 @@ struct NewPostTests {
     @MainActor
     private final class Handed {
         var entry: FeedEntry?
+        var copyFailed: Bool?
+        /// Every share of the publish that was reported.
+        var steps: [Double] = []
     }
 
     /// Records what it was ASKED FOR, which is how the publish order is proved:
@@ -181,7 +184,7 @@ struct NewPostTests {
         func items(in album: MediaLibraryAlbum.ID) async -> [MediaLibraryItem] { [] }
 
         /// Ids the PUBLISH loop cannot read once (a large ask answers nil,
-        /// then the id reads again) — a photo skipped by one attempt only.
+        /// then the id reads again) — a photo one attempt alone cannot read.
         var unreadableOnce: Set<String> = []
 
         func thumbnail(for item: MediaLibraryItem.ID, size: CGSize) async -> UIImage? {
@@ -386,10 +389,23 @@ struct NewPostTests {
         let library = StubLibrary()
         let preview = StubPreview()
         let handed = Handed()
+        // What the outbox does with a post, without the stored copy between:
+        // these ask what the screen's choices publish.
+        let draft = PostDraft()
+        draft.items = items
+        draft.adopt(edits, for: items)
+        let publisher = PostPublisher(composer: composer, photoLibrary: photoLibrary)
         let post = NewPostViewController(
-            items: items, edits: edits, library: library, composer: composer, preview: preview,
+            items: items, edits: edits, library: library, preview: preview, draft: draft,
             photoLibrary: photoLibrary, reducesMotion: { reducesMotion }
-        ) { handed.entry = $0 }
+        ) {
+            let published = try? await publisher.publish(
+                draft, from: library, as: nil, progress: { handed.steps.append($0) }
+            )
+            handed.entry = published?.entry
+            handed.copyFailed = published?.copyFailed
+            return published != nil
+        }
         let navigation = UINavigationController(rootViewController: post)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         if landed {
@@ -573,10 +589,9 @@ struct NewPostTests {
     /// Publishes twice through a composer that fails the first, the caption
     /// typed as `retyped` (when given) between the two; the two calls.
     private func publishTwice(
-        _ count: Int = 1, retyping retyped: String? = nil, unreadableOnce: Set<String> = []
+        _ count: Int = 1, retyping retyped: String? = nil
     ) async throws -> [RecordingComposer.Call] {
         let screen = open(Self.items(count), composer: RecordingComposer(failures: 1))
-        screen.library.unreadableOnce = unreadableOnce
         let postButton = try #require(screen.post.navigationItem.rightBarButtonItems?.first)
         screen.post.debugType(caption: "First words")
 
@@ -606,43 +621,18 @@ struct NewPostTests {
 
     // MARK: - The post on its way (#1775)
 
-    /// The bar moves through the preparation, then the composer's upload,
-    /// and only ever forward.
-    @Test func thePublishShowsItsProgress() async throws {
+    /// The share done moves through the preparation, then the composer's upload.
+    @Test func aPublishReportsItsProgress() async throws {
         let screen = open(Self.items(2))
 
         screen.post.debugTapPost()
         try await settle(until: { screen.handed.entry != nil })
-        try await settle(until: { screen.post.debugProgressSteps.contains { $0 > NewPostViewController.preparationShare } })
+        try await settle(until: { screen.handed.steps.contains { $0 > PostPublisher.preparationShare } })
 
-        let steps = screen.post.debugProgressSteps
-        #expect(steps.contains(NewPostViewController.preparationShare), "the preparation's end was not shown: \(steps)")
-        let half = NewPostViewController.preparationShare + (1 - NewPostViewController.preparationShare) * 0.5
-        #expect(steps.contains { abs($0 - half) < 0.001 }, "the composer's progress did not reach the bar: \(steps)")
-    }
-
-    /// A failed post takes its bar away and offers Try Again, the preferred
-    /// action, beside Cancel.
-    @Test func aFailedPostOffersTryAgain() async throws {
-        let screen = open(Self.items(1), composer: RecordingComposer(failures: 1))
-
-        screen.post.debugTapPost()
-        try await settle(until: { screen.post.presentedViewController is UIAlertController })
-
-        let alert = try #require(screen.post.presentedViewController as? UIAlertController)
-        #expect(alert.actions.map(\.title) == ["Cancel", TakingLongerCopy.action])
-        #expect(alert.preferredAction?.title == TakingLongerCopy.action)
-        #expect(!screen.post.debugShowsPublishProgress, "the bar stayed over a post that failed")
-    }
-
-    /// Where posting again cannot help, OK alone.
-    @Test func aPostThatCannotBeRetriedOffersOK() {
-        for error in [ComposeError.emptyPost, .notAuthenticated, .noViewerProfile] {
-            let alert = NewPostViewController.failureAlert(error, retry: {})
-            #expect(alert.actions.map(\.title) == ["OK"], "\(error)")
-        }
-        let lost = NewPostViewController.failureAlert(ComposeError.transport("lost"), retry: {})
-        #expect(lost.actions.count == 2)
+        let steps = screen.handed.steps
+        #expect(steps.contains(PostPublisher.preparationShare), "the preparation's end was not shown: \(steps)")
+        let half = PostPublisher.preparationShare + (1 - PostPublisher.preparationShare) * 0.5
+        #expect(steps.contains { abs($0 - half) < 0.001 }, "the composer's progress was not passed on: \(steps)")
     }
 
     /// The other half: an edited caption is another post, under another key
@@ -654,15 +644,19 @@ struct NewPostTests {
         #expect(calls[1].postKey != calls[0].postKey, "an edited post reused the key of the old one")
     }
 
-    /// ⚠️ THE KEY FOLLOWS WHAT IS SENT, NOT WHAT WAS CHOSEN: a photo the
-    /// library could not read on the first attempt is skipped there and sent
-    /// by the retry — another carousel, so another post, so another key.
-    @Test func aRetrySendingOtherMediaIsANewPostKey() async throws {
-        let calls = try await publishTwice(2, unreadableOnce: ["photo-1"])
+    /// A photo still in iCloud stops the post: a shorter carousel is not the one
+    /// its author assembled, and nobody is looking when it goes out (#3107).
+    @Test func aPhotoThatCannotBeReadStopsThePost() async throws {
+        let screen = open(Self.items(2))
+        screen.library.unreadableOnce = ["photo-1"]
+        let postButton = try #require(screen.post.navigationItem.rightBarButtonItems?.first)
 
-        try #require(calls[0].mediaCount == 1 && calls[1].mediaCount == 2, "guard: the first attempt skipped a photo")
-        #expect(calls[1].images.first?.uploadKey == calls[0].images.first?.uploadKey)
-        #expect(calls[1].postKey != calls[0].postKey, "two carousels went under one key")
+        screen.post.debugTapPost()
+        try await settle(until: { postButton.isEnabled == false })
+        try await settle(until: { postButton.isEnabled })
+
+        #expect(await screen.composer.calls.isEmpty, "a carousel went out one photo short")
+        #expect(screen.handed.entry == nil)
     }
 
     /// ⚠️ **THE CROP MUST REACH THE UPLOAD TOO, AND NOTHING ASSERTED THAT UNTIL
@@ -1080,9 +1074,9 @@ struct NewPostTests {
         window.isHidden = false
         window.layoutIfNeeded()
         let post = NewPostViewController(
-            items: Self.items(3), library: StubLibrary(), composer: RecordingComposer(),
-            preview: StubPreview(), reducesMotion: { false }
-        ) { _ in }
+            items: Self.items(3), library: StubLibrary(), preview: StubPreview(),
+            reducesMotion: { false }
+        ) { true }
 
         navigation.pushViewController(post, animated: true)
         window.layoutIfNeeded()
@@ -1582,17 +1576,16 @@ struct NewPostTests {
     }
 
     /// ⚠️ **A COPY THAT FAILS COSTS THE COPY, NOT THE POST — AND IT IS SAID.**
-    @Test func aCopyThatCannotBeKeptIsSaidBeforeTheSheetGoes() async throws {
+    @Test func aCopyThatCannotBeKeptIsSaidAndThePostStands() async throws {
         let screen = open(Self.items(1), photoLibrary: StubPhotoLibrary(fails: true))
         screen.post.debugFlip(saveToPhotos: true)
         try await settle(until: { screen.photoLibrary.asked == 1 })
 
         screen.post.debugTapPost()
-        try await settle(until: { screen.post.presentedViewController is UIAlertController })
+        try await settle(until: { screen.handed.copyFailed != nil })
 
         #expect(screen.handed.entry != nil, "the post itself went up")
-        let alert = screen.post.presentedViewController as? UIAlertController
-        #expect(alert?.title == "Posted", "said \(String(describing: alert?.title))")
+        #expect(screen.handed.copyFailed == true)
     }
 
     /// ⚠️ **THE FORM FREEZES WHILE THE POST GOES OUT** — a switch flipped
@@ -1620,224 +1613,6 @@ struct NewPostTests {
         #expect(screen.post.debugSavesToPhotos == false, "the switch stayed on")
         #expect(!(screen.post.presentedViewController is UIAlertController),
                 "an alert stands over a post on its way out")
-    }
-
-    /// ⚠️ **THE FLOW ENDS WITH THE WHOLE SHEET, WHATEVER STANDS OVER THE
-    /// SCREEN.** `dismiss` asked of a screen that is presenting an alert
-    /// dismisses the ALERT: the sheet stayed up over a live post, its Post
-    /// button dead for good. So the sheet's PRESENTER is the one asked.
-    ///
-    /// ⚠️ **THE DECISION IS WHAT IS ASSERTED, NOT UIKit's ANSWER TO IT.** In the
-    /// test host neither the alert over the screen nor the sheet's animated
-    /// dismissal completes (measured: `presentedViewController` stayed nil after
-    /// presenting, and the sheet was still up thirty seconds after the call),
-    /// so what can be pinned is who was asked.
-    @Test func aPublishedPostAsksTheSheetsPresenterToEndTheFlow() async throws {
-        let handed = Handed()
-        let post = NewPostViewController(
-            items: Self.items(1), library: StubLibrary(), composer: RecordingComposer(), preview: StubPreview(),
-            photoLibrary: StubPhotoLibrary(), reducesMotion: { true }
-        ) { handed.entry = $0 }
-        let sheet = UINavigationController(rootViewController: post)
-        let root = UIViewController()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = root
-        window.isHidden = false
-        root.present(sheet, animated: false)
-        try await settle(until: { root.presentedViewController === sheet })
-        try #require(post.presentingViewController === root, "guard: the screen sits in a presented sheet")
-
-        post.debugTapPost()
-        try await settle(until: { handed.entry != nil && post.debugFlowEndedBy != nil })
-
-        #expect(post.debugFlowEndedBy === root,
-                "the flow was ended by \(String(describing: post.debugFlowEndedBy)), not the sheet's presenter")
-    }
-
-    /// ⚠️ A PUBLISHED POST SAYS "Posted" (#803) — from the sheet's presenter,
-    /// once the sheet has gone; it used to end in silence. The dismissal's
-    /// completion never runs in the test host (see above), so what is pinned
-    /// is what it calls: the toast lands on the tab the author is on, whose
-    /// safe area clears the tab bar.
-    @Test func aPublishedPostIsConfirmedOverThePresentersTab() {
-        #expect(NewPostViewController.publishedMessage == "Posted")
-        let tabs = UITabBarController()
-        let feed = UINavigationController(rootViewController: UIViewController())
-        tabs.viewControllers = [feed]
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = tabs
-        window.isHidden = false
-        window.layoutIfNeeded()
-        defer {
-            window.rootViewController = nil
-            window.isHidden = true
-        }
-
-        NewPostViewController.confirmPublished(on: tabs)
-
-        let toast = Self.shownToast(on: feed)
-        #expect(toast?.style == .confirmation, "no toast over the author's tab")
-        #expect(!tabs.view.subviews.contains { $0 is ToastView }, "the toast went under the tab bar")
-    }
-
-    /// Holds every publish until `fail()` is called, then fails it — so a test
-    /// decides WHEN the answer comes, with no clock in the race (#795).
-    private final class HeldFailingComposer: PostComposing, @unchecked Sendable {
-        private let lock = NSLock()
-        private var released = false
-        private var _started = false
-
-        var started: Bool { lock.withLock { _started } }
-        func fail() { lock.withLock { released = true } }
-
-        func publish(
-            media: [ComposeMedia], caption: String, as author: AuthorSummary?
-        ) async throws -> FeedEntry {
-            lock.withLock { _started = true }
-            while !lock.withLock({ released }) {
-                try await Task.sleep(for: .milliseconds(10))
-            }
-            throw ComposeError.transport("offline")
-        }
-    }
-
-    /// The toast the tab shows: over the tab (a package test host has no
-    /// scene overlay).
-    private static func shownToast(on tab: UINavigationController) -> ToastView? {
-        toasts(under: tab.view).first
-    }
-
-    /// Every toast anywhere under `view`.
-    private static func toasts(under view: UIView) -> [ToastView] {
-        view.subviews.flatMap { subview -> [ToastView] in
-            (subview as? ToastView).map { [$0] } ?? toasts(under: subview)
-        }
-    }
-
-    /// ⚠️ **A PUBLISH THAT FAILS ONCE ITS SCREEN HAS LEFT THE WINDOW IS STILL
-    /// SAID (#795).** The task holds the screen, not the sheet: swiped away
-    /// mid-publish, the failure alert used to be presented on a screen in no
-    /// window, and UIKit dropped it — the author believed in a post that never
-    /// went up. The failure is now said from the sheet's presenter.
-    ///
-    /// ⚠️ **NO DISMISSAL IS PERFORMED, AND THAT IS THE TEST HOST, NOT A
-    /// SHORTCUT.** Measured: here a presented sheet never reaches the window
-    /// (`post.view.window` stays nil after `present`) and `dismiss` never
-    /// clears `presentedViewController`, animated or not. So the screen is
-    /// already in the one state that matters — out of every window, where an
-    /// alert is never seen — and what is pinned is that the failure toast is
-    /// sourced from the presenter (`Feedback.host(for:)` places it; its own
-    /// rules are DesignSystem's `FeedbackTests`).
-    @Test(.timeLimit(.minutes(10)))
-    func aPublishThatFailsOffScreenIsSaidFromTheSheetsPresenter() async throws {
-        let composer = HeldFailingComposer()
-        let post = NewPostViewController(
-            items: Self.items(1), library: StubLibrary(), composer: composer, preview: StubPreview(),
-            photoLibrary: StubPhotoLibrary(), reducesMotion: { true }
-        ) { _ in }
-        let sheet = UINavigationController(rootViewController: post)
-        let root = UIViewController()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = root
-        window.isHidden = false
-        defer {
-            window.rootViewController = nil
-            window.isHidden = true
-        }
-        root.present(sheet, animated: false)
-        try await settle(until: { root.presentedViewController === sheet })
-        try #require(post.presentingViewController === root, "guard: the screen sits in a presented sheet")
-        try #require(post.viewIfLoaded?.window == nil, "guard: the screen is in no window")
-
-        post.debugTapPost()
-        try await settle(until: { composer.started })
-        try #require(composer.started, "guard: the publish is on its way")
-        let host = Feedback.host(for: root).view!
-        try #require(Self.toasts(under: host).isEmpty, "guard: nothing said before the answer")
-
-        composer.fail()
-        try await settle(until: { !Self.toasts(under: host).isEmpty })
-
-        #expect(Self.toasts(under: host).first?.style == .failure, "the failure was lost with the screen")
-    }
-
-    /// What `reportPublishFailure(on:)` does, pinned the way "Posted" is: a
-    /// failure toast on the tab the author is on, clear of the tab bar.
-    @Test func aPublishFailureIsSaidOverThePresentersTab() {
-        #expect(NewPostViewController.publishFailedMessage == "Couldn't publish your post")
-        let tabs = UITabBarController()
-        let feed = UINavigationController(rootViewController: UIViewController())
-        tabs.viewControllers = [feed]
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = tabs
-        window.isHidden = false
-        window.layoutIfNeeded()
-        defer {
-            window.rootViewController = nil
-            window.isHidden = true
-        }
-
-        NewPostViewController.reportPublishFailure(on: tabs)
-
-        let toast = Self.shownToast(on: feed)
-        #expect(toast?.style == .failure, "no failure toast over the author's tab")
-        // The only trace of the lost post: it stays longer (#1459).
-        #expect((toast?.duration ?? 0) >= ToastView.longDuration, "the lost post's toast left on the common timer")
-        #expect(!tabs.view.subviews.contains { $0 is ToastView }, "the toast went under the tab bar")
-    }
-
-    /// ⚠️ **A COPY THAT FAILS OFF SCREEN STILL ENDS THE FLOW (#795).** Its
-    /// alert was the only way to `endTheFlow`; presented on a screen in no
-    /// window it was dropped, and the flow never ended — no "Posted", no
-    /// word about the copy. (In the test host a presented sheet is in no
-    /// window: see `aPublishThatFailsOffScreenIsSaidFromTheSheetsPresenter`.)
-    @Test(.timeLimit(.minutes(10)))
-    func aCopyThatFailsOffScreenStillEndsTheFlow() async throws {
-        let photoLibrary = StubPhotoLibrary(fails: true)
-        let post = NewPostViewController(
-            items: Self.items(1), library: StubLibrary(), composer: RecordingComposer(), preview: StubPreview(),
-            photoLibrary: photoLibrary, reducesMotion: { true }
-        ) { _ in }
-        let root = UIViewController()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = root
-        window.isHidden = false
-        defer {
-            window.rootViewController = nil
-            window.isHidden = true
-        }
-        root.present(UINavigationController(rootViewController: post), animated: false)
-        try await settle(until: { post.presentingViewController === root })
-        try #require(post.viewIfLoaded?.window == nil, "guard: the screen is in no window")
-        post.debugFlip(saveToPhotos: true)
-        try await settle(until: { photoLibrary.asked == 1 })
-
-        post.debugTapPost()
-        try await settle(until: { post.debugFlowEndedBy != nil })
-
-        #expect(post.debugFlowEndedBy === root, "the flow never ended")
-        #expect(post.presentedViewController == nil, "an alert went to a screen nobody can see")
-    }
-
-    /// What the off-screen copy failure says, pinned like "Posted".
-    @Test func anOffScreenCopyFailureIsSaidOverThePresentersTab() {
-        #expect(NewPostViewController.copyFailedMessage == "Posted, but the copy couldn't be saved to Photos")
-        let tabs = UITabBarController()
-        let feed = UINavigationController(rootViewController: UIViewController())
-        tabs.viewControllers = [feed]
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = tabs
-        window.isHidden = false
-        window.layoutIfNeeded()
-        defer {
-            window.rootViewController = nil
-            window.isHidden = true
-        }
-
-        NewPostViewController.reportCopyFailure(on: tabs)
-
-        let toast = Self.shownToast(on: feed)
-        #expect(toast?.style == .failure, "no failure toast over the author's tab")
     }
 
     /// Six switches in one card is a wall. Grouped, each card asks one question

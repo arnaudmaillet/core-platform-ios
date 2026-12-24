@@ -76,17 +76,44 @@ public enum TabAvatarBadge {
         return CGPoint(x: centre + dx, y: centre + dy)
     }
 
+    /// A post of the viewer's on its way, or one that did not go (#3107).
+    public enum Outgoing: Equatable, Sendable {
+        /// The share done, 0 to 1.
+        case posting(Double)
+        case failed
+    }
+
+    /// The ring's line, and the clear gap between it and the face.
+    static let ringWidth: CGFloat = 2.5
+    static let ringGap: CGFloat = 1.5
+    /// The least of the ring that shows: a post just begun is on its way too.
+    static let ringFloor = 0.04
+
     /// The tab's image: `avatar` (already circular, `avatarSide` across) in
     /// the box, and with `badged` the dot in its cutout. Original rendering,
     /// so the bar tints neither the photo nor the dot.
+    ///
+    /// `outgoing` rings the face. ⚠️ THE FACE GIVES WAY, THE BOX DOES NOT: the
+    /// ring stands on the face's own rim and the face shrinks inside it, so
+    /// the item keeps its size and its place in the bar. A failure is a full
+    /// ring in the warning's yellow, and its triangle in the dot's place.
     @MainActor
-    public static func image(avatar: UIImage, badged: Bool, dot: Dot = glyphDot) -> UIImage {
+    public static func image(
+        avatar: UIImage, badged: Bool, outgoing: Outgoing? = nil, dot: Dot = glyphDot
+    ) -> UIImage {
         let side = boxSide(for: dot)
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
         let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
             let inset = (side - avatarSide) / 2
-            avatar.draw(in: CGRect(x: inset, y: inset, width: avatarSide, height: avatarSide))
+            let face = CGRect(x: inset, y: inset, width: avatarSide, height: avatarSide)
+            if let outgoing {
+                avatar.draw(in: face.insetBy(dx: ringWidth + ringGap, dy: ringWidth + ringGap))
+                drawRing(outgoing, on: face)
+                if outgoing == .failed { return drawWarning(dot, in: context.cgContext) }
+            } else {
+                avatar.draw(in: face)
+            }
             guard badged else { return }
             let centre = dotCentre(for: dot)
             let cut = dot.diameter / 2 + cutoutGap
@@ -98,6 +125,45 @@ public enum TabAvatarBadge {
             context.cgContext.fillEllipse(in: CGRect(x: centre.x - r, y: centre.y - r, width: r * 2, height: r * 2))
         }
         return image.withRenderingMode(.alwaysOriginal)
+    }
+
+    private static func drawRing(_ outgoing: Outgoing, on face: CGRect) {
+        let centre = CGPoint(x: face.midX, y: face.midY)
+        let radius = (face.width - ringWidth) / 2
+        let top = -CGFloat.pi / 2
+        func stroke(_ share: Double, _ ink: UIColor) {
+            let end = top + 2 * .pi * CGFloat(share)
+            let arc = UIBezierPath(
+                arcCenter: centre, radius: radius, startAngle: top, endAngle: end, clockwise: true
+            )
+            arc.lineWidth = ringWidth
+            arc.lineCapStyle = .round
+            ink.setStroke()
+            arc.stroke()
+        }
+        switch outgoing {
+        case .posting(let share):
+            // One grey for light and dark: the picture is not drawn again when
+            // the appearance changes.
+            stroke(1, UIColor.systemGray.withAlphaComponent(0.35))
+            stroke(min(max(share, ringFloor), 1), Palette.tint)
+        case .failed:
+            stroke(1, Warning.glyphTint)
+        }
+    }
+
+    /// The warning's triangle, cut into the rim as the dot is.
+    @MainActor
+    private static func drawWarning(_ dot: Dot, in context: CGContext) {
+        let centre = dotCentre(for: dot)
+        // As large as the box's room for the dot and its gap lets it be.
+        let side = dot.diameter + 2 * cutoutGap
+        let glyph = CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side)
+        context.setBlendMode(.clear)
+        context.fillEllipse(in: glyph.insetBy(dx: -cutoutGap, dy: -cutoutGap))
+        context.setBlendMode(.normal)
+        UIImage.symbol(named: Warning.symbol)?
+            .withTintColor(Warning.glyphTint, renderingMode: .alwaysOriginal).draw(in: glyph)
     }
 
     /// The bounds, in pixels, of `image`'s pixels that are not clear.

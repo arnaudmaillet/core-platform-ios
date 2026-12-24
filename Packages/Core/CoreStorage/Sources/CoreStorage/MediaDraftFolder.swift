@@ -15,18 +15,41 @@ public struct MediaDraftSummary: Codable, Equatable, Sendable, Identifiable {
     /// The saved draft a safety copy was opened from, so saving it again
     /// replaces that one. Nil on a saved draft.
     public internal(set) var openedFrom: String?
+    /// On its way to the server (#3107): not work to continue, not a draft to
+    /// open. Left behind by a dead process, it is a publish cut short.
+    public internal(set) var isPublishing: Bool?
+    /// Why its publish failed, in words for its author; nil on a draft nobody
+    /// tried to post, or that was changed since.
+    public internal(set) var publishFailure: String?
+    /// The same post would fail the same way again: only its author's changes
+    /// can send it.
+    public internal(set) var publishNeedsEdit: Bool?
+    /// How many times this publish was begun, a launch each: one that takes
+    /// the app down with it is not begun for ever.
+    public internal(set) var publishRuns: Int?
+    /// A post with no media at all, whose publish did not go; nil is one with
+    /// photos or videos.
+    public let words: Words?
+
+    /// What a post with no media is made of. Its name is stored.
+    public enum Words: String, Codable, Sendable { case text, voice }
 
     public var itemCount: Int { photoCount + videoCount }
 
     /// "3 items", or what a single one is: "1 photo", "1 video".
     public var itemsText: String {
+        switch words {
+        case .text: return "Text post"
+        case .voice: return "Voice post"
+        case nil: break
+        }
         guard itemCount == 1 else { return itemCount == 0 ? "Nothing chosen" : "\(itemCount) items" }
         return photoCount == 1 ? "1 photo" : "1 video"
     }
 
     public init(
         id: String, text: String, photoCount: Int, videoCount: Int, updatedAtMS: Int64,
-        byteCount: Int64 = 0, openedFrom: String? = nil
+        byteCount: Int64 = 0, openedFrom: String? = nil, words: Words? = nil
     ) {
         self.id = id
         self.text = text
@@ -35,6 +58,7 @@ public struct MediaDraftSummary: Codable, Equatable, Sendable, Identifiable {
         self.updatedAtMS = updatedAtMS
         self.byteCount = byteCount
         self.openedFrom = openedFrom
+        self.words = words
     }
 }
 
@@ -60,10 +84,12 @@ public struct MediaDraftPage: Sendable {
     public var videoCount: Int
     /// The list's picture, as a JPEG; nil leaves the one already kept.
     public var cover: Data?
+    /// What the post is made of when it has no media.
+    public var words: MediaDraftSummary.Words?
 
     public init(
         content: Data, files: [File] = [], text: String = "", photoCount: Int = 0, videoCount: Int = 0,
-        cover: Data? = nil
+        cover: Data? = nil, words: MediaDraftSummary.Words? = nil
     ) {
         self.content = content
         self.files = files
@@ -71,6 +97,7 @@ public struct MediaDraftPage: Sendable {
         self.photoCount = photoCount
         self.videoCount = videoCount
         self.cover = cover
+        self.words = words
     }
 }
 
@@ -144,7 +171,8 @@ public struct MediaDraftFolder: Equatable, Sendable {
         try page.content.write(to: contentURL, options: .atomic)
         try write(MediaDraftSummary(
             id: id, text: page.text, photoCount: page.photoCount, videoCount: page.videoCount,
-            updatedAtMS: Int64(now.timeIntervalSince1970 * 1000), byteCount: byteCount(), openedFrom: openedFrom
+            updatedAtMS: Int64(now.timeIntervalSince1970 * 1000), byteCount: byteCount(), openedFrom: openedFrom,
+            words: page.words
         ))
     }
 

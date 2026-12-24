@@ -27,6 +27,7 @@ extension LaunchArgument {
     nonisolated static let mapPreviewsUnavailable = LaunchArgument("-map-previews-unavailable")
     nonisolated static let mapsBakedIcons = LaunchArgument("-maps-baked-icons")
     nonisolated static let mapsMockNoPlaces = LaunchArgument("-maps-mock-no-places")
+    nonisolated static let mockUploadSink = LaunchArgument("-mock-upload-sink")
     nonisolated static let messageUser = LaunchArgument("-message-user")
     nonisolated static let mockAppleSignIn = LaunchArgument("-mock-apple-sign-in")
     nonisolated static let mockAutoLogin = LaunchArgument("-mock-auto-login")

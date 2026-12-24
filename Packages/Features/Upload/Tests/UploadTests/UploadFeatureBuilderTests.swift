@@ -25,6 +25,10 @@ struct UploadFeatureBuilderTests {
 
         private(set) var calls: [Call] = []
 
+        func author(profile id: String?) async throws -> AuthorSummary? {
+            id.map { AuthorSummary(id: ProfileID($0), handle: "two", displayName: "Two", avatarURL: nil) }
+        }
+
         func publish(media: [ComposeMedia], caption: String, as author: AuthorSummary?) async throws -> FeedEntry {
             calls.append(Call(hasMedia: !media.isEmpty, caption: caption, author: author))
             let by = author ?? AuthorSummary(id: ProfileID("first"), handle: "first", displayName: "First", avatarURL: nil)
@@ -40,10 +44,7 @@ struct UploadFeatureBuilderTests {
     @Test func theTextPostIsFeedsScreenPublishingThroughTheComposer() async throws {
         let screens = RecordingTextPostScreens()
         let composer = RecordingComposer()
-        let builder = UploadFeatureBuilder(
-            composer: composer, textPostScreens: { screens }, fakeLibraryClips: nil,
-            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
-        )
+        let builder = UploadFeatureBuilder(testing: composer, textPostScreens: { screens })
 
         _ = builder.makeTextPostViewController()
         let publisher = try #require(screens.publisher)
@@ -62,10 +63,7 @@ struct UploadFeatureBuilderTests {
     /// 2026-10-30): a multistep edit, no card over the media, no grabber to
     /// drop a selection with — and a way out in its own bar.
     @Test func theMediaEntryOpensThePickerFullScreen() throws {
-        let builder = UploadFeatureBuilder(
-            composer: RecordingComposer(), textPostScreens: { RecordingTextPostScreens() }, fakeLibraryClips: nil,
-            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
-        )
+        let builder = UploadFeatureBuilder(testing: RecordingComposer(), textPostScreens: { RecordingTextPostScreens() })
         let navigation = try #require(builder.makeMediaUploadViewController() as? UINavigationController)
         let root = try #require(navigation.viewControllers.first)
 
@@ -80,10 +78,7 @@ struct UploadFeatureBuilderTests {
     /// The camera opens full screen too (#1904), with no status bar over its
     /// preview, as the system's Camera app.
     @Test func theCameraOpensFullScreenWithoutAStatusBar() throws {
-        let builder = UploadFeatureBuilder(
-            composer: RecordingComposer(), textPostScreens: { RecordingTextPostScreens() }, fakeLibraryClips: nil,
-            placeChoosers: FakePlaceChoosers(), drafts: .forTest()
-        )
+        let builder = UploadFeatureBuilder(testing: RecordingComposer(), textPostScreens: { RecordingTextPostScreens() })
         let navigation = try #require(builder.makeCameraViewController() as? UINavigationController)
         #expect(navigation.modalPresentationStyle == .fullScreen)
         let camera = try #require(navigation.viewControllers.first as? CaptureViewController)

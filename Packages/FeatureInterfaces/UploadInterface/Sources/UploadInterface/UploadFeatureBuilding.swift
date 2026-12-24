@@ -24,6 +24,10 @@ public protocol UploadFeatureBuilding {
     /// `embed` attached.
     func makeShowcaseComposer(attaching embed: PostEmbed) -> UIViewController
 
+    /// The card of the posts on their way, for the author's own profile
+    /// (#3107).
+    func makeOutgoingPostsCard() -> any OutgoingPostsCard
+
     // MARK: "Continue your post?" (#3106)
 
     /// The post left unfinished, if there is one: nobody is making it any

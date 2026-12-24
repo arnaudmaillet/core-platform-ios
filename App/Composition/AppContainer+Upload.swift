@@ -12,6 +12,7 @@ import MediaPlaybackFixtures
 #endif
 import FeedInterface
 import Foundation
+import LaunchArguments
 import Maps
 import MediaCore
 import ProfileInterface
@@ -47,7 +48,8 @@ extension AppContainer {
     var uploadBuilder: UploadFeatureBuilder {
         UploadFeatureBuilder(
             composer: postComposer, textPostScreens: { [unowned self] in self.feedFeature },
-            fakeLibraryClips: Self.fakeLibraryClips, placeChoosers: postPlaceChoosers, drafts: postDraftStore
+            fakeLibraryClips: Self.fakeLibraryClips, placeChoosers: postPlaceChoosers, drafts: postDraftStore,
+            outbox: postOutbox
         )
     }
 
@@ -76,6 +78,18 @@ extension AppContainer {
             // Every open screen hears the store; the gallery kept for the next
             // visit is read again.
             onSaved: { [unowned self] author in self.profileFeature.invalidateGallery(of: author) }
+        )
+    }
+
+    /// The posts on their way, as the shell and the profile follow them.
+    var outgoingPosts: any OutgoingPostsHandling { postOutbox }
+
+    /// Builds `postOutbox` (`AppContainer.swift`): publishes from the stored
+    /// drafts, behind whatever the viewer is doing (#3107).
+    func makePostOutbox() -> PostOutbox {
+        PostOutbox(
+            composer: postComposer, drafts: postDraftStore,
+            fakeLibraryClips: Self.fakeLibraryClips, connectivity: .shared
         )
     }
 
@@ -108,6 +122,39 @@ extension AppContainer {
         }
     }
 
+    /// A post's own (#3107): a background session on the fleet, so an upload
+    /// goes on when the app is left. Messages keep the plain one.
+    private var postUploadTransport: any MediaUploadTransport {
+        switch environment {
+        #if MOCK_BACKEND
+        case .mock:
+            #if DEBUG
+            if let sink = Self.uploadSink {
+                return UploadSinkTransport(sink: sink, uploads: postUploads, mock: mediaUploadTransport)
+            }
+            #endif
+            return mediaUploadTransport
+        #endif
+        case .remote: return postUploads
+        }
+    }
+
+    /// iOS woke the app for `identifier`'s uploads: the outbox is built, so a
+    /// post the last process left goes on, and holds the time it needs.
+    func postUploadsWoke(_ identifier: String, done: @escaping () -> Void) {
+        guard identifier == BackgroundMediaUploadTransport.identifier else { return done() }
+        postUploads.handleEvents { done() }
+        postOutbox.wokeInBackground()
+    }
+
+    #if DEBUG
+    /// `-mock-upload-sink http://my-mac.local:8787` (DEBUG, mock): a post's
+    /// bytes really cross the network, to `Scripts/upload-sink.py`, through
+    /// the background session, before the mock takes them. The one way to see
+    /// a background upload on an iPhone without the fleet.
+    static var uploadSink: URL? { LaunchArgument.mockUploadSink.value().flatMap { URL(string: $0) } }
+    #endif
+
     // Computed (not lazy): the PostComposer init is actor-isolated, which a
     // stored-property initializer can't call under default-MainActor isolation.
     private(set) var postComposer: PostComposer {
@@ -115,7 +162,7 @@ extension AppContainer {
             if let cachedPostComposer {
                 return cachedPostComposer
             }
-            let uploadTransport = mediaUploadTransport
+            let uploadTransport = postUploadTransport
             let composer = PostComposer(
                 mediaClient: Media_V1_MediaServiceClient(client: authenticatedRPCClient),
                 postClient: Post_V1_PostServiceClient(client: authenticatedRPCClient),
@@ -127,6 +174,8 @@ extension AppContainer {
                 composedChannel: composedPostChannel,
                 // The author's just-published clips (#898): the app's one.
                 publishedVideos: publishedVideos,
+                // A call cut short costs no upload (#3107).
+                retry: .patient,
                 // A teen's place is a neighbourhood's, always (#2930).
                 isMinor: { [teenProtections] in teenProtections.isMinor },
                 placeAreas: Self.postPlaceAreas,
@@ -161,6 +210,44 @@ struct ComposeDemo: Sendable {
 
     func publish(videoAt source: URL, caption: String) async {
         _ = try? await composer.publish(media: .video(PickedVideo(sourceURL: source)), caption: caption)
+    }
+}
+#endif
+
+#if DEBUG && MOCK_BACKEND
+/// See `AppContainer.uploadSink`.
+struct UploadSinkTransport: MediaUploadTransport {
+    let sink: URL
+    let uploads: BackgroundMediaUploadTransport
+    let mock: any MediaUploadTransport
+
+    func upload(_ data: Data, using ticket: MediaUploadTicket) async throws -> String {
+        try await upload(data, using: ticket) { _ in }
+    }
+
+    func upload(fileURL: URL, using ticket: MediaUploadTicket) async throws -> String {
+        try await upload(fileURL: fileURL, using: ticket) { _ in }
+    }
+
+    func upload(
+        _ data: Data, using ticket: MediaUploadTicket, progress: @escaping MediaUploadProgress
+    ) async throws -> String {
+        _ = try await uploads.upload(data, using: toTheSink(ticket), progress: progress)
+        return try await mock.upload(data, using: ticket)
+    }
+
+    func upload(
+        fileURL: URL, using ticket: MediaUploadTicket, progress: @escaping MediaUploadProgress
+    ) async throws -> String {
+        _ = try await uploads.upload(fileURL: fileURL, using: toTheSink(ticket), progress: progress)
+        return try await mock.upload(fileURL: fileURL, using: ticket)
+    }
+
+    private func toTheSink(_ ticket: MediaUploadTicket) -> MediaUploadTicket {
+        MediaUploadTicket(
+            uploadURL: sink.appending(path: ticket.uploadURL.lastPathComponent), httpMethod: "PUT",
+            requiredHeaders: [:], maxSizeBytes: ticket.maxSizeBytes
+        )
     }
 }
 #endif

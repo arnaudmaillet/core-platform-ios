@@ -7,6 +7,7 @@ import MediaCore
 import PostGrid
 import ProfileData
 import UIKit
+import UploadInterface
 
 /// The profile's pager: its pages (Posts, and on the viewer's own Saved and
 /// Liked) on the hero page's pager (`HeroPagePager`, #1653), keyed by its
@@ -82,7 +83,32 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
         }
     }
 
+    /// The author's posts on their way, above their own Posts (#3107).
+    var outgoingPosts: (any OutgoingPostsCard)? {
+        didSet {
+            outgoingPosts?.onHeightChange = { [weak self] in self?.placeOutgoingPosts() }
+            placeOutgoingPosts()
+        }
+    }
+    private var placedWidth: CGFloat = 0
+
+    private func placeOutgoingPosts() {
+        builtPage(for: .format(.activity)).map(placeOutgoingPosts(on:))
+    }
+
+    private func placeOutgoingPosts(on page: any PostGridPage) {
+        guard let outgoingPosts, bounds.width > 0 else { return }
+        placedWidth = bounds.width
+        page.setLead(outgoingPosts, height: outgoingPosts.height(forWidth: bounds.width))
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.width != placedWidth { placeOutgoingPosts() }
+    }
+
     override func didBuildPage(_ page: any PostGridPage, for tab: ProfileTab) {
+        if tab == .format(.activity) { placeOutgoingPosts(on: page) }
         page.onPostTapped = { [weak self] post, stream, comments in
             guard let self else { return }
             // Before the open: the viewer stays on History while the post is up.

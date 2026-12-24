@@ -19,11 +19,17 @@ import Foundation
 public final class MediaDraftStore {
     /// Sent after `drafts` or `unfinished` changed.
     public let changes = StoreChanges<Void>()
-    /// The saved drafts, newest first.
+    /// The saved drafts, newest first. One being published is not among them:
+    /// opened or posted meanwhile, it would go out twice.
     public private(set) var drafts: [MediaDraftSummary] = []
     /// The newest post a crash, a kill or a route left unfinished: work nobody
     /// is on any more, and its author never saved nor threw away.
     public private(set) var unfinished: MediaDraftSummary?
+
+    /// The publishes a dead process left half done, oldest first (#3107).
+    public private(set) var interruptedPublishes: [MediaDraftSummary] = []
+    /// Whose drafts these are now.
+    public var owner: StorageScope.Owner { scope.owner }
 
     private let root: URL
     private let scope: StorageScope
@@ -81,9 +87,12 @@ public final class MediaDraftStore {
 
     private func refresh() {
         adopt()
-        drafts = shelf.allSaved()
         let held = live.all
-        unfinished = shelf.allWorking().first { !held.contains($0.id) }
+        let working = shelf.allWorking()
+        let publishing = Set(working.filter { $0.isPublishing == true }.compactMap(\.openedFrom))
+        drafts = shelf.allSaved().filter { !publishing.contains($0.id) }
+        unfinished = working.first { !held.contains($0.id) && $0.isPublishing != true }
+        interruptedPublishes = working.filter { !held.contains($0.id) && $0.isPublishing == true }.reversed()
     }
 
     private func changed() {
@@ -134,8 +143,14 @@ public final class MediaDraftStore {
 
     /// Takes the unfinished post up again, where it is.
     public func continueUnfinished() -> MediaDraftWork? {
-        guard let unfinished else { return nil }
-        let work = work(on: shelf.working(unfinished.id), openedFrom: unfinished.openedFrom)
+        unfinished.map(takeUp)
+    }
+
+    /// Takes a publish cut short up again, with the files and the keys it had.
+    public func continuePublish(_ summary: MediaDraftSummary) -> MediaDraftWork { takeUp(summary) }
+
+    private func takeUp(_ summary: MediaDraftSummary) -> MediaDraftWork {
+        let work = work(on: shelf.working(summary.id), openedFrom: summary.openedFrom)
         changed()
         return work
     }
@@ -157,7 +172,9 @@ public final class MediaDraftStore {
     }
 
     private func work(on folder: MediaDraftFolder, openedFrom: String?) -> MediaDraftWork {
-        MediaDraftWork(folder: folder, openedFrom: openedFrom, shelf: shelf, disk: disk, live: live) { [weak self] in
+        MediaDraftWork(
+            folder: folder, openedFrom: openedFrom, owner: owner, shelf: shelf, disk: disk, live: live
+        ) { [weak self] in
             Task { @MainActor in self?.changed() }
         }
     }

@@ -6,9 +6,8 @@ import UIKit
 /// Keeps one post in the making on disk (#3106): the silent safety copy while
 /// its author works, the draft when they save it, nothing once it is out.
 ///
-/// ⚠️ IT NEVER HOLDS A SCREEN. The stack holds it, and so does the publish
-/// under way (through `NewPostViewController.onPublished`): a post that lands,
-/// or fails, after the flow has closed still finds its copy here.
+/// ⚠️ IT NEVER HOLDS A SCREEN; the stack holds it. Its work ends with the flow:
+/// thrown away, saved, or handed to the outbox, which publishes from the copy.
 @MainActor
 final class DraftKeeper: PostDraftKeeping {
     let draft: PostDraft
@@ -78,7 +77,7 @@ final class DraftKeeper: PostDraftKeeping {
     /// Whether leaving now would lose something: work that is neither nothing
     /// at all, nor the saved draft exactly as it was opened.
     var hasUnsavedWork: Bool {
-        guard !isOver, !draft.isPublishing else { return false }
+        guard !isOver else { return false }
         let post = snapshot().post
         guard post.holdsSomething else { return false }
         return opened.map { !$0.isTheSamePost(as: post) } ?? true
@@ -206,7 +205,7 @@ final class DraftKeeper: PostDraftKeeping {
     /// straight out when there is none.
     func leave() {
         guard let navigation, navigation.presentedViewController == nil else { return }
-        guard hasUnsavedWork else { return close(keepingCopy: draft.isPublishing) }
+        guard hasUnsavedWork else { return throwAwayAndClose() }
         // An alert: anchored to its button, a sheet leaves "Keep Editing" out,
         // and the three answers are what the author is choosing between.
         let sheet = UIAlertController(
@@ -218,15 +217,14 @@ final class DraftKeeper: PostDraftKeeping {
         // (The text composer's "Delete Draft" is another question: it deletes.)
         let discard = opened == nil ? "Discard" : "Discard Changes"
         sheet.addAction(UIAlertAction(title: discard, style: .destructive) { [weak self] _ in
-            self?.close(keepingCopy: false)
+            self?.throwAwayAndClose()
         })
         sheet.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
         navigation.present(sheet, animated: true)
     }
 
-    /// `keepingCopy`: the post is on its way, and its copy goes when it lands.
-    private func close(keepingCopy: Bool) {
-        if !keepingCopy { throwAway() }
+    private func throwAwayAndClose() {
+        throwAway()
         navigation?.closePresentation()
     }
 
@@ -241,7 +239,7 @@ final class DraftKeeper: PostDraftKeeping {
     }
 
     func saveDraft() {
-        guard !isOver, !draft.isPublishing, let navigation else { return }
+        guard !isOver, let navigation else { return }
         // Words being typed over a picture are part of the post.
         (navigation.topViewController as? MediaEditorViewController)?.finishTyping()
         navigation.view.endEditing(true)
@@ -267,9 +265,6 @@ final class DraftKeeper: PostDraftKeeping {
     /// The author opened another draft from this flow: what they were making
     /// is kept, not lost with it.
     func setAside() async {
-        // On its way, it needs no place in the drafts: it lands, or fails and
-        // takes one (`publishFailedAfterClosing`).
-        guard !draft.isPublishing else { return }
         guard hasUnsavedWork else { return throwAway() }
         _ = await save()
     }
@@ -289,27 +284,28 @@ final class DraftKeeper: PostDraftKeeping {
         }
     }
 
-    // MARK: - Publishing
+    // MARK: - Posting
 
-    /// The post is out: its draft goes now, never before.
-    func published() {
+    /// "Post" (#3107): the post is written down as it is, handed to `outbox`,
+    /// and the flow closes at once. What goes out is the copy, whatever becomes
+    /// of the screens. False when it could not be written: nothing is sent, and
+    /// the post is still in its author's hands.
+    func post(through outbox: PostOutbox) async -> Bool {
+        guard !isOver else { return false }
+        let (post, files) = snapshot()
         end()
-        Task { await work.published() }
-    }
-
-    /// ⚠️ ONLY ONCE THE FLOW HAS CLOSED. Its author may merely have stepped
-    /// back to the editor, where the post is still in their hands.
-    func publishFailedAfterClosing() -> Bool {
-        guard !isOver, !isStillInFront else { return false }
-        Task { _ = await self.save() }
+        refreshCover()
+        do {
+            try await work.write(page(of: post, files: files))
+            if let keys = draft.keys.data { await work.writePublishKeys(keys) }
+            try await work.beginPublishing(keeping: Set(files.map(\.name)))
+        } catch {
+            isOver = false
+            return false
+        }
+        outbox.publish(work)
+        navigation?.closePresentation()
         return true
-    }
-
-    /// Whether the flow is up, and still making this post rather than another
-    /// one opened since.
-    private var isStillInFront: Bool {
-        guard let stack = navigation as? UploadNavigationController, stack.keeper === self else { return false }
-        return stack.presentingViewController != nil && !stack.isBeingDismissed
     }
 
     // MARK: - The list's picture

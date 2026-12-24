@@ -7,7 +7,6 @@ import MediaCore
 import MediaPlayback
 import CoreModels
 import Foundation
-import OSLog
 import UIKit
 
 /// A picked image ready to compose. Boxed so it can cross into the composer
@@ -18,7 +17,7 @@ public struct PickedImage: @unchecked Sendable {
     ///
     /// ⚠️ **ONE PER PICTURE THE AUTHOR CHOSE, NOT ONE PER PUBLISH.** A screen
     /// that offers a retry hands the SAME key back on the retry
-    /// (`NewPostViewController.uploadKey(for:)`), so an upload whose answer
+    /// (`PublishKeyring.uploadKey(for:edits:)`), so an upload whose answer
     /// was lost is not reserved and sent a second time.
     public let uploadKey: String
 
@@ -76,6 +75,11 @@ public struct PickedVideo: Sendable, Equatable {
     /// The poster still's key: its own asset, so its own key — but derived,
     /// so a retried clip retries its poster under the same one too.
     var posterUploadKey: String { uploadKey + ".poster" }
+
+    /// The still an earlier try sent for this clip (#3107), and who writes
+    /// down the one this try sends.
+    var sentStill: SentStill?
+    var onStillSent: (@Sendable (SentStill) async -> Void)?
 
     public init(
         sourceURL: URL, keptPieces: [VideoExportSegment] = [], finish: FrameFinish = .none,
@@ -186,6 +190,12 @@ extension ComposeError: LocalizedError {
 
 /// What the compose screens drive.
 public protocol PostComposing: Sendable {
+    /// The account's profile `id`, as the author of a post it was writing
+    /// (#3107): a post goes out as the profile it was made under, whoever the
+    /// viewer has become since. Nil `id`: the active one. Throws when the
+    /// signed-in account holds no such profile, so nothing goes out.
+    func author(profile id: String?) async throws -> AuthorSummary?
+
     /// Runs the full media.v1 upload + post.v1 create/publish flow as `author`
     /// — one of the signed-in account's profiles; nil means its first — and,
     /// on success, publishes the new entry to the shared `ComposedPostChannel`
@@ -250,6 +260,9 @@ public protocol PostComposing: Sendable {
 }
 
 public extension PostComposing {
+    /// Composers with no account behind them (fakes): whoever they post as.
+    func author(profile id: String?) async throws -> AuthorSummary? { nil }
+
     /// Composers that send no voice (fakes).
     @discardableResult
     func publishVoicePost(
@@ -321,27 +334,18 @@ public actor PostComposer: PostComposing {
     private let authSession: any AuthSessionProviding
     private let imagePipeline: ImagePipeline
     private let composedChannel: ComposedPostChannel
-    private let encoder: MediaEncoder
-    private let videoExporter: VideoExporter
-    /// How a video's poster still is obtained.
-    ///
-    /// ⚠️ **INJECTED SEPARATELY FROM `videoExporter`, AND ONLY BECAUSE ITS
-    /// FAILURE HAS TO BE EXERCISABLE.** When it cannot be drawn, the clip must
-    /// still publish, with a plain picture for its still. A real `VideoExporter`
-    /// always succeeds on a file it has just written itself, so that branch is
-    /// unreachable through the normal seam — and an unreachable fallback is one
-    /// nobody has ever seen run.
-    private let posterFrame: @Sendable (ExportedVideo) async -> UIImage?
+    /// Makes and sends the pictures and the clips (#3107).
+    private let mediaSender: PostMediaSender
     /// Where a published clip goes for the author's own playback (#898).
     private let publishedVideos: PublishedVideoFiles
-    private let uploader: MediaAssetUploader
     private let now: @Sendable () -> Date
     /// What every post's place goes through before it is sent (#3100).
     private let places: PostPlaceGate
     /// The waits before a keyed CreatePost asks again while its first call
     /// is still in flight on the server (ABORTED, PST-1010).
     private let inFlightRetryDelays: [Duration]
-    private let logger = Logger(subsystem: "cn.wynn.core-platform-ios", category: "compose")
+    /// The short calls of a post under a key, when the network went (#3107).
+    private let retry: NetworkRetry
 
     /// The signed-in account and every profile it holds — the set a post may be
     /// published as. Cached after the first read; refreshed once when asked to
@@ -370,6 +374,7 @@ public actor PostComposer: PostComposing {
         resolvePollSeconds: Double = 1,
         now: @escaping @Sendable () -> Date = { Date() },
         inFlightRetryDelays: [Duration] = IdempotencyKey.inFlightRetryDelays,
+        retry: NetworkRetry = .none,
         isMinor: @escaping @Sendable () -> Bool = { true },
         placeAreas: PostPlaceAreas = PostPlaceAreas(cities: [], country: { _, _ in nil }),
         serverKeepsPlaceLevels: Bool = false
@@ -378,6 +383,7 @@ public actor PostComposer: PostComposing {
             profileClient: profileClient, isMinor: isMinor, serverKeepsLevels: serverKeepsPlaceLevels, areas: placeAreas
         )
         self.inFlightRetryDelays = inFlightRetryDelays
+        self.retry = retry
         self.postClient = postClient
         self.profileClient = profileClient
         self.authSession = authSession
@@ -389,13 +395,14 @@ public actor PostComposer: PostComposing {
         }
         self.imagePipeline = imagePipeline
         self.composedChannel = composedChannel
-        self.encoder = encoder
-        self.videoExporter = videoExporter
-        self.posterFrame = posterFrame
         self.publishedVideos = publishedVideos
-        self.uploader = MediaAssetUploader(
-            mediaClient: mediaClient, transport: uploadTransport,
-            resolveMaxAttempts: resolveMaxAttempts, resolvePollSeconds: resolvePollSeconds
+        self.mediaSender = PostMediaSender(
+            encoder: encoder, videoExporter: videoExporter, posterFrame: posterFrame,
+            uploader: MediaAssetUploader(
+                mediaClient: mediaClient, transport: uploadTransport,
+                resolveMaxAttempts: resolveMaxAttempts, resolvePollSeconds: resolvePollSeconds, retry: retry
+            ),
+            now: now
         )
         self.now = now
     }
@@ -429,10 +436,6 @@ public actor PostComposer: PostComposing {
         media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?, place: PostPlaceChoice,
         idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry {
-        // The steps (#1775): each attachment, then the post's creation and
-        // publication as one.
-        let steps = Double(media.count + 1)
-        var done = 0.0
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !media.isEmpty || !trimmedCaption.isEmpty else {
             throw ComposeError.emptyPost
@@ -443,49 +446,40 @@ public actor PostComposer: PostComposing {
         // `server` is what CreatePost references (the delivery URL); `optimistic`
         // is what the feed renders right away — for video that's the local file
         // so the author's own clip plays instantly, before any network fetch.
-        var serverAttachments: [MediaAttachment] = []
-        var optimisticAttachments: [MediaAttachment] = []
-        var imageSeeds: [(image: UIImage, url: URL)] = []
+        //
+        // What is done, for the author (#1775, #3107): the media, by their
+        // bytes, then the post's creation and publication.
+        let landing = PostPublisher.landingShare
+        let sent = try await mediaSender.send(media, ownerID: viewer.accountID) { share in
+            // Short of `landing` until everything is in, not only sent.
+            progress(min(share, 0.99) * landing)
+        }
+        progress(landing)
+        var optimisticAttachments = sent.map(\.attachment)
         // Each clip's export, by its index in the carousel: what the entry
         // plays once the post is out (`keepPublishedClips`).
-        var exports: [Int: ExportedVideo] = [:]
+        let exports = Dictionary(uniqueKeysWithValues: sent.enumerated().compactMap { index, piece in
+            piece.exported.map { (index, $0) }
+        })
 
-        // ⚠️ **IN ORDER, AND ONE AT A TIME.** The array's order IS the carousel's
-        // order — `post.v1` has no per-attachment index — so these cannot be
-        // uploaded concurrently and collected as they finish. A `TaskGroup` here
-        // would publish the viewer's pictures in whatever order the network
-        // happened to return them.
-        for item in media {
-            switch item {
-            case .image(let picked):
-                let attachment = try await uploadImage(picked, ownerID: viewer.accountID)
-                serverAttachments.append(attachment)
-                optimisticAttachments.append(attachment)
-                if let url = attachment.url { imageSeeds.append((picked.image, url)) }
-            case .video(let picked):
-                let uploaded = try await uploadVideo(picked, ownerID: viewer.accountID)
-                exports[serverAttachments.count] = uploaded.exported
-                serverAttachments.append(uploaded.server)
-                optimisticAttachments.append(uploaded.server)
-                // A video's face is seeded exactly like a photograph's, so the
-                // author's own post draws its poster at once rather than after a
-                // round trip.
-                imageSeeds.append(uploaded.poster)
+        let attachmentInputs = sent.map { makeAttachmentInput(from: $0.attachment) }
+        PublishTrace.note("creating the post")
+        // ⚠️ ASKED AGAIN ONLY UNDER A KEY: the server answers with the post it
+        // made, never with a second one (#795).
+        let postID = try await (idempotencyKey.isEmpty ? NetworkRetry.none : retry).run("the post's creation") {
+            // ⚠️ THE UPLOAD TOOK A WHILE, AND ITS AUTHOR MAY HAVE SIGNED OUT (#3107):
+            // under another account's session, nothing is created.
+            guard try await resolveAccount(refresh: false).accountID == viewer.accountID else {
+                throw ComposeError.notAuthenticated
             }
-            done += 1
-            progress(done / steps)
+            let postID = try await createDraft(
+                profileID: viewer.author.id, caption: trimmedCaption, attachments: attachmentInputs, place: place,
+                idempotencyKey: idempotencyKey, sound: sound?.reference
+            )
+            try await publishDraft(postID: postID, profileID: viewer.author.id)
+            return postID
         }
-
-        let attachmentInputs = serverAttachments.map { makeAttachmentInput(from: $0) }
-        let postID = try await createDraft(
-            profileID: viewer.author.id,
-            caption: trimmedCaption,
-            attachments: attachmentInputs,
-            place: place,
-            idempotencyKey: idempotencyKey,
-            sound: sound?.reference
-        )
-        try await publishDraft(postID: postID, profileID: viewer.author.id)
+        PublishTrace.note("post created and published, \(postID.rawValue)")
         progress(1)
         keepPublishedClips(exports, in: &optimisticAttachments)
 
@@ -508,8 +502,8 @@ public actor PostComposer: PostComposing {
         // CDN URLs so the feed renders them instantly, before any network fetch.
         // (The clip itself plays from the local file URL carried on the
         // optimistic attachment.)
-        for seed in imageSeeds {
-            imagePipeline.store(seed.image, for: seed.url)
+        for piece in sent {
+            if let url = piece.attachment.thumbnailURL { imagePipeline.store(piece.face, for: url) }
         }
         await composedChannel.publish(entry)
         return entry
@@ -529,13 +523,10 @@ public actor PostComposer: PostComposing {
         do { data = try Data(contentsOf: voice.fileURL) } catch {
             throw ComposeError.media("the recording couldn't be read", failure: nil)
         }
-        let asset = try await uploadAsset(
-            ownerID: viewer.accountID,
-            mimeType: "audio/mp4",
-            sizeBytes: UInt64(data.count),
+        let asset = try await mediaSender.upload(
+            .file(voice.fileURL), ownerID: viewer.accountID, mimeType: "audio/mp4", sizeBytes: UInt64(data.count),
             sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
-            idempotencyKey: idempotencyKey + "-voice",
-            payload: .file(voice.fileURL)
+            idempotencyKey: idempotencyKey + "-voice"
         )
         // A tenth of a second, as the server keeps it.
         let duration = (voice.duration * 10).rounded() / 10
@@ -589,65 +580,6 @@ public actor PostComposer: PostComposing {
 
     // MARK: - Steps
 
-    private func uploadImage(_ picked: PickedImage, ownerID: AccountID) async throws -> MediaAttachment {
-        let encoded = try encoder.encode(picked.image)
-        let asset = try await uploadAsset(
-            ownerID: ownerID,
-            mimeType: encoded.mimeType,
-            sizeBytes: encoded.byteSize,
-            sha256: encoded.sha256Hex,
-            idempotencyKey: picked.uploadKey,
-            payload: .data(encoded.data)
-        )
-        return MediaAttachment(
-            url: asset.url,
-            thumbnailURL: asset.url,
-            mimeType: encoded.mimeType,
-            pixelWidth: encoded.pixelWidth,
-            pixelHeight: encoded.pixelHeight,
-            assetID: asset.assetID
-        )
-    }
-
-    private func uploadVideo(
-        _ picked: PickedVideo,
-        ownerID: AccountID
-    ) async throws -> (
-        server: MediaAttachment, exported: ExportedVideo, poster: (image: UIImage, url: URL)
-    ) {
-        let exported: ExportedVideo
-        do {
-            exported = try await videoExporter.export(picked.plan)
-        } catch {
-            if let advice = (error as? VideoExportError)?.advice { throw ComposeError.videoRefused(advice) }
-            throw ComposeError.media("couldn't prepare the video: \(error)")
-        }
-        // The server refuses a picture with no size (PST-3004).
-        guard exported.pixelWidth > 0, exported.pixelHeight > 0 else {
-            throw ComposeError.media("Couldn't read the size of one of the videos.")
-        }
-        let asset = try await uploadAsset(
-            ownerID: ownerID,
-            mimeType: exported.mimeType,
-            sizeBytes: exported.byteSize,
-            sha256: exported.sha256Hex,
-            idempotencyKey: picked.uploadKey,
-            payload: .file(exported.fileURL)
-        )
-
-        let poster = try await uploadPoster(for: exported, key: picked.posterUploadKey, ownerID: ownerID)
-
-        let server = MediaAttachment(
-            url: asset.url,
-            thumbnailURL: poster.url,
-            mimeType: exported.mimeType,
-            pixelWidth: exported.pixelWidth,
-            pixelHeight: exported.pixelHeight,
-            assetID: asset.assetID
-        )
-        return (server, exported, poster)
-    }
-
     /// The post is out: each clip's export becomes what the entry plays.
     ///
     /// The optimistic entry plays the exported file itself, so the author's
@@ -672,81 +604,6 @@ public actor PostComposer: PostComposing {
                 pixelHeight: server.pixelHeight,
                 assetID: server.assetID
             )
-        }
-    }
-
-    /// A still frame for `thumbnail_url`, uploaded as its own image asset.
-    ///
-    /// ⚠️ **WITHOUT THIS, `thumbnail_url` IS THE .mp4 — AND THAT IS NOT "NO
-    /// PICTURE", IT IS A BLACK FEED.** Every surface resolves a thumbnail
-    /// through `ImagePipeline.image(for:)`, whose FETCH of a video URL
-    /// *succeeds* — 200 OK, real bytes — and whose decode then fails. So the
-    /// scheme-routing fetcher's placeholder-colour rescue never fires (it
-    /// catches fetch failures, and the decode is downstream), nothing
-    /// negative-caches, and every re-bind downloads the whole clip again through
-    /// the image path. Measured consequences: a black snap-feed media area, dark
-    /// PostGrid tiles, an empty cover slot in the media toolbar, a blank
-    /// map→feed hero flight, and — because both For You and the profile gallery
-    /// gate autoplay on `hasCover` — a clip that is **never admitted as an
-    /// autoplay candidate**.
-    ///
-    /// ⚠️ **AND MOCK MODE CANNOT SHOW ANY OF IT.** `MockSocialServices` never
-    /// points a `thumbnail_url` at a video; it serves `mock://frame0/…`. The
-    /// defect is invisible in the simulator and appears only against a fleet
-    /// that really stores what it is given.
-    ///
-    /// ⚠️ **SO EVERY VIDEO CARRIES ONE (#3134).** The server refuses a video
-    /// without a still (PST-3001), and the clip's own address in its place only
-    /// passes for one. A clip whose frame can't be drawn takes a plain dark
-    /// picture of its size: a picture, and the author's video is not lost over
-    /// it. An upload that fails fails the publish, like the clip's own, and
-    /// Try Again sends the still alone (`uploadKey`).
-    private func uploadPoster(
-        for exported: ExportedVideo, key: String, ownerID: AccountID
-    ) async throws -> (image: UIImage, url: URL) {
-        let drawn = await posterFrame(exported)
-        if drawn == nil { logger.warning("no poster frame for the picked video; a plain picture stands in") }
-        let frame = drawn ?? Self.plainStill(width: exported.pixelWidth, height: exported.pixelHeight)
-        let encoded = try encoder.encode(frame)
-        let url = try await uploadAsset(
-            ownerID: ownerID,
-            mimeType: encoded.mimeType,
-            sizeBytes: encoded.byteSize,
-            sha256: encoded.sha256Hex,
-            idempotencyKey: key,
-            payload: .data(encoded.data)
-        ).url
-        return (frame, url)
-    }
-
-    private static func plainStill(width: Int, height: Int) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        (format.scale, format.opaque) = (1, true)
-        let size = CGSize(width: width, height: height)
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            UIColor(white: 0.1, alpha: 1).setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-        }
-    }
-
-    /// The shared media.v1 upload dance (`MediaAssetUploader`, shared with the
-    /// Messages thread since #681). Returns the asset: its id goes on the
-    /// post (#990), its URL is what the entry shows.
-    private func uploadAsset(
-        ownerID: AccountID,
-        mimeType: String,
-        sizeBytes: UInt64,
-        sha256: String,
-        idempotencyKey: String,
-        payload: MediaAssetUploader.Payload
-    ) async throws -> MediaAssetUploader.Asset {
-        do {
-            return try await uploader.upload(
-                payload, ownerID: ownerID.rawValue, mimeType: mimeType, sizeBytes: sizeBytes, sha256: sha256,
-                idempotencyKey: idempotencyKey
-            )
-        } catch let error as MediaAssetUploader.UploadError {
-            throw ComposeError.media(error.message, failure: error.networkFailure)
         }
     }
 
@@ -853,6 +710,15 @@ public actor PostComposer: PostComposing {
         // The screen's own rendering of its author, verbatim: the post arrives
         // wearing exactly the face it was written under.
         return (account.accountID, author)
+    }
+
+    public func author(profile id: String?) async throws -> AuthorSummary? {
+        guard let id else { return try await resolveViewer(as: nil).author }
+        for refresh in [false, true] {
+            let account = try await resolveAccount(refresh: refresh)
+            if let author = account.profiles.first(where: { $0.id.rawValue == id }) { return author }
+        }
+        throw ComposeError.noViewerProfile
     }
 
     private func resolveAccount(refresh: Bool) async throws -> (accountID: AccountID, profiles: [AuthorSummary]) {

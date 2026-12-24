@@ -40,6 +40,9 @@ final class TextPostComposerViewController: UIViewController {
     /// The draft to open on, and the way to a media draft (#3106); nil lists
     /// the text drafts alone. See `TextPostComposerViewController+Drafts`.
     var drafting: TextPostDrafting?
+    /// Tells the publisher the page closed with its post on its way, which goes
+    /// on without it (#3107). Nil: a post on its way holds the page.
+    var onLeftBehind: (() -> Void)?
     private let imagePipeline: ImagePipeline
     private let router: (any Router)?
     private let wallet: (any WalletReading)?
@@ -452,9 +455,21 @@ final class TextPostComposerViewController: UIViewController {
     }
 
     /// A swipe asks first while there is writing to lose — or a post on its
-    /// way, which closing would cut off from the draft it came from.
+    /// way that would not outlive the page (`mayBeLeft`).
     func refreshSwipeGuard() {
-        navigationController?.isModalInPresentation = hasUnsavedChanges || panel.isPublishing
+        navigationController?.isModalInPresentation = hasUnsavedChanges || (panel.isPublishing && !mayBeLeft)
+    }
+
+    /// Whether the page can go while its post is on its way, which goes on
+    /// behind the app (#3107). Not a showcase, which nothing stores.
+    private var mayBeLeft: Bool { onLeftBehind != nil && showcaseAttachment == nil }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard panel.isPublishing, navigationController?.isBeingDismissed ?? isBeingDismissed else { return }
+        // The post is stored: the draft it came from has become it.
+        if mayBeLeft, let editingDraftID { drafts.delete(editingDraftID) }
+        onLeftBehind?()
     }
 
     /// Whether leaving now would lose writing: text or a voice that is
@@ -479,8 +494,12 @@ final class TextPostComposerViewController: UIViewController {
     }
 
     private func cancelTapped() {
-        // Nothing to cancel while the post is on its way: it has already gone.
-        guard !panel.isPublishing else { return }
+        // Nothing to cancel while the post is on its way: it has already gone,
+        // and goes on without the page when it can.
+        if panel.isPublishing {
+            if mayBeLeft { close() }
+            return
+        }
         guard hasUnsavedChanges else { return close() }
         confirmLeaving(from: navigationItem.leftBarButtonItems?.first)
     }

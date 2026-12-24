@@ -92,7 +92,8 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A fetched image | `ImagePipeline` | MediaCore | `ImageCachesOutsidePipelineGuardTests`, `UnsizedImageDecodesGuardTests` |
 | Observing a store's changes | `StoreChanges` | CoreStorage | `NotificationNameGuardTests` |
 | A cache of the viewer's data | `ViewerScoped` | AuthInterface | `ViewerScopedGuardTests` |
-| The author's drafts, of every kind, per profile and on this device: words and voices, and posts with media, whose folder holds the post, its files and its publish keys (#3106) | `PostDraftStore`, and `PostDraftStore.media` (`MediaDraftStore`, `MediaDraftWork`); a post in the making as it is stored: `StoredPost`, read with no view by `MediaPostFlow.restore`, written by `DraftKeeper` (Upload) | CoreStorage; Upload | `ViewerStoreGuardTests`; `StoredPostEditsTests` |
+| The author's drafts, of every kind, per profile and on this device: words and voices, and posts with media, whose folder holds the post, its files and its publish keys (#3106) | `PostDraftStore`, and `PostDraftStore.media` (`MediaDraftStore`, `MediaDraftWork`); a post in the making as it is stored: `StoredPost`, read with no view by `RestoredPost`, written by `DraftKeeper` (Upload) | CoreStorage; Upload | `ViewerStoreGuardTests`; `StoredPostEditsTests` |
+| A post published behind the app: one at a time, as the profile it was made under, its progress, failure, Retry and Cancel (#3107); text and voice posts too | `PostOutbox`, over a `MediaDraftWork`, uploading through `BackgroundMediaUploadTransport`; shown through `OutgoingPostsHandling` and `OutgoingPostsCard` | Upload; UploadInterface | |
 | A handoff of a just-composed post | `ComposedPostChannel` | CoreModels | |
 | Who holds the sound | `AudioFocus` | CoreModels | |
 | A clip or a track that loops: no hole, a 25 ms fade each side of the seam (#3009) | `SeamlessLoop` (an `AVQueuePlayer` and a twin item) | MediaPlayback | |

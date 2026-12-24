@@ -59,17 +59,22 @@ public struct MediaAssetUploader: Sendable {
     private let transport: any MediaUploadTransport
     private let resolveMaxAttempts: Int
     private let resolvePollSeconds: Double
+    /// The short calls around the bytes, each safe to make twice: a ticket
+    /// under the same key, a commit already applied, a question.
+    private let retry: NetworkRetry
 
     public init(
         mediaClient: any Media_V1_MediaServiceClientInterface,
         transport: any MediaUploadTransport,
         resolveMaxAttempts: Int = 6,
-        resolvePollSeconds: Double = 1
+        resolvePollSeconds: Double = 1,
+        retry: NetworkRetry = .none
     ) {
         self.mediaClient = mediaClient
         self.transport = transport
         self.resolveMaxAttempts = resolveMaxAttempts
         self.resolvePollSeconds = resolvePollSeconds
+        self.retry = retry
     }
 
     /// Uploads `payload` for `ownerID` (an account id) and returns the asset
@@ -99,6 +104,8 @@ public struct MediaAssetUploader: Sendable {
     /// can come back degraded first and full later. One key over two contents
     /// would have the server refuse the commit — or answer with the OLD bytes.
     /// Keyed on both, identical bytes replay and changed bytes are a new asset.
+    ///
+    /// `progress` hears the bytes sent, as they go (`MediaUploadProgress`).
     public func upload(
         _ payload: Payload,
         ownerID: String,
@@ -107,7 +114,8 @@ public struct MediaAssetUploader: Sendable {
         sha256: String,
         idempotencyKey: String,
         kind: Media_V1_MediaKind = .postImage,
-        visibility: Media_V1_DeliveryVisibility = .mediaDeliveryVisibilityUnspecified
+        visibility: Media_V1_DeliveryVisibility = .mediaDeliveryVisibilityUnspecified,
+        progress: @escaping MediaUploadProgress = { _ in }
     ) async throws -> Asset {
         var ticketRequest = Media_V1_IssueUploadTicketRequest()
         ticketRequest.ownerID = ownerID
@@ -118,11 +126,14 @@ public struct MediaAssetUploader: Sendable {
         ticketRequest.idempotencyKey = Self.wireKey(idempotencyKey, sha256: sha256)
         ticketRequest.deliveryVisibility = visibility
 
-        let ticketResponse = await mediaClient.issueUploadTicket(request: ticketRequest, headers: [:])
-        guard let ticketBody = ticketResponse.message else {
-            throw UploadError.ticket(
-                ticketResponse.error?.message ?? "unknown error", failure: ticketResponse.error.map { NetworkFailure($0) }
-            )
+        let ticketBody = try await retry.run("a file's ticket") {
+            let response = await mediaClient.issueUploadTicket(request: ticketRequest, headers: [:])
+            guard let body = response.message else {
+                throw UploadError.ticket(
+                    response.error?.message ?? "unknown error", failure: response.error.map { NetworkFailure($0) }
+                )
+            }
+            return body
         }
         let assetID = ticketBody.assetID
 
@@ -140,8 +151,8 @@ public struct MediaAssetUploader: Sendable {
             let etag: String
             do {
                 switch payload {
-                case .data(let data): etag = try await transport.upload(data, using: ticket)
-                case .file(let url): etag = try await transport.upload(fileURL: url, using: ticket)
+                case .data(let data): etag = try await transport.upload(data, using: ticket, progress: progress)
+                case .file(let url): etag = try await transport.upload(fileURL: url, using: ticket, progress: progress)
                 }
             } catch {
                 // The object-store PUT is a plain URLSession call: its
@@ -149,23 +160,29 @@ public struct MediaAssetUploader: Sendable {
                 throw UploadError.upload(String(describing: error), failure: NetworkFailure.of(error))
             }
 
-            var commitRequest = Media_V1_CommitUploadRequest()
-            commitRequest.assetID = assetID
-            commitRequest.etag = etag
-            commitRequest.contentSha256 = sha256
-            let commitResponse = await mediaClient.commitUpload(request: commitRequest, headers: [:])
-            // ⚠️ A FAILED COMMIT ON AN ASSET ALREADY PAST PENDING IS A SUCCESS
-            // (#795): the commit landed before — the answer was lost, or a
-            // replayed ticket brought the bytes to an asset that was done —
-            // and there is nothing left to finalise. Asked once, not polled.
-            if commitResponse.message == nil, await delivery(of: assetID)?.state.isPastPending != true {
-                throw UploadError.commit(
-                    commitResponse.error?.message ?? "unknown error", failure: commitResponse.error.map { NetworkFailure($0) }
-                )
+            try await retry.run("a file's confirmation") {
+                try await commit(assetID, etag: etag, sha256: sha256)
             }
         }
 
         return Asset(assetID: assetID, url: try await resolveDeliveryURL(assetID: assetID))
+    }
+
+    private func commit(_ assetID: String, etag: String, sha256: String) async throws {
+        var request = Media_V1_CommitUploadRequest()
+        request.assetID = assetID
+        request.etag = etag
+        request.contentSha256 = sha256
+        let response = await mediaClient.commitUpload(request: request, headers: [:])
+        // ⚠️ A FAILED COMMIT ON AN ASSET ALREADY PAST PENDING IS A SUCCESS
+        // (#795): the commit landed before — the answer was lost, or a
+        // replayed ticket brought the bytes to an asset that was done —
+        // and there is nothing left to finalise. Asked once, not polled.
+        if response.message == nil, await delivery(of: assetID)?.state.isPastPending != true {
+            throw UploadError.commit(
+                response.error?.message ?? "unknown error", failure: response.error.map { NetworkFailure($0) }
+            )
+        }
     }
 
     /// The key a ticket carries for `intent` over content `sha256`: the
@@ -182,7 +199,9 @@ public struct MediaAssetUploader: Sendable {
             if attempt > 0 {
                 try? await Task.sleep(for: .seconds(resolvePollSeconds))
             }
-            if let urlString = await delivery(of: assetID)?.renditions.first(where: { !$0.url.isEmpty })?.url,
+            // No answer is not "not ready yet": asked again before it counts.
+            let media = try? await retry.run("a file's address") { try await askDelivery(of: assetID) }
+            if let urlString = media?.renditions.first(where: { !$0.url.isEmpty })?.url,
                let url = URL(string: urlString) {
                 return url
             }
@@ -192,10 +211,14 @@ public struct MediaAssetUploader: Sendable {
 
     /// One ResolveDelivery answer, or nil when it failed.
     private func delivery(of assetID: String) async -> Media_V1_DeliveredMedia? {
+        try? await askDelivery(of: assetID)
+    }
+
+    private func askDelivery(of assetID: String) async throws -> Media_V1_DeliveredMedia {
         var request = Media_V1_ResolveDeliveryRequest()
         request.assetID = assetID
         request.preferred = .mediaRenditionKindLarge
-        return await mediaClient.resolveDelivery(request: request, headers: [:]).message?.media
+        return try await mediaClient.resolveDelivery(request: request, headers: [:]).result.get().media
     }
 }
 

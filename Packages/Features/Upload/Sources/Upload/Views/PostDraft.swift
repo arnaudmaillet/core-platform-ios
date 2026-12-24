@@ -40,8 +40,17 @@ final class PostDraft {
     /// and the screen falls back to its own default when this is empty.
     var coverID: String? { didSet { keeper?.draftChanged() } }
 
-    /// The post is on its way: closing the flow is not leaving work behind.
-    var isPublishing = false
+    /// What is published, in order: the cover first, then the rest as chosen.
+    var publishOrder: [MediaLibraryItem] {
+        guard let cover = items.first(where: { $0.id == coverID }) else { return items }
+        return [cover] + items.filter { $0.id != cover.id }
+    }
+
+    /// The recording a voice post starts with, and the profile a text or voice
+    /// post is by when it is not the active one (#3107): these have no flow,
+    /// only a publish (`PostOutbox`).
+    var voice: TextPostVoice?
+    var authorID: String?
 
     /// The keys its publish goes out under, kept with it.
     let keys = PublishKeyring()
@@ -125,7 +134,4 @@ protocol PostDraftKeeping: AnyObject {
     func saveDraft()
     /// Waits until the post, and its keys, are on disk as they are now.
     func flush() async
-    /// The publish failed once the flow had closed. Whether the post is kept
-    /// in the drafts, to be found there.
-    func publishFailedAfterClosing() -> Bool
 }

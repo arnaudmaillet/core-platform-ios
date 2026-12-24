@@ -142,6 +142,10 @@ public protocol PostGridPage: UIView {
     /// shows posts; a page that draws no bands offers none.
     var offersAuthorFollow: Bool { get set }
 
+    /// Puts `view` above the posts, at `height`; nil removes it (#3107). It
+    /// scrolls with them. Only `.discover` has the room; the others ignore it.
+    func setLead(_ view: UIView?, height: CGFloat)
+
     // MARK: Events
 
     /// A post was tapped, with the stream that opens after it; `comments` is
@@ -237,6 +241,8 @@ public protocol PostGridPage: UIView {
 /// The Rows hooks (#2170) and the bands' Follow (#2419): a page that draws no
 /// rows takes none of them.
 public extension PostGridPage {
+    func setLead(_ view: UIView?, height: CGFloat) {}
+
     var offersAuthorFollow: Bool {
         get { false }
         set {}

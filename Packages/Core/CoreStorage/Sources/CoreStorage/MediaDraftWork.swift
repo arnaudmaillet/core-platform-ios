@@ -27,6 +27,9 @@ public final class MediaDraftWork: Sendable {
     public let folder: MediaDraftFolder
     /// The saved draft this copy was opened from, which saving replaces.
     public let openedFrom: String?
+    /// The viewer it is made under: who the post is by, whoever the app's
+    /// viewer has become by the time it goes out.
+    public let owner: StorageScope.Owner
 
     private let shelf: MediaDraftShelf
     private let disk: DispatchQueue
@@ -38,11 +41,12 @@ public final class MediaDraftWork: Sendable {
     private let state = Mutex(State.open)
 
     init(
-        folder: MediaDraftFolder, openedFrom: String?, shelf: MediaDraftShelf,
+        folder: MediaDraftFolder, openedFrom: String?, owner: StorageScope.Owner, shelf: MediaDraftShelf,
         disk: DispatchQueue, live: MediaDraftLiveWork, changed: @escaping @Sendable () -> Void
     ) {
         self.folder = folder
         self.openedFrom = openedFrom
+        self.owner = owner
         self.shelf = shelf
         self.disk = disk
         self.live = live
@@ -78,12 +82,21 @@ public final class MediaDraftWork: Sendable {
 
     /// Makes the copy a draft of its own, in place of the one it was opened
     /// from, holding no other file than `names`. Returns the draft's id.
+    ///
+    /// - Parameter failure: why its publish failed: the draft then says so,
+    ///   and offers to try again (#3107), unless it `needsEdit` first.
     @discardableResult
-    public func save(keeping names: Set<String>) async throws -> String {
-        let id = openedFrom ?? folder.id
+    public func save(
+        keeping names: Set<String>? = nil, failure: String? = nil, needsEdit: Bool = false
+    ) async throws -> String {
+        let id = self.id
         try await onDisk { work in
             guard work.isOpen, var summary = work.folder.summary() else { throw MediaDraftError.gone }
-            work.folder.keepOnly(names)
+            if let names { work.folder.keepOnly(names) }
+            summary.isPublishing = nil
+            summary.publishRuns = nil
+            summary.publishFailure = failure
+            summary.publishNeedsEdit = failure != nil && needsEdit ? true : nil
             summary.byteCount = work.folder.byteCount()
             summary.openedFrom = nil
             try work.folder.write(summary)
@@ -92,6 +105,36 @@ public final class MediaDraftWork: Sendable {
         }
         changed()
         return id
+    }
+
+    /// The post's name from here on, in the drafts included: the draft's it was
+    /// opened from, or its own.
+    public var id: String { openedFrom ?? folder.id }
+
+    /// What a list would show of it now.
+    public var summary: MediaDraftSummary? { folder.summary() }
+
+    /// The author pressed Post (#3107): from now on this copy is what is sent.
+    /// On disk before anything goes out, so a launch after a crash knows a
+    /// publish was under way rather than offering an unfinished post.
+    ///
+    /// - Parameter names: the files the post uses, when some may have been
+    ///   dropped since; nil keeps them all.
+    public func beginPublishing(keeping names: Set<String>? = nil) async throws {
+        try await onDisk { work in
+            // Straight from the drafts, the copy has no summary of its own yet.
+            let known = work.folder.summary() ?? work.openedFrom.flatMap { work.shelf.home(of: $0).summary() }
+            guard work.isOpen, var summary = known else { throw MediaDraftError.gone }
+            if let names { work.folder.keepOnly(names) }
+            summary.id = work.folder.id
+            summary.openedFrom = work.openedFrom
+            summary.publishRuns = summary.isPublishing == true ? (summary.publishRuns ?? 1) + 1 : 1
+            summary.isPublishing = true
+            summary.publishFailure = nil
+            summary.publishNeedsEdit = nil
+            try work.folder.write(summary)
+        }
+        changed()
     }
 
     /// The author threw the work away. The draft it was opened from stays as

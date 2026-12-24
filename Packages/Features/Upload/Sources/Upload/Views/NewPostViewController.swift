@@ -1,12 +1,10 @@
-// `AVURLAsset` — the trim is resolved against the FILE's length, not the item's
-// declared one. See the note in `post()`.
+// `AVURLAsset` — a clip plays against the FILE's length, not the item's
+// declared one. See the note in `loadCover`.
 import AVFoundation
-import CoreNetworking
 import LaunchArguments
 import MapsInterface
 import MediaPlayback
 import CoreModels
-import StickerKit
 import DesignSystem
 import UIKit
 
@@ -138,10 +136,6 @@ final class NewPostViewController: UIViewController {
         var savesToPhotos = false
     }
 
-    /// The size a full-bleed thumbnail is asked for. Generous, because the
-    /// published image comes from this same seam.
-    private static let publishPixels = CGSize(width: 1080, height: 1080)
-
     /// Names this screen's own keyboard-dismiss tap, so it can be found among
     /// the recognisers the collection view installs for itself.
     static let dismissTapName = "newPost.dismissKeyboard"
@@ -149,17 +143,18 @@ final class NewPostViewController: UIViewController {
     private let items: [MediaLibraryItem]
     /// How the author left each picture in the editor — see `MediaEdits`. Absent
     /// means untouched. The crop and the look are baked into what is uploaded
-    /// (see `post()`); the fit is honoured by the screens that draw the picture.
+    /// (see `PostPublisher`); the fit is honoured by the screens that draw the picture.
     private let edits: [String: MediaEdits]
     private let library: any MediaLibraryReading
     /// What plays the cover's clip in the strip — the editor's seam, unchanged.
     /// See `playCover` for why there is exactly one of these on this screen.
     private let preview: any MediaVideoPreviewing
-    private let composer: any PostComposing
-    /// Where a copy of what is published goes, when the author asks for one.
+    /// Asked when the author wants a copy of what is published.
     private let photoLibrary: any PhotoLibrarySaving
-    /// Where a published post hands back to — the flow's own dismissal.
-    private let onPublished: (FeedEntry) -> Void
+    /// "Post": hands the post over to be published behind the flow, which
+    /// closes (`DraftKeeper.post`, #3107). False when it could not even be
+    /// written down: the screen then takes touches again.
+    private let onPost: @MainActor () async -> Bool
 
     /// What the author has already written, carried across a step back to the
     /// editor and forward again. Owned by the flow, not by this screen — this one
@@ -168,19 +163,12 @@ final class NewPostViewController: UIViewController {
 
     #if DEBUG
     private var hasRunTheDebugScript = false
-    /// Internal for tests: who was asked to end the flow — the sheet's
-    /// presenter, never this screen.
-    private(set) weak var debugFlowEndedBy: UIViewController?
     #endif
 
     private var postTitle = ""
     private var caption = ""
     private var settings = Settings()
     private var isPublishing = false
-    /// The sheet's presenter, as it was when Post was tapped (#795): where
-    /// the outcome is said if the sheet has gone by the time it is known —
-    /// `presentingViewController` is nil by then.
-    private weak var publishPresenter: UIViewController?
 
     /// Which chosen item leads the carousel — a photo or a video.
     private var coverID: String?
@@ -255,22 +243,20 @@ final class NewPostViewController: UIViewController {
         items: [MediaLibraryItem],
         edits: [String: MediaEdits] = [:],
         library: any MediaLibraryReading,
-        composer: any PostComposing,
         preview: any MediaVideoPreviewing = MediaPreviewPlayer(),
         draft: PostDraft = PostDraft(),
         photoLibrary: any PhotoLibrarySaving = PhotoLibrarySaver(),
         reducesMotion: @escaping () -> Bool = { MotionPreference.reducesMotion },
-        onPublished: @escaping (FeedEntry) -> Void
+        onPost: @escaping @MainActor () async -> Bool
     ) {
         self.photoLibrary = photoLibrary
         self.items = items
         self.edits = edits
         self.library = library
         self.preview = preview
-        self.composer = composer
         self.draft = draft
         self.reducesMotion = reducesMotion
-        self.onPublished = onPublished
+        self.onPost = onPost
         // ⚠️ **RESTORED BEFORE THE FIRST LAYOUT, NOT AFTER.** This screen is
         // rebuilt from scratch every time "Next" is pressed, so stepping back to
         // the editor and forward again used to hand the author an empty form.
@@ -304,54 +290,7 @@ final class NewPostViewController: UIViewController {
         view.backgroundColor = .systemGroupedBackground
         configureList()
         applyRows()
-        configurePublishProgress()
     }
-
-    /// The post on its way (#1775): a bar under the navigation bar, moving as
-    /// the media is prepared and uploaded and the post created — a clip's
-    /// export and upload take seconds, and a disabled Post alone said
-    /// nothing about them.
-    private let publishProgress = UIProgressView(progressViewStyle: .bar)
-    #if DEBUG
-    /// Internal for tests: every share of the publish the bar was moved to.
-    private(set) var debugProgressSteps: [Double] = []
-    #endif
-
-    private func configurePublishProgress() {
-        publishProgress.isHidden = true
-        publishProgress.isAccessibilityElement = true
-        publishProgress.accessibilityLabel = "Posting"
-        publishProgress.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(publishProgress)
-        NSLayoutConstraint.activate([
-            publishProgress.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            publishProgress.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            publishProgress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-        ])
-    }
-
-    /// The share of the publish done: the media's preparation here (the
-    /// first third), the composer's upload and creation after it.
-    private func setPublishProgress(_ fraction: Double) {
-        // ⚠️ A report hopping to the main actor can land after the failure
-        // that ended the publish: it must not bring the bar back over the alert.
-        guard isViewLoaded, isPublishing else { return }
-        #if DEBUG
-        debugProgressSteps.append(fraction)
-        #endif
-        publishProgress.isHidden = false
-        publishProgress.setProgress(Float(max(publishProgress.progress, Float(fraction))), animated: true)
-        publishProgress.accessibilityValue = "\(Int((fraction * 100).rounded())) percent"
-    }
-
-    private func hidePublishProgress() {
-        guard isViewLoaded else { return }
-        publishProgress.isHidden = true
-        publishProgress.setProgress(0, animated: false)
-    }
-
-    /// The media's preparation's share of the publish.
-    static let preparationShare = 1.0 / 3.0
 
     /// ⚠️ **THE STRIP'S ENTRANCE STARTS HERE, AS THE PUSH BEGINS — NOT WHEN
     /// THE SCREEN HAS LANDED.** Asked for as *"déclencher avant, peut-être dès
@@ -1050,7 +989,7 @@ final class NewPostViewController: UIViewController {
             guard let self else { return }
             guard let file = await library.videoFile(for: id) else { return }
             // ⚠️ AGAINST THE FILE'S OWN LENGTH, NOT THE ITEM'S DECLARED ONE —
-            // the same read `post()` makes, for the same reason: a declaration
+            // the same read `PostPublisher` makes, for the same reason: a declaration
             // can outlive the bytes it describes, and pieces resolved past the
             // end play nothing.
             let real = (try? await AVURLAsset(url: file).load(.duration).seconds) ?? declared
@@ -1159,232 +1098,32 @@ final class NewPostViewController: UIViewController {
 
     // MARK: - Publishing
 
-    /// ⚠️ **IN THE ORDER THEY WILL APPEAR.** The array's order is the carousel's
-    /// order — `post.v1` has no per-attachment index — so the media are fetched
-    /// one at a time rather than through a task group that would return them in
-    /// whatever order the library answered. The cover leads because
-    /// `publishOrder` puts it there.
-    ///
-    /// Photos and videos take different routes out of the library and meet again
-    /// as `ComposeMedia`: a photo is read at publish size and baked with its
-    /// edits here, a video is read as a file and handed over as the plan the
-    /// exporter draws. Both consult `edits`: a photograph takes the crop, the
-    /// look and the overlays, a clip takes those and its pieces and its song as
-    /// well. What differs is WHERE the pixels are made —
-    /// `MediaEdits.applied(to:artwork:)` on this screen for a picture,
-    /// `VideoCompositor` inside the export for a clip.
-    ///
-    /// The title and the six settings are NOT sent: no contract field (§21, §22).
+    /// The post is written down and goes out behind the flow, which closes at
+    /// once (#3107): nothing is prepared or sent from this screen
+    /// (`PostPublisher`).
     private func post() {
         guard !isPublishing else { return }
         isPublishing = true
-        draft.isPublishing = true
-        publishPresenter = presentingViewController
         postItem.isEnabled = false
-        // ⚠️ **THE FORM FREEZES WHILE THE POST GOES OUT.** A clip's export and
-        // upload take seconds, and a switch flipped meanwhile — Save to Photos
-        // above all, whose refusal presents an alert — changed a post that was
-        // already on its way, and could leave an alert standing where the
-        // sheet's own dismissal would land.
+        // A switch flipped now would be a change to a post already handed over.
         if isViewLoaded { list.isUserInteractionEnabled = false }
-        // ⚠️ **THE COVER STOPS BEFORE THE EXPORT STARTS.** Publishing a clip
-        // builds an `AVAssetExportSession` over the very file the strip is
-        // playing; leaving a composition decoding beside it buys the author
-        // nothing — the screen is on its way out — and takes decode bandwidth
-        // off the one piece of work they are waiting for. It also removes a
-        // race: the loop below reads `videoFile(for:)` for the same id.
+        // ⚠️ THE COVER STOPS FIRST: the export reads the very file it plays.
         stopCover()
-        setPublishProgress(0.02)
-
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                var media: [ComposeMedia] = []
-                let order = publishOrder
-                for (index, item) in order.enumerated() {
-                    defer {
-                        self.setPublishProgress(Self.preparationShare * Double(index + 1) / Double(max(order.count, 1)))
-                    }
-                    if item.isVideo {
-                        // ⚠️ **A VIDEO THAT CANNOT BE READ STOPS THE POST; A
-                        // PHOTO THAT CANNOT BE READ IS SKIPPED. THE ASYMMETRY IS
-                        // DELIBERATE.** The grid has already drawn every photo,
-                        // so `thumbnail` here is a second successful read of
-                        // something that was on screen a moment ago. This is the
-                        // FIRST time a video's actual bytes are touched — the
-                        // grid only ever had its poster — and the usual reason
-                        // it fails is an iCloud download that did not finish.
-                        // That is worth telling the author about; publishing a
-                        // shorter carousel than they assembled is not. Dropping
-                        // videos in silence is the whole defect this screen is
-                        // being fixed of.
-                        guard let file = await library.videoFile(for: item.id) else {
-                            throw ComposeError.media(
-                                "Couldn't read one of the videos. It may still be downloading from iCloud."
-                            )
-                        }
-                        // ⚠️ **RESOLVED HERE, AGAINST THE DECLARED DURATION.**
-                        // A stored trim is two numbers that can outlive the clip
-                        // they were made for; what crosses to the composer is
-                        // the answer, already brought inside a real length.
-                        // `cuts` rather than `!isWhole`: a range covering the
-                        // whole clip is the same instruction as no range at all,
-                        // and only nil takes the exporter's passthrough.
-                        // ⚠️ **AGAINST THE FILE'S OWN LENGTH, NOT THE ITEM'S
-                        // DECLARED ONE.** The declaration is whatever vended the
-                        // item said, and it can disagree with the bytes — under
-                        // `-rich-media` a fixture whose download failed falls
-                        // back to a synthetic clip, so an item can truthfully
-                        // say 52 seconds over a file of two and a half.
-                        // Resolving against the declaration would hand the
-                        // exporter a range past the end and publish nothing.
-                        // The editor's track asks the same question of the same
-                        // asset, so the two cannot drift apart.
-                        let declared: Double
-                        if case .video(let seconds) = item.kind { declared = seconds } else { declared = 0 }
-                        let real = (try? await AVURLAsset(url: file).load(.duration).seconds) ?? declared
-                        let length = real.isFinite && real > 0 ? real : declared
-                        let edited = edits[item.id] ?? .untouched
-                        // ⚠️ **EVERY PIECE, AND THIS LINE USED TO TAKE ONLY THE
-                        // FIRST.** `PickedVideo` carried a single range and the
-                        // exporter a single `insertTimeRange`, so a timeline of
-                        // several pieces published its opening one and dropped
-                        // the rest — silently, because what came out was a
-                        // perfectly good video. The mapping is shared with the
-                        // editor's preview, so what is published is what was
-                        // watched.
-                        //
-                        // ⚠️ **AND THE WHOLE EDIT, NOT ONLY THE PIECES** — the
-                        // one mapping the preview uses, overlays included here
-                        // because the editor draws them as views.
-                        let art = await Self.stickerArt(for: edited, motion: .loop)
-                        let plan = edited.exportPlan(
-                            sourceURL: file, fileSeconds: length, artwork: art, includingOverlays: true
-                        )
-                        media.append(.video(PickedVideo(
-                            sourceURL: file, keptPieces: plan.segments,
-                            finish: plan.finish, soundtrack: order.count == 1 ? plan.soundtrack : nil,
-                            artwork: plan.artwork, uploadKey: draft.keys.uploadKey(for: item.id, edits: edited)
-                        )))
-                        continue
-                    }
-                    guard let image = await library.thumbnail(for: item.id, size: Self.publishPixels) else {
-                        continue
-                    }
-                    // ⚠️ **BAKED HERE, ON THE FULL-RESOLUTION PICTURE.** The editor
-                    // showed the crop and the look on a canvas-sized render and on a
-                    // 56pt chip; neither of those is what gets uploaded. Both are
-                    // applied to the publish-sized image and BEFORE `MediaEncoder`,
-                    // which downscales and compresses — rendering after that would
-                    // work on pixels the viewer never approved.
-                    //
-                    // ⚠️ THE ORDER IS CUT THEN DRESS, and it lives in one place:
-                    // `MediaEdits.applied(to:artwork:)`, which four render paths
-                    // share so they cannot drift apart.
-                    //
-                    // ⚠️ A FAILED RENDER PUBLISHES THE ORIGINAL RATHER THAN NOTHING.
-                    // Dropping the picture because a crop or a filter could not be
-                    // rasterised would lose the author's photograph over a
-                    // decoration. `applied(to:artwork:)` carries that rule.
-                    //
-                    // ⚠️ STICKERS ARE BAKED FIRST, AS STILLS: a photograph has no
-                    // time, and the render reads the frames off any thread.
-                    let edited = edits[item.id] ?? .untouched
-                    let stills = await Self.stickerArt(for: edited, motion: .still)
-                    let baked = edited.applied(to: image, artwork: stills)
-                    let key = draft.keys.uploadKey(for: item.id, edits: edited)
-                    media.append(.image(PickedImage(baked, uploadKey: key)))
-                }
-                let (share, sound) = (Self.preparationShare, PostSoundtrack.sound(in: edits, of: order)?.link)
-                let place = placeChooser?.choiceToPublish() ?? .offMap
-                let content = Self.postContent(caption: caption, media: media, place: place, sound: sound)
-                let key = draft.keys.postKey(for: content)
-                // The keys and the place are on disk before anything goes out
-                // under them: a retry after a relaunch is the same post (#3106).
-                await draft.keeper?.flush()
-                let entry = try await composer.publish(
-                    media: media, caption: caption, sound: sound, as: nil, place: place, idempotencyKey: key,
-                    progress: { [weak self] fraction in
-                        Task { @MainActor in self?.setPublishProgress(share + (1 - share) * fraction) }
-                    }
-                )
-                draft.keys.settle()
-                draft.isPublishing = false
-                onPublished(entry)
-                // ⚠️ **AFTER THE POST IS UP, NEVER INSTEAD OF IT.** A copy that
-                // cannot be kept costs the author the copy, not the post — so it
-                // is tried once the post exists, and a failure is said before
-                // the sheet goes rather than swallowed with it.
-                if settings.savesToPhotos, !(await keepACopy(of: media, published: entry)) {
-                    // ⚠️ OFF SCREEN THE ALERT WOULD BE DROPPED — and with it
-                    // the only call to `endTheFlow` (#795).
-                    guard isShown else { return endTheFlow(copyFailed: true) }
-                    present(Self.copyFailureAlert { [weak self] in self?.endTheFlow() }, animated: true)
-                    return
-                }
-                endTheFlow()
-            } catch {
-                isPublishing = false
-                draft.isPublishing = false
-                postItem.isEnabled = true
-                hidePublishProgress()
-                if isViewLoaded { list.isUserInteractionEnabled = true }
-                // ⚠️ AN ALERT ON A SCREEN THAT HAS GONE IS NEVER SEEN (#795).
-                guard isShown else {
-                    let isKept = draft.keeper?.publishFailedAfterClosing() ?? false
-                    if let presenter = publishPresenter {
-                        Self.reportPublishFailure(on: presenter, isKept: isKept)
-                    }
-                    return
-                }
-                // A way out (#1775): Try Again posts the same post again,
-                // under the same key, so a post that did land is answered,
-                // not made twice (#795).
-                present(Self.failureAlert(error, retry: { [weak self] in self?.post() }), animated: true)
-            }
+        // The place and its level, settled now and kept with the copy: the post
+        // may go out later, and from elsewhere (#3102, #3104).
+        if let placeChooser { draft.placeChoice = placeChooser.choiceToPublish() }
+        Task { [weak self, onPost] in
+            guard await !onPost(), let self else { return }
+            isPublishing = false
+            postItem.isEnabled = true
+            if isViewLoaded { list.isUserInteractionEnabled = true }
+            let alert = UIAlertController(
+                title: "Couldn't post", message: "There may not be enough room left on this iPhone.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
         }
-    }
-
-    /// Whether this screen is still where an alert would be seen: in a
-    /// window, and not in a sheet on its way out.
-    private var isShown: Bool {
-        viewIfLoaded?.window != nil && navigationController?.isBeingDismissed != true
-    }
-
-    /// What a publish sends, as far as its CreatePost key is concerned (see
-    /// `PublishKeyring`): the caption and place, and each media sent, by its upload key.
-    ///
-    /// ⚠️ **WHAT IS SENT, NOT WHAT WAS CHOSEN.** A photo the library could
-    /// not read is skipped, so two attempts at the same chosen items can send
-    /// different carousels — and under one key the second would be answered
-    /// with the first's post. The upload key names a picture with its edits
-    /// (fixed for this screen's life); the title and settings are not sent.
-    static func postContent(
-        caption: String, media: [ComposeMedia], place: PostPlaceChoice, sound: PostSoundLink? = nil
-    ) -> String {
-        let pieces = media.map { piece in
-            switch piece {
-            case .image(let picked): picked.uploadKey
-            case .video(let picked): picked.uploadKey
-            }
-        }
-        let words = caption.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ([words, place.intentContent, sound?.reference.id ?? ""] + pieces).joined(separator: "\u{1F}")
-    }
-
-    /// The baked frames of the stickers an edit lays over its picture — nil
-    /// when it lays none, so nothing is baked for a post without stickers.
-    private static func stickerArt(
-        for edited: MediaEdits, motion: StickerFrameBaker.Motion
-    ) async -> (any OverlayArtwork)? {
-        let ids = edited.overlays.compactMap { overlay -> String? in
-            if case .sticker(let id) = overlay.content { return id }
-            return nil
-        }
-        guard !ids.isEmpty else { return nil }
-        return await StickerFrameBaker.shared.artwork(
-            for: ids, side: StickerFrameBaker.exportSide, motion: motion
-        )
     }
 
     // MARK: - A copy in the library
@@ -1408,188 +1147,8 @@ final class NewPostViewController: UIViewController {
         }
     }
 
-    /// The flow ends: the whole sheet goes, not just this screen.
-    ///
-    /// ⚠️ **ASKED OF THE SHEET'S PRESENTER, NOT OF THIS SCREEN.** `dismiss` on
-    /// a screen that is itself presenting something — an alert — dismisses
-    /// THAT, and the sheet stayed up over a post that was already live, with
-    /// its Post button dead for good.
-    ///
-    /// Only ever called once the post is up, so the dismissal ends with the
-    /// confirmation (#803): see `confirmPublished(on:)`.
-    ///
-    /// ⚠️ **AND THE SHEET MAY ALREADY BE GONE (#795).** Swiped away while the
-    /// post was on its way, this screen has no presenter left to ask — the
-    /// one captured when Post was tapped (`publishPresenter`) still confirms,
-    /// at once, since there is no dismissal to wait for.
-    ///
-    /// ⚠️ **A SHEET IS DISMISSED ONLY WHILE THIS SCREEN IS STILL IN IT.** The
-    /// author can step back to the editor mid-publish, come forward again and
-    /// start a SECOND post in the same sheet; the first landing then must not
-    /// close the sheet under the second. Off the sheet (`presentingViewController`
-    /// nil, whether the sheet went or this screen was stepped back from), a
-    /// landing only says so — and whatever the presenter shows by then, the
-    /// author opened since and keeps.
-    ///
-    /// `copyFailed`: the post is up but its copy in Photos could not be kept —
-    /// said instead of "Posted" where no alert can be seen (see `post()`).
-    private func endTheFlow(copyFailed: Bool = false) {
-        let presenter = presentingViewController ?? publishPresenter
-        #if DEBUG
-        debugFlowEndedBy = presenter
-        #endif
-        guard let presenter else { return }
-        let confirm = {
-            copyFailed ? Self.reportCopyFailure(on: presenter) : Self.confirmPublished(on: presenter)
-        }
-        // Already leaving (a second landing): said at once, closed once.
-        guard presentingViewController != nil, closePresentation(completion: confirm) else {
-            confirm()
-            return
-        }
-    }
-
-    /// What the author is told when the post is up but its copy is not, and
-    /// the sheet that would have shown the alert has gone (#795).
-    static let copyFailedMessage = "Posted, but the copy couldn't be saved to Photos"
-
-    /// `copyFailedMessage`, from the sheet's presenter — the off-screen form
-    /// of `copyFailureAlert`, whose alert would be dropped with the sheet.
-    static func reportCopyFailure(on presenter: UIViewController) {
-        Feedback.failure(copyFailedMessage, from: presenter)
-    }
-
-    /// What the author is told once the sheet has gone.
-    static let publishedMessage = "Posted"
-
-    /// What the author is told when the post did not go up after the sheet
-    /// had gone (#795).
-    static let publishFailedMessage = "Couldn't publish your post"
-    /// The same, when the post is waiting in the drafts (#3106).
-    static let publishKeptMessage = "Couldn't publish your post. It's in your drafts"
-
-    /// "Couldn't publish your post", with the error haptic, over the screen
-    /// the sheet was raised from (#795) — `confirmPublished(on:)`'s failure.
-    ///
-    /// ⚠️ **THE SHEET CAN GO WHILE THE POST IS ON ITS WAY, AND A FAILURE THEN
-    /// HAD NOWHERE TO BE SAID.** The publish task holds this screen, not the
-    /// sheet: swiped away (or stepped back from) mid-publish, the task runs on
-    /// and its failure alert was presented on a screen no longer in any
-    /// window — UIKit drops that without a word, and the author believed a
-    /// post was up that never was. It is said where the author now is, with
-    /// where the post went (`DraftKeeper.publishFailedAfterClosing`).
-    static func reportPublishFailure(on presenter: UIViewController, isKept: Bool = false) {
-        // The author is looking at something else: it stays longer (#1459).
-        Feedback.failure(isKept ? publishKeptMessage : publishFailedMessage, from: presenter, length: .long)
-    }
-
-    /// "Posted", with the success haptic, over the screen the sheet was
-    /// raised from (#803).
-    ///
-    /// Publishing used to end with the sheet simply going: no toast, no
-    /// haptic, and a post that lands in a feed the author is not looking at
-    /// is exactly the result that is easy to miss. Shown from the sheet's
-    /// PRESENTER, after the dismissal — on the sheet itself, it would leave
-    /// with it. `Feedback` resolves the presenter (the tab shell) to the
-    /// screen on top of its selected tab, whose safe area clears the tab bar.
-    static func confirmPublished(on presenter: UIViewController) {
-        Feedback.success(publishedMessage, symbol: AppSymbol.send.name(role: .mark), from: presenter)
-    }
-
-    /// Adds what was just published to the library. False when nothing, or
-    /// not everything, could be kept.
-    private func keepACopy(of media: [ComposeMedia], published entry: FeedEntry) async -> Bool {
-        let copies = Self.libraryCopies(of: media, published: entry.post.attachments)
-        guard copies.count == media.count else { return false }
-        do {
-            try await photoLibrary.save(copies)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    /// What goes into the library for each piece of the post, in its order.
-    ///
-    /// ⚠️ **A CLIP'S COPY IS THE EXPORTED FILE, FOUND ON THE ENTRY.** The
-    /// export happens inside the composer, and the entry it hands back plays a
-    /// clip from that local file (`PostComposer.uploadVideo`) — the one file
-    /// with every edit burned in. An attachment that is not a local file has
-    /// no copy to give, and is left out rather than replaced by the unedited
-    /// original, so the count tells `keepACopy` that something was missed.
-    static func libraryCopies(of media: [ComposeMedia], published attachments: [MediaAttachment]) -> [PhotoLibraryCopy] {
-        media.enumerated().compactMap { index, piece in
-            switch piece {
-            case .image(let picked):
-                return picked.image.jpegData(compressionQuality: 0.95).map(PhotoLibraryCopy.photo)
-            case .video(let picked):
-                guard attachments.indices.contains(index), let file = attachments[index].url, file.isFileURL
-                else { return nil }
-                return .clip(file, of: picked)
-            }
-        }
-    }
-
     private static func accessRefusedAlert() -> UIAlertController {
         PhotoLibrarySaver.accessOffAlert(message: "Allow adding to Photos in Settings to keep a copy of your posts.")
-    }
-
-    private static func copyFailureAlert(then done: @escaping () -> Void) -> UIAlertController {
-        let alert = UIAlertController(
-            title: "Posted",
-            message: "Your post is up, but a copy couldn't be saved to Photos.",
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in done() })
-        return alert
-    }
-
-    /// The failed post's alert: Try Again where trying again can help, OK
-    /// where it cannot (an empty post, a signed-out author).
-    static func failureAlert(_ error: Error, retry: @escaping () -> Void) -> UIAlertController {
-        let alert = UIAlertController(
-            title: "Couldn't post",
-            message: (error as? ComposeError).map(message(for:)) ?? "Something went wrong. Try again.",
-            preferredStyle: .alert
-        )
-        guard Self.isRetryable(error) else {
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
-            return alert
-        }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        let tryAgain = UIAlertAction(title: TakingLongerCopy.action, style: .default) { _ in retry() }
-        alert.addAction(tryAgain)
-        alert.preferredAction = tryAgain
-        return alert
-    }
-
-    /// Whether posting again can help: not for a post with nothing in it, nor
-    /// an author who has to sign in again.
-    static func isRetryable(_ error: Error) -> Bool {
-        switch error as? ComposeError {
-        case .emptyPost?, .notAuthenticated?, .noViewerProfile?, .videoRefused?, .soundRefused?, .overLimit?: false
-        default: true
-        }
-    }
-
-    static func message(for error: ComposeError) -> String {
-        // A publish whose answer never came may have landed (#795): look
-        // first, never "try again". Decided before the offline line below,
-        // which a connection lost mid-request also reads as (#794).
-        if case .unconfirmed = error { return ComposeError.unconfirmedMessage }
-        // "You’re offline" when the request never left: the one cause the
-        // author can fix, and the draft is still here (#794).
-        // ⚠️ Offline only, not `FailureCopy.message`: its timeout line says
-        // "Try again".
-        if error.networkFailure == .offline { return FailureCopy.offline }
-        return switch error {
-        case .emptyPost: "Add a photo or write something first."
-        case .notAuthenticated, .noViewerProfile: "Sign in again to post."
-        case .media(let why, _), .videoRefused(let why), .overLimit(let why): why
-        case .mentionRefused, .soundRefused: error.errorDescription ?? "Couldn't publish your post."
-        case .transport(let why, _): why
-        case .unconfirmed: ComposeError.unconfirmedMessage
-        }
     }
 }
 
@@ -1654,14 +1213,18 @@ extension NewPostViewController {
     /// Internal for tests: moving one switch, without a bar to reach it.
     func debugSetComments(_ choice: Settings.Comments) { setComments(choice) }
     /// Internal for tests: typing, without a keyboard. These write where the
-    /// cells write, so what `post()` reads afterwards is what a viewer's typing
+    /// cells write, so what is published afterwards is what a viewer's typing
     /// would have left there.
-    func debugType(title: String) { postTitle = title }
-    func debugType(caption: String) { self.caption = caption }
+    func debugType(title: String) {
+        postTitle = title
+        draft.title = title
+    }
+    func debugType(caption: String) {
+        self.caption = caption
+        draft.caption = caption
+    }
     /// Internal for tests: the path "Post" takes, without a bar to tap.
     func debugTapPost() { post() }
-    /// Internal for tests: whether the progress bar shows.
-    var debugShowsPublishProgress: Bool { !publishProgress.isHidden }
     /// Internal for tests: flipping a switch, through the routine the switch
     /// itself calls.
     func debugFlip(saveToPhotos isOn: Bool) { setToggle(isOn, for: .saveToPhotos) }
