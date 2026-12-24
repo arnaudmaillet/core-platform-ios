@@ -70,9 +70,11 @@ struct SnapHeroGroundTests {
     // MARK: - The status bar
 
     /// Told, not left to UIKit, which turns its ink only once the picture
-    /// under it has settled.
+    /// under it has settled: for as long as the flight lasts (#3154,
+    /// `SnapStatusBarInkTests`).
     @Test func theStatusBarTakesThePagesLookWithTheBars() {
         let feed = Self.feed()
+        feed.flight.isAwaitingZoomPresentation = true
         let nav = ChevronBackNavigationController(rootViewController: UIViewController())
         nav.overrideUserInterfaceStyle = .light
         nav.pushViewController(feed, animated: false)

@@ -210,18 +210,36 @@ final class SnapChromeThemeLender {
         nav.toolbar.updateTraitsIfNeeded()
         host?.updateTraitsIfNeeded()
         self.host.overrideUserInterfaceStyle = style
-        (nav as? ChevronBackNavigationController)?.lentStatusBarStyle = Self.statusBarInk(on: nav.navigationBar)
+        sayStatusBarInk()
     }
 
-    /// The status bar's ink over chrome of `bar`'s look (#3129), said
-    /// outright.
+    /// Whether a flight is bringing the screen in now.
+    var isFlyingIn: () -> Bool = { false }
+
+    /// The status bar's ink: the lent bars' own while a flight brings the
+    /// screen in, UIKit's to pick at any other time. At every lend, and as
+    /// the flight ends.
     ///
-    /// ⚠️ `.default` LEAVES IT TO UIKIT, WHICH READS WHAT IS DRAWN UNDER EACH
-    /// HALF and turns it once that has settled: filmed on iOS 27.2, the clock
-    /// stayed black over an arriving video for 0.3 s after the card had
+    /// ⚠️ OUTRIGHT UNDER A FLIGHT (#3129). UIKit reads what is drawn under
+    /// each half and turns it once that has settled: filmed on iOS 27.2, the
+    /// clock stayed black over an arriving video for 0.3 s after the card had
     /// passed under it, the battery for 0.2 s.
-    private static func statusBarInk(on bar: UINavigationBar) -> UIStatusBarStyle {
-        bar.traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
+    ///
+    /// ⚠️ AND NEVER ELSEWHERE (#3154). White said outright was lost over a
+    /// bright picture; said again for a swipe or a grab, it turned a black
+    /// clock white because a finger moved.
+    ///
+    /// The landing hands the ink over in the page's own look: UIKit starts
+    /// from there, so a white clock stays white over a dark picture.
+    func sayStatusBarInk() {
+        guard lentMedia != nil, let nav = lentChromeNavigation as? ChevronBackNavigationController else { return }
+        let dark = nav.navigationBar.traitCollection.userInterfaceStyle == .dark
+        if isFlyingIn() {
+            nav.lentStatusBarStyle = dark ? .lightContent : .darkContent
+        } else if nav.lentStatusBarStyle != nil {
+            nav.statusBarStartingLook = dark ? .dark : .light
+            nav.lentStatusBarStyle = nil
+        }
     }
 
     /// The look lent now, taken by glass UIKit made after the lend (#3129).
@@ -337,7 +355,9 @@ final class SnapChromeThemeLender {
         statusBarBlur?.returnStyle(from: host)
         styledBottomEdgeBlur?.returnStyle(from: host)
         styledBottomEdgeBlur = nil
-        (nav as? ChevronBackNavigationController)?.lentStatusBarStyle = nil
+        let stack = nav as? ChevronBackNavigationController
+        stack?.lentStatusBarStyle = nil
+        stack?.statusBarStartingLook = nil
     }
 
     /// The window's status-band blur, which wears the settled page's style
