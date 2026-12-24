@@ -17,6 +17,35 @@ The rules are indexed in [`dev/engineering/README.md`](dev/engineering/README.md
 Several Claude sessions work on this repository at once. These rules keep them
 from fighting over `develop` and over CI.
 
+## Finish before starting (#3153, the owner, 2026-12-24)
+
+Checking and merging is what takes time here, not writing code.
+
+- **One issue per problem, one pull request per batch.** A batch is 3 to 6
+  issues of the **same area** (reader, map, publishing, messages…), one commit
+  per issue, the change most likely to be refused last. Don't mix areas to fill
+  it. An urgent fix (P0, a crash, a red `develop`) goes alone, and so does a
+  risky piece of a large change.
+- **A batch is built, tested and filmed once, as a whole**, not once per issue.
+- **Three batches in progress at most, one agent per area.** In progress runs
+  from the first line of code to the merge, waiting for CI or for the owner
+  included. If all three wait for the owner, say so instead of starting a fourth.
+- **No more than one pull request stacked on another.** If a third is needed,
+  the first merges before it, or the work joins the same batch.
+- **One iPhone build a day**, holding everything that waits for a check, with a
+  short list: per issue, what to do and what should be seen.
+  - What the owner approves merges the same day, once CI is green. What they
+    refuse leaves the batch.
+  - **Only tests, documentation and CI merge without waiting for the owner**,
+    once CI is green. Refactoring waits for their approval, even when nothing
+    changes on screen, and so do these rules (`CLAUDE.md`, `.claude/`). In
+    doubt, it waits.
+- **Look at a whole screen before coding its details.** Visual remarks on one
+  screen are gathered and answered with one mockup of the whole block; coding
+  starts once it is approved.
+- **Take only issues labelled `now`.** `next` and `later` wait. The owner decides
+  the order.
+
 ## Merging into `develop`
 
 - One **coordinator session** merges, one pull request at a time, in queue
@@ -46,12 +75,6 @@ from fighting over `develop` and over CI.
     QoS (`taskpolicy -b xcodebuild …`) limits CPU and disk, not memory: a
     Debug app build beside a Mac job turned #2449's Upload lane red (a video
     poster that failed to decode, 2026-11-14).
-- **Group a large piece of work into a few pull requests by area**, one
-  commit per issue (owner, 2026-11-18, for audit #2366). Every pull request
-  costs a local pass, its CI run and a full `develop` run on the one Mac, and
-  every merge sends the next branch back to a rebase. One pull request per
-  small issue multiplies all three. Keep the riskiest piece in a pull request
-  of its own.
 - Prefer independent pull requests based on `develop`. **Stack only for a real
   dependency.** A stacked pull request has to be replayed and tested again once
   its predecessor lands. When two sessions touch the same files, coordinate:
