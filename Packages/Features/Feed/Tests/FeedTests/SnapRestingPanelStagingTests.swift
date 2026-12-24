@@ -342,10 +342,11 @@ struct SnapRestingPanelStagingTests {
     @Test func aDriveLandsOnItsPageWithoutOvershoot() throws {
         let (feed, pager, motion) = try drive([text("a"), text("b"), media("c")])
         let start = try #require(motion.startTime, "nothing settles the page")
+        let duration = try #require(motion.timing).duration
         let page = pager.bounds.height
         var shown: [CGFloat] = [pager.contentOffset.y]
         for frame in 1...24 {
-            motion.step(at: start + SnapPagerDrive.settleDuration * Double(frame) / 20)
+            motion.step(at: start + duration * Double(frame) / 20)
             shown.append(pager.contentOffset.y)
         }
         #expect(zip(shown, shown.dropFirst()).allSatisfy { $0 <= $1 }, "the settle went back: \(shown)")
@@ -374,11 +375,12 @@ struct SnapRestingPanelStagingTests {
         let from = step > 0 ? 0 : 1
         let (feed, pager, motion) = try drive(shapes[shapeIndex], from: from, step: step)
         let start = try #require(motion.startTime, "nothing settles the page")
+        let duration = try #require(motion.timing).duration
         let page = pager.bounds.height
         let leaving = CGFloat(from) * page
         let arriving = CGFloat(from + step) * page
 
-        motion.step(at: start + SnapPagerDrive.settleDuration / 2)
+        motion.step(at: start + duration / 2)
         pager.layoutIfNeeded()
 
         let offset = pager.contentOffset.y
@@ -388,7 +390,7 @@ struct SnapRestingPanelStagingTests {
         #expect(shown.isSuperset(of: [from, from + step]), "\(name): a page is gone mid-settle: \(shown.sorted())")
         let left = pager.cellForItem(at: IndexPath(item: from, section: 0))
         #expect(left?.isHidden == false, "\(name): the page left is not drawn")
-        motion.step(at: start + SnapPagerDrive.settleDuration)
+        motion.step(at: start + duration)
         #expect(pager.contentOffset.y == arriving, "\(name): the drive did not land on its page")
         withExtendedLifetime(feed) {}
     }

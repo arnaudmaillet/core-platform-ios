@@ -1,9 +1,9 @@
 import QuartzCore
 import UIKit
 
-/// A text page's drive settling onto its page (#2864): the pager's offset
-/// moved FRAME BY FRAME, on the curve `UIView.animate` would use, as a
-/// scroll moves it.
+/// A page of the reader settling onto its place (#2864, #3052): the pager's
+/// offset moved FRAME BY FRAME, as a scroll moves it, for as long and on the
+/// curve `SnapPageTiming` says — never the caller's.
 ///
 /// ⚠️ NEVER THE PAGER'S OFFSET INSIDE AN ANIMATION BLOCK. The settle used to
 /// set `contentOffset` inside `UIView.animate`: the collection view took the
@@ -14,29 +14,39 @@ import UIKit
 /// every frame's offset is a real one: both pages stay as long as either
 /// shows, exactly as under a finger or UIKit's own deceleration.
 ///
-/// The curve is a cubic Bézier with its control points inside [0, 1], so the
-/// offset never passes the page, and the last frame puts it exactly on the
+/// Every curve stays inside [0, 1] and only goes forward, so the offset never
+/// passes the page, and the last frame puts it exactly on the
 /// page (#2855: a settle cut short of its page jumped when it ended).
 ///
 /// Someone else moving the pager (a finger, a repoint) ends the settle where
 /// it is, unfinished: the settle never fights another owner of the offset.
 @MainActor
 final class SnapPagerSettle {
-    /// `UIView.AnimationCurve`'s own control points, or a cubic of the
-    /// caller's (`SnapSharpSettle.curve`, #3052) — its handles inside
-    /// [0, 1], so it never passes the page either.
     enum Curve {
-        case easeOut
+        /// `UIView.AnimationCurve`'s own control points.
         case easeInOut
-        case cubic(x1: CGFloat, y1: CGFloat, x2: CGFloat, y2: CGFloat)
+        /// A burst, then a brake (#3141, `SnapPageTiming.burst`): what is left
+        /// of the way shrinks as a critically damped spring's, from a first
+        /// slope of `start` (0…`brake`), cut and scaled to end on the page.
+        case burst(brake: CGFloat, start: CGFloat)
 
         /// The fraction of the way travelled at `progress` of the time.
         func value(at progress: CGFloat) -> CGFloat {
             switch self {
-            case .easeOut: Self.bezier(x1: 0, y1: 0, x2: 0.58, y2: 1, at: progress)
             case .easeInOut: Self.bezier(x1: 0.42, y1: 0, x2: 0.58, y2: 1, at: progress)
-            case let .cubic(x1, y1, x2, y2): Self.bezier(x1: x1, y1: y1, x2: x2, y2: y2, at: progress)
+            case let .burst(brake, start): Self.burst(brake: brake, start: start, at: progress)
             }
+        }
+
+        /// The way left is `(1 + (brake - start)·t)·e^(-brake·t)`, which only
+        /// shrinks while `start` ≤ `brake`: the page never turns back. Scaled
+        /// by the way it covers in the whole time (over 97 %), it is exactly 1
+        /// at the end, and leaves a hair faster than `start`, never slower.
+        private static func burst(brake: CGFloat, start: CGFloat, at progress: CGFloat) -> CGFloat {
+            let time = min(max(progress, 0), 1)
+            func left(_ time: CGFloat) -> CGFloat { (1 + (brake - start) * time) * exp(-brake * time) }
+            let whole = 1 - left(1)
+            return whole > 0 ? (1 - left(time)) / whole : time
         }
 
         /// A unit cubic Bézier from (0, 0) to (1, 1): `y` where `x` is
@@ -83,8 +93,7 @@ final class SnapPagerSettle {
         let from: CGFloat
         let to: CGFloat
         let start: CFTimeInterval
-        let duration: TimeInterval
-        let curve: Curve
+        let timing: SnapPageTiming
         let completion: (Bool) -> Void
         /// The offset the settle set last: any other is someone else's.
         var placed: CGFloat
@@ -102,22 +111,29 @@ final class SnapPagerSettle {
     var isRunning: Bool { active != nil }
     /// When the settle under way started, for a test stepping it.
     var startTime: CFTimeInterval? { active?.start }
+    /// How the settle under way moves, for a test stepping it.
+    var timing: SnapPageTiming? { active?.timing }
 
-    /// Moves `pager` to `target` over `duration` on `curve`, a frame at a
-    /// time; `completion(true)` once it is there, `(false)` if it stopped
-    /// before. A settle under way stops first.
+    /// Moves `pager` to `target` a frame at a time, as `SnapPageTiming` says a
+    /// page let go by `release` settles; `completion(true)` once it is there,
+    /// `(false)` if it stopped before. A settle under way stops first.
     func run(
-        _ pager: UIScrollView, to target: CGFloat, duration: TimeInterval, curve: Curve,
+        _ pager: UIScrollView, to target: CGFloat, release: SnapPageTiming.Release,
         completion: @escaping (Bool) -> Void
     ) {
         stop()
         let from = pager.contentOffset.y
+        let timing = SnapPageTiming.settle(release, from: from, to: target)
+        #if DEBUG
+        SnapSwipeTrace.log(String(format: "settle runs %.0f -> %.0f in %.0f ms ", from, target, timing.duration * 1000)
+            + "\(release)")
+        #endif
         active = Run(
-            pager: pager, from: from, to: target, start: now(), duration: duration,
-            curve: curve, completion: completion, placed: from
+            pager: pager, from: from, to: target, start: now(), timing: timing, completion: completion, placed: from
         )
         guard stepsItself else { return }
         let link = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick(_:)))
+        if let frameRate = timing.frameRate { link.preferredFrameRateRange = frameRate }
         link.add(to: .main, forMode: .common)
         self.link = link
     }
@@ -140,14 +156,15 @@ final class SnapPagerSettle {
             stop()
             return
         }
-        let progress = current.duration > 0 ? CGFloat((time - current.start) / current.duration) : 1
+        let duration = current.timing.duration
+        let progress = duration > 0 ? CGFloat((time - current.start) / duration) : 1
         if progress >= 1 {
             end()
             pager.contentOffset.y = current.to
             current.completion(true)
             return
         }
-        let offset = current.from + (current.to - current.from) * current.curve.value(at: progress)
+        let offset = current.from + (current.to - current.from) * current.timing.curve.value(at: progress)
         current.placed = offset
         active = current
         pager.contentOffset.y = offset
