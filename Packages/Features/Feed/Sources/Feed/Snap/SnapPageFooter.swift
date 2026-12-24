@@ -11,8 +11,8 @@ import UIKit
 /// reaction on the page (the owner, 2026-12-20).
 ///
 /// ```
-///   (◉) name    Follow           ♥     ☆     ↗
-///   caption …                                  (♪)
+///   caption …
+///   (◉) name                     ♥    ☆    ↗   [♪]
 ///     ══════════ page strip, 16 pt from each edge ══════════
 ///   ( Add a comment…                ) ( 💬→ 2 )      ← the toolbar's
 /// ```
@@ -23,7 +23,7 @@ import UIKit
 ///   UIKit brings the bar in alongside.
 /// - **The page strip stands 16 pt from each screen edge** on these pages,
 ///   Instagram's (#3012; it ran edge to edge, #2291), midway between the
-///   caption's letters and the toolbar's glass (the owner, 2026-12-21,
+///   author's row and the toolbar's glass (the owner, 2026-12-21,
 ///   `alignPageBar`); the band fades as the side list opens
 ///   (`SnapFooterReveal`).
 @MainActor
@@ -216,7 +216,7 @@ final class SnapPageFooterView: UIView {
     /// Whether the page strip stands midway now (`alignPageBar`).
     private var centresPageBar = false
 
-    /// The page strip midway between the caption's letters and the toolbar's
+    /// The page strip midway between the post's block and the toolbar's
     /// field (the owner, 2026-12-21: « centrer verticalement la barre
     /// de progression entre le input des commentaires du bas et le caption
     /// du haut »); back on its own line while the footer is away.

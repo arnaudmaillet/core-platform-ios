@@ -37,17 +37,18 @@ enum SnapCaptionComposer {
             return UIColor(white: 0.75, alpha: 1)
         }()
 
-        /// Beside Follow (#3044): every line ~20 pt, so two lines make the
-        /// sound bubble's 40 (`SnapChromeView.setActionsOnAuthorLine`).
+        /// The default layout's media page (#3044): every line ~20 pt.
         static let tallLineHeight: CGFloat = 20
 
-        /// The locked line height: the font's, or — `tall`, the actions
-        /// beside Follow (#3044) — `tallLineHeight`, following Dynamic Type,
-        /// never under the font's own.
+        /// The locked line height: the font's, or — `tall`, the default
+        /// layout's media page (#3044) — `tallLineHeight`, following Dynamic
+        /// Type up to the app's ceiling, as the font does, never under the
+        /// font's own.
         static func lineHeight(tall: Bool) -> CGFloat {
             let font = UIFont.appFont(forTextStyle: textStyle)
             guard tall else { return font.lineHeight }
-            return max(font.lineHeight, UIFontMetrics(forTextStyle: textStyle).scaledValue(for: tallLineHeight))
+            return max(font.lineHeight, UIFontMetrics(forTextStyle: textStyle)
+                .scaledValue(for: tallLineHeight, compatibleWith: TextSizeCeiling.currentTraits))
         }
     }
 
@@ -130,11 +131,73 @@ enum SnapCaptionComposer {
         return max(1, Int((height / lineHeight).rounded()))
     }
 
-    /// The single source of caption typography for every media post and both
-    /// chrome instances (live cell + flight replica) — a PURE function of
-    /// (text, timestamp, width) so both resolve identically. It enforces a
-    /// two-line contract: the block is ALWAYS two lines tall, and the date
-    /// is never on line one (#2252, the owner 2026-11-10):
+    /// THE MEDIA PAGE'S CAPTION (#3157): the words alone, over the author's
+    /// row, which carries the date — none, one or two lines, a longer one
+    /// ending with "…". The label cannot cut it itself: its lines wrap
+    /// (`captionParagraphStyle`), and a wrapped text loses its end unmarked.
+    static func mediaPageCaption(_ caption: String, width: CGFloat) -> NSAttributedString {
+        let whole = markedCaption(caption, lineHeight: CaptionRegister.lineHeight(tall: true))
+        guard width > 0, whole.length > 0, !fitsTwoLines(whole, width: width, tall: true) else { return whole }
+        return longestPrefix(
+            of: whole, width: width, tall: true,
+            ending: NSAttributedString(
+                string: "…", attributes: captionAttributes(secondary: false, lineHeight: CaptionRegister.lineHeight(tall: true))
+            )
+        )
+    }
+
+    /// The caption's glyphs, its emotes marked and its `@handle`s and `#tag`s
+    /// in semibold, white like the rest over the media (#524) — before
+    /// anything is measured.
+    private static func markedCaption(_ caption: String, lineHeight: CGFloat) -> NSAttributedString {
+        let marked = NSMutableAttributedString(attributedString: EmoteText.attributedString(
+            caption, attributes: captionAttributes(secondary: false, lineHeight: lineHeight)
+        ))
+        marked.applyTextEntityStyle(.emphasis)
+        return marked
+    }
+
+    private static func fitsTwoLines(_ string: NSAttributedString, width: CGFloat, tall: Bool) -> Bool {
+        captionLineCount(string, width: width, lineHeight: CaptionRegister.lineHeight(tall: tall)) <= 2
+    }
+
+    /// The longest start of `caption` that holds on two lines with `ending`
+    /// after it. A prefix's length grows the line count monotonically, so the
+    /// largest that fits is the truncation point. Cut from the MARKED string,
+    /// so the emotes a prefix keeps keep their marks.
+    private static func longestPrefix(
+        of caption: NSAttributedString, width: CGFloat, tall: Bool, ending: NSAttributedString
+    ) -> NSAttributedString {
+        let characters = Array(caption.string)
+        func candidate(prefixLength: Int) -> NSAttributedString {
+            let prefix = String(characters[0..<prefixLength])
+            let trimmed = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+            let out = NSMutableAttributedString()
+            if !trimmed.isEmpty, let range = prefix.range(of: trimmed) {
+                out.append(caption.attributedSubstring(from: NSRange(range, in: prefix)))
+            }
+            out.append(ending)
+            return out
+        }
+        var low = 0, high = characters.count, best = 0
+        while low <= high {
+            let mid = (low + high) / 2
+            if fitsTwoLines(candidate(prefixLength: mid), width: width, tall: tall) {
+                best = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return candidate(prefixLength: best)
+    }
+
+    /// The caption WITH ITS DATE, the classic layout's (the default one's
+    /// media page has `mediaPageCaption`, #3157) — a PURE function of (text,
+    /// timestamp, width), so the live cell and the flight's replica resolve
+    /// identically. It enforces a two-line contract: the block is ALWAYS two
+    /// lines tall, and the date is never on line one (#2252, the owner
+    /// 2026-11-10):
     ///
     ///   • A one-line caption — the date ALONE on line two
     ///     (`Golden hour.` / `7 weeks`).
@@ -161,26 +224,8 @@ enum SnapCaptionComposer {
     /// is already the one emoji glyph it draws as, so every measurement below
     /// sees the final line, and Case C's bisection — which counts graphemes —
     /// can never cut an emote in half.
-    ///
-    /// `tall`: the actions beside Follow (#3044), every line
-    /// `CaptionRegister.tallLineHeight`.
-    static func composedCaption(
-        _ caption: String, timestamp: String?, width: CGFloat, tall: Bool = false
-    ) -> NSAttributedString {
-        let line = CaptionRegister.lineHeight(tall: tall)
-        func captionAttributes(secondary: Bool) -> [NSAttributedString.Key: Any] {
-            Self.captionAttributes(secondary: secondary, lineHeight: line)
-        }
-        func captionLineCount(_ string: NSAttributedString, width: CGFloat) -> Int {
-            Self.captionLineCount(string, width: width, lineHeight: line)
-        }
-        let marked = NSMutableAttributedString(
-            attributedString: EmoteText.attributedString(caption, attributes: captionAttributes(secondary: false))
-        )
-        // `@handle`s and `#tag`s in semibold, white like the rest over the
-        // media (#524) — before anything is measured.
-        marked.applyTextEntityStyle(.emphasis)
-        let captionString: NSAttributedString = marked
+    static func composedCaption(_ caption: String, timestamp: String?, width: CGFloat) -> NSAttributedString {
+        let captionString = markedCaption(caption, lineHeight: CaptionRegister.lineHeight(tall: false))
         guard let timestamp, !timestamp.isEmpty, width > 0 else { return captionString }
 
         // ⚠️ ONE PIECE: "20 weeks" never splits across the two lines — the
@@ -208,34 +253,10 @@ enum SnapCaptionComposer {
         inline.append(timestampString)
         if captionLineCount(inline, width: width) <= 2 { return inline }
 
-        // Case C: bisect for the longest caption prefix that keeps the
-        // ellipsis + timestamp inside two lines (prefix length grows the
-        // line count monotonically, so the largest fitting prefix is the
-        // truncation point).
-        let characters = Array(captionString.string)
-        func candidate(prefixLength: Int) -> NSAttributedString {
-            // Cut from the MARKED string, so the emotes a prefix keeps keep
-            // their marks.
-            let prefix = String(characters[0..<prefixLength])
-            let trimmed = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
-            let out = NSMutableAttributedString()
-            if !trimmed.isEmpty, let range = prefix.range(of: trimmed) {
-                out.append(captionString.attributedSubstring(from: NSRange(range, in: prefix)))
-            }
-            out.append(NSAttributedString(string: "… ", attributes: captionAttributes(secondary: false)))
-            out.append(timestampString)
-            return out
-        }
-        var low = 0, high = characters.count, best = 0
-        while low <= high {
-            let mid = (low + high) / 2
-            if captionLineCount(candidate(prefixLength: mid), width: width) <= 2 {
-                best = mid
-                low = mid + 1
-            } else {
-                high = mid - 1
-            }
-        }
-        return candidate(prefixLength: best)
+        // Case C: the longest start that keeps the ellipsis and the date
+        // inside two lines.
+        let ending = NSMutableAttributedString(string: "… ", attributes: captionAttributes(secondary: false))
+        ending.append(timestampString)
+        return longestPrefix(of: captionString, width: width, tall: false, ending: ending)
     }
 }

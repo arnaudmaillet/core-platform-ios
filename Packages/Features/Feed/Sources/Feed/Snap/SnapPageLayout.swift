@@ -20,7 +20,7 @@ import LaunchArguments
 enum SnapPageLayout: Equatable {
     /// `-snap-layout-classic`: the screen before #2651.
     case classic
-    /// The default (#2651): the author line above the caption with ♥ ☆ ↗
+    /// The default (#2651): the author line under the caption with ♥ ☆ ↗
     /// (#3044), the toolbar's comment field (#3056, #3090).
     case authorOnTop
 

@@ -17,7 +17,9 @@ import UIKit
 /// - **The glyph** is the friends mark (`AppSymbol.friends` as a mark),
 ///   drawn from the line's own font, in its ink, before the words.
 /// - **The age is never cut**: the words give way first and truncate at
-///   their tail ("@a.very.long.han… · 2h").
+///   their tail ("@a.very.long.han… · 2h") — or, for a host that hands the
+///   width it has (`wholeWordsWidth`, the media page, #3157), they are drawn
+///   whole or not at all: the age alone.
 /// - **A change is a cross-fade, never a cut** (#2419's rule, 0.2 s): the
 ///   line on show fades out where it stands while the new one fades in —
 ///   the relation landing late (@handle → "Follows you"), or a follow back
@@ -57,6 +59,17 @@ public final class AuthorContextLineView: UIView {
             wordsLabel.textColor = newValue
             ageLabel.textColor = newValue
             glyphView.tintColor = newValue
+        }
+    }
+
+    /// The width the line has, for a host whose words are whole or absent
+    /// (#3157): what does not fit in it leaves the age alone ("5h"), never
+    /// "@tom.… · 5h". Nil, the words are cut at their tail. VoiceOver says
+    /// them either way (`spokenIdentity`).
+    public var wholeWordsWidth: CGFloat? {
+        didSet {
+            guard wholeWordsWidth != oldValue, drawnText != drawn(line) else { return }
+            render()
         }
     }
 
@@ -145,8 +158,8 @@ public final class AuthorContextLineView: UIView {
     /// rule), at once otherwise.
     public func setLine(_ line: AuthorContextLine, animated: Bool) {
         guard line != self.line else { return }
-        let words = line.text(handle: handle, age: age) != text
-        guard animated, window != nil, words, let ghost = stillOfLine() else {
+        let changes = drawn(line) != drawnText
+        guard animated, window != nil, changes, let ghost = stillOfLine() else {
             configure(line: line, handle: handle, age: age)
             return
         }
@@ -184,6 +197,26 @@ public final class AuthorContextLineView: UIView {
     /// hosts that speak it.
     public var text: String? { line.text(handle: handle, age: age) }
 
+    /// What is drawn of it: `text`, or the age alone when the words do not
+    /// fit whole (`wholeWordsWidth`).
+    public private(set) var drawnText: String?
+
+    /// `line` as it would be drawn in the width there is.
+    private func drawn(_ line: AuthorContextLine) -> String? {
+        fits(line) ? line.text(handle: handle, age: age) : age
+    }
+
+    /// Whether `line`'s words stand whole before the age. With no age there
+    /// is nothing else to draw, so they always stand.
+    private func fits(_ line: AuthorContextLine) -> Bool {
+        guard let wholeWordsWidth, let font = wordsLabel.font, age?.isEmpty == false,
+              let text = line.text(handle: handle, age: age)
+        else { return true }
+        var width = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        if line.showsFriendsGlyph { width += ceil((glyph(for: font)?.size.width ?? 0) + scaledGlyphGap) }
+        return width <= wholeWordsWidth
+    }
+
     /// The name and the line as VoiceOver reads them, in one element.
     public func spokenIdentity(name: String, spokenAge: String?) -> String {
         line.spokenIdentity(name: name, handle: handle, spokenAge: spokenAge ?? age)
@@ -191,18 +224,20 @@ public final class AuthorContextLineView: UIView {
 
     override public func layoutSubviews() {
         // The glyph follows the words' font: a text size changed it.
-        if glyphFont != wordsLabel.font { renderGlyph() }
+        if glyphFont != wordsLabel.font { render() }
         super.layoutSubviews()
     }
 
     private func render() {
-        let words = line.words(handle: handle)
+        let whole = fits(line)
+        let words = whole ? line.words(handle: handle) : nil
+        drawnText = drawn(line)
         wordsLabel.text = words
         wordsLabel.isHidden = words == nil
         let age = age.flatMap { $0.isEmpty ? nil : $0 }
         ageLabel.text = age.map { words == nil ? $0 : AuthorContextLine.ageSeparator + $0 }
         ageLabel.isHidden = age == nil
-        glyphView.isHidden = !line.showsFriendsGlyph
+        glyphView.isHidden = !line.showsFriendsGlyph || !whole
         renderGlyph()
         invalidateIntrinsicContentSize()
         setNeedsLayout()
@@ -213,10 +248,16 @@ public final class AuthorContextLineView: UIView {
     private func renderGlyph() {
         guard let font = wordsLabel.font else { return }
         glyphFont = font
-        glyphView.image = AppSymbol.friends.image(
-            role: .mark, UIImage.SymbolConfiguration(font: font, scale: FriendsNameLabel.symbolScale)
-        )
-        stack.setCustomSpacing(UIFontMetrics.default.scaledValue(for: Self.glyphGap, compatibleWith: traitCollection), after: glyphView)
+        glyphView.image = glyph(for: font)
+        stack.setCustomSpacing(scaledGlyphGap, after: glyphView)
+    }
+
+    private func glyph(for font: UIFont) -> UIImage? {
+        AppSymbol.friends.image(role: .mark, UIImage.SymbolConfiguration(font: font, scale: FriendsNameLabel.symbolScale))
+    }
+
+    private var scaledGlyphGap: CGFloat {
+        UIFontMetrics.default.scaledValue(for: Self.glyphGap, compatibleWith: traitCollection)
     }
 
     /// The line on show as a still, to fade out where it stands. Drawn from

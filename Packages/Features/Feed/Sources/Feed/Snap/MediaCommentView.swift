@@ -27,7 +27,7 @@ struct MediaCommentRole {
         font: UIFont.scaledFont(forTextStyle: .caption1, weight: .semibold), lines: 1
     )
 
-    /// The comments stream's row, over the author line, and "No comments
+    /// The comments stream's row, over the post's block, and "No comments
     /// yet" in its place. At the text size of the moment: its host sets the
     /// role again when it changes.
     static var stream: MediaCommentRole {

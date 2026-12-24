@@ -200,6 +200,13 @@ public struct FeedItemDisplayModel: Identifiable, Sendable, Equatable {
         return handleText.isEmpty ? age : "\(handleText) · \(age)"
     }
 
+    /// The post's age alone at `now`, short ("3m") and as VoiceOver says it
+    /// ("3 minutes ago"): the media page's author line (#3157). Nil without a
+    /// date.
+    public func age(now: Date) -> (short: String, spoken: String)? {
+        publishedAt.map { (TimeText.string($0, as: .age, now: now), TimeText.spoken($0, as: .age, now: now)) }
+    }
+
     /// The meta line as VoiceOver says it: "@handle, 3 minutes ago".
     public func spokenMetaText(now: Date) -> String {
         guard let publishedAt else { return metaText }

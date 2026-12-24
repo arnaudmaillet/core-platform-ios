@@ -124,7 +124,7 @@ struct SnapLayoutsTests {
         let chrome = SnapChromeView(frame: frame)
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
         chrome.actionColumn.setLayout(layout)
-        chrome.commentSurfaces.setOnePerPage(layout.hasPageFooter, above: nil)
+        chrome.commentSurfaces.setOnePerPage(layout.hasPageFooter, over: nil)
         chrome.configure(with: model(media: media))
         chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
         chrome.setSlotSharesPost(media, holdArmsShare: media)
@@ -354,18 +354,18 @@ struct SnapLayoutsTests {
         #expect(!(feed.toolbarItems ?? []).contains { $0.customView is SnapAuthorIdentityView })
     }
 
-    /// One comment surface above the author line (#2759): the band for
-    /// these reactions, seated on the line; the classic page keeps its band
+    /// One comment surface above the post's block (#2759, #3157): the band for
+    /// these reactions, seated on the caption; the classic page keeps its band
     /// (#2339).
-    @Test func oneCommentSurfaceSitsAboveTheAuthorLine() throws {
+    @Test func oneCommentSurfaceSitsAboveTheCaption() throws {
         let feed = Self.screen().feed
         let (chrome, footer) = try Self.page(feed, Self.model(comments: 12))
         chrome.updateCommentStreams(Self.streams(["so good", "GG"]))
         chrome.layoutIfNeeded()
         #expect(chrome.commentSurfaces.shown == .band && !chrome.debugCommentTicker.isHidden)
         #expect(chrome.subtitleView.isHidden, "the stream shows beside the band")
-        let line = chrome.actionColumn.authorLine
-        #expect(abs(chrome.debugCommentTicker.frame.maxY - (line.frame.minY - Spacing.md)) < 0.5)
+        let block = chrome.captionLabel.isHidden ? chrome.actionColumn.authorLine.frame : chrome.captionLabel.frame
+        #expect((0...12).contains(block.minY - chrome.debugCommentTicker.frame.maxY), "the band is not on the block")
         #expect(footer.subviews.isEmpty, "the footer draws something under the toolbar")
         let classic = Self.chrome(.classic)
         classic.updateCommentStreams(Self.streams(["so good", "GG"]))
@@ -374,7 +374,8 @@ struct SnapLayoutsTests {
 
     /// The band over a picture that runs under the bar (`wholePage`): from
     /// the strip's top to the bottom, over the scrim, every row composing to
-    /// `target`; a text page and the classic page have none. The picture
+    /// `target`, or to the scrim alone where it is darker, under a caption that
+    /// stands higher (#3157); a text page and the classic page have none. The picture
     /// area's solid band, the default since #2748, is `SnapMediaAreaTests`'.
     @Test func mediaPagesSitTheFooterOnAnEvenDarkBand() throws {
         let feed = Self.screen(wholePage: true).feed
@@ -392,8 +393,9 @@ struct SnapLayoutsTests {
         #expect(abs(band.frame.minY - media.mediaPageBar.frame.minY) < 0.5, "the band does not start at the strip")
         #expect(abs(band.frame.maxY - media.bounds.maxY) < 0.5, "the band stops short of the bottom")
         let rows = Array(stride(from: CGFloat(0), through: band.bounds.height, by: 4))
-        let composites = rows.map { 1 - (1 - band.scrimAlpha(atBandY: $0)) * (1 - band.bandAlpha(atBandY: $0)) }
-        #expect(composites.allSatisfy { abs($0 - SnapBarGround.target) < 0.001 }, "uneven: \(composites)")
+        let scrims = rows.map { band.scrimAlpha(atBandY: $0) }
+        let composites = zip(rows, scrims).map { 1 - (1 - $1) * (1 - band.bandAlpha(atBandY: $0)) }
+        #expect(zip(composites, scrims).allSatisfy { abs($0 - max(SnapBarGround.target, $1)) < 0.001 }, "uneven: \(composites)")
         feed.applyColumnLayout(to: media, for: Self.model(media: false))
         #expect(band.isHidden, "a text page kept the band")
         let classicFeed = Self.screen(.classic).feed
@@ -506,13 +508,22 @@ struct SnapLayoutsTests {
     }
 
     /// The flight's replica carries the same foot, ♥ ☆ ↗ on its author line,
-    /// and no comment row of its own: the bar comes in with UIKit (#3090).
+    /// its row, caption, date and cover at the page's places (#3157), and no comment row of its own: the bar comes in with UIKit (#3090).
     @Test func theReplicaCarriesTheFooter() throws {
         let feed = Self.screen().feed
         let (page, pageFooter) = try Self.page(feed, Self.model(comments: 12))
         let (replica, replicaFooter) = try Self.page(feed, Self.model(comments: 12))
         #expect(replicaFooter.subviews.isEmpty)
         #expect(replica.actionColumn.authorLine.actions === replicaFooter.actionGroup)
+        func block(_ chrome: SnapChromeView) -> [CGRect] {
+            chrome.layoutIfNeeded()
+            let line = chrome.actionColumn.authorLine
+            return [chrome.captionLabel, line, line.face, line.nameLabel, line.contextLine, chrome.soundStation]
+                .map { $0.convert($0.bounds, to: chrome) }
+        }
+        #expect(block(replica) == block(page))
+        #expect(replica.captionLabel.attributedText?.string == page.captionLabel.attributedText?.string)
+        #expect(replica.actionColumn.authorLine.contextLine.drawnText == page.actionColumn.authorLine.contextLine.drawnText)
         feed.applyColumnLayout(to: page, for: Self.model(id: "p2", comments: 3))
         #expect(page.actionColumn.authorLine.actions === pageFooter.actionGroup)
     }
@@ -524,6 +535,7 @@ struct SnapLayoutsTests {
         let feed = Self.screen().feed
         feed.followStore.setRelation(relation, for: ProfileID("tessa"))
         let chrome = Self.chrome(.authorOnTop)
+        chrome.setActionsOnAuthorLine(true)
         feed.bindAuthorLine(of: chrome, to: Self.model())
         chrome.layoutIfNeeded()
         let line = chrome.actionColumn.authorLine
@@ -533,7 +545,7 @@ struct SnapLayoutsTests {
         #expect(line.followBadge.accessibilityLabel == "Follow Tessa Lima", "Follow over media says more than Follow (#3035)")
         let lineFrame = line.convert(line.bounds, to: chrome)
         let caption = chrome.captionLabel.convert(chrome.captionLabel.bounds, to: chrome)
-        #expect(lineFrame.maxY <= caption.minY + 0.5, "the line is not above the caption: \(lineFrame) \(caption)")
+        #expect(caption.maxY <= lineFrame.minY + 0.5, "the caption is not above the line: \(caption) \(lineFrame)")
         #expect(line.avatarView.bounds.width == SnapAuthorLineView.Metrics.faceSide)
         #expect(chrome.actionColumn.layoutInteractionRoots.contains(line), "the line takes no taps")
         #expect(!line.subviews.contains { $0 is SnapAuthorIdentityView }, "the line wears a pill")

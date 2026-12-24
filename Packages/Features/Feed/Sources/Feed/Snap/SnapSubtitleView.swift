@@ -145,6 +145,9 @@ final class SnapSubtitleView: UIView {
         )
     }
 
+    /// What the slot keeps under a face, which stands at its centre (#3157).
+    var roomUnderFace: CGFloat { (intrinsicContentSize.height - row.role.faceSide) / 2 }
+
     // MARK: - Content & lifecycle
 
     /// Replaces the wrap-around cue list. Empty (post below the engagement

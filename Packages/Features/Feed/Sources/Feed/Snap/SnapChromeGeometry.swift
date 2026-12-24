@@ -34,26 +34,50 @@ enum SnapChromeGeometry {
 
     /// ⚠️ THE PAGE STRIP MIDWAY (#3056, the owner 2026-12-21; the default
     /// since #3060): where the strip's centre stands below the margins line
-    /// on a media page under the default layout, halfway between the
-    /// caption's letters and the toolbar's glass, the comment field's top
-    /// (#3090: the field is the bar's). ONE SOURCE: the chrome
+    /// on a media page under the default layout, halfway between the line
+    /// everything over it used to end on (`captionLettersAboveMargins`, the
+    /// caption's letters until #3157 put the author's row there) and the
+    /// toolbar's glass, the comment field's top (#3090: the field is the
+    /// bar's). ONE SOURCE: the chrome
     /// centres its strip with it (`SnapChromeView.centrePageBar`) and the
     /// picture area stops under it (`SnapMediaArea.StripLine.midway`), so the
     /// strip always draws on the picture.
     ///
-    /// The same on every screen: the caption stands on its seat over the
-    /// margins (`coverLineLift`, on pixels as the chrome sets it) and the
-    /// bar's glass begins at its own drop below them
-    /// (`SnapActionColumn.glassBelowMargins`), neither placed from the strip.
-    /// The strip's centre lands on `scale`'s pixels.
+    /// The same on every screen, at every text size and with any caption: no
+    /// font in it, so the row, the strip and the picture never move between
+    /// two posts (#3157). The strip's centre lands on `scale`'s pixels.
     static func midwayPageBarCenterOffset(scale: CGFloat, breathApplied: Bool = true) -> CGFloat {
         let pixels = max(scale, 1)
-        let lift = (coverLineLift(breathApplied: breathApplied) * pixels).rounded() / pixels
         // Both measured from the margins line: the letters above it, the
         // glass below it.
-        let letters = SnapActionColumn.inputRestingGap + lift + captionLetterDrop
+        let letters = captionLettersAboveMargins(breathApplied: breathApplied)
         let field = SnapActionColumn.glassBelowMargins(breathApplied: breathApplied)
         return (((field - letters) / 2) * pixels).rounded() / pixels
+    }
+
+    // MARK: - The media page's block (#3157)
+
+    /// ⚠️ ONE GAP, BETWEEN WHAT IS SEEN (the owner, 2026-12-24: « garder le
+    /// tout coherent »): the comment's face, the caption's capitals, its last
+    /// baseline, the author's row and the strip stand this far from one
+    /// another. Frames would not do: a line of text keeps empty space over
+    /// and under its letters, so every offset comes from the font.
+    static let blockGap: CGFloat = SnapActionColumn.captionAboveStrip
+
+    /// Where the author's row ends below the margins line, what is seen of it
+    /// `blockGap` over the strip: from the strip's own place, never from the
+    /// caption, so it is the same on every post. `inkInset`: what the row
+    /// keeps under its lowest ink (`SnapAuthorLineView.inkInsets`).
+    static func authorRowBottomOffset(inkInset: CGFloat, scale: CGFloat, breathApplied: Bool = true) -> CGFloat {
+        let stripTop = midwayPageBarCenterOffset(scale: scale, breathApplied: breathApplied) - SnapMediaPageBarView.thickness / 2
+        return stripTop - blockGap + inkInset
+    }
+
+    /// Over the capitals of the caption's first line, in its box: each line
+    /// is `lineHeight` tall and keeps `captionLetterDrop` under its letters.
+    static func captionRoomOverCapitals(tall: Bool) -> CGFloat {
+        let font = UIFont.appFont(forTextStyle: SnapCaptionComposer.CaptionRegister.textStyle)
+        return SnapCaptionComposer.CaptionRegister.lineHeight(tall: tall) - captionLetterDrop - font.capHeight
     }
 
     /// ⚠️ ONE SEAT FOR EVERY MEDIA POST, RAISED (#2301): how far the
@@ -113,10 +137,8 @@ enum SnapChromeGeometry {
 
     /// Two caption lines, rounded up to `scale`'s pixels. Font-derived: it
     /// follows Dynamic Type.
-    /// `tall`: the actions beside Follow (#3044), lines of
-    /// `CaptionRegister.tallLineHeight`.
-    static func captionBlockHeight(scale: CGFloat, tall: Bool = false) -> CGFloat {
-        let twoLines: CGFloat = 2 * SnapCaptionComposer.CaptionRegister.lineHeight(tall: tall)
+    static func captionBlockHeight(scale: CGFloat) -> CGFloat {
+        let twoLines: CGFloat = 2 * SnapCaptionComposer.CaptionRegister.lineHeight(tall: false)
         return (twoLines * scale).rounded(.up) / scale
     }
 
