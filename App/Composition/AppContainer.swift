@@ -193,6 +193,11 @@ final class AppContainer {
         #if MOCK_BACKEND
         case .mock:
             let faults = mockNetworkFaults
+            #if DEBUG
+            // `-mock-upload-sink`: the bytes take the phone's real network, so
+            // the app follows it.
+            if Self.uploadSink != nil { return ConnectivityMonitor.shared.startMonitoringSystemPath() }
+            #endif
             ConnectivityMonitor.shared.report(online: !faults.isOffline)
             connectivityBridge = NotificationCenter.default.addObserver(
                 forName: MockNetworkFaults.didChange, object: faults, queue: .main
@@ -693,6 +698,17 @@ final class AppContainer {
     /// presents a sheet (charter P4). The drafts list inside the composer
     /// shares the same instance, so the two can never disagree.
     private(set) lazy var postDraftStore = PostDraftStore(scope: storageScope)
+
+    /// The posts being published behind the app (#3107): one for its lifetime,
+    /// so an upload outlives the flow that began it.
+    private(set) lazy var postOutbox = makePostOutbox()
+
+    /// Where a post's bytes go out from, the app in front or not (#3107): one
+    /// session for the process.
+    private(set) lazy var postUploads = BackgroundMediaUploadTransport(
+        // As `mediaUploadTransport`'s: the fleet's presigned host.
+        hostRewrite: HostRewrite(from: "minio:9000", to: "localhost:9000")
+    )
 
     private(set) lazy var feedRepository: FeedRepository = makeFeedRepository()
 

@@ -125,6 +125,57 @@ struct MediaDraftStoreTests {
         #expect(reopened.folder.publishKeys() == Data("keys".utf8))
     }
 
+    /// On its way out, a post is neither a draft to open nor one to continue;
+    /// not sent, it is the draft it was, with the reason.
+    @Test func aPostOnItsWayIsNoDraft() async throws {
+        let store = makeStore()
+        let kept = try file(), dropped = try file()
+        let first = store.begin()
+        try await first.write(page("Going", files: [kept, dropped]))
+        let id = try await first.save(keeping: [kept.lastPathComponent, dropped.lastPathComponent])
+
+        let work = try await store.open(id)
+        try await work.beginPublishing(keeping: [kept.lastPathComponent])
+        #expect(store.drafts.isEmpty, "it could be opened, and posted twice")
+        #expect(store.unfinished == nil)
+        #expect(work.id == id && work.summary?.text == "Going")
+        #expect(work.owner == .member(account: "acc", profile: "one"))
+
+        try await work.save(failure: "Lost")
+        #expect(store.drafts.map(\.publishFailure) == ["Lost"])
+        #expect(store.drafts.map(\.id) == [id])
+        #expect(exists(store.folder(of: id).file(named: kept.lastPathComponent)))
+        #expect(!exists(store.folder(of: id).file(named: dropped.lastPathComponent)))
+
+        // Changed and saved again, it is a draft like any other.
+        let again = try await store.open(id)
+        try await again.write(page("Changed"))
+        try await again.save()
+        #expect(store.drafts.first?.text == "Changed")
+        #expect(store.drafts.first?.publishFailure == nil)
+    }
+
+    /// The app died while a post was going out: the next launch knows it was,
+    /// and does not take it for a post being made.
+    @Test func aPublishCutShortIsKnownAtTheNextLaunch() async throws {
+        let store = makeStore()
+        let work = store.begin()
+        try await work.write(page("Cut"))
+        await work.writePublishKeys(Data("keys".utf8))
+        try await work.beginPublishing()
+
+        let next = makeStore()
+
+        #expect(next.unfinished == nil)
+        #expect(next.drafts.isEmpty)
+        let summary = try #require(next.interruptedPublishes.first)
+        #expect(next.interruptedPublishes.count == 1 && summary.text == "Cut")
+        let taken = next.continuePublish(summary)
+        #expect(next.interruptedPublishes.isEmpty, "taken up twice")
+        #expect(taken.folder.publishKeys() == Data("keys".utf8))
+        withExtendedLifetime(work) {}
+    }
+
     // MARK: - Deleting
 
     @Test func aDeletedDraftFreesItsFiles() async throws {

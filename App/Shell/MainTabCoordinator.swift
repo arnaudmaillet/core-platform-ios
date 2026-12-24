@@ -96,7 +96,8 @@ final class MainTabCoordinator: NSObject, Coordinator {
     private(set) var feedFlow: FeedFlowCoordinator?
     /// The Profile root. Held so the viewer's avatar can be pushed onto its tab
     /// image as it loads, and again whenever the active profile changes.
-    private var profileTab: ProfileTabCoordinator?
+    /// Internal for `MainTabCoordinator+OutgoingPosts`.
+    private(set) var profileTab: ProfileTabCoordinator?
     /// Backs the Profile tab's long-press switcher menu.
     private lazy var profileSwitcher = container.profileFeature.makeProfileSwitcher()
 
@@ -193,6 +194,8 @@ final class MainTabCoordinator: NSObject, Coordinator {
 
     /// Kept to go on hearing of the post left unfinished (#3106).
     var unfinishedPostObservation: AnyObject?
+    /// The same for the posts on their way (#3107).
+    var outgoingPostsObservations: [AnyObject] = []
 
     /// Tabs paired with their `AppTab`, in bar order — the lookup `selectTab`
     /// resolves against. Every bar button is in here.
@@ -245,6 +248,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
             return try await cameraOpening(with: sound, progress: progress)
         }
         followUnfinishedPost()
+        followOutgoingPosts()
         // A switch broadcasts this; reload the avatar so the Profile tab's icon
         // reflects whoever is now active.
         activeProfileSubscription = container.viewerEvents.onActiveProfileChange { [weak self] _ in

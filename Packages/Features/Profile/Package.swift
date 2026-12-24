@@ -13,6 +13,8 @@ let package = Package(
         .package(path: "../../FeatureInterfaces/AuthInterface"),
         .package(path: "../../FeatureInterfaces/FeedInterface"),
         .package(path: "../../FeatureInterfaces/MapsInterface"),
+        // The card of the author's posts on their way (#3107).
+        .package(path: "../../FeatureInterfaces/UploadInterface"),
         // The profile's and the account's data, shared with Settings (#2382).
         .package(path: "../../FeatureInterfaces/ProfileData"),
         // Settings opens through its interface (#2382).
@@ -54,6 +56,7 @@ let package = Package(
                 "AuthInterface",
                 "FeedInterface",
                 "MapsInterface",
+                "UploadInterface",
                 "CoreContracts",
                 "CoreModels",
                 // Its launch arguments, declared (#2374).

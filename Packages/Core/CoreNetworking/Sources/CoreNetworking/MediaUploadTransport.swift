@@ -26,14 +26,38 @@ public enum MediaUploadError: Error, Equatable {
     case transport(String)
 }
 
+/// Told how many bytes of an upload have gone so far, on any thread. An upload
+/// the system starts over is counted from zero again.
+public typealias MediaUploadProgress = @Sendable (_ sent: Int64) -> Void
+
 public protocol MediaUploadTransport: Sendable {
     func upload(_ data: Data, using ticket: MediaUploadTicket) async throws -> String
     /// Uploads the contents of a file. Video payloads are tens-to-hundreds of MB,
     /// so this streams from disk rather than buffering the whole clip in memory.
     func upload(fileURL: URL, using ticket: MediaUploadTicket) async throws -> String
+    /// The same two, saying how far they are (#3107).
+    func upload(
+        _ data: Data, using ticket: MediaUploadTicket, progress: @escaping MediaUploadProgress
+    ) async throws -> String
+    func upload(
+        fileURL: URL, using ticket: MediaUploadTicket, progress: @escaping MediaUploadProgress
+    ) async throws -> String
 }
 
 public extension MediaUploadTransport {
+    /// Transports with nothing to say on the way: the caller hears the end.
+    func upload(
+        _ data: Data, using ticket: MediaUploadTicket, progress: @escaping MediaUploadProgress
+    ) async throws -> String {
+        try await upload(data, using: ticket)
+    }
+
+    func upload(
+        fileURL: URL, using ticket: MediaUploadTicket, progress: @escaping MediaUploadProgress
+    ) async throws -> String {
+        try await upload(fileURL: fileURL, using: ticket)
+    }
+
     /// Default: read the file and reuse the in-memory path. Real transports
     /// override this to stream from disk (see `URLSessionMediaUploadTransport`).
     func upload(fileURL: URL, using ticket: MediaUploadTicket) async throws -> String {
@@ -81,23 +105,29 @@ public final class URLSessionMediaUploadTransport: NSObject, MediaUploadTranspor
     }
 
     private func send(fileURL: URL, using ticket: MediaUploadTicket) async throws -> String {
-        var uploadURL = ticket.uploadURL
-        var hostHeader: String?
-        if let rewrite = hostRewrite?.apply(to: uploadURL) {
-            uploadURL = rewrite.url
-            hostHeader = rewrite.hostHeader
-        }
+        let request = MediaUploadRequest.make(for: ticket, hostRewrite: hostRewrite)
+        let (responseData, response) = try await session.upload(for: request, fromFile: fileURL)
+        return try MediaUploadRequest.etag(from: response, body: responseData)
+    }
+}
 
-        var request = URLRequest(url: uploadURL)
+/// The request a ticket asks for, and the ETag in its answer: the same whatever
+/// session carries it.
+enum MediaUploadRequest {
+    static func make(for ticket: MediaUploadTicket, hostRewrite: HostRewrite?) -> URLRequest {
+        let rewrite = hostRewrite?.apply(to: ticket.uploadURL)
+        var request = URLRequest(url: rewrite?.url ?? ticket.uploadURL)
         request.httpMethod = ticket.httpMethod
-        if let hostHeader {
-            request.setValue(hostHeader, forHTTPHeaderField: "Host")
+        if let rewrite {
+            request.setValue(rewrite.hostHeader, forHTTPHeaderField: "Host")
         }
         for (field, value) in ticket.requiredHeaders {
             request.setValue(value, forHTTPHeaderField: field)
         }
+        return request
+    }
 
-        let (responseData, response) = try await session.upload(for: request, fromFile: fileURL)
+    static func etag(from response: URLResponse?, body: Data) throws -> String {
         guard let http = response as? HTTPURLResponse else {
             throw MediaUploadError.transport("non-HTTP response")
         }
@@ -109,7 +139,7 @@ public final class URLSessionMediaUploadTransport: NSObject, MediaUploadTranspor
         if let etag = http.value(forHTTPHeaderField: "ETag") {
             return etag.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
         }
-        if let bodyETag = String(data: responseData, encoding: .utf8), !bodyETag.isEmpty {
+        if let bodyETag = String(data: body, encoding: .utf8), !bodyETag.isEmpty {
             return bodyETag
         }
         throw MediaUploadError.missingETag

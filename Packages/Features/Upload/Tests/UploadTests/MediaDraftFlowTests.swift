@@ -112,10 +112,10 @@ struct MediaDraftFlowTests {
         choosers.devicePlace = PostPlace(latitude: 48.85, longitude: 2.35, origin: .device)
     }
 
-    private func builder(_ composer: Composer = Composer()) -> UploadFeatureBuilder {
+    private func builder(_ composer: Composer = Composer(), library: Library? = nil) -> UploadFeatureBuilder {
         UploadFeatureBuilder(
-            composer: composer, textPostScreens: { NoTextPosts() }, fakeLibraryClips: nil,
-            placeChoosers: choosers, drafts: store
+            testing: composer, textPostScreens: { NoTextPosts() }, placeChoosers: choosers, drafts: store,
+            library: library
         )
     }
 
@@ -171,21 +171,21 @@ struct MediaDraftFlowTests {
     @Test func aDraftPublishesWhatItWouldHaveWithoutTheDetour() async throws {
         let library = Library([Self.photo, Self.clip])
         let composer = Composer()
-        let builder = builder(composer)
+        let builder = builder(composer, library: library)
         let song = try song()
-        let (flow, _) = flow(builder, library, items: [Self.clip, Self.photo], edits: edits(song: song))
+        let (flow, stack) = flow(builder, library, items: [Self.clip, Self.photo], edits: edits(song: song))
+        // The keeper reads the step off the screens that are up.
+        defer { withExtendedLifetime(stack) {} }
         flow.draft.caption = "Sunday"
         flow.draft.coverID = "photo"
         flow.draft.settings.allowsDownloads = false
         let picked = PostPlaceChoice(place: PostPlace(name: "Bercy", latitude: 48.8386, longitude: 2.3785), level: .city)
         flow.draft.placeChoice = picked
 
-        let straight = builder.makeFinalisation(for: flow)
-        straight.loadViewIfNeeded()
+        let straight = PostPublisher(composer: composer, photoLibrary: PhotoLibrarySaver())
+        _ = try await straight.publish(flow.draft, from: flow.library(for: flow.draft.items), as: nil)
         await flow.keeper.setAside()
         let id = try #require(store.media.drafts.first?.id)
-        straight.debugTapPost()
-        #expect(await settle { await composer.calls.count == 1 })
 
         // The song's temporary file is gone, as after a relaunch.
         try FileManager.default.removeItem(at: song.fileURL)
@@ -256,6 +256,35 @@ struct MediaDraftFlowTests {
         let draft = try #require(store.media.drafts.first)
         #expect(draft.text == "With @ann")
         #expect(try await reopen(draft.id, library).flow.draft.caption == "With [@ann](profile:prof-9)")
+    }
+
+    /// A lone video holds its sound in its file and names it too (#3113): read
+    /// back with no screen, as the outbox does, it still has both.
+    @Test func aVideoReadBackStillHoldsItsSound() async throws {
+        let library = Library([Self.clip])
+        let composer = Composer()
+        let song = try song()
+        var dressed = MediaEdits()
+        dressed.soundtrack = song
+        let (flow, _) = flow(builder(composer), library, items: [Self.clip], edits: ["clip": dressed])
+        await flow.keeper.setAside()
+        try FileManager.default.removeItem(at: song.fileURL)
+
+        let id = try #require(store.media.drafts.first?.id)
+        // Its files go with it, as the outbox's job keeps its own.
+        let work = try await store.media.open(id)
+        defer { withExtendedLifetime(work) {} }
+        let post = try await RestoredPost.read(work.folder, library: library, places: nil)
+        #expect(post.notice == nil)
+        let publisher = PostPublisher(composer: composer, photoLibrary: PhotoLibrarySaver())
+        _ = try await publisher.publish(post.draft, from: post.source(library), as: nil)
+
+        let call = try #require(await composer.calls.first)
+        #expect(call.sound == Self.link)
+        guard case .video(let film) = call.media.first else { Issue.record("no video was sent"); return }
+        let laid = try #require(film.soundtrack, "the film went out without its sound")
+        #expect(try Data(contentsOf: laid.fileURL) == Data([4, 2]))
+        #expect(laid.startSeconds == 3 && laid.musicVolume == 0.6 && laid.originalVolume == 0.2)
     }
 
     /// What the camera caught is the draft's own: it survives the flow, whose
@@ -502,63 +531,29 @@ struct MediaDraftFlowTests {
         #expect(store.media.drafts.first?.text == "Second thoughts")
     }
 
-    // MARK: - Publishing
+    // MARK: - Words that did not go out (#3107)
 
-    /// The draft goes once the post is out, never before.
-    @Test func aPublishedDraftLeavesTheListAndAFailedOneStays() async throws {
-        let library = Library([Self.photo])
+    /// Kept by the outbox, taken up on the Text Post page as a text draft.
+    @Test func aTextPostThatDidNotGoOpensAsATextDraft() async throws {
         let composer = Composer(failures: 1)
         let builder = builder(composer)
-        await flow(builder, library, items: [Self.photo]).flow.keeper.setAside()
-        let restored = try await reopen(#require(store.media.drafts.first?.id), library)
-        let screen = builder.makeFinalisation(for: restored.flow)
-        let stack = builder.makeNavigation([screen], for: restored.flow)
-        let (window, _) = present(stack)
-        defer { window.isHidden = true }
+        let page = OutboxTextPostPublisher(
+            outbox: builder.outbox, showcases: ComposerTextPostPublisher(composer: composer)
+        )
+        page.pageDidClose()
+        let place = PostPlaceChoice(place: PostPlace(latitude: 48.85, longitude: 2.35), level: .city)
+        await #expect(throws: ComposeError.self) {
+            _ = try await page.publishTextPost("Only words", voice: nil, place: place, as: nil)
+        }
+        #expect(await composer.calls.map(\.place) == [place])
+        let kept = try #require(store.media.drafts.first)
+        #expect(kept.itemsText == "Text post" && kept.publishFailure == "the answer was lost")
 
-        screen.debugTapPost()
-        #expect(await settle { screen.presentedViewController is UIAlertController })
-        #expect(store.media.drafts.count == 1, "a post that failed took its draft with it")
+        _ = try await builder.makeDraftViewController(kept.id)
 
-        screen.debugTapPost()
-        #expect(await settle { store.media.drafts.isEmpty })
-        let calls = await composer.calls
-        #expect(calls.count == 2)
-        #expect(calls.first?.key == calls.last?.key, "the retry went out as another post")
-    }
-
-    /// The keys a publish went out under are on disk with the post, so a retry
-    /// after a relaunch is answered with the post it may have made (#3107).
-    @Test func aRetryAfterARelaunchGoesOutUnderTheSameKeys() async throws {
-        let library = Library([Self.photo])
-        let composer = Composer(failures: 1)
-        let builder = builder(composer)
-        let (flow, stack) = flow(builder, library, items: [Self.photo])
-        flow.draft.caption = "Once"
-        let screen = builder.makeFinalisation(for: flow)
-        stack.pushViewController(screen, animated: false)
-        screen.loadViewIfNeeded()
-        screen.debugTapPost()
-        #expect(await settle { await composer.calls.count == 1 && !flow.draft.isPublishing })
-        // Off screen, it went to the drafts.
-        #expect(await settle { store.media.drafts.count == 1 })
-
-        // The author has moved since: the post is still from where it was made.
-        choosers.devicePlace = PostPlace(latitude: 40.71, longitude: -74, origin: .device)
-        let restored = try await reopen(#require(store.media.drafts.first?.id), library)
-        let again = builder.makeFinalisation(for: restored.flow)
-        again.loadViewIfNeeded()
-        again.debugTapPost()
-        #expect(await settle { await composer.calls.count == 2 })
-
-        let calls = await composer.calls
-        #expect(calls.first?.place.place?.latitude == 48.85)
-        #expect(calls.first?.place == calls.last?.place, "the retry was placed where the phone now is")
-        #expect(calls.first?.key.isEmpty == false)
-        #expect(calls.first?.key == calls.last?.key)
-        guard case .image(let first) = calls.first?.media.first, case .image(let second) = calls.last?.media.first
-        else { Issue.record("no photograph was sent"); return }
-        #expect(first.uploadKey == second.uploadKey)
+        #expect(store.media.drafts.isEmpty)
+        #expect(store.drafts.map(\.text) == ["Only words"])
+        #expect(store.drafts.map(\.place) == [place], "it comes back somewhere else on the map")
     }
 
     // MARK: - The way in

@@ -90,6 +90,7 @@ let package = Package(
                 "CoreStorage",
                 "TestSupport",
                 "EntityStore",
+                "UploadInterface",
                 "FeedInterface",
                 "MapsInterface",
                 // Declared because the tests import it: the editor's tests read

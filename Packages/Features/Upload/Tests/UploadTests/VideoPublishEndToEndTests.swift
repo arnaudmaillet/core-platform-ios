@@ -130,10 +130,16 @@ struct VideoPublishEndToEndTests {
         )
 
         let handed = Handed()
+        let draft = PostDraft()
+        draft.items = items
+        draft.adopt(edits, for: items)
+        let publisher = PostPublisher(composer: composer, photoLibrary: PhotoLibrarySaver())
         let screen = NewPostViewController(
-            items: items, edits: edits, library: library, composer: composer,
-            preview: SilentPreview()
-        ) { handed.entry = $0 }
+            items: items, edits: edits, library: library, preview: SilentPreview(), draft: draft
+        ) {
+            handed.entry = try? await publisher.publish(draft, from: library, as: nil).entry
+            return handed.entry != nil
+        }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = UINavigationController(rootViewController: screen)
         window.isHidden = false
@@ -384,7 +390,7 @@ struct VideoPublishEndToEndTests {
                 "the published clip has no video track: \(played.lastPathComponent)")
 
         // ⚠️ AND ITS FACE IS NOT THE CLIP. An .mp4 in `thumbnail_url` is a black
-        // feed, not a missing picture — see `PostComposer.uploadPoster`.
+        // feed, not a missing picture — see `PostMediaSender.still(of:for:)`.
         let poster = try #require(clip.thumbnailURL)
         #expect(poster != clip.url)
         #expect(poster.isFileURL == false, "the poster is uploaded, so it wears a delivery URL")

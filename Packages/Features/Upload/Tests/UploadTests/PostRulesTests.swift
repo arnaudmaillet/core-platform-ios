@@ -132,8 +132,8 @@ struct PostRulesTests {
         let words = "A post can hold 10 photos and videos at most. Remove 1 to continue."
         #expect(items == .overLimit(words))
         #expect(items?.errorDescription == words)
-        #expect(items.map(NewPostViewController.message(for:)) == words)
-        #expect(items.map(NewPostViewController.isRetryable) == false, "trying again changes nothing")
+        #expect(items.map(PublishFailureText.message(for:)) == words)
+        #expect(items.map { PublishFailureText.isRetryable($0) } == false, "trying again changes nothing")
 
         let long = await #expect(throws: ComposeError.self) {
             try await harness.composer.publish(media: [], caption: String(repeating: "a", count: 2_203), as: nil)

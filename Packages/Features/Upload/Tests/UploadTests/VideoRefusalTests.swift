@@ -34,11 +34,9 @@ struct VideoRefusalTests {
         #expect(whole.refusal == nil && whole.picked.count == 2, "guard: the clip goes when it fits")
     }
 
-    /// The post's alert says it, and offers no second try that would fail the
-    /// same way.
-    @Test func thePostsAlertSaysItWithoutOfferingToTryAgain() {
-        let alert = NewPostViewController.failureAlert(ComposeError.videoRefused(advice), retry: {})
-        #expect(alert.message == advice)
-        #expect(alert.actions.map(\.title) == ["OK"])
+    /// The post's card says it (#3107), and the sound's refusal too (#3113).
+    @Test func thePostsCardSaysIt() {
+        #expect(PublishFailureText.words(for: ComposeError.videoRefused(advice)) == advice)
+        #expect(PublishFailureText.words(for: ComposeError.soundRefused) == ComposeError.soundRefusedMessage)
     }
 }

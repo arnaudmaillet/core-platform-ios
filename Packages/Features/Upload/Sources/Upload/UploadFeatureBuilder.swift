@@ -55,19 +55,23 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
     let placeChoosers: any PostPlaceChooserBuilding
     /// The viewer's drafts of every kind: the app's one store (#3106).
     let drafts: PostDraftStore
+    /// Where "Post" sends (#3107): the app's one.
+    let outbox: PostOutbox
 
     public init(
         composer: any PostComposing,
         textPostScreens: @escaping () -> any TextPostScreenBuilding,
         fakeLibraryClips: FakeLibraryClips?,
         placeChoosers: any PostPlaceChooserBuilding,
-        drafts: PostDraftStore
+        drafts: PostDraftStore,
+        outbox: PostOutbox
     ) {
         self.placeChoosers = placeChoosers
         self.composer = composer
         self.textPostScreens = textPostScreens
         self.fakeLibraryClips = fakeLibraryClips
         self.drafts = drafts
+        self.outbox = outbox
     }
 
     /// "Upload Media" — photos and videos from the library.
@@ -135,19 +139,8 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
         makeTextPostScreen(attaching: embed, openingDraft: nil)
     }
 
-    /// The real library, unless a DEBUG build was asked for a made-up one.
-    ///
-    /// `-upload-fake-library <count>` stands in a synthetic library, for the
-    /// reason `-mock-compose-demo` draws its own gradient: a simulator's own
-    /// library is six stock images deep, which is too few to photograph a
-    /// numbered selection or a tray that scrolls.
+    /// The library the picker shows and the drafts point into.
     func makeLibrary() -> any MediaLibraryRecalling {
-        #if DEBUG
-        let arguments = ProcessInfo.processInfo.arguments
-        if let count = LaunchArgument.uploadFakeLibrary.intValue(in: arguments), let fakeLibraryClips {
-            return DebugMediaLibrary(count: count, clips: fakeLibraryClips)
-        }
-        #endif
-        return PhotosMediaLibrary()
+        UploadLibrary.make(fakeClips: fakeLibraryClips)
     }
 }

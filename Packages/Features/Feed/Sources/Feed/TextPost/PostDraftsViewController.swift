@@ -149,13 +149,14 @@ final class PostDraftsViewController: UIViewController {
             content.imageProperties.tintColor = .secondaryLabel
         case .media(let id):
             guard let draft = store.media.drafts.first(where: { $0.id == id }) else { return nil }
-            content.text = draft.text.isEmpty ? "No caption yet" : draft.text
+            // A text or voice post that did not go out waits here too (#3107).
+            content.text = draft.text.isEmpty ? (draft.words == nil ? "No caption yet" : draft.itemsText) : draft.text
             if draft.text.isEmpty { content.textProperties.color = .secondaryLabel }
             content.secondaryText = Self.secondLine(for: draft, saved: Self.date(draft.updatedAtMS))
             if let cover = cover(of: draft) {
                 content.image = cover
             } else {
-                content.image = AppSymbol.gallery.image(role: .mark)
+                content.image = Self.symbol(for: draft.words).image(role: .mark)
                 content.imageProperties.tintColor = .secondaryLabel
             }
         }
@@ -163,6 +164,14 @@ final class PostDraftsViewController: UIViewController {
         content.imageProperties.reservedLayoutSize = Self.coverSize
         content.imageProperties.cornerRadius = 8
         return content
+    }
+
+    private static func symbol(for words: MediaDraftSummary.Words?) -> AppSymbol {
+        switch words {
+        case .text: .alignLeft
+        case .voice: .mic
+        case nil: .gallery
+        }
     }
 
     private static let coverSize = CGSize(width: 48, height: 48)

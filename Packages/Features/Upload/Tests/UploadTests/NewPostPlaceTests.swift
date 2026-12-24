@@ -47,7 +47,13 @@ struct NewPostPlaceTests {
     ]
 
     private func open(_ draft: PostDraft, composer: Composer = Composer()) -> (NewPostViewController, UIWindow) {
-        let screen = NewPostViewController(items: items, library: Library(), composer: composer, draft: draft) { _ in }
+        let library = Library()
+        draft.items = items
+        // What the outbox does with a post, without the stored copy between.
+        let publisher = PostPublisher(composer: composer, photoLibrary: PhotoLibrarySaver())
+        let screen = NewPostViewController(items: items, library: library, draft: draft) {
+            (try? await publisher.publish(draft, from: library, as: nil)) != nil
+        }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = UINavigationController(rootViewController: screen)
         window.isHidden = false

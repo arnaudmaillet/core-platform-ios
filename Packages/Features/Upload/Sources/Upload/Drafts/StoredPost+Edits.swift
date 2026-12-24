@@ -70,6 +70,8 @@ extension StoredPost {
         case unknownEdit
         /// The song's file is gone.
         case song
+        /// The recording's file is gone.
+        case voice
     }
 }
 

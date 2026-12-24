@@ -59,9 +59,9 @@ struct MentionRefusalTests {
         }
 
         #expect(error?.networkFailure == .offline)
-        #expect(error.map(NewPostViewController.message(for:)) == FailureCopy.offline)
+        #expect(error.map(PublishFailureText.message(for:)) == FailureCopy.offline)
         #expect(
-            NewPostViewController.message(for: .transport("boom", failure: .server(code: "internal"))) == "boom"
+            PublishFailureText.message(for: .transport("boom", failure: .server(code: "internal"))) == "boom"
         )
     }
 
@@ -88,14 +88,14 @@ struct MentionRefusalTests {
             return
         }
         #expect(error?.networkFailure == .offline)
-        let said = error.map(NewPostViewController.message(for:)) ?? ""
+        let said = error.map(PublishFailureText.message(for:)) ?? ""
         #expect(said == ComposeError.unconfirmedMessage)
         #expect(!said.localizedCaseInsensitiveContains("try again"))
         #expect(error?.errorDescription == ComposeError.unconfirmedMessage, "the Text Post page says it too")
 
         // Offline BEFORE the request left: nothing was sent, so "try again".
         let before = ComposeError.transport("x", failure: .offline)
-        #expect(NewPostViewController.message(for: before) == FailureCopy.offline)
+        #expect(PublishFailureText.message(for: before) == FailureCopy.offline)
     }
 
     private func image() -> UIImage {

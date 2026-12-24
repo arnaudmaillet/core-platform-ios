@@ -165,6 +165,16 @@ final class ProfileTabCoordinator: TabCoordinator {
         applyAvatar()
     }
 
+    /// A post of the viewer's on its way rings the face; one that did not go
+    /// turns the ring into a warning (#3107).
+    func setOutgoing(_ outgoing: TabAvatarBadge.Outgoing?) {
+        guard outgoing != self.outgoing else { return }
+        self.outgoing = outgoing
+        applyAvatar()
+    }
+
+    private var outgoing: TabAvatarBadge.Outgoing?
+
     /// The avatar as the bar last received it, circular and `avatarSide` across.
     private var avatar: UIImage?
     private var hasUnread = false
@@ -176,11 +186,38 @@ final class ProfileTabCoordinator: TabCoordinator {
         // badged box whether the dot shows or not, so it never moves.
         if let avatar {
             // The avatar in both states: no selected face.
-            tab.setFaces(outline: TabAvatarBadge.image(avatar: avatar, badged: hasUnread), fill: nil)
+            tab.setFaces(
+                outline: TabAvatarBadge.image(avatar: avatar, badged: hasUnread, outgoing: outgoing), fill: nil
+            )
+        } else if let outgoing, let glyph = Self.placeholder?.outline {
+            // No picture of theirs: the ring stands around the placeholder.
+            let face = Self.face(of: glyph)
+            tab.setFaces(outline: TabAvatarBadge.image(avatar: face, badged: false, outgoing: outgoing), fill: nil)
         } else {
             tab.setFaces(outline: Self.placeholder?.outline, fill: Self.placeholder?.fill)
         }
         // What VoiceOver hears with the dot, as the glyph tabs (#1196).
-        tab.accessibilityValue = hasUnread && avatar != nil ? "New notifications" : nil
+        let news = hasUnread && avatar != nil ? "New notifications" : nil
+        let heard = [outgoingValue, news].compactMap(\.self)
+        tab.accessibilityValue = heard.isEmpty ? nil : heard.joined(separator: ", ")
+    }
+
+    /// `glyph` as a face the ring can stand around: its size, in one grey.
+    private static func face(of glyph: UIImage) -> UIImage {
+        let side = TabAvatarBadge.avatarSide
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            let size = glyph.size
+            glyph.withTintColor(.systemGray, renderingMode: .alwaysOriginal)
+                .draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2))
+        }
+    }
+
+    /// What VoiceOver hears of the ring.
+    private var outgoingValue: String? {
+        switch outgoing {
+        case .posting(let share): "Posting, \(Int((share * 100).rounded())) percent"
+        case .failed: "A post was not sent"
+        case nil: nil
+        }
     }
 }

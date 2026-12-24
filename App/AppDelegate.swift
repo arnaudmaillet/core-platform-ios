@@ -56,6 +56,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    /// An upload of a post ended while the app was away (#3107): iOS gives it
+    /// a moment to send the rest.
+    func application(
+        _ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        AppContainer.shared.postUploadsWoke(identifier, done: completionHandler)
+    }
+
     // MARK: Push registration (#651)
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

@@ -727,6 +727,24 @@ struct TextPostComposePageTests {
         #expect(page.navigation.isModalInPresentation, "a swipe would lose the text that came back")
     }
 
+    /// A publisher that keeps a post going (#3107) lets the page go with the
+    /// post on its way, and is told; the draft it came from has become it.
+    @Test func aPostThatOutlivesItsPageLetsItClose() async throws {
+        let page = try await openPage()
+        page.publisher.delay = .milliseconds(400)
+        let draft = try #require(page.drafts.save("From a draft"))
+        page.composer.open(draft)
+        var isLeft = false
+        page.composer.onLeftBehind = { isLeft = true }
+
+        page.panel.debugSend("From a draft")
+        try await settle { page.panel.isPublishing }
+        #expect(page.navigation.isModalInPresentation == false, "the page holds a post that needs it no more")
+
+        try await settle { page.composer.debugIsPublished }
+        #expect(!isLeft, "told it was left while it was there")
+    }
+
     /// A post on its way holds the sheet, and no other draft can be opened
     /// into it: it still belongs to the draft it came from.
     @Test func aPostOnItsWayHoldsTheSheet() async throws {

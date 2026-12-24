@@ -282,7 +282,7 @@ struct PostPlacePublishTests {
     @Test func anotherLevelIsAnotherPost() {
         let around = PostPlaceChoice(place: Self.gate)
         let wide = PostPlaceChoice(place: Self.gate, level: .city)
-        let content = { NewPostViewController.postContent(caption: "Hi", media: [], place: $0) }
+        let content = { PostPublisher.postContent(caption: "Hi", media: [], place: $0) }
         #expect(content(around) == content(around))
         #expect(content(around) != content(wide))
         #expect(content(PostPlaceChoice()) == content(.offMap))

@@ -17,6 +17,9 @@ final class PublishKeyring {
         /// be answered with the picture as it was.
         var edits: String
         var key: String
+        /// A clip's still, once the server has it (#3107): it goes with the
+        /// key, so a clip changed since draws and sends another.
+        var still: SentStill?
     }
 
     private struct Stored: Codable {
@@ -47,6 +50,15 @@ final class PublishKeyring {
         uploads[id] = upload
         onChange?()
         return upload.key
+    }
+
+    /// The still sent for the clip uploaded under `key`.
+    func sentStill(for key: String) -> SentStill? { uploads.values.first { $0.key == key }?.still }
+
+    func keep(_ still: SentStill, for key: String) {
+        guard let id = uploads.first(where: { $0.value.key == key })?.key else { return }
+        uploads[id]?.still = still
+        onChange?()
     }
 
     /// The key for a post holding `content`.
