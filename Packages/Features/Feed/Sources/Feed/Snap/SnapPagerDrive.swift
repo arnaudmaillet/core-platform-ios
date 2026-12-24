@@ -79,10 +79,9 @@ final class SnapPagerDrive {
     /// Whether the pull under way lifts the page: a media page's does; a text
     /// page's lifts nothing (#2187), read once at the pull's first step.
     private var pullLiftsPage = true
-    /// The drive's settle: an ease-out that ends on the page.
-    static let settleDuration: TimeInterval = 0.35
     /// The settle's motion, stepped frame by frame (#2864): the page being
-    /// left slides away with it, never recycled under its own pixels.
+    /// left slides away with it, never recycled under its own pixels. Its
+    /// duration and its curve are `SnapPageTiming`'s, not the drive's (#3141).
     let settleMotion = SnapPagerSettle()
 
     init(host: any SnapPagerDriveHost) {
@@ -261,8 +260,8 @@ final class SnapPagerDrive {
         // spring at damping 0.9 overshot the page by ~0.9 pt and was cut at
         // 0.4 s still 0.6 pt past it, so the page jumped back when the
         // animation was removed (`-swipe-trace`, sampled every frame); even a
-        // critically damped one is cut ~0.5 pt short. An ease-out ends
-        // exactly on the page.
+        // critically damped one is cut ~0.5 pt short. Every curve of the
+        // settle ends exactly on the page (`SnapPageTiming`).
         //
         // ⚠️ AND THE PAGE LEFT SLIDES AWAY WITH IT (#2864): stepped a frame at
         // a time (`SnapPagerSettle`), never set inside an animation block,
@@ -270,8 +269,8 @@ final class SnapPagerDrive {
         // showed black.
         settleMotion.run(
             host.pager, to: targetOffset,
-            duration: reducesMotion ? 0.25 : Self.settleDuration,
-            curve: reducesMotion ? .easeInOut : .easeOut,
+            // The drive's speeds are a pan's: points per second, up negative.
+            release: reducesMotion ? .reducedTurn : .finger(velocity: -vy / 1000),
             completion: settled
         )
     }

@@ -9,62 +9,13 @@ import UIKit
 @testable import Feed
 
 /// THE SHARP SETTLE (#3052, part B, the default; `-snap-sharp-settle-off`
-/// gives UIKit's paging back): the page lands in
-/// 0.15–0.2 s after the finger lifts, sooner for a faster flick, leaves the
-/// finger at its own speed, and stops exactly on the page — the pager's own
-/// settle, stepped frame by frame, instead of UIKit's paging spring and its
-/// 150–250 ms tail. One page per swipe, as the drive's arithmetic decides.
+/// gives UIKit's paging back): the page stops exactly on its place — the
+/// pager's own settle, stepped frame by frame, instead of UIKit's paging
+/// spring and its 150–250 ms tail. One page per swipe, as the drive's
+/// arithmetic decides. How long and on what curve: `SnapPageTimingTests`.
 @MainActor
 struct SnapSharpSettleTests {
     private let page: CGFloat = 844
-
-    // MARK: - The duration, from the release
-
-    @Test func aFasterFlickLandsSooner() {
-        let speeds: [CGFloat] = [0, 0.5, 1, 2, 3, 6]
-        let durations = speeds.map { SnapSharpSettle.duration(velocity: $0, remaining: page / 2, page: page) }
-        #expect(zip(durations, durations.dropFirst()).allSatisfy { $0 >= $1 }, "a faster flick was slower: \(durations)")
-        #expect(durations.first! > durations.last!, "the speed changed nothing: \(durations)")
-        #expect(SnapSharpSettle.duration(velocity: -3, remaining: page / 2, page: page) == durations[4],
-                "a flick back was timed differently")
-    }
-
-    @Test func aFullPageLandsInAtMostTwoHundredMilliseconds() {
-        for speed in stride(from: CGFloat(0), through: 8, by: 0.25) {
-            let duration = SnapSharpSettle.duration(velocity: speed, remaining: page, page: page)
-            #expect(duration <= 0.2 + 1e-9, "\(duration) s at \(speed) pt/ms")
-            #expect(duration >= 0.15 - 1e-9, "\(duration) s at \(speed) pt/ms")
-        }
-    }
-
-    @Test func aPageNearlyThereLandsSoonerThanOneAPageAway() {
-        let near = SnapSharpSettle.duration(velocity: 1, remaining: page * 0.1, page: page)
-        let far = SnapSharpSettle.duration(velocity: 1, remaining: page, page: page)
-        #expect(near < far)
-        #expect(near > 0.05, "a near page snapped: \(near)")
-    }
-
-    // MARK: - The curve: from the finger, no overshoot, no tail
-
-    @Test(arguments: [CGFloat(0), 0.5, 1.5, 3, 12])
-    func theCurveNeverPassesThePageAndEndsOnIt(_ speed: CGFloat) {
-        let duration = SnapSharpSettle.duration(velocity: speed, remaining: 500, page: page)
-        let curve = SnapSharpSettle.curve(velocity: speed, distance: 500, duration: duration)
-        let values = (0...60).map { curve.value(at: CGFloat($0) / 60) }
-        #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 + 1e-9 }, "the settle went back: \(values)")
-        #expect(values.allSatisfy { $0 >= -1e-9 && $0 <= 1 + 1e-9 }, "the settle passed the page: \(values)")
-        #expect(abs(values.last! - 1) < 1e-6)
-    }
-
-    /// The page leaves at the finger's speed: the curve's first slope is the
-    /// release speed over the settle's average one.
-    @Test func thePageLeavesAtTheFingersSpeed() {
-        let duration = SnapSharpSettle.duration(velocity: 1.5, remaining: 500, page: page)
-        let curve = SnapSharpSettle.curve(velocity: 1.5, distance: 500, duration: duration)
-        let dt: CGFloat = 0.001
-        let startSpeed = curve.value(at: dt) / dt * 500 / CGFloat(duration) / 1000
-        #expect(abs(startSpeed - 1.5) < 0.1, "left at \(startSpeed) pt/ms, released at 1.5")
-    }
 
     // MARK: - One page per swipe
 

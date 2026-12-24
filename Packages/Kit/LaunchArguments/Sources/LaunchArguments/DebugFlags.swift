@@ -58,8 +58,8 @@ public enum DebugFlags {
                 + "closing in 0.16 s on one curve (#3018)",
              appliesAtLaunch: false),
         Flag(argument: "-snap-sharp-settle-off", title: "Snap: UIKit's page landing",
-             detail: "The full-screen reader's pages are back on UIKit's paging spring, instead of landing in "
-                + "0.15–0.2 s after the finger lifts and stopping dead on the page (#3052)",
+             detail: "The full-screen reader's media pages are back on UIKit's paging spring, instead of the "
+                + "reader's own landing: a burst as the finger lifts, then a brake (#3052, #3141)",
              appliesAtLaunch: false),
         Flag(argument: "-profile-many-tabs", title: "Profile: many tabs",
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "

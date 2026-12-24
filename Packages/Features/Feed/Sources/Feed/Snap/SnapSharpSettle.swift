@@ -3,10 +3,10 @@ import UIKit
 
 /// The media pager's own settle (#3052, part B; the default since the owner's
 /// yes of 2026-12-23, `-snap-sharp-settle-off` gives UIKit's paging back): the
-/// page lands in 0.15–0.2 s after the finger lifts, sooner the faster the
-/// flick, on an ease-out that leaves the finger at its own speed and stops
-/// exactly on the page — UIKit's paging spring ended in 150–250 ms of
-/// 3–30 pt moves (the owner's recordings next to TikTok).
+/// page leaves the finger at its own speed and stops exactly on its place, in
+/// the time and on the curve every page of the reader has (`SnapPageTiming`,
+/// #3141) — UIKit's paging spring ended in 150–250 ms of 3–30 pt moves (the
+/// owner's recordings next to TikTok).
 ///
 /// - **The pager no longer pages itself.** `isPagingEnabled` is off; at the
 ///   release the page is chosen by the text page's drive arithmetic
@@ -28,49 +28,6 @@ final class SnapSharpSettle {
     /// `-snap-sharp-settle-off` asks for UIKit's paging. Read once per reader,
     /// at its pager's setup.
     static func isRequested() -> Bool { !DebugFlags.isOn("-snap-sharp-settle-off") }
-
-    // MARK: - The duration
-
-    /// A full page's settle at a gentle release, and at a fast flick.
-    static let slowestDuration: TimeInterval = 0.20
-    static let fastestDuration: TimeInterval = 0.15
-    /// Release speeds (points per millisecond, UIKit's unit) between which
-    /// the duration goes from the slowest to the fastest: from a flick's
-    /// threshold (`SnapPageFlick.speed`) to a hard one.
-    static let gentleSpeed: CGFloat = SnapPageFlick.speed
-    static let hardSpeed: CGFloat = 3
-    /// The share of the duration a settle with no way left would keep: what
-    /// is left of the page scales the rest, so a page nearly there lands
-    /// sooner instead of crawling.
-    static let shortestShare: Double = 0.55
-
-    /// How long the settle takes: from the release `velocity` (points per
-    /// millisecond, either sign) and the way left, `remaining` of a `page`.
-    /// Never over `slowestDuration`; faster for a faster flick. Pure.
-    static func duration(velocity: CGFloat, remaining: CGFloat, page: CGFloat) -> TimeInterval {
-        let speed = min(max((abs(velocity) - gentleSpeed) / (hardSpeed - gentleSpeed), 0), 1)
-        let full = slowestDuration - (slowestDuration - fastestDuration) * Double(speed)
-        let left = page > 0 ? min(max(Double(abs(remaining) / page), 0), 1) : 1
-        return full * (shortestShare + (1 - shortestShare) * left)
-    }
-
-    // MARK: - The curve
-
-    /// The curve's end handle: the deceleration is all in the last part, and
-    /// the page stops on its last frame with no tail.
-    static let landingHandle: CGFloat = 0.58
-
-    /// The ease-out from the finger: its first slope is the release speed
-    /// (`velocity` toward the page, points per millisecond) over the average
-    /// the settle needs, held between rest and the steepest a handle inside
-    /// [0, 1] allows — so the page never passes its target. Pure.
-    static func curve(velocity: CGFloat, distance: CGFloat, duration: TimeInterval) -> SnapPagerSettle.Curve {
-        let handle: CGFloat = 1.0 / 3.0
-        guard distance > 0, duration > 0 else { return .cubic(x1: handle, y1: handle, x2: landingHandle, y2: 1) }
-        let slope = velocity * 1000 * CGFloat(duration) / distance
-        let start = min(max(slope, 0), 1 / handle)
-        return .cubic(x1: handle, y1: start * handle, x2: landingHandle, y2: 1)
-    }
 
     // MARK: - The page
 
@@ -166,10 +123,8 @@ final class SnapSharpSettle {
             landed()
             return true
         }
-        let duration = Self.duration(velocity: pending.velocity, remaining: distance, page: pager.bounds.height)
-        let toward: CGFloat = pending.offset > pager.contentOffset.y ? 1 : -1
-        let curve = Self.curve(velocity: pending.velocity * toward, distance: distance, duration: duration)
-        motion.run(pager, to: pending.offset, duration: duration, curve: curve) { [weak self, weak pager] finished in
+        let release = SnapPageTiming.Release.finger(velocity: pending.velocity)
+        motion.run(pager, to: pending.offset, release: release) { [weak self, weak pager] finished in
             guard let self else { return }
             target = nil
             if finished {
