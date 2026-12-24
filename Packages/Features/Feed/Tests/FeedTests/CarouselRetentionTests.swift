@@ -36,7 +36,8 @@ struct CarouselRetentionTests {
 
     /// A post whose pages are given as `true` for a clip, `false` for a still.
     private func collectionCell(
-        _ shape: [Bool], pool: VideoPlaybackController, id: String = "post-collection"
+        _ shape: [Bool], pool: VideoPlaybackController, id: String = "post-collection",
+        whenQuiet: ((@escaping @MainActor () -> Void) -> Void)? = nil
     ) -> SnapFeedCell {
         let cell = SnapFeedCell(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let head = shape.first ?? false
@@ -66,6 +67,7 @@ struct CarouselRetentionTests {
             videoPlayback: pool
         )
         cell.layoutIfNeeded()
+        if let whenQuiet { cell.carouselPlayback.whenQuiet = whenQuiet }
         cell.willBecomeActive()
         return cell
     }
@@ -311,6 +313,36 @@ struct CarouselRetentionTests {
 
         #expect(pool.activePlayerCount >= 1, "a still first page warmed nothing")
         #expect(cell.debugSurfacedPages.contains(2))
+    }
+
+    /// ⚠️ NONE OF IT IN THE LANDING'S OWN TURN (#3148): the page's activation
+    /// makes no surface for a neighbour, and each quiet turn makes one.
+    @Test func theNeighboursAreWarmedOneQuietTurnAtATime() async throws {
+        let pool = pool()
+        var turns: [@MainActor () -> Void] = []
+        let cell = collectionCell([false, true, true, true], pool: pool) { turns.append($0) }
+        #expect(cell.debugSurfacedPages.isEmpty, "warmed while the page landed")
+
+        var surfaced: [Int] = []
+        while !turns.isEmpty {
+            turns.removeFirst()()
+            surfaced.append(cell.debugSurfacedPages.count)
+        }
+        #expect(surfaced.first == 1 && surfaced.count > 1)
+        #expect(zip(surfaced, surfaced.dropFirst()).allSatisfy { $1 - $0 <= 1 }, "\(surfaced)")
+        await settle { pool.activePlayerCount == surfaced.last }
+        #expect(pool.activePlayerCount == surfaced.last)
+    }
+
+    /// The page left before its quiet turn warms nothing.
+    @Test func aPageLeftBeforeItsQuietTurnWarmsNothing() {
+        let pool = pool()
+        var turns: [@MainActor () -> Void] = []
+        let cell = collectionCell([false, true, true], pool: pool) { turns.append($0) }
+        cell.didResignActive(releasingPlayback: false)
+        turns.forEach { $0() }
+        #expect(cell.debugSurfacedPages.isEmpty)
+        #expect(pool.activePlayerCount == 0)
     }
 
     /// Warming must not duplicate: the clip being watched keeps the one player

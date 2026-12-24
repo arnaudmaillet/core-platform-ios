@@ -36,6 +36,11 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         // …and the content freeze's state, frozen or not (#1738).
         if let snapCell = cell as? SnapFeedCell {
             carouselFreeze.display(snapCell) { $0.setCarouselScrollEnabled($1) }
+            // Its gallery's other clips are warmed on this feed's quiet turns,
+            // never in the landing's own (#3148).
+            snapCell.carouselPlayback.whenQuiet = { [weak self] body in
+                self?.commentsCoordinator.restingStaging.whenQuiet(body)
+            }
         }
         viewModel.willDisplayItem(at: indexPath.item)
         // Recompute the active index (a new page may have become active), then —
