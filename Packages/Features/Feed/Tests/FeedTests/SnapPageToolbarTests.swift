@@ -122,6 +122,34 @@ struct SnapPageToolbarTests {
         }
     }
 
+    /// Reduce Transparency (#3147): UIKit then draws the stack's bottom band
+    /// as an opaque strip over the screens. A field standing in the page was
+    /// cut in two by it; in the stack's own toolbar it is over the band.
+    @Test func theFieldStandsOverTheStacksBottomBand() async throws {
+        let screen = Screen()
+        let toolbar = SnapPageToolbar(host: screen)
+        let stack = UINavigationController(rootViewController: screen)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = stack
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let band = BottomEdgeBlurView.install(in: stack)
+        let items = toolbar.items(for: Self.media)
+        screen.toolbarItems = items
+        stack.setToolbarHidden(false, animated: false)
+        let fields = [try label(ID.write, in: items), try label(ID.read, in: items)]
+        for _ in 0..<100 where fields.contains(where: { $0.window == nil }) {
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let layers = stack.view.subviews
+        let bandIndex = try #require(layers.firstIndex(of: band))
+        for field in fields {
+            let host = try #require(layers.firstIndex { field.isDescendant(of: $0) }, "no bar hosts the item")
+            #expect(host > bandIndex, "the band is drawn over \(field.title ?? "the read item")")
+        }
+    }
+
     // MARK: - What a tap shows
 
     /// All the comments on a media page, the glyph alone at 0; those not
