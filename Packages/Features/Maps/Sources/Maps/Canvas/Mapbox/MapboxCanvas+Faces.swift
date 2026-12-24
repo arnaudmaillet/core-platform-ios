@@ -88,7 +88,7 @@ extension MapboxCanvas {
         // Smaller in the distance on a tilted camera (#2668), as drawn.
         let placed = faces.freshFrame(map.cameraState)?.placed(record.anchor)
         let scale = CGFloat(placed?.scale ?? 1)
-        let anchor = placed?.point ?? mapView.convert(map.point(for: record.coordinate), to: container)
+        let anchor = placed?.point ?? mapView.convert(map.point(for: record.drawnCoordinate), to: container)
         let centre = CGPoint(x: anchor.x + now.dx, y: anchor.y + now.dy)
         // A top face at its media's shape (#2785): its rectangle, its corner
         // its short side's tile's — the hero takes off from it.
@@ -147,6 +147,9 @@ extension MapboxCanvas {
         // The press ends at the tap, before the post opens (#2773): its frame
         // is the one the map holds while the page builds.
         faces.setHighlighted(nil)
+        // A place with no room for a face (#3161): the map goes in until it
+        // opens.
+        if openPlaceDot(id) { return }
         // The finger's lift to the handler: what a tap waits (#2628: < 50 ms).
         let latency = (CACurrentMediaTime() - recognizer.touchUpTime) * 1000
         delegate?.canvas(self, didTap: entry.marker, picture: entry.view.card.imageView.image)
@@ -218,7 +221,7 @@ extension MapboxCanvas {
     /// them (#2628), each framed where it is drawn.
     func facesAccessibilityItems() -> [MapboxAccessibilitySpec.Item] {
         guard let slots = faces.slots(camera: map.cameraState) else { return [] }
-        return MapFacesAccessibility.items(slots: slots) { [weak self] id in
+        return MapFacesAccessibility.items(slots: slots, place: { [weak self] in self?.placeDotWords($0) }) { [weak self] id in
             guard let entry = self?.store.entry(id) else { return nil }
             let isHeard = self?.faces.heardID == id
             let label = self?.faceWords?(entry.marker, isHeard) ?? MapFacesAccessibility.label(
@@ -231,6 +234,7 @@ extension MapboxCanvas {
     /// A group of dots, activated: the camera frames them, where they open
     /// into faces.
     func zoom(toDots ids: [String]) -> Bool {
+        if ids.count == 1, let id = ids.first, openPlaceDot(id) { return true }
         let points = ids.compactMap { store.entry($0).map { MapPoint($0.marker.coordinate) } }
         guard let first = points.first else { return false }
         var rect = MapRect(x: first.x, y: first.y, width: 0, height: 0)

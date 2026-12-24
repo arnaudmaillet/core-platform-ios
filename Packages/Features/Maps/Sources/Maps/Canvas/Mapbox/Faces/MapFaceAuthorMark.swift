@@ -142,4 +142,6 @@ struct MapFaceAuthorsState {
     var marks: [String: MapFaceAuthorMark] = [:]
     /// Each avatar key's picture, kept so a cell evicted draws again.
     var pictures: [String: SendableImage] = [:]
+    /// The names wait to be laid round a badge that changed.
+    var namesAreStale = false
 }

@@ -11,6 +11,7 @@ extension MockWorldSeed {
     public static let placeCities: [PostPlaceArea] = {
         let french: [PostPlaceArea] = [
             city("Paris", "FR", 48.8566, 2.3522),
+            city("Amiens", "FR", 49.8941, 2.2958),
             city("Lyon", "FR", 45.7640, 4.8357),
             city("Marseille", "FR", 43.2965, 5.3698)
         ]

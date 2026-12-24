@@ -59,7 +59,7 @@ struct MapFlowerBranch: Equatable {
 
     /// The petal's centre, its outline, and the unit axis from the dot.
     let centre: CGPoint
-    let outline: PlacementSpread.Outline
+    let outline: PlacementFlower.Outline
     let axis: CGVector
     /// The dot→centre distance, d.
     let length: Double
@@ -88,13 +88,13 @@ struct MapFlowerBranch: Equatable {
     /// Nil: the dot is the petal's centre.
     init?(dot: CGPoint, petal: MapFaceSlot, scale: Double = 1, alpha: Double) {
         let half = petal.halves
-        let outline = PlacementSpread.Outline(
+        let outline = PlacementFlower.Outline(
             halfWidth: half.width, halfHeight: half.height, corner: min(petal.corner, half.width, half.height)
         )
         self.init(dot: dot, centre: petal.centre, outline: outline, scale: scale, alpha: alpha)
     }
 
-    init?(dot: CGPoint, centre: CGPoint, outline: PlacementSpread.Outline, scale: Double = 1, alpha: Double) {
+    init?(dot: CGPoint, centre: CGPoint, outline: PlacementFlower.Outline, scale: Double = 1, alpha: Double) {
         let dx = Double(centre.x - dot.x), dy = Double(centre.y - dot.y)
         let length = (dx * dx + dy * dy).squareRoot()
         guard length > 1e-3 else { return nil }
@@ -128,7 +128,7 @@ struct MapFlowerBranch: Equatable {
     /// circle's own; a rounded rectangle's, the nearer of its two landing
     /// points' distances (φ either side of the way back to the dot), so the
     /// branch flares into its edge, never past it.
-    static func landing(on outline: PlacementSpread.Outline, axis: CGVector) -> Double {
+    static func landing(on outline: PlacementFlower.Outline, axis: CGVector) -> Double {
         let isSquare = abs(outline.halfWidth - outline.halfHeight) < 1e-9
         guard !isSquare || abs(outline.corner - outline.halfWidth) >= 1e-9 else { return outline.halfWidth }
         let ex = Double(axis.dx), ey = Double(axis.dy)

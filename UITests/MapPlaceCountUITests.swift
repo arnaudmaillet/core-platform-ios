@@ -11,22 +11,26 @@ final class MapPlaceCountUITests: MapFingerTestCase {
         defer { app.terminate() }
         XCTAssertEqual(counts(in: app).map(place), ["Lyon"], "the map opens on Lyon")
 
-        // Marseille's faces are laid out again once Lyon's lets go: aim at
-        // the nearest until one is on the reticle.
+        // Known by their words before the drag: once the count is Marseille's,
+        // its faces leave the name to it (VoiceOver).
+        let known = faces(in: app).keys.filter { $0.contains(", Marseille") }
+            .compactMap { $0.components(separatedBy: ", Marseille").first }
+        XCTAssertFalse(known.isEmpty, "no face of Marseille on the screen: \(faces(in: app).keys.sorted())")
+        func isThere() -> Bool { known.contains { isOnReticle($0, in: app) } }
+
+        // They are laid out again once Lyon's lets go: aim at the nearest
+        // until one is on the reticle.
         let reticle = reticle(in: app)
-        var aimed: String?
-        for _ in 0..<5 where !isOnReticle(aimed, in: app) {
+        for _ in 0..<5 where !isThere() {
             let nearest = try XCTUnwrap(
-                faces(in: app).filter { $0.key.contains("Marseille") }
+                faces(in: app).filter { face in known.contains { face.key.hasPrefix($0) } }
                     .min { distance($0.value, reticle) < distance($1.value, reticle) },
-                "no face of Marseille on the screen: \(faces(in: app).keys.sorted())"
+                "Marseille's faces left the screen: \(faces(in: app).keys.sorted())"
             )
-            // Heard, the face leaves its place to the count (VoiceOver).
-            aimed = nearest.key.components(separatedBy: ", Marseille").first
             drag(app, by: CGVector(dx: reticle.x - nearest.value.midX, dy: reticle.y - nearest.value.midY))
         }
         keep("marseille")
-        XCTAssertTrue(isOnReticle(aimed, in: app), "the reticle never reached Marseille: nothing is proven")
+        XCTAssertTrue(isThere(), "the reticle never reached Marseille: nothing is proven")
         XCTAssertEqual(counts(in: app).map(place), ["Marseille"], "the count passes to Marseille, and is the only one")
 
         let count = try XCTUnwrap(countButtons(in: app).first)

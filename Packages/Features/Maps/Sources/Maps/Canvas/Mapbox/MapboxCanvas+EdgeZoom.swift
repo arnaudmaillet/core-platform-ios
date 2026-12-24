@@ -102,7 +102,7 @@ extension MapboxCanvas: MapEdgeZoomHost {
     /// round the face. Nil while the map is free: no face heard.
     var edgeZoomHeardAnchor: CGPoint? {
         guard !focusIsFree, let id = faces.topIDs.first, let record = faces.model.records[id] else { return nil }
-        return map.point(for: record.coordinate)
+        return map.point(for: record.drawnCoordinate)
     }
 
     /// The zoom about `anchor`, the quick zoom's double tap or the heard

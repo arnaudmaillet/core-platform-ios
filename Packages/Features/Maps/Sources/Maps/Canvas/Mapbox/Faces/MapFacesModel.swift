@@ -60,8 +60,15 @@ struct MapFaceRecord {
     /// Its place in the last layout; nil when the layout left it out.
     var tier: PlacementTier?
     var offset: CGVector = .zero
-    /// Its diameter when not its tier's: a flower's petal's (#2822).
+    /// Its diameter when not its tier's: one the heard face shrank.
     var diameter: Double?
+    /// The city or country it is drawn with at this scale, and that place's
+    /// point, which its `anchor` then is (#3161). Nil: on its own.
+    var place: String?
+    var home: CLLocationCoordinate2D?
+    /// Where it goes as it leaves its place's ring, from its anchor: into the
+    /// dot, or a level's fold (`fold`). Nil: it shrinks where it stands.
+    var foldsTo: CGVector?
     /// It left the map: it springs out, then goes.
     var isLeaving = false
     var motion: MapFaceMotion
@@ -69,6 +76,14 @@ struct MapFaceRecord {
     var current: MapFaceMotion.Sample
 
     var isHidden: Bool { isConcealed }
+    /// Where its anchor stands: its place's point, or its own (#3161).
+    var drawnCoordinate: CLLocationCoordinate2D { home ?? coordinate }
+
+    /// Whether its anchor is `centre`, or its own point for nil.
+    func stands(at centre: CLLocationCoordinate2D?) -> Bool {
+        guard let home, let centre else { return home == nil && centre == nil }
+        return home.latitude == centre.latitude && home.longitude == centre.longitude
+    }
     /// Its outline as the placement places it: its shape, its picture's
     /// aspect (#2785) and its tile (#2952).
     var placementShape: PlacementShape {
@@ -267,6 +282,11 @@ struct MapFacesModel {
     /// While set, every retarget springs at its response (free
     /// navigation's un-hearing, `MapFaceQuickSprings`).
     var quickSprings: MapFaceQuickSprings?
+    /// Where the faces the next layout brings in spring from, off their
+    /// anchor: the point of the place they come out of (#3161).
+    var entrances: [String: CGVector] = [:]
+    /// The face a level's fold leaves where it is (#3161).
+    private var stays: String?
 
     /// The heard face's move off the edge changes: its springs take it (and
     /// the face it left, back to its slot). Half a point is no change.
@@ -304,7 +324,7 @@ struct MapFacesModel {
     ) -> Bool {
         if var record = records[id] {
             record.coordinate = coordinate
-            record.anchor = MapFaceAnchor(coordinate)
+            record.anchor = MapFaceAnchor(record.drawnCoordinate)
             record.priority = priority
             record.isLocked = isLocked
             record.isLeaving = false
@@ -516,6 +536,7 @@ struct MapFacesModel {
         records[entry.id]?.tier = entry.tier
         records[entry.id]?.offset = entry.offset
         records[entry.id]?.diameter = entry.diameter
+        records[entry.id]?.foldsTo = nil
         if !drawOrder.contains(entry.id) { drawOrder.append(entry.id) }
         retarget(entry.id, at: time)
     }
@@ -536,6 +557,7 @@ struct MapFacesModel {
             records[entry.id]?.tier = entry.tier
             records[entry.id]?.offset = entry.offset
             records[entry.id]?.diameter = entry.diameter
+            records[entry.id]?.foldsTo = nil
         }
         // A record with a place is in the draw order; the others have none to
         // lose, and nothing to spring to.
@@ -543,6 +565,8 @@ struct MapFacesModel {
             guard let tier = records[id]?.tier else { continue }
             before.updateValue(tier, forKey: id)
             records[id]?.tier = nil
+            // It goes back into its city's dot (#3161).
+            if records[id]?.place != nil { records[id]?.foldsTo = .zero }
         }
         var after: [String: PlacementTier?] = [:]
         for id in before.keys { after.updateValue(records[id]?.tier, forKey: id) }
@@ -555,15 +579,106 @@ struct MapFacesModel {
         let laidOut = layout.entries.map(\.id).filter { placed.contains($0) }
         let rest = drawOrder.filter { !placed.contains($0) && records[$0] != nil }
         drawOrder = rest + laidOut.reversed()
+        entrances.removeAll()
+    }
+
+    // MARK: - Places (#3161)
+
+    /// `id` is drawn with `place` now, from `home`; nil: on its own, from its
+    /// own point. `moved`: how far that takes its anchor on the screen — what
+    /// it draws stays where it is, and what it does not draw yet will come
+    /// from there. True when its anchor changed.
+    @discardableResult
+    mutating func regroup(
+        _ id: String, place: String?, home: CLLocationCoordinate2D?, moved: CGVector?
+    ) -> Bool {
+        guard var record = records[id] else { return false }
+        record.place = place
+        let before = record.drawnCoordinate
+        record.home = home
+        let after = record.drawnCoordinate
+        guard before.latitude != after.latitude || before.longitude != after.longitude else {
+            records[id] = record
+            return false
+        }
+        record.anchor = MapFaceAnchor(after)
+        if let moved {
+            let back = CGVector(dx: -moved.dx, dy: -moved.dy)
+            if isOnTheMap(record) {
+                record.offset = CGVector(dx: record.offset.dx + back.dx, dy: record.offset.dy + back.dy)
+                record.motion.shift(by: back)
+                record.current.dx += Double(back.dx)
+                record.current.dy += Double(back.dy)
+            } else {
+                entrances[id] = back
+            }
+        }
+        records[id] = record
+        return true
+    }
+
+    /// Every face drawn shrinks away as it goes to its spot, off its anchor
+    /// (none: where it stands): a level gives way to another. The face
+    /// `staying`, the heard one, stays: it is of both.
+    mutating func fold(at time: Double, to spots: [String: CGVector], staying: String? = nil) {
+        stays = staying.flatMap { records[$0]?.isLeaving == false && drawOrder.contains($0) ? $0 : nil }
+        for id in drawOrder where id != stays {
+            guard let record = records[id] else { continue }
+            records[id]?.foldsTo = spots[id] ?? CGVector(dx: record.current.dx, dy: record.current.dy)
+            retarget(id, at: time)
+            // One already on its way out goes as fast as the others: the
+            // level coming waits for the last of them.
+            if record.tier == nil, let response = quickSprings?.response(at: time) {
+                records[id]?.motion.hurry(at: time, response: response)
+            }
+        }
+    }
+
+    /// Whether nothing drawn shows any more: a fold's end.
+    var isFoldedAway: Bool {
+        drawOrder.allSatisfy { id in
+            guard id != stays, let now = records[id]?.current else { return true }
+            return now.scale * largestDiameter < 4 || now.opacity < 0.02
+        }
+    }
+
+    /// The next layout brings each face of a place out of its dot.
+    mutating func enterFromTheirPlaces() {
+        for (id, record) in records where record.place != nil && !isOnTheMap(record) { entrances[id] = .zero }
+    }
+
+    /// The fold is over: nothing is drawn but the face that stays, the
+    /// leavers are gone.
+    mutating func finishFold(at time: Double) {
+        for id in drawOrder where id != stays {
+            guard var record = records[id] else { continue }
+            guard !record.isLeaving else {
+                records[id] = nil
+                active.remove(id)
+                concealed.remove(id)
+                continue
+            }
+            record.tier = nil
+            record.foldsTo = nil
+            var gone = record.current
+            gone.scale = 0
+            record.motion.snap(gone, at: time)
+            record.current = gone
+            records[id] = record
+            active.remove(id)
+        }
+        drawOrder = stays.map { [$0] } ?? []
+        stays = nil
     }
 
     /// Where `record` springs to now.
     func goal(of record: MapFaceRecord) -> MapFaceMotion.Sample {
-        guard !record.isLeaving, let tier = record.tier else {
+        guard !record.isLeaving, record.foldsTo == nil, let tier = record.tier else {
             let now = record.current
+            let to = record.foldsTo ?? CGVector(dx: now.dx, dy: now.dy)
             return (reduceMotion
                 ? MapFaceMotion.Sample(dx: now.dx, dy: now.dy, scale: now.scale, opacity: 0, dot: now.dot)
-                : MapFaceMotion.Sample(dx: now.dx, dy: now.dy, scale: 0, opacity: 1, dot: now.dot)
+                : MapFaceMotion.Sample(dx: Double(to.dx), dy: Double(to.dy), scale: 0, opacity: 1, dot: now.dot)
             ).cornered(now.corner).aspected(now.aspect)
         }
         let showsFace = tier.isFace && record.hasPicture
@@ -656,13 +771,15 @@ struct MapFacesModel {
         guard goal != record.motion.target || !record.motion.isSettled(at: time) else { return }
         let entering = record.current.scale <= 0.001 || record.current.opacity <= 0.001
         if entering, record.tier != nil, !record.isLeaving {
-            // Enter at the slot: from nothing, where it will stand.
+            // Enter at the slot: from nothing, where it will stand — or out
+            // of the place it comes from (#3161).
+            let from = entrances[id] ?? CGVector(dx: goal.dx, dy: goal.dy)
             // At its shape (#2785): a top face never grows square, then turns.
-            let from = (reduceMotion
+            let nothing = (reduceMotion
                 ? MapFaceMotion.Sample(dx: goal.dx, dy: goal.dy, scale: goal.scale, opacity: 0, dot: goal.dot)
-                : MapFaceMotion.Sample(dx: goal.dx, dy: goal.dy, scale: 0, opacity: 1, dot: goal.dot)
+                : MapFaceMotion.Sample(dx: Double(from.dx), dy: Double(from.dy), scale: 0, opacity: 1, dot: goal.dot)
             ).aspected(goal.aspect)
-            record.motion.snap(from, at: time)
+            record.motion.snap(nothing, at: time)
         } else if reduceMotion {
             // A cross-fade: the place and size jump, the look fades.
             let jump = MapFaceMotion.Sample(
@@ -858,57 +975,5 @@ struct MapFacesModel {
         return MapFaceOutline(
             radius: radius, corner: short * (corner * (1 - sample.dot) + sample.dot), aspect: sample.aspect
         )
-    }
-
-    /// The smallest radius a tap reaches, in points: a 44-point target.
-    static let minimumHitRadius = 22.0
-
-    /// The face a tap at `point` lands on: the topmost face whose disc holds
-    /// it; else the nearest face or dot within a 44-point target. A dot is a
-    /// post with no room for its face: its tap opens the post as a face's
-    /// does (#2628, 2026-11-30), but a face beside it wins. A rounded square
-    /// (#2648) is hit anywhere inside it, its corners included.
-    static func hitTest(_ point: CGPoint, in slots: [MapFaceSlot]) -> String? {
-        let faces = slots.filter { !$0.isDot }
-        for slot in faces where slot.contains(point) {
-            return slot.id
-        }
-        var best: (id: String, distance: Double)?
-        for slot in faces {
-            let away = distance(slot.centre, point)
-            guard away <= max(slot.radius, minimumHitRadius) else { continue }
-            if best == nil || away < (best?.distance ?? .infinity) { best = (slot.id, away) }
-        }
-        if let best { return best.id }
-        for slot in slots where slot.isDot {
-            let away = distance(slot.centre, point)
-            guard away <= minimumHitRadius else { continue }
-            if best == nil || away < (best?.distance ?? .infinity) { best = (slot.id, away) }
-        }
-        return best?.id
-    }
-
-    private static func distance(_ lhs: CGPoint, _ rhs: CGPoint) -> Double {
-        Double(hypot(lhs.x - rhs.x, lhs.y - rhs.y))
-    }
-
-    /// The faces drawn by shape (#2648), as the HUD and the logs print them:
-    /// `shapes=c:…,s:…` (circle, rounded square).
-    var shapeCounts: [MapFaceShape: Int] {
-        var counts: [MapFaceShape: Int] = [:]
-        for record in records.values where isDrawn(record) && record.tier != nil && record.current.dot < 0.5 {
-            counts[record.shape, default: 0] += 1
-        }
-        return counts
-    }
-
-    /// What the HUD counts: faces and dots drawn, and how many move.
-    var counts: (faces: Int, dots: Int, moving: Int) {
-        var faces = 0
-        var dots = 0
-        for record in records.values where isDrawn(record) && record.tier != nil {
-            if record.current.dot < 0.5 { faces += 1 } else { dots += 1 }
-        }
-        return (faces, dots, active.count)
     }
 }

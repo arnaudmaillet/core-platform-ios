@@ -66,10 +66,10 @@ final class MapFacesScene {
     var onWorld: ((MapSpace.World) -> Void)?
 
     // Placement.
-    private var index = PlacementIndex.empty
-    private var dataVersion = 0
-    private(set) var indexVersion = -1
-    private var isIndexing = false
+    var index = PlacementIndex.empty
+    var dataVersion = 0
+    var indexVersion = -1
+    var isIndexing = false
     var lastRun: PlacementRun?
     /// The layout drawn: with the top three's discs (#2637).
     var lastLayout: PlacementLayout?
@@ -87,14 +87,15 @@ final class MapFacesScene {
     /// `PlacementFreeze`): none, the schedule lays the faces as the camera
     /// goes.
     var hold = PlacementHold()
-    /// Flowers the last layout dropped (#2863): drawn while their petals
-    /// glide home, by anchor.
-    var closingFlowers: [String: [String]] = [:]
+    /// The rings the last layout dropped (#2863), while they fade.
+    var closingFlowers: [String: MapClosingFlower] = [:]
+    /// The places the faces are drawn with (#3161, `MapFacesScene+Levels`).
+    var levels = MapFacesLevels()
     /// The flowers' dots drawn in the last frame: a tap's targets (#2863).
     var flowerDots: [MapFlowerShadows.Dot] = []
-    private var isPlacing = false
+    var isPlacing = false
     /// The map's bearing at the last pass.
-    private var layoutBearing = 0.0
+    var layoutBearing = 0.0
 
     // Pictures.
     private(set) var pictures: [String: MapFacePicture] = [:]
@@ -209,9 +210,8 @@ final class MapFacesScene {
     /// The screen's chrome, each frame grown by its margin (#2921):
     /// no face is laid on one (`PlacementProjection.keepOut`). Empty: none.
     var keepOut: [CGRect] = []
-    /// A face's land for the spread (#2822): its country's outline, so its
-    /// hidden posts never cross a border or stand on the sea. Nil: a face on
-    /// the sea spreads nothing.
+    /// A city's land for its ring (#2822, #3161): its country's outline, so
+    /// its faces never cross a border or stand on the sea.
     nonisolated static let spreadLand: @Sendable (CLLocationCoordinate2D) -> (@Sendable (CLLocationCoordinate2D) -> Bool)? = {
         anchor in
         guard let country = CountryAtlas.shared.country(containing: anchor) else { return nil }
@@ -219,13 +219,10 @@ final class MapFacesScene {
     }
     /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
     var textTiles = MapFacesTextTiles()
-    /// The places' names and the one count (#3103, `MapPlaceLabels`), and
-    /// the faces that stand for a whole city or country: each at its place's
-    /// centre or not at all (`PlacementClass.place`).
+    /// The places' names and the one count (#3103, `MapPlaceLabels`).
     var placeLabels = MapPlaceLabels()
     /// The size of the count under a face once heard: the canvas's answer.
     var heardLabelSize: ((String) -> CGSize?)?
-    private var placeFaces: Set<String> = []
     /// The text posts' faces: a post's picture is read before its record is
     /// made, which takes its bubble from here (`take`).
     private var bubbles: Set<String> = []
@@ -279,7 +276,6 @@ final class MapFacesScene {
             authors.marks[id] = nil
             textTiles.sources[id] = nil
             textTiles.tiles[id] = nil
-            placeFaces.remove(id)
             bubbles.remove(id)
         }
         dataChanged()
@@ -297,7 +293,6 @@ final class MapFacesScene {
             hold.touch([entry.id])
             dataChanged()
         }
-        if pin?.area != nil { placeFaces.insert(entry.id) } else { placeFaces.remove(entry.id) }
         // A text post is a bubble (#2925): its icon or its words' glyph.
         let isBubble = pin?.isText == true
         pictures[entry.id] = isBubble
@@ -347,12 +342,11 @@ final class MapFacesScene {
             guard let marker = Self.marker(from: feature) else { continue }
             // The layer's order (`MapboxMarkerFeature.sortKey`): open over
             // locked, then the most liked. `RadarPin` carries no friendship
-            // or date yet (#2627's backend check): every pin ranks as `rest`,
-            // under it the ones that stand for a whole place (#3103).
+            // or date yet (#2627's backend check): every pin ranks as `rest`.
             let isLocked = marker.rank < 1_000_000
             let isNew = model.upsert(
                 id: marker.id, coordinate: marker.coordinate,
-                priority: PlacementPriority(rank: placeFaces.contains(marker.id) ? .place : .rest, score: marker.rank),
+                priority: PlacementPriority(rank: .rest, score: marker.rank),
                 isLocked: isLocked,
                 shape: shapes[marker.id] ?? .circle
             )
@@ -440,6 +434,7 @@ final class MapFacesScene {
         #endif
         let now = CACurrentMediaTime()
         if atlasEpochChanged() { resetPictures() }
+        stepFold(at: now)
         schedulePlacement(frame, now: now)
         // The heard face grows away from the screen's edge (#2811).
         model.setEdgeShift(heardEdgeShift(frame), at: now)
@@ -509,7 +504,7 @@ final class MapFacesScene {
             || haloHandoff != nil || haloQuietFade != nil
             || haloFade.isMoving(shown: haloIsShown)
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading || marksMoving
-            || reticleHandover.morph != nil || placeLabels.isMoving
+            || reticleHandover.morph != nil || placeLabels.isMoving || levels.isFolding || !closingFlowers.isEmpty
     }
 
     /// The pace frames are asked for at: every display frame while
@@ -583,223 +578,6 @@ final class MapFacesScene {
         return frame
     }
 
-}
-
-// MARK: - Placement
-
-extension MapFacesScene {
-    func dataChanged() {
-        dataVersion += 1
-        rebuildIndex()
-        setNeedsFrame()
-    }
-
-    private func rebuildIndex() {
-        guard !isIndexing else { return }
-        isIndexing = true
-        let version = dataVersion
-        let candidates = model.records.values.filter { !$0.isLeaving }.map {
-            PlacementCandidate(
-                id: $0.id, anchor: MapPoint($0.coordinate), priority: $0.priority,
-                shape: $0.placementShape
-            )
-        }
-        Task { [weak self] in
-            let built = await PlacementOffMain.index(candidates)
-            guard let self else { return }
-            index = built
-            indexVersion = version
-            isIndexing = false
-            if dataVersion != version { rebuildIndex() }
-            setNeedsFrame()
-        }
-    }
-
-    private func schedulePlacement(_ frame: MapFacesFrame, now: Double) {
-        #if DEBUG
-        if debugTap?.holdsPasses == true { return }
-        #endif
-        guard indexVersion >= 0, !isPlacing, let host else { return }
-        let camera = PlacementCamera(
-            // A tilted camera shows more ground than the flat rect: up to
-            // the top's far edge (#2668).
-            zoom: frame.zoom, visible: frame.isPerspective ? frame.groundRect() ?? host.facesVisibleRect
-                : host.facesVisibleRect, isGlobe: frame.phase > 0,
-            isMoving: host.facesCameraIsMoving, time: now, isTilted: frame.isPerspective
-        )
-        // The top three lead (#2645).
-        let decision = PlacementSchedule.decide(
-            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: placedTops, config: model.placement,
-            clearsChrome: !keepOut.isEmpty
-        )
-        // The app moves the camera (#2863): no pass mid-animation, the
-        // focus through the lens, the hold lifted at rest when its layout no
-        // longer covers the view (`PlacementHold`).
-        switch hold.step(camera: camera, topIDs: placedTops, wantsPass: decision != .reuse) {
-        case .pass: return run(frame, camera: camera)
-        case .relens: return relens(frame, camera: camera)
-        case .hold: return
-        case .schedule: break
-        }
-        guard case .run = decision else {
-            // ⚠️ A TURN OF THE MAP MOVES THE ANCHORS, NOT THE OFFSETS: two
-            // faces pushed apart side by side would meet once the map turns
-            // a quarter. The schedule knows no bearing: a turn reruns the
-            // pass here, at the globe's 10 Hz, and once at rest.
-            if Self.turned(from: layoutBearing, to: frame.bearing),
-               now - (lastRun?.camera.time ?? 0) >= model.placement.globeInterval {
-                run(frame, camera: camera)
-            }
-            return
-        }
-        run(frame, camera: camera)
-    }
-
-    /// Whether the map turned enough since the last pass to rerun it.
-    nonisolated static func turned(from before: Double, to after: Double) -> Bool {
-        let delta = abs((after - before).truncatingRemainder(dividingBy: 360))
-        return min(delta, 360 - delta) > 1
-    }
-
-    private func run(_ frame: MapFacesFrame, camera: PlacementCamera) {
-        let region = camera.isGlobe
-            ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
-        lastRun = PlacementRun(camera: camera, region: region, dataVersion: indexVersion, topIDs: placedTops)
-        layoutBearing = frame.bearing
-        let snapshot = placementSnapshot(frame, camera: camera, region: region)
-        isPlacing = true
-        let tops = snapshot.topIDs
-        Task { [weak self] in
-            let started = CACurrentMediaTime()
-            let layouts = await PlacementOffMain.layouts(snapshot, picks: !camera.isMoving)
-            guard let self else { return }
-            renderer.stats.recordPlacement((CACurrentMediaTime() - started) * 1000)
-            isPlacing = false
-            laidLayout = layouts.laid
-            restingLayout = layouts.resting
-            pickableLayout = layouts.pickable
-            applyLayout(layouts.shown)
-            freeNavLaidOut(tops: tops)
-            // The app's move began while this pass ran: it holds this one.
-            hold.passLanded { heldLayout() }
-        }
-    }
-
-    /// `layout` drawn: the faces spring to it.
-    func applyLayout(_ layout: PlacementLayout) {
-        #if DEBUG
-        debugTap?.layoutWillApply(layout)
-        #endif
-        noteClosingFlowers(from: lastLayout, to: layout)
-        lastLayout = layout
-        model.apply(layout, at: CACurrentMediaTime())
-        requestPictures()
-        refreshSheets()
-        setNeedsFrame()
-        host?.facesDidLayOut()
-    }
-
-    /// What one pass reads for `camera` over `region`.
-    func placementSnapshot(
-        _ frame: MapFacesFrame, camera: PlacementCamera, region: MapRect
-    ) -> PlacementSnapshot {
-        // On the globe the region is the world: a face is placed only where
-        // the screen and its overscan see it, or the far edge of a zoomed
-        // globe would take the faces the screen shows; and wholly inside
-        // its disc (#2863, `PlacementProjection.Disc`). A tilted camera's
-        // region is the bounding box of a trapezoid (#2668): its corners off
-        // the screen must not take the faces' cap either.
-        let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
-            .insetBy(dx: -frame.width * model.placement.overscan, dy: -frame.height * model.placement.overscan)
-        let culls = camera.isGlobe || camera.isTilted
-        return PlacementSnapshot(
-            index: index, region: region,
-            // Each face at its size where it lands: smaller in the distance on
-            // a tilted camera (#2668), as the shader draws it.
-            projection: projection(frame, culling: culls ? screen : nil, disc: camera.isGlobe ? frame.globeDisc : nil),
-            // The heard face is placed first at its size (the three no
-            // longer a size, #2982), and the passes chain from the resting
-            // layout, without it.
-            topIDs: placedTops, previous: restingLayout ?? lastLayout, config: model.placement,
-            // A city's hidden posts around its face, at region zoom (#2822).
-            spread: PlacementSpread(
-                allowance: PlacementSpread.allowance(zoom: camera.zoom), memory: lastLayout?.spreadMemory ?? .empty,
-                freeArea: freeArea, land: Self.spreadLand
-            )
-        )
-    }
-
-    /// The camera's projection for one pass: each face at its size where it
-    /// lands, none past `culling` when given, none on the chrome (#2921).
-    private func projection(
-        _ frame: MapFacesFrame, culling: CGRect?, disc: PlacementProjection.Disc?
-    ) -> PlacementProjection {
-        var projection = PlacementProjection(placing: { anchor in
-            guard let placed = frame.placed(MapFaceAnchor(anchor.coordinate)) else { return nil }
-            guard culling?.contains(placed.point) ?? true else { return nil }
-            return PlacementProjection.Placed(point: placed.point, scale: placed.scale)
-        }, disc: disc)
-        projection.keepOut = keepOut
-        return projection
-    }
-}
-
-// MARK: - The hold
-
-extension MapFacesScene {
-    /// The app moves the camera (#2863, `PlacementFreeze`, the owner's
-    /// device 2026-12-13): the faces keep the layout they have — the same
-    /// faces on the same spots, sliding with the map — till the viewer moves
-    /// the map (`releaseLayout`). A pass under way: its layout is held once
-    /// it lands.
-    func holdLayout() {
-        hold.hold(placing: isPlacing) { heldLayout() }
-    }
-
-    /// The viewer moves the map, or changes what it shows (#2863): the hold
-    /// lifts, and the pass it held back runs at the next frame.
-    func releaseLayout() {
-        guard hold.isHeld || hold.waitsForPass else { return }
-        hold.release(lastTopIDs: lastRun?.topIDs)
-        setNeedsFrame()
-    }
-
-    /// At rest after the app moved the camera (#2921, the MVP): a held face
-    /// the move brought onto the chrome lifts the hold, and a pass lays the
-    /// faces clear of it.
-    func clearChromeAtRest(camera: CameraState) {
-        guard !keepOut.isEmpty, hold.isHeld, let slots = slots(camera: camera) else { return }
-        let onChrome = slots.contains { slot in !slot.isDot && keepOut.contains { $0.intersects(slot.frame) } }
-        if onChrome { releaseLayout() }
-    }
-
-    /// The last pass's layout, to hold. Not on the globe or a tilted camera,
-    /// where a move changes the screen distances.
-    func heldLayout() -> PlacementFreeze? {
-        guard let run = lastRun, let laid = laidLayout, let resting = restingLayout,
-              !run.camera.isGlobe, !run.camera.isTilted else { return nil }
-        return PlacementFreeze(
-            laid: laid, resting: resting, camera: run.camera, region: run.region, shownFor: run.topIDs
-        )
-    }
-
-    /// The held layout drawn for the three now: the focus grown, the faces
-    /// in its way pushed aside (`PlacementFreeze.layout`), off the main
-    /// thread.
-    private func relens(_ frame: MapFacesFrame, camera: PlacementCamera) {
-        guard let freeze = hold.freeze else { return }
-        let snapshot = placementSnapshot(frame, camera: camera, region: freeze.region)
-        let free = freeArea
-        isPlacing = true
-        Task { [weak self] in
-            let held = await PlacementOffMain.held(freeze, snapshot, freeArea: free)
-            guard let self else { return }
-            isPlacing = false
-            // Lifted meanwhile: the pass it owes draws instead.
-            guard hold.isHeld else { return setNeedsFrame() }
-            applyLayout(held)
-        }
-    }
 }
 
 // MARK: - Pictures

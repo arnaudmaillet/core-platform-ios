@@ -8,10 +8,9 @@ import Testing
 /// halo went, its neighbours moved, then it grew back with its halo — every
 /// half second, for ever).
 ///
-/// Zoomed out, every place's posts stand in a flower (#2822, #2863). The
-/// pick read the resting layout, which was the pass's flowers with no three
-/// but the bare pass without them once three were picked: with no three it
-/// found the petals and took three, with three it found none and took none.
+/// Zoomed out, every place's posts stand in a ring (#2863, #3161). The pick
+/// once read a layout the three had a part in: with no three it found the
+/// rings' faces and took three, with three it found none and took none.
 /// The pick now reads `PlacementRoomLayouts.pickable`, the same pass
 /// whatever the three; and the latch (`PlacementTopThree.Latch`) never lets
 /// a pick go back to a three it left before something real changes.
@@ -46,13 +45,13 @@ struct PlacementTopThreeLoopTests {
 
     /// One pass, as the faces' scene asks for it at rest.
     private static func layouts(
-        three: [String], memory: PlacementSpread.Memory, previous: PlacementLayout?
+        three: [String], previous: PlacementLayout?
     ) -> PlacementRoomLayouts {
         PlacementEngine.layouts(PlacementSnapshot(
             index: index, region: region,
             projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 1),
             topIDs: three, previous: previous, config: .default,
-            spread: PlacementSpread(allowance: 1, memory: memory, freeArea: freeArea)
+            rings: PlacementRings(byCloseness: true, memory: previous?.ringMemory ?? .empty), freeArea: freeArea
         ))
     }
 
@@ -72,8 +71,7 @@ struct PlacementTopThreeLoopTests {
     /// The map at rest with no three yet, its flowers laid and remembered:
     /// the launch's first rest.
     private static func firstRest() -> PlacementRoomLayouts {
-        let first = layouts(three: [], memory: .empty, previous: nil)
-        return layouts(three: [], memory: first.shown.spreadMemory, previous: first.resting)
+        layouts(three: [], previous: layouts(three: [], previous: nil).resting)
     }
 
     /// What the pick reads is the same pass whatever the three are: the
@@ -85,7 +83,7 @@ struct PlacementTopThreeLoopTests {
         #expect(before.count >= PlacementTopThree.count, "faces to pick from at rest: \(before.map(\.id))")
         let three = PlacementTopThree.pick(before, viewport: Self.freeArea, current: [])
         #expect(three.count == PlacementTopThree.count, "three: \(three)")
-        let boosted = Self.layouts(three: three, memory: rest.shown.spreadMemory, previous: rest.resting)
+        let boosted = Self.layouts(three: three, previous: rest.resting)
         let after = Self.candidates(boosted.pickable)
         #expect(
             after.map(\.id) == before.map(\.id), "with \(three): \(after.map(\.id)), with none: \(before.map(\.id))"
@@ -104,7 +102,7 @@ struct PlacementTopThreeLoopTests {
             let next = PlacementTopThree.pick(Self.candidates(rest.pickable), viewport: Self.freeArea, current: three)
             picks.append(next)
             three = next
-            rest = Self.layouts(three: three, memory: rest.shown.spreadMemory, previous: rest.resting)
+            rest = Self.layouts(three: three, previous: rest.resting)
         }
         #expect(picks.first?.count == PlacementTopThree.count, "picked: \(picks.first ?? [])")
         #expect(Set(picks).count == 1, "the three swung: \(picks.map { $0.joined(separator: ",") })")
@@ -115,7 +113,7 @@ struct PlacementTopThreeLoopTests {
         let moving = PlacementEngine.layouts(PlacementSnapshot(
             index: Self.index, region: Self.region,
             projection: .mercator(origin: MapPoint(x: 0, y: 0), pointsPerMapPoint: 1),
-            spread: PlacementSpread(allowance: 1, memory: .empty, freeArea: Self.freeArea)
+            rings: PlacementRings(byCloseness: true), freeArea: Self.freeArea
         ), picks: false)
         #expect(moving.pickable == nil)
     }

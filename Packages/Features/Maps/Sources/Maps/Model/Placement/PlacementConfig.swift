@@ -58,10 +58,6 @@ enum PlacementClass: Int, Sendable, CaseIterable, Comparable {
     case friend
     case recent
     case rest
-    /// A post that stands for its whole city or country (#3103): after every
-    /// post at a point, so one of those wins the spot — and at the place's
-    /// centre or not at all, never moved aside to a street it was not made in.
-    case place
 
     static func < (lhs: PlacementClass, rhs: PlacementClass) -> Bool { lhs.rawValue < rhs.rawValue }
 }
@@ -179,7 +175,7 @@ struct PlacementConfig: Sendable, Equatable {
         switch rank {
         case .friend: friendCeiling
         case .recent: recentCeiling
-        case .rest, .place: restCeiling
+        case .rest: restCeiling
         }
     }
 

@@ -33,11 +33,17 @@ struct PostPlaceScene: Equatable {
         return PostPlaceScene(region: MapRegion(center: centre, span: square(span(level))), point: point)
     }
 
+    /// The least a country is framed at, in degrees of latitude: past the
+    /// scale the MAP shows its posts at (`MapPlaceScale`, #3161), not the
+    /// server's, which sends them from much closer. Most of Europe's
+    /// countries are smaller than that.
+    static let countrySpan = MapPlaceScale.countryNamesSpan * 1.1
+
     /// A country's mainland, a little air round it, never closer than the
     /// scale its posts show at.
     static func region(of country: CountryAtlas.Country) -> MapRegion {
         let bounds = country.mainlandBounds
-        let high = max((bounds.maxLat - bounds.minLat) * 1.2, PostPlacePrecision.countryLatitudeSpan * 1.1)
+        let high = max((bounds.maxLat - bounds.minLat) * 1.2, countrySpan)
         let wide = (bounds.maxLon - bounds.minLon) * 1.2
         return MapRegion(
             center: CLLocationCoordinate2D(
@@ -56,7 +62,7 @@ struct PostPlaceScene: Equatable {
         case .precise: streetSpan
         case .neighbourhood: neighbourhoodSpan
         case .city: citySpan
-        case .country, .offMap: PostPlacePrecision.countryLatitudeSpan * 1.1
+        case .country, .offMap: countrySpan
         }
     }
 

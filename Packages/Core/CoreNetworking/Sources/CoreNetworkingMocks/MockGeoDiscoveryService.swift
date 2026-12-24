@@ -813,6 +813,12 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         (51.5074, -0.1278, 0.10), // London (city)
     ]
 
+    /// Amiens, a small city 115 km north of Paris (#3161): what gives way as
+    /// the map zooms out, where Lyon and Marseille never do. One Paris post in
+    /// `amiensShare` stands there, recent ones among them.
+    static let amiens = (lat: 49.8941, lng: 2.2958, jitter: 0.06)
+    static let amiensShare: UInt64 = 11
+
     /// Whether the corpus's post at `index` stands at an anchor rather than
     /// in Paris, once the hierarchy is spread.
     static func travels(_ index: Int) -> Bool { index % 3 == 2 }
@@ -848,6 +854,13 @@ public final class MockGeoDiscoveryService: @unchecked Sendable {
         let lngFraction = Double((hash >> 16) & 0xFF_FFFF) / 16777216.0
         if spreadsHierarchy, Self.travels(index) {
             let anchor = Self.hierarchyAnchors[(index / 3) % Self.hierarchyAnchors.count]
+            return (
+                anchor.lat + (latFraction * 2 - 1) * anchor.jitter,
+                anchor.lng + (lngFraction * 2 - 1) * anchor.jitter
+            )
+        }
+        if spreadsHierarchy, hash % Self.amiensShare == 0 {
+            let anchor = Self.amiens
             return (
                 anchor.lat + (latFraction * 2 - 1) * anchor.jitter,
                 anchor.lng + (lngFraction * 2 - 1) * anchor.jitter

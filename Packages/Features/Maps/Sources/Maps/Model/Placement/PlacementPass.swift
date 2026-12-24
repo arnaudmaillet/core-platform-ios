@@ -53,9 +53,9 @@ struct PlacementPass {
     let candidates: [PlacementCandidate]
     /// The top three's tiers, by slot.
     let topTiers: [Int: PlacementTier]
-    /// Whether the lens grows the focus (#2863, `PlacementLens`: the
-    /// flowers open): the pass then places it as any face, at its size, so
-    /// it lays the same with the focus as without.
+    /// Whether the lens grows the focus (#2863, `PlacementLens`: the posts
+    /// grouped by place, #3161): the pass then places it as any face, at its
+    /// size, so it lays the same with the focus as without.
     let lensesFocus: Bool
     /// The globe's disc on the screen (#2863): nothing stands past it. Nil
     /// on the flat map.
@@ -70,14 +70,6 @@ struct PlacementPass {
     private var previousTier: [Int8]
     private var previousOffset: [CGVector]
     var entries: [PlacementEntry] = []
-    /// What the spread laid out (#2822): the next pass's memory.
-    var spreadMemory = PlacementSpread.Memory.empty
-    /// The flowers laid this pass (#2863): each anchor's petals, the anchor
-    /// first, then the others by priority.
-    var laidFlowers: [String: [String]] = [:]
-    /// Each placed slot's footprint in the grid: a flower's anchor gives
-    /// its own up to the dot (#2863).
-    var footprints: [Int: Int] = [:]
     /// The exact circle tests this pass made (`PlacementEngine.measured`).
     var circleTests: Int { grid.circleTests }
     var faces = 0
@@ -95,16 +87,13 @@ struct PlacementPass {
         config = settings
         candidates = snapshot.index.candidates
         var tops: [Int: PlacementTier] = [:]
-        // The face a focused petal stood round keeps no top size (#2822);
-        // the others keep their ranks.
-        let demoted = snapshot.spread?.demoted(topIDs: snapshot.topIDs)
-        for (rank, id) in snapshot.topIDs.enumerated() where id != demoted {
+        for (rank, id) in snapshot.topIDs.enumerated() {
             guard let tier = PlacementTopThree.tier(rank: rank), let slot = snapshot.index.slot(of: id),
                   tops[slot] == nil else { continue }
             tops[slot] = tier
         }
         topTiers = tops
-        lensesFocus = snapshot.spread?.isOpen == true
+        lensesFocus = snapshot.rings != nil
         disc = snapshot.projection.disc
         keepOut = snapshot.projection.keepOut
         // By `ordinal`: `allCases` order.
@@ -179,7 +168,7 @@ struct PlacementPass {
     /// spiral nearest its last slot. False when the tier does not fit: it
     /// is then placed as a large face.
     private mutating func placeTop(slot: Int, at anchor: CGPoint, tier: PlacementTier) -> Bool {
-        let near = standsForAPlace(slot) ? .zero : previousOffset[slot]
+        let near = previousOffset[slot]
         if let kept = keptOrNudged(near, slot: slot, at: anchor, tier: tier) {
             commit(slot: slot, tier: tier, offset: kept, anchor: anchor)
             return true
@@ -212,12 +201,6 @@ struct PlacementPass {
         topTiers[slot] != nil
     }
 
-    /// Whether `slot` stands for a whole city or country (#3103): at the
-    /// place's centre or not at all.
-    func standsForAPlace(_ slot: Int) -> Bool {
-        candidates[slot].priority.rank == .place
-    }
-
     func ceiling(of slot: Int) -> PlacementTier {
         isFirst(slot) ? .large : config.ceiling(for: candidates[slot].priority.rank)
     }
@@ -228,7 +211,7 @@ struct PlacementPass {
     /// rather than jump elsewhere. False when not even a dot fits there.
     private mutating func placeKept(slot: Int, at anchor: CGPoint, tier: PlacementTier) -> Bool {
         let privileged = isFirst(slot)
-        let offset = standsForAPlace(slot) ? .zero : previousOffset[slot]
+        let offset = previousOffset[slot]
         var bigger = ceiling(of: slot)
         while bigger < tier {
             let clearance = config.spacing + config.promotionMargin * scaledRadius(slot: slot, tier: bigger)
@@ -268,7 +251,6 @@ struct PlacementPass {
             x: position.x, y: position.y, radius: radius, corner: corner, halves: halves, clearance: 0,
             crossGap: config.bubbleGap, skirt: skirt(slot: slot, tier: tier)
         ) else { return onGlobe(slot: slot, at: position, tier: tier) ? offset : nil }
-        guard !standsForAPlace(slot) else { return nil }
         let awayX = position.x - blocker.x
         let awayY = position.y - blocker.y
         let distance = (awayX * awayX + awayY * awayY).squareRoot()
@@ -315,13 +297,12 @@ struct PlacementPass {
             x: anchor.x, y: anchor.y, radius: radius - reach, corner: corner, halves: halves, clearance: clearance,
             crossGap: config.bubbleGap
         ) else { return false }
-        if near == .zero || standsForAPlace(slot) {
+        if near == .zero {
             // A new marker: its true point, then the spiral in order.
             if fits(slot: slot, anchor, .zero, tier: tier, clearance: clearance) {
                 commit(slot: slot, tier: tier, offset: .zero, anchor: anchor)
                 return true
             }
-            guard !standsForAPlace(slot) else { return false }
             for offset in spiral(of: tier)
             where fits(slot: slot, anchor, offset, tier: tier, clearance: clearance) {
                 commit(slot: slot, tier: tier, offset: offset, anchor: anchor)
@@ -365,7 +346,7 @@ struct PlacementPass {
         guard disc != nil || !chrome.isEmpty else { return true }
         let radius = scaledRadius(slot: slot, tier: tier)
         let half = halves(slot: slot, tier: tier) ?? (width: radius, height: radius)
-        let outline = PlacementSpread.Outline(
+        let outline = PlacementFlower.Outline(
             halfWidth: half.width, halfHeight: half.height,
             corner: corner(slot: slot, tier: tier) ?? min(half.width, half.height)
         )
@@ -424,7 +405,7 @@ struct PlacementPass {
     }
 
     mutating func commit(slot: Int, tier: PlacementTier, offset: CGVector, anchor: CGPoint) {
-        footprints[slot] = grid.insert(
+        grid.insert(
             x: anchor.x + offset.dx, y: anchor.y + offset.dy, radius: scaledRadius(slot: slot, tier: tier),
             corner: corner(slot: slot, tier: tier), halves: halves(slot: slot, tier: tier),
             skirt: skirt(slot: slot, tier: tier)

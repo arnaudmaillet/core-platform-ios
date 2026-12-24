@@ -39,7 +39,7 @@ extension MapboxCanvas {
     /// Nil for a face not on the map.
     func heardFaceFrame(of id: String) -> CGRect? {
         guard let record = faces.model.records[id] else { return nil }
-        let centre = map.point(for: record.coordinate)
+        let centre = map.point(for: record.drawnCoordinate)
         let shape = record.placementShape
         let radius = faces.model.placement.radius(of: .topFirst, shape: shape)
         let aspect = MapFacesModel.aspect(of: record, tier: .topFirst, showsFace: true)

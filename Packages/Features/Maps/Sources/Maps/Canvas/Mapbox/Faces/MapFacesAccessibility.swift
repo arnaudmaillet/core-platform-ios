@@ -13,13 +13,20 @@ enum MapFacesAccessibility {
 
     /// The items for `slots` (the layout model). `describe` names a face's
     /// marker: its label, hint and value; a face it cannot name is skipped.
+    /// `place` names the dot of a whole city or country (#3161): read on its
+    /// own, never counted with the posts' dots.
     static func items(
-        slots: [MapFaceSlot], describe: (String) -> (label: String, hint: String?, value: String?)?
+        slots: [MapFaceSlot], place: (String) -> String? = { _ in nil },
+        describe: (String) -> (label: String, hint: String?, value: String?)?
     ) -> [MapboxAccessibilitySpec.Item] {
         var items: [MapboxAccessibilitySpec.Item] = []
         var groups: [GroupKey: [MapFaceSlot]] = [:]
         for slot in slots {
             if slot.isDot {
+                if let words = place(slot.id) {
+                    items.append(dotsItem([slot], label: words))
+                    continue
+                }
                 let key = GroupKey(
                     column: Int((slot.centre.x / dotArea).rounded(.down)),
                     row: Int((slot.centre.y / dotArea).rounded(.down))
@@ -89,7 +96,7 @@ enum MapFacesAccessibility {
     }
 
     /// One group of dots: how many, where; activating it zooms in on them.
-    static func dotsItem(_ dots: [MapFaceSlot]) -> MapboxAccessibilitySpec.Item {
+    static func dotsItem(_ dots: [MapFaceSlot], label: String? = nil) -> MapboxAccessibilitySpec.Item {
         let minX = dots.map { $0.centre.x - CGFloat($0.radius) }.min() ?? 0
         let maxX = dots.map { $0.centre.x + CGFloat($0.radius) }.max() ?? 0
         let minY = dots.map { $0.centre.y - CGFloat($0.radius) }.min() ?? 0
@@ -101,7 +108,7 @@ enum MapFacesAccessibility {
         let size = CGSize(width: max(maxX - minX, minimumSide), height: max(maxY - minY, minimumSide))
         return MapboxAccessibilitySpec.Item(
             target: .dots(dots.map(\.id)), center: centre, size: size,
-            label: dots.count == 1 ? "1 more post here" : "\(dots.count) more posts here",
+            label: label ?? (dots.count == 1 ? "1 more post here" : "\(dots.count) more posts here"),
             hint: "Zooms in on them"
         )
     }
