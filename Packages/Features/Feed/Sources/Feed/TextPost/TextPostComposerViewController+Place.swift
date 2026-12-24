@@ -20,7 +20,12 @@ extension TextPostComposerViewController {
         plate.layer.cornerCurve = .continuous
         row.pin(to: plate)
         plate.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(plate)
+        // ⚠️ UNDER THE COMPOSER: its emote and @ suggestions ride just above the
+        // field, over this row, and a row drawn on top of them hid the people
+        // to mention (#3134). The composer passes on every touch that is not
+        // its own, so the row still answers to its taps.
+        panel.view.addSubview(plate)
+        panel.view.bringSubviewToFront(panel.composeBar)
         // On the composer's input row, riding it with the keyboard, and clear
         // of the page's visibility globe, which floats over that row's end.
         let restsOnRow = plate.bottomAnchor.constraint(

@@ -20,6 +20,10 @@ struct NotificationShowcaseTests {
         #expect(preview.excerpt == "What came back from the lab")
         #expect(preview.thumbnailURL == nil)
 
+        // A mention reads as its handle (#3134).
+        post.caption = "With [@ann.b](profile:prof-9)!"
+        #expect(NotificationsRepository.preview(of: post)?.excerpt == "With @ann.b!")
+
         // A card alone is still something to show.
         post.caption = ""
         #expect(NotificationsRepository.preview(of: post)?.embed == embed)

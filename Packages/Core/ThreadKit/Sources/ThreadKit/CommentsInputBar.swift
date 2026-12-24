@@ -1959,7 +1959,7 @@ public final class CommentsInputBar: UIView {
     }
 
     func sendTapped() {
-        let text = textView.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = written.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
         textView.plainText = ""
         textViewDidChange(textView)
@@ -1974,9 +1974,9 @@ public final class CommentsInputBar: UIView {
     /// restoration; routes through the delegate path so the toggle and
     /// the field height stay honest.
     public var draftText: String {
-        get { textView.plainText }
+        get { written }
         set {
-            textView.plainText = newValue
+            written = newValue
             textViewDidChange(textView)
         }
     }
@@ -2845,6 +2845,6 @@ extension CommentsInputBar: UITextViewDelegate {
         placeholderLabel.isHidden = textView.hasText
         updateFieldAction()
         updateFieldHeight(animated: true)
-        onTextChange?(self.textView.plainText)
+        onTextChange?(written)
     }
 }

@@ -181,10 +181,69 @@ struct EditPostTests {
     @Test func theLimitIsCountedAsTheServerCountsIt() async {
         let model = await loaded(served("old", attachments: [Self.attachment(1)]))
         model.type(String(repeating: "👨‍👩‍👧‍👦", count: 315))
-        #expect(model.remaining == EditPostViewModel.captionLimit - 315 * 7)
+        #expect(model.remaining == PostLimits.captionScalars - 315 * 7)
         #expect(!model.canSave)
-        model.type(String(repeating: "a", count: EditPostViewModel.captionLimit))
+        model.type(String(repeating: "a", count: PostLimits.captionScalars))
         #expect(model.canSave)
+    }
+
+    // MARK: - Mentions (#3134)
+
+    private static let ann = MentionedPerson(handle: "ann", profileID: ProfileID("prof-9"))
+
+    /// The people a post mentions stay mentioned when its words change, and
+    /// every screen reads their handles.
+    @Test func anEditKeepsWhomThePostMentions() async throws {
+        let entities = EntityStore()
+        let posts = served("With \(Self.ann.link)", attachments: [Self.attachment(1)])
+        let model = await loaded(posts, entities: entities)
+        let cell = NewPostCaptionCell(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
+        cell.configure(text: model.caption) { model.type($0) }
+        #expect(cell.text == "With @ann")
+        #expect(!model.hasChanges)
+
+        cell.field.plainText = "Still with @ann"
+        cell.textViewDidChange(cell.field)
+        #expect(model.caption == "Still with \(Self.ann.link)")
+        #expect(await model.save() == nil)
+        #expect(posts.state.withLock { $0.updates.last?.caption } == "Still with \(Self.ann.link)")
+        #expect(entities.post(PostID("p1"))?.captionEdit?.text == "Still with @ann")
+    }
+
+    /// A failed edit puts the handles back, not the links.
+    @Test func aFailedEditPutsTheHandlesBack() async {
+        let entities = EntityStore()
+        let posts = served("With \(Self.ann.link)", attachments: [Self.attachment(1)])
+        posts.state.withLock { $0.refusal = ConnectError(code: .unavailable, message: "down") }
+        let model = await loaded(posts, entities: entities)
+        model.type("Without anyone")
+        #expect(await model.save() != nil)
+        #expect(entities.post(PostID("p1"))?.captionEdit?.text == "With @ann")
+    }
+
+    /// The held copy reads a handle and names nobody: words typed over it
+    /// before the server answers take the post's own people.
+    @Test func wordsTypedOverTheHeldCopyKeepThePostsPeople() async {
+        let entities = EntityStore()
+        let author = AuthorSummary(id: ProfileID("me"), handle: "me", displayName: "Me", avatarURL: nil)
+        entities.upsert([FeedEntry(
+            post: Post(id: PostID("p1"), authorID: author.id, caption: "With @ann", attachments: [], publishedAt: Date()),
+            author: author
+        )])
+        let posts = served("With \(Self.ann.link)", attachments: [])
+        let model = EditPostViewModel(
+            id: PostID("p1"), editor: PostCaptionEditor(postClient: posts.client(), entities: entities)
+        )
+        model.start()
+        model.type("Still with @ann")
+        #expect(await settle { model.authorID != nil })
+        #expect(model.caption == "Still with \(Self.ann.link)")
+    }
+
+    /// The server counts the link, so the room left does too.
+    @Test func theRoomLeftCountsTheLinks() async {
+        let model = await loaded(served(Self.ann.link, attachments: [Self.attachment(1)]))
+        #expect(model.remaining == PostLimits.captionScalars - Self.ann.link.count)
     }
 
     // MARK: - Opening

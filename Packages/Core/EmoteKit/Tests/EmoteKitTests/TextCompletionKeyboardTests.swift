@@ -1,3 +1,4 @@
+import CoreModels
 import DesignSystem
 import Foundation
 import Testing
@@ -10,7 +11,7 @@ private actor FakeCompletions: TextCompletionProviding {
     func completions(for kind: TextEntity.Kind, prefix: String) async -> [TextCompletion] {
         asked.append((kind, prefix))
         switch kind {
-        case .mention: return [TextCompletion(kind: .mention, value: "kenji.dev", title: "Kenji Tanaka")]
+        case .mention: return [TextCompletion(kind: .mention, value: "kenji.dev", title: "Kenji Tanaka", profileID: "prof-3")]
         case .hashtag: return [TextCompletion(kind: .hashtag, value: "travel")]
         }
     }
@@ -55,6 +56,34 @@ struct TextCompletionKeyboardTests {
         #expect(textView.text == "ride with @kenji.dev ")
         #expect(textView.selectedRange.location == ("ride with @kenji.dev " as NSString).length)
         #expect(keyboard.completionTokens.isEmpty)
+    }
+
+    /// The person picked is the one the caption mentions (#3134): the field reads
+    /// their handle, the caption says who it is.
+    @Test func thePersonPickedIsMentionedInTheCaption() async {
+        let (textView, keyboard, _) = make()
+        type("ride with @ke", in: textView)
+        await settle(keyboard) { !keyboard.completionTokens.isEmpty }
+        keyboard.selectCompletion(at: 0)
+        #expect(textView.text == "ride with @kenji.dev ")
+        #expect(keyboard.caption == "ride with [@kenji.dev](profile:prof-3) ")
+    }
+
+    /// A caption taken up again reads as it was written and still names the
+    /// same people; shown twice, it leaves the caret where it was.
+    @Test func aCaptionShownReadsItsHandlesAndKeepsItsPeople() {
+        let (textView, keyboard, _) = make()
+        let caption = "With [@ann](profile:prof-9), always"
+        keyboard.show(caption: caption)
+        #expect(textView.text == "With @ann, always")
+        #expect(keyboard.caption == caption)
+
+        textView.selectedRange = NSRange(location: 2, length: 0)
+        keyboard.show(caption: caption)
+        #expect(textView.selectedRange.location == 2)
+
+        keyboard.show(caption: "@ann again")
+        #expect(keyboard.caption == "@ann again", "the person of another caption")
     }
 
     @Test func aTagBeingTypedIsCompleted() async {

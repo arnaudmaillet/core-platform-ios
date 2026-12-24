@@ -28,6 +28,12 @@ struct ProfileVoicePostTests {
         #expect(HydratedPost(view: silent).post.voice == nil)
     }
 
+    @Test func aMentionReadsAsItsHandleOnATile() {
+        var view = Post_V1_PostView()
+        view.caption = "With [@ann.b](profile:prof-9)!"
+        #expect(HydratedPost(view: view).post.caption == "With @ann.b!")
+    }
+
     @Test func theDiskTierKeepsTheVoice() throws {
         var tile = GalleryPost(id: PostID("p"), kind: .text, isRepost: false, pages: [], caption: "", publishedAtMS: 1)
         tile.voice = voice

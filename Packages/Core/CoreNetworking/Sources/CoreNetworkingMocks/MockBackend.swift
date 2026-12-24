@@ -175,8 +175,7 @@ public struct MockBackend: Sendable {
         MockMediaService(store: blobStore).register(on: bff)
         // A post mentioning someone outside their "Who Can Mention" is
         // refused (#397), as a comment outside "Who Can Comment" is.
-        MockPostAuthoringService(store: postStore, areas: placeAreas, mayMention: { author, handle in
-            guard let target = socialServices.profileID(forHandle: handle), target != author else { return true }
+        MockPostAuthoringService(store: postStore, areas: placeAreas, mayMention: { author, target in
             switch socialServices.mentionAudience(of: target) {
             case .noOne: return false
             case .followers: return socialGraph.isFollowing(author, target)

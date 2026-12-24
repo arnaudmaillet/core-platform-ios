@@ -35,6 +35,7 @@ full functionality.
 | 25 | `notification.v1`: no FOLLOW kind, no per-row read, no comment text | Notifications drawer — no "started following you / Follow back" rows; opening marks ALL read | Medium |
 | 26 | `counter.v1` has no PLACE entity; profile-scoped LIKE unverified on the fleet | Place page "Likes" total is a client-side sum; profile header "Likes" column hidden wherever the projection is absent | Low |
 | 27 | No "popular posts for a sound" ranking, and no rule for when a sound has one | Sound sheet's Popular row (mock only: a sound of 10+ posts, ranked by views + 10 × likes) | Medium |
+| 28 | A post with one photo is refused, and so is a clip over 15 s in a carousel that says its length (backend#1017) | Publishing one photo against a real server; editing a carousel with a long clip | **High** |
 
 ---
 
@@ -956,6 +957,31 @@ server's threshold), or a `sort` on `GetAudioFeed` (`RECENT` / `POPULAR`) plus
 a `has_popular` (or the threshold) on the first page — so the rule lives in
 one place, server-side. A total post count for the sound on the first page
 would also replace the client's count of what it has loaded ("23 posts").
+
+---
+
+## 28. A single photo is refused; a long clip in a carousel is only taken unsaid
+
+**Status: asked in arnaudmaillet/core-platform-backend#1017 (2026-12-23), open.
+The mock is kinder than the server in both cases, on purpose, and says so
+(`MockPostRules`).**
+
+**One photo.** The server refuses a carousel under two items (PST-2001) and has
+no other kind for a photo. The app sends a single photo as a carousel
+(`PostRules.singlePhotoKind`, one line), which the mock accepts and the server
+refuses: **until #1017 is answered, one photo cannot be published against a real
+server.** We need a post with one photo to be accepted, and to read back as a
+photo.
+
+**A long clip.** The app has no limit on a clip's length, and the owner chose
+(2026-12-23) to have the server take long clips in a carousel. Read in its source:
+a carousel's clip over 15 seconds is refused (PST-2003) when the request says its
+length. `CreatePost` from the app doesn't say it, so a new post goes through
+today; an edited post sends back what the server stored, length included.
+
+The other rules (2 to 10 items, a video's still, a size above zero, 2,200
+characters, 20 mentions) are the server's own in the app and in the mock, and a
+test compares the two (`PostRulesTests`).
 
 ---
 

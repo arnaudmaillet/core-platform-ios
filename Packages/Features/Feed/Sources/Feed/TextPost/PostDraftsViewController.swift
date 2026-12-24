@@ -142,7 +142,7 @@ final class PostDraftsViewController: UIViewController {
         switch entry {
         case .text(let id):
             guard let draft = store.draft(id) else { return nil }
-            content.text = draft.text.isEmpty ? "Voice post" : draft.text
+            content.text = draft.text.isEmpty ? "Voice post" : MentionText.shown(draft.text)
             content.secondaryText = Self.secondLine(for: draft, saved: Self.date(draft.updatedAtMS))
             let symbol: AppSymbol = draft.voice == nil ? .alignLeft : .mic
             content.image = symbol.image(role: .mark)

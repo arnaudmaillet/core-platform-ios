@@ -31,6 +31,8 @@ public final class MockPostStore: @unchecked Sendable {
         var sound: PostSoundReference? = nil
         /// A collection's pages after the first, in the author's order.
         var extraMedia: [(url: String, width: Int, height: Int)] = []
+        /// The kind it was created as, which is what every read says it is.
+        var kind = Post_V1_PostKind.unspecified
 
         /// What the post's pin wears: its poster, else its picture; empty for
         /// a text post.
@@ -114,7 +116,7 @@ public final class MockPostStore: @unchecked Sendable {
         profileID: String, caption: String, media: (url: String, width: Int, height: Int)?,
         thumbnailURL: String = "", voice: PostVoice? = nil, embed: PostEmbed? = nil, place: PostPlacePoint? = nil,
         sound: PostSoundReference? = nil, extraMedia: [(url: String, width: Int, height: Int)] = [],
-        idempotencyKey: String = ""
+        kind: Post_V1_PostKind = .unspecified, idempotencyKey: String = ""
     ) -> String {
         lock.withLock {
             let nowMS = Int64(Date().timeIntervalSince1970 * 1000)
@@ -126,7 +128,8 @@ public final class MockPostStore: @unchecked Sendable {
             drafts[postID] = DraftRecord(
                 postID: postID, profileID: profileID, caption: caption,
                 media: media, createdAtMS: nowMS, published: false, voice: voice,
-                embed: embed, thumbnailURL: thumbnailURL, place: place, sound: sound, extraMedia: extraMedia
+                embed: embed, thumbnailURL: thumbnailURL, place: place, sound: sound, extraMedia: extraMedia,
+                kind: kind
             )
             if !idempotencyKey.isEmpty { keyed[scope] = (postID, nowMS) }
             return postID
@@ -191,10 +194,10 @@ public final class MockPostStore: @unchecked Sendable {
 
 /// Fake of the post.v1 authoring path (CreatePost draft → PublishPost).
 public final class MockPostAuthoringService: @unchecked Sendable {
-    /// Whether `author` may mention the profile a handle names (backend
-    /// #656): a post mentioning anyone who doesn't take it is refused
-    /// (PST-1009) and nothing is stored.
-    let mayMention: @Sendable (_ author: String, _ handle: String) -> Bool
+    /// Whether `author` may mention `profileID` (backend #656): a post
+    /// mentioning anyone who doesn't take it is refused (PST-1009) and nothing
+    /// is stored.
+    let mayMention: @Sendable (_ author: String, _ profileID: String) -> Bool
     /// Whether `author` may use the sound `audioID` names (backend #669): a
     /// refusal is PST-1008, and nothing is stored.
     private let mayUseSound: @Sendable (_ author: String, _ audioID: String) -> Bool
@@ -211,7 +214,7 @@ public final class MockPostAuthoringService: @unchecked Sendable {
 
     public init(
         store: MockPostStore, areas: PostPlaceAreas = MockWorldSeed.placeAreas,
-        mayMention: @escaping @Sendable (_ author: String, _ handle: String) -> Bool,
+        mayMention: @escaping @Sendable (_ author: String, _ profileID: String) -> Bool,
         mayUseSound: @escaping @Sendable (_ author: String, _ audioID: String) -> Bool = { _, _ in true },
         storedPost: @escaping @Sendable (String) -> Post_V1_PostView? = { _ in nil }
     ) {
@@ -238,8 +241,10 @@ public final class MockPostAuthoringService: @unchecked Sendable {
         guard !request.profileID.isEmpty else {
             return .failure(ConnectError(code: .invalidArgument, message: "profile_id required"))
         }
-        if let refused = Self.mentionedHandles(in: request.caption).first(where: { !mayMention(request.profileID, $0) }) {
-            return .failure(ConnectError(code: .permissionDenied, message: "PST-1009: @\(refused) doesn't allow mentions from you"))
+        if let refused = refusal(
+            kind: request.kind, caption: request.caption, attachments: request.attachments, author: request.profileID
+        ) {
+            return .failure(refused)
         }
         let sound = request.hasAudioRef ? PostSoundWire.reference(from: request.audioRef) : nil
         if let sound, !mayUseSound(request.profileID, sound.id) {
@@ -264,7 +269,8 @@ public final class MockPostAuthoringService: @unchecked Sendable {
                 latitude: request.location.lat, longitude: request.location.lng,
                 at: PostPlaceWire.level(in: request) ?? .standard
             ) : nil,
-            sound: sound, extraMedia: Array(pages.dropFirst()), idempotencyKey: request.idempotencyKey
+            sound: sound, extraMedia: Array(pages.dropFirst()), kind: request.kind,
+            idempotencyKey: request.idempotencyKey
         )
 
         var response = Post_V1_CreatePostResponse()
@@ -273,18 +279,17 @@ public final class MockPostAuthoringService: @unchecked Sendable {
         return .success(response)
     }
 
-    /// The `@handle`s in a caption, without the `@`.
-    public static func mentionedHandles(in caption: String) -> [String] {
-        var handles: [String] = []
-        var scanner = caption[...]
-        while let at = scanner.firstIndex(of: "@") {
-            let rest = caption[caption.index(after: at)...]
-            let handle = rest.prefix { $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" }
-            let trimmed = handle.hasSuffix(".") ? String(handle.dropLast()) : String(handle)
-            if !trimmed.isEmpty { handles.append(trimmed) }
-            scanner = rest
+    /// Why the server refuses this caption and these attachments, on a new post
+    /// and on an edit alike; nil when it takes them.
+    func refusal(
+        kind: Post_V1_PostKind, caption: String, attachments: [Post_V1_MediaAttachmentInput], author: String
+    ) -> ConnectError? {
+        if let refused = MockPostRules.refusal(kind: kind, caption: caption, attachments: attachments, author: author) {
+            return refused
         }
-        return handles
+        let mentioned = MockPostRules.mentionedProfiles(in: caption).filter { $0 != author }
+        guard let refused = mentioned.first(where: { !mayMention(author, $0) }) else { return nil }
+        return ConnectError(code: .permissionDenied, message: "PST-1009: \(refused) doesn't allow mentions from you")
     }
 
     private func publishPost(_ request: Post_V1_PublishPostRequest) -> Result<Post_V1_CommandResponse, ConnectError> {

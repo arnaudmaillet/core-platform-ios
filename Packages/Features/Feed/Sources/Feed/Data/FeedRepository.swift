@@ -596,7 +596,7 @@ public actor FeedRepository: FeedProviding {
         Post(
             id: PostID(view.postID),
             authorID: ProfileID(view.profileID),
-            caption: view.caption,
+            caption: MentionText.shown(view.caption),
             attachments: view.attachments.map { attachment in
                 MediaAttachment(
                     url: URL(string: attachment.cdnURL),

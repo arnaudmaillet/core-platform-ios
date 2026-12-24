@@ -8,7 +8,7 @@ import UIKit
 /// will publish in — the first of them being the cover.
 ///
 /// A scroll view of image views rather than a second collection view: the count
-/// is capped at twenty, none of it is reused, and a nested collection view here
+/// is capped at ten, none of it is reused, and a nested collection view here
 /// would buy recycling nobody needs at the price of another data source.
 ///
 /// ⚠️ **NO CARD BEHIND IT.** This strip is the subject of its section, not a row
@@ -79,9 +79,9 @@ final class NewPostMediaCell: UICollectionViewListCell {
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
 
     /// ⚠️ **ONE SURFACE, BUILT ONCE AND MOVED — NOT ONE PER TILE.** The strip
-    /// holds up to twenty tiles and the screen plays exactly one of them (see
+    /// holds up to ten tiles and the screen plays exactly one of them (see
     /// `NewPostViewController.playCover`), so a surface per tile would be
-    /// nineteen `VideoRenderView`s that never receive a frame. Built here rather
+    /// nine `VideoRenderView`s that never receive a frame. Built here rather
     /// than made on demand because it is handed to a player: a surface minted
     /// inside `videoSurface(over:)` would be a new object on every cover change,
     /// and the screen's "am I already playing this?" guard compares identity.
@@ -933,7 +933,7 @@ final class NewPostCaptionCell: UICollectionViewListCell {
     }
 
     /// Plays its emotes in place while composing (#699); read and written
-    /// through `plainText`, the emoji and `:code:`s that are posted.
+    /// through `emotes`, as the caption is sent: mention links included (#3134).
     let field = EmoteTextView()
     let placeholder = UILabel()
     /// The emote panel and the inline `:query` strip. Its smiley sits in the
@@ -990,7 +990,7 @@ final class NewPostCaptionCell: UICollectionViewListCell {
 
     func configure(text: String, onChange: @escaping (String) -> Void) {
         self.onChange = onChange
-        if field.plainText != text { field.plainText = text }
+        emotes.show(caption: text)
         placeholder.isHidden = field.hasText
         resize()
     }
@@ -1053,7 +1053,7 @@ extension NewPostCaptionCell: UITextViewDelegate {
     func textViewDidChange(_ textView: UITextView) {
         placeholder.isHidden = textView.hasText
         resize()
-        onChange?(field.plainText)
+        onChange?(emotes.caption)
         keepCaretVisible()
     }
 

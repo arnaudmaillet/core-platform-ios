@@ -60,6 +60,22 @@ struct MediaPickerSelectionTests {
         #expect(selection.order(of: "one-too-many") == nil)
     }
 
+    /// A draft from before the limit (#3134): every picture is still chosen, so
+    /// none is lost unsaid, and only taking some out makes room.
+    @Test func aDraftHoldingMoreComesBackWhole() {
+        let ids = (0..<MediaPickerSelection.limit + 4).map { "item-\($0)" }
+        var selection = MediaPickerSelection(restoring: ids + ["item-0"])
+        #expect(selection.ids == ids)
+        #expect(selection.toggle("another") == .refused)
+        for id in ids.prefix(5) { selection.remove(id) }
+        #expect(selection.toggle("another") == .added(order: MediaPickerSelection.limit))
+    }
+
+    @Test func aConversationTakesMoreAtOnceThanAPost() {
+        let selection = MediaPickerSelection(limit: MediaPickerSelection.messageLimit)
+        #expect(selection.limit == 20 && MediaPickerSelection.limit == 10)
+    }
+
     @Test func aFinishedDragTakesTheOrderItLeftBehind() {
         var selection = MediaPickerSelection()
         for id in ["a", "b", "c"] { selection.toggle(id) }

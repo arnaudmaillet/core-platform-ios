@@ -1,3 +1,4 @@
+import CoreModels
 import Foundation
 
 /// The ordered selection behind the grid's numbers and the tray's thumbnails.
@@ -6,23 +7,32 @@ import Foundation
 /// numbering does when an item in the middle is dropped, and what happens at the
 /// cap — should not need a window, a collection view or a photo library to ask.
 struct MediaPickerSelection: Equatable {
-    /// Twenty, a product decision rather than a contract limit: `post.v1`
-    /// carries an array of attachments and a `carousel` kind, and since
-    /// 2026-09-12 `PostComposing.publish(media:caption:as:)` takes `[ComposeMedia]`
-    /// and uploads them in order, so a full selection reaches the wire.
-    ///
-    /// Photos and videos alike: `MediaLibraryReading.videoFile(for:)` gives a
-    /// chosen clip a file to upload, so a mixed selection of twenty reaches the
-    /// wire whole. What a video still cannot carry is this flow's EDITS — crop,
-    /// straighten and filters are `UIImage`-to-`UIImage`
-    /// (`dev/IOS_VIDEO_CAPTURE_UPLOAD.md` §5 P4).
-    static let limit = 20
+    /// What a post holds, photos and videos alike (`PostLimits`).
+    static let limit = PostLimits.items
+    /// What is sent at once in a conversation: each item is a message of its
+    /// own there, so no post's limit applies.
+    static let messageLimit = 20
 
+    let limit: Int
     private(set) var ids: [String] = []
+
+    init(limit: Int = Self.limit) {
+        self.limit = limit
+    }
+
+    /// What was chosen earlier, whole: a draft from before the limit can hold
+    /// more, and dropping the rest unsaid would lose the author's pictures.
+    /// Nothing can be added to it, and it goes no further until it fits
+    /// (`UIViewController.refusesToGoOn(with:)`).
+    init(restoring ids: [String]) {
+        self.init()
+        var seen: Set<String> = []
+        self.ids = ids.filter { seen.insert($0).inserted }
+    }
 
     var isEmpty: Bool { ids.isEmpty }
     var count: Int { ids.count }
-    var isFull: Bool { ids.count >= Self.limit }
+    var isFull: Bool { ids.count >= limit }
 
     /// 1-based — the number the grid stamps on a chosen cell. Nil when the item
     /// is not chosen.

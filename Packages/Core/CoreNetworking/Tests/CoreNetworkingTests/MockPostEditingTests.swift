@@ -16,7 +16,7 @@ struct MockPostEditingTests {
         let social = MockSocialServices(postStore: store)
         social.register(on: bff)
         MockPostAuthoringService(
-            store: store, mayMention: { _, handle in handle != "no.mentions" },
+            store: store, mayMention: { _, profile in profile != "prof-closed" },
             storedPost: { social.storedPost($0) }
         ).register(on: bff)
         return Post_V1_PostServiceClient(
@@ -100,7 +100,7 @@ struct MockPostEditingTests {
         )
         #expect(stranger.error?.code == .permissionDenied)
         let refused = await client.updatePost(
-            request: update(post, caption: "hi @no.mentions", attachments: inputs(post), as: viewer), headers: [:]
+            request: update(post, caption: "hi [@closed](profile:prof-closed)", attachments: inputs(post), as: viewer), headers: [:]
         )
         #expect(refused.error?.message?.contains("PST-1009") == true)
     }

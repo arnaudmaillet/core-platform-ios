@@ -19,6 +19,8 @@ public struct EditedPostFace: Sendable, Equatable {
         case showcase
     }
 
+    /// As the server keeps it, its mentions as links (`MentionText`); the
+    /// app's own copy reads `@handle`.
     public let caption: String
     public let content: Content
     /// The first photo, or the first video's still.
@@ -123,7 +125,7 @@ public struct PostCaptionEditor: PostCaptionEditing {
     }
 
     public func save(_ caption: String, of post: EditablePost) async throws {
-        entities.editCaption(caption, of: post.id)
+        entities.editCaption(MentionText.shown(caption), of: post.id)
         var request = Post_V1_UpdatePostRequest()
         request.postID = post.id.rawValue
         request.profileID = post.authorID.rawValue
@@ -131,7 +133,7 @@ public struct PostCaptionEditor: PostCaptionEditing {
         request.attachments = post.attachments
         let response = await postClient.updatePost(request: request, headers: [:])
         guard let error = response.error else { return }
-        entities.revertCaption(to: post.face.caption, of: post.id)
+        entities.revertCaption(to: MentionText.shown(post.face.caption), of: post.id)
         throw Self.failure(error.message, NetworkFailure.of(error))
     }
 

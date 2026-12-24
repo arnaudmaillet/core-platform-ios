@@ -545,9 +545,9 @@ final class PostDetailViewController: UIViewController {
     /// The composer of a post that does not exist yet: it says what it does,
     /// it publishes.
     private func configureDraft() {
-        // Not a post's comments yet: no voice comment. A draft that publishes
-        // voices declares a voice post's (`TextPostComposerViewController`).
+        // No voice comment yet: a draft that publishes voices declares its own.
         composeBar.configuration.voice = .none
+        composeBar.configuration.writesCaption = true
         composeBar.defaultPlaceholder = "Write your post…"
         composeBar.sendAccessibilityLabel = "Publish post"
     }
@@ -558,9 +558,9 @@ final class PostDetailViewController: UIViewController {
     /// post's sound in the rail slot.
     private func becomePublished(_ entry: FeedEntry) {
         // The draft's voice post goes with the draft. Its recorder stays the
-        // page's (`TextPostComposerViewController`): the page just published
-        // takes no voice comment — opened again, it does (#2309).
+        // page's: just published, it takes no voice comment (#2309).
         composeBar.configuration.voice = .none
+        composeBar.configuration.writesCaption = false
         composeBar.defaultPlaceholder = nil
         composeBar.sendAccessibilityLabel = nil
         composeBar.visibilityMenu = nil

@@ -1,3 +1,4 @@
+import CoreModels
 import DesignSystem
 import UIKit
 
@@ -90,6 +91,9 @@ public final class EmoteKeyboard: NSObject {
     /// In every host the text view sits inside the anchor, so the text view
     /// leaving the window means the anchor has left too.
     nonisolated(unsafe) private let windowWatch: WindowExitWatch
+
+    /// Whom the field's `@handle`s name, as far as this field was told.
+    private var mentions = MentionDraft()
 
     /// Whether `@` and `#` complete. On by default.
     public var completesTextEntities = true
@@ -662,7 +666,27 @@ public final class EmoteKeyboard: NSObject {
     private func acceptCompletion(_ completion: TextCompletion) {
         guard let token = typedToken() else { return }
         hideCompletions()
+        // Before the text changes: whoever hears of the change asks for the
+        // caption, link included.
+        if completion.kind == .mention, let id = completion.profileID {
+            mentions.pick(handle: completion.value, profileID: ProfileID(id))
+        }
         replace(token.range, with: completion.token + " ")
+    }
+
+    // MARK: - The caption
+
+    /// The field's words as a post's caption is sent and kept: the people
+    /// picked from the suggestions are the server's mention links (#3134).
+    public var caption: String { mentions.caption(for: plainText) }
+
+    /// Shows `caption` in the field, its links as `@handle`s, and keeps whom
+    /// they name. A field that already reads so is left alone, caret and all.
+    public func show(caption: String) {
+        let shown = MentionText.shown(caption)
+        guard shown != plainText else { return mentions.adopt(caption) }
+        mentions = MentionDraft(caption: caption)
+        if let emoteField { emoteField.plainText = shown } else { textView?.text = shown }
     }
 
     // MARK: - Test seams

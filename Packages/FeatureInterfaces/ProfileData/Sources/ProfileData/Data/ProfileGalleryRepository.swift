@@ -374,7 +374,7 @@ package struct HydratedPost {
                     assetID: attachment.assetID.isEmpty ? nil : attachment.assetID
                 )
             },
-            caption: view.caption,
+            caption: MentionText.shown(view.caption),
             publishedAtMS: view.publishedAtMs
         )
         // A text post's voice (#2206): the tile stays `.text`.

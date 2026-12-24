@@ -11,16 +11,11 @@ struct PostEdit {
 }
 
 /// `post.v1.UpdatePost` (#3109), with the rules read in the service's source
-/// (2026-12-22): the author alone, at most 2,200 Unicode scalars, every
-/// mentioned person's "Who Can Mention" again, and the attachments REPLACED by
-/// the request's — an empty list refused for a carousel (PST-2001) and erasing a
-/// single video.
-///
-/// ⚠️ ONE PLACE KINDER THAN THE FLEET: a carousel of ONE picture is accepted.
-/// The app publishes a single photo as a carousel, and the mock serves it so.
+/// (2026-12-22): the author alone, a new post's rules again (`MockPostRules`),
+/// every mentioned person's "Who Can Mention" included, and the attachments
+/// REPLACED by the request's — an empty list refused for a carousel (PST-2001)
+/// and erasing a single video.
 extension MockPostAuthoringService {
-    static let captionLimit = 2_200
-
     func updatePost(_ request: Post_V1_UpdatePostRequest) -> Result<Post_V1_CommandResponse, ConnectError> {
         guard let post = storedPost(request.postID) ?? authoredPost(request.postID) else {
             return .failure(ConnectError(code: .notFound, message: "PST-1001: post \(request.postID) not found"))
@@ -28,17 +23,10 @@ extension MockPostAuthoringService {
         guard post.profileID == request.profileID else {
             return .failure(ConnectError(code: .permissionDenied, message: "PST-1005: not the author"))
         }
-        guard request.caption.unicodeScalars.count <= Self.captionLimit else {
-            return .failure(ConnectError(code: .invalidArgument, message: "PST-9001: caption too long"))
-        }
-        let refused = Self.mentionedHandles(in: request.caption).first { !mayMention(request.profileID, $0) }
-        if let refused {
-            return .failure(ConnectError(
-                code: .permissionDenied, message: "PST-1009: @\(refused) doesn't allow mentions from you"
-            ))
-        }
-        if post.kind == .carousel, request.attachments.isEmpty {
-            return .failure(ConnectError(code: .failedPrecondition, message: "PST-2001: a carousel needs its items"))
+        if let refused = refusal(
+            kind: post.kind, caption: request.caption, attachments: request.attachments, author: request.profileID
+        ) {
+            return .failure(refused)
         }
         store.setEdit(
             PostEdit(
@@ -58,7 +46,7 @@ extension MockPostAuthoringService {
         var view = Post_V1_PostView()
         view.postID = record.postID
         view.profileID = record.profileID
-        view.kind = record.media == nil ? .textOnly : .carousel
+        view.kind = record.kind
         return view
     }
 }

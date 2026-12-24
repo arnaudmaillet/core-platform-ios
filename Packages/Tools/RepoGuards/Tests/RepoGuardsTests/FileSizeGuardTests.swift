@@ -25,7 +25,7 @@ struct FileSizeGuardTests {
         "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1261,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockEngagementServices.swift": 1114,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialDataset.swift": 1166,
-        "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialServices.swift": 1330,
+        "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialServices.swift": 1327,
         "Packages/Core/CoreStorage/Sources/CoreStorage/WalletStore.swift": 1430,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/AppButton.swift": 1383,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/HeroBannerFade.swift": 1365,

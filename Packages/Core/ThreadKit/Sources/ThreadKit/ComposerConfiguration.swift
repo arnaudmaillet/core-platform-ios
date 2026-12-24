@@ -102,6 +102,11 @@ public struct ComposerConfiguration {
     public typealias Ground = PlaceholderInk.Ground
 
     public var voice: Voice
+    /// Whether what is written is a post's caption, the text post's own page
+    /// before it is out: the people picked in it leave as mention links
+    /// (#3134). A comment's words and a message's stay plain text: the server
+    /// reads mentions in captions only.
+    public var writesCaption = false
     /// What the composer stands on: a page by default.
     public var ground: Ground = .page
     /// The ORDERED list of what the reader can attach from the row: one

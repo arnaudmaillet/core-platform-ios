@@ -1,5 +1,6 @@
 import CoreModels
 import CoreNetworking
+import EmoteKit
 import Foundation
 
 /// The edit sheet's state (#3109): the words as they are and as they were,
@@ -15,9 +16,6 @@ final class EditPostViewModel {
         case saving
     }
 
-    /// The server's own ceiling, counted as it counts: Unicode scalars, not
-    /// the characters a reader sees (an emoji can be several).
-    static let captionLimit = 2_200
     /// The room left from which the sheet says it.
     static let remainingShownFrom = 100
 
@@ -25,7 +23,8 @@ final class EditPostViewModel {
 
     private(set) var phase: Phase = .loading { didSet { if phase != oldValue { onChange?() } } }
     private(set) var face: EditedPostFace?
-    /// The words in the field.
+    /// The words in the field, as a caption is sent: whom they mention, by
+    /// link (#3134).
     private(set) var caption = ""
 
     /// Whose post it is; nil until the server said.
@@ -74,7 +73,10 @@ final class EditPostViewModel {
             let untouched = !hasChanges
             post = loaded
             face = loaded.face
-            if untouched { caption = loaded.face.caption }
+            // The held copy reads `@handle` and names nobody: words typed over
+            // it take the server's people.
+            caption = untouched
+                ? loaded.face.caption : MentionDraft(caption: loaded.face.caption).caption(for: caption)
             if phase == .editing { onChange?() } else if phase != .saving { phase = .editing }
         case .failure(let error):
             // Over a held copy, the save asks again and says why it can't.
@@ -93,7 +95,10 @@ final class EditPostViewModel {
 
     var hasChanges: Bool {
         guard let face else { return false }
-        return Self.trimmed(caption) != Self.trimmed(face.caption)
+        // As it reads, and by whom it names: the same words can come back
+        // linked otherwise.
+        return Self.trimmed(MentionText.shown(caption)) != Self.trimmed(MentionText.shown(face.caption))
+            || Set(MentionText.people(in: caption)) != Set(MentionText.people(in: face.caption))
     }
 
     var canSave: Bool {
@@ -103,8 +108,9 @@ final class EditPostViewModel {
 
     var isEmpty: Bool { Self.trimmed(caption).isEmpty }
 
-    /// The room left in the caption; negative past the server's ceiling.
-    var remaining: Int { Self.captionLimit - Self.trimmed(caption).unicodeScalars.count }
+    /// The room left in the caption, counted as the server counts it; negative
+    /// past its ceiling.
+    var remaining: Int { PostLimits.captionScalars - Self.trimmed(caption).unicodeScalars.count }
 
     // MARK: - Saving
 

@@ -776,13 +776,6 @@ public final class MockSocialServices: @unchecked Sendable {
         storedInteractionSettings(for: profileID).messages
     }
 
-    /// The profile a `@handle` names, or nil.
-    public func profileID(forHandle handle: String) -> String? {
-        let handle = handle.lowercased()
-        if handle == lock.withLock({ viewerHandle }).lowercased() { return MockPostStore.viewer.profileID }
-        return dataset.authors.first { $0.handle.lowercased() == handle }?.profileID
-    }
-
     /// Sets who may see whose content (`audienceGate`).
     /// The showcase a seeded post is (#2216): its channel's card, hydrated
     /// at the read, and the author's words above it. Set only when channels
@@ -912,9 +905,7 @@ public final class MockSocialServices: @unchecked Sendable {
             view.profileID = draft.profileID
             view.caption = draft.caption
             view.publishedAtMs = draft.createdAtMS
-            // The kind the seeded posts carry, so an authored post reads the
-            // same on the wire.
-            view.kind = Self.kind(forMediaURL: draft.media?.url)
+            view.kind = Self.kind(of: draft)
             view.attachments = ([draft.media].compactMap { $0 } + draft.extraMedia).map {
                 Self.makeAttachment(url: $0.url, width: $0.width, height: $0.height)
             }
@@ -979,10 +970,10 @@ public final class MockSocialServices: @unchecked Sendable {
         }
         let authored = (postStore?.publishedRecords ?? [])
             .filter { $0.profileID == request.profileID }
-            .map { (postID: $0.postID, mediaURL: $0.media?.url, createdAtMS: $0.createdAtMS) }
+            .map { (postID: $0.postID, kind: Self.kind(of: $0), createdAtMS: $0.createdAtMS) }
         let seeded = dataset.posts
             .filter { $0.authorProfileID == request.profileID }
-            .map { (postID: $0.postID, mediaURL: $0.media?.url, createdAtMS: $0.publishedAtMS) }
+            .map { (postID: $0.postID, kind: Self.kind(forMediaURL: $0.media?.url), createdAtMS: $0.publishedAtMS) }
         // A taken-down post is its author's alone (#447, backend #688).
         let ownListing = readers.contains(request.profileID)
         let deleted = lock.withLock { Set(deletedPosts.keys).union(ownListing ? [] : takenDownPosts) }
@@ -1003,7 +994,7 @@ public final class MockSocialServices: @unchecked Sendable {
         response.posts = all[start..<end].map { record in
             var summary = Post_V1_PostSummary()
             summary.postID = record.postID
-            summary.kind = Self.kind(forMediaURL: record.mediaURL)
+            summary.kind = record.kind
             summary.status = .published
             summary.createdAtMs = record.createdAtMS
             return summary
@@ -1018,6 +1009,12 @@ public final class MockSocialServices: @unchecked Sendable {
     private static func kind(forMediaURL url: String?) -> Post_V1_PostKind {
         guard let url else { return .textOnly }
         return MockMediaFixtures.isVideoURL(url) ? .mainVideo : .carousel
+    }
+
+    /// The kind an authored post was created as; by its media, as a seeded
+    /// one, where the request said none.
+    private static func kind(of draft: MockPostStore.DraftRecord) -> Post_V1_PostKind {
+        draft.kind == .unspecified ? kind(forMediaURL: draft.media?.url) : draft.kind
     }
 
     static func makeAttachment(url: String, width: Int, height: Int) -> Post_V1_MediaAttachmentView {

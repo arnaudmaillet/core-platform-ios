@@ -133,6 +133,9 @@ public enum ComposeError: Error, Equatable, Sendable {
     /// PST-1008: the author of the sound the post names doesn't let others use
     /// it (#3113). Nothing was created.
     case soundRefused
+    /// More photos and videos, or more words, than a post can hold
+    /// (`PostRules`), in words for the author. Nothing was sent.
+    case overLimit(String)
     /// A post.v1 / profile.v1 call failed. `failure` keeps WHY (#794):
     /// offline, a timeout, a refusal, a server fault. Defaulted, so every
     /// `.transport("…")` still builds and every `case .transport:` matches.
@@ -152,7 +155,8 @@ extension ComposeError: NetworkFailureCarrying {
     public var networkFailure: NetworkFailure? {
         switch self {
         case .media(_, let failure), .transport(_, let failure), .unconfirmed(_, let failure): failure
-        case .notAuthenticated, .noViewerProfile, .emptyPost, .mentionRefused, .videoRefused, .soundRefused: nil
+        case .notAuthenticated, .noViewerProfile, .emptyPost, .mentionRefused, .videoRefused, .soundRefused,
+             .overLimit: nil
         }
     }
 }
@@ -174,6 +178,7 @@ extension ComposeError: LocalizedError {
         case .mentionRefused: "Someone you mentioned doesn't allow mentions from you. Remove the mention and try again."
         case .unconfirmed: Self.unconfirmedMessage
         case .soundRefused: Self.soundRefusedMessage
+        case .overLimit(let words): words
         default: nil
         }
     }
@@ -187,11 +192,12 @@ public protocol PostComposing: Sendable {
     /// so the feed prepends it. Returns that same entry, so a screen can show
     /// the post it just made without fetching it back. Throws on any failed
     /// step; nothing partial is broadcast.
-    /// ⚠️ **PLURAL SINCE 2026-09-12, BECAUSE THE PICKER ALWAYS WAS.** The media
-    /// picker lets a viewer choose up to twenty and `post.v1.CreatePostRequest`
-    /// takes `attachments` repeated with `kind = .carousel`, but this seam took
-    /// exactly one — so a twenty-item selection could only ever have published
-    /// its first, silently. The contract was never the limit; this signature was.
+    ///
+    /// `media` in the author's order, `PostLimits.items` at most.
+    ///
+    /// ⚠️ **`caption` IS THE SERVER'S (#3134), HERE AND IN EVERY PUBLISH BELOW**:
+    /// the people it mentions are links (`MentionText`), as the caption fields
+    /// and the drafts hold it. The entry that comes back reads `@handle`.
     @discardableResult
     func publish(media: [ComposeMedia], caption: String, as author: AuthorSummary?) async throws -> FeedEntry
 
@@ -320,8 +326,8 @@ public actor PostComposer: PostComposing {
     /// How a video's poster still is obtained.
     ///
     /// ⚠️ **INJECTED SEPARATELY FROM `videoExporter`, AND ONLY BECAUSE ITS
-    /// FAILURE HAS TO BE EXERCISABLE.** The poster is best-effort: when it
-    /// cannot be made, the clip must still publish. A real `VideoExporter`
+    /// FAILURE HAS TO BE EXERCISABLE.** When it cannot be drawn, the clip must
+    /// still publish, with a plain picture for its still. A real `VideoExporter`
     /// always succeeds on a file it has just written itself, so that branch is
     /// unreachable through the normal seam — and an unreachable fallback is one
     /// nobody has ever seen run.
@@ -431,6 +437,7 @@ public actor PostComposer: PostComposing {
         guard !media.isEmpty || !trimmedCaption.isEmpty else {
             throw ComposeError.emptyPost
         }
+        try PostRules.check(items: media.count, caption: trimmedCaption)
         let viewer = try await resolveViewer(as: author)
 
         // `server` is what CreatePost references (the delivery URL); `optimistic`
@@ -463,7 +470,7 @@ public actor PostComposer: PostComposing {
                 // A video's face is seeded exactly like a photograph's, so the
                 // author's own post draws its poster at once rather than after a
                 // round trip.
-                if let poster = uploaded.posterSeed { imageSeeds.append(poster) }
+                imageSeeds.append(uploaded.poster)
             }
             done += 1
             progress(done / steps)
@@ -474,7 +481,6 @@ public actor PostComposer: PostComposing {
             profileID: viewer.author.id,
             caption: trimmedCaption,
             attachments: attachmentInputs,
-            hasMedia: !serverAttachments.isEmpty,
             place: place,
             idempotencyKey: idempotencyKey,
             sound: sound?.reference
@@ -487,7 +493,7 @@ public actor PostComposer: PostComposing {
             post: Post(
                 id: postID,
                 authorID: viewer.author.id,
-                caption: trimmedCaption,
+                caption: MentionText.shown(trimmedCaption),
                 attachments: optimisticAttachments,
                 publishedAt: now(),
                 allowsSaving: true,
@@ -517,6 +523,7 @@ public actor PostComposer: PostComposing {
     ) async throws -> FeedEntry {
         guard voice.duration > 0 else { throw ComposeError.emptyPost }
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        try PostRules.check(items: 0, caption: trimmedCaption)
         let viewer = try await resolveViewer(as: author)
         let data: Data
         do { data = try Data(contentsOf: voice.fileURL) } catch {
@@ -534,7 +541,7 @@ public actor PostComposer: PostComposing {
         let duration = (voice.duration * 10).rounded() / 10
         let served = PostVoice(assetID: asset.assetID, url: asset.url, duration: duration, waveform: voice.waveform)
         let postID = try await createDraft(
-            profileID: viewer.author.id, caption: trimmedCaption, attachments: [], hasMedia: false,
+            profileID: viewer.author.id, caption: trimmedCaption, attachments: [],
             place: place, idempotencyKey: idempotencyKey, voice: served
         )
         try await publishDraft(postID: postID, profileID: viewer.author.id)
@@ -542,7 +549,7 @@ public actor PostComposer: PostComposing {
         let local = PostVoice(assetID: asset.assetID, url: voice.fileURL, duration: duration, waveform: voice.waveform)
         let entry = FeedEntry(
             post: Post(
-                id: postID, authorID: viewer.author.id, caption: trimmedCaption, attachments: [],
+                id: postID, authorID: viewer.author.id, caption: MentionText.shown(trimmedCaption), attachments: [],
                 publishedAt: now(), voice: local
             ),
             author: viewer.author,
@@ -559,9 +566,10 @@ public actor PostComposer: PostComposing {
     ) async throws -> FeedEntry {
         // The card is the post's content: the words above it may be empty.
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        try PostRules.check(items: 0, caption: trimmedCaption)
         let viewer = try await resolveViewer(as: author)
         let postID = try await createDraft(
-            profileID: viewer.author.id, caption: trimmedCaption, attachments: [], hasMedia: false,
+            profileID: viewer.author.id, caption: trimmedCaption, attachments: [],
             place: place, idempotencyKey: idempotencyKey, embed: embed
         )
         try await publishDraft(postID: postID, profileID: viewer.author.id)
@@ -569,7 +577,7 @@ public actor PostComposer: PostComposing {
         // hydrates it for whoever reads the post.
         let entry = FeedEntry(
             post: Post(
-                id: postID, authorID: viewer.author.id, caption: trimmedCaption, attachments: [],
+                id: postID, authorID: viewer.author.id, caption: MentionText.shown(trimmedCaption), attachments: [],
                 publishedAt: now(), embed: embed
             ),
             author: viewer.author,
@@ -605,7 +613,7 @@ public actor PostComposer: PostComposing {
         _ picked: PickedVideo,
         ownerID: AccountID
     ) async throws -> (
-        server: MediaAttachment, exported: ExportedVideo, posterSeed: (image: UIImage, url: URL)?
+        server: MediaAttachment, exported: ExportedVideo, poster: (image: UIImage, url: URL)
     ) {
         let exported: ExportedVideo
         do {
@@ -613,6 +621,10 @@ public actor PostComposer: PostComposing {
         } catch {
             if let advice = (error as? VideoExportError)?.advice { throw ComposeError.videoRefused(advice) }
             throw ComposeError.media("couldn't prepare the video: \(error)")
+        }
+        // The server refuses a picture with no size (PST-3004).
+        guard exported.pixelWidth > 0, exported.pixelHeight > 0 else {
+            throw ComposeError.media("Couldn't read the size of one of the videos.")
         }
         let asset = try await uploadAsset(
             ownerID: ownerID,
@@ -623,11 +635,11 @@ public actor PostComposer: PostComposing {
             payload: .file(exported.fileURL)
         )
 
-        let poster = await uploadPoster(for: exported, key: picked.posterUploadKey, ownerID: ownerID)
+        let poster = try await uploadPoster(for: exported, key: picked.posterUploadKey, ownerID: ownerID)
 
         let server = MediaAttachment(
             url: asset.url,
-            thumbnailURL: poster?.url ?? asset.url,
+            thumbnailURL: poster.url,
             mimeType: exported.mimeType,
             pixelWidth: exported.pixelWidth,
             pixelHeight: exported.pixelHeight,
@@ -654,7 +666,7 @@ public actor PostComposer: PostComposing {
             guard let delivery = server.url, let kept = publishedVideos.keep(exported, for: delivery) else { continue }
             attachments[index] = MediaAttachment(
                 url: kept,
-                thumbnailURL: server.thumbnailURL == delivery ? kept : server.thumbnailURL,
+                thumbnailURL: server.thumbnailURL,
                 mimeType: server.mimeType,
                 pixelWidth: server.pixelWidth,
                 pixelHeight: server.pixelHeight,
@@ -683,32 +695,37 @@ public actor PostComposer: PostComposing {
     /// defect is invisible in the simulator and appears only against a fleet
     /// that really stores what it is given.
     ///
-    /// Best-effort on purpose: a poster that cannot be made or uploaded must not
-    /// lose the author's video. The caller falls back to today's behaviour,
-    /// which is wrong in the ways above but still publishes the clip — and
-    /// `PHASE3_VIDEO_BACKEND.md` §3 has the server generating a real poster
-    /// rendition anyway, once that worker exists.
+    /// ⚠️ **SO EVERY VIDEO CARRIES ONE (#3134).** The server refuses a video
+    /// without a still (PST-3001), and the clip's own address in its place only
+    /// passes for one. A clip whose frame can't be drawn takes a plain dark
+    /// picture of its size: a picture, and the author's video is not lost over
+    /// it. An upload that fails fails the publish, like the clip's own, and
+    /// Try Again sends the still alone (`uploadKey`).
     private func uploadPoster(
         for exported: ExportedVideo, key: String, ownerID: AccountID
-    ) async -> (image: UIImage, url: URL)? {
-        guard let frame = await posterFrame(exported) else {
-            logger.warning("no poster frame for the picked video; thumbnail falls back to the clip")
-            return nil
-        }
-        do {
-            let encoded = try encoder.encode(frame)
-            let url = try await uploadAsset(
-                ownerID: ownerID,
-                mimeType: encoded.mimeType,
-                sizeBytes: encoded.byteSize,
-                sha256: encoded.sha256Hex,
-                idempotencyKey: key,
-                payload: .data(encoded.data)
-            ).url
-            return (frame, url)
-        } catch {
-            logger.warning("poster upload failed (\(String(describing: error))); publishing without one")
-            return nil
+    ) async throws -> (image: UIImage, url: URL) {
+        let drawn = await posterFrame(exported)
+        if drawn == nil { logger.warning("no poster frame for the picked video; a plain picture stands in") }
+        let frame = drawn ?? Self.plainStill(width: exported.pixelWidth, height: exported.pixelHeight)
+        let encoded = try encoder.encode(frame)
+        let url = try await uploadAsset(
+            ownerID: ownerID,
+            mimeType: encoded.mimeType,
+            sizeBytes: encoded.byteSize,
+            sha256: encoded.sha256Hex,
+            idempotencyKey: key,
+            payload: .data(encoded.data)
+        ).url
+        return (frame, url)
+    }
+
+    private static func plainStill(width: Int, height: Int) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        (format.scale, format.opaque) = (1, true)
+        let size = CGSize(width: width, height: height)
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(white: 0.1, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
         }
     }
 
@@ -746,13 +763,13 @@ public actor PostComposer: PostComposing {
     /// under the same key (`inFlightRetryDelays`), and only after the last
     /// wait fails like any other.
     private func createDraft(
-        profileID: ProfileID, caption: String, attachments: [Post_V1_MediaAttachmentInput], hasMedia: Bool,
+        profileID: ProfileID, caption: String, attachments: [Post_V1_MediaAttachmentInput],
         place: PostPlaceChoice, idempotencyKey: String, voice: PostVoice? = nil, embed: PostEmbed? = nil,
         sound: PostSoundReference? = nil
     ) async throws -> PostID {
         var request = Post_V1_CreatePostRequest()
         request.profileID = profileID.rawValue
-        request.kind = hasMedia ? .carousel : .textOnly
+        request.kind = PostRules.kind(of: attachments)
         request.caption = caption
         request.attachments = attachments
         request.idempotencyKey = IdempotencyKey.wire(idempotencyKey)
