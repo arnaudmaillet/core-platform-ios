@@ -4,10 +4,12 @@ import UIKit
 /// The screen's side of the dark reader (#2879, `-snap-dark-reader`): the
 /// theme its bars are lent, its pages drawn in, and what it opens dressed in.
 extension SnapFeedViewController {
-    /// The bars' lender, the page's toolbar told of every look it lends.
+    /// The bars' lender, the page's toolbar told of every look it lends. It
+    /// says the status bar's ink under an opening flight (#3154).
     func makeChromeThemeLender() -> SnapChromeThemeLender {
         let lender = SnapChromeThemeLender(host: self)
         lender.onLend = { [weak self] hasMedia in self?.pageToolbar.stand(on: hasMedia ? .media : .page) }
+        lender.isFlyingIn = { [weak self] in self?.flight.isAwaitingZoomPresentation == true }
         return lender
     }
 

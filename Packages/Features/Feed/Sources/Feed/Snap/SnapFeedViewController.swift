@@ -135,10 +135,10 @@ final class SnapFeedViewController: UIViewController {
     /// re-stated on every present, because this controller is reused.
     var flight = SnapFlightPhase() {
         didSet {
-            // The flight is over, one way or another: a text page standing in
-            // gets its panel built first (#2855).
+            // Over, one way or another: a stand-in's panel is built first (#2855), the clock is UIKit's (#3154).
             if !flight.isAwaitingZoomPresentation, oldValue.isAwaitingZoomPresentation {
                 commentsCoordinator.landRestingStandIns()
+                chromeThemeLender.sayStatusBarInk()
             }
         }
     }

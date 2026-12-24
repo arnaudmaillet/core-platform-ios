@@ -93,8 +93,30 @@ open class ChevronBackNavigationController: UINavigationController {
     }
 
     override open var childForStatusBarStyle: UIViewController? {
-        lentStatusBarStyle == nil ? super.childForStatusBarStyle : nil
+        lentStatusBarStyle == nil ? statusBarAnswerer ?? super.childForStatusBarStyle : nil
     }
+
+    /// The look UIKit starts from when the ink is its own to pick, while a
+    /// screen lends one; nil: this stack's.
+    ///
+    /// ⚠️ UIKIT STARTS FROM THE APPEARANCE, THEN READS THE PICTURE (#3154).
+    /// Handed a white clock over a dark picture, on a light device, it went
+    /// to black first: the clock was out for 0.4 to 0.7 s, then came back
+    /// (filmed on iOS 27.2).
+    public var statusBarStartingLook: UIUserInterfaceStyle? {
+        didSet {
+            guard statusBarStartingLook != oldValue else { return }
+            statusBarAnswerer?.view.removeFromSuperview()
+            statusBarAnswerer = statusBarStartingLook.map(StatusBarAnswerer.init)
+            if let answerer = statusBarAnswerer {
+                view.addSubview(answerer.view)
+                answerer.view.updateTraitsIfNeeded()
+            }
+            setNeedsStatusBarAppearanceUpdate()
+        }
+    }
+
+    private var statusBarAnswerer: StatusBarAnswerer?
 
     // MARK: - The screen's edges (#2827, #2947)
 

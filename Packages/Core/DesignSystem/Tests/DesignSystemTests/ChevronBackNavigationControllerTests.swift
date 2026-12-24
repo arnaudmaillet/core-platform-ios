@@ -46,4 +46,55 @@ struct ChevronBackNavigationControllerTests {
         stack.lentStatusBarStyle = nil
         #expect(stack.preferredStatusBarStyle == own)
     }
+
+    /// UIKit picks the ink, from the look lent (#3154): the answer is a
+    /// controller of that look with no ink of its own, and an ink said
+    /// outright still comes first.
+    @Test(arguments: [UIUserInterfaceStyle.dark, .light])
+    func aStartingLookAnswersForTheStatusBar(look: UIUserInterfaceStyle) throws {
+        let stack = ChevronBackNavigationController(rootViewController: UIViewController())
+        stack.overrideUserInterfaceStyle = look == .dark ? .light : .dark
+        stack.lentStatusBarStyle = .lightContent
+        stack.statusBarStartingLook = look
+        #expect(stack.childForStatusBarStyle == nil, "the ink said outright gave way")
+
+        stack.lentStatusBarStyle = nil
+        let answerer = try #require(stack.childForStatusBarStyle)
+        #expect(answerer.traitCollection.userInterfaceStyle == look)
+        #expect(answerer.preferredStatusBarStyle == .default, "it says an ink of its own")
+
+        stack.statusBarStartingLook = nil
+        #expect(stack.childForStatusBarStyle !== answerer)
+        #expect(answerer.view.superview == nil, "its view was left in the stack")
+    }
+
+    /// ⚠️ THE STATUS BAR'S INK AND NOTHING ELSE (#3154): not a screen of the
+    /// stack, not asked for anything else, never met by a finger or by
+    /// VoiceOver.
+    @Test func aStartingLookAnswersForNothingElse() throws {
+        let root = UIViewController()
+        let stack = ChevronBackNavigationController(rootViewController: root)
+        let hidden = stack.childForStatusBarHidden
+        let home = stack.childForHomeIndicatorAutoHidden
+        let edges = stack.childForScreenEdgesDeferringSystemGestures
+        let pointer = stack.childViewControllerForPointerLock
+        let orientations = stack.supportedInterfaceOrientations
+        stack.statusBarStartingLook = .dark
+        let answerer = try #require(stack.childForStatusBarStyle)
+
+        #expect(stack.childForStatusBarHidden === hidden)
+        #expect(stack.childForHomeIndicatorAutoHidden === home)
+        #expect(stack.childForScreenEdgesDeferringSystemGestures === edges)
+        #expect(stack.childViewControllerForPointerLock === pointer)
+        #expect(stack.supportedInterfaceOrientations == orientations)
+        #expect(stack.viewControllers == [root])
+        #expect(stack.children == [root])
+        #expect(answerer.parent == nil)
+
+        #expect(answerer.view.isHidden)
+        #expect(answerer.view.frame == .zero)
+        #expect(!answerer.view.isUserInteractionEnabled)
+        #expect(answerer.view.accessibilityElementsHidden)
+        #expect(!answerer.view.isAccessibilityElement)
+    }
 }
