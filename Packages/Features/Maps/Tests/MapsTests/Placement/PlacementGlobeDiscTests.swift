@@ -101,9 +101,9 @@ struct PlacementGlobeDiscTests {
     }
 
     @Test func everyDrawnMarkerStandsInsideTheGlobesDisc() throws {
-        var memory = PlacementSpread.Memory.empty
         var resting: PlacementLayout?
         var flowered = false
+        var pushed = false
         // The globe turns west by 3° a pass: the place nears the limb.
         for step in 0..<6 {
             let longitude = Double(step) * 3
@@ -111,10 +111,9 @@ struct PlacementGlobeDiscTests {
             let layouts = PlacementEngine.layouts(PlacementSnapshot(
                 index: Self.index, region: .world, projection: globe.projection, topIDs: ["focus"],
                 previous: resting, config: Self.config,
-                spread: PlacementSpread(allowance: 1, memory: memory, freeArea: Self.freeArea)
+                rings: PlacementRings(byCloseness: true, memory: resting?.ringMemory ?? .empty), freeArea: Self.freeArea
             ))
             let shown = layouts.shown
-            memory = shown.spreadMemory
             resting = layouts.resting
             flowered = flowered || !shown.flowers.isEmpty
             let label = "globe over \(longitude)°"
@@ -122,13 +121,14 @@ struct PlacementGlobeDiscTests {
             #expect(focus.tier == .topFirst && focus.diameter == nil, "\(label): the focus at its full size")
             let out = Self.outside(shown, projection: globe.projection, centre: globe.centre, radius: globe.radius)
             #expect(out.isEmpty, "\(label): \(out.count) past the limb: \(out)")
-            guard step == 0 else { continue }
-            // The face between the focus and the limb: in the grown focus's
-            // way, the lens moves or shrinks it — inside — and never drops it.
-            let laid = try #require(layouts.laid.entries.first { $0.id == "edge" }, "\(label): the edge laid")
-            let drawn = try #require(shown.entries.first { $0.id == "edge" }, "\(label): the edge drawn")
-            #expect(drawn.offset != laid.offset || drawn.diameter != laid.diameter, "\(label): the lens reached it")
+            // A face in the grown focus's way: the lens moves or shrinks it,
+            // inside, and never drops it.
+            for laid in layouts.laid.entries where laid.id != "focus" {
+                let drawn = try #require(shown.entries.first { $0.id == laid.id }, "\(label): \(laid.id) dropped")
+                pushed = pushed || drawn.offset != laid.offset || drawn.diameter != laid.diameter
+            }
         }
+        #expect(pushed, "the lens reached no face")
         #expect(flowered, "the place near the limb opens into a flower")
     }
 }

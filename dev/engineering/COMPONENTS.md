@@ -103,6 +103,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | The one sound a post is set to, and which posts hold it in their file or name it (`audio_ref`) (#3113) | `PostSoundtrack` (Upload) over `PostSoundLink` | CoreModels | |
 | "Save to Photos" on a post: which rows it offers, the save, its progress and its words (#3111) | `PostSaveOffer`, `PostMediaSaves` read from the window's trait (`PostMediaSavesTrait`, [ADR 0016](decisions/0016-app-wide-actions-through-a-trait.md)) | PostSurfaces / `Saving` | |
 | Which city or country a map pin belongs to, how many posts it holds, and what the map names at each scale (#3103) | `MapPlaceBook`, `MapPlaceScale`; the number from `MapPlaceCounting` alone, never a count of the pins held | Maps | |
+| Where the map's faces stand: one ring of four a city or a country, what a smaller place shows by its distance to a bigger one, the free zone round a ring (#3161) | `PlacementRings` (the plan) and its distances, `PlacementRingTuning`, the one place to tune them; the change of level is `MapFacesLevels` | Maps | `PlacementRingTests` |
 | Rewriting a media host | `HostRewrite` | CoreModels | `SharedHelperGuardTests` |
 | Notification observer tokens | `NotificationTokens` | CoreModels | `SharedHelperGuardTests` |
 | A launch argument | `LaunchArgument` | LaunchArguments | `LaunchArgumentReadGuardTests` |

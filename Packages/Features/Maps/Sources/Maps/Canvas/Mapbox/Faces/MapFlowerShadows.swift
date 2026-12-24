@@ -45,8 +45,8 @@ struct MapFlowerPass: Equatable {
 ///
 /// Drawn from where the petals stand NOW (their springs), never from the
 /// layout: a petal that grows widens its branch, a petal that moves drags
-/// it, and as the flower closes (past `PlacementSpread.shutAllowance`) each
-/// petal springs home to its true point, its branch shortening to nothing,
+/// it, and as the flower closes (another scale, #3161) each petal springs
+/// into the dot, its branch shortening to nothing,
 /// and the dot fades — both by how far the petals still stand from the dot
 /// (`openness`). Pure.
 enum MapFlowerShadows {
@@ -84,6 +84,8 @@ enum MapFlowerShadows {
         var scale = 1.0
         let petals: [MapFaceSlot]
         var strength = 1.0
+        /// How much of it shows, its dot too: less as it goes (#3161).
+        var share = 1.0
     }
 
     /// A dot drawn: whose it is, where, and how much it shows (a tap's target
@@ -95,15 +97,15 @@ enum MapFlowerShadows {
     }
 
     /// How open `petal` stands round `dot`, 0…1: its gap from the dot's edge
-    /// over the gap an open flower keeps (`PlacementSpread.dotClearance`).
+    /// over the gap an open flower keeps (`PlacementFlower.dotClearance`).
     static func openness(of petal: MapFaceSlot, dot: CGPoint, scale: Double = 1) -> Double {
         let half = petal.halves
-        let outline = PlacementSpread.Outline(halfWidth: half.width, halfHeight: half.height, corner: petal.corner)
-        let gap = PlacementSpread.dotGap(
+        let outline = PlacementFlower.Outline(halfWidth: half.width, halfHeight: half.height, corner: petal.corner)
+        let gap = PlacementFlower.dotGap(
             outline, at: CGVector(dx: petal.centre.x - dot.x, dy: petal.centre.y - dot.y),
-            dot: PlacementSpread.dotDiameter / 2 * scale
+            dot: PlacementFlower.dotDiameter / 2 * scale
         )
-        let open = gap / (PlacementSpread(allowance: 1).dotClearance * scale)
+        let open = gap / (PlacementFlower.dotClearance * scale)
         return open.isFinite ? min(max(open, 0), 1) : 0
     }
 
@@ -116,7 +118,7 @@ enum MapFlowerShadows {
             let share = openness(of: petal, dot: flower.dot, scale: flower.scale)
             open.append(share)
             guard share > 0.001, let branch = MapFlowerBranch(
-                dot: flower.dot, petal: petal, scale: flower.scale, alpha: shadowOpacity * share * flower.strength
+                dot: flower.dot, petal: petal, scale: flower.scale, alpha: shadowOpacity * share * flower.strength * flower.share
             ) else { continue }
             branches.append(branch)
         }
@@ -140,9 +142,9 @@ enum MapFlowerShadows {
                 pass.branches += made.branches.map(\.instance)
             }
             guard !made.openness.isEmpty else { continue }
-            let alpha = made.openness.reduce(0, +) / Double(made.openness.count)
+            let alpha = made.openness.reduce(0, +) / Double(made.openness.count) * flower.share
             guard alpha > 0.001 else { continue }
-            let radius = PlacementSpread.dotDiameter / 2 * flower.scale
+            let radius = PlacementFlower.dotDiameter / 2 * flower.scale
             dots.append(dot(at: flower.dot, radius: radius, alpha: alpha))
             shown.append(Dot(anchor: flower.anchor, point: flower.dot, alpha: alpha))
         }
@@ -374,28 +376,26 @@ enum MapFlowerShaders {
 // MARK: - The scene's flowers
 
 extension MapFacesScene {
-    /// The frame's flower pass (#2863): the last layout's flowers, and those
-    /// it dropped while their petals glide home, from where their faces
-    /// stand now — and the drifted heard face's tether (#2996), a flower of
+    /// The frame's flower pass (#2863): the last layout's rings, and those
+    /// it dropped while they fade, from where their faces stand now — and the drifted heard face's tether (#2996), a flower of
     /// one petal on its own true point, fainter. Remembers the dots drawn, for
     /// the taps.
     func flowerPass(_ frame: MapFacesFrame) -> MapFlowerPass {
         var flowers: [MapFlowerShadows.Flower] = []
-        let open = Self.drawnFlowers(lastLayout)
-        for (key, petals) in open.merging(closingFlowers, uniquingKeysWith: { own, _ in own })
+        let now = CACurrentMediaTime()
+        // The gone ones: nothing left to draw.
+        closingFlowers = closingFlowers.filter { $0.value.share(at: now) > 0 }
+        let open = openRings()
+        for (key, ring) in open.merging(closingFlowers, uniquingKeysWith: { own, _ in own })
             .sorted(by: { $0.key < $1.key }) {
-            if open[key] == nil, petals.allSatisfy({ !model.active.contains($0) }) {
-                // Home: nothing left to draw.
-                closingFlowers[key] = nil
-                continue
-            }
             let tethered = Self.tetheredID(key)
-            let anchor = tethered ?? key
-            guard let record = model.records[anchor], let dot = frame.placed(record.anchor) else { continue }
-            let slots = petals.compactMap { model.slot(of: $0, placing: { frame.placed($0) }) }.filter { !$0.isDot }
+            guard let dot = frame.placed(ring.anchor) else { continue }
+            let slots = ring.petals.compactMap { model.slot(of: $0, placing: { frame.placed($0) }) }
+                .filter { !$0.isDot }
             flowers.append(MapFlowerShadows.Flower(
-                anchor: anchor, dot: dot.point, scale: dot.scale, petals: slots,
-                strength: tethered == nil ? 1 : MapFlowerShadows.tetherStrength
+                anchor: tethered ?? key, dot: dot.point, scale: dot.scale, petals: slots,
+                strength: tethered == nil ? 1 : MapFlowerShadows.tetherStrength,
+                share: open[key] == nil ? ring.share(at: now) : 1
             ))
         }
         var drawn = MapFlowerShadows.draw(flowers)
@@ -408,12 +408,15 @@ extension MapFacesScene {
         return drawn.pass
     }
 
-    /// A layout landed: the flowers it no longer holds close as their petals
-    /// glide home; one it holds again is open.
+    /// A layout is about to land, `lastLayout` still the one drawn: the rings
+    /// it no longer holds fade; one it holds again is open.
     func noteClosingFlowers(from old: PlacementLayout?, to new: PlacementLayout) {
         let shown = Self.drawnFlowers(new)
-        for (key, petals) in Self.drawnFlowers(old) where shown[key] == nil {
-            closingFlowers[key] = petals
+        // A ring whose best face changed keeps its dot: only its key is new.
+        let places = Set(shown.keys.compactMap { model.records[$0]?.place })
+        for (key, ring) in openRings() where shown[key] == nil {
+            if let place = model.records[key]?.place, places.contains(place) { continue }
+            closingFlowers[key] = ring
         }
         for key in shown.keys { closingFlowers[key] = nil }
         #if DEBUG

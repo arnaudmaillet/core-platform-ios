@@ -55,6 +55,27 @@ struct MapPlaceBookTests {
         #expect(book.place(of: MapPlaceScaleTests.pin("v", .city, area: nowhere), naming: .cities) == nil)
     }
 
+    /// The place a face is drawn with (#3161): the counted city's centre, the
+    /// country's; its own area, named or not; none far from any city, and
+    /// none by city on a server that names none.
+    @Test func eachPostHasItsHome() {
+        var book = Self.book([PostPlaceCount(area: Self.lyon, posts: 214), PostPlaceCount(area: MapPlaceScaleTests.france, posts: 900)])
+        #expect(book.knowsCities)
+        #expect(book.counted(.cities).map(\.id) == ["city:lyon"] && book.counted(.countries).map(\.posts) == [900])
+        let home = book.home(of: Self.pin(45.75, 4.85), naming: .cities)
+        #expect(home?.id == "city:lyon" && home?.centre == book.counted(.cities)[0].centre)
+        #expect(book.home(of: Self.pin(47.0, 2.0), naming: .cities) == nil, "far from any city: on its own")
+        let country = book.home(of: Self.pin(47.0, 2.0), naming: .countries)
+        #expect(country?.id == "country:fr" && country?.centre == book.counted(.countries)[0].centre)
+        let nowhere = PostPlaceArea(
+            id: "area:47.25,2.10", kind: .city, name: nil, countryCode: "FR", latitude: 47.25, longitude: 2.1
+        )
+        #expect(book.home(of: MapPlaceScaleTests.pin("v", .city, area: nowhere), naming: .cities)?.id == nowhere.id)
+        var none = MapPlaceBook(countryOf: Self.atlas)
+        #expect(!none.knowsCities && none.home(of: Self.pin(48.86, 2.34), naming: .cities) == nil)
+        #expect(none.home(of: Self.pin(48.86, 2.34), naming: .countries)?.id == "country:fr")
+    }
+
     /// A server that counts nothing: countries by the app's borders, no
     /// number, and the cities left to the base map.
     @Test func withoutCountsThereIsNoNumber() async {

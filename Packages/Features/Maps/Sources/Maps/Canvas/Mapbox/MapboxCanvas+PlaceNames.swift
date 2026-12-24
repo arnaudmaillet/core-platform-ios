@@ -23,6 +23,8 @@ struct MapPlaceNames {
     var hiddenInBase: Set<String> = []
     /// The zoom and the heard face the names were laid for.
     var zoom: Double?
+    /// The face each place's name hangs under at that zoom: kept there.
+    var faces: [String: String] = [:]
     var heard: String?
     /// The heard face changed on the move: the next layout lays the names.
     var awaitsLayout = false
@@ -57,7 +59,9 @@ extension MapboxCanvas {
 
     /// The names now, from the faces as the last layout laid them.
     func layPlaceNames() {
-        placeNames.zoom = Double(map.cameraState.zoom)
+        let zoom = Double(map.cameraState.zoom)
+        if placeNames.zoom.map({ abs($0 - zoom) > 0.01 }) ?? true { placeNames.faces = [:] }
+        placeNames.zoom = zoom
         placeNames.heard = countedFace
         guard let placeOf = placeNames.placeOf, let frame = faces.lastFrame, let layout = faces.lastLayout else {
             return showPlaceNames([], counted: nil)
@@ -66,18 +70,21 @@ extension MapboxCanvas {
         var places: [String: MapPlaceBook.Place] = [:]
         var facesOf: [String: [String]] = [:]
         var placeOfFace: [String: String] = [:]
+        var pointOf: [String: CGPoint] = [:]
         // In the layout's order: the heard face, then by priority.
         for face in laid where !face.isDot {
             guard let marker = store.entry(face.id)?.marker, let place = placeOf(marker) else { continue }
             places[place.area.id] = place
             facesOf[place.area.id, default: []].append(face.id)
             placeOfFace[face.id] = place.area.id
+            pointOf[place.area.id] = face.point
         }
         let look = placeLabelLook
         var labels: [MapPlaceLabels.Label] = []
         var room = MapPlaceLabelPlan.Room(
-            faces: laid.map { MapPlaceLabelPlan.Face(id: $0.id, frame: $0.frame) }, screen: mapView.bounds,
-            chrome: faces.keepOut, disc: frame.phase > 0 ? frame.globeDisc : nil
+            faces: laid.map { MapPlaceLabelPlan.Face(id: $0.id, frame: $0.frame) },
+            dots: pointOf.filter { (facesOf[$0.key]?.count ?? 0) > 1 }.map { MapPlaceLabelPlan.dot(at: $0.value) },
+            screen: mapView.bounds, chrome: faces.keepOut, disc: frame.phase > 0 ? frame.globeDisc : nil
         )
         // The ring stands on the ground at rest, unless a face is heard.
         if countedFace == nil, let reticle = faces.reticle {
@@ -105,17 +112,18 @@ extension MapboxCanvas {
             }
         }
         let named = places.filter { $0.key != counted?.area.id }
-        let chosen = MapPlaceLabelPlan.names(
+        let names = MapPlaceLabelPlan.names(
             named.map { id, place in
                 MapPlaceLabelPlan.Place(
                     id: id, weight: place.posts ?? facesOf[id]?.count ?? 0, size: look(place.name, nil).size,
                     faces: facesOf[id] ?? []
                 )
             },
-            in: room
+            keeping: placeNames.faces, in: room
         )
-        for (id, face) in chosen.sorted(by: { $0.key < $1.key }) {
-            guard let place = places[id] else { continue }
+        placeNames.faces.merge(names.faces) { $1 }
+        for id in names.shown.sorted() {
+            guard let place = places[id], let face = names.faces[id] else { continue }
             labels.append(MapPlaceLabels.Label(place: id, face: face, art: look(place.name, nil)))
         }
         showPlaceNames(labels, counted: counted)
@@ -127,7 +135,7 @@ extension MapboxCanvas {
     /// reaches. Nil while the map moves: no count then.
     private func placeInReticle(_ laid: [MapFacesScene.LaidFace], _ placeOfFace: [String: String]) -> String? {
         guard movers == 0, countedFace == nil, let reticle = faces.reticle else { return nil }
-        let reach = Double(MapFreeNavReticle.ringDiameter) / 2 + PlacementSpread.dotDiameter / 2
+        let reach = Double(MapFreeNavReticle.ringDiameter) / 2 + PlacementFlower.dotDiameter / 2
         let near = laid.compactMap { face -> (id: String, distance: Double)? in
             guard let place = placeOfFace[face.id] else { return nil }
             let distance = Double(hypot(face.point.x - reticle.x, face.point.y - reticle.y))

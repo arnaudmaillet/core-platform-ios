@@ -34,7 +34,7 @@ struct PlacementBadgeFootprintTests {
     /// The chrome keeps clear of a badge as of its face.
     @Test func theKeepOutCountsTheBadge() {
         let bar = [CGRect(x: -100, y: 30, width: 200, height: 40)]
-        let outline = PlacementSpread.Outline.circle(24)
+        let outline = PlacementFlower.Outline.circle(24)
         #expect(PlacementProjection.clears(bar, outline, at: .zero))
         #expect(!PlacementProjection.clears(bar, outline, at: .zero, skirt: Self.skirt))
     }

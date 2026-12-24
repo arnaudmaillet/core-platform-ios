@@ -20,9 +20,10 @@ struct MapPlaceLabelTests {
         _ places: [MapPlaceLabelPlan.Place], _ faces: [MapPlaceLabelPlan.Face], taken: [CGRect] = [],
         chrome: [CGRect] = [], disc: PlacementProjection.Disc? = nil
     ) -> [String: String] {
-        MapPlaceLabelPlan.names(
+        let names = MapPlaceLabelPlan.names(
             places, in: .init(faces: faces, screen: screen, chrome: chrome, disc: disc, taken: taken)
         )
+        return names.faces.filter { names.shown.contains($0.key) }
     }
 
     @Test func aNameHangsUnderItsFace() {
@@ -71,25 +72,26 @@ struct MapPlaceLabelTests {
     }
 
     /// No name touches another face, a dot included, another name, the
-    /// count, the chrome or the screen's edge: it is left out, or goes under
-    /// another of its place's faces.
+    /// count, the chrome or the screen's edge: it goes under another of its
+    /// place's faces, or is left out.
     @Test func aNameWithNoRoomIsLeftOut() {
         let paris = Self.place("paris", 9, ["a", "b"])
         let alone = [Self.face("a", 200, 300)]
         #expect(Self.names([paris], alone) == ["paris": "a"])
         #expect(Self.names([paris], alone + [Self.face("dot", 180, 336, 8)]).isEmpty)
-        #expect(Self.names([paris], alone + [Self.face("dot", 180, 336, 8), Self.face("b", 100, 500)]) == ["paris": "b"])
+        let two = alone + [Self.face("b", 100, 500)]
+        #expect(Self.names([paris], two) == ["paris": "b"], "the lowest")
+        #expect(Self.names([paris], two + [Self.face("dot", 90, 536, 8)]) == ["paris": "a"])
         #expect(Self.names([paris], alone, taken: [CGRect(x: 150, y: 330, width: 100, height: 28)]).isEmpty)
         #expect(Self.names([paris], alone, chrome: [CGRect(x: 0, y: 330, width: 393, height: 200)]).isEmpty)
         #expect(Self.names([paris], [Self.face("a", 20, 300)]).isEmpty, "cut by the edge")
         #expect(Self.names([paris], [Self.face("a", 200, 830)]).isEmpty, "cut by the bottom")
         // Two names side by side: the fuller city keeps its own.
-        let two = [Self.face("a", 200, 300), Self.face("l", 255, 300)]
-        #expect(Self.names([Self.place("lyon", 2, ["l"]), Self.place("paris", 9, ["a"])], two) == ["paris": "a"])
+        let side = [Self.face("a", 200, 300), Self.face("l", 255, 300)]
+        #expect(Self.names([Self.place("lyon", 2, ["l"]), Self.place("paris", 9, ["a"])], side) == ["paris": "a"])
     }
 
-    /// A city whose best face stands among its others is named under the
-    /// lowest of them, where the room is.
+    /// A city is named under its lowest face, where the room is (#3161).
     @Test func aCrowdedCityIsNamedUnderItsLowestFace() {
         let ring = [
             Self.face("best", 200, 300), Self.face("under", 200, 350), Self.face("left", 150, 330),

@@ -29,7 +29,7 @@ struct PlacementProjection: Sendable {
         /// Whether `outline` at `point` stands wholly inside: its inner
         /// box's farthest corner from the centre, plus its corner's radius,
         /// within the radius (exact for a rounded rectangle).
-        func contains(_ outline: PlacementSpread.Outline, at point: CGPoint) -> Bool {
+        func contains(_ outline: PlacementFlower.Outline, at point: CGPoint) -> Bool {
             let corner = min(max(outline.corner, 0), min(outline.halfWidth, outline.halfHeight))
             let dx = abs(Double(point.x) - Double(centre.x)) + outline.halfWidth - corner
             let dy = abs(Double(point.y) - Double(centre.y)) + outline.halfHeight - corner
@@ -47,12 +47,22 @@ struct PlacementProjection: Sendable {
     /// its next slot, a smaller tier, or the dot. Empty: none (the engine's
     /// own tests).
     var keepOut: [CGRect] = []
+    /// The distances between places, whatever the camera looks at (#3161).
+    var metric = PlacementMetric.flat(pointsPerMapPoint: 1)
+    /// The screen and its overscan, where a region says less (the globe, a
+    /// tilted camera): a marker past it is not placed. Nil: no limit.
+    var culling: CGRect?
+
+    /// Whether a marker at `point` is past the screen's overscan.
+    func culls(_ point: CGPoint) -> Bool {
+        culling.map { !$0.contains(point) } ?? false
+    }
 
     /// Whether `outline` at `point` overlaps none of `frames`: its bounding
     /// box against each (a face's corner near a frame's corner counts, as
     /// the chrome's own margins are rounded too). Pure.
     static func clears(
-        _ frames: [CGRect], _ outline: PlacementSpread.Outline, at point: CGPoint,
+        _ frames: [CGRect], _ outline: PlacementFlower.Outline, at point: CGPoint,
         skirt: PlacementCollisionGrid.Skirt? = nil
     ) -> Bool {
         guard !frames.isEmpty else { return true }
@@ -86,12 +96,14 @@ struct PlacementProjection: Sendable {
     /// (0, 0), and every map point is `pointsPerMapPoint` screen points wide.
     /// A pan changes `origin` only, so it translates every anchor alike.
     static func mercator(origin: MapPoint, pointsPerMapPoint: Double) -> PlacementProjection {
-        PlacementProjection { anchor in
+        var projection = PlacementProjection { anchor in
             CGPoint(
                 x: (anchor.x - origin.x) * pointsPerMapPoint,
                 y: (anchor.y - origin.y) * pointsPerMapPoint
             )
         }
+        projection.metric = .flat(pointsPerMapPoint: pointsPerMapPoint)
+        return projection
     }
 
     /// The globe seen from above `globe.center`, which lands on `screenCentre`
@@ -102,12 +114,14 @@ struct PlacementProjection: Sendable {
     ) -> PlacementProjection {
         let origin = MapPoint(globe.center)
         let radius = WebMercator.worldSide / (2 * .pi) / max(cos(globe.center.latitude * .pi / 180), 0.01)
-        return PlacementProjection({ anchor in
+        var projection = PlacementProjection({ anchor in
             guard let point = globe.visiblePoint(for: anchor.coordinate) else { return nil }
             return CGPoint(
                 x: screenCentre.x + (point.x - origin.x) * pointsPerMapPoint,
                 y: screenCentre.y + (point.y - origin.y) * pointsPerMapPoint
             )
         }, disc: Disc(centre: screenCentre, radius: radius * pointsPerMapPoint))
+        projection.metric = .globe(pointsPerRadian: radius * pointsPerMapPoint)
+        return projection
     }
 }

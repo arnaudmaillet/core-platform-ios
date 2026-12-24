@@ -1,7 +1,8 @@
 import CoreGraphics
 
-/// Where the places' names go (#3103): each under its place's face, a few at
-/// once, never touching another face, another name or the screen's edge.
+/// Where the places' names go (#3103): each under the lowest of its place's
+/// faces with room (#3161), a few at once, never touching another face,
+/// another name or the screen's edge.
 ///
 /// ```
 ///        ╭────╮                 ╭──────╮
@@ -20,7 +21,7 @@ enum MapPlaceLabelPlan {
     }
 
     /// A place that may be named: how much it holds, its name's size, and its
-    /// faces, the first to be named first.
+    /// faces.
     struct Place: Equatable {
         let id: String
         let weight: Int
@@ -37,7 +38,7 @@ enum MapPlaceLabelPlan {
     /// How far beside its face the count of a dot may stand, the least first,
     /// in points: by a few points a neighbour would leave it no room (#3142).
     static let countNudges: [CGFloat] = [0, -6, 6, -12, 12, -18, 18, -24, 24]
-    /// The air a name keeps from any other face or name.
+    /// The air a name keeps from any other face, badge or name.
     static let clearance: CGFloat = 3
     /// The air a name keeps from the screen's edge.
     static let edge: CGFloat = 6
@@ -54,6 +55,12 @@ enum MapPlaceLabelPlan {
         )
     }
 
+    /// A ring's own dot round `point`.
+    static func dot(at point: CGPoint) -> CGRect {
+        let side = PlacementFlower.dotDiameter
+        return CGRect(x: Double(point.x) - side / 2, y: Double(point.y) - side / 2, width: side, height: side)
+    }
+
     /// A label of `size` centred under `face`, or `nudge` points beside.
     static func spot(under face: CGRect, size: CGSize, gap: CGFloat, nudge: CGFloat = 0) -> CGRect {
         CGRect(x: face.midX - size.width / 2 + nudge, y: face.maxY + gap, width: size.width, height: size.height)
@@ -62,8 +69,10 @@ enum MapPlaceLabelPlan {
     /// What the labels keep clear of, and where they may stand.
     struct Room {
         let faces: [Face]
-        /// The whole screen, and the chrome on it.
-        let screen: CGRect
+        /// The rings' own dots.
+        var dots: [CGRect] = []
+        /// The whole screen, and the chrome on it. Nil: anywhere.
+        var screen: CGRect?
         var chrome: [CGRect] = []
         /// The globe's disc: past it is space, no place for a name.
         var disc: PlacementProjection.Disc?
@@ -73,30 +82,36 @@ enum MapPlaceLabelPlan {
         /// Whether `label`, under face `own`, touches nothing and is whole.
         func holds(_ label: CGRect, under own: String) -> Bool {
             let wide = label.insetBy(dx: -clearance, dy: 0)
-            guard screen.insetBy(dx: edge, dy: edge).contains(label),
+            let airy = label.insetBy(dx: -clearance, dy: -clearance)
+            guard screen?.insetBy(dx: edge, dy: edge).contains(label) ?? true,
                   !chrome.contains(where: { $0.intersects(label) }), !taken.contains(where: { $0.intersects(wide) }),
-                  !faces.contains(where: { $0.id != own && $0.frame.intersects(wide) }) else { return false }
-            let outline = PlacementSpread.Outline(
+                  !dots.contains(where: { $0.intersects(label) }),
+                  !faces.contains(where: { $0.id != own && $0.frame.intersects(airy) }) else { return false }
+            let outline = PlacementFlower.Outline(
                 halfWidth: Double(label.width) / 2, halfHeight: Double(label.height) / 2, corner: 0
             )
             return disc?.contains(outline, at: CGPoint(x: label.midX, y: label.midY)) ?? true
         }
+
+        /// The faces alone, wherever the map stands: what a pan leaves as it
+        /// is.
+        var anywhere: Room { Room(faces: faces, dots: dots) }
     }
 
-    /// The first of `ids` with room for a label of `size` under it: a
-    /// place's best face, then its others from the lowest on the screen up —
-    /// where a flower's faces surround the best one, the room is under them.
-    /// Each is tried with every one of `nudges`, centred on every face first.
+    /// The lowest of `ids` on the screen with room for a label of `size`
+    /// under it: round a dot, the room is under the ring, not in it. Each is
+    /// tried with every one of `nudges`, centred on every face first; `kept`,
+    /// the face it hangs under already, before them all.
     static func face(
-        for size: CGSize, among ids: [String], gap: CGFloat, nudges: [CGFloat] = [0], in room: Room
+        for size: CGSize, among ids: [String], gap: CGFloat, nudges: [CGFloat] = [0], keeping kept: String? = nil,
+        in room: Room
     ) -> (id: String, label: CGRect, nudge: CGFloat)? {
-        let own = room.faces.filter { ids.contains($0.id) }
-        let best = ids.first.flatMap { id in own.first { $0.id == id } }
-        let others = own.filter { $0.id != best?.id }.sorted {
-            $0.frame.maxY != $1.frame.maxY ? $0.frame.maxY > $1.frame.maxY : $0.id < $1.id
+        let own = room.faces.filter { ids.contains($0.id) }.sorted { one, other in
+            if (one.id == kept) != (other.id == kept) { return one.id == kept }
+            return one.frame.maxY != other.frame.maxY ? one.frame.maxY > other.frame.maxY : one.id < other.id
         }
         for nudge in nudges {
-            for face in [best].compactMap({ $0 }) + others {
+            for face in own {
                 let label = spot(under: face.frame, size: size, gap: gap, nudge: nudge)
                 if room.holds(label, under: face.id) { return (face.id, label, nudge) }
             }
@@ -104,19 +119,35 @@ enum MapPlaceLabelPlan {
         return nil
     }
 
-    /// The face each named place's name goes under: the places holding the
-    /// most first, `limit` at most, each where it touches nothing (`Room`). A
-    /// place with no such face is left out: no name is ever cut or laid over
-    /// a face.
-    static func names(_ places: [Place], in room: Room) -> [String: String] {
-        var room = room
-        var chosen: [String: String] = [:]
+    /// What the names are at a layout.
+    struct Names: Equatable {
+        /// The face each place's name hangs under, on the screen or not.
+        var faces: [String: String] = [:]
+        /// The places named now.
+        var shown: Set<String> = []
+    }
+
+    /// The face each place's name goes under: the places holding the most
+    /// first, each where it touches nothing (`Room`), under the face it has
+    /// already (`kept`) while that one has room. A place with no such face is
+    /// left out: no name is ever cut or laid over a face.
+    ///
+    /// ⚠️ A PAN MOVES NO NAME FROM A FACE TO ANOTHER (#2890, #3161): the face
+    /// is chosen among the faces alone, wherever the screen, its bars and the
+    /// reticle stand. On those, the name goes, and comes back under the same
+    /// face. `limit` at most show.
+    static func names(_ places: [Place], keeping kept: [String: String] = [:], in room: Room) -> Names {
+        var anywhere = room.anywhere
+        var names = Names()
         let ordered = places.sorted { $0.weight != $1.weight ? $0.weight > $1.weight : $0.id < $1.id }
-        for place in ordered where chosen.count < limit {
-            guard let found = face(for: place.size, among: place.faces, gap: gap, in: room) else { continue }
-            room.taken.append(found.label)
-            chosen[place.id] = found.id
+        for place in ordered {
+            guard let found = face(
+                for: place.size, among: place.faces, gap: gap, keeping: kept[place.id], in: anywhere
+            ) else { continue }
+            anywhere.taken.append(found.label)
+            names.faces[place.id] = found.id
+            if names.shown.count < limit, room.holds(found.label, under: found.id) { names.shown.insert(place.id) }
         }
-        return chosen
+        return names
     }
 }

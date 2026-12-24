@@ -47,21 +47,18 @@ enum PlacementLens {
         let point: CGPoint
         let scale: Double
         let shape: PlacementShape
-        /// It stands for a whole city or country (#3103): it shrinks where
-        /// it stands, never pushed off its place's centre.
-        var isPlace = false
     }
 
     /// The lens's numbers, in points at scale 1.
     struct Rules: Sendable, Equatable {
         /// The gap a pushed marker keeps from the focus, and two petals of
-        /// one flower from each other (`PlacementSpread.petalGap`).
-        var gap = 6.0
+        /// one flower from each other (`PlacementFlower.petalGap`).
+        var gap = PlacementFlower.petalGap
         /// The gap two other markers keep (`PlacementConfig.spacing`).
         var spacing = 2.0
         /// A petal's nearest edge from its own dot's edge
-        /// (`PlacementSpread.dotClearance`).
-        var dotClearance = 16.0
+        /// (`PlacementFlower.dotClearance`).
+        var dotClearance = PlacementFlower.dotClearance
         /// The push's step along its ray, refined by bisection.
         var step = 2.0
         /// The farthest a marker is pushed.
@@ -84,9 +81,9 @@ enum PlacementLens {
         /// Where it was laid, and its size there: where it is pushed, shrunk
         /// or left from.
         let laid: Vector
-        let laidOutline: PlacementSpread.Outline
+        let laidOutline: PlacementFlower.Outline
         var centre: Vector
-        var outline: PlacementSpread.Outline
+        var outline: PlacementFlower.Outline
         /// The flower it is a petal of: its anchor.
         let flower: String?
         /// A dot marker: it never shrinks.
@@ -96,8 +93,6 @@ enum PlacementLens {
         /// Whether it stood wholly inside the globe's disc: it must stay
         /// there.
         let onGlobe: Bool
-        /// It never leaves its spot (`Place.isPlace`).
-        let isPlace: Bool
         /// How many pushes from the focus it is.
         var depth = 0
         /// Its share of its laid size: 1 unless it shrank.
@@ -140,7 +135,7 @@ enum PlacementLens {
             guard let place = places[anchor] else { return nil }
             return Dot(
                 centre: Vector(x: Double(place.point.x), y: Double(place.point.y)),
-                radius: PlacementSpread.dotDiameter / 2 * place.scale, flower: anchor
+                radius: PlacementFlower.dotDiameter / 2 * place.scale, flower: anchor
             )
         }
         var bodies: [Body] = []
@@ -157,7 +152,7 @@ enum PlacementLens {
                 index: index, anchor: anchor, scale: place.scale, laid: laid, laidOutline: outline, centre: laid,
                 outline: outline, flower: flowerOf[entry.id], isDot: !entry.tier.isFace,
                 onFreeMap: freeArea.map { onFreeMap(outline, at: laid, in: $0, margin: 0) } ?? false,
-                onGlobe: disc?.contains(outline, at: CGPoint(x: laid.x, y: laid.y)) ?? false, isPlace: place.isPlace
+                onGlobe: disc?.contains(outline, at: CGPoint(x: laid.x, y: laid.y)) ?? false
             ))
         }
         guard let focusIndex else { return layout }
@@ -173,7 +168,7 @@ enum PlacementLens {
     /// media at its aspect; a dot a circle.
     static func outline(
         tier: PlacementTier, diameter: Double?, shape own: PlacementShape, config: PlacementConfig, scale: Double
-    ) -> PlacementSpread.Outline {
+    ) -> PlacementFlower.Outline {
         let radius = (diameter.map { $0 / 2 } ?? config.radius(of: tier, shape: own)) * scale
         // A text post's tile at the first top tier (#2952).
         let shape = own.at(tier)
@@ -185,19 +180,19 @@ enum PlacementLens {
         let short = min(halves.width, halves.height)
         let corner = scale > 0
             ? config.cornerRule.cornerPoints(shape.corner, shortHalf: short / scale) * scale : short * shape.corner
-        return PlacementSpread.Outline(halfWidth: halves.width, halfHeight: halves.height, corner: corner)
+        return PlacementFlower.Outline(halfWidth: halves.width, halfHeight: halves.height, corner: corner)
     }
 
     /// Whether `outline` at `centre` stands wholly `margin` inside `area`.
     private static func onFreeMap(
-        _ outline: PlacementSpread.Outline, at centre: Vector, in area: CGRect, margin: Double
+        _ outline: PlacementFlower.Outline, at centre: Vector, in area: CGRect, margin: Double
     ) -> Bool {
         let inner = area.insetBy(dx: CGFloat(outline.halfWidth + margin), dy: CGFloat(outline.halfHeight + margin))
         return !inner.isNull && inner.contains(CGPoint(x: centre.x, y: centre.y))
     }
 
-    private static func scaled(_ outline: PlacementSpread.Outline, by share: Double) -> PlacementSpread.Outline {
-        PlacementSpread.Outline(
+    private static func scaled(_ outline: PlacementFlower.Outline, by share: Double) -> PlacementFlower.Outline {
+        PlacementFlower.Outline(
             halfWidth: outline.halfWidth * share, halfHeight: outline.halfHeight * share,
             corner: outline.corner * share
         )
@@ -215,7 +210,7 @@ enum PlacementLens {
         private var settled: [Int] = []
         /// What hangs under the focus (#3103, `PlacementConfig.heardLabel`):
         /// its room is the focus's.
-        private var label: (centre: Vector, outline: PlacementSpread.Outline)?
+        private var label: (centre: Vector, outline: PlacementFlower.Outline)?
         /// The bodies taken that stand elsewhere or larger than laid.
         private var moved: [Int] = []
 
@@ -266,7 +261,7 @@ enum PlacementLens {
             }
             func clear(_ centre: Vector) -> Bool {
                 guard let dot else { return true }
-                let gap = PlacementSpread.dotGap(outline, at: (centre - dot.centre).cg, dot: dot.radius)
+                let gap = PlacementFlower.dotGap(outline, at: (centre - dot.centre).cg, dot: dot.radius)
                 return gap >= clearance - 1e-9
             }
             let laid = body.centre
@@ -303,7 +298,7 @@ enum PlacementLens {
             let half = (width: Double(spot.width) / 2, height: Double(spot.height) / 2)
             label = (
                 Vector(x: Double(spot.midX), y: Double(spot.midY)),
-                PlacementSpread.Outline(
+                PlacementFlower.Outline(
                     halfWidth: half.width, halfHeight: half.height, corner: min(half.width, half.height)
                 )
             )
@@ -311,11 +306,11 @@ enum PlacementLens {
 
         /// The gap `outline` at `centre` keeps from `other` as it stands now,
         /// the focus with what hangs under it.
-        private func room(of outline: PlacementSpread.Outline, at centre: Vector, from other: Int) -> Double {
+        private func room(of outline: PlacementFlower.Outline, at centre: Vector, from other: Int) -> Double {
             let there = bodies[other]
-            let own = PlacementSpread.gap(outline, at: centre.cg, there.outline, at: there.centre.cg)
+            let own = PlacementFlower.gap(outline, at: centre.cg, there.outline, at: there.centre.cg)
             guard other == focus, let label else { return own }
-            return min(own, PlacementSpread.gap(outline, at: centre.cg, label.outline, at: label.centre.cg))
+            return min(own, PlacementFlower.gap(outline, at: centre.cg, label.outline, at: label.centre.cg))
         }
 
         /// Every other body taken once, the nearest the focus first: left
@@ -345,10 +340,6 @@ enum PlacementLens {
         private mutating func resolve(_ index: Int) {
             let body = bodies[index]
             let near = neighbours(of: index)
-            if body.isPlace {
-                place(index, at: body.laid, share: shrinkInPlace(index, near: near) ?? rules.smallest)
-                return
-            }
             if body.depth <= rules.depth, let spot = push(index, outline: body.laidOutline, near: near) {
                 place(index, at: spot, share: 1)
                 return
@@ -387,7 +378,7 @@ enum PlacementLens {
         /// clears straight away from the focus, within its reach; else, the
         /// nearest along a turned ray (the free map's edge or a dot in the
         /// way). Nil: none.
-        private func push(_ index: Int, outline: PlacementSpread.Outline, near: [Int]) -> Vector? {
+        private func push(_ index: Int, outline: PlacementFlower.Outline, near: [Int]) -> Vector? {
             let rays = rays(of: index)
             let reach = rules.reach * bodies[index].scale
             if let straight = march(index, along: rays[0], outline: outline, near: near, within: reach) {
@@ -406,7 +397,7 @@ enum PlacementLens {
         /// The last resort: the spot along its rays, within its reach, where
         /// `index` at `outline` clears everything but the focus and stands
         /// least under it (then the nearest). Nil: none.
-        private func underFocus(_ index: Int, outline: PlacementSpread.Outline, near: [Int]) -> Vector? {
+        private func underFocus(_ index: Int, outline: PlacementFlower.Outline, near: [Int]) -> Vector? {
             let body = bodies[index], grown = bodies[focus]
             let step = rules.step * body.scale, reach = rules.reach * body.scale
             var best: (spot: Vector, gap: Double)?
@@ -415,7 +406,7 @@ enum PlacementLens {
                 while distance <= reach + 1e-9 {
                     let spot = body.laid + ray * distance
                     if clears(index, at: spot, outline: outline, near: near, ignoringFocus: true) {
-                        let gap = PlacementSpread.gap(outline, at: spot.cg, grown.outline, at: grown.centre.cg)
+                        let gap = PlacementFlower.gap(outline, at: spot.cg, grown.outline, at: grown.centre.cg)
                         if best.map({ gap > $0.gap + 1e-9 }) ?? true { best = (spot, gap) }
                     }
                     distance += step
@@ -447,7 +438,7 @@ enum PlacementLens {
         private func conflicts(_ index: Int, with other: Int) -> Bool {
             let body = bodies[index], there = bodies[other]
             let gap = room(of: body.outline, at: body.laid, from: other)
-            let had = PlacementSpread.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
+            let had = PlacementFlower.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
             return gap < min(rule(index, other), had) - 1e-9
         }
 
@@ -457,7 +448,7 @@ enum PlacementLens {
             let rule = rule(index, other)
             guard other != focus else { return rule }
             let body = bodies[index], there = bodies[other]
-            let had = PlacementSpread.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
+            let had = PlacementFlower.gap(body.laidOutline, at: body.laid.cg, there.laidOutline, at: there.laid.cg)
             return min(rule, had)
         }
 
@@ -472,7 +463,7 @@ enum PlacementLens {
         private func required(_ index: Int, from dot: Dot) -> Double {
             let body = bodies[index]
             let rule = (body.flower == dot.flower ? rules.dotClearance : rules.spacing) * body.scale
-            let had = PlacementSpread.dotGap(body.laidOutline, at: (body.laid - dot.centre).cg, dot: dot.radius)
+            let had = PlacementFlower.dotGap(body.laidOutline, at: (body.laid - dot.centre).cg, dot: dot.radius)
             return min(rule, had)
         }
 
@@ -480,7 +471,7 @@ enum PlacementLens {
         /// `near` (the focus aside when `ignoringFocus`), every dot, and
         /// stays on the free map and the globe if it stood there.
         private func clears(
-            _ index: Int, at centre: Vector, outline: PlacementSpread.Outline, near: [Int], ignoringFocus: Bool
+            _ index: Int, at centre: Vector, outline: PlacementFlower.Outline, near: [Int], ignoringFocus: Bool
         ) -> Bool {
             let body = bodies[index]
             if body.onFreeMap, let freeArea, !PlacementLens.onFreeMap(outline, at: centre, in: freeArea, margin: 0) {
@@ -492,7 +483,7 @@ enum PlacementLens {
                 if gap < required(index, from: other) - 1e-9 { return false }
             }
             for dot in dots {
-                let gap = PlacementSpread.dotGap(outline, at: (centre - dot.centre).cg, dot: dot.radius)
+                let gap = PlacementFlower.dotGap(outline, at: (centre - dot.centre).cg, dot: dot.radius)
                 if gap < required(index, from: dot) - 1e-9 { return false }
             }
             return true
@@ -502,7 +493,7 @@ enum PlacementLens {
         /// `limit`, where it clears: in steps, then by bisection between the
         /// last step refused and the first taken. Nil: none.
         private func march(
-            _ index: Int, along ray: Vector, outline: PlacementSpread.Outline, near: [Int], within limit: Double
+            _ index: Int, along ray: Vector, outline: PlacementFlower.Outline, near: [Int], within limit: Double
         ) -> (spot: Vector, distance: Double)? {
             let body = bodies[index]
             let step = rules.step * body.scale
@@ -576,28 +567,24 @@ enum PlacementLens {
                 entries[body.index] = PlacementEntry(id: entry.id, tier: entry.tier, offset: offset, diameter: diameter)
             }
             let first = entries.remove(at: bodies[focus].index)
-            var result = PlacementLayout(
-                entries: [first] + entries, region: layout.region, considered: layout.considered, groups: layout.groups
-            )
-            result.spreadMemory = layout.spreadMemory
-            result.flowers = layout.flowers
+            var result = layout.drawing([first] + entries)
             result.undisplaced = undisplaced
             result.tethers = tethers
             return result
         }
 
         /// The farthest an outline reaches from its centre.
-        private static func extent(_ outline: PlacementSpread.Outline) -> Double {
+        private static func extent(_ outline: PlacementFlower.Outline) -> Double {
             (outline.halfWidth * outline.halfWidth + outline.halfHeight * outline.halfHeight).squareRoot()
         }
 
         /// The spot along `ray` from `dot` nearest it where `outline` keeps
         /// `clearance` from its edge.
         private static func off(
-            _ dot: Dot, _ outline: PlacementSpread.Outline, along ray: Vector, clearance: Double
+            _ dot: Dot, _ outline: PlacementFlower.Outline, along ray: Vector, clearance: Double
         ) -> Vector {
             func clear(_ distance: Double) -> Bool {
-                PlacementSpread.dotGap(outline, at: (ray * distance).cg, dot: dot.radius) >= clearance
+                PlacementFlower.dotGap(outline, at: (ray * distance).cg, dot: dot.radius) >= clearance
             }
             var low = 0.0, high = extent(outline) + dot.radius + clearance
             for _ in 0..<30 {
@@ -612,7 +599,7 @@ enum PlacementLens {
         /// convex set round the disc's: one bisection); the disc's centre
         /// when it cannot fit at all.
         private static func inside(
-            _ disc: PlacementProjection.Disc, _ outline: PlacementSpread.Outline, at centre: Vector
+            _ disc: PlacementProjection.Disc, _ outline: PlacementFlower.Outline, at centre: Vector
         ) -> Vector {
             guard !disc.contains(outline, at: CGPoint(x: centre.x, y: centre.y)) else { return centre }
             let middle = Vector(x: Double(disc.centre.x), y: Double(disc.centre.y))
@@ -629,7 +616,7 @@ enum PlacementLens {
         /// `centre` moved the least for `outline` to stand `margin` inside
         /// `area`, axis by axis; centred on an axis it cannot fit.
         private static func inside(
-            _ area: CGRect, _ outline: PlacementSpread.Outline, at centre: Vector, margin: Double
+            _ area: CGRect, _ outline: PlacementFlower.Outline, at centre: Vector, margin: Double
         ) -> Vector {
             func axis(_ value: Double, _ low: Double, _ high: Double) -> Double {
                 guard low <= high else { return (low + high) / 2 }

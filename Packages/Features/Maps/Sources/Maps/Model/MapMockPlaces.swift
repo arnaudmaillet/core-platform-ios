@@ -63,6 +63,10 @@ enum MapMockPlaces {
         id: "city:lyon", name: "Lyon", kind: .city,
         h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14)
     )
+    static let amiens = MapPlace(
+        id: "city:amiens", name: "Amiens", kind: .city,
+        h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14)
+    )
     static let marseille = MapPlace(
         id: "city:marseille", name: "Marseille", kind: .city,
         h3Index: H3CellGeometry.makeIndex(resolution: 5, baseCell: 14)
@@ -148,6 +152,7 @@ enum MapMockPlaces {
         // mock-parity contract.
         if within(pin, of: (45.7640, 4.8357), radius: 0.15) { return [lyon, france] }
         if within(pin, of: (43.2965, 5.3698), radius: 0.15) { return [marseille, france] }
+        if within(pin, of: (49.8941, 2.2958), radius: 0.15) { return [amiens, france] }
         if within(pin, of: (41.3874, 2.1686), radius: 0.15) { return [barcelona, spain] }
         if within(pin, of: (40.4200, -3.7000), radius: 0.15) { return [madrid, spain] }
         if within(pin, of: (52.5200, 13.4050), radius: 0.15) { return [berlin, germany] }

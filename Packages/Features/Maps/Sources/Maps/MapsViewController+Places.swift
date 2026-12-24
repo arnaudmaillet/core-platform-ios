@@ -5,7 +5,8 @@ import UIKit
 
 // The places on the map screen (#3103): in wide views each city or country is
 // named under its face, the one in the reticle shows how many posts it holds
-// and opens its page, and City and Country posts show at their scale only.
+// and opens its page, City and Country posts show at their scale only, and
+// the faces are grouped by city or by country (#3161, `MapFacesScene+Levels`).
 // The canvas lays and draws the names (`MapboxCanvas+PlaceNames`); the screen
 // knows the scale, the pins and the server's counts.
 
@@ -33,6 +34,16 @@ extension MapsViewController {
         mapbox.placeNames.placeOf = { [weak self] marker in self?.place(of: marker) }
         mapbox.placeNames.onOpen = { [weak self] area in self?.openCounted(area) }
         mapbox.faces.heardLabelSize = { [weak mapbox] id in mapbox?.heardLabelSize(id) }
+        mapbox.faces.levels.home = { [weak self, weak mapbox] id, level in
+            guard let pin = (mapbox?.store.entry(id)?.marker as? MapAnnotation)?.pin,
+                  let home = self?.mvp.places.book.home(of: pin, naming: level) else { return nil }
+            return MapFaceHome(id: home.id, centre: home.centre.coordinate)
+        }
+        mapbox.faces.levels.author = { [weak self, weak mapbox] id in
+            guard let pin = (mapbox?.store.entry(id)?.marker as? MapAnnotation)?.pin else { return nil }
+            return self?.authorID(of: pin)
+        }
+        mapbox.faces.levels.onNamesStale = { [weak mapbox] in mapbox?.layPlaceNames() }
         viewModel.onAnswered = { [weak self] in self?.refreshPlaceCounts() }
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             (self.canvas as? MapboxCanvas)?.layPlaceNames()
@@ -63,6 +74,36 @@ extension MapsViewController {
         return true
     }
 
+    // MARK: - Rings (#3161)
+
+    /// The faces grouped by city, by country or not at all, as the scale
+    /// says: before the markers follow it, so the level that goes folds with
+    /// its own posts.
+    func groupFaces() {
+        guard let mapbox = canvas as? MapboxCanvas else { return }
+        var grouping = MapFaceGrouping(level: mvp.places.scale.naming)
+        if let level = grouping.level {
+            grouping.byCloseness = level == .cities && !mvp.places.book.knowsCities
+            // One person's posts: the server's counts are everyone's.
+            if !grouping.byCloseness, viewModel.activeFilter == nil {
+                grouping.places = mvp.places.book.counted(level)
+            }
+        }
+        mapbox.faces.setGrouping(grouping)
+    }
+
+    /// Who published `pin`, once known.
+    func authorID(of pin: MapPin) -> String? {
+        mvp.postAuthors?.author(of: pin.postID)?.profileID.rawValue
+    }
+
+    /// Who posted what arrived: a ring shows one post an author.
+    func ringAuthorsChanged() {
+        guard mvp.places.scale.naming != nil else { return }
+        if pins.values.contains(where: { $0.area != nil }) { reconcileMarkers() }
+        (canvas as? MapboxCanvas)?.faces.dataChanged()
+    }
+
     // MARK: - Names and counts
 
     /// The place `marker`'s post belongs to at this scale; nil in a street
@@ -88,6 +129,7 @@ extension MapsViewController {
         mvp.places.ask = Task { [weak self, counting = mvp.places.counting] in
             guard let counts = await counting.placeCounts(since: since), !Task.isCancelled, let self else { return }
             mvp.places.book.take(counts)
+            groupFaces()
             guard let mapbox = canvas as? MapboxCanvas else { return }
             mapbox.faces.refreshHeardLabel()
             mapbox.layPlaceNames()

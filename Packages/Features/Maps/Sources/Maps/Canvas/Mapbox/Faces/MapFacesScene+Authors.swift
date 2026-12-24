@@ -30,10 +30,23 @@ extension MapFacesScene {
         if model.setBadged(art != nil, for: id) {
             hold.touch([id])
             dataChanged()
+            namesAreStale()
         }
         if art == nil { model.setBadge(MapFaceInstance.noCell, for: id) }
         requestBadge(id)
         setNeedsFrame()
+    }
+
+    /// A badge came or went under a face: the names keep clear of it — at
+    /// once, even when the app's move holds the layout (#2863), where no pass
+    /// follows. Once for all that change in the same turn.
+    private func namesAreStale() {
+        guard hold.isHeld, !authors.namesAreStale else { return }
+        authors.namesAreStale = true
+        Task { [weak self] in
+            self?.authors.namesAreStale = false
+            self?.levels.onNamesStale?()
+        }
     }
 
     /// Asks the atlas for `id`'s badge picture, if it is placed as a face;

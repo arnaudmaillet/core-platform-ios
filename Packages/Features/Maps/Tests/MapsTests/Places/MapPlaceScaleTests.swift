@@ -1,6 +1,7 @@
 import CoreContracts
 import CoreModels
 import CoreNetworking
+import Foundation
 import Testing
 @testable import Maps
 
@@ -39,7 +40,7 @@ struct MapPlaceScaleTests {
         (0.24, ["precise", "near", "bare"], nil),
         (0.3, ["precise", "near", "city", "bare"], MapPlaceScale.Naming.cities),
         (4, ["precise", "near", "city", "bare"], .cities),
-        (14, ["precise", "near", "city", "country", "bare"], .cities),
+        (14, ["precise", "near", "city", "bare"], .cities),
         (60, ["precise", "near", "city", "country", "bare"], .countries),
         (170, ["precise", "near", "city", "country", "bare"], .countries),
     ] as [(Double, [String], MapPlaceScale.Naming?)])
@@ -49,16 +50,31 @@ struct MapPlaceScaleTests {
         #expect(scale.naming == naming)
     }
 
-    /// Ten City posts in Paris are Paris's one face, the most liked of them,
-    /// at the city's centre; its own post at a point stays beside it.
-    @Test func thePostsOfOneCityAreOneFace() {
+    /// A city and a country never show together (#3161): zooming out slowly
+    /// and back in, no scale shows posts of both, or names one and shows the
+    /// other's.
+    @Test func noScaleShowsACityViewsCountryPosts() {
+        var scale = MapPlaceScale()
+        let spans = (0...400).map { 0.05 * pow(1.03, Double($0)) }
+        for span in spans + spans.reversed() {
+            scale.follow(latitudeSpan: span)
+            #expect(scale.shows(.country) == (scale.naming == .countries), "\(span)°")
+        }
+    }
+
+    /// Of ten City posts in Paris, a ring's worth (#3161): the most liked, at
+    /// the city's centre, one an author; its own post at a point stays.
+    @Test func thePostsOfOneCityAreARingsWorth() {
         let ten = (0..<10).map { Self.pin("c\($0)", .city, area: Self.paris, likes: Int64($0 == 4 ? 900 : $0)) }
         let shown = Self.scale(1).shown(ten + [Self.pin("street", .neighbourhood)])
-        #expect(shown.map(\.postID.rawValue) == ["c4", "street"])
+        #expect(shown.map(\.postID.rawValue) == ["c4", "c7", "c8", "c9", "street"])
         #expect(shown[0].latitude == Self.paris.latitude && shown[0].longitude == Self.paris.longitude)
-        // As liked, the first by id: the same face at every launch.
-        let even = ["b", "a", "c"].map { Self.pin($0, .city, area: Self.paris) }
-        #expect(Self.scale(1).shown(even).map(\.postID.rawValue) == ["a"])
+        // As liked, the first by id: the same faces at every launch.
+        let even = ["b", "a", "f", "c", "e", "d"].map { Self.pin($0, .city, area: Self.paris) }
+        #expect(Self.scale(1).shown(even).map(\.postID.rawValue) == ["b", "a", "c", "d"])
+        // c9, c8 and c7 are one person's: one of them, then the others'.
+        let one = Self.scale(1).shown(ten) { ["c9", "c8", "c7"].contains($0.postID.rawValue) ? "sam" : nil }
+        #expect(one.map(\.postID.rawValue) == ["c4", "c5", "c6", "c9"])
         // Up close, none of them.
         #expect(Self.scale(0.05).shown(ten).isEmpty)
     }

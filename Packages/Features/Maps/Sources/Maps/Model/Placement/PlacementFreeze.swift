@@ -22,8 +22,7 @@ import Foundation
 ///   them keeps its size. Nothing grows but the focus.
 /// - **The focus**, the first of the three, still grows through the pushing
 ///   lens (`PlacementLens`): display only, on the held layout, as the pass
-///   would draw it (the flowers' rules when they are open, the pass's
-///   spacing otherwise).
+///   would draw it (`PlacementSnapshot.lensRules`).
 ///
 /// **It lifts** (`decide`) when the viewer pans, pinches, turns or zooms the
 /// map (the canvas lifts it at the gesture's start), and, only with the
@@ -90,7 +89,7 @@ struct PlacementFreeze: Sendable, Equatable {
     /// the held faces only, each at its held spot; a top face that left the
     /// three, or went down a rank, shrinks in place; the focus grows through
     /// the lens, the faces in its way pushed aside. `freeArea`: the free map,
-    /// for the lens (the spread's when nil).
+    /// for the lens (the snapshot's when nil).
     func layout(_ snapshot: PlacementSnapshot, freeArea: CGRect?) -> PlacementLayout {
         let config = snapshot.config
         var ranks: [String: Int] = [:]
@@ -112,25 +111,13 @@ struct PlacementFreeze: Sendable, Equatable {
             let diameter = held < 2 * config.radius(of: wanted, shape: shape) ? held : nil
             return PlacementEntry(id: entry.id, tier: wanted, offset: entry.offset, diameter: diameter)
         }
-        var layout = PlacementLayout(
-            entries: entries, region: laid.region, considered: laid.considered, groups: laid.groups
-        )
-        layout.spreadMemory = laid.spreadMemory
-        layout.flowers = laid.flowers
+        let layout = laid.drawing(entries)
         guard let focus = snapshot.topIDs.first else { return layout }
-        let margin = Double(MapFocusTuning.standard.faceMargin)
-        // The flowers' rules while they are open, as the pass's lens; the
-        // pass's own spacing otherwise, so a focus it laid at its top size
-        // pushes nothing.
-        let open = snapshot.spread.flatMap { $0.isOpen ? $0 : nil }
-        let rules = open.map {
-            PlacementLens.Rules(
-                gap: $0.petalGap, spacing: config.spacing, dotClearance: $0.dotClearance, edgeMargin: margin
-            )
-        } ?? PlacementLens.Rules(gap: config.spacing, spacing: config.spacing, edgeMargin: margin)
+        // The pass's lens: in a street view its own spacing, so a focus it
+        // laid at its top size pushes nothing.
         return PlacementLens.apply(
             layout, focus: focus, places: Self.places(of: layout, snapshot), config: config,
-            freeArea: freeArea ?? snapshot.spread?.freeArea, disc: snapshot.projection.disc, rules: rules
+            freeArea: freeArea ?? snapshot.freeArea, disc: snapshot.projection.disc, rules: snapshot.lensRules
         )
     }
 

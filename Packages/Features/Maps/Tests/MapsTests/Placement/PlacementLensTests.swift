@@ -68,7 +68,7 @@ struct PlacementLensTests {
         #expect(slid.diameter == nil, "d keeps its size")
         let centre = CGPoint(x: 200 + slid.offset.dx, y: 130 + slid.offset.dy)
         #expect(abs(slid.offset.dx) > 1 && centre.y - 24 >= Self.band.minY - 1e-9, "along the edge: \(centre)")
-        let gap = PlacementSpread.gap(.circle(44), at: CGVector(dx: 200, dy: 200), .circle(24),
+        let gap = PlacementFlower.gap(.circle(44), at: CGVector(dx: 200, dy: 200), .circle(24),
                                       at: CGVector(dx: centre.x, dy: centre.y))
         #expect(gap >= 6 - 1e-6 && gap < 6.5, "just clear of the focus: \(gap)")
     }

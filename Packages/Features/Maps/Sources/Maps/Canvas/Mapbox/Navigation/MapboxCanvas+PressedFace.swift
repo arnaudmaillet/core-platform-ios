@@ -39,7 +39,7 @@ extension MapboxCanvas {
         guard let record = faces.model.records[id] else { return arrived() }
         // Heard now, unless it is already: its sound plays on.
         if focusIsFree || faces.topIDs.first != id { focusNav.hear(id) }
-        guard let shift = MapPressedFaceGlide.shift(bringing: map.point(for: record.coordinate), onto: focusSpot) else {
+        guard let shift = MapPressedFaceGlide.shift(bringing: map.point(for: record.drawnCoordinate), onto: focusSpot) else {
             return arrived()
         }
         let centre = map.point(for: map.cameraState.center)

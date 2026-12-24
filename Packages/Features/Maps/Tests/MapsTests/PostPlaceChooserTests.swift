@@ -345,7 +345,7 @@ struct PostPlaceChooserTests {
             let scene = try #require(preview.debugScene)
             #expect(scene.point == sent && rig.canvas.region == scene.region)
             if level != .offMap {
-                #expect(level.isShown(latitudeSpan: scene.region.span.latitudeDelta), "\(level) out of its scale")
+                #expect(Self.mapShows(level, in: scene.region), "\(level) out of its scale")
             }
             #expect(preview.takesTouches == [.precise, .neighbourhood].contains(level))
             #expect(preview.accessibilityLabel == chooser.copy.spokenPreview)
@@ -365,11 +365,29 @@ struct PostPlaceChooserTests {
         _ = window
     }
 
-    @Test func aCountryIsFramedWhole() throws {
-        let france = try #require(CountryAtlas.shared.country(code: "FR"))
-        let region = PostPlaceScene.region(of: france)
-        #expect(region.span.latitudeDelta > 8 && region.span.latitudeDelta < 20, "\(region)")
-        let small = try #require(CountryAtlas.shared.country(code: "LU"))
-        #expect(PostPlacePrecision.country.isShown(latitudeSpan: PostPlaceScene.region(of: small).span.latitudeDelta))
+    /// The map's own rule (`MapPlaceScale`): whether it shows a post at
+    /// `level` once it frames `region`, coming from a street.
+    private static func mapShows(_ level: PostPlacePrecision, in region: MapRegion) -> Bool {
+        var scale = MapPlaceScale()
+        scale.follow(latitudeSpan: region.span.latitudeDelta)
+        return scale.shows(level)
+    }
+
+    /// A country whole, and never closer than the map shows its posts at
+    /// (#3161): a small one, a middling one and the largest.
+    @Test(arguments: ["LU", "FR", "BR", "RU"])
+    func aCountryIsFramedWholeWhereItsPostsShow(code: String) throws {
+        let country = try #require(CountryAtlas.shared.country(code: code))
+        let region = PostPlaceScene.region(of: country)
+        #expect(Self.mapShows(.country, in: region), "\(code): its post is not on the map at \(region.span)")
+        let bounds = country.mainlandBounds
+        #expect(region.span.latitudeDelta >= bounds.maxLat - bounds.minLat, "\(code) cut")
+        #expect(region.span.longitudeDelta >= min(bounds.maxLon - bounds.minLon, 300), "\(code) cut")
+        // No wider than it takes.
+        let whole = (bounds.maxLat - bounds.minLat) * 1.2
+        #expect(region.span.latitudeDelta <= max(whole, PostPlaceScene.countrySpan) + 1e-9)
+        if code == "LU" { #expect(!Self.mapShows(.country, in: MapRegion(
+            center: region.center, span: MapSpan(latitudeDelta: 5.5, longitudeDelta: 5.5)
+        )), "the server's scale, not the map's") }
     }
 }

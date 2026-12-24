@@ -72,6 +72,12 @@ struct MapFaceSpring: Equatable {
         start = time
     }
 
+    /// The same motion, `delta` away.
+    mutating func shift(by delta: Double) {
+        origin += delta
+        target += delta
+    }
+
     /// The values it moves between since its last retarget: where it was
     /// then and its target, the lower first.
     var way: ClosedRange<Double> { min(origin, target)...max(origin, target) }
@@ -205,6 +211,13 @@ struct MapFaceMotion: Equatable {
         if aspect.target != goal.aspect { aspect.retarget(goal.aspect, at: time, response: response) }
     }
 
+    /// Its place and size go where they were going, at `response` from now.
+    mutating func hurry(at time: Double, response: Double) {
+        x.retarget(x.target, at: time, response: response)
+        y.retarget(y.target, at: time, response: response)
+        scale.retarget(scale.target, at: time, response: response)
+    }
+
     mutating func snap(_ goal: Sample, at time: Double) {
         x.snap(to: goal.dx, at: time)
         y.snap(to: goal.dy, at: time)
@@ -213,6 +226,13 @@ struct MapFaceMotion: Equatable {
         dot.snap(to: goal.dot, at: time)
         corner.snap(to: goal.corner, at: time)
         aspect.snap(to: goal.aspect, at: time)
+    }
+
+    /// The same motion from an anchor `delta` away on the screen (#3161):
+    /// nothing drawn moves.
+    mutating func shift(by delta: CGVector) {
+        x.shift(by: Double(delta.dx))
+        y.shift(by: Double(delta.dy))
     }
 
     /// Whether every channel is at rest: a tenth of a point, a hundredth of a

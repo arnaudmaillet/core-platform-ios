@@ -13,6 +13,17 @@ struct PlacementPriority: Sendable, Equatable {
         self.score = score.isNaN ? -.infinity : score
     }
 
+    /// The least score of a post that takes a seat of its city's ring at once,
+    /// whatever stands there: a clear step above every ordinary marker, whose
+    /// key stops at 1,999,999 (`MapboxMarkerFeature.sortKey`).
+    ///
+    /// ⚠️ For the posts the viewer has just published (#3108): their sort key
+    /// starts here (`justPublishedRank`), the newest the highest. No key gets
+    /// this far before that change is in.
+    static let takesSeatScore = 2_000_000.0
+
+    var takesSeat: Bool { rank == .rest && score >= Self.takesSeatScore }
+
     /// How long a post counts as recent: two days.
     static let recentWindowMs: Int64 = 48 * 60 * 60 * 1000
 
@@ -47,6 +58,11 @@ struct PlacementCandidate: Sendable, Equatable {
     /// Its face's outline (#2648): a media face's rounded square collides as
     /// a square. A circle by default; a dot is always one.
     var shape: PlacementShape = .circle
+    /// The city or country it is drawn with (#3161): its anchor is then that
+    /// place's point, as every other's of the place. Nil: on its own.
+    var place: String?
+    /// Who published it, once known: a ring shows one post an author.
+    var author: String?
 }
 
 /// The markers in priority order, with the KD-tree over their anchors.
@@ -56,6 +72,8 @@ struct PlacementIndex: Sendable {
     /// Every candidate, highest priority first: a candidate's position here
     /// (its slot) IS its rank, so a pass orders by sorting integers.
     let candidates: [PlacementCandidate]
+    /// Each place's posts, by slot, the best first (#3161).
+    let members: [String: [Int]]
     private let tree: PlacementKDTree
     private let slotByID: [String: Int]
 
@@ -75,6 +93,11 @@ struct PlacementIndex: Sendable {
             unique.append(candidate)
         }
         self.candidates = unique
+        var members: [String: [Int]] = [:]
+        for (slot, candidate) in unique.enumerated() {
+            if let place = candidate.place { members[place, default: []].append(slot) }
+        }
+        self.members = members
         self.slotByID = slotByID
         tree = PlacementKDTree(points: unique.map(\.anchor))
     }

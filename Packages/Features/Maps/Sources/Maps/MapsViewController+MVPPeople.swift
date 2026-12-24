@@ -79,6 +79,7 @@ extension MapsViewController {
         guard let mapbox = canvas as? MapboxCanvas else { return }
         mvp.postAuthors?.onChange = { [weak self] _ in
             self?.applyAuthorMarks()
+            self?.ringAuthorsChanged()
             // Who posted what is known: the three again, at rest (#2939).
             (self?.canvas as? MapboxCanvas)?.topThreeFactsChanged()
             self?.applyTextTiles()
