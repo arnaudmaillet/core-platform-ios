@@ -51,7 +51,7 @@ struct BuilderDependenciesGuardTests {
 
     static func text(of file: String) throws -> String {
         let url = RepoRoot.url.appendingPathComponent("Packages/Features").appendingPathComponent(file)
-        return try String(contentsOf: url, encoding: .utf8)
+        return try RepoSources.text(of: url)
     }
 
     /// `line` without its `//` comment.

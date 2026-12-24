@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// Outline or fill by ROLE, asked in one place (#2777, the owner's choice,
@@ -49,7 +50,7 @@ struct SymbolRoleGuardTests {
     /// `AppSymbol`'s fill cases, by name.
     static func fillCases() throws -> [String] {
         let url = root.appendingPathComponent("Packages/Core/DesignSystem/Sources/DesignSystem/Tokens/AppSymbol.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try RepoSources.text(of: url)
         let regex = try NSRegularExpression(pattern: #"case (\w+) = "core\.[a-z.]+\.fill""#)
         return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
             Range(match.range(at: 1), in: text).map { String(text[$0]) }
@@ -67,10 +68,7 @@ struct SymbolRoleGuardTests {
         let regex = try NSRegularExpression(pattern: pattern)
         var found: [String] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       !url.lastPathComponent.hasSuffix("+QA.swift") else { continue }
@@ -78,7 +76,7 @@ struct SymbolRoleGuardTests {
                 guard let start = path.range(of: "/\(folder)/") else { continue }
                 let relative = String(path[path.index(after: start.lowerBound)...])
                 guard !exceptions.contains(where: { relative.hasPrefix($0) }) else { continue }
-                let text = try String(contentsOf: url, encoding: .utf8)
+                let text = try RepoSources.text(of: url)
                 for (index, line) in text.components(separatedBy: "\n").enumerated() {
                     let trimmed = line.trimmingCharacters(in: .whitespaces)
                     guard !trimmed.hasPrefix("//"),

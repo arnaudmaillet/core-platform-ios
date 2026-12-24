@@ -77,7 +77,7 @@ struct MockBackendGuardTests {
         let app = RepoRoot.url.appendingPathComponent("App")
         var problems: [String] = []
         for file in files {
-            let text = try String(contentsOf: app.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: app.appendingPathComponent(file))
             let lines = Self.importsOutsideMockBuilds(text)
             if !lines.isEmpty { problems.append("App/\(file):\(lines)") }
         }
@@ -93,7 +93,7 @@ struct MockBackendGuardTests {
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
         #expect(!files.isEmpty, "no sources under \(Self.mockFolder)")
         for file in files {
-            let text = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: folder.appendingPathComponent(file))
             #expect(Self.isMockOnlyFile(text), "\(file) is not wrapped in #if MOCK_BACKEND … #endif")
         }
     }

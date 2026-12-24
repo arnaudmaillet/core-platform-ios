@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// The text size ceiling holds only if fonts are made at the app's size.
@@ -21,13 +22,12 @@ struct ScaledFontGuardTests {
         let pattern = try Regex(#"preferredFont\(forTextStyle:\s*[^,)]+\)"#)
         var offenders: [String] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil)
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       url.lastPathComponent != "ScaledFont.swift",
                       !exempt.contains(where: { path.contains($0) }) else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if text.contains(pattern) { offenders.append(url.lastPathComponent) }
             }
         }

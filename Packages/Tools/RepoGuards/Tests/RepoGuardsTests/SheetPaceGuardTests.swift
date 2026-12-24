@@ -62,14 +62,11 @@ struct SheetPaceGuardTests {
     private static func sources() -> [(name: String, lines: [Substring])] {
         var found: [(name: String, lines: [Substring])] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: RepoRoot.url.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: RepoRoot.url.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/Tests/"), !path.contains("/.build/"),
                       url.lastPathComponent != contract,
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                      let text = try? RepoSources.text(of: url) else { continue }
                 found.append((url.lastPathComponent, text.split(separator: "\n", omittingEmptySubsequences: false)))
             }
         }

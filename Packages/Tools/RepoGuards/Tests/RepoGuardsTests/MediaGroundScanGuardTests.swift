@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// One media ground (#1771): a media slot's host paints nothing under its
@@ -52,13 +53,10 @@ struct MediaGroundScanGuardTests {
     @Test func noCoverHostPaintsAnotherGround() {
         var found: [String: [String]] = [:]
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/") else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 guard text.contains("CoverSlot(") || text.contains("ImageContentView(") else { continue }
                 let stray = Self.strayGrounds(in: text)
                 if !stray.isEmpty { found[url.lastPathComponent] = stray }
@@ -86,13 +84,10 @@ struct MediaGroundScanGuardTests {
     @Test func everyBareSlotIsKnown() {
         var found: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/") else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if text.contains("MediaSlot(size:") { found.insert(url.lastPathComponent) }
             }
         }

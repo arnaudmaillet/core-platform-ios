@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// ⚠️ A REPO-WIDE GUARD (#1970), like `StackCloseGuardTests`: the window sees
@@ -76,13 +77,10 @@ struct ScreenCoveringGuardTests {
     @Test func everySheetThatChangesHeightDeclaresWhetherItCovers() {
         var found: [String] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/Tests/"), !path.contains("/.build/"),
-                      let text = try? String(contentsOf: url, encoding: .utf8),
+                      let text = try? RepoSources.text(of: url),
                       Self.changesHeight(text), !text.contains("ScreenCovering") else { continue }
                 if Self.allowed[url.lastPathComponent] == nil { found.append(url.lastPathComponent) }
             }

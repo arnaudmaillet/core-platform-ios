@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// NO HAND-WRITTEN "CACHE, THEN A TASK, THEN A DISSOLVE" OUTSIDE THE LADDER
@@ -40,15 +41,12 @@ struct HandWrittenImageLoadGuardTests {
     @Test func noHostWritesItsOwnImageArrival() {
         var found: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       !path.contains("/MediaCore/Sources/MediaUI/Loading/"),
                       url.lastPathComponent != "ImagePipeline.swift" else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if Self.isHandWrittenLoad(text) { found.insert(url.lastPathComponent) }
             }
         }

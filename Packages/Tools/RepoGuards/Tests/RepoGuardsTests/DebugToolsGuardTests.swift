@@ -22,7 +22,7 @@ struct DebugToolsGuardTests {
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
         #expect(!files.isEmpty, "no sources under \(Self.sources)")
         for file in files {
-            let text = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: folder.appendingPathComponent(file))
             #expect(Self.isDebugOnly(text), "\(file) is not wrapped in #if DEBUG … #endif")
         }
     }
@@ -57,7 +57,7 @@ struct DebugToolsGuardTests {
             .filter { $0.hasSuffix(".swift") }
         #expect(!files.isEmpty, "no sources under App")
         for file in files {
-            let text = try String(contentsOf: app.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: app.appendingPathComponent(file))
             let lines = Self.importsOutsideDebug(text)
             #expect(lines.isEmpty, "App/\(file):\(lines) imports DebugTools outside #if DEBUG")
         }

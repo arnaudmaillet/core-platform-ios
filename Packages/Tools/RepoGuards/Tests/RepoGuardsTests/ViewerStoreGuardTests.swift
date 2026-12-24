@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// ⚠️ A REPO-WIDE GUARD (#2376): a store that holds the viewer's data is
@@ -100,13 +101,10 @@ struct ViewerStoreGuardTests {
         var files: [(path: String, code: String)] = []
         let rootPath = root.path + "/"
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/Tests/"), !path.contains("/.build/"),
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                      let text = try? RepoSources.text(of: url) else { continue }
                 let relative = path.hasPrefix(rootPath) ? String(path.dropFirst(rootPath.count)) : path
                 files.append((relative, code(text)))
             }
@@ -148,7 +146,9 @@ struct ViewerStoreGuardTests {
         #expect(files.contains { $0.path.hasSuffix("CoreStorage/SectionPresenceStore.swift") })
 
         var found: [String] = []
-        for file in files {
+        // Both shapes spell `shared`: a file without the word holds neither, and
+        // skipping it saves 32 searches in each of the 2,000 files (#3152).
+        for file in files where file.code.contains("shared") {
             for type in Self.viewerTypes where Self.allowed["\(file.path): \(type)"] == nil {
                 if Self.usesShared(type, in: file.code) { found.append("\(file.path): \(type).shared") }
                 if Self.declaresShared(type, in: file.code) { found.append("\(file.path): static shared \(type)") }

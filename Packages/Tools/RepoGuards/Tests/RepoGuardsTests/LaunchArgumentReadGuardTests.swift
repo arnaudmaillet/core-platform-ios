@@ -34,14 +34,11 @@ struct LaunchArgumentReadGuardTests {
         let root = RepoRoot.url
         var found: [String: Int] = [:]
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/Tests/"), !path.contains("/.build/"),
                       !path.contains("/Packages/Kit/LaunchArguments/"),
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                      let text = try? RepoSources.text(of: url) else { continue }
                 let reads = rawReads(in: text)
                 guard reads > 0 else { continue }
                 found[owner(of: path, rootName: root.lastPathComponent), default: 0] += reads

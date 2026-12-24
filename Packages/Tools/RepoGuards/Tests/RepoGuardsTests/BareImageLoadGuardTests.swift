@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// NO BARE PICTURE LOAD OUTSIDE THE MEDIA SLOT (#1505).
@@ -39,13 +40,10 @@ struct BareImageLoadGuardTests {
     @Test func everyPictureLoadsOnTheMediaSlot() {
         var found: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/") else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if Self.loadsBare(text) { found.insert(url.lastPathComponent) }
             }
         }

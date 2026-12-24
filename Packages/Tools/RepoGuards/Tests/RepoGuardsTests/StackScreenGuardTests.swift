@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// ⚠️ A REPO-WIDE GUARD (#1144): every pushed screen states how it is left —
@@ -131,13 +132,10 @@ struct StackScreenGuardTests {
     static func sources() -> String {
         var texts: [String] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/Tests/"), !path.contains("/.build/"),
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                      let text = try? RepoSources.text(of: url) else { continue }
                 texts.append(text)
             }
         }

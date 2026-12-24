@@ -83,7 +83,7 @@ struct SharedHelperGuardTests {
         let root = RepoRoot.url
         var copies: [String] = []
         for file in try Self.sources() where file != Self.progressBlur {
-            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: root.appendingPathComponent(file))
             if Self.makesAStrengthBlur(text) { copies.append(file) }
         }
         #expect(copies.isEmpty, "a strength blur outside ProgressBlurView: \(copies)")
@@ -93,7 +93,7 @@ struct SharedHelperGuardTests {
         let root = RepoRoot.url
         var copies: [String] = []
         for file in try Self.sources() where file != Self.countFormatter {
-            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: root.appendingPathComponent(file))
             if Self.spellsACountShort(text) { copies.append(file) }
         }
         #expect(copies.isEmpty, "a count abbreviated outside CountFormatter: \(copies)")
@@ -103,7 +103,7 @@ struct SharedHelperGuardTests {
         let root = RepoRoot.url
         var copies: [String] = []
         for file in try Self.sources() where !Self.headShakes.contains(file) {
-            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: root.appendingPathComponent(file))
             if Self.shakesItsHead(text) { copies.append(file) }
         }
         #expect(copies.isEmpty, "a head-shake outside StakeReceipt and AppControl: \(copies)")
@@ -115,7 +115,7 @@ struct SharedHelperGuardTests {
         for file in try Self.sources() where file != Self.stakeSession {
             // CoreStorage defines the wallet's calls; it does not stake.
             guard !file.hasPrefix("Packages/Core/CoreStorage/") else { continue }
-            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: root.appendingPathComponent(file))
             if Self.stakesByHand(text) { copies.append(file) }
         }
         #expect(copies.isEmpty, "staking outside StakeSession (spend through a StakeSession): \(copies)")

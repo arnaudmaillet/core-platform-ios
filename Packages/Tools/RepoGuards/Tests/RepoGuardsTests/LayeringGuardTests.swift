@@ -39,7 +39,7 @@ struct LayeringGuardTests {
             let folder = packages.appendingPathComponent(layer)
             for name in try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() {
                 let manifest = folder.appendingPathComponent(name).appendingPathComponent("Package.swift")
-                guard let text = try? String(contentsOf: manifest, encoding: .utf8) else { continue }
+                guard let text = try? RepoSources.text(of: manifest) else { continue }
                 for match in text.matches(of: declared) {
                     guard let path = match.output[1].substring.map(String.init) else { continue }
                     let target = folder.appendingPathComponent(name).appendingPathComponent(path).standardizedFileURL

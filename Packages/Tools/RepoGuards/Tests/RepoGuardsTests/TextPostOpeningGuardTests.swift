@@ -51,7 +51,7 @@ struct TextPostOpeningGuardTests {
     @Test func theOpeningRulesNeverFlyWords() throws {
         var problems: [String] = []
         for (path, rule, says) in Self.rules {
-            let text = try String(contentsOf: RepoRoot.url.appendingPathComponent(path), encoding: .utf8)
+            let text = try RepoSources.text(of: RepoRoot.url.appendingPathComponent(path))
             if !Self.code(text).contains(rule) {
                 problems.append("\(path): lost `\(rule)` — \(says)")
             }
@@ -63,13 +63,10 @@ struct TextPostOpeningGuardTests {
         var offenders: [String] = []
         var read = 0
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: RepoRoot.url.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: RepoRoot.url.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/Tests/"), !path.contains("/.build/"),
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                      let text = try? RepoSources.text(of: url) else { continue }
                 read += 1
                 let code = Self.code(text)
                 for shape in Self.retired where code.contains(shape) {

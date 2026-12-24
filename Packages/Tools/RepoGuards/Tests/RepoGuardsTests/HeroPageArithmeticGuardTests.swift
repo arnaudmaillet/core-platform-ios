@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// ⚠️ A REPO-WIDE GUARD (#1657), like DesignSystem's `RawHueGuardTests`: the
@@ -61,15 +62,12 @@ struct HeroPageArithmeticGuardTests {
         var found: Set<String> = []
         var used: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift",
                       !path.contains("/Tests/"), !path.contains("/.build/"),
                       !path.contains("/Packages/Core/HeroPage/"),
-                      let text = try? String(contentsOf: url, encoding: .utf8),
+                      let text = try? RepoSources.text(of: url),
                       Self.copiesHeroMechanics(text)
                 else { continue }
                 let name = url.lastPathComponent

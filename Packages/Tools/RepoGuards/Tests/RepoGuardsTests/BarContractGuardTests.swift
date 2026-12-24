@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// THE BAR CONTRACT'S GUARD (#1679, `dev/BAR_CONTRACT.md`): no new screen
@@ -95,7 +96,7 @@ struct BarContractGuardTests {
         var problems: [String] = []
         for path in Self.keptBarHosts.sorted() {
             let url = Self.root.appendingPathComponent(path)
-            let text = try String(contentsOf: url, encoding: .utf8)
+            let text = try RepoSources.text(of: url)
             // The store may be declared in the host's main file (an
             // extension can't hold stored properties); what this file must
             // do is hand its bar over through one.
@@ -156,7 +157,7 @@ struct BarContractGuardTests {
             for case let url as URL in enumerator where url.pathExtension == "swift" {
                 let path = url.resolvingSymlinksInPath().path
                 guard !path.contains("/Tests/"), !path.contains("/.build/") else { continue }
-                let text = try String(contentsOf: url, encoding: .utf8)
+                let text = try RepoSources.text(of: url)
                 let count = text.matches(of: regex).count
                 guard count > 0 else { continue }
                 guard path.hasPrefix(root.path + "/") else { continue }

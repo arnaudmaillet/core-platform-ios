@@ -70,7 +70,7 @@ struct CompositionRootGuardTests {
         let app = RepoRoot.url.appendingPathComponent("App")
         var problems: [String] = []
         for file in try Self.appFiles() where !file.hasPrefix(Self.compositionRoot) {
-            let text = try String(contentsOf: app.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: app.appendingPathComponent(file))
             for (line, module) in Self.imports(in: text) where features.contains(module) {
                 problems.append("App/\(file):\(line) imports the feature \(module)")
             }

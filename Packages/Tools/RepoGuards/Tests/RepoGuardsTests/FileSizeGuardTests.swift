@@ -116,7 +116,7 @@ struct FileSizeGuardTests {
                     continue
                 }
                 guard path.hasPrefix(root.path + "/") else { continue }
-                let text = try String(contentsOf: url, encoding: .utf8)
+                let text = try RepoSources.text(of: url)
                 result[String(path.dropFirst(root.path.count + 1))] = text.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
             }
         }

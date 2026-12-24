@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// ⚠️ A REPO-WIDE GUARD (#2047): every `ViewerScoped` cache hears of a viewer
@@ -61,13 +62,10 @@ struct ViewerScopedGuardTests {
     private static func sources() -> String {
         var texts: [String] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/Tests/"), !path.contains("/.build/"),
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                      let text = try? RepoSources.text(of: url) else { continue }
                 texts.append(text)
             }
         }
@@ -91,7 +89,7 @@ struct ViewerScopedGuardTests {
     }
 
     @Test func everyViewerScopedCacheIsInTheContainersList() throws {
-        let container = try String(contentsOf: Self.root.appendingPathComponent("App/Composition/AppContainer.swift"), encoding: .utf8)
+        let container = try RepoSources.text(of: Self.root.appendingPathComponent("App/Composition/AppContainer.swift"))
         let listed = try #require(Self.scopedList(in: container), "AppContainer's `scoped` list was not found")
         let found = Self.conformers(in: Self.sources())
         // The guard sees the conformers it was written against.

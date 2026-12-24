@@ -24,7 +24,7 @@ struct TargetParityGuardTests {
     ]
 
     static func pbxproj() throws -> String {
-        try String(contentsOf: RepoRoot.url.appendingPathComponent(project), encoding: .utf8)
+        try RepoSources.text(of: RepoRoot.url.appendingPathComponent(project))
     }
 
     /// The body of the native target named `name`, or nil.
