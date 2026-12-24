@@ -51,23 +51,23 @@ struct SnapAuthorFollowBadgeTests {
 
     // MARK: - The badge
 
-    /// 20 pt across, its centre on the face's circle, bottom right, the face
+    /// 18 pt across, its centre on the face's circle, bottom right, the face
     /// cut round it with 2 pt between the two.
     @Test func theBadgeStandsOnTheFacesCircleInItsCut() throws {
         let (window, _, line) = Self.page()
         defer { window.isHidden = true }
         let face = Self.frame(of: line.face, in: line), badge = Self.frame(of: line.followBadge, in: line)
-        #expect(badge.size == CGSize(width: 20, height: 20))
+        #expect(badge.size == CGSize(width: 18, height: 18))
         let away = CGPoint(x: badge.midX - face.midX, y: badge.midY - face.midY)
-        #expect(abs(hypot(away.x, away.y) - 20) < 0.5 && abs(away.x - away.y) < 0.01 && away.x > 0, "\(away)")
+        #expect(abs(hypot(away.x, away.y) - 18) < 0.5 && abs(away.x - away.y) < 0.01 && away.x > 0, "\(away)")
         let cut = try #require((line.avatarView.layer.mask as? CAShapeLayer)?.path, "the face is whole under the badge")
         let centre = CGPoint(x: badge.midX - face.minX, y: badge.midY - face.minY)
-        // On the diagonal to the face's centre: 11.5 pt from the badge's
-        // centre is still the gap, 13 is the face.
+        // On the diagonal to the face's centre: 10.5 pt from the badge's
+        // centre is still the gap, 12 is the face.
         func toward(_ distance: CGFloat) -> CGPoint {
             CGPoint(x: centre.x - distance * cos(.pi / 4), y: centre.y - distance * cos(.pi / 4))
         }
-        #expect(!cut.contains(toward(11.5)) && cut.contains(toward(13)), "the gap is not 2 pt")
+        #expect(!cut.contains(toward(10.5)) && cut.contains(toward(12)), "the gap is not 2 pt")
         #expect(line.followBadge.configuration?.baseBackgroundColor == Palette.primaryFill)
     }
 

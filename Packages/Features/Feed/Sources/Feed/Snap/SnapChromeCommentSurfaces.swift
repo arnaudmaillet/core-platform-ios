@@ -1,4 +1,5 @@
 import DesignSystem
+import ThreadKit
 import UIKit
 
 /// What the comment surfaces ask of the chrome (#2521): whether the page
@@ -51,9 +52,15 @@ final class SnapChromeCommentSurfaces {
 
     /// Classic: the zone on the caption, the band on the zone.
     private var captionSeats: [NSLayoutConstraint] = []
-    /// One per page (#2759): either surface directly above the author line.
-    private var lineSeats: [NSLayoutConstraint] = []
-    private weak var seatedLine: UIView?
+    /// One per page (#2759): either surface directly above the post's block,
+    /// its caption or, with none, its author's row (#3157).
+    private var blockSeats: [NSLayoutConstraint] = []
+    private weak var seatedCaption: UIView?
+    /// Where a comment's face ends against the caption's top (#3157,
+    /// `SnapMediaBlock`): what is seen of the block is one gap under it.
+    var faceOverCaption: CGFloat = -Spacing.md {
+        didSet { if faceOverCaption != oldValue { placeBlockSeats() } }
+    }
     /// The scrim's top no lower than the surface on show's, less its lead.
     private var scrimOverBand: NSLayoutConstraint?
     private var scrimOverStream: NSLayoutConstraint?
@@ -107,19 +114,38 @@ final class SnapChromeCommentSurfaces {
         )
     }
 
-    /// Seats the surfaces above `line` (one per page) or back on the caption.
-    private func seat(above line: UIView?) {
-        guard line !== seatedLine else { return }
-        NSLayoutConstraint.deactivate(lineSeats)
-        lineSeats = []
-        seatedLine = line
-        guard let line else { return NSLayoutConstraint.activate(captionSeats) }
+    /// Seats the surfaces above the block of `caption` (one per page), or
+    /// back on the caption, one over the other (nil).
+    private func seat(aboveBlockOf caption: UIView?) {
+        guard caption !== seatedCaption else { return }
+        NSLayoutConstraint.deactivate(blockSeats)
+        blockSeats = []
+        seatedCaption = caption
+        guard let caption else { return NSLayoutConstraint.activate(captionSeats) }
         NSLayoutConstraint.deactivate(captionSeats)
-        lineSeats = [
-            subtitleView.bottomAnchor.constraint(equalTo: line.topAnchor, constant: -Spacing.md),
-            commentTicker.bottomAnchor.constraint(equalTo: line.topAnchor, constant: -Spacing.md),
+        blockSeats = [
+            subtitleView.bottomAnchor.constraint(equalTo: caption.topAnchor),
+            commentTicker.bottomAnchor.constraint(equalTo: caption.topAnchor),
         ]
-        NSLayoutConstraint.activate(lineSeats)
+        placeBlockSeats()
+        NSLayoutConstraint.activate(blockSeats)
+    }
+
+    /// Each surface's own room under its lowest face comes off its gap. Read
+    /// again when the text size changes it (`SnapMediaBlock.place`).
+    func placeBlockSeats() {
+        for (seat, room) in zip(blockSeats, [subtitleView.roomUnderFace, bandRoomUnderFace])
+        where seat.constant != faceOverCaption + room {
+            seat.constant = faceOverCaption + room
+        }
+    }
+
+    /// What the band keeps under its lowest lane's faces, each at its lane's
+    /// centre.
+    private var bandRoomUnderFace: CGFloat {
+        let lanes = CGFloat(CommentBandMetrics.laneCount)
+        let lane = (commentTicker.intrinsicContentSize.height - (lanes - 1) * CommentBandMetrics.laneSpacing) / lanes
+        return (lane - CommentBandMetrics.bubbleAvatarDiameter) / 2
     }
 
     /// The scrim follows the surface on show.
@@ -134,7 +160,7 @@ final class SnapChromeCommentSurfaces {
     }
 
     /// #2651's layout, with #2759's rule: the page draws its own footer
-    /// (`SnapPageFooter`), and its comments come back above the author line
+    /// (`SnapPageFooter`), and its comments come back above the post's block
     /// as ONE surface — the stream while a post has few comments, the
     /// danmaku once it has enough. Never both, and no empty state: the
     /// bar's field is the invitation.
@@ -156,10 +182,10 @@ final class SnapChromeCommentSurfaces {
     /// layout told it which mode it is in shows them once it knows.
     private var lastStreams: FeedViewModel.CommentStreams?
 
-    /// One surface above `authorLine` (#2759), or classic's two on the
-    /// caption.
-    func setOnePerPage(_ on: Bool, above authorLine: UIView?) {
-        seat(above: on && authorLine?.superview != nil ? authorLine : nil)
+    /// One surface above the block `caption` opens (#2759, #3157), or
+    /// classic's two on the caption.
+    func setOnePerPage(_ on: Bool, over caption: UIView?) {
+        seat(aboveBlockOf: on ? caption : nil)
         guard on != onePerPage else { return }
         onePerPage = on
         shown = nil

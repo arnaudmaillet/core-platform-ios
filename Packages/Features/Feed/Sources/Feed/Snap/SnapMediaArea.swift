@@ -22,7 +22,7 @@ import UIKit
 ///   area here, from the same inputs the chrome places its strip with: the
 ///   screen's frozen safe-area bottom (the toolbar's zone and the home
 ///   indicator, `applyChromeInsets`) and the strip's line (`StripLine`):
-///   midway between the caption and the comment field on the default
+///   midway between the post's block and the comment field on the default
 ///   layout (#3060, `SnapChromeGeometry.midwayPageBarCenterOffset`), its own
 ///   seat over the bar otherwise (`SnapChromeGeometry.pageBarCenterOffset`).
 ///   The band and the mirror start at the strip's drawn bottom
@@ -51,7 +51,7 @@ enum SnapMediaArea {
         /// Its own seat over the bar (#2301): the classic layout, a page no
         /// screen laid out (no footer).
         case own
-        /// Midway between the caption's letters and the comment field (#3056,
+        /// Midway between the post's block and the comment field (#3056,
         /// the owner 2026-12-21): the default layout's media page, on
         /// `scale`'s pixels, as the chrome centres it.
         case midway(scale: CGFloat)

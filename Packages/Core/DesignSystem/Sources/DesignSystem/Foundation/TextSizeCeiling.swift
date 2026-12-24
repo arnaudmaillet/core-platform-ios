@@ -25,8 +25,18 @@ public enum TextSizeCeiling {
 
     /// `current` as traits, for fonts made outside any view's traits.
     public static var currentTraits: UITraitCollection? {
-        current.map { UITraitCollection(preferredContentSizeCategory: $0) }
+        #if DEBUG
+        if let testing { return UITraitCollection(preferredContentSizeCategory: testing) }
+        #endif
+        return current.map { UITraitCollection(preferredContentSizeCategory: $0) }
     }
+
+    #if DEBUG
+    /// The app's text size for one test's own task: `$testing.withValue(…)`
+    /// around a view made and laid out there. Never `current`, which every
+    /// other suite's fonts are made at.
+    @TaskLocal public static var testing: UIContentSizeCategory?
+    #endif
 
     /// The size the app draws for the iPhone's setting.
     public static func contentSize(system: UIContentSizeCategory, careMode: Bool) -> UIContentSizeCategory {

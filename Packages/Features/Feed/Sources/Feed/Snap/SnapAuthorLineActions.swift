@@ -11,10 +11,10 @@ import UIKit
 ///     ⊕  Follows you       309   40    716
 /// ```
 ///
-/// - **The screen's right half** (the owner, 2026-12-20 and 2026-12-21):
-///   the host gives the group that half, edge to edge
-///   (`SnapAuthorLineView.setActions`); the three slots share it equally, so
-///   the icons are evenly spread and the star stands on the half's axis.
+/// - **The screen's right half, with the sound's cover** (the owner,
+///   2026-12-20 and 2026-12-24, #3157): the host gives the group its width
+///   (`SnapAuthorLineView.setActions`), the three slots share it equally, and
+///   **the same gap shows between ♥, ☆, ↗ and the cover**.
 /// - **The order** (the owner, 2026-12-21): the heart first, by the name,
 ///   then the star, then share. 💬 is not here: it is the
 ///   toolbar's read item (#3090, `SnapPageToolbar`).
@@ -36,16 +36,20 @@ final class SnapAuthorLineActions: UIView {
     /// The icon's square, and the least gap between two.
     static let iconSide: CGFloat = 24
     static let gap: CGFloat = 14
+    /// The three slots at their narrowest (a 320 pt screen, #3157).
+    static var leastWidth: CGFloat { CGFloat(Action.allCases.count) * (iconSide + gap) }
     /// The glyph's point size in its square.
     static let glyphConfiguration = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
     /// A count under its icon: 11 pt semibold, 2 pt under the icon.
     static let countFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
     static let countGap: CGFloat = 2
     static var countHeight: CGFloat { ceil(countFont.lineHeight) }
-    /// Icon, gap and count: the author's face's height (#3151).
+    /// Icon, gap and count; what is seen of it is the author's face's height.
     static var blockHeight: CGFloat { iconSide + countGap + countHeight }
     /// The glyph's ink in its square: the heart's, 22 pt of the 24.
     static let iconInk: CGFloat = 22
+    /// How wide an icon is seen: the heart's and the star's; share's is 24.
+    static let iconInkWidth: CGFloat = 26
     /// THE BLOCK'S CENTRE BY WHAT IS SEEN (#3151), from its top: from the
     /// icon's ink down to the digits' foot — a digit has nothing under its
     /// baseline, so the block's own middle sits about 1 pt too low, and the
@@ -125,7 +129,7 @@ final class SnapAuthorLineActions: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The host gives the width (the screen's right half); the height is a
+    /// The host gives the width; the height is a
     /// target's.
     override var intrinsicContentSize: CGSize {
         CGSize(width: UIView.noIntrinsicMetric, height: max(Self.minimumTarget, Self.blockHeight))

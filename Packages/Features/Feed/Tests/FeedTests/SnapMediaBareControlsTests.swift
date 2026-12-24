@@ -86,7 +86,7 @@ struct SnapMediaBareControlsTests {
 
     /// With no flag, the map's rounded tile, 36 pt (#3151), that stands still
     /// while the sound plays; its right edge on the 16 pt margin, on the
-    /// caption's line; its touch 44 pt.
+    /// author's row (#3157); its touch 44 pt.
     @Test(arguments: [375, 440] as [CGFloat])
     func theCoverIsAStillRoundedTileOnTheMargin(_ width: CGFloat) throws {
         #expect(SnapMediaCover.shape(spins: false) == .tile)
@@ -100,7 +100,7 @@ struct SnapMediaBareControlsTests {
         #expect((cover.layer.mask as? CAShapeLayer)?.path == tile, "the cover is not the map's shape")
         let frame = chrome.debugFrame(of: cover)
         #expect(abs(frame.maxX - (width - 16)) < 0.5, "the cover ends at \(frame.maxX) of \(width)")
-        #expect(abs(frame.midY - chrome.debugCaptionFrame.midY) <= 1, "the cover is off the caption's line")
+        #expect(abs(frame.midY - chrome.debugFrame(of: chrome.actionColumn.authorLine.face).midY) <= 0.5, "the cover is off the row")
         chrome.actionColumn.setSoundSpinning(true)
         #expect(!bubble.debugIsSpinning, "the tile turns")
 
@@ -126,14 +126,5 @@ struct SnapMediaBareControlsTests {
         #expect(bubble.debugIsSpinning, "the record does not turn")
         chrome.actionColumn.setSoundSpinning(false)
         #expect(!bubble.debugIsSpinning)
-    }
-
-    /// The caption wraps where it did beside the 40 pt glass: 12 pt short of
-    /// it, 12 pt off the screen's edge.
-    @Test(arguments: [375, 393, 440] as [CGFloat])
-    func theCaptionKeepsItsWidth(_ width: CGFloat) {
-        let (window, chrome) = Self.page(width: width)
-        defer { window.isHidden = true }
-        #expect(abs(chrome.debugCaptionFrame.maxX - (width - 12 - 40 - 12)) < 0.5, "\(chrome.debugCaptionFrame)")
     }
 }

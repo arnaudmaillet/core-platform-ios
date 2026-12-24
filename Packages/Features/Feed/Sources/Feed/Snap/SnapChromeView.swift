@@ -47,7 +47,7 @@ final class SnapChromeView: UIView {
     let scrimClip = UIView()
 
     /// An `EmoteLabel`: the caption's emoji and `:code:` emotes animate in
-    /// place, at the caption's own size (`composedCaption` marks them).
+    /// place, at the caption's own size (`SnapCaptionComposer` marks them).
     let captionLabel = SnapCaptionLabel()
 
     /// The bucket the caption's emotes are drawn at — what the screen warms
@@ -141,9 +141,9 @@ final class SnapChromeView: UIView {
     /// on every format. (Two seats until #2252 — xl over a page strip, the
     /// cover's line without one, the owner 2026-10-16, #1716, #1726.)
     private var captionOnCoverLine: NSLayoutConstraint?
-    /// The caption block's two-line floor on a media page (#2252): the label
-    /// is never shorter than two caption lines, whatever it holds. Off on a
-    /// text page, whose chrome draws no caption.
+    /// The classic media page's two-line floor (#2252): the label is never
+    /// shorter than two caption lines, whatever it holds. Off on a text page,
+    /// and where the author's row carries the date (#3157, `SnapMediaBlock`).
     private(set) var captionBlockFloor: NSLayoutConstraint?
     /// Top margins beyond this are transition churn (safe-area insets
     /// re-propagating into a cell mid-flight), not a settled state — a real
@@ -322,21 +322,19 @@ final class SnapChromeView: UIView {
         }
         // ⚠️ ONE SEAT, ON EVERY FORMAT (#2252, the owner 2026-11-10): the
         // caption's bottom on the sound cover's line — the column's bottom —
-        // whatever the post: a single photo, a carousel, a clip. It used to
-        // sit xl up over a page strip (the owner, 2026-10-16, #1716/#1726),
-        // and the caption and everything stacked on it jumped 22 pt between a
-        // photo and a video. The strip now lies in the gap below
-        // (`pageBarCenterOffset`) and reserves nothing.
+        // whatever the post: a single photo, a carousel, a clip. The strip
+        // lies in the gap below (`pageBarCenterOffset`) and reserves nothing.
+        // The classic layout's: the default one's caption stands over the
+        // author's row (#3157, `SnapMediaBlock`).
         let captionOnCover = captionLabel.bottomAnchor.constraint(
             equalTo: layoutMarginsGuide.bottomAnchor, constant: -SnapActionColumn.inputRestingGap
         )
         captionOnCoverLine = captionOnCover
         captionOnCover.isActive = true
-        // ⚠️ AND ALWAYS TWO LINES TALL (#2252): the composition puts the date
-        // on line two whatever the caption (`composedCaption`), and this
-        // floor holds the box at two caption lines even when there is
-        // nothing to compose (no date, an unmeasured width) — so the author
-        // row, the stream and the danmaku over it never move between posts.
+        // ⚠️ AND ALWAYS TWO LINES TALL there (#2252): the composition puts
+        // the date on line two whatever the caption (`composedCaption`), and
+        // this floor holds the box when there is nothing to compose, so the
+        // stream and the danmaku over it never move between posts.
         // A floor, not an equality: the label's own height for two lines is
         // pixel-rounded, and a box a hair shorter would drop its second line.
         captionBlockFloor = captionLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: captionBlockHeight)
@@ -522,10 +520,7 @@ final class SnapChromeView: UIView {
         // the slot the empty state occupies too, so every comment
         // surface starts at one position. The band stands on the zone, md
         // above it; its trailing end follows the rail (`setBandMeetsRail`).
-        // On the caption — always two lines tall on a media page since #2252
-        // (it was one line for a short caption with its time inline, the
-        // owner 2026-10-16, and the stream came down a line: a jump between
-        // posts).
+        // On the caption, two lines tall on the classic layout (#2252).
         // The seats themselves, and the scrim's top, are the surfaces' (#2759).
         commentSurfaces.installSeats(caption: captionLabel, scrim: scrimView)
         commentSurfaces.installBandEnds(railSeat: railSeat, in: self)
@@ -712,6 +707,8 @@ final class SnapChromeView: UIView {
     /// constant. Idempotent (the formula reads margins + ticker frames,
     /// never the current constant), so re-layout converges immediately.
     override func layoutSubviews() {
+        // Before the pass, which then stands on this text size (#3157).
+        actionColumn.mediaBlock.place(in: self)
         super.layoutSubviews()
         hasLaidOut = true
         // The stations are resolved: the glass column stands its bubbles on
@@ -834,12 +831,12 @@ final class SnapChromeView: UIView {
         if changed { setNeedsLayout() }
     }
 
-    /// The caption block's height on a media page (#2252): two caption lines,
-    /// rounded up to this screen's pixels — the height the label takes for
-    /// two lines, so the floor never stretches a real two-line block.
+    /// The caption block's height on a classic media page (#2252): two
+    /// lines, rounded up to this screen's pixels, as the label takes for
+    /// them, so the floor never stretches a real two-line block.
     var captionBlockHeight: CGFloat {
         let scale: CGFloat = traitCollection.displayScale > 0 ? traitCollection.displayScale : 3
-        return SnapChromeGeometry.captionBlockHeight(scale: scale, tall: actionColumn.actionsOnAuthorLine)
+        return SnapChromeGeometry.captionBlockHeight(scale: scale)
     }
 
     /// Tracks the settled top margin into the rail's cell-relative top.
@@ -876,11 +873,9 @@ final class SnapChromeView: UIView {
         hasMedia = model.mediaURL != nil
         // ⚠️ THE CAPTION'S GEOMETRY AT CONFIGURE, never at a page count
         // (#1724: the flight replica of a single picture never gets one, and
-        // the caption jumped at the landing). Since #2252 there is one seat;
-        // what configure decides is the two-line floor — a media page's
-        // block is two lines tall, a text page draws no caption.
+        // the caption jumped at the landing): the two-line floor (#2252) is
+        // `applyCaptionVisibility`'s, below.
         captionBlockFloor?.constant = captionBlockHeight
-        captionBlockFloor?.isActive = hasMedia
         // Each page's declared shape, for the scrub card (#1724).
         mediaStrip.pageAspects = model.mediaPages.enumerated().map { index, page in
             CGFloat(index == 0 ? (model.headAspectRatio ?? page.aspectRatio) : page.aspectRatio)
@@ -896,8 +891,8 @@ final class SnapChromeView: UIView {
         // Set the timestamp before the caption so the caption's didSet
         // composes with both already in hand.
         timestampText = hasMedia ? model.timestampText : nil
-        // A media post with no caption still draws its date, alone on the
-        // block's second line (#2252): the caption is then empty, not absent.
+        // A classic media post with no caption still draws its date, alone on
+        // line two (#2252): the caption is then empty, not absent.
         caption = hasMedia ? (model.caption ?? "") : nil
         applyCaptionVisibility()
         actionColumn.configure(with: model)
@@ -940,9 +935,9 @@ final class SnapChromeView: UIView {
         didSet { renderCaption() }
     }
 
-    /// The post's age ("7 weeks"), composed onto the caption under the
-    /// strict two-line contract (see `composedCaption`). Kept raw so Dynamic
-    /// Type and width changes can re-resolve the composed rendering.
+    /// The post's age ("7 weeks"), composed onto the classic layout's
+    /// caption (see `composedCaption`; the default one's is the author line's,
+    /// #3157). Kept raw so Dynamic Type and width changes can re-resolve it.
     private var timestampText: String? {
         didSet { renderCaption() }
     }
@@ -954,11 +949,13 @@ final class SnapChromeView: UIView {
     /// replica's first real layout — and skips when it hasn't.
     private var lastRenderedCaptionWidth: CGFloat = 0
 
-    /// Hidden on a text page only (#2252): a media page with no caption shows
-    /// its date on line two, the line above it left empty.
-    private func applyCaptionVisibility() {
-        let date = timestampText ?? ""
+    /// Hidden with nothing to draw: on a text page, and on a media page with
+    /// no caption — unless its date stands on line two (the classic layout,
+    /// #2252), which the two-line floor then holds.
+    func applyCaptionVisibility() {
+        let date = actionColumn.actionsOnAuthorLine ? "" : timestampText ?? ""
         captionLabel.isHidden = caption == nil || (caption?.isEmpty == true && date.isEmpty)
+        captionBlockFloor?.isActive = hasMedia && !actionColumn.actionsOnAuthorLine
     }
 
     /// Whether the represented post carries media. Text-only posts show an
@@ -970,10 +967,11 @@ final class SnapChromeView: UIView {
 
     func renderCaption() {
         lastRenderedCaptionWidth = captionLabel.bounds.width
+        let width = captionLabel.bounds.width
         captionLabel.attributedText = caption.map {
-            SnapCaptionComposer.composedCaption(
-                $0, timestamp: timestampText, width: captionLabel.bounds.width, tall: actionColumn.actionsOnAuthorLine
-            )
+            actionColumn.actionsOnAuthorLine
+                ? SnapCaptionComposer.mediaPageCaption($0, width: width)
+                : SnapCaptionComposer.composedCaption($0, timestamp: timestampText, width: width)
         }
     }
 
@@ -1021,8 +1019,10 @@ final class SnapChromeView: UIView {
     ///
     var scrubFadedViews: [UIView] {
         // The column fades as one glass (#1872): its bubbles' glass would
-        // stay behind the buttons' faded faces.
+        // stay behind the buttons' faded faces. The author's row stands where
+        // the card and the filmstrip come up (#3157).
         [captionLabel, commentTicker, subtitleView, commentEmptyState, shortcutRail, glassColumn]
+            + (actionColumn.actionsOnAuthorLine ? [actionColumn.authorLine] : [])
     }
 
     /// The image pipeline the comment surfaces load author avatars through —

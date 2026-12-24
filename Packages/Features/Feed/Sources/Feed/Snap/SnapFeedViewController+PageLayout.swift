@@ -8,7 +8,7 @@ import UIKit
 extension SnapFeedViewController {
     /// The strip's line this screen's media pages stop their picture under
     /// (#2748, `SnapMediaArea`), the one its chromes draw: midway between the
-    /// caption and the comment field where the layout has the page's footer
+    /// post's block and the comment field where the layout has the page's footer
     /// (#3060), its own seat otherwise. Nil when the picture is the whole page.
     var pictureAreaStrip: SnapMediaArea.StripLine? {
         guard mediaAboveBar else { return nil }
@@ -22,9 +22,8 @@ extension SnapFeedViewController {
     /// Classic, the column is the classic one and nothing here shows.
     func applyColumnLayout(to chrome: SnapChromeView, for model: FeedItemDisplayModel) {
         chrome.actionColumn.setLayout(layout)
-        // One comment surface above the author line, the footer below (#2759).
-        let line = layout.hasPageFooter ? chrome.actionColumn.authorLine : nil
-        chrome.commentSurfaces.setOnePerPage(layout.hasPageFooter, above: line)
+        // One comment surface above the post's block, the footer below (#2759).
+        chrome.commentSurfaces.setOnePerPage(layout.hasPageFooter, over: chrome.captionLabel)
         // …on a dark band (`SnapBarGround`), under the page strip: the
         // picture's blurred mirror when the picture stops at the strip (#3012).
         let footerShows = layout.hasPageFooter && model.mediaURL != nil
@@ -36,8 +35,8 @@ extension SnapFeedViewController {
             let page = activeSnapCell.map { SnapBarGround.mirrorPicture(in: $0.chrome).image } ?? nil
             SnapBarGround.mirrorPicture(in: chrome).image = page ?? flight.sourcePicture.flatMap(MediaBackdrop.blurred)
         }
-        // #3044: the actions on the author line, the caption and the sound
-        // one row.
+        // #3157: the author, the actions and the sound one row, under the
+        // caption.
         chrome.setActionsOnAuthorLine(footerShows)
         let id = model.id
         SnapPageFooter.apply(

@@ -33,7 +33,8 @@ struct SnapOneCommentSurfaceTests {
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
         chrome.actionColumn.setLayout(.authorOnTop)
         chrome.configure(with: model())
-        chrome.commentSurfaces.setOnePerPage(true, above: chrome.actionColumn.authorLine)
+        chrome.commentSurfaces.setOnePerPage(true, over: chrome.captionLabel)
+        chrome.setActionsOnAuthorLine(true)
         chrome.layoutIfNeeded()
         return chrome
     }
@@ -154,7 +155,7 @@ struct SnapOneCommentSurfaceTests {
         chrome.configure(with: Self.model())
         chrome.updateCommentStreams(Self.streams(Self.sparse))
         chrome.actionColumn.setLayout(.authorOnTop)
-        chrome.commentSurfaces.setOnePerPage(true, above: chrome.actionColumn.authorLine)
+        chrome.commentSurfaces.setOnePerPage(true, over: chrome.captionLabel)
         #expect(chrome.commentSurfaces.shown == .stream)
         #expect(Self.onShow(chrome) == (false, true))
     }
@@ -172,17 +173,17 @@ struct SnapOneCommentSurfaceTests {
 
     // MARK: - Where
 
-    /// Directly above the author line, the band's lanes edge to edge (#3089)
+    /// Directly above the caption (#3157; the gap itself is
+    /// `SnapMediaBlockTests`'), the band's lanes edge to edge (#3089)
     /// and over the column's sound, never behind it, and the scrim lifted to
     /// cover the surface with its usual lead.
-    @Test func theSurfaceSitsAboveTheAuthorLineUnderTheScrim() {
+    @Test func theSurfaceSitsAboveTheCaptionUnderTheScrim() {
         let chrome = Self.chrome()
-        let line = chrome.actionColumn.authorLine
         let restingScrim = chrome.scrimView.frame.minY
         chrome.updateCommentStreams(Self.streams(Self.dense))
         chrome.layoutIfNeeded()
         let band = chrome.commentTicker.frame
-        #expect(abs(band.maxY - (line.frame.minY - Spacing.md)) < 0.5, "the band is not on the author line")
+        #expect(Self.gap(under: band, lane: CommentBandMetrics.laneBubbleHeight, face: 20, in: chrome) == 16, "the band is not on the caption")
         #expect(band.minX == 0 && band.maxX == chrome.bounds.width, "the band is not edge to edge")
         #expect(band.maxY <= chrome.soundStation.frame.minY + 0.5, "a lane runs under the column")
         #expect(chrome.scrimView.frame.minY <= band.minY - SnapPageScrim.scrimLead + 0.5, "the scrim stops under the band")
@@ -192,7 +193,7 @@ struct SnapOneCommentSurfaceTests {
         stream.updateCommentStreams(Self.streams(Self.sparse))
         stream.layoutIfNeeded()
         let pill = stream.subtitleView.frame
-        #expect(abs(pill.maxY - (stream.actionColumn.authorLine.frame.minY - Spacing.md)) < 0.5)
+        #expect(Self.gap(under: pill, lane: pill.height, face: 28, in: stream) == 16, "the stream is not on the caption")
         #expect(stream.scrimView.frame.minY <= pill.minY - SnapPageScrim.scrimLead + 0.5)
         // ⚠️ The scrim moves, never the surface (the owner's device): the
         // stream keeps its two-line slot under the lifted scrim, and the
@@ -200,6 +201,13 @@ struct SnapOneCommentSurfaceTests {
         #expect(abs(pill.height - stream.subtitleView.intrinsicContentSize.height) < 0.5,
                 "the stream was squashed to \(pill.height) pt")
         #expect(band.height > 1, "the band was squashed")
+    }
+
+    /// From the lowest `face` of `surface`, at the centre of its `lane`,
+    /// to the capitals of the caption, in whole points.
+    private static func gap(under surface: CGRect, lane: CGFloat, face: CGFloat, in chrome: SnapChromeView) -> CGFloat {
+        let capitals = chrome.captionLabel.frame.minY + SnapChromeGeometry.captionRoomOverCapitals(tall: true)
+        return (capitals - (surface.maxY - (lane - face) / 2)).rounded()
     }
 
     /// A tap on either surface opens the comments.

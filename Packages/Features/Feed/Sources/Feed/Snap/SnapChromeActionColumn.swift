@@ -16,7 +16,7 @@ protocol SnapChromeActionColumnHost: UIView {
     var boostStation: UIView { get }
     var soundStation: UIView { get }
     var currentColumnLineLift: CGFloat { get }
-    /// The author line stands on it (#2651).
+    /// It stands over the author line (#3157).
     var captionLabel: SnapCaptionLabel { get }
     /// The danmaku ends where the wheel stands, if it does (#3089).
     var commentSurfaces: SnapChromeCommentSurfaces { get }
@@ -101,8 +101,8 @@ final class SnapChromeActionColumn {
 
     /// A media page under the default layout (#3044, #3060,
     /// `SnapChromeView.setActionsOnAuthorLine`): ♥ ☆ ↗ stand on the author
-    /// line, so the column keeps the sound alone, bare (#3143), and the
-    /// caption and the sound make one row of 40 pt.
+    /// line, so the column keeps the sound alone, bare (#3143), at that
+    /// line's end (#3157).
     var actionsOnAuthorLine = false {
         didSet {
             guard actionsOnAuthorLine != oldValue else { return }
@@ -135,10 +135,8 @@ final class SnapChromeActionColumn {
         return CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side)
     }
 
-    /// The sound station's 40 pt square on the caption's centre (#3044),
-    /// and the chrome's own size and line it stands in for.
-    var rowSound: [NSLayoutConstraint] = []
-    var stationOwnConstraints: [NSLayoutConstraint] = []
+    /// The media page's block, where the default layout stands it (#3157).
+    let mediaBlock = SnapMediaBlock()
 
     private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (actionsOnAuthorLine && host.hasMedia) }
 
@@ -381,9 +379,10 @@ final class SnapChromeActionColumn {
         }
     }
 
-    /// The default layout's author line, directly above the caption (#2651):
+    /// The default layout's author line, over the page strip (#2651, #3157):
     /// a control of the page beside the column, built the first time it shows;
-    /// the screen binds it to the page's author (`applyColumnLayout`).
+    /// the screen binds it to the page's author (`applyColumnLayout`), and
+    /// `SnapMediaBlock` stands it.
     var authorLine: SnapAuthorLineView {
         if let builtAuthorLine { return builtAuthorLine }
         let line = SnapAuthorLineView()
@@ -397,10 +396,8 @@ final class SnapChromeActionColumn {
         NSLayoutConstraint.activate([
             line.leadingAnchor.constraint(equalTo: host.captionLabel.leadingAnchor),
             beforeColumn,
-            line.bottomAnchor.constraint(
-                equalTo: host.captionLabel.topAnchor, constant: -SnapAuthorLineView.Metrics.captionGap
-            ),
         ])
+        mediaBlock.stand(line, in: host)
         builtAuthorLine = line
         return line
     }
@@ -509,7 +506,8 @@ final class SnapChromeActionColumn {
     /// translation animates on that block's curve.
     func applyColumnGlide() {
         let share = min(max(0, max(engagementColumnShare, sheetColumnShare)), 1)
-        let drop = host.currentColumnLineLift * share
+        // The author's row keeps its cover: they leave together (#3157).
+        let drop = soundStandsBare ? 0 : host.currentColumnLineLift * share
         let shift: CGAffineTransform = drop == 0 ? .identity : CGAffineTransform(translationX: 0, y: drop)
         guard glassColumn.transform != shift || railLayer.transform != shift else { return }
         glassColumn.transform = shift

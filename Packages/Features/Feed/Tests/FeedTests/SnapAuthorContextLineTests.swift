@@ -85,13 +85,13 @@ struct SnapAuthorContextLineTests {
         #expect(abs(name.minX - (face.maxX + 12)) < 0.5, "the name starts elsewhere with this relation")
     }
 
-    /// At the default text size the two lines fit beside the 40 pt face, the
+    /// At the default text size the two lines fit beside the 36 pt face, the
     /// line's height.
     @Test func theTwoLinesFitTheFace() {
         let line = Self.line(name: "Noah Brandt", handle: "noah", relation: .followedBy)
         let name = Self.frame(of: line.nameLabel, in: line)
         let context = Self.frame(of: line.contextLine, in: line)
-        #expect(SnapAuthorLineView.Metrics.faceSide == 40)
+        #expect(SnapAuthorLineView.Metrics.faceSide == 36)
         #expect(context.maxY - name.minY <= SnapAuthorLineView.Metrics.faceSide + 0.5)
         #expect(abs(line.bounds.height - SnapAuthorLineView.Metrics.faceSide) < 0.5, "the line grew past the face")
     }

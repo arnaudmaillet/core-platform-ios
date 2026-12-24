@@ -8,24 +8,32 @@ import UIKit
 @testable import Feed
 
 /// The media page under the default layout (#3044, #3056, the only one since
-/// #3060): ♥ ☆ ↗ at the author line's end, the caption and the sound
-/// bubble one 40 pt row. The comment row is the stack's toolbar
+/// #3060): ♥ ☆ ↗ on the author line, before the sound's cover (#3157; the
+/// block's places are `SnapMediaBlockTests`'). The comment row is the stack's toolbar
 /// (`SnapPageToolbarTests`, #3090).
 @MainActor
 struct SnapMediaPageActionsTests {
     typealias Actions = SnapAuthorLineActions
     typealias Line = SnapAuthorLineView.Metrics
 
-    // MARK: - Half the line, equal slots (2026-12-20)
+    // MARK: - Equal slots (2026-12-20)
 
-    /// ♥ ☆ ↗ (the owner, 2026-12-21) share the screen's right half equally
+    /// What a `screen` leaves the three actions (#3157): its right half less
+    /// the cover's room and the half gap before it, never under their own
+    /// pitch. Three slots and a half, an icon's half going under the cover's
+    /// side.
+    private static func actionsWidth(on screen: CGFloat) -> CGFloat {
+        max(Actions.leastWidth, (screen / 2 - Line.coverRoom + Actions.iconInkWidth / 2) * 3 / 3.5)
+    }
+
+    /// ♥ ☆ ↗ (the owner, 2026-12-21) share their room equally
     /// (#3056: 💬 left the line): each icon at the centre of its third,
     /// 24 pt, each target at least 44 pt; 💬 is hidden and takes no touch.
-    @Test(arguments: [375, 440] as [CGFloat])
-    func theActionsShareTheRightHalfEqually(_ screen: CGFloat) throws {
+    @Test(arguments: [320, 375, 440] as [CGFloat])
+    func theActionsShareTheirRoomEqually(_ screen: CGFloat) throws {
         let group = SnapAuthorLineActions()
         #expect(Actions.Action.allCases == [.like, .save, .share])
-        let width = screen * Line.actionsShare
+        let width = Self.actionsWidth(on: screen)
         group.frame = CGRect(x: 0, y: 0, width: width, height: 48)
         group.layoutIfNeeded()
         let third = width / 3
@@ -42,24 +50,23 @@ struct SnapMediaPageActionsTests {
     /// The widest count the formatter can write ("888M": one decimal under
     /// 10 of a unit, B for billions) fits under its icon, in its third, on
     /// the narrowest phone — the owner, 2026-12-20: the worst case must pass.
-    @Test(arguments: [375, 440] as [CGFloat])
+    @Test(arguments: [320, 375, 440] as [CGFloat])
     func theWidestCountFitsUnderItsIcon(_ screen: CGFloat) {
-        let shown = CGFloat(Actions.Action.allCases.count)
-        let quarter = screen * Line.actionsShare / shown
+        let slot = Self.actionsWidth(on: screen) / CGFloat(Actions.Action.allCases.count)
         let font = Actions.countFont
         for digits in 1...12 {
             for digit in 1...9 {
                 let value = Int(String(repeating: String(digit), count: digits))!
                 let text = CountFormatter.compactString(for: value)
                 let width = ceil((text as NSString).size(withAttributes: [.font: font]).width)
-                #expect(width <= quarter, "\(screen) pt: \"\(text)\" is \(width) pt in a \(quarter) pt slot")
+                #expect(width <= slot, "\(screen) pt: \"\(text)\" is \(width) pt in a \(slot) pt slot")
             }
         }
     }
 
     // MARK: - The width priority
 
-    /// The actions keep the screen's right half on every phone, whatever the
+    /// The actions keep their room on every phone, whatever the
     /// name; the name gives way before them, with the badge or without it.
     @Test(arguments: [375, 393, 440] as [CGFloat])
     func theActionsKeepTheirWidthAndTheNameGivesWay(_ width: CGFloat) throws {
@@ -70,7 +77,7 @@ struct SnapMediaPageActionsTests {
         for offer in [AuthorFollowOffer.follow, .following] {
             line.drawAuthorFollow(offer, animated: false)
             chrome.layoutIfNeeded()
-            #expect(abs(group.bounds.width - width * Line.actionsShare) < 0.5)
+            #expect(abs(group.bounds.width - Self.actionsWidth(on: width)) < 0.5)
             let name = chrome.debugFrame(of: line.nameLabel)
             #expect(name.maxX <= width / 2 - Line.actionsGap + 0.5, "the name runs under the actions: \(name)")
             #expect(name.maxX >= width / 2 - Line.actionsGap - 1, "the name is cut before its room ends: \(name)")
@@ -81,11 +88,10 @@ struct SnapMediaPageActionsTests {
 
     // MARK: - One height (#3151)
 
-    /// The face and an action, an icon over its count, are the same height
-    /// within a point, and the face's centre is the middle of what an action
+    /// The face and what is seen of an action are the same height within a
+    /// point (#3157), and the face's centre is the middle of what an action
     /// shows: from the heart's ink to its digits' foot.
     @Test func theFaceAndTheActionsReadAsOneHeight() throws {
-        #expect(abs(Actions.blockHeight - Line.faceSide) <= 1, "an action is \(Actions.blockHeight) pt tall")
         let (chrome, _) = Self.page()
         let line = chrome.actionColumn.authorLine
         let group = try #require(line.actions)
@@ -93,17 +99,9 @@ struct SnapMediaPageActionsTests {
         let top = icon.frame.midY - Actions.iconInk / 2
         let digits = try #require(group.subviews.compactMap { $0 as? UILabel }.first { $0.text == "309" })
         let foot = digits.frame.midY - Actions.countFont.lineHeight / 2 + Actions.countFont.ascender
+        #expect(abs(foot - top - Line.faceSide) <= 1, "an action reads \(foot - top) pt tall")
         let centre = group.convert(CGPoint(x: 0, y: (top + foot) / 2), to: line).y
         #expect(abs(centre - line.face.frame.midY) <= 0.5, "the actions' middle is \(centre - line.face.frame.midY) pt off the face's")
-    }
-
-    /// The face grew upward (#3151): the line's foot stands where it did, one
-    /// gap over the caption, which did not move.
-    @Test func theLineStandsOnTheCaptionAsBefore() {
-        let (chrome, _) = Self.page()
-        let line = chrome.debugFrame(of: chrome.actionColumn.authorLine)
-        #expect(abs(line.height - Line.faceSide) < 0.5)
-        #expect(abs(chrome.debugCaptionFrame.minY - line.maxY - Line.captionGap) <= 1, "\(line) over \(chrome.debugCaptionFrame)")
     }
 
     // MARK: - The page
@@ -117,24 +115,11 @@ struct SnapMediaPageActionsTests {
         #expect(group.superview === line)
         #expect(footer.subviews.isEmpty && !footer.isUserInteractionEnabled)
         #expect(chrome.actionColumn.actionsOnAuthorLine)
-        // The group on the screen's right half, past the line's end (2026-12-21).
         let lineFrame = chrome.debugFrame(of: line)
-        #expect(abs(chrome.debugFrame(of: group).maxX - chrome.bounds.maxX) < 0.5)
         #expect(abs(lineFrame.maxX - chrome.debugSoundStationFrame.maxX) < 0.5)
         // Centred on the face.
         let face = chrome.debugFrame(of: line.avatarView)
         #expect(abs(chrome.debugFrame(of: group).midY - face.midY) < 0.5)
-    }
-
-    /// The caption's two lines and the sound bubble: one height, centred on
-    /// one another (± 1 pt).
-    @Test func theCaptionAndTheSoundShareOneHeight() {
-        let (chrome, _) = Self.page()
-        let caption = chrome.debugCaptionFrame
-        let sound = chrome.debugSoundStationFrame
-        #expect(abs(caption.height - SnapChromeView.rowSoundSide) <= 1, "the caption is \(caption.height) tall")
-        #expect(abs(sound.height - caption.height) <= 1 && abs(sound.width - sound.height) < 0.5, "the bubble is \(sound)")
-        #expect(abs(sound.midY - caption.midY) <= 1, "not centred: \(sound.midY) / \(caption.midY)")
     }
 
     /// A page without the footer in the same chrome (a text page, a spare
@@ -239,7 +224,7 @@ struct SnapMediaPageActionsTests {
     /// the line's top, never into the band beyond its bottom edge.
     @Test func theTopCommentOpensTheComments() throws {
         let (chrome, _) = Self.page()
-        chrome.commentSurfaces.setOnePerPage(true, above: chrome.actionColumn.authorLine)
+        chrome.commentSurfaces.setOnePerPage(true, over: chrome.captionLabel)
         let reactions = ["okay this is gorgeous", "GG"].enumerated().map {
             TickerCommentModel(id: "c\($0.offset)", text: $0.element)
         }
@@ -274,37 +259,17 @@ struct SnapMediaPageActionsTests {
         )
     }
 
-    // MARK: - The owner's adjustments (2026-12-21)
-
-    /// The actions' group is the screen's right half, edge to edge: its
-    /// icons centred on the half's axis (three quarters of the screen),
-    /// whatever the line's insets.
+    /// The page strip stands where #3056 put it, midway between the line the
+    /// caption's letters ended on and the top of the toolbar's glass, the
+    /// comment field's (#3090); without the footer it keeps its own line.
     @Test(arguments: [375, 440] as [CGFloat])
-    func theActionsAreCentredOnTheScreensRightHalf(_ width: CGFloat) throws {
-        let (chrome, _) = Self.page(width: width)
-        let line = chrome.actionColumn.authorLine
-        line.drawAuthorFollow(.follow, animated: false)
-        chrome.layoutIfNeeded()
-        let group = try #require(line.actions)
-        let frame = chrome.debugFrame(of: group)
-        #expect(abs(frame.minX - width / 2) < 0.5 && abs(frame.maxX - width) < 0.5, "the group is \(frame)")
-        let centres = Actions.Action.allCases.map { group.convert(CGPoint(x: group.restCentre(of: $0), y: 0), to: chrome).x }
-        #expect(abs(centres[1] - width * 0.75) < 0.5, "the star is off the half's axis")
-        #expect(abs((centres[1] - centres[0]) - (centres[2] - centres[1])) < 0.5, "the icons are not evenly spread")
-    }
-
-    /// The page strip stands midway between the caption's letters and the
-    /// top of the toolbar's glass, the comment field's (#3090); without the
-    /// footer it keeps its own line.
-    @Test(arguments: [375, 440] as [CGFloat])
-    func thePageStripIsMidwayBetweenTheCaptionAndTheField(_ width: CGFloat) throws {
+    func thePageStripKeepsItsLine(_ width: CGFloat) throws {
         let (chrome, footer) = Self.page(width: width)
         chrome.layoutIfNeeded()
         footer.layoutIfNeeded()
         chrome.layoutIfNeeded()
         let strip = chrome.debugFrame(of: chrome.mediaPageBar)
-        let caption = chrome.debugFrame(of: chrome.captionLabel)
-        let letters = caption.maxY - SnapChromeGeometry.captionLetterDrop
+        let letters = chrome.layoutMarginsGuide.layoutFrame.maxY - SnapChromeGeometry.captionLettersAboveMargins()
         let fieldTop = chrome.layoutMarginsGuide.layoutFrame.maxY + SnapActionColumn.glassBelowMargins()
         #expect(abs((strip.midY - letters) - (fieldTop - strip.midY)) <= 1, "strip \(strip.midY), letters \(letters), field \(fieldTop)")
         SnapPageFooter.apply(to: chrome, shows: false, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
