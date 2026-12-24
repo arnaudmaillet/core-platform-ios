@@ -17,3 +17,4 @@ This file is for any coding agent (Codex, Cursor, Copilot, Claude Code…). Read
 - One shared implementation per concept, at every layer. Look in [Components § Shared building blocks](dev/engineering/COMPONENTS.md#shared-building-blocks) before writing a pager, a cache, a store, an avatar, a loader…
 - No file past 1,000 lines may grow. Split by responsibility.
 - `Packages/Tools/RepoGuards` scans the repository on every pull request. A failing guard names the rule you broke.
+- A headless run never ends its turn while a background command still runs: the session stops there, with nothing pushed. Run long builds and tests in the foreground, with a long timeout.
