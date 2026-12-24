@@ -549,6 +549,9 @@ struct CommentPanelRoomTests {
         let view = stream.collectionView
         stream.debugScroll(to: -view.adjustedContentInset.top, userScroll: true)
         let firstComment = try #require(stream.debugItems.first { if case .comment = $0 { true } else { false } })
+        // The room above a short stream follows its rows' own sizing a turn
+        // later (`followContentSizeSoon`): read before, it is out of date.
+        stream.syncBottomAnchor()
         let before = try #require(Self.screenY(of: firstComment, in: stream))
         controller.textPage.loadMore()
         #expect(await settle { stream.debugCommentCount == 24 })
