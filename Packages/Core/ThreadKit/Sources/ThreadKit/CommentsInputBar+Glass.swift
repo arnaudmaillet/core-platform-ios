@@ -25,7 +25,7 @@ import UIKit
 extension CommentsInputBar {
     /// The tint's strength over media: the lightest that keeps the draft at
     /// 4.5:1 over a white frame, in both looks, with the placeholder's
-    /// stronger ink (`placeholderInk(for:)`) at 3:1 — the tint ALONE, no veil
+    /// stronger ink (`PlaceholderInk`) at 3:1 — the tint ALONE, no veil
     /// under the composer since #3040 (it was 0.3 over #2913's 0.40 dim).
     ///
     /// Measured in the simulator, 2026-12-19, `-quick-composer-white-frame`

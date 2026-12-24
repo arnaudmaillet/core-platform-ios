@@ -111,8 +111,10 @@ final class SnapPageToolbar: NSObject {
         if arriving || !state.moreBusy { showsJump = page.isText && Self.showsJump(state) }
         showsRead = !page.isText || state.showsMore
         let available = page.id.map { !host.unavailablePostIDs.contains($0) } ?? true
-        let write = store.item(ID.write, make: makeWrite) { [host] item in
-            (item.customView as? StretchedBarLabel)?.isEnabled = available
+        let write = store.item(ID.write, make: makeWrite) { [host, fieldInk] item in
+            let field = item.customView as? StretchedBarLabel
+            field?.isEnabled = available
+            field?.ink = fieldInk
             item.customView?.accessibilityHint = host.takesVoiceComments ? "Hold to record a voice comment." : nil
         }
         var run = [write]
@@ -180,7 +182,9 @@ final class SnapPageToolbar: NSObject {
     // MARK: - Write
 
     private func makeWrite() -> UIBarButtonItem {
-        let made = BarItems.field(id: ID.write, placeholder: Self.placeholder) { [weak self] in self?.write() }
+        let made = BarItems.field(id: ID.write, placeholder: Self.placeholder, on: ground) { [weak self] in
+            self?.write()
+        }
         made.label.accessibilityIdentifier = ID.write
         made.label.accessibilityLabel = "Add a comment"
         made.label.onJoinedWindow = { [weak self] in self?.host.barGlassJoined() }
@@ -190,6 +194,25 @@ final class SnapPageToolbar: NSObject {
 
     /// The bar's field, once made: what the composer grows out of.
     private var field: UIView? { hold.view }
+
+    /// What the bar's look was last lent for; nil before the first.
+    private var lentGround: PlaceholderInk.Ground?
+    /// What the field's placeholder stands on.
+    private var ground: PlaceholderInk.Ground { lentGround ?? (page?.isText == false ? .media : .page) }
+    private var fieldInk: UIColor { PlaceholderInk.color(on: ground) }
+
+    /// The bar's look turned for a page on `ground`: the field's placeholder
+    /// takes that ground's ink (#3136).
+    ///
+    /// ⚠️ WITH THE GLASS, NEVER WITH THE PAGE. The items are handed the next
+    /// page as it passes the middle of the screen, the bar's look at the
+    /// settle (`SnapChromeThemeLender`): an ink read from the page would turn
+    /// under the finger, then again as the glass does.
+    func stand(on ground: PlaceholderInk.Ground) {
+        guard ground != lentGround else { return }
+        lentGround = ground
+        (field as? StretchedBarLabel)?.ink = fieldInk
+    }
 
     /// ⚠️ A TAP ON A PAGE STILL STANDING IN IS NOT LOST: the stand-in looks
     /// like the page, whose composer is its panel's; the tap is kept, and

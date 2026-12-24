@@ -62,7 +62,7 @@ final class ConversationEditViewController: UIViewController {
         photo.isAccessibilityElement = true
         photo.accessibilityLabel = "Photo"
 
-        nameField.placeholder = namePlaceholder
+        nameField.setPlaceholder(namePlaceholder)
         nameField.text = initial.name
         nameField.font = .appFont(forTextStyle: .body)
         nameField.adjustsFontForContentSizeCategory = true

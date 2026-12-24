@@ -298,7 +298,7 @@ final class SnapFeedViewController: UIViewController {
     private(set) lazy var warmPlanner = SnapWarmPlanner(host: self, videoPlayback: videoPlayback)
     /// The page's theme lent to the shared bars and blurs, and handed back on the way
     /// out (`SnapChromeThemeLender`). Built on first use; building it does nothing else.
-    private(set) lazy var chromeThemeLender = SnapChromeThemeLender(host: self)
+    private(set) lazy var chromeThemeLender = makeChromeThemeLender()
     /// The ♥'s reaction rail (#3077, `SnapReactionRail`). Built on first use.
     private(set) lazy var reactionRail = SnapReactionRail.simulated(host: self)
     /// #2651's bars: the top bar alone, and the comments' doors (`SnapLayoutBars`).

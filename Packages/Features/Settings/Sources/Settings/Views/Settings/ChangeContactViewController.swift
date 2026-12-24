@@ -110,14 +110,14 @@ package final class ChangeContactViewController: UIViewController {
         footerLabel.textColor = .secondaryLabel
 
         configure(addressField)
-        addressField.placeholder = kind == .email ? "you@example.com" : "+33 6 12 34 56 78"
+        addressField.setPlaceholder(kind == .email ? "you@example.com" : "+33 6 12 34 56 78")
         addressField.keyboardType = kind == .email ? .emailAddress : .phonePad
         addressField.textContentType = kind == .email ? .emailAddress : .telephoneNumber
         addressField.accessibilityLabel = kind == .email ? "New email address" : "New phone number"
         addressField.addAction(UIAction { [weak self] _ in self?.render() }, for: .editingChanged)
 
         configure(codeField)
-        codeField.placeholder = "6-digit code"
+        codeField.setPlaceholder("6-digit code")
         codeField.keyboardType = .numberPad
         codeField.textContentType = .oneTimeCode
         codeField.textAlignment = .center

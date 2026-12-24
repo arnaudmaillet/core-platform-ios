@@ -169,7 +169,7 @@ final class ChannelCreationViewController: UIViewController {
     }
 
     private func configure(_ field: UITextField, placeholder: String, font: UIFont.TextStyle, label: String) {
-        field.placeholder = placeholder
+        field.setPlaceholder(placeholder)
         field.font = .appFont(forTextStyle: font)
         field.adjustsFontForContentSizeCategory = true
         field.clearButtonMode = .whileEditing

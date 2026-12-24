@@ -136,9 +136,9 @@ final class PhoneAuthViewController: AuthStepTableViewController {
         phoneCell.textField.leftView = makePrefixView()
         // Telegram-style zero pattern ("0 00 00 00 00") from the country's
         // own grouping.
-        phoneCell.textField.placeholder = selected.format(
+        phoneCell.textField.setPlaceholder(selected.format(
             String(repeating: "0", count: selected.maxNationalDigits)
-        )
+        ))
         digitsChanged()
     }
 

@@ -110,16 +110,21 @@ public enum BarItems {
     }
 
     /// A field that opens a composer (#3090): the bar's stretched item
-    /// reading as one — its placeholder leading, regular, in the bar's
-    /// secondary ink (`placeholderInk`). It never takes the keyboard itself.
+    /// reading as one — its placeholder leading, regular, in the ink of the
+    /// `ground` under the bar (`PlaceholderInk`); a bar that passes from a
+    /// page to a picture gives the label that ground's (`ink`). It never
+    /// takes the keyboard itself.
     ///
     /// ⚠️ IT LEAVES THE SCREEN'S LEADING EDGE TO THE BACK SWIPE: the item
     /// leads the bar, so on a narrow phone it reaches into the edge a back
     /// swipe starts from (`StretchedBarLabel.backSwipeEdge`).
     public static func field(
-        id: String, placeholder: String, height: CGFloat = bubbleHeight, action: @escaping () -> Void
+        id: String, placeholder: String, on ground: PlaceholderInk.Ground = .page,
+        height: CGFloat = bubbleHeight, action: @escaping () -> Void
     ) -> (item: UIBarButtonItem, label: StretchedBarLabel) {
-        let label = StretchedBarLabel(title: placeholder, ink: placeholderInk, weight: .regular, action: action)
+        let label = StretchedBarLabel(
+            title: placeholder, ink: PlaceholderInk.color(on: ground), weight: .regular, action: action
+        )
         label.stretches = true
         label.leadsItsWords = true
         label.leavesBackSwipeEdge = true
@@ -130,11 +135,6 @@ public enum BarItems {
         item.identifier = id
         return (item, label)
     }
-
-    /// A field's placeholder: the label's ink, stepped back. Not
-    /// `.secondaryLabel`, which the bar's glass dims once more: over black it
-    /// read about a third of white (the simulator, 2026-12-22).
-    static let placeholderInk = UIColor.label.withAlphaComponent(0.7)
 
     /// A kept stretched item's new state, IN PLACE (#2331): its word, its
     /// glyph, its loader, and its prominence — the bar's `.prominent` tint on

@@ -886,7 +886,7 @@ final class NewPostTitleCell: UICollectionViewListCell {
         super.init(frame: frame)
         field.font = .appFont(forTextStyle: .headline)
         field.adjustsFontForContentSizeCategory = true
-        field.placeholder = "Add a title"
+        field.setPlaceholder("Add a title")
         field.returnKeyType = .next
         field.addAction(
             UIAction { [weak self] action in
@@ -961,7 +961,7 @@ final class NewPostCaptionCell: UICollectionViewListCell {
         placeholder.text = "Write a caption…"
         placeholder.font = .appFont(forTextStyle: .body)
         placeholder.adjustsFontForContentSizeCategory = true
-        placeholder.textColor = .placeholderText
+        placeholder.textColor = PlaceholderInk.color(on: .page)
         placeholder.numberOfLines = 0
 
         // The same internal margins the title wears — see the note there.

@@ -688,7 +688,7 @@ Arguments a Swift comment names in backticks that no code declares or reads: the
 |---|---|---|---|---|---|
 | `-profile-share-demo` | Dev convenience: `-profile-share-demo [activity]` opens the QR share sheet once the profile has loaded — the sheet is behind a tap on the header's… | — | `ShareSheetViewController.swift:331` +3 | UI test, doc | **dev tool** |
 
-#### ThreadKit (9)
+#### ThreadKit (8)
 
 | Argument | What it does | Issue | Read by | Named in | Status |
 |---|---|---|---|---|---|
@@ -698,7 +698,6 @@ Arguments a Swift comment names in backticks that no code declares or reads: the
 | `-emote-keyboard-qa` | Introduced with: Emotes play on the danmaku and subtitle pill with no touch; the emote panel matches the keyboard's height (#278) | #278 | `CommentsInputBar.swift:2383` | doc | **dev tool** |
 | `-gesture-log` | Introduced with: Snap-feed comments: in-cell layout mutation, empty state, tap entry points (#56) | — | `CommentsInputBar.swift:1912` +2 | — | **dev tool** |
 | `-quick-composer-demo` | (#2913): the quick composer, once up, wears a one-line draft, a folded long one, or the bubble tapped over it — the states a finger reaches, for… | #2913, #2919 | `QuickComposer+QA.swift:25` | — | **dev tool** |
-| `-quick-composer-placeholder-ink` | (#2913): the stronger placeholder ink over media, for the measure. | #2913, #2919 | `CommentsInputBar+Placeholder.swift:41` | — | **dev tool** |
 | `-quick-composer-tint-alpha` | (#2913): the over-media glass tint's strength, for the legibility measure's candidates. | #2913, #2919 | `CommentsInputBar+Glass.swift:35` | — | **dev tool** |
 | `-quick-composer-white-frame` | (#2913): a white picture under the dim, #2760's legibility measure. | #2760, #2913, #2919 | `QuickComposer+QA.swift:17` | — | **dev tool** |
 

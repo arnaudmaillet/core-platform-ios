@@ -1,4 +1,5 @@
 import AuthInterface
+import DesignSystem
 import ProfileData
 import UIKit
 
@@ -180,7 +181,7 @@ package enum StepUpPrompt {
             field.keyboardType = .asciiCapable
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
-            field.placeholder = placeholder
+            field.setPlaceholder(placeholder)
             field.accessibilityLabel = accessibilityLabel
         }
         return alert

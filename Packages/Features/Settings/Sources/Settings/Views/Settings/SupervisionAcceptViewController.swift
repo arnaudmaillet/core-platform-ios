@@ -103,7 +103,7 @@ package final class SupervisionAcceptViewController: UIViewController {
 
         // A code from a link reads in two halves, as the invite showed it.
         codeField.text = model.normalizedCode.map(SupervisionInviteCode.display) ?? model.code
-        codeField.placeholder = "XXXXX-XXXXX"
+        codeField.setPlaceholder("XXXXX-XXXXX")
         codeField.autocapitalizationType = .allCharacters
         codeField.autocorrectionType = .no
         codeField.spellCheckingType = .no

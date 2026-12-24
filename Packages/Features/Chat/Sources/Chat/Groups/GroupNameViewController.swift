@@ -47,7 +47,7 @@ final class GroupNameViewController: UIViewController {
         drawDisc()
         loadPictures()
 
-        nameField.placeholder = placeholder
+        nameField.setPlaceholder(placeholder)
         nameField.font = .appFont(forTextStyle: .title3)
         nameField.adjustsFontForContentSizeCategory = true
         nameField.textAlignment = .center

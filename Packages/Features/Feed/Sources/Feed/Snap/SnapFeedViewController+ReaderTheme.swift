@@ -4,6 +4,13 @@ import UIKit
 /// The screen's side of the dark reader (#2879, `-snap-dark-reader`): the
 /// theme its bars are lent, its pages drawn in, and what it opens dressed in.
 extension SnapFeedViewController {
+    /// The bars' lender, the page's toolbar told of every look it lends.
+    func makeChromeThemeLender() -> SnapChromeThemeLender {
+        let lender = SnapChromeThemeLender(host: self)
+        lender.onLend = { [weak self] hasMedia in self?.pageToolbar.stand(on: hasMedia ? .media : .page) }
+        return lender
+    }
+
     /// The reader's theme (`SnapReaderTheme`), the lender's, since the bars
     /// are where it is decided first. A test sets it before the screen
     /// appears.

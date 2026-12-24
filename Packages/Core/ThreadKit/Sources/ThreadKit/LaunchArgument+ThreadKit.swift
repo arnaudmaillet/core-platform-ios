@@ -19,7 +19,4 @@ extension LaunchArgument {
     /// `-quick-composer-tint-alpha <a>` (#2913): the over-media glass tint's
     /// strength, for the legibility measure's candidates.
     static let quickComposerTintAlpha = LaunchArgument("-quick-composer-tint-alpha")
-    /// `-quick-composer-placeholder-ink strong` (#2913): the stronger
-    /// placeholder ink over media, for the measure.
-    static let quickComposerPlaceholderInk = LaunchArgument("-quick-composer-placeholder-ink")
 }

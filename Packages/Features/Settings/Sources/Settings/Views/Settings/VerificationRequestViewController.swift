@@ -184,7 +184,7 @@ package final class VerificationRequestViewController: UIViewController {
     private func addLink() {
         let alert = UIAlertController(title: "Add Link", message: nil, preferredStyle: .alert)
         alert.addTextField { text in
-            text.placeholder = "example.com/about"
+            text.setPlaceholder("example.com/about")
             text.keyboardType = .URL
             text.autocapitalizationType = .none
             text.autocorrectionType = .no

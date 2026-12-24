@@ -61,7 +61,7 @@ package final class MutedTermsViewController: UIViewController {
         collectionView.keyboardDismissMode = .interactive
         view.addSubview(collectionView)
 
-        field.placeholder = configuration.placeholder
+        field.setPlaceholder(configuration.placeholder)
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.returnKeyType = .done

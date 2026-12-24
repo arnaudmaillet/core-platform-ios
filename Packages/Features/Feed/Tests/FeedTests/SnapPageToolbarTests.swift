@@ -92,8 +92,7 @@ struct SnapPageToolbarTests {
         #expect(screen.glassJoined == 2, "an item leaving is not glass")
     }
 
-    /// The field reads as one: stretched, its placeholder leading, in the
-    /// secondary ink; it leaves the screen's leading edge to the back swipe.
+    /// The field reads as one: stretched, its placeholder leading; it leaves the screen's leading edge to the back swipe.
     @Test func theWriteItemReadsAsAField() throws {
         let screen = Screen()
         let toolbar = SnapPageToolbar(host: screen)
@@ -102,6 +101,25 @@ struct SnapPageToolbarTests {
         #expect(field.title == "Add a comment…")
         let read = try label(ID.read, in: toolbar.items(for: Self.media))
         #expect(!read.stretches && read.image != nil)
+    }
+
+    /// The placeholder's ink (#3136): the page's own until the bar's look is
+    /// lent, then what it is lent for, whatever page is handed over next.
+    @Test func thePlaceholdersInkFollowsWhatTheBarStandsOn() throws {
+        for page in [Self.text, Self.media] {
+            let screen = Screen()
+            let toolbar = SnapPageToolbar(host: screen)
+            let own: PlaceholderInk.Ground = page.isText ? .page : .media
+            let field = try label(ID.write, in: toolbar.items(for: page))
+            #expect(field.ink == PlaceholderInk.color(on: own))
+            for lent in [PlaceholderInk.Ground.media, .page] {
+                toolbar.stand(on: lent)
+                #expect(field.ink == PlaceholderInk.color(on: lent))
+                _ = toolbar.items(for: Self.text)
+                _ = toolbar.items(for: Self.media)
+                #expect(field.ink == PlaceholderInk.color(on: lent), "a page handed over turned the ink")
+            }
+        }
     }
 
     // MARK: - What a tap shows

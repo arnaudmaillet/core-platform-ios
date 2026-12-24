@@ -45,7 +45,7 @@ final class OTPVerificationViewController: UITableViewController {
         verifyButton.isEnabled = false
 
         let field = codeCell.textField
-        field.placeholder = "Code"
+        field.setPlaceholder("Code")
         field.keyboardType = .numberPad
         field.textContentType = .oneTimeCode
         field.textAlignment = .center

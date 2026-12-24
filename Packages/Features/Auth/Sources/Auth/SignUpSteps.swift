@@ -23,7 +23,7 @@ final class EmailEntryViewController: SignUpStepViewController {
 
     override func viewDidLoad() {
         let field = emailCell.textField
-        field.placeholder = "Email"
+        field.setPlaceholder("Email")
         field.keyboardType = .emailAddress
         field.textContentType = .emailAddress
         field.autocapitalizationType = .none
@@ -92,7 +92,7 @@ final class VerificationCodeViewController: SignUpStepViewController {
 
     override func viewDidLoad() {
         let field = codeCell.textField
-        field.placeholder = "6-digit code"
+        field.setPlaceholder("6-digit code")
         field.keyboardType = .numberPad
         field.textContentType = .oneTimeCode
         field.textAlignment = .center
@@ -318,7 +318,7 @@ final class ProfileSetupViewController: SignUpStepViewController {
 
     override func viewDidLoad() {
         let handle = handleCell.textField
-        handle.placeholder = "username"
+        handle.setPlaceholder("username")
         handle.autocapitalizationType = .none
         handle.autocorrectionType = .no
         handle.textContentType = .username
@@ -331,7 +331,7 @@ final class ProfileSetupViewController: SignUpStepViewController {
         handle.addAction(UIAction { [weak self] _ in self?.handleChanged() }, for: .editingChanged)
 
         let name = nameCell.textField
-        name.placeholder = "Name (optional)"
+        name.setPlaceholder("Name (optional)")
         name.textContentType = .name
         name.accessibilityIdentifier = "signup.name"
         name.text = suggestedName

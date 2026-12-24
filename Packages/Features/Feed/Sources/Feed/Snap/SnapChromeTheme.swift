@@ -170,6 +170,7 @@ final class SnapChromeThemeLender {
         // nothing handed them back again. Undecided grab: wait (#1325).
         guard !isHandingChromeBack, !hasHandedChromeBack else { return }
         lentMedia = hasMedia
+        onLend?(hasMedia)
         let style = SnapChromeTheme.style(hasMedia: hasMedia, reader: readerTheme)
         // In one frame, not dissolved like the bars: the variants differ by
         // one half-opacity layer over 62pt.
@@ -236,6 +237,11 @@ final class SnapChromeThemeLender {
 
     /// What `applyChromeTheme` last lent for; nil once handed back.
     private var lentMedia: Bool?
+
+    /// A look was lent, for a media page or a text one: what else the bars'
+    /// items wear by their ground turns in the same frame as their glass
+    /// (the field's placeholder, #3136).
+    var onLend: ((_ hasMedia: Bool) -> Void)?
 
     /// The view that hosts the toolbar items' glass: the ancestor of one of
     /// this screen's own toolbar views that sits directly under the navigation
