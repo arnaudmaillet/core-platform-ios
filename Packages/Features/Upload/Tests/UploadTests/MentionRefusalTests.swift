@@ -31,7 +31,7 @@ struct MentionRefusalTests {
         MockAuthService().register(on: bff)
         MockSocialServices(postStore: postStore).register(on: bff)
         MockMediaService(store: blobStore).register(on: bff)
-        MockPostAuthoringService(store: postStore, mayMention: { _, handle in handle != "no.mentions" }).register(on: bff)
+        MockPostAuthoringService(store: postStore, mayMention: { _, profile in profile != "prof-closed" }).register(on: bff)
         let client = ConnectClientFactory.makeUnauthenticated(host: "https://mock.bff.local", httpClient: bff)
         return PostComposer(
             mediaClient: Media_V1_MediaServiceClient(client: client),
@@ -109,17 +109,12 @@ struct MentionRefusalTests {
         let postStore = MockPostStore()
         let composer = makeComposer(postStore: postStore)
         await #expect(throws: ComposeError.mentionRefused) {
-            try await composer.publish(media: .image(PickedImage(image())), caption: "Look @no.mentions, hi")
+            try await composer.publish(media: .image(PickedImage(image())), caption: "Look [@no.mentions](profile:prof-closed), hi")
         }
         #expect(ComposeError.mentionRefused.errorDescription?.contains("doesn't allow mentions") == true)
         #expect(ComposeError.transport("x").errorDescription == nil)
 
-        let posted = try await composer.publish(media: .image(PickedImage(image())), caption: "Thanks @ava.moreau!")
+        let posted = try await composer.publish(media: .image(PickedImage(image())), caption: "Thanks [@ava.moreau](profile:prof-1)!")
         #expect(posted.post.caption == "Thanks @ava.moreau!")
-    }
-
-    @Test func handlesAreReadFromTheCaption() {
-        #expect(MockPostAuthoringService.mentionedHandles(in: "hi @ava.moreau, and @kenji_dev.") == ["ava.moreau", "kenji_dev"])
-        #expect(MockPostAuthoringService.mentionedHandles(in: "no mentions here").isEmpty)
     }
 }

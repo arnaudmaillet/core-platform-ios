@@ -73,6 +73,7 @@ Look for a helper before you write one. A second copy of these fails `SharedHelp
 | Notification observer tokens | `NotificationTokens` (CoreModels) |
 | Waiting in a test for main-actor work to settle | `settle(looks:isolation:until:)` (TestSupport) |
 | Rewriting a media host | `HostRewrite` (CoreModels) |
+| A caption that comes from the server | `MentionText.shown(_:)` before it is held or drawn: a mention is a link there (CoreModels) |
 | Who holds the sound | `AudioFocus` (CoreModels) |
 
 Every shared building block, from data and services to views, is listed in [Components § Shared building blocks](COMPONENTS.md#shared-building-blocks).

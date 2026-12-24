@@ -198,6 +198,27 @@ struct ShowcaseComposerTests {
         #expect(page.publisher.calls == [.plain("Words", PostPlaceChoice(place: bercy, level: .precise))])
     }
 
+    /// The composer is drawn and touched above the row, so what rides over its
+    /// field — the people to mention — is never under it (#3134). Where the
+    /// composer has nothing, the row answers.
+    @Test func theRowStandsUnderTheComposer() throws {
+        let page = try openPage(attaching: nil)
+        defer { page.window.isHidden = true }
+        let bar = page.panel.composeBar
+        let row = try #require(page.composer.placeRow)
+        page.window.layoutIfNeeded()
+        func touched(_ point: CGPoint) -> UIView? { page.window.hitTest(point, with: nil) }
+        func middle(_ view: UIView) -> CGPoint {
+            view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: page.window)
+        }
+        #expect(touched(middle(row))?.isDescendant(of: row) == true, "the row can't be tapped")
+
+        let field = middle(bar.textView)
+        row.transform = CGAffineTransform(translationX: 0, y: field.y - middle(row).y)
+        #expect(row.bounds.contains(row.convert(field, from: page.window)), "the row is not over the field")
+        #expect(touched(field)?.isDescendant(of: bar) == true, "the row covers the composer")
+    }
+
     /// A text draft keeps its place and level (#3100), and opens on them.
     @Test func aDraftKeepsItsPlace() throws {
         let page = try openPage(attaching: nil)

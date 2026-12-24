@@ -257,9 +257,9 @@ struct PostComposerTests {
         #expect(harness.ticketCount == 0)
     }
 
-    /// ⚠️ **A DECORATION MUST NEVER LOSE THE AUTHOR'S VIDEO.** The poster is
-    /// best-effort, and this is the branch a real exporter can never reach —
-    /// which is exactly why it is injected.
+    /// ⚠️ **A STILL MUST NEVER LOSE THE AUTHOR'S VIDEO.** A frame that can't be
+    /// drawn is the branch a real exporter can never reach — which is exactly
+    /// why it is injected. A plain picture stands in for it (`PostRulesTests`).
     @Test func aVideoStillPublishesWhenItsPosterCannotBeMade() async throws {
         let harness = makeHarness(posterFrame: { _ in nil })
         let entries = await harness.channel.entries()
@@ -273,7 +273,7 @@ struct PostComposerTests {
         let attachment = try #require(entry.post.attachments.first)
         #expect(attachment.mimeType == "video/mp4")
         #expect(attachment.url?.isFileURL == true, "the clip still publishes and still plays locally")
-        #expect(harness.ticketCount == 1, "no poster asset was uploaded")
+        #expect(harness.ticketCount == 2, "the clip, and the plain still it wears")
         let paths = harness.bff.recordedRequests.map(\.path)
         #expect(paths.contains("/post.v1.PostService/PublishPost"))
     }

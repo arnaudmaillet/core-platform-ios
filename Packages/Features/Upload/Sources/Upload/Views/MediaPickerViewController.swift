@@ -78,10 +78,8 @@ final class MediaPickerViewController: UIViewController {
 
     /// A draft's pictures, chosen again. Before the screen is shown.
     func restore(_ items: [MediaLibraryItem]) {
-        for item in items {
-            itemsByID[item.id] = item
-            if selection.order(of: item.id) == nil { selection.toggle(item.id) }
-        }
+        for item in items { itemsByID[item.id] = item }
+        selection = MediaPickerSelection(restoring: items.map(\.id))
         updateNextItem()
     }
 
@@ -192,6 +190,7 @@ final class MediaPickerViewController: UIViewController {
         self.onNext = { _ in UIViewController() }
         self.onChoose = onChoose
         self.nextTitle = nextTitle
+        self.selection = MediaPickerSelection(limit: MediaPickerSelection.messageLimit)
         super.init(nibName: nil, bundle: nil)
         // ⚠️ THE BARS BELONG TO THE SCREEN, NOT TO ITS VIEW. Built in
         // `viewDidLoad` they exist only once something has asked for the view,
@@ -433,6 +432,7 @@ final class MediaPickerViewController: UIViewController {
             onChoose(chosen)
             return
         }
+        guard !refusesToGoOn(with: chosen.count) else { return }
         navigationController?.pushViewController(onNext(chosen), animated: true)
     }
 
@@ -924,7 +924,7 @@ private extension MediaPickerViewController {
         Haptics.play(.warning)
         let alert = UIAlertController(
             title: "That's the limit",
-            message: "You can post up to \(MediaPickerSelection.limit) photos and videos at a time.",
+            message: "You can \(onChoose == nil ? "post" : "send") up to \(selection.limit) photos and videos at a time.",
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "OK", style: .default))

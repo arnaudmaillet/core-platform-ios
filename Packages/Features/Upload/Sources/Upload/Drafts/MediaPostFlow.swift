@@ -148,6 +148,9 @@ final class MediaPostFlow {
     private func landing(from step: StoredPost.Step) -> StoredPost.Step {
         let hasClips = !draft.take.clips.isEmpty
         if draft.items.isEmpty { return hasClips ? .camera : .selection }
+        // More than a post holds (a draft from before the limit, #3134): only
+        // the library can take some of them out.
+        if PostRules.refusal(items: draft.items.count) != nil, !holdsCaptures { return .selection }
         switch step {
         case .editor, .details: return step
         case .camera where hasClips: return .camera

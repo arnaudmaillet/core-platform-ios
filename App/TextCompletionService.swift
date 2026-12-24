@@ -27,7 +27,7 @@ struct TextCompletionService: TextCompletionProviding {
         return body.suggestions.compactMap { suggestion in
             let value = suggestion.text.trimmingCharacters(in: CharacterSet(charactersIn: "@# ")).lowercased()
             guard suggestion.entityType == wanted, !value.isEmpty, seen.insert(value).inserted else { return nil }
-            return TextCompletion(kind: kind, value: value)
+            return TextCompletion(kind: kind, value: value, profileID: suggestion.id.isEmpty ? nil : suggestion.id)
         }
     }
 }

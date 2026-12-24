@@ -541,7 +541,7 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
                 thumbnailURL: still.isEmpty ? nil : URL(string: still), excerpt: nil, authorID: author
             )
         }
-        let text = post.caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = MentionText.shown(post.caption).trimmingCharacters(in: .whitespacesAndNewlines)
         // A voice post with no text still has something to say (#2206).
         let voice = PostVoiceWire.voice(in: post)
         // …and a showcase its channel (#2216), with or without words.

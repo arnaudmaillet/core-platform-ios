@@ -79,6 +79,7 @@ struct MockPostRightsTests {
             var attachment = Post_V1_MediaAttachmentInput()
             attachment.cdnURL = "mock://photo/\(page)"
             attachment.mimeType = "image/jpeg"
+            (attachment.width, attachment.height) = (1080, 1350)
             return attachment
         }
         request.audioRef = PostSoundWire.message(for: PostSoundReference(id: sound, origin: .reused))

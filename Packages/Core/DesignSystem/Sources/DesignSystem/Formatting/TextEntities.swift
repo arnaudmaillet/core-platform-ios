@@ -288,11 +288,15 @@ public struct TextCompletion: Equatable, Sendable, Identifiable {
     public let value: String
     /// A person's name, when the source knows one.
     public let title: String?
+    /// The person's profile, when the source says it: what makes the handle a
+    /// mention once it is sent (#3134).
+    public let profileID: String?
 
-    public init(kind: TextEntity.Kind, value: String, title: String? = nil) {
+    public init(kind: TextEntity.Kind, value: String, title: String? = nil, profileID: String? = nil) {
         self.kind = kind
         self.value = value
         self.title = title
+        self.profileID = profileID
     }
 
     /// The token as it lands in the text: `@kenji.dev`, `#travel`.

@@ -8,6 +8,8 @@ let package = Package(
         .library(name: "EmoteKit", targets: ["EmoteKit"])
     ],
     dependencies: [
+        // A picked person becomes the caption's mention link (#3134).
+        .package(path: "../../Kit/CoreModels"),
         // `AnimatedIconArt` / `AnimatedIconView`: the map's sprite-sheet player.
         // An emote plays through the SAME view the map's markers do, so a baked
         // emote and a baked map icon are one kind of thing on screen.
@@ -28,6 +30,7 @@ let package = Package(
         .target(
             name: "EmoteKit",
             dependencies: [
+                "CoreModels",
                 "MediaCore",
                 .product(name: "MediaUI", package: "MediaCore"),
                 "StickerKit",
@@ -49,6 +52,7 @@ let package = Package(
             name: "EmoteKitTests",
             dependencies: [
                 "EmoteKit",
+                "CoreModels",
                 "DesignSystem",
                 "MediaCore",
                 .product(name: "MediaUI", package: "MediaCore"),

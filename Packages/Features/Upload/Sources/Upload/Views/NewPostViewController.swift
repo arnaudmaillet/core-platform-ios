@@ -199,7 +199,7 @@ final class NewPostViewController: UIViewController {
     /// The frames each clip's sheet cycles, once they have been sampled.
     ///
     /// ⚠️ **SIX FRAMES AT THE TILE'S OWN HEIGHT IS 0.6MB A CLIP**, and the
-    /// selection is capped at twenty: twelve megabytes in the worst case, held
+    /// selection is capped at ten: six megabytes in the worst case, held
     /// for a screen the author is looking at and freed with it. Sampling them at
     /// the tile's PIXEL size would be four times that for detail nobody reads
     /// in a moving 117pt thumbnail.
@@ -949,8 +949,8 @@ final class NewPostViewController: UIViewController {
     }
 
     /// ⚠️ **SIX, AND AT THE TILE'S POINT HEIGHT.** See `clipSheets` for the
-    /// arithmetic: this is the number that keeps a twenty-clip selection inside
-    /// twelve megabytes of decoded frames.
+    /// arithmetic: this is the number that keeps a ten-clip selection inside
+    /// six megabytes of decoded frames.
     private static let sheetFrameCount = 6
     private static let sheetFrameHeight: CGFloat = 208
 
@@ -959,9 +959,9 @@ final class NewPostViewController: UIViewController {
     /// ⚠️ **ONE PLAYER, ON THE COVER, AND ONLY WHEN THE COVER IS A CLIP.** The
     /// obvious reading of "the thumbnails show a still for a video" is that
     /// every video tile should move. It should not. The selection is capped at
-    /// twenty and each clip here is a full `VideoExportPlan` — pieces, rates,
+    /// ten and each clip here is a full `VideoExportPlan` — pieces, rates,
     /// crop, look and a song, built into an `AVComposition` per player — so a
-    /// strip of twenty moving thumbnails is twenty compositions decoding at once
+    /// strip of ten moving thumbnails is ten compositions decoding at once
     /// behind a settings form. `profile-gallery-player-leak` is this repository's
     /// record of what accumulating players does, and
     /// `MediaPreviewPlayer`'s pool is sized ONE for the same reason one level
@@ -1567,7 +1567,7 @@ final class NewPostViewController: UIViewController {
     /// an author who has to sign in again.
     static func isRetryable(_ error: Error) -> Bool {
         switch error as? ComposeError {
-        case .emptyPost?, .notAuthenticated?, .noViewerProfile?, .videoRefused?, .soundRefused?: false
+        case .emptyPost?, .notAuthenticated?, .noViewerProfile?, .videoRefused?, .soundRefused?, .overLimit?: false
         default: true
         }
     }
@@ -1585,7 +1585,7 @@ final class NewPostViewController: UIViewController {
         return switch error {
         case .emptyPost: "Add a photo or write something first."
         case .notAuthenticated, .noViewerProfile: "Sign in again to post."
-        case .media(let why, _), .videoRefused(let why): why
+        case .media(let why, _), .videoRefused(let why), .overLimit(let why): why
         case .mentionRefused, .soundRefused: error.errorDescription ?? "Couldn't publish your post."
         case .transport(let why, _): why
         case .unconfirmed: ComposeError.unconfirmedMessage

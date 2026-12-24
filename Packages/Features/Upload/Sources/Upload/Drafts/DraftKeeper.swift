@@ -195,7 +195,7 @@ final class DraftKeeper: PostDraftKeeping {
         let isTakeOnly = draft.items.isEmpty && !draft.take.clips.isEmpty
         return MediaDraftPage(
             content: try post.data(), files: files,
-            text: draft.caption.isEmpty ? draft.title : draft.caption,
+            text: draft.caption.isEmpty ? draft.title : MentionText.shown(draft.caption),
             photoCount: draft.items.count - videos, videoCount: isTakeOnly ? 1 : videos
         )
     }

@@ -492,7 +492,7 @@ final class MediaEditorViewController: UIViewController {
     /// mode is left.
     ///
     /// ⚠️ **ONE ENTRY, NOT A CACHE.** A canvas-sized render is ~1.4MB, and this
-    /// flow carries up to twenty pictures; keeping them all would be 28MB held for
+    /// flow carries up to ten pictures; keeping them all would be 14MB held for
     /// a convenience. Edits happen on the picture in front of the author, so one
     /// entry covers every case that matters and a swipe simply falls back to the
     /// asynchronous path that has always been there.
@@ -1618,8 +1618,7 @@ final class MediaEditorViewController: UIViewController {
     /// ⚠️ **IT LIVES IN THE CROP TOOLS NOW, NOT IN THE HEADER**, so there is no
     /// bar item to replace and none of the identity dance that went with it: a
     /// `UIBarButtonItem`'s glyph only animates when the ITEM is swapped, which
-    /// is why this used to rebuild one and guard against rebuilding it too
-    /// often. A button's image is just an image.
+    /// is why this used to rebuild one and guard against rebuilding it.
     private func showTheFitGlyph() {
         let fit = currentFit
         cropTools.showFit(symbol: fit.symbolName, label: fit.actionName)
@@ -1641,6 +1640,7 @@ final class MediaEditorViewController: UIViewController {
     }
 
     func goNext() {
+        guard !refusesToGoOn(with: items.count) else { return }
         navigationController?.pushViewController(onNext(items, session.edits), animated: true)
     }
 

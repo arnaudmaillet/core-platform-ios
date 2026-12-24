@@ -220,6 +220,44 @@ struct MediaDraftFlowTests {
         #expect(keptSong == song)
     }
 
+    /// A draft from before the ten-item limit (#3134) opens where it can be
+    /// thinned out, says why it goes no further, and loses nothing.
+    @Test func aDraftHoldingTooManyIsSaidInWordsBeforePublishing() async throws {
+        let items = (0..<PostLimits.items + 2).map { MediaLibraryItem(id: "photo-\($0)", kind: .photo) }
+        let library = Library(items)
+        let builder = builder()
+        let (flow, _) = flow(builder, library, items: items)
+        await flow.keeper.setAside()
+        let restored = try await reopen(try #require(store.media.drafts.first?.id), library)
+
+        #expect(restored.step == .selection)
+        #expect(restored.flow.draft.items == items)
+        let screens = builder.screens(of: restored)
+        let picker = try #require(screens.last as? MediaPickerViewController)
+        #expect(picker.debugSelection == items.map(\.id))
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = builder.makeNavigation(screens, for: restored.flow)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        #expect(picker.refusesToGoOn(with: picker.debugSelection.count))
+        let alert = picker.presentedViewController as? UIAlertController
+        #expect(alert?.message == "A post can hold 10 photos and videos at most. Remove 2 to continue.")
+        #expect(!picker.refusesToGoOn(with: PostLimits.items))
+    }
+
+    /// The caption a draft keeps still names its people; its row reads their
+    /// handles.
+    @Test func aDraftKeepsWhomItsCaptionMentions() async throws {
+        let library = Library([Self.photo])
+        let (flow, _) = flow(builder(), library, items: [Self.photo])
+        flow.draft.caption = "With [@ann](profile:prof-9)"
+        await flow.keeper.setAside()
+        let draft = try #require(store.media.drafts.first)
+        #expect(draft.text == "With @ann")
+        #expect(try await reopen(draft.id, library).flow.draft.caption == "With [@ann](profile:prof-9)")
+    }
+
     /// What the camera caught is the draft's own: it survives the flow, whose
     /// temporary folder goes with it.
     @Test func aTakeSurvivesTheFlowThatShotIt() async throws {

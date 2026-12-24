@@ -39,6 +39,15 @@ struct PostVoiceProjectionTests {
         #expect(silent.caption == "Warm croissants")
     }
 
+    /// A mention is a link on the wire and a handle everywhere the post is read
+    /// (#3134): the page, the tile, what is shared and spoken.
+    @Test func aMentionReadsAsItsHandle() {
+        let post = FeedRepository.makePost(from: view(withVoice: false, caption: "With [@ann.b](profile:prof-9)!"))
+        #expect(post.caption == "With @ann.b!")
+        #expect(FeedDisplayModelBuilder().build(entry(post), now: Date()).caption == "With @ann.b!")
+        #expect(DiscoverRepository.galleryPost(from: entry(post)).caption == "With @ann.b!")
+    }
+
     @Test func theFeedPageCarriesItAndStaysText() {
         let post = FeedRepository.makePost(from: view(withVoice: true, caption: ""))
         let model = FeedDisplayModelBuilder().build(entry(post), now: Date())
