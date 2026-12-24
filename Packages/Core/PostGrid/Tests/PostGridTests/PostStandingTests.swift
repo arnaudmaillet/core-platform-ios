@@ -97,10 +97,10 @@ struct PostStandingTests {
         staking.bind(card, to: id)
         card.layoutIfNeeded()
 
-        let label = try #require(label(in: card))
-        #expect(label.accessibilityLabel == "Adults only")
-        #expect(label.accessibilityValue == PostStanding.ageRestricted.detail)
-        label.sendActions(for: .primaryActionTriggered)
+        let standing = try #require(label(in: card))
+        #expect(standing.accessibilityLabel == "Adults only")
+        #expect(standing.accessibilityValue == PostStanding.ageRestricted.detail)
+        standing.sendActions(for: .primaryActionTriggered)
         #expect(shell.opened?.0 == .ageRestricted)
         #expect(shell.opened?.1 == id)
 
@@ -132,8 +132,8 @@ struct PostStandingTests {
         band.menuActions = { [.edit {}] }
         band.setStanding(.limited, of: id)
         band.layoutIfNeeded()
-        let label = try #require(label(in: band))
-        #expect(label.frame.width >= label.intrinsicContentSize.width - 0.5)
-        #expect(band.debugNameFrame.maxX <= label.convert(label.bounds, to: band).minX)
+        let standing = try #require(label(in: band))
+        #expect(standing.frame.width >= standing.intrinsicContentSize.width - 0.5)
+        #expect(band.debugNameFrame.maxX <= standing.convert(standing.bounds, to: band).minX)
     }
 }
