@@ -192,66 +192,107 @@ final class SnapCarouselPlayback {
     /// Warm-ups in flight, so a page that goes away can call them off.
     private var prewarmTasks: [Task<Void, Never>] = []
 
+    /// Runs its body on a turn when nothing moves: the feed's own
+    /// (`SnapRestingPanelStaging.whenQuiet`); at once for a page in no feed.
+    var whenQuiet: (@escaping @MainActor () -> Void) -> Void = { $0() }
+    /// The neighbours still to warm, nearest first.
+    private var pagesToWarm: [Int] = []
+    private var warmTurnAsked = false
+
     /// Ends every warm-up in flight. Called wherever playback is given back.
     func cancelPrewarming() {
+        pagesToWarm.removeAll()
         for task in prewarmTasks { task.cancel() }
         prewarmTasks.removeAll()
     }
 
+    /// ⚠️ ONE CLIP PER QUIET TURN (#3148). Each neighbour is a surface of its
+    /// own, and making both at once held the main thread
+    /// 157–283 ms in the page's LANDING turn (simulator, Debug): the page
+    /// stopped short of its place, then jumped. The same clips are warmed as
+    /// before, a few turns later.
     func prewarmNeighbouringClips() {
-        guard let videoPlayback, mediaCard.showsCollection, isActive else { return }
-        // Data saver on cellular: nothing loads ahead of the viewer (#409).
-        guard MediaPlaybackPolicy.preloads else { return }
-        guard !defersPlaybackForFlight else { return }
+        guard let videoPlayback, canPrewarm else { return }
         prewarmTasks.removeAll { $0.isCancelled }
-        let pages = CarouselRetentionWindow.pagesToPrewarm(
+        pagesToWarm = CarouselRetentionWindow.pagesToPrewarm(
             videoPages: mediaCard.videoPageIndices,
             currentPage: mediaCard.currentPage,
             budget: max(0, videoPlayback.capacity - 1)
         )
-        for page in pages {
+        #if DEBUG
+        if CarouselPlaybackAudit.isEnabled {
+            CarouselPlaybackAudit.trace("prewarm pages=\(pagesToWarm)")
+        }
+        #endif
+        askWarmTurn()
+    }
+
+    /// Whether a neighbour may be warmed at all, asked again on every turn.
+    private var canPrewarm: Bool {
+        // Data saver on cellular: nothing loads ahead of the viewer (#409).
+        mediaCard.showsCollection && isActive && MediaPlaybackPolicy.preloads && !defersPlaybackForFlight
+    }
+
+    private func askWarmTurn() {
+        guard !warmTurnAsked, !pagesToWarm.isEmpty else { return }
+        warmTurnAsked = true
+        whenQuiet { [weak self] in
+            guard let self else { return }
+            warmTurnAsked = false
+            warmNextNeighbour()
+            askWarmTurn()
+        }
+    }
+
+    /// The next neighbour that is not warm yet, on this turn.
+    private func warmNextNeighbour() {
+        guard let videoPlayback, canPrewarm else { return pagesToWarm.removeAll() }
+        while !pagesToWarm.isEmpty {
+            let page = pagesToWarm.removeFirst()
             guard let url = mediaCard.videoURL(onPage: page) else { continue }
             let surface = mediaCard.prepareSurface(forPage: page)
             // Already warm: a clip kept from an earlier visit needs nothing, and
             // asking would restart a player that is holding a good frame.
             guard !videoPlayback.hasPlayer(in: surface) else { continue }
-            // ⚠️ A WARM-UP THAT LANDS AFTER THE PAGE HAS GONE IS UNDONE.
-            //
-            // `prewarm` resolves a URL and binds a player, and both happen after
-            // an await — so a viewer who scrolls away in the meantime left the
-            // cell holding a decoder it acquired AFTER giving everything back.
-            // Caught by the accumulation battery, which is precisely the leak it
-            // exists to find: one player survived every open/close cycle.
-            //
-            // Cancellation alone would not do it. The pool's await is not
-            // cooperative, so the binding can still happen; what makes this safe
-            // is asking again on the other side of it.
-            let scope = playbackScope
-            let task = Task { [weak self] in
-                await videoPlayback.prewarm(url, in: surface, scope: scope)
-                guard let self, self.isActive else {
-                    videoPlayback.stop(surface)
-                    return
-                }
-                #if DEBUG
-                // ⚠️ REPUBLISHED once the warm-up has actually landed.
-                //
-                // The probe was written where warming is REQUESTED, so it
-                // reported the state before any of it had happened and went on
-                // saying so for ever. Reading `players=1` off that and calling
-                // the warming broken would have been believing a stale snapshot
-                // — the same mistake as trusting a log nothing had written to.
-                self.publishRetentionProbe(pool: videoPlayback)
-                #endif
-            }
-            prewarmTasks.append(task)
+            warm(url, in: surface, videoPlayback: videoPlayback)
+            break
         }
         #if DEBUG
-        if CarouselPlaybackAudit.isEnabled {
-            CarouselPlaybackAudit.trace("prewarm pages=\(pages)")
-        }
         publishRetentionProbe(pool: videoPlayback)
         #endif
+    }
+
+    private func warm(_ url: URL, in surface: VideoRenderView, videoPlayback: VideoPlaybackController) {
+        // ⚠️ A WARM-UP THAT LANDS AFTER THE PAGE HAS GONE IS UNDONE.
+        //
+        // `prewarm` resolves a URL and binds a player, and both happen after
+        // an await — so a viewer who scrolls away in the meantime left the
+        // cell holding a decoder it acquired AFTER giving everything back.
+        // Caught by the accumulation battery, which is precisely the leak it
+        // exists to find: one player survived every open/close cycle.
+        //
+        // Cancellation alone would not do it. The pool's await is not
+        // cooperative, so the binding can still happen; what makes this safe
+        // is asking again on the other side of it.
+        let scope = playbackScope
+        let task = Task { [weak self] in
+            await videoPlayback.prewarm(url, in: surface, scope: scope)
+            guard let self, self.isActive else {
+                videoPlayback.stop(surface)
+                return
+            }
+            #if DEBUG
+            // ⚠️ REPUBLISHED once the warm-up has actually landed.
+            //
+            // The probe was written where warming is REQUESTED, so it
+            // reported the state before any of it had happened and went on
+            // saying so for ever. Reading `players=1` off that and calling
+            // the warming broken would have been believing a stale snapshot
+            // — the same mistake as trusting a log nothing had written to.
+            self.publishRetentionProbe(pool: videoPlayback)
+            #endif
+        }
+        prewarmTasks.append(task)
     }
 
     /// Decides which of a collection's clips keep their player while the viewer

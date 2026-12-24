@@ -37,7 +37,7 @@ struct FileSizeGuardTests {
         "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoExporter.swift": 1162,
         "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoPlaybackController+Lookahead.swift": 1055,
         "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoPlaybackController.swift": 1677,
-        "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoRenderView.swift": 1117,
+        "Packages/Core/MediaPlayback/Sources/MediaPlayback/VideoRenderView.swift": 1091,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/MediaCarouselView.swift": 1574,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostGridCells.swift": 1242,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostHistoryRowCell.swift": 1071,
