@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// ⚠️ A REPO-WIDE GUARD (#1128), like `ScaledFontTests` for fonts: a verb or
@@ -79,20 +80,27 @@ struct OwnedSymbolGuardTests {
             .deletingLastPathComponent() // repository root
     }
 
+    private static let owned = Set(names)
+
+    /// The quoted words of `text`, read once and looked up: searching the text
+    /// again for each of the names took 37 s a run (#3152).
+    // A fixed pattern: it compiles, or every run says so.
+    // swiftlint:disable:next force_try
+    private static let quoted = try! NSRegularExpression(pattern: #""(?=([A-Za-z0-9.]+)")"#)
+
     static func spellsAnOwnedSymbol(_ text: String) -> Bool {
-        names.contains { text.contains($0) }
+        quoted.matches(in: text, range: NSRange(text.startIndex..., in: text)).contains { match in
+            Range(match.range(at: 1), in: text).map { owned.contains("\"\(text[$0])\"") } ?? false
+        }
     }
 
     @Test func noCallSiteSpellsAnOwnedSymbol() {
         var found: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/") else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if Self.spellsAnOwnedSymbol(text) { found.insert(url.lastPathComponent) }
             }
         }

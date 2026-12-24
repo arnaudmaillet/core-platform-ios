@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// ⚠️ A REPO-WIDE GUARD (#1124), like `ScaledFontTests` for fonts: a screen's
@@ -80,13 +81,10 @@ struct RawHueGuardTests {
     @Test func everyHueComesFromThePalette() {
         var found: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/") else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if Self.picksARawHue(text) { found.insert(url.lastPathComponent) }
             }
         }
@@ -110,14 +108,11 @@ struct RawHueGuardTests {
     @Test func everyHexLivesInTheBrandTheme() {
         var found: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       !path.contains("/Generated/") else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if Self.writesAHex(text) { found.insert(url.lastPathComponent) }
             }
         }

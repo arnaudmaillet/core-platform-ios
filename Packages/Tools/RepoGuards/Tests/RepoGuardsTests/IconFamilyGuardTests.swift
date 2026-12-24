@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// The owner's icon family, held in one place (#2693, the owner on the
@@ -67,7 +68,7 @@ struct IconFamilyGuardTests {
     /// `AppSymbol`'s cases by raw value: `"core.lock"` → `lock`.
     static func cases() throws -> [String: String] {
         let url = root.appendingPathComponent("Packages/Core/DesignSystem/Sources/DesignSystem/Tokens/AppSymbol.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try RepoSources.text(of: url)
         let regex = try NSRegularExpression(pattern: #"case (\w+) = "(core\.[a-z.]+)""#)
         var cases: [String: String] = [:]
         for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
@@ -82,13 +83,10 @@ struct IconFamilyGuardTests {
     static func sources() throws -> [(name: String, text: String)] {
         var files: [(String, String)] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/") else { continue }
-                files.append((url.lastPathComponent, try String(contentsOf: url, encoding: .utf8)))
+                files.append((url.lastPathComponent, try RepoSources.text(of: url)))
             }
         }
         return files
@@ -110,16 +108,54 @@ struct IconFamilyGuardTests {
         }
     }
 
-    /// Whether `entry` is drawn somewhere, by name or by case.
-    static func isUsed(_ entry: Entry, cases: [String: String], all: String, typed: String) -> Bool {
-        let names = [entry.symbol, entry.symbol + ".fill"]
-        let caseNames = names.compactMap { cases[$0] }
-        let byName = names.contains { all.contains("\"\($0)\"") }
-        let byCase = caseNames.contains { name in
-            all.range(of: #"AppSymbol\.\#(name)\b"#, options: .regularExpression) != nil
-                || typed.range(of: #"[\s(\[,:]\.\#(name)\b"#, options: .regularExpression) != nil
+    /// The icons a set of sources draws, by quoted name and by `AppSymbol` case.
+    ///
+    /// ⚠️ Read ONCE, then looked up (#3152). Searching the whole source again
+    /// for each of the 220 icons took 11 minutes of a hosted Mac on every run.
+    struct Drawn {
+        private(set) var names: Set<String> = []
+        private(set) var cases: Set<String> = []
+
+        init(_ texts: [String]) throws {
+            let quoted = try NSRegularExpression(pattern: #""(core\.[A-Za-z0-9.]+)""#)
+            let full = try NSRegularExpression(pattern: #"AppSymbol\.(\w+)"#)
+            let short = try NSRegularExpression(pattern: #"[\s(\[,:]\.(\w+)"#)
+            for text in texts {
+                names.formUnion(Self.captures(quoted, in: text))
+                // The shorthand `.lock` counts only in a file that names `AppSymbol`.
+                guard text.contains("AppSymbol") else { continue }
+                cases.formUnion(Self.captures(full, in: text))
+                cases.formUnion(Self.captures(short, in: text))
+            }
         }
-        return byName || byCase
+
+        /// Whether `symbol` is drawn, outline or fill.
+        func has(_ symbol: String, cases known: [String: String]) -> Bool {
+            [symbol, symbol + ".fill"].contains { name in
+                names.contains(name) || known[name].map(cases.contains) == true
+            }
+        }
+
+        private static func captures(_ regex: NSRegularExpression, in text: String) -> [String] {
+            regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+                Range(match.range(at: 1), in: text).map { String(text[$0]) }
+            }
+        }
+    }
+
+    @Test func theGuardReadsNamesCasesAndShorthands() throws {
+        let known = ["core.lock": "lock", "core.bell": "bell", "core.bell.fill": "bellFill", "core.map": "map"]
+        let drawn = try Drawn([
+            #"UIImage.symbol(named: "core.search")"#,
+            "let icon: AppSymbol = .lock\nshow(AppSymbol.bellFill)",
+            // No `AppSymbol` here: `.map` is a method.
+            "let names = people\n    .map(\\.name)",
+        ])
+        #expect(drawn.has("core.search", cases: known), "by name")
+        #expect(drawn.has("core.lock", cases: known), "by shorthand")
+        #expect(drawn.has("core.bell", cases: known), "by its fill")
+        #expect(!drawn.has("core.map", cases: known), "a method is not an icon")
+        #expect(!drawn.has("core.sea", cases: known), "part of a name is not the name")
     }
 
     @Test func everyIconOfTheFamilyIsUsed() throws {
@@ -129,12 +165,10 @@ struct IconFamilyGuardTests {
         // `AppSymbol` itself: its cases and its extensions (`AppSymbol+Lots`
         // names every lot glyph for its VoiceOver label, #2954).
         let files = try Self.sources().filter { $0.name != "AppSymbol.swift" && !$0.name.hasPrefix("AppSymbol+") }
-        let all = files.map(\.text).joined(separator: "\n")
-        /// The shorthand `.lock` counts only in a file that names `AppSymbol`.
-        let typed = files.filter { $0.text.contains("AppSymbol") }.map(\.text).joined(separator: "\n")
+        let drawn = try Drawn(files.map(\.text))
         var unused: [String] = [], placed: [String] = []
         for entry in entries {
-            let used = Self.isUsed(entry, cases: cases, all: all, typed: typed)
+            let used = drawn.has(entry.symbol, cases: cases)
             if awaiting.contains(entry.symbol) {
                 if used { placed.append(entry.symbol) }
             } else if !used {

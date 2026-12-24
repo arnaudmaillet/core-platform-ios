@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// Haptics (#470, #1884): the role switch holds only if nothing names a
@@ -19,12 +20,11 @@ struct HapticsGuardTests {
         let pattern = try Regex(#"\b(UI(Impact|Selection|Notification)FeedbackGenerator|Haptic(Impact|Selection|Notification))\b"#)
         var offenders: [String] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil)
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       url.lastPathComponent != "Haptics.swift" else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if text.contains(pattern) { offenders.append(url.lastPathComponent) }
             }
         }

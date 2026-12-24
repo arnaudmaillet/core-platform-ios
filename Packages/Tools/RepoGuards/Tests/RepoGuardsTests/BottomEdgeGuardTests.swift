@@ -39,15 +39,12 @@ struct BottomEdgeGuardTests {
         var found: Set<String> = []
         var scanned = 0
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: RepoRoot.url.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: RepoRoot.url.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       url.lastPathComponent != "ScreenBottomEdge.swift" else { continue }
                 scanned += 1
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if Self.declaresBehindAView(text) { found.insert(url.lastPathComponent) }
             }
         }

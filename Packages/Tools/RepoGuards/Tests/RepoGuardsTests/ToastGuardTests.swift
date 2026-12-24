@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// One toast presenter, one host (#954, #2143). Moved from DesignSystem's
@@ -18,12 +19,11 @@ struct ToastGuardTests {
         let pattern = try Regex(#"\bNavigationBarToasts\b|\bToastPosition\b"#)
         var offenders: [String] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil)
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"),
                       url.lastPathComponent != "ToastGuardTests.swift" else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if text.contains(pattern) { offenders.append(url.lastPathComponent) }
             }
         }
@@ -45,12 +45,11 @@ struct ToastGuardTests {
         let pattern = try Regex(#"\bToastView\s*\.\s*present\s*\("#)
         var offenders: [String] = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil)
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       !["Feedback.swift", "ToastOverlay.swift"].contains(url.lastPathComponent) else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 if text.contains(pattern) { offenders.append(url.lastPathComponent) }
             }
         }

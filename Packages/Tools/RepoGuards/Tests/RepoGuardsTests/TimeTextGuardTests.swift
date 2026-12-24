@@ -92,7 +92,7 @@ struct TimeTextGuardTests {
         var problems: [String] = []
         var arguedFound: Set<String> = []
         for file in sources {
-            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let text = try RepoSources.text(of: root.appendingPathComponent(file))
             var breaches = Self.breaches(text)
             let name = (file as NSString).lastPathComponent
             if Self.sentences[name] != nil {

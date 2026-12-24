@@ -44,7 +44,7 @@ struct PersonOpeningGuardTests {
     @Test func everyHostOpensThroughTheContractAndTakesNoHold() throws {
         var problems: [String] = []
         for (path, who) in Self.hosts.sorted(by: { $0.key < $1.key }) {
-            let text = try String(contentsOf: RepoRoot.url.appendingPathComponent(path), encoding: .utf8)
+            let text = try RepoSources.text(of: RepoRoot.url.appendingPathComponent(path))
             let code = Self.code(text)
             if !code.contains("PersonOpening(on:") {
                 problems.append("\(path) (\(who)): opens a person without `PersonOpening`")
@@ -60,13 +60,10 @@ struct PersonOpeningGuardTests {
         var offenders: [String] = []
         var read = 0
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: RepoRoot.url.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: RepoRoot.url.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/Tests/"), !path.contains("/.build/"),
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                      let text = try? RepoSources.text(of: url) else { continue }
                 read += 1
                 let code = Self.code(text)
                 for shape in Self.retired where code.contains(shape) {

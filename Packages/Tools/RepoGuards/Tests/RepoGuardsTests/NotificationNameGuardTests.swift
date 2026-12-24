@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// ⚠️ A REPO-WIDE GUARD (#2376): the economy's and the storage scope's
@@ -70,18 +71,28 @@ struct NotificationNameGuardTests {
     }
 
     /// The retired names `code` uses: a raw name as a string literal, a
-    /// symbol as a whole word, or a member as an implicit member.
+    /// symbol as a whole word, or a member as an implicit member. One pass per
+    /// kind, not one per name (#3152).
     static func retiredNames(in code: String) -> [String] {
-        let raw = retiredRawNames.filter { code.contains("\"\($0)\"") }
-        let symbols = retiredSymbols.filter { symbol in
-            let pattern = #"(?<!\w)"# + NSRegularExpression.escapedPattern(for: symbol) + #"(?!\w)"#
-            return code.range(of: pattern, options: .regularExpression) != nil
-        }
-        let members = retiredMembers.filter { member in
-            let pattern = #"(?<![\w)\]?!])\."# + NSRegularExpression.escapedPattern(for: member) + #"(?![\w(])"#
-            return code.range(of: pattern, options: .regularExpression) != nil
-        }
-        return raw + symbols + members.map { ".\($0)" }
+        uses(rawPattern, in: code) + uses(symbolPattern, in: code) + uses(memberPattern, in: code).map { ".\($0)" }
+    }
+
+    private static let rawPattern = pattern(#""(?=("#, retiredRawNames, #")")"#)
+    private static let symbolPattern = pattern(#"(?<!\w)(?=("#, retiredSymbols, #")(?!\w))"#)
+    private static let memberPattern = pattern(#"(?<![\w)\]?!])\.(?=("#, retiredMembers, #")(?![\w(]))"#)
+
+    private static func pattern(_ before: String, _ names: [String], _ after: String) -> NSRegularExpression {
+        let names = names.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+        // A fixed pattern: it compiles, or every run says so.
+        // swiftlint:disable:next force_try
+        return try! NSRegularExpression(pattern: before + names + after)
+    }
+
+    /// The names `regex` captures in `code`, each once.
+    private static func uses(_ regex: NSRegularExpression, in code: String) -> [String] {
+        Set(regex.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap { match in
+            Range(match.range(at: 1), in: code).map { String(code[$0]) }
+        }).sorted()
     }
 
     /// Every Swift file under `App/` and `Packages/`, tests included: its
@@ -91,15 +102,12 @@ struct NotificationNameGuardTests {
         let root = ViewerStoreGuardTests.root
         let rootPath = root.path + "/"
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: root.appendingPathComponent(folder)) {
                 let path = url.path
                 // This guard names every retired name, on purpose.
                 guard url.pathExtension == "swift", !path.contains("/.build/"),
                       !path.hasSuffix("/NotificationNameGuardTests.swift"),
-                      let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                      let text = try? RepoSources.text(of: url) else { continue }
                 let relative = path.hasPrefix(rootPath) ? String(path.dropFirst(rootPath.count)) : path
                 files.append((relative, code(text)))
             }

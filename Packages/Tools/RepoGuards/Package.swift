@@ -10,7 +10,7 @@ import PackageDescription
 // `select_packages.py` picks its lane for every pull request.
 let package = Package(
     name: "RepoGuards",
-    platforms: [.iOS("26.0")],
+    platforms: [.iOS("26.0"), .macOS("15.0")],
     products: [
         .library(name: "RepoGuards", targets: ["RepoGuards"])
     ],

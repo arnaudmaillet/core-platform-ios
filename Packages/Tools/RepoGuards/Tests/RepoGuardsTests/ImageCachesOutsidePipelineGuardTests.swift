@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// NO IMAGE CACHE OUTSIDE THE PIPELINE (#894).
@@ -73,14 +74,11 @@ struct ImageCachesOutsidePipelineGuardTests {
     @Test func noImageCacheLivesOutsideThePipeline() {
         var found: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       !path.contains("/CacheKit/"), url.lastPathComponent != "ImagePipeline.swift" else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 found.formUnion(Self.matches(in: text, file: url.lastPathComponent))
             }
         }

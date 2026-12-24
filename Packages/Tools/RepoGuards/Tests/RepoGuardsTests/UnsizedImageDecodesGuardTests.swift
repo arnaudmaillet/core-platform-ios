@@ -1,4 +1,5 @@
 import Foundation
+import RepoGuards
 import Testing
 
 /// NO FULL-SIZE DECODE BY OMISSION (#1086).
@@ -53,14 +54,11 @@ struct UnsizedImageDecodesGuardTests {
         var unexplained: [String] = []
         var seenAllowed: Set<String> = []
         for folder in ["App", "Packages"] {
-            let enumerator = FileManager.default.enumerator(
-                at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil
-            )
-            while let url = enumerator?.nextObject() as? URL {
+            for url in RepoSources.swiftFiles(under: Self.root.appendingPathComponent(folder)) {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       url.lastPathComponent != "ImagePipeline.swift" else { continue }
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let text = (try? RepoSources.text(of: url)) ?? ""
                 let found = Self.matches(in: text, file: url.lastPathComponent)
                 guard !found.isEmpty else { continue }
                 if Self.allowed[url.lastPathComponent] != nil {

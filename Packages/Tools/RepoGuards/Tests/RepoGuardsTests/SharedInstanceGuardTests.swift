@@ -108,7 +108,7 @@ struct SharedInstanceGuardTests {
                 let path = url.resolvingSymlinksInPath().path
                 guard !path.contains("/Tests/"), !path.contains("/.build/") else { continue }
                 guard path.hasPrefix(root.path + "/") else { continue }
-                let text = try String(contentsOf: url, encoding: .utf8)
+                let text = try RepoSources.text(of: url)
                 let code = text.split(separator: "\n", omittingEmptySubsequences: false)
                     .map { line in line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? String(line) }
                     .joined(separator: "\n")
