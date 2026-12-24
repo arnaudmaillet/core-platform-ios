@@ -111,6 +111,6 @@ Each guard in `Packages/Tools/RepoGuards` holds one rule across the whole reposi
 | Shared components | `HandMadeAvatarGuardTests`, `HandMadeBannerGuardTests`, `CardContractGuardTests`, `BarContractGuardTests`, `HeroPageArithmeticGuardTests`, `TitledHeaderTopEdgeGuardTests`, `BottomEdgeGuardTests`, `ToastGuardTests`, `SharedHelperGuardTests`, `PersonListContractGuardTests`, `TimeTextGuardTests` |
 | Images and media | `BareImageLoadGuardTests`, `DirectPipelineReadGuardTests`, `HandWrittenImageLoadGuardTests`, `ImageCachesOutsidePipelineGuardTests`, `UnsizedImageDecodesGuardTests`, `MediaGroundScanGuardTests` |
 | Loading states | `StockSpinnerGuardTests`, `LoaderTimerGuardTests`, `LoadingTextGuardTests`, `SkeletonCrossfadeGuardTests`, `SkeletonGroundScanGuardTests` |
-| Look and feel | `RawHueGuardTests`, `ScaledFontGuardTests`, `HapticsGuardTests`, `OwnedSymbolGuardTests`, `PlayPauseSymbolGuardTests`, `SymbolContractGuardTests`, `SymbolSourceGuardTests`, `SymbolExtentGuardTests`, `EmptyActionGuardTests` |
+| Look and feel | `RawHueGuardTests`, `ScaledFontGuardTests`, `HapticsGuardTests`, `OwnedSymbolGuardTests`, `PlayPauseSymbolGuardTests`, `SymbolContractGuardTests`, `SymbolSourceGuardTests`, `SymbolExtentGuardTests`, `EmptyActionGuardTests`, `PlaceholderInkGuardTests` |
 
 A guard that counts what is left to convert keeps a baseline. A file's count may only go down.

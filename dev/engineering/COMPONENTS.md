@@ -149,6 +149,7 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A glyph and a title read as a link, no insets (a profile's website): square-cornered, so the corner never cuts the glyph (#2876) | `UIButton.Configuration.inlineLink(symbol:ink:)` | DesignSystem | `InlineLinkConfigurationTests` |
 | A glyph the app owns | `AppSymbol`, `LikesSymbol`, `SaveStar`; a search field's magnifier: `SearchFieldStyle`; Share alone in a round bubble: `ShareBubbleGlyph` (size and optical centre, #2581) | DesignSystem | `OwnedSymbolGuardTests`, `SymbolContractGuardTests` |
 | A colour | `Palette` | DesignSystem | `RawHueGuardTests` |
+| An input's placeholder: its ink by the ground it stands on, a page (the secondary grey) or media (the label's ink at 70 %); a search bar keeps the system's (#3136) | `PlaceholderInk.color(on:)`; a text field: `setPlaceholder(_:on:)` | DesignSystem | `PlaceholderInkGuardTests` |
 | A font | the scaled type scale | DesignSystem | `ScaledFontGuardTests` |
 | A haptic | the haptic roles | DesignSystem | `HapticsGuardTests` |
 | A stake's receipt (the "+N", the "−N", the refusal's shake) | `StakeReceipt` | DesignSystem | `SharedHelperGuardTests` |

@@ -160,6 +160,17 @@ struct ComposerOneLookTests {
         let field = try #require(bar.field.effect as? UIGlassEffect)
         #expect((field.tintColor == nil) == (ground == .page), "\(host): \(String(describing: field.tintColor))")
         #expect(bar.debugLook == CommentsInputBar.debugOneLook(on: ground), "\(host): \(bar.debugLook)")
+        // The words' ink is the app's one contract, by that ground (#3136).
+        let words = bar.placeholderLabel.attributedText
+        let ink = words?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
+        #expect(ink == PlaceholderInk.color(on: ground), "\(host): the placeholder's ink")
+        // The hint wears the same one, fainter by its view's opacity: glass
+        // drops a fainter ink's alpha.
+        let hint = bar.voiceHintView
+        let worn = ink?.resolvedColor(with: bar.traitCollection)
+        #expect(hint.words.textColor?.resolvedColor(with: bar.traitCollection) == worn, "\(host): the hint's words")
+        #expect(hint.glyph.tintColor?.resolvedColor(with: bar.traitCollection) == worn, "\(host): the hint's microphone")
+        #expect(abs(hint.alpha - PlaceholderInk.hintOpacity) < 0.001, "\(host): the hint is not a step fainter")
         guard ground == .media, let tint = CommentsInputBar.glassTint(for: .media) else {
             #expect(CommentsInputBar.glassTint(for: .page) == nil)
             return
@@ -181,10 +192,8 @@ struct ComposerOneLookTests {
                 "View comments' glass is not the field's")
         #expect(effectTint(bar.ownBubbleGlass) == tint.resolvedColor(with: traits),
                 "the emote capsule's glass is not the field's")
-        // The words a step stronger, the send's arrow white: the two that the
-        // tint alone left under 3:1 over a white frame.
-        #expect(CommentsInputBar.placeholderInk(for: .media) === CommentsInputBar.mediaPlaceholderInk)
-        #expect(CommentsInputBar.placeholderInk(for: .page) == .placeholderText)
+        // The send's arrow white: with the words' stronger ink, one of the two
+        // that the tint alone left under 3:1 over a white frame.
         let face = try #require(CommentsInputBar.sendImage(on: .media)?.cgImage)
         #expect(Self.isWhite(face, atFraction: 0.5, 0.5), "the media send's arrow is not white")
         #expect(!Self.isWhite(try #require(CommentsInputBar.sendImage(on: .page)?.cgImage), atFraction: 0.5, 0.5),
@@ -211,7 +220,7 @@ struct ComposerOneLookTests {
             #expect(bar.traitCollection.userInterfaceStyle == wanted, "\(tag): the row is \(bar.traitCollection.userInterfaceStyle.rawValue)")
             #expect(bar.textView.keyboardAppearance == (host == .mediaPage ? .dark : .default), "\(tag): the keys")
             var white: CGFloat = 0, alpha: CGFloat = 0
-            CommentsInputBar.placeholderInk(for: host.ground).resolvedColor(with: bar.traitCollection).getWhite(&white, alpha: &alpha)
+            PlaceholderInk.color(on: host.ground).resolvedColor(with: bar.traitCollection).getWhite(&white, alpha: &alpha)
             #expect((white > 0.5) == (wanted == .dark), "\(tag): the placeholder's ink is \(white)")
             if let tint = (bar.field.effect as? UIGlassEffect)?.tintColor {
                 tint.resolvedColor(with: bar.traitCollection).getWhite(&white, alpha: &alpha)

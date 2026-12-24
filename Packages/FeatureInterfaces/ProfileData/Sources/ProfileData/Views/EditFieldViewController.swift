@@ -130,7 +130,7 @@ public final class EditFieldViewController: UIViewController {
         } else {
             singleLineField.font = .appFont(forTextStyle: .body)
             singleLineField.adjustsFontForContentSizeCategory = true
-            singleLineField.placeholder = config.placeholder
+            singleLineField.setPlaceholder(config.placeholder)
             singleLineField.keyboardType = config.keyboardType
             singleLineField.autocapitalizationType = config.autocapitalization
             singleLineField.autocorrectionType = config.autocorrection

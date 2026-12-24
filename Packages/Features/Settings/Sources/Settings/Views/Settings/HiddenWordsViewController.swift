@@ -315,7 +315,7 @@ package final class HiddenWordsViewController: UIViewController {
             preferredStyle: .alert
         )
         alert.addTextField { field in
-            field.placeholder = "spoiler, the end"
+            field.setPlaceholder("spoiler, the end")
             field.autocapitalizationType = .none
             field.returnKeyType = .done
         }

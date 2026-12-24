@@ -124,14 +124,16 @@ struct BarItemsTests {
         #expect(!made.label.accessibilityTraits.contains(.notEnabled))
     }
 
-    /// A field (#3090): the stretched item, its placeholder leading in the
-    /// secondary ink, its touches short of the edge a back swipe starts from.
+    /// A field (#3090): the stretched item, its placeholder leading in its
+    /// ground's ink (#3136), its touches short of the edge a back swipe starts from.
     @Test func aFieldLeadsItsPlaceholderAndLeavesTheBackSwipesEdge() {
         var tapped = 0
         let made = BarItems.field(id: "test.write", placeholder: "Add a comment…") { tapped += 1 }
         #expect(made.item.identifier == "test.write" && made.item.customView === made.label)
         #expect(!made.item.hidesSharedBackground && made.item.style == .plain)
-        #expect(made.label.stretches && made.label.ink == BarItems.placeholderInk)
+        #expect(made.label.stretches && made.label.ink == PlaceholderInk.color(on: .page))
+        let overMedia = BarItems.field(id: "test.media", placeholder: "Add a comment…", on: .media) {}
+        #expect(overMedia.label.ink == PlaceholderInk.color(on: .media))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 200))
         window.isHidden = false
         defer { window.isHidden = true }

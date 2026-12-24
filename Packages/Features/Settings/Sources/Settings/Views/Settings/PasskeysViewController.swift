@@ -182,7 +182,7 @@ package final class PasskeysViewController: UIViewController {
             preferredStyle: .alert
         )
         alert.addTextField { field in
-            field.placeholder = "Enrollment code"
+            field.setPlaceholder("Enrollment code")
             field.isSecureTextEntry = true
             field.autocorrectionType = .no
             field.autocapitalizationType = .none

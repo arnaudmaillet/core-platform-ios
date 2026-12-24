@@ -1,6 +1,5 @@
 import CoreNavigation
 import DesignSystem
-import LaunchArguments
 import UIKit
 
 // THE PLACEHOLDER NEVER MOVES (#2913, the owner 2026-12-13): at the text's
@@ -16,6 +15,8 @@ import UIKit
 //   with a draft — the two never show together. The `·` goes. Display only:
 //   the hold, the tap, VoiceOver are the field's, as before
 //   (`ComposerVoiceHintView`).
+// - The words' ink and the hint's are the app's one placeholder contract
+//   (`PlaceholderInk`, #3136), by the ground the composer declares.
 // - The hint is quieter (a smaller size, a fainter grey): tapping a field to
 //   type goes without saying, the hold is invisible and needs saying.
 // - It goes on focus; the words stay where they were.
@@ -27,38 +28,6 @@ extension CommentsInputBar {
     static let voiceHint = "hold for voice"
     /// The least room between the placeholder's words and the hint.
     static let voiceHintGap: CGFloat = Spacing.sm
-
-    /// The words' ink on `ground`: the system's placeholder grey on a page;
-    /// over media, stronger — the label's ink at 70 % — on the tinted glass
-    /// over a white frame, where the system's grey read at 1.8:1 (dark look)
-    /// and 1.7:1 (light), and `.secondaryLabel` at 2.8–3.0:1 (#2913's
-    /// measure). Still a step under the typed words.
-    static func placeholderInk(for ground: ComposerConfiguration.Ground) -> UIColor {
-        ground == .media && mediaPlaceholderIsStrong ? mediaPlaceholderInk : .placeholderText
-    }
-
-    /// The placeholder's ink over media.
-    static let mediaPlaceholderInk = UIColor { traits in
-        UIColor.label.resolvedColor(with: traits).withAlphaComponent(0.7)
-    }
-
-    /// Whether the words over media take the stronger ink (#2913's measure).
-    static var mediaPlaceholderIsStrong: Bool {
-        #if DEBUG
-        if let ink = LaunchArgument.quickComposerPlaceholderInk.value() { return ink == "strong" }
-        #endif
-        return mediaPlaceholderStrong
-    }
-    static let mediaPlaceholderStrong = true
-
-    /// The hint's ink: the words' grey, a step fainter.
-    static func voiceHintInk(for ground: ComposerConfiguration.Ground) -> UIColor {
-        let words = placeholderInk(for: ground)
-        return UIColor { traits in
-            let base = words.resolvedColor(with: traits)
-            return base.withAlphaComponent(base.cgColor.alpha * 0.75)
-        }
-    }
 
     /// The placeholder in the field: on the text's first line, at its start,
     /// short of the send; the hint at the field's other end, as far in.
@@ -168,9 +137,9 @@ extension CommentsInputBar {
         let font = textView.font ?? .appFont(forTextStyle: .body)
         let text = NSAttributedString(
             string: placeholderWords,
-            attributes: [.font: font, .foregroundColor: Self.placeholderInk(for: configuration.ground)]
+            attributes: [.font: font, .foregroundColor: PlaceholderInk.color(on: configuration.ground)]
         )
-        voiceHintView.show(placeholderHint == nil ? .none : shown, ink: Self.voiceHintInk(for: configuration.ground))
+        voiceHintView.show(placeholderHint == nil ? .none : shown, ink: PlaceholderInk.color(on: configuration.ground))
         guard placeholderLabel.attributedText != text else { return }
         placeholderLabel.attributedText = text
     }
@@ -203,7 +172,8 @@ extension CommentsInputBar {
 
 /// "🎙 hold for voice" (#3014): the owner's microphone in outline — a
 /// control at rest (`core.mic`, #2777) — sized to the hint's text, then the
-/// words, 4 pt apart, in the hint's ink. Decorative: VoiceOver reads the
+/// words, 4 pt apart, in the placeholder's ink, fainter as one
+/// (`PlaceholderInk.hintOpacity`). Decorative: VoiceOver reads the
 /// field's label and its record action, as before.
 ///
 /// ⚠️ NO STACK VIEW (the owner's device, 2026-12-18: after the keyboard
@@ -236,6 +206,7 @@ final class ComposerVoiceHintView: UIView {
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         accessibilityElementsHidden = true
+        alpha = PlaceholderInk.hintOpacity
         glyph.image = Self.symbol.image(AppSymbol.textStyle(.subheadline))
         glyph.contentMode = .center
         glyph.setContentHuggingPriority(.required, for: .horizontal)
@@ -260,7 +231,7 @@ final class ComposerVoiceHintView: UIView {
             words.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: Self.glyphGap),
             hugs,
         ])
-        show(.none, ink: .placeholderText)
+        show(.none, ink: PlaceholderInk.color(on: .page))
     }
 
     @available(*, unavailable)

@@ -550,7 +550,7 @@ package final class AppealComposerViewController: UIViewController, UITextViewDe
         placeholder.text = "Your reasons"
         placeholder.font = textView.font
         placeholder.adjustsFontForContentSizeCategory = true
-        placeholder.textColor = .placeholderText
+        placeholder.textColor = PlaceholderInk.color(on: .page)
         placeholder.translatesAutoresizingMaskIntoConstraints = false
         placeholder.isAccessibilityElement = false
         textView.addSubview(placeholder)

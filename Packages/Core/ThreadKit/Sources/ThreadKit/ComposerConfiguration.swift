@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import Foundation
 import VoiceKit
 import VoiceKitUI
@@ -97,10 +98,8 @@ public struct ComposerConfiguration {
     /// picture's. Declared, never drawn by the host: over media the row's
     /// glass takes a tint so its words read over a white frame
     /// (`CommentsInputBar.glassTint(for:)`) — the same glass, the same row.
-    public enum Ground: Equatable, Sendable {
-        case page
-        case media
-    }
+    /// The ground its placeholder's ink is asked by, too (#3136).
+    public typealias Ground = PlaceholderInk.Ground
 
     public var voice: Voice
     /// What the composer stands on: a page by default.

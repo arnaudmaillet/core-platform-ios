@@ -74,7 +74,7 @@ final class ShareSendSection: UIView, UITextViewDelegate {
         placeholder.text = "Add a message…"
         placeholder.font = field.font
         placeholder.adjustsFontForContentSizeCategory = true
-        placeholder.textColor = .placeholderText
+        placeholder.textColor = PlaceholderInk.color(on: .page)
         placeholder.isAccessibilityElement = false
 
         // Opaque, as the row's Search bubble: semantic colours resolve

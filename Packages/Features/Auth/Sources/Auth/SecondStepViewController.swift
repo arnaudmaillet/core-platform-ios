@@ -115,12 +115,12 @@ final class SecondStepViewController: SignUpStepViewController {
         let field = codeCell.textField
         switch mode {
         case .authenticator:
-            field.placeholder = "6-digit code"
+            field.setPlaceholder("6-digit code")
             field.keyboardType = .numberPad
             field.textContentType = .oneTimeCode
             field.autocapitalizationType = .none
         case .backupCode:
-            field.placeholder = "xxxxx-xxxxx"
+            field.setPlaceholder("xxxxx-xxxxx")
             field.keyboardType = .asciiCapable
             field.textContentType = nil
             field.autocapitalizationType = .none

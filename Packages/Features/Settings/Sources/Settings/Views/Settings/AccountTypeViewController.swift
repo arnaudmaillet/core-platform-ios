@@ -402,7 +402,7 @@ package final class AccountTypeViewController: UIViewController {
         let alert = UIAlertController(title: field.title, message: nil, preferredStyle: .alert)
         alert.addTextField { text in
             text.text = current
-            text.placeholder = field.placeholder
+            text.setPlaceholder(field.placeholder)
             text.keyboardType = switch field {
             case .email: .emailAddress
             case .phone: .phonePad

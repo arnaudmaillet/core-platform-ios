@@ -210,7 +210,7 @@ private final class LinkRowView: UIView {
     func focusLabel() { labelField.becomeFirstResponder() }
 
     private func configure(_ field: UITextField, placeholder: String, keyboard: UIKeyboardType, autocap: UITextAutocapitalizationType) {
-        field.placeholder = placeholder
+        field.setPlaceholder(placeholder)
         field.font = .appFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.keyboardType = keyboard

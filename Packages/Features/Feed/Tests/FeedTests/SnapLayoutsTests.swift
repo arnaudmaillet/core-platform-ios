@@ -310,8 +310,17 @@ struct SnapLayoutsTests {
         feed.toolbarComposer.refreshPage(for: media, animated: false)
         #expect(toolbar.overrideUserInterfaceStyle == onText, "the look turned mid-swipe")
         #expect(toolbar.tintColor == ink, "the ink turned mid-swipe")
+        // The field's placeholder turns with the glass (#3136): there and
+        // back, never as the page is handed over.
+        let field = try #require(feed.pageToolbar.debugField)
+        #expect(field.ink == PlaceholderInk.color(on: .page), "the placeholder turned mid-swipe")
         feed.settledPageChrome.updateBarChrome(at: 1)
         #expect(toolbar.overrideUserInterfaceStyle == .dark)
+        #expect(field.ink == PlaceholderInk.color(on: .media))
+        feed.toolbarComposer.refreshPage(for: text, animated: false)
+        #expect(field.ink == PlaceholderInk.color(on: .media), "the placeholder turned mid-swipe, back")
+        feed.settledPageChrome.updateBarChrome(at: 0)
+        #expect(field.ink == PlaceholderInk.color(on: .page))
         withExtendedLifetime(screen.window) {}
     }
 

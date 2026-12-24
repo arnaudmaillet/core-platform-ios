@@ -580,7 +580,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
         stack.addArrangedSubview(secretSlot)
         stack.setCustomSpacing(Spacing.xl, after: secretSlot)
         stack.addArrangedSubview(Self.label("2. Enter the 6-digit code it shows", style: .headline))
-        codeField.placeholder = "6-digit code"
+        codeField.setPlaceholder("6-digit code")
         codeField.keyboardType = .numberPad
         codeField.textContentType = .oneTimeCode
         codeField.textAlignment = .center
