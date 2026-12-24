@@ -639,8 +639,7 @@ final class PinCardView: UIView {
     var coverSlot: CoverSlot {
         if let coverSlotIfBuilt { return coverSlotIfBuilt }
         let slot = CoverSlot(view: imageView, size: .full, policy: Self.markerLoading, clock: loadingClock)
-        // A marker's cover sits on the card's black: the media ground's dark
-        // grey (#1771), not the light one that read as a hole in the card.
+        // On the card's black: the media ground's dark grey (#1771), not a light hole in the card.
         slot.bone?.fill = Surface.mediaGroundOnDark
         coverSlotIfBuilt = slot
         return slot
@@ -659,10 +658,9 @@ final class PinCardView: UIView {
         return slot
     }
 
-    /// Loads a text marker's author face on the media slot (the avatar
-    /// contract, #1750): drawn now when in memory, else the round bone, then
-    /// the face; the glyph only when it fails.
-    func loadTextAvatar(_ url: URL?, pipeline: ImagePipeline?) {
+    /// A text marker's author face on the media slot (#1750): drawn now when in memory, else the
+    /// round bone, then the face; the glyph only when it fails. `changed` is told of either.
+    func loadTextAvatar(_ url: URL?, pipeline: ImagePipeline?, changed: (() -> Void)? = nil) {
         let slot = faceSlot
         textFaceView.setAvatar(nil)
         let token = slot.begin(url)
@@ -671,8 +669,10 @@ final class PinCardView: UIView {
             guard let self else { return }
             transition.perform(on: textFaceView) { [weak self] in self?.textFaceView.setAvatar(image) }
             slot.ladder.show(.content, token: token, warm: transition == .none)
+            changed?()
         } failed: { [weak self] in
             self?.textFaceView.setAvatarPending(false)
+            changed?()
         }
     }
 

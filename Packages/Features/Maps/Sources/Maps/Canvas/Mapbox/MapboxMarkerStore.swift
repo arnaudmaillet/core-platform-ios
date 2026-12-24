@@ -27,6 +27,8 @@ protocol MapboxMarkerStoreHost: AnyObject {
 ///   media marker with a picture; a bare one is held back.
 /// - Its picture is watched (`Fingerprint`) for a while after each
 ///   configure: a cover, an author or a preview frame landing draws it again.
+///   One that lands later still is told by the view (`onPictureChange`,
+///   #3149), so no loop runs while the map waits for it.
 /// - Every draw waits its turn in `MapMarkerRedrawQueue`: ≤ 3 per frame.
 @MainActor
 final class MapboxMarkerStore {
@@ -40,7 +42,8 @@ final class MapboxMarkerStore {
         /// The coordinate its feature carries.
         var drawnCoordinate: CLLocationCoordinate2D?
         var drawnSortKey: Double?
-        /// What its picture was at the last look.
+        /// What its picture was at the last look; nil asks for a look, whether
+        /// the marker is still watched or not.
         var fingerprint: Fingerprint?
         /// Watched until then.
         var watchUntil: CFTimeInterval = 0
@@ -114,6 +117,7 @@ final class MapboxMarkerStore {
             entries[entry.id] = entry
             idsByObject[ObjectIdentifier(marker)] = entry.id
             order.append(entry.id)
+            (view as? any MapMarkerDressing)?.onPictureChange = { [weak self, id = entry.id] in self?.pictureChanged(id) }
             configure(entry)
         }
         startTicking()
@@ -187,6 +191,14 @@ final class MapboxMarkerStore {
         entry.fingerprint = nil
     }
 
+    /// A picture landed on marker `id`: it is looked at again, once, however
+    /// long after its watch (#3149). One that left the map draws nothing.
+    private func pictureChanged(_ id: String) {
+        guard let entry = entries[id] else { return }
+        entry.fingerprint = nil
+        startTicking()
+    }
+
     private func feature(of entry: Entry) -> Feature {
         let coordinate = entry.marker.coordinate
         let sortKey = Self.sortKey(of: entry)
@@ -229,7 +241,7 @@ final class MapboxMarkerStore {
         if tick % 4 == 0 { look(now: now) }
         for id in queue.nextBatch() { draw(id) }
         flushFirstDraws()
-        let watching = entries.values.contains { $0.watchUntil > now }
+        let watching = entries.values.contains { $0.watchUntil > now || $0.fingerprint == nil }
         if queue.isEmpty, !watching {
             ticker?.invalidate()
             ticker = nil

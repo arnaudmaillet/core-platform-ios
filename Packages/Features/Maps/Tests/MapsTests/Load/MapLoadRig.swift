@@ -27,7 +27,11 @@ final class MapLoadRig: MapFacesSceneHost, MapboxMarkerStoreHost {
     /// What the server has, and what it answers for the camera's view.
     private let posts: [MapPin]
 
-    init(posts: [MapPin], centre: CLLocationCoordinate2D, zoom: Double) throws {
+    init(
+        posts: [MapPin], centre: CLLocationCoordinate2D, zoom: Double,
+        imagePipeline: ImagePipeline = ImagePipeline(fetcher: PlaceholderImageFetcher()),
+        iconCatalog: (any AnimatedIconProviding)? = nil, previewCatalog: AnimatedIconCatalog? = nil
+    ) throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         self.posts = posts
         self.centre = centre
@@ -38,8 +42,7 @@ final class MapLoadRig: MapFacesSceneHost, MapboxMarkerStoreHost {
             depthStencilPixelFormat: MTLPixelFormat.invalid.rawValue
         )
         store = MapboxMarkerStore(
-            faces: scene, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), iconCatalog: nil,
-            previewCatalog: nil
+            faces: scene, imagePipeline: imagePipeline, iconCatalog: iconCatalog, previewCatalog: previewCatalog
         )
         scene.host = self
         scene.installForTests()
