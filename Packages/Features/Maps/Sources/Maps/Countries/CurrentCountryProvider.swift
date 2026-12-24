@@ -4,7 +4,7 @@ import UIKit
 
 /// Whether the app may know where the device is.
 public enum LocationPermission: Equatable, Sendable {
-    /// Never asked — the map's locate button and card will ask, in context.
+    /// Never asked — the map's location arrow and card will ask, in context.
     case notAsked
     case allowed
     /// Denied or restricted: only iOS Settings can change it.
@@ -142,6 +142,10 @@ public final class CurrentCountryProvider: NSObject, CurrentCountryLocating {
     }
 
     private func refresh() {
+        #if DEBUG
+        // Pinned: no delegate, and Core Location refuses to look without one.
+        if pinned != nil { return }
+        #endif
         guard permission == .allowed else { return }
         manager.requestLocation()
     }

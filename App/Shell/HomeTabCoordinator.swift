@@ -28,6 +28,8 @@ final class HomeTabCoordinator: TabCoordinator {
     private let createItem: CreateBarItem
     /// The trailing group, handed to the bar only when its list changes (R3).
     private let trailingItems = BarItemStore()
+    /// The leading group: the bell, then the map's location arrow (#3162).
+    private let leadingItems = BarItemStore()
 
     /// The owner's house crossed by a road (#2617, `core.home`), in place of
     /// their folded map (#2413) — the tab glyphs are the owner's own (#1191);
@@ -88,7 +90,7 @@ final class HomeTabCoordinator: TabCoordinator {
         // tab now, and two entry points to one destination is one too many.
         // ⚠️ THE BELL MOVED TO THE LEADING EDGE. The balance that stood
         // inboard of the search went (#2336), and the tab bar's "+" came to
-        // the bar (#2489): the header reads `[bell] … (search) (+)` (#3139).
+        // the bar (#2489): the header reads `[bell] [arrow] … (search) (+)` (#3139, #3162).
         // ⚠️ NO TITLE IN THE BAR. "Maps" (the tab's name then; "Home" now)
         // was written here for a while (the controller is navigation-agnostic,
         // so the coordinator was the one place to write it); it went with For
@@ -108,8 +110,8 @@ final class HomeTabCoordinator: TabCoordinator {
         // Profile tab's badge presents the sheet at launch (#2455).
     }
 
-    /// The header for the viewer now: a member's `[bell] … (search) (+)`, a
-    /// guest's `… (search) (Sign in)` (#1146, the owner 2026-10-14: no bell
+    /// The header for the viewer now: a member's `[bell] [arrow] … (search) (+)`,
+    /// a guest's `[arrow] … (search) (Sign in)` (#1146, the owner 2026-10-14: no bell
     /// for a guest; #2489: the "+" and Sign in). No balance for either
     /// (#2336). Run at start and on every sign-up and sign-out, so the items
     /// come and go without a relaunch.
@@ -141,19 +143,23 @@ final class HomeTabCoordinator: TabCoordinator {
         // Shop tile and the stake menu open it.
         createItem.showSignIn(!isMember)
         trailingItems.apply(trailing: createItem.trailingGroup(search: searchButtonItem), to: map, animated: false)
-        guard isMember else {
-            // `[Allow location] … (search) (Sign in)` while the guest's location is not
-            // allowed (#1907); the leading slot is empty otherwise.
-            let offering = map as? any GuestLocationOffering
-            let items = offering?.offersGuestLocation == true ? [allowLocationItem(for: offering)] : []
-            if map.navigationItem.leftBarButtonItems?.map(\.identifier) != items.map(\.identifier) {
-                // ⚠️ `viewIfLoaded`: reading `view` would load the map here, and
-                // its `viewDidLoad` re-enters this method with the real offer —
-                // which this call, computed before, would then overwrite.
-                map.navigationItem.setLeftBarButtonItems(items, animated: map.viewIfLoaded?.window != nil)
-            }
-            return
+        // ⚠️ `viewIfLoaded`: reading `view` would load the map here, and its
+        // `viewDidLoad` re-enters this method with the real offer — which
+        // this call, computed before, would then overwrite.
+        leadingItems.apply(
+            leading: leadingGroup(isMember: isMember, map: map), to: map.navigationItem,
+            animated: map.viewIfLoaded?.window != nil
+        )
+    }
+
+    /// The bell at the edge, a member's alone, then the location arrow
+    /// (#3162), each in its own bubble. "Allow location" takes the arrow's
+    /// place while the map offers it to a guest (#1907): never both.
+    private func leadingGroup(isMember: Bool, map: UIViewController) -> [UIBarButtonItem] {
+        let bell = isMember ? [notificationsButtonItem] : []
+        if !isMember, let offering = map as? any GuestLocationOffering, offering.offersGuestLocation {
+            return [leadingItems.item(Self.allowLocationItemID, make: { allowLocationItem(for: offering) })]
         }
-        map.navigationItem.leftBarButtonItem = notificationsButtonItem
+        return bell + [(map as? any MapLocateItemProviding)?.locateBarItem].compactMap(\.self)
     }
 }

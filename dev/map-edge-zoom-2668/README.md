@@ -10,7 +10,7 @@ the current rules.
 
 ## What ships
 
-- **The gesture**: a 22 pt strip on each edge, between the top bar's items and the bottom chrome (the locate row and
+- **The gesture**: a 22 pt strip on each edge, between the top bar's items and the bottom chrome (the "See posts around you" card and
   the filter pills). It begins when the first 8 pt are more vertical than horizontal; a horizontal start pans the map,
   a lift under 8 pt is a tap. The left strip is off on a pushed map (the back swipe's). Pinch and the edge zoom never
   run together: the first to start wins.

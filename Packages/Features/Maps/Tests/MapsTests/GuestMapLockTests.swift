@@ -19,7 +19,7 @@ struct GuestMapLockTests {
     }
 
     /// Every country open (#3097, the economy paused): a guest is never
-    /// locked, whatever the location says; the map keeps its locate button.
+    /// locked, whatever the location says; nothing stands over the map: the arrow is the bar's.
     @Test func noGuestIsLockedWhileEveryCountryIsOpen() {
         let access = OpenCountryAccess(locator: nil)
         for permission in [LocationPermission.notAsked, .denied, .allowed] {
@@ -30,7 +30,7 @@ struct GuestMapLockTests {
             }
             #expect(MapsViewController.locationControlsFace(
                 permission: permission, guestLocked: false, hasNoOpenCountry: access.hasNoOpenCountry
-            ) == .button(permission))
+            ) == .none)
         }
     }
 
@@ -63,7 +63,7 @@ struct GuestMapLockTests {
 
     /// The guest without location's way out is the bar's "Allow location"
     /// (#1907): the map shows no card for them, whatever the permission. A
-    /// member with no open country keeps the card; the locate button otherwise.
+    /// member with no open country keeps the card, nothing otherwise (#3162).
     @Test func theGuestCardMovesToTheBar() {
         for permission in [LocationPermission.notAsked, .denied] {
             #expect(MapsViewController.locationControlsFace(
@@ -75,10 +75,10 @@ struct GuestMapLockTests {
         ) == .card(.notAsked))
         #expect(MapsViewController.locationControlsFace(
             permission: .allowed, guestLocked: false, hasNoOpenCountry: true
-        ) == .button(.allowed))
+        ) == .none)
         #expect(MapsViewController.locationControlsFace(
             permission: .denied, guestLocked: false, hasNoOpenCountry: false
-        ) == .button(.denied))
+        ) == .none)
         #expect(MapsViewController.locationControlsFace(
             permission: nil, guestLocked: false, hasNoOpenCountry: true
         ) == .none)

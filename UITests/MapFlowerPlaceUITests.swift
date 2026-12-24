@@ -11,7 +11,7 @@ final class MapFlowerPlaceUITests: MapFingerTestCase {
         let app = open("43.2965,5.3698,8")
         defer { app.terminate() }
         // The dot can't be read from here: aim where it is, then around.
-        for step in [CGVector(dx: 31.5, dy: 141), CGVector(dx: 0, dy: 7), CGVector(dx: 0, dy: -14)] {
+        for step in [CGVector(dx: 31.5, dy: 164.5), CGVector(dx: 0, dy: 7), CGVector(dx: 0, dy: -14)] {
             drag(app, by: step)
             keep("dot-step")
             if !counts(in: app).isEmpty { break }

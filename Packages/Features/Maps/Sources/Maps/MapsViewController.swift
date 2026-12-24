@@ -238,8 +238,8 @@ final class MapsViewController: UIViewController {
     /// carries unlocks).
     /// Internal (not private) only for the +QA hooks.
     let countryAccess: (any CountryAccess)?
-    /// Where the device is: the locate button and the "See posts around you"
-    /// card (`MapLocationControls`). Nil shows neither.
+    /// Where the device is: the bar's location arrow and the "See posts
+    /// around you" card. Nil shows neither.
     let locator: (any CurrentCountryLocating)?
     /// What the Shop's Boosts sells (the ×100 cartridge pack); nil sells none.
     let stakePacks: (any StakePackSelling)?
@@ -269,12 +269,13 @@ final class MapsViewController: UIViewController {
     /// seat above the tab bar (it's the stack's bottom edge that is pinned).
     /// Internal (not private) only for the +QA hooks.
     let barsStack = UIStackView()
-    /// The row above the filter bars: the locate button, or the "See posts
-    /// around you" card while nothing is open (guest mode §3.1).
+    /// The row above the filter bars: the "See posts around you" card while
+    /// nothing is open (guest mode §3.1).
     let locationControls = MapLocationControlsView()
-
-    /// A tap asked where the device is: fly to its country once it is known.
-    var fliesToCurrentCountry = false
+    /// The location arrow the shell puts in the top bar (#3162).
+    lazy var locateItem = MapLocateBarItem { [weak self] in self?.locateTapped() }
+    /// What a tap on it does: where the map goes, and what it waits for.
+    lazy var locateFlight = makeLocateFlight()
 
     // MARK: Guest location lock (#564)
 
@@ -680,6 +681,7 @@ final class MapsViewController: UIViewController {
     /// country is no place.
     func fly(to place: MapFavoritePlace) {
         guard let url = URL(string: place.url), let link = PlaceLink(url: url) else { return }
+        locateFlight.cancel()
         switch link {
         case .country(let code):
             showCountry(code)
@@ -693,7 +695,7 @@ final class MapsViewController: UIViewController {
     }
 
     /// The room the chrome takes over the map: the top bar, the row (and the
-    /// locate row above it) with the tab bar under it, and the side margins.
+    /// card above it) with the tab bar under it, and the side margins.
     /// What a flight frames inside, and what counts as "in view".
     var chromeInsets: UIEdgeInsets {
         let rowTop = barsStack.frame.minY > 0 ? barsStack.frame.minY : view.bounds.height - view.safeAreaInsets.bottom
@@ -720,7 +722,10 @@ final class MapsViewController: UIViewController {
                 self?.canvas.releaseHeldLayout()
                 self?.viewModel.filterChanged(filter, showing: posts)
             },
-            move: { [weak self] rect, motion in self?.canvas.setVisibleRect(rect, motion: motion) },
+            move: { [weak self] rect, motion in
+                self?.locateFlight.cancel()
+                self?.canvas.setVisibleRect(rect, motion: motion)
+            },
             // Back to the camera from before the selection (#2712 §4).
             restore: { [weak self] camera, motion in self?.canvas.setCamera(camera, motion: motion) },
             flyToPlace: { [weak self] url in
@@ -928,9 +933,14 @@ extension MapsViewController {
 extension MapsViewController: GuestLocationOffering {
     var offersGuestLocation: Bool { isGuestLocked }
 
-    func allowGuestLocation() {
-        guard let permission = locator?.permission else { return }
-        locationControlTapped(permission)
+    func allowGuestLocation() { locateTapped() }
+}
+
+extension MapsViewController: MapLocateItemProviding {
+    var locateBarItem: UIBarButtonItem? {
+        guard let permission = locator?.permission else { return nil }
+        locateItem.apply(permission)
+        return locateItem.item
     }
 }
 

@@ -223,7 +223,7 @@ Reach with `-select-tab 0`, plus `-maps-wide-region`, `-maps-tight-region`, `-ma
 - map | row | person / place | long press | context menu (Profile / Favourites / Mute; Open Place / Remove) | `MapFilterBarView.menu(for:)` | `-maps-row-menu-audit <token>`
 - map | row | scroll near the end | drag | next page of people, appended (#2712) | `MapFilterBarView.onNearEnd` → `MapRowFeed.loadMore` | –
 - map | filter bar | place entry | tap | fly camera | `filterBar.onPlaceTapped` `:778` | –
-- map | MapLocationControlsView | location button | tap | permission request / recentre (LoaderGate inside) | `locationControlTapped` (via `:1365`) | –
+- map | MapLocateBarItem (top bar, #3162) | location arrow | tap | permission request / flight to where the person is (LoaderGate inside) | `locateTapped` | –
 - map | profile button (people pins / favourites "View profile") | tap | push profile | `openProfile` `:1628` | `-maps-pin-favorite`
 - map | country shop | open | push CountryShopViewController | `presentCountryShop` `:875-889` | `-open-country-shop`
 - place | PlaceProfileViewController | tile / comments | tap | open feed | `PlaceProfileViewController.swift:769`, `:788` | `-open-place <CC>`, `-maps-open-place`, `-maps-open-place-id <id>`, `-maps-place-open-tile <i>`

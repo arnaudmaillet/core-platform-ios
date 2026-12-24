@@ -241,7 +241,7 @@ enum MapboxCalmBase {
 }
 
 /// The screen's chrome as the map keeps clear of it (#2921): the top
-/// bar (and the status bar over it), the locate button, the row and the tab
+/// bar (and the status bar over it), the "See posts around you" card, the row and the tab
 /// bar under it, in the map view's points.
 struct MapCalmChrome: Equatable {
     /// Each control's frame.
@@ -284,7 +284,10 @@ extension MapboxCanvas {
         refreshFreeNavReticle()
         guard let chrome = calmChrome?() else { return }
         faces.keepOut = chrome.keepOut
-        let safeBottom = mapView.bounds.height - mapView.safeAreaInsets.bottom
+        // ⚠️ The container's safe area, not the map view's: that one follows a
+        // layout pass later. The tab bar back after a close, it still read
+        // 34 pt for 83, and the marks stayed 49 pt too high (#3162, traced).
+        let safeBottom = mapView.bounds.height - container.safeAreaInsets.bottom
         guard let marks = MapCalmChrome.marks(rowTop: chrome.rowTop, safeBottom: safeBottom) else { return }
         var ornaments = mapView.ornaments.options
         guard ornaments.logo.position != .bottomLeading || ornaments.logo.margins != marks.logo

@@ -15,6 +15,7 @@ extension MapboxCanvas {
     /// it to open. False: `id` is no place's dot.
     func openPlaceDot(_ id: String) -> Bool {
         guard let dot = placeDot(id) else { return false }
+        countryLayer.onMapGesture?()
         // The viewer's own move, as a double tap's zoom: the face heard till
         // now goes out, and the rest looks in the viewfinder again.
         focusNav.viewerMoved()
