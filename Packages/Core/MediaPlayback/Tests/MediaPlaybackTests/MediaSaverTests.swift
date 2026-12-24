@@ -166,8 +166,8 @@ struct MediaSaverTests {
         #expect(CGRect(origin: .zero, size: size).contains(mark.words), "\(mark.words) in \(size)")
     }
 
-    @Test func theCreditNamesItsAuthorAndTheApp() {
-        #expect(Self.credit.text == "@ava.moreau · Yuyu")
+    @Test func theCreditNamesItsAuthorAndNothingElse() {
+        #expect(Self.credit.text == "@ava.moreau")
     }
 
     // MARK: - Clips

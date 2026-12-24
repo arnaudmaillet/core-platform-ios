@@ -1,22 +1,22 @@
 import CoreGraphics
 import UIKit
 
-/// The small mark a saved post keeps its author by (#3111): "@handle · Yuyu",
+/// The small mark a saved post keeps its author by (#3111): "@handle",
 /// at the bottom right of the picture, white over a soft shadow.
 ///
 /// ⚠️ **DRAWN AS AN OVERLAY, BY THE EXPORT'S OWN RASTERISER.** A photograph and
 /// a film take the same mark through the same drawing
 /// (`OverlayRasterizer.composite`), so the two cannot come to look different.
 public struct MediaCredit: Equatable, Sendable {
-    /// The app's name, as the mark spells it.
-    static let appName = "Yuyu"
-
-    /// What the mark says.
+    /// What the mark says: the author's handle and nothing else.
+    ///
+    /// ⚠️ NOT THE APP'S NAME. The one it has now is a working name (the owner,
+    /// 2026-12-24), and a saved picture keeps its mark for good.
     public let text: String
 
     /// - Parameter handle: the author's, without its "@".
     public init(handle: String) {
-        text = "@\(handle) · \(Self.appName)"
+        text = "@\(handle)"
     }
 
     /// Every measure is a share of the picture's SHORTER side, so the mark is
