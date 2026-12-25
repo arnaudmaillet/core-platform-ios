@@ -8,6 +8,9 @@ import UIKit
 public protocol LentField: AnyObject {
     /// Its capsule as drawn, in its window's space; nil off screen.
     var capsuleInWindow: CGRect? { get }
+    /// Its capsule where it stands AT REST, whatever a finger or a transition
+    /// does to it now: where a view that stood in for it brings it back.
+    var capsuleAtRest: CGRect? { get }
     /// The words at rest, with where they start in the capsule; nil for none.
     var restingWords: LentFieldWords? { get }
     /// Another view stands in its place: its capsule and its words are not
@@ -20,6 +23,7 @@ public protocol LentField: AnyObject {
 
 extension LentField {
     public var neighbour: (any LentField)? { nil }
+    public var capsuleAtRest: CGRect? { capsuleInWindow }
 }
 
 /// The words of a field at rest, for the view that stands in for it.

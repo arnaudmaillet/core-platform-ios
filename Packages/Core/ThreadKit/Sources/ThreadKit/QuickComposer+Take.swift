@@ -52,8 +52,15 @@ extension QuickComposer {
             }
             return
         }
+        // Locked, no finger holds it any more.
+        let kept = bar.voiceOverlayCoversButton
+        if kept { measureCapsule() }
         animateTake(spring: Self.takeSpring) {
-            if self.bar.voiceOverlayCoversButton { self.bar.showSurroundings(.avatar) }
+            if kept {
+                self.bar.showSurroundings(.avatar)
+                self.bar.dockField(height: self.restingCapsule.height)
+                self.standAtRest()
+            }
             self.standForTake()
         }
     }
@@ -76,6 +83,7 @@ extension QuickComposer {
         animateTake(spring: Self.takeLeaves, {
             self.bar.showSurroundings([])
             self.stand(inTheBar: true)
+            self.standAtRest()
         }, then: done)
     }
 
@@ -97,10 +105,18 @@ extension QuickComposer {
         ) { _ in done?() }
     }
 
+    /// At the bar's height as measured last. ⚠️ It was taken over under the
+    /// finger, the bar's glass swollen, 1 pt lower than at rest: left there, the
+    /// field landed too low and jumped as the bar's took over (the owner's
+    /// recording, 2026-12-25).
+    private func standAtRest() {
+        rider.transform = CGAffineTransform(translationX: 0, y: -slack)
+    }
+
     /// The field's edges for the take in it.
     private func standForTake() {
         let field = edges(of: restingCapsule)
-        let row = source?.neighbour?.capsuleInWindow.map { edges(of: $0).trailing } ?? field.trailing
+        let row = source?.neighbour?.capsuleAtRest.map { edges(of: $0).trailing } ?? field.trailing
         if bar.voiceOverlayCoversButton {
             stand(fieldAt: (field.leading + Self.bubbleRoom, row))
         } else {

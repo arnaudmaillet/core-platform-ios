@@ -27,11 +27,11 @@ struct QuickComposerTests {
         QuickComposer(followsSystemKeyboard: false)
     }
 
-    /// Waits for `condition`, a send's task landing; false after 30 s — a
-    /// deadline, not a delay: it returns as soon as the task lands.
+    /// Looks until `condition` holds. ⚠️ A budget of looks, never a clock: on a
+    /// starved runner three looks took 25 s (#2392).
     private static func eventually(_ condition: () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now + .seconds(30)
-        while ContinuousClock.now < deadline {
+        for _ in 0..<3_000 {
+            await Task.yield()
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }
