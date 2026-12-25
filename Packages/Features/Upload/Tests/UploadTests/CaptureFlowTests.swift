@@ -191,6 +191,11 @@ struct CaptureFlowTests {
         return screen
     }
 
+    /// For frames the GPU has to finish. A hosted runner draws in software with
+    /// the whole suite beside it: one frame of three came in 5 s (#3172). The
+    /// wait ends with the last frame, so a quick machine never pays for it.
+    private static let framesPatience: Double = 60
+
     private func settle(for seconds: Double = 5, until condition: () -> Bool) async throws {
         let rounds = Int(seconds * 100)
         for _ in 0..<rounds {
@@ -497,7 +502,7 @@ struct CaptureFlowTests {
         #expect(screen.camera.settings.filter == .mono)
         #expect(screen.camera.debugLiveView.debugLook == FrameLook(preset: .mono), "the renderer draws Mono")
         #expect(!screen.camera.debugLiveView.isHidden)
-        try await settle { screen.camera.debugLiveView.debugFrameStats.drawn > 3 }
+        try await settle(for: Self.framesPatience) { screen.camera.debugLiveView.debugFrameStats.drawn > 3 }
         #expect(screen.camera.debugLiveView.debugFrameStats.drawn > 3, "frames are being drawn")
     }
 
@@ -522,7 +527,7 @@ struct CaptureFlowTests {
         screen.camera.debugFilterRow.debugTap(.fade)
         #expect(!screen.camera.debugLiveView.isHidden, "a look is drawn")
         let before = screen.camera.debugLiveView.debugFrameStats.drawn
-        try await settle { screen.camera.debugLiveView.debugFrameStats.drawn > before + 2 }
+        try await settle(for: Self.framesPatience) { screen.camera.debugLiveView.debugFrameStats.drawn > before + 2 }
         #expect(screen.camera.debugLiveView.debugFrameStats.drawn > before + 2, "and drawn it is")
 
         screen.camera.debugFilterRow.debugTap(.original)
