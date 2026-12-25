@@ -14,7 +14,8 @@ import UIKit
 /// The sound a post is set to, opened from the attribution at the foot of
 /// the feed: what it is, a listen, the posts set to it in one or two
 /// sections, a close button in the sheet's navigation bar and — in its native
-/// toolbar — "Use this sound", save and share.
+/// toolbar — "Use this sound", save and share; the last two alone, wide, when
+/// the sound can't be reused (#3164).
 ///
 /// ```
 ///  ┌──────────────────────────────────────┐
@@ -271,10 +272,10 @@ final class SoundSheetViewController: UIViewController {
     /// The tiles' posts as the sheet knows them — what the hero flies and the
     /// new feed is seeded with.
     var galleryPost: ((PostID) -> GalleryPost?)?
-    /// "Use this sound" (`SoundSheetViewController+UseSound`). Nil leaves the
-    /// toolbar with share alone.
+    /// "Use this sound" (`SoundSheetViewController+UseSound`). Nil gives the
+    /// toolbar to save and share (`+Toolbar`).
     var onUseSound: UseSoundAction? {
-        didSet { if isViewLoaded { toolbarItems = makeToolbarItems(primary: true) } }
+        didSet { if isViewLoaded { refreshToolbar() } }
     }
     /// The sheet is gone, however it went.
     var onDismissed: (() -> Void)?
@@ -319,7 +320,7 @@ final class SoundSheetViewController: UIViewController {
     private(set) var tiles: [Tile]
     private var tileByID: [PostID: Tile]
     private let imagePipeline: ImagePipeline
-    private let savedSounds: SavedSoundStore
+    let savedSounds: SavedSoundStore
     /// The app's one saved pile, for a tile's menu Save row (#2376).
     private let bookmarks: PostBookmarkStore
     /// The app's one player pool, which a pushed section plays on too.
@@ -348,12 +349,14 @@ final class SoundSheetViewController: UIViewController {
     /// The header as the sheet last configured it.
     var debugHeader: SoundSheetHeaderView? { header }
     #endif
-    private weak var shareItem: UIBarButtonItem?
-    private(set) weak var useItem: UIBarButtonItem?
-    private(set) weak var bookmarkItem: UIBarButtonItem?
-    /// Every bookmark item made — this screen's and a pushed section's — so a
-    /// save made on one shows on the other.
-    private let bookmarkItems = NSHashTable<UIBarButtonItem>.weakObjects()
+    /// This screen's own items (`+Toolbar`), what a test reads.
+    weak var useItem: UIBarButtonItem?
+    weak var useControl: StretchedBarLabel?
+    weak var bookmarkItem: UIBarButtonItem?
+    /// The toolbar's items here and on a pushed section: a bar item lives in
+    /// one bar.
+    let sheetBarStore = BarItemStore()
+    private(set) var sectionBarStore = BarItemStore()
     /// The navigation bar's one item: closes the sheet.
     private(set) weak var closeItem: UIBarButtonItem?
     /// The section a title's chevron pushed, while it is up.
@@ -532,7 +535,7 @@ final class SoundSheetViewController: UIViewController {
         // presenter's window gives the width the sheet will have.
         sheetWidth = presentingViewController?.view.window?.bounds.width ?? view.bounds.width
         refreshDetentMetrics(reason: "load")
-        toolbarItems = makeToolbarItems(primary: true)
+        refreshToolbar()
         configureDataSource()
         reveal.attach(to: view)
         reveal.measure = { [weak self] in self?.measuredReveal() }
@@ -741,97 +744,6 @@ final class SoundSheetViewController: UIViewController {
     func close() {
         closePresentation()
     }
-
-    // MARK: - Toolbar
-
-    /// `[Use this sound ——————][🔖][↑]`: "Use this sound" takes every point
-    /// the two trailing bubbles leave; save and share are a bubble EACH — the
-    /// zero-width fixed spaces are what keep UIKit from joining them in one
-    /// shared glass platter. Without a way to use the sound, save and share
-    /// keep the trailing edge.
-    ///
-    /// Made afresh for each screen that shows the toolbar — this one
-    /// (`primary`, the items a test reads) and a pushed section: a bar item
-    /// lives in one bar.
-    ///
-    /// **"USE THIS SOUND" FILLS THE BAR BY AUTO LAYOUT, NOT BY ARITHMETIC.**
-    /// There is no flexible-width bar item, and a `.prominent` title item's
-    /// `width` is IGNORED on iOS 27 (set to 266, drawn at its title's ~144).
-    /// A custom view that hugs nothing and asks, at the lowest priority, for
-    /// more room than any bar has is stretched by the bar to exactly what the
-    /// other items leave — measured on iOS 27 — whatever the width, the text
-    /// size or the OS's bar margins (`BarItems.stretched`). Its bubble is the
-    /// BAR's, prominent in the theme's pink: the item draws no glass of its
-    /// own (the bar contract, `dev/BAR_CONTRACT.md`).
-    private func makeToolbarItems(primary: Bool) -> [UIBarButtonItem] {
-        let share = UIBarButtonItem() // The family's share glyph (#2416), not `.action`.
-        share.primaryAction = UIAction { [weak self, weak share] _ in self?.share(from: share) }
-        share.image = AppSymbol.send.image(role: .control)
-        share.accessibilityLabel = "Share sound"
-        share.identifier = "soundSheet.share"
-        // ⚠️ AN ACTION WITHOUT AN IMAGE, the glyph on the ITEM: an action's
-        // image is re-applied to its item when it fires, and put the
-        // star outline back over the fill just set (measured: the fill
-        // flashed during the press and was gone at rest).
-        let bookmark = UIBarButtonItem(primaryAction: UIAction { [weak self] _ in self?.toggleSaved() })
-        bookmark.identifier = "soundSheet.save"
-        bookmarkItems.add(bookmark)
-        if primary {
-            shareItem = share
-            bookmarkItem = bookmark
-        }
-        refreshBookmark()
-        let trailing: [UIBarButtonItem] = [bookmark, .fixedSpace(), share]
-        guard onUseSound != nil else { return [.flexibleSpace()] + trailing }
-        // The bar draws its prominent bubble (#1679, `BarItems.stretched`):
-        // no button with a glass of its own.
-        let use = BarItems.stretched(id: "soundSheet.use", title: "Use this sound", prominent: true) { [weak self] in
-            self?.useSound()
-        }
-        use.label.accessibilityIdentifier = "sound.use"
-        if primary {
-            useItem = use.item
-            useControl = use.label
-        }
-        return [use.item, .fixedSpace()] + trailing
-    }
-
-    /// The "Use this sound" control — what a test reads.
-    private(set) weak var useControl: StretchedBarLabel?
-
-    // MARK: - Saved
-
-    /// Saves the sound, or unsaves it; the glyph and its label follow.
-    private func toggleSaved() {
-        MemberGates.perform(.saveSound, from: self) { [weak self] in
-            guard let self else { return }
-            let saved = savedSounds.toggle(sound.id)
-            // The fill says it; the hand feels it, saving only (#803, #1881).
-            Feedback.toggled(on: saved)
-            refreshBookmark()
-            trace("saved \(sound.id): \(saved)")
-        }
-    }
-
-    /// The bookmark's glyph for the sound's state — what a test reads.
-    var bookmarkSymbol: String { SaveStar.symbol(saved: savedSounds.isSaved(sound.id)) }
-
-    private func refreshBookmark() {
-        let saved = savedSounds.isSaved(sound.id)
-        for item in bookmarkItems.allObjects {
-            // The star, filled in the one save gold once saved (`SaveStar`,
-            // #1190 — it had a gold of its own).
-            item.image = SaveStar.image(saved: saved)
-            // The label follows the state, like the feed's: "Save" and "Saved"
-            // are different offers to a reader who cannot see the fill.
-            item.accessibilityLabel = saved ? "Sound saved" : "Save sound"
-        }
-    }
-
-    #if DEBUG
-    /// Presses the save item, as a tap would.
-    func debugToggleSaved() { toggleSaved() }
-    #endif
 
     // MARK: - Layout
 
@@ -1505,7 +1417,7 @@ final class SoundSheetViewController: UIViewController {
         #endif
     }
 
-    private func trace(_ message: @autoclosure () -> String) {
+    func trace(_ message: @autoclosure () -> String) {
         #if DEBUG
         if LaunchArgument.soundSheetTrace.isPassed() {
             // NSLog, not print: it reaches the unified log, which `simctl`
@@ -1591,12 +1503,13 @@ final class SoundSheetViewController: UIViewController {
             imagePipeline: imagePipeline,
             videoPlayback: videoPlayback
         )
-        gallery.toolbarItems = makeToolbarItems(primary: false)
         gallery.onSelect = { [weak self, weak gallery] id in
             guard let self, let gallery else { return }
             select(id, order: gallery.ids, source: .gallery(gallery))
         }
         pushedGallery = gallery
+        sectionBarStore = BarItemStore()
+        refreshToolbar()
         trace("push \(kind.rawValue): \(gallery.ids.count) posts (\(isExpanded ? "expanded" : "collapsed"))")
         navigation.pushViewController(gallery, animated: true)
     }
@@ -2185,7 +2098,7 @@ final class SoundSheetViewController: UIViewController {
 
     // MARK: - Actions
 
-    private func share(from item: UIBarButtonItem?) {
+    func share(from item: UIBarButtonItem?) {
         let text = [sound.title ?? "Original sound", sound.artist ?? "@\(authorHandle)"].joined(separator: " — ")
         let activity = UIActivityViewController(activityItems: ["♫ \(text)"], applicationActivities: nil)
         if let item {

@@ -90,12 +90,18 @@ public enum BarItems {
     /// `busy` (#1775): the control at work — the kit's loader in the glyph's
     /// place, and no tap. A host keeping the item (`BarItemStore`) turns it
     /// in place (`update(stretched:…)`, #2331).
+    ///
+    /// Two of them side by side: `StretchedBarLabel.sharesWidth(with:)` gives
+    /// each half of the bar, and `maximumTextSize` stops their words where
+    /// half a narrow bar would cut them (#3164).
     public static func stretched(
         id: String, title: String, image: UIImage? = nil, prominent: Bool = false,
-        busy: Bool = false, height: CGFloat = bubbleHeight, action: @escaping () -> Void
+        busy: Bool = false, maximumTextSize: UIContentSizeCategory? = nil, height: CGFloat = bubbleHeight,
+        action: @escaping () -> Void
     ) -> (item: UIBarButtonItem, label: StretchedBarLabel) {
         let label = StretchedBarLabel(
-            title: title, image: image, ink: prominent ? .white : .label, busy: busy, action: action
+            title: title, image: image, ink: prominent ? .white : .label, busy: busy,
+            maximumTextSize: maximumTextSize, action: action
         )
         label.stretches = true
         // 999, never required: the bar's first pass pins its item wrapper to
@@ -527,6 +533,64 @@ public final class StretchedBarLabel: UIView {
         return fill
     }()
 
+    /// One width for this stretched item and `trailing`, which stands right
+    /// after it (#3164): half of the room each, whatever their words.
+    ///
+    /// ⚠️ THE BAR SHARES NOTHING ITSELF (measured on iOS 27, 2026-12-25): of two
+    /// stretched items the first gets all the room the second's own width
+    /// leaves, and a constraint from one to the other is ignored, the bar
+    /// setting each one's frame. So the first is given half of what the two
+    /// have, and the second fills the rest, which follows the bar's width.
+    public func sharesWidth(with trailing: StretchedBarLabel) {
+        // In the place of another (the bar morphs a new item from the old one):
+        // its half from the first frame.
+        if let before = trailing.sharedBy, before !== self, before.half.isActive {
+            half.constant = before.half.constant
+            half.isActive = true
+        }
+        trailing.sharedBy?.sharesWith = nil
+        sharesWith = trailing
+        trailing.sharedBy = self
+    }
+
+    private weak var sharesWith: StretchedBarLabel?
+    private weak var sharedBy: StretchedBarLabel?
+    private var isSharing = false
+
+    private lazy var half: NSLayoutConstraint = {
+        let half = widthAnchor.constraint(equalToConstant: 0)
+        half.priority = .init(999)
+        return half
+    }()
+
+    override public func layoutSubviews() {
+        super.layoutSubviews()
+        (sharedBy ?? self).shareWidth(from: self)
+    }
+
+    /// `laidOut`, one of the two, has its width of this pass: the other takes
+    /// its own before the two are added up.
+    private func shareWidth(from laidOut: StretchedBarLabel) {
+        guard let sharesWith, !isSharing, let window, sharesWith.window === window else { return }
+        isSharing = true
+        defer { isSharing = false }
+        (laidOut === self ? sharesWith : self).layOutBranch(apartFrom: laidOut)
+        guard bounds.width > 0, sharesWith.bounds.width > 0 else { return }
+        let share = (bounds.width + sharesWith.bounds.width) / 2
+        guard !half.isActive || abs(half.constant - share) > 0.5 else { return }
+        half.constant = share
+        half.isActive = true
+        // The bar measures an item again only when it says so.
+        invalidateIntrinsicContentSize()
+    }
+
+    /// Lays out what holds this view, up to where it meets `other`.
+    private func layOutBranch(apartFrom other: UIView) {
+        var branch: UIView = self
+        while let parent = branch.superview, !other.isDescendant(of: parent) { branch = parent }
+        branch.layoutIfNeeded()
+    }
+
     /// The most it is ever wide, margins included; nil for no cap. Past it
     /// the word is truncated at its tail (`BarItems.word`).
     public var maximumWidth: CGFloat? {
@@ -605,11 +669,13 @@ public final class StretchedBarLabel: UIView {
     public init(
         title: String, image: UIImage? = nil, ink: UIColor,
         textStyle: UIFont.TextStyle = .body, weight: UIFont.Weight = .semibold, busy: Bool = false,
-        action: @escaping () -> Void
+        maximumTextSize: UIContentSizeCategory? = nil, action: @escaping () -> Void
     ) {
         self.action = action
         self.isBusy = busy
         super.init(frame: .zero)
+        // The word's and the glyph's alike, both sized from their traits.
+        maximumContentSizeCategory = maximumTextSize
         label.text = title
         label.isHidden = title.isEmpty
         label.textColor = ink
@@ -719,6 +785,9 @@ public final class StretchedBarLabel: UIView {
     public var debugIsLoading: Bool { loader?.isAnimating ?? false }
     /// Where the word stands in it, for tests.
     var debugWordFrame: CGRect { label.convert(label.bounds, to: self) }
+    /// Whether the word is cut, for tests.
+    public var debugWordIsCut: Bool { label.bounds.width + 0.5 < label.intrinsicContentSize.width }
+    var debugWordPointSize: CGFloat { label.font.pointSize }
     /// Where the glyph is drawn in it, and the size it has on its own, for
     /// tests.
     var debugGlyphFrame: CGRect { glyph.convert(glyph.bounds, to: self) }

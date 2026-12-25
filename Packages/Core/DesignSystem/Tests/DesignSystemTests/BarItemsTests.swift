@@ -141,6 +141,76 @@ struct BarItemsTests {
         #expect(!made.label.accessibilityTraits.contains(.notEnabled))
     }
 
+    /// Two stretched items share the bar's room by halves (#3164), whatever
+    /// their words, and still do when a word or the bar's width changes.
+    @Test func twoStretchedItemsShareTheBarByHalves() {
+        let save = BarItems.stretched(id: "test.save", title: "Save", image: SaveStar.image(saved: false)) {}
+        let share = BarItems.stretched(id: "test.share", title: "Share", image: AppSymbol.send.image(role: .control)) {}
+        save.label.sharesWidth(with: share.label)
+        let screen = UIViewController()
+        screen.toolbarItems = [save.item, BarItems.separator(), share.item]
+        let navigation = UINavigationController(rootViewController: screen)
+        navigation.setToolbarHidden(false, animated: false)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 600))
+        window.rootViewController = navigation
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        for width: CGFloat in [375, 320, 367, 440] {
+            window.frame.size.width = width
+            for word in ["Save", "Saved"] {
+                save.label.title = word
+                window.layoutIfNeeded()
+                let left = save.label.convert(save.label.bounds, to: nil)
+                let right = share.label.convert(share.label.bounds, to: nil)
+                #expect(left.width > width / 4 && abs(left.width - right.width) < 0.5, "\(word) at \(width): \(left), \(right)")
+                #expect(abs(left.minX - (width - right.maxX)) < 1, "the bar is not filled: \(left), \(right)")
+            }
+        }
+    }
+
+    /// The one that takes the place of the first (the bar morphs a new item
+    /// from the old one) has its half at once, before any layout of its own.
+    @Test func theNextStretchedItemTakesTheHalfOver() {
+        let share = BarItems.stretched(id: "test.share", title: "Share") {}
+        let save = BarItems.stretched(id: "test.save", title: "Save") {}
+        save.label.sharesWidth(with: share.label)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        save.label.frame = CGRect(x: 0, y: 0, width: 200, height: 48)
+        share.label.frame = CGRect(x: 200, y: 0, width: 100, height: 48)
+        [save.label, share.label].forEach(window.addSubview)
+        window.layoutIfNeeded()
+
+        let saved = BarItems.stretched(id: "test.save", title: "Saved") {}
+        saved.label.sharesWidth(with: share.label)
+        let fitted = saved.label.systemLayoutSizeFitting(UIView.layoutFittingExpandedSize).width
+        #expect(abs(fitted - 150) < 0.5, "\(fitted)")
+    }
+
+    /// Its word and its glyph stop growing at the size it is given (#3164).
+    @Test func aStretchedItemStopsGrowingWhereToldTo() {
+        TextSizeCeiling.$testing.withValue(.extraExtraExtraLarge) {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 200))
+            window.traitOverrides.preferredContentSizeCategory = .extraExtraExtraLarge
+            window.isHidden = false
+            defer { window.isHidden = true }
+            let star = SaveStar.image(saved: false)
+            let free = BarItems.stretched(id: "test.free", title: "Save", image: star) {}.label
+            let held = BarItems.stretched(id: "test.held", title: "Save", image: star, maximumTextSize: .extraLarge) {}.label
+            for label in [free, held] {
+                window.addSubview(label)
+                label.frame = CGRect(x: 0, y: 0, width: 200, height: 48)
+                label.layoutIfNeeded()
+            }
+            #expect(held.debugWordPointSize < free.debugWordPointSize)
+            #expect(held.debugGlyphNaturalSize.width < free.debugGlyphNaturalSize.width)
+        }
+    }
+
     /// A field (#3090): the stretched item, its placeholder leading in its
     /// ground's ink (#3136), its touches short of the edge a back swipe starts from.
     @Test func aFieldLeadsItsPlaceholderAndLeavesTheBackSwipesEdge() {

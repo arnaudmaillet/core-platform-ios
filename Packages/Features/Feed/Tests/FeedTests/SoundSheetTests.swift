@@ -19,8 +19,8 @@ import UIKit
 /// included — pauses the clip behind, the sections (the Popular row with
 /// "Original" first ONLY when the provider gives one, then the Recent grid of
 /// every post the row does not show, newest first — never empty), the
-/// toolbar ([Use this sound —][🔖][↑]), the one gutter and the app's section
-/// gap before each title, that the collapsed detent ends a little into the
+/// toolbar ([Use this sound —][🔖][↑]; the other one: `SoundSheetToolbarTests`),
+/// the one gutter and the app's section gap before each title, that the collapsed detent ends a little into the
 /// Recent grid's first row under a Popular row — after its whole first row
 /// without one — over the toolbar, at the SAME height at every visit and for
 /// any number of posts of one shape, with no layout pass ever re-asking the
@@ -247,8 +247,8 @@ struct SoundSheetTests {
     /// The actions are bar items, left to right: "Use this sound", save,
     /// share — save and share each in their own bubble (a zero-width fixed
     /// space between any two). "Use this sound" stretches over the rest, in
-    /// the bar's own prominent bubble. Without a way to use the sound,
-    /// save and share keep the trailing edge.
+    /// the bar's own prominent bubble. Without a way to use the sound:
+    /// `SoundSheetToolbarTests`.
     @Test func theToolbarIsUseSaveShare() throws {
         func label(_ item: UIBarButtonItem) -> String {
             (item.customView as? StretchedBarLabel)?.title ?? item.title ?? item.accessibilityLabel ?? "space"
@@ -270,12 +270,6 @@ struct SoundSheetTests {
         #expect(control.contentHuggingPriority(for: .horizontal).rawValue <= 1, "it hugs its title: it will not fill")
         let ids = items.compactMap(\.identifier)
         #expect(ids == ["soundSheet.use", "soundSheet.save", "soundSheet.share"], "\(ids)")
-
-        let shareOnly = sheet()
-        _ = shareOnly.wrappedInSheet()
-        shareOnly.loadViewIfNeeded()
-        let trailing = (shareOnly.toolbarItems ?? []).map(label)
-        #expect(trailing == ["space", "Save sound", "space", "Share sound"], "\(trailing)")
     }
 
     /// The bookmark saves the SOUND and toggles its glyph and label; a second
@@ -283,6 +277,7 @@ struct SoundSheetTests {
     @Test func theBookmarkSavesTheSound() throws {
         let store = Self.isolatedStore()
         let controller = sheet(saved: store)
+        controller.onUseSound = { _, _ in {} }
         _ = controller.wrappedInSheet()
         controller.loadViewIfNeeded()
         let item = try #require(controller.bookmarkItem)
@@ -293,8 +288,9 @@ struct SoundSheetTests {
         controller.debugToggleSaved()
         #expect(store.isSaved("clip-01"))
         #expect(controller.bookmarkSymbol == AppSymbol.saved.rawValue)
-        #expect(item.accessibilityLabel == "Sound saved")
-        #expect(item.image !== unsavedGlyph, "the glyph did not change")
+        let after = try #require(controller.bookmarkItem)
+        #expect(after.accessibilityLabel == "Sound saved")
+        #expect(after.image !== unsavedGlyph, "the glyph did not change")
 
         let again = sheet(saved: store)
         _ = again.wrappedInSheet()
@@ -1521,6 +1517,7 @@ struct SoundSheetTests {
     @Test func viewAllPushesPopularAtTheSameDetent() throws {
         let store = Self.isolatedStore()
         let controller = sheet(tiles: 23, saved: store)
+        controller.onUseSound = { _, _ in {} }
         let navigation = try laidOut(controller)
         let presentation = try #require(navigation.sheetPresentationController)
         controller.reveal.set(0)
@@ -1542,9 +1539,10 @@ struct SoundSheetTests {
         #expect(gallery.contentScrollView(for: .top) === gallery.grid)
         #expect(gallery.toolbarItems?.count == controller.toolbarItems?.count, "the pushed screen lost the toolbar")
 
-        let galleryBookmark = try #require(gallery.toolbarItems?.first { $0.accessibilityLabel == "Save sound" })
+        func galleryBookmark() -> UIBarButtonItem? { gallery.toolbarItems?.first { $0.identifier == "soundSheet.save" } }
+        #expect(galleryBookmark()?.accessibilityLabel == "Save sound")
         controller.debugToggleSaved()
-        #expect(galleryBookmark.accessibilityLabel == "Sound saved")
+        #expect(galleryBookmark()?.accessibilityLabel == "Sound saved")
         #expect(controller.bookmarkItem?.accessibilityLabel == "Sound saved")
     }
 
