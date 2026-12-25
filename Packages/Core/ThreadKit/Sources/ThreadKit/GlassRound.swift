@@ -50,12 +50,19 @@ class CapsuleGlassView: UIVisualEffectView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The interactive glass, tinted for its ground (`CommentsInputBar
-    /// .glassTint(for:)`): a control's press response.
-    static func glass(tint: UIColor?) -> UIGlassEffect {
+    /// ⚠️ ITS CONTROL'S TOUCHES, NEVER ITS OWN: with the control gone the glass
+    /// draws nothing and is still there. Over a locked take's send — the own
+    /// bubble stepped aside, the field in its place — it took every tap (a real
+    /// finger in the simulator, 2026-12-25, #3170).
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self || hit === contentView ? nil : hit
+    }
+
+    /// The interactive glass: a control's press response.
+    static func glass() -> UIGlassEffect {
         let glass = UIGlassEffect()
         glass.isInteractive = true
-        glass.tintColor = tint
         return glass
     }
 }
@@ -81,6 +88,7 @@ extension CommentsInputBar {
     /// or gone with the row.
     var ownBubbleWearsOwnGlass: Bool {
         attachmentColumn == nil && !voiceHolding && !rowActionStepsAside && !rowActionButton.isHidden
+            && docking.shown.contains(.ownBubble)
     }
 
     /// The own bubble's glass in or out, as the state asks — once in a window,
@@ -94,7 +102,7 @@ extension CommentsInputBar {
             return
         }
         guard ownBubbleGlass.effect == nil else { return }
-        ownBubbleGlass.effect = CapsuleGlassView.glass(tint: Self.glassTint(for: configuration.ground))
+        ownBubbleGlass.effect = CapsuleGlassView.glass()
     }
 
     #if DEBUG

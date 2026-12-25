@@ -116,48 +116,32 @@ struct QuickComposerTests {
         #expect(!composer.bar.isSending)
     }
 
-    /// It grows out of the field that opened it (the owner on the device,
-    /// 2026-12-06): on that field's leading edge, a ghost of it riding to the
-    /// composer's field as the keys rise and back as they go, the field
+    /// It rises from any view that opened it (#3170; a bar's own field:
+    /// `QuickComposerRiseTests`): its field on that view's frame, which is
     /// hidden meanwhile and back once the composer has gone.
-    @Test func itGrowsOutOfTheFieldThatOpenedIt() throws {
+    @Test func itRisesFromTheViewThatOpenedIt() {
         let window = Self.window()
         defer { window.isHidden = true }
         let field = UIView(frame: CGRect(x: 16, y: 800, width: 180, height: 40))
-        field.backgroundColor = UIColor(white: 1, alpha: 0.13)
-        let words = UILabel(frame: CGRect(x: 14, y: 10, width: 120, height: 20))
-        words.text = "Add a comment…"
-        field.addSubview(words)
+        field.alpha = 0.9
         window.addSubview(field)
         let composer = Self.composer()
         composer.present(for: "p1", commentCount: 3, in: window, from: field)
-        let ghost = try #require(composer.debugGhost)
-        #expect(ghost.frame == field.frame, "the ghost does not start on the field")
-        #expect(composer.bar.alpha == 0)
-        #expect(ghost.backgroundColor == field.backgroundColor)
-        #expect(field.alpha == 0)
-        #expect(abs(composer.bar.frame.minX - field.frame.minX) < 0.5, "the composer is off the field's leading edge")
-
+        func standing() -> CGRect { composer.bar.field.convert(composer.bar.field.bounds, to: window) }
+        #expect(standing().insetBy(dx: -0.5, dy: -0.5).contains(field.frame) && standing().height < 41)
+        #expect(field.alpha == 0 && composer.bar.alpha == 1)
         composer.debugKeys(up: true)
-        // It lands on the composer's field, after its avatar (#2913).
-        let landing = composer.bar.convert(composer.bar.field.frame, to: composer.debugHost)
-        #expect(abs(ghost.frame.minX - landing.minX) < 0.5 && abs(ghost.frame.width - landing.width) < 0.5,
-                "the ghost did not grow into the composer's field: \(ghost.frame) vs \(landing)")
-        #expect(composer.bar.alpha == 1 && ghost.alpha == 0)
-        #expect(abs((window.bounds.width - composer.bar.frame.maxX) - field.frame.minX) < 0.5,
-                "the composer's end is not at the same margin as its start")
-
+        #expect(field.alpha == 0)
         composer.debugKeys(up: false)
-        #expect(ghost.frame == field.frame && ghost.alpha == 1 && composer.bar.alpha == 0)
+        #expect(abs(standing().minX - field.frame.minX) < 0.5 && abs(standing().maxX - field.frame.maxX) < 0.5)
         // Its own did-hide, never the app's: the other tests' composers are
         // up meanwhile.
         composer.debugKeysDidHide()
-        #expect(!composer.isPresented && composer.debugGhost == nil)
-        #expect(field.alpha == 1 && composer.bar.alpha == 1, "the field or the composer stayed hidden")
+        #expect(!composer.isPresented && abs(field.alpha - 0.9) < 0.01, "the field stayed hidden")
     }
 
     /// A field further in than the composer's margin — a bar's, #3090 — is
-    /// where the ghost starts, never where the composer stands.
+    /// where its field starts, never where the composer stands.
     @Test func aBarsFieldLeavesTheComposerItsMargins() throws {
         let window = Self.window()
         defer { window.isHidden = true }
@@ -165,36 +149,38 @@ struct QuickComposerTests {
         window.addSubview(field)
         let composer = Self.composer()
         composer.present(for: "p1", commentCount: 3, in: window, from: field)
-        #expect(composer.debugGhost?.frame == field.frame)
+        #expect(abs(composer.bar.field.convert(composer.bar.field.bounds, to: window).minX - 88) < 0.5)
         composer.debugKeys(up: true)
         #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
         #expect(abs(window.bounds.width - composer.bar.frame.maxX - Spacing.lg) < 0.5)
     }
 
-    /// ⚠️ NO KEYS CAME (a hardware keyboard): grown out of a field, it does
-    /// not wait for them unseen — it shows, over the field, which gets its
-    /// words back. Keys that came change nothing.
-    @Test func withNoKeysItShowsOverTheField() {
+    /// ⚠️ NO KEYS CAME (a hardware keyboard): risen from a field, it does not
+    /// wait for them in the bar — it opens up over its place there, still the
+    /// one field. Keys that came change nothing.
+    @Test func withNoKeysItOpensUpOverTheBar() {
         let window = Self.window()
         defer { window.isHidden = true }
         let field = UIView(frame: CGRect(x: 28, y: 780, width: 260, height: 48))
         window.addSubview(field)
         let composer = Self.composer()
         composer.present(for: "p1", commentCount: 3, in: window, from: field)
-        #expect(composer.bar.alpha == 0, "it does not grow out of the field")
+        #expect(!composer.accessoryRow.isShown, "it is open before its keys")
         composer.debugNoKeysCame()
-        #expect(composer.bar.alpha == 1 && composer.debugGhost?.alpha == 0 && field.alpha == 1)
-        #expect(composer.bar.frame.maxY <= field.frame.minY - Spacing.md + 0.5, "it covers the field")
-        #expect(abs(window.bounds.width - composer.bar.frame.maxX - Spacing.lg) < 0.5)
+        let standing = composer.bar.convert(composer.bar.bounds, to: window)
+        #expect(composer.accessoryRow.isShown && field.alpha == 0, "two fields")
+        #expect(standing.maxY <= field.frame.minY - Spacing.md + 0.5, "it covers the bar")
+        #expect(abs(window.bounds.width - standing.maxX - Spacing.lg) < 0.5)
         composer.dismiss()
         #expect(!composer.isPresented && field.alpha == 1)
 
         composer.present(for: "p1", commentCount: 3, in: window, from: field)
         composer.debugKeys(up: true)
         composer.debugNoKeysCame()
-        #expect(field.alpha == 0, "the field came back under the keys")
+        #expect(composer.rider.transform == .identity, "it left its keys")
         composer.dismiss()
         composer.debugKeysDidHide()
+        #expect(!composer.isPresented)
     }
 
     /// Up without its keys for a voice hold begun elsewhere (#2844, #3090): the
@@ -212,13 +198,10 @@ struct QuickComposerTests {
         #expect(heard.isEmpty && composer.isPresented && !composer.isUpForHold)
         composer.dismiss()
 
-        // Over the field held, which stays in place under the finger.
         let field = UIView(frame: CGRect(x: 28, y: 780, width: 260, height: 48))
         window.addSubview(field)
         composer.present(for: "p1", commentCount: 3, in: window, from: field, raisesKeys: false)
-        #expect(composer.isUpForHold)
-        #expect(composer.debugGhost == nil && field.alpha == 1 && composer.bar.alpha == 1)
-        #expect(composer.bar.frame.maxY <= field.frame.minY - Spacing.md + 0.5, "it covers the field held")
+        #expect(composer.isUpForHold && field.alpha == 1)
         composer.relayVoiceHold(.began)
         #expect(heard == [.began])
         composer.voiceTakeEnded()
@@ -237,13 +220,13 @@ struct QuickComposerTests {
         #expect(!composer.bar.keepsRailSlot)
     }
 
-    /// Without a field, it stands at the usual margin, no ghost.
+    /// Without a field, it stands at the usual margin.
     @Test func withoutAFieldItStandsAtTheMargin() {
         let window = Self.window()
         defer { window.isHidden = true }
         let composer = Self.composer()
         composer.present(for: "p1", commentCount: 0, in: window)
-        #expect(composer.debugGhost == nil && composer.bar.alpha == 1)
+        #expect(composer.source == nil && composer.bar.alpha == 1)
         #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
     }
 
@@ -365,7 +348,7 @@ struct QuickComposerTests {
     /// glass wear the dark look (#3008) — a text page's follow the device.
     /// And NOTHING darkens the page while the keys are up (#3040, the owner
     /// 2026-12-19: no veil, on any host): the host is transparent and holds
-    /// only the composer, its row and the field's ghost.
+    /// only the composer and its row, in the view the keys carry.
     @Test func noViewDarkensThePageWhileTheKeysAreUpAndTheKeysStayDarkOverMedia() throws {
         let window = Self.window()
         defer { window.isHidden = true }
@@ -375,13 +358,10 @@ struct QuickComposerTests {
         media.present(for: "p1", commentCount: 0, in: window, from: field)
         media.debugKeys(up: true)
         let host = try #require(media.debugHost)
-        let ghost = try #require(media.debugGhost)
-        let allowed: [UIView] = [media.bar, media.debugAccessoryRow, ghost]
-        #expect(host.subviews.count == allowed.count && host.subviews.allSatisfy { view in
-            allowed.contains { $0 === view }
-        }, "a view other than the composer stands over the page: \(host.subviews)")
+        #expect(host.subviews == [media.rider], "a view other than the composer: \(host.subviews)")
+        #expect(media.rider.subviews == [media.bar, media.debugAccessoryRow], "\(media.rider.subviews)")
         #expect(host.backgroundColor == nil || host.backgroundColor == .clear, "the host paints the page")
-        #expect(ghost.alpha < 0.01, "the field's ghost stays over the page with the keys up")
+        #expect(media.rider.backgroundColor == nil)
         #expect(media.bar.textView.keyboardAppearance == .dark)
         #expect(media.bar.debugLook == CommentsInputBar.debugOneLook(on: .media), "\(media.bar.debugLook)")
         #expect(media.bar.debugShowsInputRow && media.bar.avatarBubble.alpha == 1, "no avatar over the post")
@@ -393,9 +373,7 @@ struct QuickComposerTests {
         page.present(for: "p2", commentCount: 0, in: window)
         page.debugKeys(up: true)
         let pageHost = try #require(page.debugHost)
-        #expect(pageHost.subviews.count == 2 && pageHost.subviews.allSatisfy {
-            $0 === page.bar || $0 === page.debugAccessoryRow
-        }, "a view other than the composer stands over the text page: \(pageHost.subviews)")
+        #expect(pageHost.subviews == [page.rider] && page.rider.subviews == [page.bar, page.debugAccessoryRow])
         #expect(page.bar.textView.keyboardAppearance == .default)
         #expect(page.bar.debugLook == CommentsInputBar.debugOneLook(on: .page))
         page.dismiss()

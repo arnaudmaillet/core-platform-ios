@@ -14,9 +14,10 @@ extension LaunchArgument {
     /// tapped over it — the states a finger reaches, for captures.
     static let quickComposerDemo = LaunchArgument("-quick-composer-demo")
     /// `-quick-composer-white-frame` (#2913): a white picture under the
-    /// composer, #2760's legibility measure (#3040: the glass tint's alone).
+    /// composer, #2760's legibility measure.
     static let quickComposerWhiteFrame = LaunchArgument("-quick-composer-white-frame")
-    /// `-quick-composer-tint-alpha <a>` (#2913): the over-media glass tint's
-    /// strength, for the legibility measure's candidates.
-    static let quickComposerTintAlpha = LaunchArgument("-quick-composer-tint-alpha")
+    /// `-quick-composer-probe [<step>@<ms>,…]` (#3170): the quick composer's
+    /// field against the keys, every frame (`QuickComposerProbe`), and its
+    /// scripted steps: `down`, `up`, `panel`, `line`, `long`.
+    static let quickComposerProbe = LaunchArgument("-quick-composer-probe")
 }

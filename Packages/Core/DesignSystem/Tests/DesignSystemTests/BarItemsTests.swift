@@ -324,6 +324,31 @@ struct BarItemsTests {
         #expect(long.label.intrinsicContentSize.width == 120, "the cap did not hold")
     }
 
+    /// Lent to the composer that rises from it (#3170): its glass and its
+    /// words go, its room and its capsule stay known, and all comes back.
+    @Test func aLentFieldDrawsNothingAndKeepsItsPlace() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        defer { window.isHidden = true }
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        let made = BarItems.field(id: "test.write", placeholder: "Add a comment…") {}
+        let field = made.label
+        field.frame = CGRect(x: 30, y: 780, width: 280, height: 48)
+        window.addSubview(field)
+        field.layoutIfNeeded()
+        let capsule = try #require(field.capsuleInWindow), words = try #require(field.restingWords)
+        #expect(capsule.contains(field.frame) && words.text == "Add a comment…")
+        #expect(words.leading == Spacing.md + field.frame.minX - capsule.minX)
+        field.isLent = true
+        #expect(made.item.hidesSharedBackground && !field.isAccessibilityElement)
+        let hidden = field.subviews.filter { $0.isHidden }.count
+        #expect(hidden == field.subviews.count && hidden > 0)
+        #expect(field.frame.width == 280 && field.capsuleInWindow == capsule)
+        field.isLent = false
+        #expect(!made.item.hidesSharedBackground && field.isAccessibilityElement)
+        #expect(field.subviews.filter { $0.isHidden }.isEmpty)
+    }
+
     @Test func aContainerKeepsItsViewAndIdentity() {
         let view = UIView()
         let item = BarItems.container(id: BarItems.SharedID.walletBalance, view: view)

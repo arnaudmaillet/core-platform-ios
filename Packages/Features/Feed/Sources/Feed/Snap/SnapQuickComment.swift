@@ -169,8 +169,12 @@ final class SnapQuickComment {
             guard let self else { return }
             do {
                 try await host.viewModel.postVoiceComment(take, text: text, to: id)
-                composer.bar.draftText = ""
-                composer.dismiss()
+                // Held from the bar, the composer went with its take; one up now
+                // is another hold.
+                if !composer.isUpForHold {
+                    composer.bar.draftText = ""
+                    composer.dismiss()
+                }
                 posted(on: id)
             } catch {
                 Feedback.failure(QuickComposer.failureText, from: host)

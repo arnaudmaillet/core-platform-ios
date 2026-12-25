@@ -122,6 +122,39 @@ struct SnapPageToolbarTests {
         }
     }
 
+    /// The bar's own glass (#3170, the owner 2026-12-25: the back chevron's),
+    /// on the field and on the read item, whatever they stand on.
+    @Test func theBarsGlassIsNeverTinted() {
+        for page in [Self.text, Self.media] {
+            let screen = Screen()
+            let toolbar = SnapPageToolbar(host: screen)
+            let made = toolbar.items(for: page).filter { $0.customView != nil }
+            #expect(made.count == 2)
+            for ground in [PlaceholderInk.Ground.media, .page] {
+                toolbar.stand(on: ground)
+                #expect(made.allSatisfy { $0.style == .plain && $0.tintColor == nil && !$0.hidesSharedBackground })
+            }
+            withExtendedLifetime(screen) {}
+        }
+    }
+
+    /// The read item's place goes with the field's to a voice take (#3170),
+    /// while it is in the bar.
+    @Test func theReadItemIsTheFieldsNeighbour() throws {
+        let screen = Screen()
+        let toolbar = SnapPageToolbar(host: screen)
+        let items = toolbar.items(for: Self.text)
+        let field = try label(ID.write, in: items), read = try label(ID.read, in: items)
+        #expect(field.neighbour === read)
+        read.isLent = true
+        #expect(items.last?.hidesSharedBackground == true)
+        read.isLent = false
+        screen.state = TextPageToolbarState(
+            arrow: .down, arrowEnabled: false, moreCount: 0, moreEnabled: false, moreBusy: false
+        )
+        #expect(!ids(toolbar.items(for: Self.text)).contains(ID.read) && field.neighbour == nil)
+    }
+
     /// Reduce Transparency (#3147): UIKit then draws the stack's bottom band
     /// as an opaque strip over the screens. A field standing in the page was
     /// cut in two by it; in the stack's own toolbar it is over the band.

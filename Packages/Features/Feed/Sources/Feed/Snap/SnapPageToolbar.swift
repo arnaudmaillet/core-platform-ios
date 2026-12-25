@@ -137,6 +137,8 @@ final class SnapPageToolbar: NSObject {
                 label.isEnabled = available
             }
         }
+        // A voice take borrows its place too (#3170).
+        (write.customView as? StretchedBarLabel)?.neighbour = showsRead ? read.customView as? StretchedBarLabel : nil
         return showsRead ? run + [store.separator(before: ID.read), read] : run
     }
 
