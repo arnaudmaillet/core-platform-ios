@@ -149,7 +149,7 @@ extension VideoPlaybackController {
         traceLease("ENDED \(VideoProducerLog.name(entry.player)) held=\(heroLeases.count)")
         if entry.player === surfaceHeardPlayer {
             entry.player.isMuted = false
-            entry.player.volume = audibleVolume
+            entry.player.volume = heardLevel
         } else if entry.volume != nil, !audiblePlayers.contains(ObjectIdentifier(entry.player)) {
             entry.player.isMuted = true
             entry.player.volume = 1

@@ -67,12 +67,13 @@ final class MapHeardFace {
     /// its frame meanwhile, to play on from there.
     func update(tops: [Top], mayPlay: Bool, covered: Bool = false) {
         guard let heard = Self.pick(tops, sound: sound) else { return stop() }
+        if stoppedOn != heard.postID { stoppedOn = nil }
         guard mayPlay else {
             guard covered, let current, current.top.postID == heard.postID else { return stop() }
             return hold(current.playback)
         }
         if let current, current.top.postID == heard.postID {
-            if isHeld {
+            if isHeld, stoppedOn == nil {
                 isHeld = false
                 current.playback.playOn()
             }
@@ -132,6 +133,7 @@ final class MapHeardFace {
     private func stop(notifying: Bool) {
         guard let current else { return }
         self.current = nil
+        stoppedOn = nil
         isHeld = false
         current.playback.end(opened: false)
         if notifying { onFaceChange?(nil, nil) }
@@ -147,6 +149,7 @@ final class MapHeardFace {
     func takeForOpen(_ postID: PostID?) -> (any FeedHeardPlayback)? {
         guard let current, current.top.postID == postID else { return nil }
         self.current = nil
+        stoppedOn = nil
         if isHeld {
             isHeld = false
             current.playback.playOn()
@@ -198,21 +201,22 @@ final class MapHeardFace {
     // MARK: - What stops it from outside
 
     /// A voice holds the floor (#2207: a voice post or message plays, a take
-    /// records): the heard face stops meanwhile.
-    private(set) var voiceHoldsFloor = false
-    private var floorObservers: [NSObjectProtocol] = []
+    /// records), or let it go a moment ago: the heard face holds meanwhile.
+    var voiceHoldsFloor: Bool { focus?.holdsMedia ?? false }
+    /// The post held when a call, Siri or the headphones ended the voice: it
+    /// stays held, nothing starts by itself (#3173), until another is picked —
+    /// the viewer moved the map — or the map is left.
+    private var stoppedOn: PostID?
+    /// The app's one owner of the sound (#3173).
+    private var focus: AudioFocus?
     private var watch: Timer?
 
-    /// Follows the voice's floor on `center`, telling `changed` each time.
-    func followVoiceFloor(on center: NotificationCenter = .default, changed: @escaping @MainActor () -> Void) {
-        guard floorObservers.isEmpty else { return }
-        for (name, holds) in [(AudioFocus.voiceDidTake, true), (AudioFocus.voiceDidRelease, false)] {
-            floorObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.voiceHoldsFloor = holds
-                    changed()
-                }
-            })
+    /// Follows the floor of `focus`, telling `changed` each time it moves.
+    func followVoiceFloor(of focus: AudioFocus = .shared, changed: @escaping @MainActor () -> Void) {
+        self.focus = focus
+        focus.follow(self) { [weak self] cue in
+            if cue == .stay, let self, isHeld { stoppedOn = current?.top.postID }
+            changed()
         }
     }
 

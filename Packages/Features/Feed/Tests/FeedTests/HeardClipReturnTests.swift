@@ -31,7 +31,7 @@ extension FeedClipHandoffTests {
 
     /// The heard face, playing, opened into its page and kept for the close.
     private static func keptOpen(
-        _ pool: VideoPlaybackController, fader: HeardSoundFade
+        _ pool: VideoPlaybackController, fader: SoundFade
     ) async throws -> (face: VideoRenderView, page: VideoRenderView, kept: any FeedHeardReturn) {
         let heard = HeardClipPlayback(pool: pool, url: keptClip, scope: "post-2926", rules: keptRules(), fader: fader)
         heard.start()
@@ -46,7 +46,7 @@ extension FeedClipHandoffTests {
     @Test func readingOnParksTheKeptPlayerAndPagingBackRejoinsIt() async throws {
         FeedClipHandoff.reset()
         let pool = VideoPlaybackController(source: KeptStubSource(), poolSize: 2, capacity: 2)
-        let fader = HeardSoundFade()
+        let fader = SoundFade()
         let (face, page, kept) = try await Self.keptOpen(pool, fader: fader)
         defer { kept.release(); fader.finish(); FeedClipHandoff.reset(); pool.stop(page) }
 
@@ -64,7 +64,7 @@ extension FeedClipHandoffTests {
     @Test func aCloseLeasesTheFacesPlayerAndTheLandingGivesItToTheFace() async throws {
         FeedClipHandoff.reset()
         let pool = VideoPlaybackController(source: KeptStubSource(), poolSize: 2, capacity: 2)
-        let fader = HeardSoundFade()
+        let fader = SoundFade()
         let (face, page, kept) = try await Self.keptOpen(pool, fader: fader)
         defer { fader.finish(); FeedClipHandoff.reset(); pool.stop(page) }
         pool.stop(page)
@@ -87,7 +87,7 @@ extension FeedClipHandoffTests {
     @Test func anAbandonedCloseEndsTheLeaseAndParksAgain() async throws {
         FeedClipHandoff.reset()
         let pool = VideoPlaybackController(source: KeptStubSource(), poolSize: 2, capacity: 2)
-        let fader = HeardSoundFade()
+        let fader = SoundFade()
         let (face, page, kept) = try await Self.keptOpen(pool, fader: fader)
         defer { kept.release(); fader.finish(); FeedClipHandoff.reset(); pool.stop(page) }
         pool.stop(page)

@@ -704,7 +704,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
 
     /// The media floating over the sheet once it has grown over it, nil
     /// while the media stands above the sheet.
-    private var preview: SnapCommentsPreview?
+    private(set) var preview: SnapCommentsPreview?
     /// The media has nothing for a preview to draw: it scales out instead.
     private var isPreviewUnavailable = false
     /// The room lost, past the media's smallest, over which it scales out.
@@ -962,7 +962,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
     /// The clip stands paused — before the preview came, or from it: the
     /// preview wears the stopped mark meanwhile, the page once the media is
     /// back in place.
-    private var isMediaPaused = false
+    var isMediaPaused = false
 
     /// The preview's expand button: the sheet down to its collapsed height,
     /// the media back above it — the preview flies into it on the way

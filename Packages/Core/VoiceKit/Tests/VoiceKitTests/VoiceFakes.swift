@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import Foundation
 @testable import VoiceKit
 
@@ -127,8 +128,14 @@ final class FakeEngine: VoicePlaybackEngine {
     func seek(to seconds: TimeInterval) { seeks.append(seconds) }
 }
 
-/// Notifications heard, in order — written from the poster's thread (the
-/// test's own, which posts them).
-final class NameLog: @unchecked Sendable {
-    var names: [Notification.Name] = []
+/// What a media that follows the floor is told, in order.
+@MainActor
+final class CueLog {
+    private(set) var cues: [AudioFocus.Cue] = []
+    init(_ focus: AudioFocus) { focus.follow(self) { [weak self] in self?.cues.append($0) } }
+}
+
+extension AudioFocus {
+    /// A floor of the test's own, whose waits run at once.
+    static func forTests() -> AudioFocus { AudioFocus(after: { $1() }) }
 }

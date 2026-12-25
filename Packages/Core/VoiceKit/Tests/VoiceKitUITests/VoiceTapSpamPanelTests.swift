@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import DesignSystem
 import Testing
 import UIKit
@@ -68,7 +69,7 @@ struct VoiceTapSpamPanelTests {
             let engine = Engine()
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center, graceTimer: grace)
+        }, defaults: defaults, notifications: center, graceTimer: grace, focus: AudioFocus())
         return VoicePlaybackHub(player: player, notifications: center)
     }
 

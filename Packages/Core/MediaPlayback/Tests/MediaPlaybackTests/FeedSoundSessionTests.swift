@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import Testing
 import UIKit
 @testable import MediaPlayback
@@ -24,7 +25,7 @@ struct FeedSoundSessionTests {
         var ticking = 0
     }
 
-    private func session(_ probe: Probe) -> FeedSoundSession {
+    private func session(_ probe: Probe, focus: AudioFocus = AudioFocus()) -> FeedSoundSession {
         FeedSoundSession(
             otherAudioPlaying: { probe.otherAudio },
             observe: { _ in
@@ -38,7 +39,8 @@ struct FeedSoundSessionTests {
             tick: { _ in
                 probe.ticking += 1
                 return NSObject()
-            }
+            },
+            focus: focus
         )
     }
 
@@ -64,27 +66,23 @@ struct FeedSoundSessionTests {
     /// when the voice lets go (#2207).
     @Test func theFeedYieldsToAVoiceAndComesBack() {
         let probe = Probe()
-        let sound = session(probe)
-        let owner = NSObject()
+        let focus = AudioFocus(after: { $1() })
+        let sound = session(probe, focus: focus)
+        let owner = NSObject(), voice = NSObject()
         sound.setWatching(true, by: owner)
         sound.volumeDidChange()
         #expect(sound.isHeard)
-        let center = NotificationCenter()
-        sound.followVoiceFloor(on: center)
         var told = 0
         let observer = NotificationCenter.default.addObserver(
             forName: FeedSoundSession.audibilityDidChange, object: sound, queue: nil
         ) { _ in told += 1 }
         defer { NotificationCenter.default.removeObserver(observer) }
-        center.post(name: FeedSoundSession.voiceTakesFloor, object: nil)
+        focus.take(.voice, by: voice) { _ in }
         #expect(!sound.isHeard, "the feed is heard over a voice")
         #expect(sound.voiceHoldsFloor)
-        center.post(name: FeedSoundSession.voiceReleasesFloor, object: nil)
+        focus.release(by: voice)
         #expect(sound.isHeard, "the feed did not come back")
         #expect(told == 2, "the feed's players were not told")
-        // The names are VoiceKit's own.
-        #expect(FeedSoundSession.voiceTakesFloor.rawValue == "VoiceAudioFocus.didTake")
-        #expect(FeedSoundSession.voiceReleasesFloor.rawValue == "VoiceAudioFocus.didRelease")
     }
 
     @Test func aVolumeKeyOverAnotherAppsAudioChangesNothing() {

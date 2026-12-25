@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import UIKit
 
 /// A finished take: its file, how long it is, and its waveform (#2101).
@@ -22,12 +23,21 @@ public protocol VoiceRecordingDevice: AnyObject {
     func prepare(writingTo url: URL) throws
     /// Starts, or resumes into the same file.
     func record() -> Bool
+    /// Prepares and starts (#3173). The app's does it OFF the main thread.
+    func open(writingTo url: URL) async throws
     func pause()
     func stop()
     /// Seconds recorded, pauses excluded.
     var currentTime: TimeInterval { get }
     /// The latest average and peak power, in dBFS.
     func meter() -> (average: Float, peak: Float)
+}
+
+public extension VoiceRecordingDevice {
+    func open(writingTo url: URL) async throws {
+        try prepare(writingTo: url)
+        guard record() else { throw VoiceRecorder.Failure.couldNotRecord }
+    }
 }
 
 @MainActor
@@ -41,6 +51,21 @@ public final class AudioRecorderDevice: VoiceRecordingDevice {
         recorder.isMeteringEnabled = true
         guard recorder.prepareToRecord() else { throw VoiceRecorder.Failure.couldNotPrepare }
         self.recorder = recorder
+    }
+
+    /// Made, readied and started on the session's line, after the session is
+    /// taken; handed to the main thread once it records.
+    private struct Opened: @unchecked Sendable { let recorder: AVAudioRecorder }
+
+    public func open(writingTo url: URL) async throws {
+        let opened: Opened = try await VoiceSessionLine.shared.run {
+            let recorder = try AVAudioRecorder(url: url, settings: VoiceRecorder.settings)
+            recorder.isMeteringEnabled = true
+            guard recorder.prepareToRecord() else { throw VoiceRecorder.Failure.couldNotPrepare }
+            guard recorder.record() else { throw VoiceRecorder.Failure.couldNotRecord }
+            return Opened(recorder: recorder)
+        }
+        recorder = opened.recorder
     }
 
     public func record() -> Bool { recorder?.record() ?? false }
@@ -69,7 +94,12 @@ public final class AudioRecorderDevice: VoiceRecordingDevice {
 ///   — each finishes it into a draft (`onAutoFinish`), the 1 s rule applying.
 /// - **The session is the recording role** while it records, given back with
 ///   `notifyOthersOnDeactivation` after; whatever was playing is paused first
-///   (`VoiceAudioFocus`). The screen stays awake meanwhile.
+///   (`AudioFocus`). The screen stays awake meanwhile.
+/// - ⚠️ **The microphone opens OFF the main thread (#3173).** Over a video that
+///   was heard it takes 0.7 s, 0.3 s with nothing playing (measured, the
+///   owner's iPhone, 2026-12-25): on the main thread the whole screen froze and
+///   the take's interface came that late. `isOpening` meanwhile; a take given up
+///   before it recorded answers `.cancelled`.
 @MainActor
 public final class VoiceRecorder {
     public enum State: Equatable, Sendable {
@@ -84,6 +114,8 @@ public final class VoiceRecorder {
         /// Refused before: the caller offers Settings.
         case denied
         case failed
+        /// Given up while the microphone was opening: nothing was recorded.
+        case cancelled
     }
 
     public enum FinishOutcome: Equatable, Sendable {
@@ -95,7 +127,8 @@ public final class VoiceRecorder {
 
     /// AAC-LC in `.m4a`, mono, 24 kHz, 32 kbps — Signal's choice: the native
     /// recorder writes it, and it plays everywhere.
-    public static let settings: [String: Any] = [
+    /// Never written to: read off the main thread, where the recorder opens.
+    public nonisolated(unsafe) static let settings: [String: Any] = [
         AVFormatIDKey: kAudioFormatMPEG4AAC,
         AVSampleRateKey: 24_000,
         AVNumberOfChannelsKey: 1,
@@ -136,6 +169,13 @@ public final class VoiceRecorder {
     private let makeDevice: () -> any VoiceRecordingDevice
     private let ticker: any VoiceTicking
     private let notifications: NotificationCenter
+    private let focus: AudioFocus
+    /// Counts the takes: a session given back after a new one says nothing.
+    private var takes = 0
+    /// The microphone is on its way: a take, but nothing recorded yet.
+    public private(set) var isOpening = false
+    /// The take given up while it opened was by the system.
+    private var openingInterrupted = false
     private let directory: URL
     private let keepAwake: (Bool) -> Void
 
@@ -151,6 +191,7 @@ public final class VoiceRecorder {
         makeDevice: @escaping () -> any VoiceRecordingDevice = { AudioRecorderDevice() },
         ticker: any VoiceTicking = TimerTicker(),
         notifications: NotificationCenter = .default,
+        focus: AudioFocus = .shared,
         directory: URL = FileManager.default.temporaryDirectory.appending(path: "voice-takes", directoryHint: .isDirectory),
         keepAwake: @escaping (Bool) -> Void = { UIApplication.shared.isIdleTimerDisabled = $0 }
     ) {
@@ -159,18 +200,22 @@ public final class VoiceRecorder {
         self.makeDevice = makeDevice
         self.ticker = ticker
         self.notifications = notifications
+        self.focus = focus
         self.directory = directory
         self.keepAwake = keepAwake
     }
 
     var isTaking: Bool { state == .recording || state == .paused }
 
+    /// Whether a take may start with no question asked.
+    public var mayRecord: Bool { permission.state == .granted }
+
     // MARK: - Recording
 
     /// Starts a take — or, the first time, asks for the microphone and
     /// records nothing.
     public func start() async -> StartOutcome {
-        guard !isTaking else { return .failed }
+        guard !isTaking, !isOpening else { return .failed }
         switch permission.state {
         case .denied:
             return .denied
@@ -180,27 +225,64 @@ public final class VoiceRecorder {
         case .granted:
             break
         }
+        takes += 1
+        isOpening = true
+        openingInterrupted = false
+        let mine = takes
+        observeInterruptions()
+        // Before the microphone opens: all else goes quiet at once, and stays
+        // so until the take is over.
+        let quiet = focus.take(.recording, by: self) { _ in } ?? 0
+        let url = directory.appending(path: "\(UUID().uuidString).m4a")
+        let opened = makeDevice()
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let url = directory.appending(path: "\(UUID().uuidString).m4a")
-            notifications.post(name: VoiceAudioFocus.didTake, object: self)
-            try VoiceSessionRole.recording.apply(to: session)
-            let device = makeDevice()
-            try device.prepare(writingTo: url)
-            guard device.record() else { throw Failure.couldNotRecord }
-            self.device = device
-            fileURL = url
+            // The clip's pause lands first: the session changed under it, the
+            // clip ran on behind a frozen picture, then jumped.
+            if quiet > 0 { try? await Task.sleep(for: .seconds(quiet)) }
+            if takes == mine { try await claimSession() }
+            if takes == mine { try await opened.open(writingTo: url) }
         } catch {
+            guard takes == mine else { return givenUp(opened, url) }
+            isOpening = false
             teardown()
             return .failed
         }
+        guard takes == mine else { return givenUp(opened, url) }
+        isOpening = false
+        device = opened
+        fileURL = url
         samples = []
         warned = false
         keepAwake(true)
-        observeInterruptions()
         ticker.start(interval: Self.meterInterval) { [weak self] in self?.tick() }
         state = .recording
         return .started
+    }
+
+    private func claimSession() async throws {
+        let error: (any Error)? = await withCheckedContinuation { answer in
+            session.activate(.recording) { answer.resume(returning: $0) }
+        }
+        if let error { throw error }
+    }
+
+    /// The take was given up while its microphone opened: closed now, and the
+    /// session and the floor given back, unless another take is on its way.
+    private func givenUp(_ device: any VoiceRecordingDevice, _ url: URL) -> StartOutcome {
+        device.stop()
+        try? FileManager.default.removeItem(at: url)
+        if !isOpening, !isTaking { teardown(interrupted: openingInterrupted) }
+        return .cancelled
+    }
+
+    /// Gives up a take whose microphone is still opening: `start` closes it.
+    private func giveUpOpening(interrupted: Bool = false) {
+        takes += 1
+        isOpening = false
+        openingInterrupted = interrupted
+        stopObserving()
+        state = .cancelled
     }
 
     public func pause() {
@@ -217,11 +299,17 @@ public final class VoiceRecorder {
 
     /// Ends the take: a draft, or too short (its file deleted).
     @discardableResult
-    public func finish() -> FinishOutcome? {
+    public func finish() -> FinishOutcome? { finish(interrupted: false) }
+
+    private func finish(interrupted: Bool) -> FinishOutcome? {
+        if isOpening {
+            giveUpOpening(interrupted: interrupted)
+            return .tooShort
+        }
         guard isTaking, let device, let fileURL else { return nil }
         let duration = device.currentTime
         device.stop()
-        teardown()
+        teardown(interrupted: interrupted)
         guard duration >= Self.minimumDuration else {
             try? FileManager.default.removeItem(at: fileURL)
             state = .cancelled
@@ -234,6 +322,7 @@ public final class VoiceRecorder {
 
     /// Drops the take and its file.
     public func cancel() {
+        if isOpening { return giveUpOpening() }
         guard isTaking else { return }
         device?.stop()
         if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
@@ -271,21 +360,27 @@ public final class VoiceRecorder {
         onLevel?(level)
     }
 
-    private func autoFinish() {
-        guard let outcome = finish() else { return }
+    private func autoFinish(interrupted: Bool = false) {
+        guard let outcome = finish(interrupted: interrupted) else { return }
         onAutoFinish?(outcome)
     }
 
     // MARK: - Interruptions
 
+    private func stopObserving() {
+        for observer in observers { notifications.removeObserver(observer) }
+        observers = []
+    }
+
     private func observeInterruptions() {
+        stopObserving()
         let center = notifications
         observers = [
             center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) {
                 [weak self] note in
                 let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
                     .flatMap(AVAudioSession.InterruptionType.init) == .began
-                MainActor.assumeIsolated { if began { self?.autoFinish() } }
+                MainActor.assumeIsolated { if began { self?.autoFinish(interrupted: true) } }
             },
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) {
                 [weak self] _ in
@@ -297,20 +392,24 @@ public final class VoiceRecorder {
                     .flatMap(AVAudioSession.RouteChangeReason.init)
                 MainActor.assumeIsolated {
                     guard let self, reason == .oldDeviceUnavailable, !self.session.isInputAvailable else { return }
-                    self.autoFinish()
+                    self.autoFinish(interrupted: true)
                 }
             },
         ]
     }
 
-    private func teardown() {
+    /// `interrupted`: the system ended the take, and nothing resumes by itself.
+    private func teardown(interrupted: Bool = false) {
         ticker.stop()
-        for observer in observers { notifications.removeObserver(observer) }
-        observers = []
+        stopObserving()
         device = nil
         setLevel(0)
         keepAwake(false)
-        session.deactivate()
-        notifications.post(name: VoiceAudioFocus.didRelease, object: self)
+        let mine = takes, quiet = ProcessInfo.processInfo.systemUptime
+        focus.leaves(self)
+        session.deactivate { [self] in
+            guard takes == mine else { return }
+            focus.release(by: self, quietSince: quiet, interrupted: interrupted)
+        }
     }
 }

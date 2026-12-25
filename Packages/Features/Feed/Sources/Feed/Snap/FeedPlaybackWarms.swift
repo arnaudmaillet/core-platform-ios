@@ -22,7 +22,7 @@ struct FeedPlaybackWarms {
     private let soundProvider: (any PostSoundProviding)?
     /// The map's heard clips' one fade (#2769): the pool's audible volume is
     /// one number.
-    private let heardFade = HeardSoundFade()
+    private let heardFade = SoundFade()
 
     init(
         dependencies: FeedFeatureBuilder.Dependencies, postOpenWarm: PostOpenWarm?, textOpeningWarm: PostOpenWarm?

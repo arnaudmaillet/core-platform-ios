@@ -1597,8 +1597,14 @@ final class SoundSheetViewController: UIViewController {
         isPreviewing ? stopPreview() : startPreview()
     }
 
-    private func startPreview() {
-        guard let url = sound.previewURL, !isPreviewing else { return }
+    /// The track holds for a voice, and goes on after it (#3173).
+    private lazy var trackHolds = SoundSheetTrackHolds(
+        focus: videoPlayback?.feedSound.focus ?? .shared, isPlaying: { [weak self] in self?.isPreviewing ?? false },
+        pause: { [weak self] in self?.stopPreview(fading: $0) }, play: { [weak self] in self?.startPreview(fading: true) }
+    )
+
+    private func startPreview(fading: Bool = false) {
+        guard let url = sound.previewURL, !isPreviewing, trackHolds.mayStart() else { return }
         isPreviewing = true
         isTrackEngaged = true
         setRecord(RecordPlayback(playing: true, available: record.available))
@@ -1610,10 +1616,7 @@ final class SoundSheetViewController: UIViewController {
         header?.setTrackShown(true, animated: true)
         startPreviewFeed()
         // A transport control: silent (#1881).
-        if let preview {
-            preview.play()
-            return
-        }
+        if let preview { return trackHolds.fader.play(preview, fading: fading) }
         // The sound's address can be one only the pool opens (a clip's
         // original sound, `mock://` in the mock): resolved through it.
         let pool = videoPlayback
@@ -1623,10 +1626,7 @@ final class SoundSheetViewController: UIViewController {
                 playable = url
             } else if let resolved = try? await pool?.playableURL(for: url) {
                 playable = resolved
-            } else {
-                self?.stopPreview()
-                return
-            }
+            } else { return self?.stopPreview() ?? () }
             guard let self, isPreviewing, !Task.isCancelled else { return }
             let player = makePreviewPlayer(for: playable)
             // Gapless and faded at its seam (#3009); the bar goes back with it.
@@ -1649,10 +1649,10 @@ final class SoundSheetViewController: UIViewController {
     /// The track keeps the sound (`isTrackEngaged`): the post behind stays
     /// paused, and the bar holds where the track is, so the next tap resumes
     /// visibly from there.
-    func stopPreview() {
+    func stopPreview(fading: Bool = false) {
         guard isPreviewing else { return }
         isPreviewing = false
-        preview?.pause()
+        trackHolds.fader.pause(preview, fading: fading)
         stopPreviewFeed()
         header?.setTrackProgress(previewFraction, loading: false)
         setRecord(RecordPlayback(playing: false, available: record.available))
@@ -1664,6 +1664,7 @@ final class SoundSheetViewController: UIViewController {
     func releaseTrack() {
         stopPreview()
         guard isTrackEngaged else { return }
+        trackHolds.forget()
         isTrackEngaged = false
         refreshCover()
     }
@@ -1677,8 +1678,7 @@ final class SoundSheetViewController: UIViewController {
 
     /// The preview's player and its observers go with the sheet.
     private func tearDownPreview() {
-        previewStart?.cancel()
-        previewStart = nil
+        previewStart?.cancel(); previewStart = nil
         previewLoop?.invalidate()
         previewLoop = nil
         stopPreviewFeed()

@@ -13,6 +13,7 @@ import UIKit
 protocol SnapCarouselPlaybackHost: AnyObject {
     var mediaCard: SnapMediaCardView { get }
     var videoPlayback: VideoPlaybackController? { get }
+    var playback: SnapCellPlayback { get }
     var isActive: Bool { get }
     var isPostUnavailable: Bool { get }
     var defersPlaybackForFlight: Bool { get }
@@ -80,6 +81,7 @@ final class SnapCarouselPlayback {
             #if DEBUG
             CarouselPlaybackAudit.trace("post setPaused true page=\(mediaCard.currentPage)")
             #endif
+            host.playback.forgetOwedPlay()
             videoPlayback.setPaused(true, in: mediaCard.renderView)
             // ⚠️ A STILL PAGE WARMS TOO — the case the probe caught.
             //
@@ -140,7 +142,7 @@ final class SnapCarouselPlayback {
                          activeVideoURL?.lastPathComponent ?? "nil"))
         }
         #endif
-        if wasHosted, videoPlayback.setPaused(false, in: surface) {
+        if wasHosted, host.playback.startByItself(in: surface) {
             #if DEBUG
             if LaunchArgument.mediaLog.isPassed() {
                 print(String(format: "[page-play] %.3f resumed", CACurrentMediaTime()))
@@ -171,6 +173,7 @@ final class SnapCarouselPlayback {
         let peakBitRate = MediaPlaybackPolicy.peakBitRate
         Task { [weak self] in
             await videoPlayback.play(url, in: surface, peakBitRate: peakBitRate, scope: scope)
+            self?.host.playback.settleHolds(in: surface)
             self?.auditPagePlayback()
             // ⚠️ AFTER, and that ordering is the whole safety of this.
             //

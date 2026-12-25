@@ -156,6 +156,7 @@ final class SnapPageClipStart {
     /// loan and the last frame.
     private func pausePlaybackInPlace() {
         guard let videoPlayback else { return }
+        playback.forgetOwedPlay()
         videoPlayback.setPaused(true, in: mediaCard.renderView)
     }
 
@@ -200,7 +201,7 @@ final class SnapPageClipStart {
         // page with no player behind it. A hosted player is resumed in place —
         // which is what makes the settle after a half-screen start free.
         if videoPlayback.hasPlayer(in: view),
-           SnapPageSignposts.measure(.clipResume, { videoPlayback.setPaused(false, in: view) }) {
+           SnapPageSignposts.measure(.clipResume, { playback.startByItself(in: view) }) {
             SnapPageSignposts.measure(.carouselWarm) { carouselPlayback.prewarmNeighbouringClips() }
             return
         }
@@ -214,6 +215,7 @@ final class SnapPageClipStart {
             let binding = SnapPageSignposts.begin(.playerBind)
             await videoPlayback.play(url, in: view, peakBitRate: peakBitRate, scope: scope)
             SnapPageSignposts.end(binding)
+            self?.playback.settleHolds(in: view)
             // ⚠️ ACTIVATION IS ITS OWN DOOR, and it bypasses the page reconcile
             // entirely — which is why warming hung off that reconcile alone did
             // nothing at all for the case that matters most: opening a post.
@@ -300,6 +302,7 @@ final class SnapPageClipStart {
         // Video is the only kind with anything to stop: a photo page's media
         // is static, so resigning leaves it exactly as it was.
         carouselPlayback.cancelPrewarming()
+        playback.forgetOwedPlay()
         guard playsVideo, let videoPlayback else { return }
         // ⚠️ PAUSED unless the page is actually going away.
         //

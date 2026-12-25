@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import UIKit
 
 /// The speeds a voice message plays at — one app-wide choice, pitch kept.
@@ -93,8 +94,9 @@ public final class AVPlayerEngine: VoicePlaybackEngine {
 /// time — starting one stops the one playing.
 ///
 /// - **The session is the listening role** (spoken audio, the silent switch
-///   ignored); the feed's video and the sound sheet's track pause while it
-///   plays (`VoiceAudioFocus`) and get the sound back when it pauses or ends.
+///   ignored); the feed's video and the sound sheet's track hold while it
+///   plays (`AudioFocus`) and go on when it pauses or ends (#3173).
+/// - **A video played by hand pauses it**, and it keeps its place.
 /// - **A call, Siri or an alarm pauses it, and so do headphones coming
 ///   out.** Nothing resumes on its own.
 /// - **The speed is one app-wide choice, remembered across launches**, and
@@ -148,10 +150,15 @@ public final class VoicePlayer {
     private let makeEngine: () -> any VoicePlaybackEngine
     private let defaults: UserDefaults
     private let notifications: NotificationCenter
+    private let focus: AudioFocus
+    /// Runs its body after a delay (a manual clock in tests).
+    private let after: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
     private var engine: (any VoicePlaybackEngine)?
     private var link: CADisplayLink?
     private var observers: [NSObjectProtocol] = []
     private var holdsFocus = false
+    /// When the voice stopped being heard: the media's wait counts from there.
+    private var quietSince: TimeInterval?
     /// A seek asked before the file said its length: applied once it does.
     private var pendingFraction: Double?
 
@@ -180,13 +187,19 @@ public final class VoicePlayer {
         makeEngine: @escaping () -> any VoicePlaybackEngine = { AVPlayerEngine() },
         defaults: UserDefaults = .standard,
         notifications: NotificationCenter = .default,
-        graceTimer: any VoiceTicking = TimerTicker()
+        graceTimer: any VoiceTicking = TimerTicker(),
+        focus: AudioFocus = .shared,
+        after: @escaping @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, body in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { body() } }
+        }
     ) {
         self.session = session
         self.makeEngine = makeEngine
         self.defaults = defaults
         self.notifications = notifications
         self.graceTimer = graceTimer
+        self.focus = focus
+        self.after = after
         speed = VoicePlaybackSpeed(rawValue: defaults.double(forKey: Self.speedKey)) ?? .normal
         observeInterruptions()
     }
@@ -286,8 +299,16 @@ public final class VoicePlayer {
     /// glyph swap run their course instead of freezing for the half second
     /// the activation took on main and then cutting to their end. A fake
     /// session answers at once: the same turn, as before.
+    ///
+    /// ⚠️ AFTER THE VIDEO WENT QUIET (#3173): the category changed under a clip
+    /// still fading out cuts its sound, so the session waits that tenth of a
+    /// second. No video heard, no wait.
     private func start(_ engine: any VoicePlaybackEngine) {
-        takeFocus()
+        guard let quiet = takeFocus() else {
+            // A take is under way: nothing is heard until it is over.
+            cancelStart()
+            return set(.paused)
+        }
         startToken += 1
         let token = startToken
         // Still ours, a pause's grace not run out (#2414): it plays at once.
@@ -297,6 +318,19 @@ public final class VoicePlayer {
             return
         }
         waitingStart = token
+        if quiet > 0 {
+            after(quiet) { [weak self] in
+                guard let self, token == startToken, waitingStart == token else { return }
+                claimSession(for: token)
+            }
+        } else {
+            claimSession(for: token)
+        }
+        // Still waiting: a resume shows it is on its way.
+        if waitingStart == token, state == .paused { set(.loading) }
+    }
+
+    private func claimSession(for token: Int) {
         let releases = releaseCount
         session.activate(.listening) { [weak self] error in
             guard let self else { return }
@@ -309,8 +343,6 @@ public final class VoicePlayer {
             }
             playNow(engine)
         }
-        // Still waiting: a resume shows it is on its way.
-        if waitingStart == token, state == .paused { set(.loading) }
     }
 
     /// Sounds, at the speed, from where it is.
@@ -347,34 +379,69 @@ public final class VoicePlayer {
 
     // MARK: - Focus
 
-    private func takeFocus() {
+    /// Takes the floor, or keeps it: how long the media take to go quiet, nil
+    /// when it is refused.
+    private func takeFocus() -> TimeInterval? {
         // A resume inside a pause's grace keeps what it holds.
         if releasePending {
             graceTimer.stop()
             releasePending = false
         }
-        guard !holdsFocus else { return }
+        quietSince = nil
+        guard !holdsFocus else { return 0 }
+        guard let quiet = focus.take(.voice, by: self, yield: { [weak self] in self?.yield(to: $0) }) else { return nil }
         holdsFocus = true
-        notifications.post(name: VoiceAudioFocus.didTake, object: self)
+        return quiet
     }
 
-    /// Gives the session and the focus back now, a grace waiting or not.
-    private func releaseFocus() {
+    /// Gives the session and the floor back now, a grace waiting or not — the
+    /// floor once the session is back. `interrupted`: the system ended the
+    /// voice, and nothing resumes by itself.
+    private func releaseFocus(interrupted: Bool = false) {
         if releasePending {
             graceTimer.stop()
             releasePending = false
         }
         guard holdsFocus else { return }
+        letGo()
+        let released = releaseCount, quiet = quietSince
+        session.deactivate { [self] in
+            guard !holdsFocus, releaseCount == released else { return }
+            focus.release(by: self, quietSince: quiet, interrupted: interrupted)
+        }
+    }
+
+    /// Neither the floor nor the session is this player's any more.
+    private func letGo() {
         holdsFocus = false
         sessionTaken = false
         releaseCount += 1
-        session.deactivate()
-        notifications.post(name: VoiceAudioFocus.didRelease, object: self)
+        if quietSince == nil { quietSince = ProcessInfo.processInfo.systemUptime }
+    }
+
+    /// Something else took the floor: paused where it is, now. A media a person
+    /// played by hand goes on in the session as it is — given back under it, its
+    /// sound would cut.
+    private func yield(to source: AudioFocus.Source) {
+        if state == .playing || state == .loading {
+            cancelStart()
+            engine?.pause()
+            stopLink()
+            set(.paused)
+        }
+        if releasePending {
+            graceTimer.stop()
+            releasePending = false
+        }
+        guard holdsFocus else { return }
+        letGo()
+        if source != .media { session.deactivate() }
     }
 
     /// Gives them back once `releaseGrace` has passed with no resume.
     private func releaseAfterGrace() {
         guard holdsFocus else { return }
+        quietSince = ProcessInfo.processInfo.systemUptime
         releasePending = true
         graceTimer.start(interval: Self.releaseGrace) { [weak self] in
             guard let self, releasePending else { return }
@@ -382,15 +449,17 @@ public final class VoicePlayer {
         }
     }
 
-    /// The system asked (a call, Siri, an alarm, headphones out) or another
-    /// take started: paused if it plays, and released at once — a grace
-    /// under way included, so the next one never finds the session gone
-    /// from under it.
+    /// The system asked (a call, Siri, an alarm, headphones out): paused if it
+    /// plays, and released at once, a grace under way included.
     private func interrupted() {
-        if state == .playing || state == .loading {
-            pause(releaseAtOnce: true)
+        if state == .playing || state == .loading, let engine {
+            cancelStart()
+            engine.pause()
+            stopLink()
+            releaseFocus(interrupted: true)
+            set(.paused)
         } else {
-            releaseFocus()
+            releaseFocus(interrupted: true)
         }
     }
 
@@ -440,15 +509,6 @@ public final class VoicePlayer {
                     .flatMap(AVAudioSession.RouteChangeReason.init)
                 // Headphones out: never on to the speaker for the room.
                 MainActor.assumeIsolated { if reason == .oldDeviceUnavailable { self?.interrupted() } }
-            },
-            // A take starting pauses the message playing.
-            notifications.addObserver(forName: VoiceAudioFocus.didTake, object: nil, queue: .main) {
-                [weak self] note in
-                let taker = (note.object as AnyObject?).map(ObjectIdentifier.init)
-                MainActor.assumeIsolated {
-                    guard let self, taker != ObjectIdentifier(self) else { return }
-                    self.interrupted()
-                }
             },
         ]
     }

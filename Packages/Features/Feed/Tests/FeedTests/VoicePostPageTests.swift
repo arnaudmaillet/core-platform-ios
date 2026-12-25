@@ -48,7 +48,7 @@ struct VoicePostPageTests {
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
         let center = NotificationCenter()
-        let player = VoicePlayer(session: Session(), makeEngine: { Engine() }, defaults: defaults, notifications: center)
+        let player = VoicePlayer(session: Session(), makeEngine: { Engine() }, defaults: defaults, notifications: center, focus: AudioFocus())
         return VoicePlaybackHub(player: player, notifications: center)
     }
 

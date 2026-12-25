@@ -99,34 +99,12 @@ public final class FeedSoundSession {
         NotificationCenter.default.post(name: Self.audibilityDidChange, object: self)
     }
 
-    /// A voice holds the floor (#2207): a voice post or a voice message plays,
-    /// or a take records (VoiceKit's `VoiceAudioFocus`). The feed — the clip
-    /// pool, the song — is not heard meanwhile, and comes back when it lets
-    /// go, under the same rules as before. MediaPlayback does not import
-    /// VoiceKit: the names are CoreModels' `AudioFocus`, which both read.
-    public private(set) var voiceHoldsFloor = false
+    /// The one owner of the sound (#3173): while a voice speaks or a take
+    /// records, the feed's clips and songs hold, and are not heard (#2207).
+    public let focus: AudioFocus
 
-    /// The voice engine's floor (`AudioFocus`, #2373).
-    public static let voiceTakesFloor = AudioFocus.voiceDidTake
-    public static let voiceReleasesFloor = AudioFocus.voiceDidRelease
-
-    private var floorObservers: [NSObjectProtocol] = []
-
-    /// Listens for a voice taking and releasing the floor, on `center`.
-    public func followVoiceFloor(on center: NotificationCenter = .default) {
-        guard floorObservers.isEmpty else { return }
-        for (name, holds) in [(Self.voiceTakesFloor, true), (Self.voiceReleasesFloor, false)] {
-            floorObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.setVoiceHoldsFloor(holds) }
-            })
-        }
-    }
-
-    func setVoiceHoldsFloor(_ holds: Bool) {
-        guard holds != voiceHoldsFloor else { return }
-        voiceHoldsFloor = holds
-        NotificationCenter.default.post(name: Self.audibilityDidChange, object: self)
-    }
+    /// Whether the feed's clips and songs hold for a voice or a take.
+    public var voiceHoldsFloor: Bool { focus.holdsMedia }
 
     /// What the last ringer check read while the sound follows the device:
     /// true when the phone rings; nil before any.
@@ -156,6 +134,7 @@ public final class FeedSoundSession {
     ///   - probeSilent: tells whether the phone is on silent (`RingerProbe`).
     ///   - tick: starts the ringer's checks while the sound is on, once a
     ///     second by default.
+    ///   - focus: the app's one owner of the sound; tests pass their own.
     public init(
         otherAudioPlaying: @escaping @MainActor () -> Bool = {
             let session = AVAudioSession.sharedInstance()
@@ -180,12 +159,17 @@ public final class FeedSoundSession {
             }
             RunLoop.main.add(timer, forMode: .common)
             return timer
-        }
+        },
+        focus: AudioFocus = .shared
     ) {
+        self.focus = focus
         readsOtherAudio = otherAudioPlaying
         startsObserving = observe
         probesSilent = probeSilent
         startsTicking = tick
+        focus.follow(self) { [weak self] _ in
+            NotificationCenter.default.post(name: Self.audibilityDidChange, object: self)
+        }
     }
 
     /// Whether a volume key is listened for now.

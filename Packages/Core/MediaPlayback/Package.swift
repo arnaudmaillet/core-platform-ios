@@ -30,6 +30,6 @@ let package = Package(
         // and cycle.
         .target(name: "MediaPlayback", dependencies: ["CacheKit", "CoreModels", "LaunchArguments"]),
         .target(name: "MediaPlaybackFixtures", dependencies: ["MediaPlayback", "LaunchArguments"]),
-        .testTarget(name: "MediaPlaybackTests", dependencies: ["MediaPlayback", "MediaPlaybackFixtures", "CacheKit"])
+        .testTarget(name: "MediaPlaybackTests", dependencies: ["MediaPlayback", "MediaPlaybackFixtures", "CacheKit", "CoreModels"])
     ]
 )

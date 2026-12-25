@@ -31,8 +31,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "VoiceKit", dependencies: ["LaunchArguments", "CacheKit", "CoreModels"]),
-        .target(name: "VoiceKitUI", dependencies: ["LaunchArguments", "VoiceKit", "DesignSystem"]),
-        .testTarget(name: "VoiceKitTests", dependencies: ["VoiceKit", "CacheKit"]),
-        .testTarget(name: "VoiceKitUITests", dependencies: ["VoiceKitUI", "VoiceKit", "DesignSystem"])
+        .target(name: "VoiceKitUI", dependencies: ["LaunchArguments", "CoreModels", "VoiceKit", "DesignSystem"]),
+        .testTarget(name: "VoiceKitTests", dependencies: ["VoiceKit", "CacheKit", "CoreModels"]),
+        .testTarget(name: "VoiceKitUITests", dependencies: ["VoiceKitUI", "VoiceKit", "DesignSystem", "CoreModels"])
     ]
 )

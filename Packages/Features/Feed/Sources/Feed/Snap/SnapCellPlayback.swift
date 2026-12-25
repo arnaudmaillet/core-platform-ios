@@ -7,8 +7,8 @@ import UIKit
 /// to the media bar — moved out of `SnapFeedCell` (#857).
 ///
 /// What it owns:
-/// - the tap toggle, hold-to-pause and the sheet cover, with the flags that
-///   say who paused the clip and so who may resume it;
+/// - the tap toggle, and the reasons the clip holds for (`Hold`): a finger, the
+///   sound sheet, a voice;
 /// - the playhead feed: a display link that publishes the watched clip's
 ///   position while the page is active on a clip (`onPlayhead`);
 /// - the scrub: exact seeks under the thumb, the pause while it drags and the
@@ -88,21 +88,113 @@ final class SnapCellPlayback: NSObject {
         super.init()
     }
 
-    // MARK: - The viewer's pauses
+    // MARK: - The reasons to hold
 
-    /// Whether a hold is what stopped playback, so its end knows to resume.
+    /// Why a clip that would play stands still, on its last frame.
+    ///
+    /// ⚠️ A SET, NOT A FLAG EACH (#3173, #3175). Each reason used to remember
+    /// its own resume, so two at once undid each other: a finger lifted during
+    /// a voice started the clip under it. The clip plays when NO reason is left,
+    /// whatever the order they leave in. The app standing inactive is one more,
+    /// held a level below, by the pool: it holds every clip of the app.
+    enum Hold: Hashable {
+        /// A finger rests on the picture.
+        case finger
+        /// The sound sheet's own track plays, or a post opened from it.
+        case sheet
+        /// A voice speaks, or a take records.
+        case voice
+    }
+
+    private(set) var holds: Set<Hold> = []
+    /// The clip played, or was to start by itself, when a reason held it: it
+    /// plays once none is left.
     ///
     /// ⚠️ Recorded rather than assumed. A clip the viewer had ALREADY paused by
     /// tapping must not start playing because a later hold ended on it — the
     /// release undoes the hold, and nothing else.
-    private var isHeldPaused = false
-    /// Paused by `setCoveredBySheet`, and owed a resume by it.
-    private var isSheetPaused = false
+    private(set) var owesPlay = false
+
+    /// Holds the clip for `reason`. A voice's hold takes the sound out first,
+    /// unless a microphone is about to open (`atOnce`).
+    func hold(_ reason: Hold, on view: VideoRenderView? = nil, atOnce: Bool = false) {
+        guard let pool, let view = view ?? surface() else { return }
+        holds.insert(reason)
+        // Only a clip that runs is owed anything.
+        guard pool.isPaused(in: view) == false else { return }
+        owesPlay = true
+        if reason == .voice, !atOnce { pool.hold(view) } else { pool.setPaused(true, in: view) }
+        traceViewerPlayback("hold \(reason)", paused: true)
+    }
+
+    /// `reason` is over: the clip plays if it was the last one, and if it
+    /// played before.
+    func release(_ reason: Hold) {
+        guard holds.remove(reason) != nil, holds.isEmpty, owesPlay else { return }
+        owesPlay = false
+        guard let pool, let view = surface() else { return }
+        if reason == .voice { pool.resume(view) } else { pool.setPaused(false, in: view) }
+        traceViewerPlayback("release \(reason)", paused: false)
+    }
+
+    /// A call, Siri or the headphones ended the voice: the clip stays where it
+    /// is until the viewer plays it. Returns whether it would have played.
+    func voiceEndedByInterruption() -> Bool {
+        holds.remove(.voice)
+        defer { owesPlay = false }
+        return owesPlay
+    }
+
+    /// Forgets the play owed: the page is no longer the one playing, or its post
+    /// turned unavailable (#1409).
+    func forgetOwedPlay() { owesPlay = false }
+
+    /// ⚠️ EVERY DOOR THAT STARTS THE CLIP BY ITSELF — the page arriving, a
+    /// carousel's turn, a flight landing — comes through here, or through
+    /// `settleHolds` once it has bound a player: what starts by itself never
+    /// cuts what a person started (#3173). Held, the clip stands on its frame
+    /// and is owed its play. Returns whether there was a player.
+    func startByItself(in view: VideoRenderView) -> Bool {
+        guard let pool else { return false }
+        askTheFloor()
+        guard !holds.isEmpty else { return pool.setPaused(false, in: view) }
+        guard pool.hasPlayer(in: view) else { return false }
+        if pool.isPaused(in: view) == false { pool.setPaused(true, in: view) }
+        owesPlay = true
+        return true
+    }
+
+    /// The clip was just started in `view`: held at once if there is a reason to.
+    func settleHolds(in view: VideoRenderView) {
+        askTheFloor()
+        guard !holds.isEmpty, let pool, pool.isPaused(in: view) == false else { return }
+        pool.setPaused(true, in: view)
+        owesPlay = true
+    }
+
+    /// A page that arrives during a voice was not told of it.
+    private func askTheFloor() {
+        if pool?.feedSound.voiceHoldsFloor == true { holds.insert(.voice) } else { holds.remove(.voice) }
+    }
+
+    // MARK: - The viewer's hand
 
     /// Toggles the watched clip. Returns whether it is now paused, nil when
-    /// there is no pool to ask.
+    /// there is no pool to ask, or during a take.
+    ///
+    /// ⚠️ A CLIP THAT HOLDS IS PLAYED BY A TAP, never paused by it (#3173): the
+    /// viewer sees a still picture and asks for it. A voice gives way, keeping
+    /// its place; a take does not.
     func toggle() -> Bool? {
         guard let pool, let view = surface() else { return nil }
+        if !holds.isEmpty {
+            if holds.contains(.voice), !pool.feedSound.focus.takeForMedia() { return nil }
+            holds = []
+            owesPlay = false
+            if pool.isPaused(in: view) != false { pool.resume(view) }
+            traceViewerPlayback("tap over a hold", paused: false)
+            return false
+        }
         let paused = pool.togglePlayback(in: view)
         traceViewerPlayback("tap", paused: paused)
         return paused
@@ -110,49 +202,24 @@ final class SnapCellPlayback: NSObject {
 
     /// The finger went down and stayed: stops the clip, but only one that is
     /// running.
-    func beginHold() {
-        guard let pool, let view = surface() else { return }
-        // Only a clip that is actually running can be held. Holding a paused
-        // one and letting go would otherwise start it.
-        guard pool.isAdvancing(in: view) else { return }
-        isHeldPaused = pool.setPaused(true, in: view)
-        traceViewerPlayback("hold", paused: isHeldPaused)
-    }
+    func beginHold() { hold(.finger) }
 
-    /// Forgets every resume owed — a hold's, a sheet's: the post turned
-    /// unavailable (#1409), and nothing of it plays again.
-    func forgetOwedResumes() {
-        isHeldPaused = false
-        isSheetPaused = false
-    }
-
-    /// The sheet's resume, owed no more: the page stopped being the playing
-    /// one while it was covered.
-    func forgetSheetPause() {
-        isSheetPaused = false
-    }
-
-    /// The hold ended: resumes the clip if the hold is what stopped it.
-    func endHold() {
-        guard isHeldPaused, let pool, let view = surface() else { return }
-        isHeldPaused = false
-        pool.setPaused(false, in: view)
-        traceViewerPlayback("release", paused: false)
-    }
+    /// The hold ended: resumes the clip if nothing else holds it.
+    func endHold() { release(.finger) }
 
     /// Pauses the clip on `view` (the page's audible surface) while a sheet
     /// covers it, and resumes it after, but only if it was running when
     /// covered: a clip the viewer had paused stays paused. See
     /// `SnapFeedCell.setCoveredBySheet`.
     func setCovered(_ covered: Bool, on view: VideoRenderView) {
-        guard let pool else { return }
-        if covered {
-            guard !isSheetPaused, pool.isAdvancing(in: view) else { return }
-            isSheetPaused = pool.setPaused(true, in: view)
-        } else if isSheetPaused {
-            isSheetPaused = false
-            pool.setPaused(false, in: view)
-        }
+        if covered { hold(.sheet, on: view) } else { release(.sheet) }
+    }
+
+    /// The sheet left while the page was no longer the playing one: its reason
+    /// goes, and no play with it.
+    func forgetSheetPause() {
+        holds.remove(.sheet)
+        owesPlay = false
     }
 
     /// What the finger did to the clip, for the leg no unit test can reach: a
@@ -363,12 +430,12 @@ final class SnapCellPlayback: NSObject {
     /// hold or its sheet, and no preview it was waiting for.
     ///
     /// ⚠️ ALL OF THEM (#857). Before, only the drag's resume was cleared, so
-    /// a cell recycled mid-hold kept `isHeldPaused`, and the next post's hold
+    /// a cell recycled mid-hold kept its hold, and the next post's hold
     /// ending in `.failed` or `.cancelled` resumed a clip the viewer had
     /// paused. (A drag owes no resume any more: it never pauses, #2150.)
     func reset() {
-        isHeldPaused = false
-        isSheetPaused = false
+        holds = []
+        owesPlay = false
         wantedPreviewFraction = nil
         isFetchingPreview = false
     }
@@ -417,7 +484,7 @@ final class SnapCellPlayback: NSObject {
             #endif
             // A page that stopped being watched meanwhile stays stopped.
             guard resumes, self.isActive(), self.surface() === view else { return }
-            pool.setPaused(false, in: view)
+            _ = self.startByItself(in: view)
         }
     }
 }

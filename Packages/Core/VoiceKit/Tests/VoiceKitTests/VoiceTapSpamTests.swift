@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import Foundation
 import Testing
 @testable import VoiceKit
@@ -9,6 +10,7 @@ import Testing
 @MainActor
 struct VoiceTapSpamTests {
     let center = NotificationCenter()
+    let focus = AudioFocus.forTests()
     let defaults: UserDefaults = {
         let name = "voice-tap-spam-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -25,7 +27,7 @@ struct VoiceTapSpamTests {
             let engine = FakeEngine()
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center, graceTimer: grace)
+        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus)
     }
 
     /// The bug: a tap while a resume waits on the session (`.loading`)
@@ -108,17 +110,13 @@ struct VoiceTapSpamTests {
     @Test func aPauseKeepsTheSessionForTheGrace() {
         let session = FakeSession()
         let player = player(session, Box())
-        let focus = NameLog()
-        let observers = [VoiceAudioFocus.didTake, VoiceAudioFocus.didRelease].map { name in
-            center.addObserver(forName: name, object: nil, queue: nil) { focus.names.append($0.name) }
-        }
-        defer { observers.forEach(center.removeObserver) }
+        let media = CueLog(focus)
 
         player.play("a", url: a)
         let taken = session.activations.count
         player.pause()
         #expect(session.activations.allSatisfy { $0.0 }, "the pause gave the session back at once")
-        #expect(focus.names == [VoiceAudioFocus.didTake], "the others got the sound back at once")
+        #expect(media.cues == [.yield(atOnce: false)], "the others got the sound back at once")
         #expect(player.releasePending && grace.isRunning && grace.interval == VoicePlayer.releaseGrace)
 
         player.play("a", url: a)
@@ -129,7 +127,7 @@ struct VoiceTapSpamTests {
         player.pause()
         grace.fire()
         #expect(session.activations.last?.0 == false, "past the grace the session stayed")
-        #expect(focus.names == [VoiceAudioFocus.didTake, VoiceAudioFocus.didRelease])
+        #expect(media.cues == [.yield(atOnce: false), .resume])
         #expect(!player.releasePending)
 
         player.play("a", url: a)
@@ -171,7 +169,7 @@ struct VoiceTapSpamTests {
         // Another take during the grace: it needs the session now.
         player.play("a", url: a)
         player.pause()
-        center.post(name: VoiceAudioFocus.didTake, object: NSObject())
+        focus.take(.recording, by: grace) { _ in }
         #expect(!player.releasePending)
         #expect(session.activations.last?.0 == false)
 

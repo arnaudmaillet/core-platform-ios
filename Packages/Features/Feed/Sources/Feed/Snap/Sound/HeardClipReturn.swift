@@ -31,7 +31,7 @@ final class HeardClipReturn: FeedHeardReturn {
     private let url: URL
     private let scope: String
     private let rules: HeardSoundRules
-    private let fader: HeardSoundFade
+    private let fader: SoundFade
     private var arrival: HeroLiveArrival?
     private var isParked = false
     private var isDone = false
@@ -45,7 +45,7 @@ final class HeardClipReturn: FeedHeardReturn {
 
     init(
         warm: FlightPlaybackWarm, pool: VideoPlaybackController, url: URL, scope: String,
-        rules: HeardSoundRules, fader: HeardSoundFade
+        rules: HeardSoundRules, fader: SoundFade
     ) {
         self.warm = warm
         self.pool = pool

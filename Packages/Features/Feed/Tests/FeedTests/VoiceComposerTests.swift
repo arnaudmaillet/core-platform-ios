@@ -1,3 +1,4 @@
+import CoreModels
 import AVFoundation
 import DesignSystem
 import FeedInterface
@@ -54,11 +55,13 @@ struct VoiceComposerTests {
         let fake = device
         let recorder = VoiceRecorder(
             session: Session(), permission: Permission(permission), makeDevice: { fake }, ticker: Ticker(),
-            notifications: NotificationCenter(), keepAwake: { _ in }
+            notifications: NotificationCenter(), focus: AudioFocus(), keepAwake: { _ in }
         )
         let time = clock
         let composer = VoiceComposer(
             recorder: recorder, draftKey: key, now: { time.now },
+            // Its own: the app's takes the sound from every clip of the run.
+            player: VoicePlayer(session: Session(), notifications: NotificationCenter(), focus: AudioFocus()),
             join: join ?? { first, second in
                 VoiceDraft(fileURL: first.fileURL, duration: first.duration + second.duration, waveform: first.waveform)
             }

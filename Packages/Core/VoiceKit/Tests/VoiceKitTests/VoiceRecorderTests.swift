@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import Foundation
 import Testing
 import UIKit
@@ -12,6 +13,7 @@ struct VoiceRecorderTests {
     let device = FakeDevice()
     let ticker = ManualTicker()
     let center = NotificationCenter()
+    let focus = AudioFocus.forTests()
     let directory = FileManager.default.temporaryDirectory.appending(path: "voice-tests-\(UUID().uuidString)")
 
     func recorder(_ permission: VoicePermissionState = .granted, awake: ((Bool) -> Void)? = nil) -> (VoiceRecorder, FakePermission) {
@@ -19,7 +21,7 @@ struct VoiceRecorderTests {
         let fake = device
         let recorder = VoiceRecorder(
             session: session, permission: permission, makeDevice: { fake }, ticker: ticker,
-            notifications: center, directory: directory, keepAwake: awake ?? { _ in }
+            notifications: center, focus: focus, directory: directory, keepAwake: awake ?? { _ in }
         )
         return (recorder, permission)
     }
@@ -139,11 +141,7 @@ struct VoiceRecorderTests {
     /// Bluetooth; given back with the others told.
     @Test func theSessionIsTheRecordingRoleThenGivenBack() async {
         let (recorder, _) = recorder()
-        let focus = NameLog()
-        let observers = [VoiceAudioFocus.didTake, VoiceAudioFocus.didRelease].map { name in
-            center.addObserver(forName: name, object: nil, queue: nil) { focus.names.append($0.name) }
-        }
-        defer { observers.forEach(center.removeObserver) }
+        let media = CueLog(focus)
         #expect(await recorder.start() == .started)
         #expect(session.roles == [.recording])
         #expect(session.allowsHapticsWhileRecording, "the lock's haptic would be muted while it records")
@@ -154,7 +152,7 @@ struct VoiceRecorderTests {
         recorder.finish()
         #expect(session.activations.map(\.0) == [true, false])
         #expect(session.activations.last?.1 == .notifyOthersOnDeactivation)
-        #expect(focus.names == [VoiceAudioFocus.didTake, VoiceAudioFocus.didRelease])
+        #expect(media.cues == [.yield(atOnce: true), .resume])
     }
 
     /// The live level follows the meter, 0…1.

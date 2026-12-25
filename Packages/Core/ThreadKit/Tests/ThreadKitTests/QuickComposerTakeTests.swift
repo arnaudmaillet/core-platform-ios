@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import DesignSystem
 import Testing
 import UIKit
@@ -28,7 +29,13 @@ struct QuickComposerTakeTests {
 
     private final class Permission: VoiceMicrophonePermission {
         var state = VoicePermissionState.granted
-        func request() async -> Bool { true }
+        /// Told while the system's question is up.
+        var asks: (() async -> Void)?
+        func request() async -> Bool {
+            await asks?()
+            state = .granted
+            return true
+        }
     }
 
     private final class Microphone: VoiceRecordingDevice {
@@ -36,7 +43,21 @@ struct QuickComposerTakeTests {
         func prepare(writingTo url: URL) throws { FileManager.default.createFile(atPath: url.path, contents: Data([0])) }
         func record() -> Bool { true }
         func pause() {}
-        func stop() {}
+        private(set) var stops = 0
+        func stop() { stops += 1 }
+        /// Held, it opens only when told (`opens`).
+        var isSlow = false
+        private var opening: CheckedContinuation<Void, Never>?
+        var isOpening: Bool { opening != nil }
+        func open(writingTo url: URL) async throws {
+            try prepare(writingTo: url)
+            if isSlow { await withCheckedContinuation { opening = $0 } }
+        }
+        func opens() {
+            isSlow = false
+            opening?.resume()
+            opening = nil
+        }
         func meter() -> (average: Float, peak: Float) { (-20, -10) }
     }
 
@@ -55,18 +76,20 @@ struct QuickComposerTakeTests {
         let read = BarItem(frame: CGRect(x: 326, y: 798, width: 48, height: 48))
         let composer = QuickComposer(followsSystemKeyboard: false)
         let recorder: VoiceComposer
+        let microphone = Microphone()
+        let permission = Permission()
         private let clock: Clock
         var sent = 0
         var bar: CommentsInputBar { composer.bar }
 
         init(neighbour: Bool = true, rightToLeft: Bool = false) {
-            let microphone = Microphone()
+            let microphone = microphone
             let clock = Clock()
             self.clock = clock
             recorder = VoiceComposer(
                 recorder: VoiceRecorder(
-                    session: Session(), permission: Permission(), makeDevice: { microphone }, ticker: Ticker(),
-                    notifications: NotificationCenter(), keepAwake: { _ in }
+                    session: Session(), permission: permission, makeDevice: { microphone }, ticker: Ticker(),
+                    notifications: NotificationCenter(), focus: AudioFocus(), keepAwake: { _ in }
                 ),
                 draftKey: nil, now: { clock.now }
             )
@@ -261,5 +284,73 @@ struct QuickComposerTakeTests {
         #expect(!stage.composer.isLeaving && stage.recorder.phase == .holding(revealed: true), "the page took it away")
         stage.recorder.handle(.cancelled)
         #expect(stage.composer.accessoryRow.isShown && stage.composer.isPresented)
+    }
+
+    // MARK: - The microphone opens behind the interface (#3173)
+
+    /// The take shows while the microphone still opens; lifted then, nothing is
+    /// sent and the microphone closes.
+    @Test func theTakeShowsBeforeItsMicrophoneIsOpen() async {
+        let stage = Stage()
+        defer { stage.window.isHidden = true }
+        stage.microphone.isSlow = true
+        #expect(await stage.hold(), "the take waits for the microphone")
+        #expect(stage.microphone.isOpening && stage.field.isLent)
+        stage.lift()
+        #expect(await Self.settle { !stage.composer.isPresented })
+        stage.microphone.opens()
+        #expect(await Self.settle { stage.microphone.stops == 1 }, "the microphone is left open")
+        #expect(stage.sent == 0 && stage.recorder.phase == .idle && !stage.field.isLent)
+    }
+
+    /// Locked while it opens, a pause waits for something to pause.
+    @Test func aPauseWaitsForTheMicrophone() async {
+        let stage = Stage()
+        defer { stage.window.isHidden = true }
+        stage.microphone.isSlow = true
+        #expect(await stage.hold())
+        #expect(await Self.settle { stage.microphone.isOpening })
+        stage.composer.relayVoiceHold(.moved(leading: 0, up: 130))
+        stage.recorder.debugStrip.debugTap("Pause recording")
+        #expect(stage.recorder.phase == .locked, "paused with nothing recorded")
+        stage.microphone.opens()
+        #expect(await Self.settle {
+            stage.recorder.debugStrip.debugTap("Pause recording")
+            return stage.recorder.phase == .paused(resumable: true)
+        })
+    }
+
+    /// Behind the system's question nothing shows, however long it stands.
+    @Test func nothingShowsBehindTheSystemsQuestion() async {
+        let stage = Stage()
+        defer { stage.window.isHidden = true }
+        stage.permission.state = .undetermined
+        var shown: [VoiceComposer.Phase] = []
+        stage.permission.asks = {
+            try? await Task.sleep(for: .seconds(VoiceHoldGesture.revealDelay + 0.3))
+            shown.append(stage.recorder.phase)
+        }
+        stage.down()
+        #expect(await Self.settle { stage.recorder.phase == .idle && !shown.isEmpty })
+        #expect(shown == [.holding(revealed: false)] && stage.field.timesLent == 0)
+    }
+
+    /// Sent while the microphone opens to record on: the take kept goes, and
+    /// the microphone closes instead of recording behind.
+    @Test func aTakeSentWhileItRecordsOnClosesTheMicrophone() async {
+        let stage = Stage()
+        defer { stage.window.isHidden = true }
+        stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        let take = FileManager.default.temporaryDirectory.appending(path: "take-\(UUID().uuidString).m4a")
+        stage.recorder.restore(VoiceDraft(fileURL: take, duration: 3, waveform: []))
+        #expect(stage.recorder.phase == .paused(resumable: false))
+        stage.microphone.isSlow = true
+        stage.recorder.debugStrip.debugTap("Record more")
+        #expect(await Self.settle { stage.microphone.isOpening })
+        stage.recorder.debugStrip.debugTap("Send voice message")
+        #expect(stage.sent == 1)
+        stage.microphone.opens()
+        #expect(await Self.settle { stage.microphone.stops == 1 }, "it records behind")
+        #expect(stage.recorder.phase == .idle)
     }
 }

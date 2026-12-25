@@ -245,8 +245,9 @@ public final class VideoPlaybackController {
     /// The feed's sound (#1931): turned on by a volume key, it keeps the
     /// session `.playback`. The app's one session; tests pass their own.
     public var feedSound: FeedSoundSession = .shared {
-        didSet { settleAudioSession() }
+        didSet { oldValue.focus.unfollow(self); followFloor(); settleAudioSession() }
     }
+    let holding = ClipHolding() // A clip on its way to a hold (#3173): `+Holding`.
     private var feedSoundObservers: [NSObjectProtocol] = []
     /// The surface a viewer listens to, the player last made heard for it (`setAudibleSurface`), and
     /// the one carried heard until the next named surface binds one (`carryAudible`, #2793).
@@ -320,9 +321,8 @@ public final class VideoPlaybackController {
         self.capacity = capacity
         self.byteCache = byteCache
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .moviePlayback)
-        // A volume key turned the feed's sound on (#1931) — heard through the
-        // silent switch once the key's ringer read says silent (#2185) — until
-        // the phone is put on silent again.
+        followFloor()
+        // A volume key turned the feed's sound on (#1931, #2185), until silent again.
         feedSoundObservers = [
             FeedSoundSession.didTurnOn, FeedSoundSession.didNeedPlayThrough, FeedSoundSession.didTurnOff,
         ].map { name in

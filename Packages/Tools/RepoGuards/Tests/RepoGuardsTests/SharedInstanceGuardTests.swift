@@ -66,6 +66,8 @@ struct SharedInstanceGuardTests {
     /// `shared` instances allowed on purpose: a process-wide resource with no
     /// viewer state. Path → why it is shared.
     static let processWide: [String: String] = [
+        "Packages/Kit/CoreModels/Sources/CoreModels/AudioFocus.swift":
+            "who holds the phone's one speaker: every player asks the same owner, no viewer state; tests make their own (#3173)",
         "Packages/Core/DesignSystem/Sources/DesignSystem/Formatting/MinuteClock.swift":
             "the device's minute clock that keeps every shown age and day pill alive: the same minute for every viewer, no viewer state; tests make their own (#3028)",
         "Packages/Features/Maps/Sources/Maps/Canvas/Mapbox/Faces/MapFacesShaders.swift":

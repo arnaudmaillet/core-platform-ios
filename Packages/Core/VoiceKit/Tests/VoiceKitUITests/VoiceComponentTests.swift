@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import DesignSystem
 import Testing
 import UIKit
@@ -42,7 +43,7 @@ struct VoiceComponentTests {
             let engine = Engine()
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center)
+        }, defaults: defaults, notifications: center, focus: AudioFocus())
         return VoicePlaybackHub(player: player, notifications: center)
     }
 
