@@ -737,14 +737,19 @@ extension MainTabCoordinator {
 // MARK: - AppNavigating
 
 extension MainTabCoordinator: AppNavigating {
-    var activeNavigationController: UINavigationController? {
-        // Resolve through the presented chain (profile sheet, snap feed, compose)
-        // so a route fired from a presented surface lands *on* that surface,
-        // not invisibly under it on the covered tab stack.
+    var frontmostScreen: UIViewController? {
         var top: UIViewController = tabBarController
         while let presented = top.presentedViewController, !presented.isBeingDismissed {
             top = presented
         }
+        return top
+    }
+
+    var activeNavigationController: UINavigationController? {
+        // Resolve through the presented chain (profile sheet, snap feed, compose)
+        // so a route fired from a presented surface lands *on* that surface,
+        // not invisibly under it on the covered tab stack.
+        guard let top = frontmostScreen else { return nil }
         if top === tabBarController {
             return tabBarController.selectedViewController as? UINavigationController
         }

@@ -21,12 +21,10 @@ public enum SnapCommentsLayout {
     ///
     /// ⚠️ AND THEN THE ROW'S OWN INSET WENT TOO, so this carries it now.
     ///
-    /// 4pt was right while the caption was the gallery card's content, which
-    /// brought a 16pt `captionTopInset` of its own. The caption is a comment
-    /// row now (see `CaptionBubbleCell`), and comment rows sit flush — nothing
-    /// below this number holds the first row off the blur band any more, so the
-    /// caption arrived tight against the chrome. Reported as wanting air above
-    /// it, which is exactly what was subtracted.
+    /// 4pt was right while the caption brought a 16pt `captionTopInset` of its
+    /// own. The post's card sits flush in its row (`TextPageCardCell`, #3174),
+    /// as the comment rows do — nothing below this number holds the first row
+    /// off the blur band, and it arrived tight against the chrome without it.
     public static let streamTopBreath: CGFloat = Spacing.lg
 
     /// The stream's entrance scale: the whole comments layer EXPANDS into

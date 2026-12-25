@@ -2,6 +2,7 @@ import CoreModels
 import CoreStorage
 import MediaCore
 import MediaCoreFixtures
+import PostGrid
 import Testing
 import UIKit
 @testable import Feed
@@ -117,12 +118,12 @@ struct TextPageShowcaseTests {
         #expect(controller.recent.toolbarState.moreCount == 0)
         // The post above its comments, never alone over a blank page.
         let stream = controller.recent.collectionView
-        let caption = try #require(stream.visibleCells.first { $0 is CaptionBubbleCell })
+        let caption = try #require(stream.visibleCells.first { $0 is TextPageCardCell })
         let rows = stream.visibleCells.filter { PostDetailViewController.commentRow(in: $0) != nil }
         #expect(rows.count == 2)
         #expect(rows.allSatisfy { $0.frame.minY > caption.frame.minY }, "a comment stands above the post")
         if showcase {
-            #expect((caption as? CaptionBubbleCell)?.debugEmbedView != nil, "the showcase lost its card")
+            #expect(controller.recent.captionCardPost()?.post.embed == embed, "the showcase lost its card")
         }
     }
 

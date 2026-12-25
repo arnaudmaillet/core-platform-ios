@@ -368,7 +368,7 @@ struct SnapReactionRailTests {
                 reactionCount: 3, commentCount: 2
             )
             cell.configure(with: post, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
-            try #require(feed.textCaptionCard(for: PostID("t"))).bind(cell.card)
+            feed.captionCard(for: PostID("t")).bind(cell.card)
             feed.view.addSubview(cell)
             cell.layoutIfNeeded()
             let hold = try #require(cell.card.onLikeHold, "the card's ♥ has no long press")

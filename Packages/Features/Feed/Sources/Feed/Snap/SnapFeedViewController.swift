@@ -390,14 +390,7 @@ final class SnapFeedViewController: UIViewController {
         self.savedSounds = savedSounds
         super.init(nibName: nil, bundle: nil)
         savedObservation = entities.observePosts { [weak self] change in
-            guard let self, let id = self.toolbarComposer.bookmarkGlyphPostID, change.contains(id) else { return }
-            // The post's counts move here too (a realtime tick): only a
-            // changed save re-draws.
-            let saved = self.bookmarks.isSaved(id.rawValue)
-            guard SnapToolbarComposer.bookmarkSymbol(saved: saved) != self.toolbarComposer.drawnBookmarkSymbol else {
-                return
-            }
-            self.toolbarComposer.refreshBookmarkGlyph(for: id)
+            self?.savedFactsChanged(change.contains)
         }
         // Every pill showing an author — the page's rows and the bar's —
         // through one binding (#1972).
@@ -1744,14 +1737,6 @@ final class SnapFeedViewController: UIViewController {
         if hostedByPage {
             setSoundShowsReturn(shares && detail.showsScrollAwayReturn, down: detail.scrollAwayReturnsDown, for: id)
         }
-    }
-
-    /// The open comments panel showing `id`: the engagement's, or the
-    /// incoming page's preview.
-    private func commentsPanel(for id: PostID) -> PostDetailViewController? {
-        [commentsContentVC, previewRestingVC].lazy
-            .compactMap { $0 as? PostDetailViewController }
-            .first { $0.postID == id }
     }
 
     /// The way back on every visible page showing `id` (#1929).

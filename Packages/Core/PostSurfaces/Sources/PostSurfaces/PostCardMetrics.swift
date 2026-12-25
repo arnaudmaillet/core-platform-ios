@@ -6,12 +6,8 @@
 /// keeps a seeded page from claiming a post has no likes when nobody has said
 /// how many it has.
 ///
-/// It outlived the view it was declared beside. `PostCaptionRowView` drew a
-/// text post's caption as the gallery card's flat content — no bubble, no
-/// avatar — and was deleted when the caption row stopped having two faces (see
-/// `CaptionBubbleCell`). The type stays because the GRID's own line still needs
-/// it, and because the opener still hands its counts to a page that has only
-/// one of them to show.
+/// The grid's own line, and what an opener hands to a page so its card counts
+/// from the first frame (`PostDetailViewController.seedCaption`).
 public struct PostCardMetrics: Equatable, Sendable {
     public let reactions: Int64?
     public let comments: Int64?

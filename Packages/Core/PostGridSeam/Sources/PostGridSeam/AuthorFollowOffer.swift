@@ -48,8 +48,8 @@ public enum AuthorFollowOffer: Equatable, Sendable {
     /// `AuthorContextLine.requested`), withdrawn from the profile (the owner,
     /// 2026-12-19: « on va juste mettre le bouton follow et le faire
     /// disparaître (plus d'état) et on va mettre le label requested en
-    /// dessous du username »). A host with no such line (a text page's
-    /// caption row, `.offer`) keeps its Requested button.
+    /// dessous du username »). A host with no such line (`.offer`)
+    /// keeps its Requested button.
     public func showsButton(wording: Wording) -> Bool {
         wording == .follow ? (self == .follow || self == .followBack) : showsButton
     }

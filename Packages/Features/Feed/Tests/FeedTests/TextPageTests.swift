@@ -167,16 +167,10 @@ struct TextPageTests {
 
     // MARK: - The card
 
-    @Test func theCardIsAskedOnlyOnATextPage() {
-        let feed = makeFeed([text("a"), media("b")])
-        #expect(feed.textCaptionCard(for: PostID("a")) != nil, "a text page draws no card")
-        #expect(feed.textCaptionCard(for: PostID("b")) == nil, "a media page draws the card")
-        withExtendedLifetime(feed) {}
-    }
-
-    /// The panel the screen mounts is dressed for its page: the card on a
-    /// text page, the caption row on a media one.
-    @Test func thePanelWearsTheCardOnlyOnATextPage() {
+    /// ⚠️ ONE CARD WHEREVER A POST'S COMMENTS ARE LISTED (#3174): the panel of
+    /// a media page's sheet is wired as a text page's is. Only the text page's
+    /// hidden stream holds its work.
+    @Test func everyPanelWearsTheCard() {
         let feed = makeFeed([text("a"), media("b")])
         let posts = Posts()
         func panel(_ id: String) -> PostDetailViewController {
@@ -184,29 +178,29 @@ struct TextPageTests {
                 viewModel: PostDetailViewModel(postID: PostID(id), repository: posts),
                 imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher())
             )
-            feed.applyTextPageCard(to: panel, for: PostID(id))
+            feed.applyCaptionCard(to: panel, for: PostID(id))
             return panel
         }
-        #expect(panel("a").captionCard != nil, "a text page's panel draws its caption row")
-        #expect(panel("b").captionCard == nil, "a media page's panel draws the card")
+        #expect(panel("a").captionCard?.standsOnTextPage == true)
+        #expect(panel("b").captionCard?.standsOnTextPage == false, "a media page's panel has no card, or a text page's")
         withExtendedLifetime(feed) {}
     }
 
-    private func boundCard(_ feed: SnapFeedViewController, id: String) throws -> PostGridListRowCell {
+    private func boundCard(_ feed: SnapFeedViewController, id: String) -> PostGridListRowCell {
         let cell = TextPageCardCell(frame: CGRect(x: 0, y: 0, width: 358, height: 200))
         let post = GalleryPost(
             id: PostID(id), kind: .text, isRepost: false, thumbnailURL: nil, caption: "words", publishedAtMS: 0,
             authorID: ProfileID("x"), authorName: "X", authorHandle: "x", reactionCount: 3, commentCount: 2
         )
         cell.configure(with: post, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
-        try #require(feed.textCaptionCard(for: PostID(id))).bind(cell.card)
+        feed.captionCard(for: PostID(id)).bind(cell.card)
         return cell.card
     }
 
     @Test func theCardsShareAndStarAreThePages() throws {
         let feed = makeFeed([text("a"), media("b")])
         try settle(feed, on: 0)
-        let card = try boundCard(feed, id: "a")
+        let card = boundCard(feed, id: "a")
         #expect(card.authorBandModel?.showsIdentity == true, "the card does not name its author")
         let share = try #require(card.onShareTapped, "the card draws no share")
         share()

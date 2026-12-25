@@ -56,6 +56,22 @@ public extension GalleryPost {
         allowsSaving = entry.post.allowsSaving
     }
 
+    /// The same post without its media (#3174): who, when, its words and its
+    /// counts — the card at the head of its comments, whose media is on
+    /// screen above them already. A text post is itself.
+    func withoutMedia() -> GalleryPost {
+        guard kind != .text else { return self }
+        var words = GalleryPost(
+            id: id, kind: .text, isRepost: isRepost, pages: [], caption: caption, publishedAtMS: publishedAtMS,
+            authorID: authorID, authorName: authorName, authorHandle: authorHandle, authorAvatarURL: authorAvatarURL,
+            reactionCount: reactionCount, commentCount: commentCount
+        )
+        words.voice = voice
+        words.embed = embed
+        words.allowsSaving = allowsSaving
+        return words
+    }
+
     /// A post its author has just published (#3108): nobody has liked it or
     /// commented on it yet, and the tile says 0 until the real numbers come.
     init(published entry: FeedEntry) {

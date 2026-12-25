@@ -335,7 +335,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
             let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
             MainActor.assumeIsolated {
                 self?.isKeyboardHiding = false
-                self?.keyboardRestTop = frame?.minY
+                self?.keyboardRestTop = self?.content.isCovered == true ? nil : frame?.minY
             }
         })
         keyboardObservers.add(center.addObserver(
@@ -388,7 +388,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
     /// The keyboard is going: the drag's translation is let go in the same
     /// animation as UIKit's own lowering of the sheet, so the two land as one.
     private func keyboardWillHide(duration: TimeInterval) {
-        isKeyboardHiding = true
+        isKeyboardHiding = keyboardRestTop != nil || !content.isCovered
         guard let container = sheet.presentationController?.containerView,
               container.transform != .identity else { return }
         UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState]) {
@@ -1649,6 +1649,8 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     var onDismissed: (() -> Void)?
     /// The bar's ✕.
     var onClose: (() -> Void)?
+    /// What a route waits for (`RouteYieldingScreen`), run once the session ends.
+    var routeOnceClosed: (@MainActor () -> Void)?
     private lazy var closeItem = BarItems.icon(
         id: Self.closeItemID, image: AppSymbol.closeMark.image(role: .control), label: "Close comments"
     ) { [weak self] in self?.onClose?() }
@@ -1682,8 +1684,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
         // A SHORT THREAD IN A FIXED SHEET (#2195): the sheet keeps its
         // shape's height, so one or two comments leave room in it — Popular
         // from the top, Recent from the bottom, as everywhere the panel is
-        // (`CommentStreamResting`). Until #2195 the sheet was fitted to its
-        // stream and Recent's anchor was turned off.
+        // (`CommentStreamResting`).
         // A stream held whole leaves a drag on it to the sheet.
         detail.letSheetTakeShortStreams()
         // ONE PANEL, ONE CONTRACT (#2298): Popular is the threads that fit
@@ -1829,10 +1830,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     }()
 
     private func setShielded(_ shielded: Bool) {
-        guard shielded else {
-            shield.removeFromSuperview()
-            return
-        }
+        guard shielded else { return shield.removeFromSuperview() }
         guard let window = view.window, let detail = panel as? PostDetailViewController else { return }
         shield.passThrough = detail.composeBar
         shield.frame = window.bounds
@@ -1930,7 +1928,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     /// A keyboard coming up or changing: the panel's height for it. One going
     /// away (its frame off the screen) is `keyboardWillHide`'s.
     private func keyboardWillMove(to frame: CGRect?) {
-        guard let frame, let window = view.window, frame.minY < window.screen.bounds.maxY else { return }
+        guard !isCovered, let frame, let window = view.window, frame.minY < window.screen.bounds.maxY else { return }
         setKeyboardUp(true)
         if editsDetached { return }
         guard let panelHeight, restingHeight > 0 else { return }

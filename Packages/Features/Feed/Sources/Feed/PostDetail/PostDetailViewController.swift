@@ -164,12 +164,10 @@ final class PostDetailViewController: UIViewController {
         return max(known, held)
     }
 
-    /// A TEXT POST'S PAGE DRAWS ITS CAPTION ROW AS THE POST'S CARD (#2704,
-    /// the owner 2026-12-04): set by the screen hosting the panel, on a text
-    /// page only. The card names the author and holds the post's actions, so
-    /// the caption row's author binding went with the old page. Nil (a media
-    /// page's sheet, a pushed post): the caption row. Set once the row is on
-    /// screen, the row is drawn again as the card.
+    /// What the controls of the post's card do (#2704, #3174): set by the
+    /// screen hosting the panel, wherever its comments are listed. Nil: the
+    /// card with nothing wired (a draft, which has no card, or a test). Set
+    /// once the row is on screen, its card is bound at once.
     var captionCard: TextPageCaptionCard? {
         didSet {
             guard isViewLoaded else { return }
@@ -290,7 +288,7 @@ final class PostDetailViewController: UIViewController {
     /// land its caption ON did not exist while the card was in the air, so the
     /// flight had no target and the caption appeared as a second one when the
     /// post arrived.
-    var seededCaption: (text: String, timestamp: String)?
+    var seededCaption: (text: String, timestamp: String, publishedAt: Date?)?
     /// The seeded caption's voice (#2207): a voice post's row opens speaking.
     var seededVoice: PostVoice?
     /// The seeded caption's card (#2216): a showcase's row opens with it, its
@@ -299,16 +297,16 @@ final class PostDetailViewController: UIViewController {
     /// The post's comment count from the opener, before the fetch: the
     /// stream draws no more bones than that — none for zero (#1773).
     var knownCommentCount: Int64?
-    /// The caption row's face and metric line, from the surface that opened
-    /// this page. Survives hydration: a `FeedEntry` knows the format but not
-    /// the view or comment counts, so the seed stays the source for the line
-    /// (see `CaptionBubbleCell.configure`).
+    /// The post's counts, from the surface that opened this page. Survives
+    /// hydration: a `FeedEntry` knows neither the view nor the comment counts.
     var seededCardMetrics: PostCardMetrics?
-    /// The author the opener handed over, so a seeded row wears its NAME and
-    /// its avatar from frame one rather than an empty disc and a blank header
-    /// until the fetch lands. The row names its author now (it is shaped like a
-    /// comment), so the name is as load-bearing as the picture.
-    var seededAuthor: (name: String, monogram: String, avatarURL: URL?)?
+    /// The author the opener handed over, so a seeded card wears its name, its
+    /// handle and its avatar from frame one rather than an empty disc and a
+    /// blank header until the fetch lands.
+    var seededAuthor: (id: ProfileID?, name: String, handle: String?, avatarURL: URL?)?
+    /// Whether the reader unfolded the post's words in the comments sheet
+    /// (#3174); a text page's is its lock's.
+    var unfoldsSheetPost = false
     /// Parents whose full reply pool is shown (the "view more" seam's
     /// state). Per-screen, like scroll position.
     var expandedReplyParents: Set<String> = []
@@ -319,7 +317,7 @@ final class PostDetailViewController: UIViewController {
     /// The composer's boost, wired to the stakes it spends through (#2532).
     /// Built on first use; building it does nothing else.
     private(set) lazy var boost = PostDetailComposerBoost(host: self, stakes: stakes)
-    private let stakes: PostDetailStakes?
+    let stakes: PostDetailStakes?
 
     init(
         viewModel: PostDetailViewModel,
@@ -505,7 +503,7 @@ final class PostDetailViewController: UIViewController {
         // Popular's "See all n comments" says the post's count (#2298), and the card its 💬 (#2704).
         if cutsStreamsToRoom, isViewLoaded { popular.syncLinkRows() }
         syncTextPageToolbar()
-        if captionCard != nil { streams.forEach { $0.reconfigureCaption() } }
+        streams.forEach { $0.reconfigureCaption() }
         landOnUnseenIfPending()
     }
 
@@ -738,28 +736,16 @@ final class PostDetailViewController: UIViewController {
     private func configure(_ model: PostDetailDisplayModel) {
         // Retained for the caption row: the stream's first item renders from
         // this, and a re-render must not have to go back to the view model.
-        let hadCaption = latestPost?.hasCaption == true
-        let reworded = latestPost.map { $0.caption != model.caption } ?? false
+        let introducesCaption = latestPost == nil
         latestPost = model
-        for stream in streams where model.hasCaption != hadCaption || stream.hasAppliedStream {
-            // The apply that FIRST introduces the caption row lands without
-            // animation, even though the stream has been applied before.
-            //
-            // Diffable animates an insertion by fading the cell in, and the
-            // caption cell is a `UIVisualEffectView` — alpha on an effect
-            // view is unsupported and renders the material as a flat opaque
-            // grey for the fade's duration. That is the "bubble loads dark
-            // then flashes light" report: measured #8F8F8F → #A7A7A7 →
-            // #AEAEAE → #FCFCFC, an alpha ramp, while the glass logged
-            // `.light` at every step. The appearance was never wrong — the
-            // row was being faded in.
-            //
-            // Nor is there anything to animate from: the post's own content.
+        for stream in streams where introducesCaption || stream.hasAppliedStream {
+            // The apply that FIRST introduces the post's card lands without
+            // animation, even though the stream has been applied before: the
+            // card would fade in, and there is nothing to animate from. The
+            // same apply draws the row again, its words changed (#3108).
             stream.applyStream(animated: Self.animatesStreamApply(
-                hasAppliedStream: stream.hasAppliedStream,
-                introducesCaption: model.hasCaption && !hadCaption
+                hasAppliedStream: stream.hasAppliedStream, introducesCaption: introducesCaption
             ))
-            if reworded { stream.reconfigureCaption() } // Same row, new words (#3108).
         }
     }
 
@@ -781,10 +767,7 @@ final class PostDetailViewController: UIViewController {
 
     /// Re-renders the caption row when — and only when — its number changed.
     ///
-    /// Reconfigure, never reload: the row is a `UIVisualEffectView`, and a
-    /// diffable reload fades a cell in, which renders a glass material as flat
-    /// opaque grey for the fade's duration (the "bubble loads dark then flashes
-    /// light" report).
+    /// Reconfigure, never reload: a diffable reload fades the row in again.
     private func setCaptionLikeCount(_ count: Int64?) {
         let before = captionLikeCount
         liveLikeCount = count
@@ -793,18 +776,6 @@ final class PostDetailViewController: UIViewController {
         streams.forEach { $0.reconfigureCaption() }
     }
 
-    /// Renders the caption row NOW, from what the opener already knows.
-    ///
-    /// The row is the stream's first item and it existed only once the POST had
-    /// loaded — a network round trip after the panel mounts — so a text page
-    /// opened from the feed showed its comments before its own caption, and the
-    /// caption dropped in afterwards. The feed already holds the caption and
-    /// the timestamp, so it hands them over at mount and the real post replaces
-    /// the row later with the same text, moving nothing.
-    /// The AUTHOR and the counts come from the opener, because only it has
-    /// them: the row is an avatar beside a bubble whatever the post is made of,
-    /// and a `FeedEntry` carries a like count and neither a view nor a comment
-    /// count — so a hydrated model knows less than the grid that opened this.
     /// The post's comment count as the opener knows it (#1773): the
     /// skeleton stream draws no more bones than that, and none for zero.
     func seedCommentCount(_ count: Int64?) {
@@ -827,22 +798,29 @@ final class PostDetailViewController: UIViewController {
     var debugSkeletonRowCount: Int { stream.debugSkeletonRowCount }
     #endif
 
+    /// Draws the post's card NOW, from what the opener already knows: the
+    /// post loads a round trip after the panel mounts, and its card, dropped
+    /// in then, pushed the comments down. The loaded post replaces the row
+    /// with the same words and the same author, moving nothing. The counts
+    /// stay the opener's: a `FeedEntry` knows neither views nor comments.
     func seedCaption(
         _ text: String,
         timestamp: String,
+        publishedAt: Date? = nil,
+        authorID: ProfileID? = nil,
         authorName: String = "",
-        monogram: String = "",
+        authorHandle: String? = nil,
         avatarURL: URL? = nil,
         metrics: PostCardMetrics? = nil,
         voice: PostVoice? = nil,
         embed: PostEmbed? = nil
     ) {
-        // A voice alone is a caption too (#2207), and so is a card (#2216).
-        guard !text.isEmpty || voice != nil || embed != nil, latestPost == nil else { return }
-        seededCaption = (text, timestamp)
+        // A post with no words has its card too (#3174).
+        guard latestPost == nil else { return }
+        seededCaption = (text, timestamp, publishedAt)
         seededVoice = voice
         seededEmbed = embed
-        seededAuthor = (authorName, monogram, avatarURL)
+        seededAuthor = (authorID, authorName, authorHandle, avatarURL)
         seededCardMetrics = metrics
         loadViewIfNeeded()
         pushComposerLikeCount()

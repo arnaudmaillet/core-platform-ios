@@ -23,8 +23,6 @@ struct PersonOpeningGuardTests {
             "a History row's author",
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/SnapAuthorIdentityView.swift":
             "the full-screen post's author pill, a conversation's correspondent",
-        "Packages/Core/ThreadKit/Sources/ThreadKit/CommentRowView.swift":
-            "a text page's caption face",
     ]
 
     /// Shapes the removal retired (#2594): the card's route and sheet, its

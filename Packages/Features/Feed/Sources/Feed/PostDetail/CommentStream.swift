@@ -45,7 +45,7 @@ private final class StreamSectionPolicy: @unchecked Sendable {
     }
 }
 enum StreamItem: Hashable {
-    /// The post's caption, as the list's first row — a message bubble in
+    /// The post, as the list's first row — its card (`TextPageCardCell`) in
     /// the thread rather than a fixed header above it.
     case caption
     case emptyState
@@ -110,8 +110,6 @@ final class CommentStream: NSObject {
     private typealias EmptyPageCopy = PostDetailViewController.EmptyPageCopy
     private var keyboardLift: CGFloat { host.keyboardLift }
     private var composerTracksKeyboard: Bool { host.composerTracksKeyboard }
-    private var captionLikeCount: Int64? { host.captionLikeCount }
-    private var seededCaption: (text: String, timestamp: String)? { host.seededCaption }
     /// The seeded caption's voice (#2207), when voice posts are drawn.
     private var seededVoice: PostVoice? { host.seededVoice }
     /// The seeded caption's card (#2216), when showcases are drawn.
@@ -120,7 +118,6 @@ final class CommentStream: NSObject {
     /// showcase's stream is any text post's: its card in the caption row,
     /// its comments under it (#3116).
     private var latestEmbed: PostEmbed? { PostEmbeds.shown(latestPost?.embed) }
-    private var seededAuthor: (name: String, monogram: String, avatarURL: URL?)? { host.seededAuthor }
     private var knownCommentCount: Int64? { host.knownCommentCount }
     private var expandedReplyParents: Set<String> {
         get { host.expandedReplyParents }
@@ -215,15 +212,12 @@ final class CommentStream: NSObject {
 
     #if DEBUG
     /// The room Popular's cut is measured against (#2298). Tests.
-    var debugCutRoom: CGFloat { popularRoom }
+    var debugCutRoom: CGFloat { cutRoom }
     #endif
 
     /// The caption row's closing line changed: re-rendered in place.
     ///
-    /// Reconfigure, never reload: the row is a `UIVisualEffectView`, and a
-    /// diffable reload fades a cell in, which renders a glass material as flat
-    /// opaque grey for the fade's duration (the "bubble loads dark then flashes
-    /// light" report).
+    /// Reconfigure, never reload: a diffable reload fades the row in again.
     func reconfigureCaption() {
         guard streamDataSource != nil else { return }
         var snapshot = streamDataSource.snapshot()
@@ -1065,33 +1059,6 @@ final class CommentStream: NSObject {
             // What the cell was actually given — see `applyStream`.
             self?.renderedEmptyPageFit = fit
         }
-        let captionCell = UICollectionView.CellRegistration<CaptionBubbleCell, StreamItem> {
-            [weak self] cell, _, _ in
-            guard let self else { return }
-            if let post = self.latestPost {
-                cell.configure(
-                    with: post,
-                    imagePipeline: self.imagePipeline,
-                    likeCount: self.captionLikeCount
-                )
-            } else if let seed = self.seededCaption {
-                cell.configureSeed(
-                    caption: seed.text,
-                    timestamp: seed.timestamp,
-                    authorName: self.seededAuthor?.name ?? "",
-                    monogram: self.seededAuthor?.monogram ?? "",
-                    avatarURL: self.seededAuthor?.avatarURL,
-                    likeCount: self.captionLikeCount,
-                    imagePipeline: self.imagePipeline,
-                    voice: self.seededVoice,
-                    postID: self.viewModel.postID,
-                    embed: self.seededEmbed
-                )
-            } else {
-                return
-            }
-            cell.onAvatarTap = { [weak self] in self?.viewModel.didTapAuthor() }
-        }
         let captionCardCell = makeCaptionCardRegistration()
         // The rows that lead further into the panel (#2298): Popular's
         // "See all", Recent's "Earlier comments".
@@ -1107,10 +1074,8 @@ final class CommentStream: NSObject {
             collectionView: collectionView
         ) { [weak self] collectionView, indexPath, item in
             switch item {
-            case .caption where self?.drawsCaptionCard == true:
-                return collectionView.dequeueConfiguredReusableCell(using: captionCardCell, for: indexPath, item: item)
             case .caption:
-                return collectionView.dequeueConfiguredReusableCell(using: captionCell, for: indexPath, item: item)
+                return collectionView.dequeueConfiguredReusableCell(using: captionCardCell, for: indexPath, item: item)
             case .emptyState:
                 return collectionView.dequeueConfiguredReusableCell(using: emptyPageCell, for: indexPath, item: item)
             case .skeletonPlaceholder(let index):
@@ -1230,13 +1195,13 @@ final class CommentStream: NSObject {
 
     private func streamItems() -> [StreamItem] {
         var items: [StreamItem] = []
-        // The caption leads the stream — item #0, above the skeletons as well
+        // The post leads the stream — item #0, above the skeletons as well
         // as above the comments, so it is on screen from the first frame and
-        // never pops in behind a shimmer.
+        // never pops in behind a shimmer. With no words too (#3174).
         //
         // Recent's caption is the oldest message (#2007): at the top of the
         // history once there is nothing older to load.
-        if latestPost?.showsCaptionRow == true || seededCaption != nil,
+        if latestPost != nil || host.seededCaption != nil,
            kind == .popular || !viewModel.hasOlderComments {
             items.append(.caption)
         }
@@ -1349,7 +1314,7 @@ final class CommentStream: NSObject {
     /// its section's insets taken off — and the composer's own growth at this
     /// text size, which the engaged bottom inset, set at the default size
     /// (`engagedFooterClearance`), leaves out.
-    private var popularRoom: CGFloat {
+    var cutRoom: CGFloat {
         let width = streamRowWidth
         let category = traitCollection.preferredContentSizeCategory
         if let kept = keptCutRoom, abs(kept.width - width) < 0.5, kept.category == category { return kept.room }
@@ -1359,6 +1324,9 @@ final class CommentStream: NSObject {
         return room
     }
 
+    /// The fold the card was last drawn with (`refitCaptionFold`).
+    var appliedCaptionFold: (limit: CGFloat, unfolded: Bool)?
+
     /// What the last cut was decided in; nil when it showed everything for
     /// want of a room to measure.
     private var appliedCut: (room: CGFloat, width: CGFloat, category: UIContentSizeCategory)?
@@ -1366,8 +1334,9 @@ final class CommentStream: NSObject {
     /// Popular cut again when its room changed since the last cut, or is known
     /// at last (#2298). Cheap when nothing has: the host asks on every layout pass.
     func refitCut() {
+        refitCaptionFold()
         guard cutsToRoom, kind == .popular, hasAppliedStream, commentsLoaded, !latestComments.isEmpty else { return }
-        let room = popularRoom
+        let room = cutRoom
         let width = streamRowWidth
         guard room > 0, width > 0 else { return }
         let category = traitCollection.preferredContentSizeCategory
@@ -1386,7 +1355,7 @@ final class CommentStream: NSObject {
     /// page's end, under the toolbar (`PopularCommentsCut.threads(reaching:)`),
     /// and the toolbar appends.
     private func cutPopular(_ comments: [StreamItem], ordered: [CommentDisplayModel], lead: [StreamItem]) -> [StreamItem] {
-        let room = popularRoom
+        let room = cutRoom
         let width = streamRowWidth
         guard room > 0, width > 0 else {
             // No room to measure against yet: everything, cut once it is
@@ -1539,7 +1508,7 @@ final class CommentStream: NSObject {
             // Typed parts, not one chain: Xcode 26 gives up on a long one.
             let shownEmbed: PostEmbed? = latestEmbed ?? seededEmbed
             let card: String = shownEmbed.map { "\u{1}embed\($0.hashValue)" } ?? ""
-            let words: String = latestPost?.caption ?? seededCaption?.text ?? ""
+            let words: String = latestPost?.caption ?? host.seededCaption?.text ?? ""
             let voiceKey: String = speaks ? "\u{1}voice" : ""
             let caption = words + voiceKey + card + captionFoldKey
             if let known = captionHeight, known.caption == caption { return known.height }
@@ -1620,7 +1589,7 @@ final class CommentStream: NSObject {
         let shown = Set(streamDataSource.snapshot().itemIdentifiers)
         // The link rows keep their identity while what they say moves — the
         // count still to load, the post's count (#2298) — and so does the card, the seed then the post (#2704).
-        let stale = (reconfiguring + [.seeAll, .earlier] + (drawsCaptionCard ? [.caption] : [])).filter { shown.contains($0) && snapshot.indexOfItem($0) != nil }
+        let stale = (reconfiguring + [.seeAll, .earlier, .caption]).filter { shown.contains($0) && snapshot.indexOfItem($0) != nil }
         if !stale.isEmpty { snapshot.reconfigureItems(stale) }
         if streamPolicy.update(sections.map(\.section)) {
             collectionView.collectionViewLayout.invalidateLayout()
@@ -1725,7 +1694,7 @@ final class CommentStream: NSObject {
     ///
     /// This is for width CHANGES only. It used to also run once after the
     /// first apply, papering over rows that measured against an unsettled
-    /// width; `CaptionBubbleCell.preferredLayoutAttributesFitting` measures
+    /// width; `TextPageCardCell.preferredLayoutAttributesFitting` measures
     /// against the authoritative width now, so there is nothing left to
     /// paper over.
     private func remeasureStream() {
@@ -1770,7 +1739,7 @@ final class CommentStream: NSObject {
     /// the space a reader sees as empty (see `emptyPageBlockOffset`).
     ///
     /// The caption row is measured here rather than waited for. It is the
-    /// only other row in this stream, and a throwaway `CaptionBubbleCell`
+    /// only other row in this stream, and a throwaway `TextPageCardCell`
     /// answers for it exactly — same cell class, same width, same sizing
     /// path the layout itself would take. Measuring costs one offscreen
     /// layout pass per empty-state configuration; NOT measuring costs a
@@ -1944,53 +1913,8 @@ final class CommentStream: NSObject {
         )
     }
 
-    /// The caption row's height at `width`, or 0 when this stream has no
-    /// caption row. Sized through the real cell so the answer cannot drift
-    /// from what the layout will produce.
-    private func captionRowHeight(width: CGFloat) -> CGFloat {
-        guard width > 0 else { return 0 }
-        if let card = captionCardRowHeight(width: width) { return card }
-        let sizingCell = captionSizingCell
-        // The SAME count the real row gets: this cell exists to answer how tall
-        // the caption row will be, and a closing line it was not given is a
-        // line of height it does not reserve.
-        if let post = latestPost {
-            guard post.showsCaptionRow else { return 0 }
-            sizingCell.configure(with: post, imagePipeline: nil, likeCount: captionLikeCount)
-        } else if let seed = seededCaption {
-            // A SEEDED caption is on screen too — the row the opener handed
-            // over before the post loaded — and it takes the same room.
-            // Reserving nothing for it made a zero-comment page's empty block
-            // too tall by exactly that row, and the page scrolled.
-            sizingCell.configureSeed(
-                caption: seed.text,
-                timestamp: seed.timestamp,
-                authorName: seededAuthor?.name ?? "",
-                monogram: seededAuthor?.monogram ?? "",
-                avatarURL: nil,
-                likeCount: captionLikeCount,
-                imagePipeline: nil,
-                voice: seededVoice,
-                postID: viewModel.postID,
-                embed: seededEmbed
-            )
-        } else {
-            return 0
-        }
-        sizingCell.bounds.size.width = width
-        sizingCell.contentView.setNeedsLayout()
-        sizingCell.contentView.layoutIfNeeded()
-        return ceil(sizingCell.contentView.systemLayoutSizeFitting(
-            CGSize(width: width, height: 0),
-            withHorizontalFittingPriority: .required,
-            verticalFittingPriority: .fittingSizeLevel
-        ).height)
-    }
-
-    /// Offscreen, never in the hierarchy — it exists to be measured. Held
-    /// rather than rebuilt so a re-fit costs a layout pass, not a view tree.
-    private lazy var captionSizingCell = CaptionBubbleCell()
-    /// The text page's card, offscreen, for `captionCardRowHeight` (#2844).
+    /// The post's card, offscreen, for `captionRowHeight` (#2844): held rather
+    /// than rebuilt, so a re-fit costs a layout pass, not a view tree.
     lazy var cardSizingCell = TextPageCardCell(frame: CGRect(x: 0, y: 0, width: 360, height: 200))
 
     func lastDayGoneUnderTheTop() -> Date? {

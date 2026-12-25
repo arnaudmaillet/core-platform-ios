@@ -11,6 +11,11 @@ protocol AppNavigating: AnyObject {
     /// rule), and the presenter for modal routes.
     var activeNavigationController: UINavigationController? { get }
 
+    /// The screen in front: the top of the presentation chain, or the tab bar.
+    /// It may hold no stack (a sheet of its own), when
+    /// `activeNavigationController` is nil.
+    var frontmostScreen: UIViewController? { get }
+
     /// Switches the selected tab (a no-op if already selected).
     func selectTab(_ tab: AppTab)
 

@@ -3,9 +3,27 @@ import PostGrid
 import PostSurfaces
 import UIKit
 
-/// The viewer's own post in the reader (#3112): what moderation imposes on it,
-/// on the page and, for a text post, on its card.
+/// What the store says of a post in the reader, drawn wherever it stands: its
+/// page, and its card over its comments (a text page's or the sheet's,
+/// #3174). The viewer's own (#3112): what moderation imposes on it.
 extension SnapFeedViewController {
+    /// Posts changed: the bar's star and the card's follow the saved fact.
+    func savedFactsChanged(_ changed: (PostID) -> Bool) {
+        if let id = commentsSheet?.postID ?? commentsEngagedID, changed(id) {
+            let saved = bookmarks.isSaved(id.rawValue)
+            for stream in commentsPanel(for: id)?.streams ?? [] {
+                guard let card = stream.captionCardOnScreen, card.isBookmarked != saved else { continue }
+                card.isBookmarked = saved
+            }
+        }
+        guard let id = toolbarComposer.bookmarkGlyphPostID, changed(id) else { return }
+        // The post's counts move here too (a realtime tick): only a
+        // changed save re-draws.
+        let saved = bookmarks.isSaved(id.rawValue)
+        guard SnapToolbarComposer.bookmarkSymbol(saved: saved) != toolbarComposer.drawnBookmarkSymbol else { return }
+        toolbarComposer.refreshBookmarkGlyph(for: id)
+    }
+
     /// The store said something new of `id`: its count, or its standing (a
     /// fresher read, a decision reversed).
     func postEntityChanged(_ id: PostID) {
@@ -13,7 +31,7 @@ extension SnapFeedViewController {
         for case let cell as SnapFeedCell in collectionView.visibleCells where cell.representedPostID == id {
             showStanding(on: cell)
         }
-        guard isTextPage(id), let panel = textPagePanel(for: id) else { return }
+        guard let panel = commentsPanel(for: id) else { return }
         for stream in panel.streams {
             stream.captionCardOnScreen?.showStanding(viewModel.standing(of: id), of: id)
         }

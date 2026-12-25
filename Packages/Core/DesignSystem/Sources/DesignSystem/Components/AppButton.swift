@@ -42,8 +42,8 @@ open class AppButton: AppControl {
     public enum Size: CaseIterable, Sendable {
         /// A person row's Follow / Accept.
         case row
-        /// A control set in a line of words, as tall as the line's own type:
-        /// a text page's caption row's Follow (#2419), on its footnote line.
+        /// A control set in a line of words, as tall as the line's own type
+        /// (#2419).
         case compact
         /// The profile header's capsules.
         case header

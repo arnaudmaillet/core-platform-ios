@@ -15,7 +15,7 @@ enum ProfilePostLists {
     /// never a check per cell (`PostGridPage.offersAuthorFollow`).
     ///
     /// A text post's page opened from the profile is another page: its
-    /// caption row keeps its Follow (the owner, 2026-11-28).
+    /// card keeps its Follow (the owner, 2026-11-28).
     static func withoutAuthorFollow(_ make: @escaping ProfileGridPageFactory) -> ProfileGridPageFactory {
         { style, savesPosts in
             let page = make(style, savesPosts)

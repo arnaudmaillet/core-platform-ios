@@ -24,7 +24,7 @@ extension CommentRowView: TimeTicking {
     private func renderHeader(name: String, meta: String, spoken: String?, isHeld: Bool) {
         headerTextLabel.text = isHeld ? "\(name) · \(meta) · \(Self.heldMarker)" : "\(name) · \(meta)"
         headerTextLabel.accessibilityLabel = spoken.map { time in
-            [authorMark.spoken(name), time, isHeld ? Self.heldMarker : nil].compactMap(\.self).joined(separator: ", ")
+            [name, time, isHeld ? Self.heldMarker : nil].compactMap(\.self).joined(separator: ", ")
         }
     }
 }

@@ -3,22 +3,29 @@ import MediaCore
 import PostGrid
 import UIKit
 
-/// How a text post's page draws its post (#2704, the owner 2026-12-04): the
-/// stream's first row is the post's card from the post lists
-/// (`PostGridListRowCell`, the row the profile's Posts tab draws), not a copy
-/// of it, with a hairline under it. The card names the author, once: the
-/// page's bars carry neither the author nor the balance. Set by the screen
-/// hosting the panel, on a text page only: a media post's comments sheet
-/// keeps its caption row.
+/// How a post is drawn at the head of its comments (#2704, #3174, the owner
+/// 2026-12-04 and 2026-12-25): the stream's first row is the post's card from
+/// the post lists (`PostGridListRowCell`, the row the profile's Posts tab
+/// draws), not a copy of it, with a hairline under it — on a text page, in a
+/// media post's comments sheet and on a text post just published alike. No
+/// variant for one of them.
+///
+/// The card is always drawn; this is what the screen hosting the panel makes
+/// its controls do. Where things open, and which field 💬 focuses, are all
+/// that differs between hosts.
 @MainActor
 struct TextPageCaptionCard {
+    /// Whether the panel is a text post's page in its feed, whose hidden
+    /// stream holds its work until it is shown (`CommentStream+Hidden`).
+    var standsOnTextPage = false
     /// The screen's actions on the card: the like stakes, the star saves, the
     /// share opens the sheet, the comment count focuses the composer, the
     /// author's Follow and face (`SnapFeedViewController+TextPage`).
     let bind: (PostGridListRowCell) -> Void
 }
 
-/// The stream's row holding the post's card (#2704).
+/// The stream's row holding the post's card (#2704), wherever a post's
+/// comments are listed (#3174).
 ///
 /// The card stands where a list's row stands: the stream keeps a 16 pt
 /// margin, a list's row 4 pt (`PostGridListLayout.rowInset`) with its words
@@ -46,24 +53,29 @@ final class TextPageCardCell: UICollectionViewCell {
         contentView.addSubview(card)
         rule.backgroundColor = .separator
         rule.isUserInteractionEnabled = false
+        // UIKit scales a floating sheet (0.96 on a 17 Pro Max): a line of one
+        // pixel fell between two and was not drawn at all (#3174).
+        rule.layer.allowsEdgeAntialiasing = true
         contentView.addSubview(rule)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// A text page's cap on its post (#2844, `TextPagePostCap`): past
+    /// The cap on a post over its comments (#2844, `TextPagePostCap`): past
     /// `limit`, its words are cut on a whole line ending in "… See more",
     /// which unfolds them in place and calls `onUnfold`.
     struct Fold {
-        /// Half the page's room between the bar and the toolbar.
+        /// Half the comments' room: the page's between the bar and the
+        /// toolbar, the sheet's between its bar and its composer (#3174).
         var limit: CGFloat
-        /// The reader unfolded the post since arriving.
+        /// The reader unfolded the post since arriving (or since the sheet
+        /// opened).
         var unfolded: Bool
         var onUnfold: () -> Void
     }
 
-    /// The cap on the post; nil shows it whole (a page outside its feed).
+    /// The cap on the post; nil shows it whole (a text post just published).
     private var fold: Fold?
     /// The cap last decided, and what it was decided for.
     private struct DecidedCap {

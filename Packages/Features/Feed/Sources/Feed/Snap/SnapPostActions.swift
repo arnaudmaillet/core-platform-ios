@@ -12,8 +12,8 @@ import UIKit
 /// posts it holds, the picture pipeline, the send to someone, the people a
 /// post can be sent to, the toolbar's like and the posts no longer available.
 ///
-/// A view controller: the sheets, the report reasons and the toasts are
-/// presented from it.
+/// A view controller: the toasts are shown from it; the sheets and the report
+/// reasons open from its `postActionsScreen`.
 @MainActor
 protocol SnapPostActionsHost: UIViewController {
     var modelsByID: [PostID: FeedItemDisplayModel] { get }
@@ -34,6 +34,9 @@ protocol SnapPostActionsHost: UIViewController {
     var commentBell: SnapCommentBell { get }
     /// The reader's theme: a dark reader's sheets are dark (#2879).
     var readerTheme: SnapReaderTheme { get }
+    /// The screen the actions open over (#3174): the comments sheet while it
+    /// is up, else the feed's.
+    var postActionsScreen: UIViewController { get }
     /// The post's page on screen, if it has one: the picture in front (#3111).
     func snapCell(for id: PostID) -> SnapFeedCell?
 }
@@ -71,7 +74,8 @@ final class SnapPostActions {
     /// or, when Messages sends posts (`PostSharing`, #2719), the people and
     /// groups selected, sent in place.
     func presentShareSheet(for id: PostID) {
-        guard host.presentedViewController == nil, let model = host.modelsByID[id],
+        let screen = host.postActionsScreen
+        guard screen.presentedViewController == nil, let model = host.modelsByID[id],
               let link = AppRoute.postLink(id) else { return }
         #if DEBUG
         debugSharedPostIDs.append(id)
@@ -101,12 +105,13 @@ final class SnapPostActions {
         )
         sheet.onSystemShare = { [weak self] card, image in
             guard let self else { return }
+            let screen = host.postActionsScreen
             let activity = UIActivityViewController(
                 activityItems: [ShareItemSource(card: card, icon: image), image], applicationActivities: nil
             )
-            activity.popoverPresentationController?.sourceView = host.view
+            activity.popoverPresentationController?.sourceView = screen.view
             host.readerTheme.dress(activity)
-            host.present(activity, animated: true)
+            screen.present(activity, animated: true)
         }
         sheet.onSendToTarget = { [weak self] target, card in
             self?.host.viewModel.sendLink(card.url.absoluteString, to: target.id, stub: ProfileIdentityStub(
@@ -114,7 +119,7 @@ final class SnapPostActions {
             ))
         }
         host.readerTheme.dress(sheet)
-        host.present(sheet, animated: true)
+        screen.present(sheet, animated: true)
     }
 
     /// The sheet's send in place (#2719), when Messages sends posts: the
@@ -157,7 +162,7 @@ final class SnapPostActions {
         if let edit = editAction(for: id) { actions.append(edit) }
         if let model = host.modelsByID[id] {
             let page = host.snapCell(for: id)?.currentMediaPage ?? 0
-            actions += SnapPostSaving.actions(for: model, page: page, on: host)
+            actions += SnapPostSaving.actions(for: model, page: page, on: host.postActionsScreen)
         }
         // The author line's Follow never undoes itself (#2651) — Unfollow is
         // here, and on the profile.
@@ -191,7 +196,8 @@ final class SnapPostActions {
     private func commentNotificationsAction(for id: PostID) -> ShareSheetAction? {
         guard let model = host.modelsByID[id], model.mediaURL != nil,
               let row = PostCommentNotifications.menuRow(
-                  postID: id.rawValue, authorID: model.authorID.rawValue, store: host.commentBell.store, from: host.view
+                  postID: id.rawValue, authorID: model.authorID.rawValue, store: host.commentBell.store,
+                  from: host.postActionsScreen.view
               ),
               case .commentNotifications(let isOn, let perform) = row else { return nil }
         return ShareSheetAction(title: row.title, symbol: (isOn ? AppSymbol.bellSlash : .bell).rawValue) {
@@ -219,7 +225,10 @@ final class SnapPostActions {
     /// pretending.
     private func repostRequested() {
         // Over the sheet, which is still up.
-        Feedback.info("Reposting is coming soon", symbol: PostActionSymbol.repost, from: host.presentedViewController ?? host)
+        let screen = host.postActionsScreen
+        Feedback.info(
+            "Reposting is coming soon", symbol: PostActionSymbol.repost, from: screen.presentedViewController ?? screen
+        )
     }
 
     /// The posts the viewer has asked not to see again, for as long as this
@@ -254,8 +263,9 @@ final class SnapPostActions {
     }
 
     private func presentReportReasons(for id: PostID) {
+        let screen = host.postActionsScreen
         ReportReasonSheet.present(
-            from: host, subject: "this post", sourceView: host.view, style: host.readerTheme.presentedStyle
+            from: screen, subject: "this post", sourceView: screen.view, style: host.readerTheme.presentedStyle
         ) { [weak self] reason in
             self?.report(id, reason: reason)
         }

@@ -1,4 +1,5 @@
 import CoreModels
+import CoreNavigation
 import DesignSystem
 import PostGrid
 import PostSurfaces
@@ -191,7 +192,7 @@ extension SnapCommentsCoordinator {
             embed: PostEmbeds.shown(model.embed),
             // Dressed by the page's own binding: the same name, Follow and
             // actions as the panel's card.
-            bind: host.textCaptionCard(for: id)?.bind,
+            bind: host.captionCard(for: id).bind,
             streamBottom: PostDetailEngagedLayout.textPageStreamBottom(
                 bottomInset: safeArea.bottom, indicator: host.view.window?.safeAreaInsets.bottom ?? 0
             ),
@@ -203,10 +204,7 @@ extension SnapCommentsCoordinator {
         )
         return RestingCommentsPlaceholderView(
             model: model, imagePipeline: host.imagePipeline, safeAreaTop: safeArea.top,
-            heldComments: heldOpening(for: id, model: model),
-            // The card's author wears what the panel's will (#2300, #2603).
-            authorMark: host.followStore.mark(for: model.authorID),
-            textCard: card
+            heldComments: heldOpening(for: id, model: model), textCard: card
         )
     }
 
@@ -251,7 +249,7 @@ extension SnapCommentsCoordinator {
     /// the stages a staged one took on its own turns, in one.
     private func prepareRestingPanel(_ content: UIViewController, for id: PostID) {
         // Dressed before its first layout (#2704).
-        host.applyTextPageCard(to: content, for: id)
+        host.applyCaptionCard(to: content, for: id)
         seedCount(of: content, for: id)
         loadRestingPanel(content, for: id)
         joinRestingPanel(content, for: id)
@@ -392,7 +390,7 @@ extension SnapCommentsCoordinator: SnapRestingPanelStagingHost {
         host.applyRailSlot(to: content, hostedByPage: true)
         // Dressed before its first layout: a page built ahead wears its card
         // from its first frame (#2704).
-        host.applyTextPageCard(to: content, for: id)
+        host.applyCaptionCard(to: content, for: id)
         // ⚠️ IN THE TEXT PAGE'S THEME (the device's, or the dark reader's,
         // #2879), not `.unspecified`: with no parent yet, `.unspecified`
         // resolves against nothing, and the page would change theme in front
@@ -472,25 +470,48 @@ extension SnapCommentsCoordinator: SnapRestingPanelStagingHost {
         sweepParking()
     }
 
-    /// The caption the FEED already has, so the row exists before the post
-    /// fetch — the author with it, since the row is an avatar beside a
-    /// bubble for every post.
+    /// The comments sheet's panel, dressed for its post (#3174): its card
+    /// wired to the page and drawn from what the feed knows, so the sheet
+    /// rises on it at its final height.
+    func dressCommentsSheetPanel(_ content: UIViewController, for id: PostID) {
+        host.applyCaptionCard(to: content, for: id)
+        seedCount(of: content, for: id)
+        seedCaption(of: content as? PostDetailViewController, for: id)
+    }
+
+    /// The post the FEED already has, so its card exists before the post
+    /// fetch: its words, none included, its author and its counts.
     private func seedCaption(of detail: PostDetailViewController?, for id: PostID) {
         guard let detail, let model = host.modelsByID[id] else { return }
-        let seededVoice = VoicePosts.areDrawn ? model.voice : nil
-        // A showcase's card travels too (#2216): its page opens on it.
-        let seededEmbed = PostEmbeds.shown(model.embed)
-        let carriesMore = seededVoice != nil || seededEmbed != nil
-        guard let caption = model.caption ?? (carriesMore ? "" : nil), !caption.isEmpty || carriesMore else { return }
         detail.seedCaption(
-            caption,
+            model.caption ?? "",
             timestamp: model.timestampText,
+            publishedAt: model.publishedAt,
+            authorID: model.authorID,
             authorName: model.authorName,
-            monogram: CommentsInputBar.monogram(model.authorName),
+            authorHandle: model.authorHandle,
             avatarURL: model.avatarURL,
             metrics: model.cardMetrics ?? PostCardMetrics(reactions: model.likeCount, comments: nil),
-            voice: seededVoice,
-            embed: seededEmbed
+            voice: VoicePosts.areDrawn ? model.voice : nil,
+            // A showcase's card travels too (#2216): its page opens on it.
+            embed: PostEmbeds.shown(model.embed)
         )
     }
+}
+
+/// A profile opened from the comments (#3174): the sheet leaves, then the
+/// profile is pushed on the reader.
+extension SnapCommentsSheetViewController: RouteYieldingScreen {
+    func yield(to route: @escaping @MainActor () -> Void) {
+        routeOnceClosed = route
+        onClose?()
+    }
+}
+
+extension SnapCommentsSheetViewController {
+    /// ⚠️ A SCREEN STANDS OVER THIS ONE — the share sheet from the post's card
+    /// (#3174) — AND ITS KEYBOARD IS ITS OWN. Read as this sheet's, it laid the
+    /// touch shield over the window: the share sheet's ✕ was dead. One on its
+    /// way out covers nothing: the keyboard coming back is this sheet's.
+    var isCovered: Bool { presentedViewController.map { !$0.isBeingDismissed } ?? false }
 }

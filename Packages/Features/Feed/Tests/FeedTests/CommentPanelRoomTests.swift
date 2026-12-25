@@ -684,10 +684,10 @@ struct CommentPanelRoomTests {
         #expect(stream.debugCommentCount == 40)
     }
 
-    /// ⚠️ THE CAPTION IS NEVER CUT, AND POPULAR NEVER SHOWS ZERO: taller than
-    /// the room, the caption whole, then the first thread, then "See all".
+    /// ⚠️ LONG WORDS TAKE HALF THE ROOM (#3174) AND POPULAR NEVER SHOWS ZERO:
+    /// the post cut at half, the whole threads that fit under it, "See all".
     @Test(arguments: [Self.pro, Self.se])
-    func aLongCaptionShowsTheFirstThreadAndSeeAll(_ size: CGSize) async {
+    func aLongPostLeavesHalfTheRoomToItsComments(_ size: CGSize) async {
         let caption = Array(
             repeating: "A caption that goes on and on about the light over the harbour at dawn.", count: 40
         ).joined(separator: " ")
@@ -699,7 +699,9 @@ struct CommentPanelRoomTests {
         #expect(await settle { Self.laidOut(stream) && stream.debugItems.last == .seeAll })
         let items = stream.debugItems
         #expect(items.first == .caption)
-        #expect(Self.topLevelCount(items) == 1, "\(size): \(items)")
+        #expect(Self.topLevelCount(items) >= 1, "\(size): \(items)")
+        #expect(await settle { Self.rowsHeight(stream, controller) <= stream.debugCutRoom + 1 },
+                "\(size): \(Self.rowsHeight(stream, controller)) of rows in a room of \(stream.debugCutRoom)")
     }
 
     /// The sheet's Popular is not paged: its first ranked page only.
@@ -947,7 +949,7 @@ struct CommentPanelRoomTests {
             viewModel: PostDetailViewModel(postID: PostID("p"), repository: NoPostFeed(), commentsProvider: provider),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher())
         )
-        controller.captionCard = TextPageCaptionCard { _ in }
+        controller.captionCard = TextPageCaptionCard(standsOnTextPage: true) { _ in }
         controller.seedCommentCount(comments)
         let window = UIWindow(frame: CGRect(origin: .zero, size: Self.pro))
         window.rootViewController = controller

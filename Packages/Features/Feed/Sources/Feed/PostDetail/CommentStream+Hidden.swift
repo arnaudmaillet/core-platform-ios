@@ -22,14 +22,14 @@ struct HiddenStreamWork {
 /// notification's landing on Recent (#2715). Its count still goes to the
 /// panel at once — the sort and the post's count do not wait.
 ///
-/// Only a text page's (the panel draws the post as its card): the comments
-/// sheet and a pushed post draw both streams as before. Never under
+/// Only a text page's (`TextPageCaptionCard.standsOnTextPage`): the comments
+/// sheet draws both streams as before. Never under
 /// VoiceOver, which may read a stream the screen does not show.
 extension CommentStream {
     /// Whether this stream holds its work: a text page's stream the panel
     /// does not show, never shown yet.
     var holdsWhileHidden: Bool {
-        !hiddenWork.wasShown && drawsCaptionCard && host.isViewLoaded && host.stream !== self
+        !hiddenWork.wasShown && host.captionCard?.standsOnTextPage == true && host.isViewLoaded && host.stream !== self
             && !UIAccessibility.isVoiceOverRunning
     }
 
