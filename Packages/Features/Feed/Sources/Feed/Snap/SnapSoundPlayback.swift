@@ -72,8 +72,6 @@ final class SnapSoundPlayback {
     private var isSongHeld = false
     /// The track the map's heard face handed over (#2793), to hand back.
     private var handedTrack: URL?
-    /// The sound sheet open over the page, mirroring it (#1148).
-    weak var soundSheet: SoundSheetViewController?
     private var coverSpinTimer: Timer?
     /// The app's one owner of the sound (#3173).
     private var focus: AudioFocus { videoPlayback?.feedSound.focus ?? .shared }
@@ -390,6 +388,8 @@ final class SnapSoundPlayback {
             pausing = songPausedFor != id
             cell.setPausedMarkVisible(pausing)
         }
+        // Played by hand: the sound sheet's own track gives the sound back.
+        if !pausing { focus.takeForMedia() }
         songPausedFor = pausing ? id : nil
         refreshSong()
         refreshCoverSpin()
@@ -418,11 +418,6 @@ final class SnapSoundPlayback {
         // — and so does the panel's slot, where a TEXT page's sound lives
         // (#692), the footer's (#1999), and the sound sheet's record.
         host.drawSoundSpinning(playing)
-        // Two tracks, never together (the owner, 2026-10-31): the post
-        // playing again — the viewer's tap on it — stops the sheet's own.
-        if playing, let soundSheet, soundSheet.isTrackEngaged {
-            soundSheet.releaseTrack()
-        }
     }
 
     func setCoverSpinWatch(_ on: Bool) {

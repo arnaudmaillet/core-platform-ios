@@ -23,6 +23,8 @@ final class SoundSheetTrackHolds {
     private let isPlaying: @MainActor () -> Bool
     private let pause: @MainActor (_ fading: Bool) -> Void
     private let play: @MainActor () -> Void
+    /// The track gives the sound back to the post.
+    private let letGo: @MainActor () -> Void
 
     init(
         focus: AudioFocus, activity: AppActivity, isPlaying: @escaping @MainActor () -> Bool,
@@ -33,6 +35,7 @@ final class SoundSheetTrackHolds {
         self.isPlaying = isPlaying
         self.pause = pause
         self.play = play
+        self.letGo = letGo
         focus.follow(self) { [weak self] cue in
             guard let self else { return }
             switch cue {
@@ -51,15 +54,17 @@ final class SoundSheetTrackHolds {
             case .inactive: if from == .active { hold(.away) }
             // Stopped where it is, and the post behind has its sound back: it
             // plays on the return, the track on a tap.
-            case .background: if owesPlay { letGo() }
+            case .background: if owesPlay { self.letGo() }
             case .active: release(.away)
             }
         }
     }
 
-    /// The viewer plays the track: the voice gives way, a take does not.
+    /// The viewer plays the track: the voice gives way, a take does not. It keeps
+    /// the sound from then on, paused too, until the post is played again: two
+    /// tracks, never together (the owner, 2026-10-31).
     func mayStart() -> Bool {
-        guard focus.takeForMedia() else { return false }
+        guard focus.takeForMedia(by: self, yield: { [weak self] in self?.letGo() }) else { return false }
         owesPlay = false
         return true
     }
@@ -78,5 +83,8 @@ final class SoundSheetTrackHolds {
     }
 
     /// The track gives the sound back to the post, or goes with its sheet.
-    func forget() { owesPlay = false }
+    func forget() {
+        owesPlay = false
+        focus.leavesMedia(self)
+    }
 }

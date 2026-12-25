@@ -1,5 +1,6 @@
 import CoreModels
 import FeedInterface
+import MediaPlayback
 import UIKit
 
 // The top three's heard face on the map screen (#2769): the screen knows
@@ -44,7 +45,7 @@ extension MapsViewController {
         heardFace.followVoiceFloor { [weak self] in self?.refreshHeardFace() }
         // A sheet or Notification Centre gone, the face held under it plays
         // on now — a sheet's dismissal calls no appearance method (#2839).
-        heardFace.followCovers(window: { [weak self] in self?.viewIfLoaded?.window }) { [weak self] in
+        heardFace.followCovers(activity: activity, window: { [weak self] in self?.viewIfLoaded?.window }) { [weak self] in
             self?.refreshHeardFace()
         }
     }
@@ -64,6 +65,9 @@ extension MapsViewController {
         )
     }
 
+    /// Where the app stands, for all that plays (#3175).
+    var activity: AppActivity { videoPool?.activity ?? .shared }
+
     /// Whether the heard face may play now: the screen on top and uncovered,
     /// the map seen, the app active, no voice holding the floor — and the
     /// map not free (a move of the viewer's under way).
@@ -72,7 +76,7 @@ extension MapsViewController {
               presentedViewController == nil, offerSheet == nil, !heardFace.voiceHoldsFloor,
               !mapbox.focusIsFree else { return false }
         if let navigationController, navigationController.topViewController !== self { return false }
-        return mapbox.heardFaceMayPlay
+        return activity.isActive && mapbox.facesSheetsMayPlay
     }
 
     /// Whether the map, on top and in front, is only covered for a while
@@ -83,7 +87,7 @@ extension MapsViewController {
         guard isViewLoaded, view.window != nil, !isHeardSuspended else { return false }
         if let navigationController, navigationController.topViewController !== self { return false }
         return presentedViewController != nil || offerSheet != nil || heardFace.voiceHoldsFloor
-            || UIApplication.shared.applicationState == .inactive
+            || activity.state == .inactive
     }
 
     /// The heard face, chosen again: the three, and whether the map plays.

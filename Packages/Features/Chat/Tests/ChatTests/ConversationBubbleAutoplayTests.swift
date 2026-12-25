@@ -32,9 +32,10 @@ struct ConversationBubbleAutoplayTests {
         var held: [PostID: GalleryPost] = [:]
         var heroes: [(id: PostID, origin: SnapFeedHeroOrigin)] = []
         var autoplays = true
-        let pool = VideoPlaybackController(
+        let activity = AppActivity()
+        lazy var pool = VideoPlaybackController(
             source: FixedVideoSource(url: FileManager.default.temporaryDirectory.appendingPathComponent("stub.mp4")),
-            poolSize: 3
+            poolSize: 3, activity: activity
         )
 
         /// ⚠️ WEAK, NEVER UNOWNED: the conversation screen keeps these and
@@ -341,11 +342,14 @@ struct ConversationBubbleAutoplayTests {
         let autoplay = try await active(screen)
         _ = try await centre(screen, "v1")
 
-        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        recorder.activity.move(to: .inactive)
+        #expect(playing(autoplay, Self.posts) == ["post-v1"], "at a glance the bubble keeps its player")
+        recorder.activity.move(to: .background)
         #expect(playing(autoplay, Self.posts).isEmpty, "in the background")
         screen.reconcileBubbles(scrolling: false)
         #expect(playing(autoplay, Self.posts).isEmpty)
-        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        recorder.activity.move(to: .inactive)
+        recorder.activity.move(to: .active)
         #expect(playing(autoplay, Self.posts) == ["post-v1"], "back in the foreground")
 
         // A tab switch: a disappearance with no transition.

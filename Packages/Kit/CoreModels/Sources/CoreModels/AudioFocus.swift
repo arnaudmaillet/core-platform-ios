@@ -13,6 +13,9 @@ import Foundation
 /// - **A media a person plays by hand takes the floor back** (`takeForMedia`):
 ///   the voice pauses and keeps its place. Never from a take: all else is
 ///   silent until it is over.
+/// - **One media played by hand at a time**: a track that keeps the sound from
+///   its first play (the sound sheet's) says how to give it back
+///   (`takeForMedia(by:yield:)`), and the next media a person plays takes it.
 /// - **It knows who holds it**, so the release of one that no longer does
 ///   changes nothing: a voice cut by a take lets go after the take began, and
 ///   used to give the sound back under the microphone.
@@ -82,7 +85,13 @@ public final class AudioFocus {
         let told: @MainActor (Cue) -> Void
     }
 
+    private struct KeptByMedia {
+        weak var owner: AnyObject?
+        let yield: @MainActor () -> Void
+    }
+
     private var holder: Holder?
+    private var keptByMedia: KeptByMedia?
     private var followers: [Follower] = []
     /// Counts the takes and the ends: a wait answers for its own release only.
     private var turn = 0
@@ -160,15 +169,26 @@ public final class AudioFocus {
 
     /// A person plays a media by hand: the voice pauses, keeping its place, and
     /// the media that held resume now. False, and nothing moves, during a take.
+    ///
+    /// `owner` keeps the sound from then on, paused or not, until another media
+    /// is played by hand (`yield`) or it `leavesMedia`. With no owner, the media
+    /// only takes it from whoever kept it.
     @discardableResult
-    public func takeForMedia() -> Bool {
+    public func takeForMedia(by owner: AnyObject? = nil, yield: @escaping @MainActor () -> Void = {}) -> Bool {
         guard !isRecording else { return false }
-        let previous = holder
+        let previous = holder, kept = keptByMedia
         holder = nil
         turn += 1
+        keptByMedia = owner.map { KeptByMedia(owner: $0, yield: yield) }
         previous?.yield(.media)
+        if let last = kept?.owner, last !== owner { kept?.yield() }
         end(.resume)
         return true
+    }
+
+    /// `owner` gives the sound back by itself: its screen went.
+    public func leavesMedia(_ owner: AnyObject) {
+        if keptByMedia?.owner === owner { keptByMedia = nil }
     }
 
     /// `owner` follows the floor until it goes. Followers are told in the order

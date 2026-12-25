@@ -115,6 +115,34 @@ struct AudioFocusTests {
         #expect(media.cues.count == 2)
     }
 
+    /// The sound sheet's track keeps the sound, paused too, until the post is
+    /// played by hand; and it does not come back by itself.
+    @Test func theNextMediaPlayedByHandTakesTheSoundFromTheOneThatKeptIt() {
+        let track = Speaker()
+        var letGo = 0
+        #expect(focus.takeForMedia(by: track) { letGo += 1 })
+        #expect(focus.takeForMedia(by: track) { letGo += 1 } && letGo == 0, "played again, it took from itself")
+        #expect(!focus.holdsMedia, "a media holds no other media: what starts by itself is its screen's")
+        #expect(focus.takeForMedia() && letGo == 1)
+        #expect(focus.takeForMedia() && letGo == 1)
+        #expect(focus.takeForMedia(by: track) { letGo += 1 })
+        focus.leavesMedia(track)
+        #expect(focus.takeForMedia() && letGo == 1, "its screen gone, it was asked again")
+    }
+
+    /// A voice only pauses the track: it does not take its place.
+    @Test func aVoiceLeavesTheTrackItsSound() {
+        let track = Speaker(), voice = Speaker()
+        var letGo = 0
+        focus.takeForMedia(by: track) { letGo += 1 }
+        take(.voice, voice)
+        focus.release(by: voice)
+        clock.advance(5)
+        #expect(letGo == 0)
+        take(.voice, voice)
+        #expect(focus.takeForMedia() && letGo == 1 && voice.yields == [.media])
+    }
+
     @Test func anInterruptionLeavesTheMediaWhereTheyAre() {
         let voice = Speaker()
         take(.voice, voice)

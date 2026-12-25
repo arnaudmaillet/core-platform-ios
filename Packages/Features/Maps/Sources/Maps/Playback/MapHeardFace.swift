@@ -227,11 +227,12 @@ final class MapHeardFace {
     /// Follows the covers of `window` on `center`, once.
     func followCovers(
         on center: NotificationCenter = .default,
+        activity: AppActivity = .shared,
         window: @escaping @MainActor () -> UIWindow?,
         changed: @escaping @MainActor () -> Void
     ) {
         guard coverWatch == nil else { return }
-        coverWatch = MapHeardCoverWatch(center: center, window: window, changed: changed)
+        coverWatch = MapHeardCoverWatch(center: center, activity: activity, window: window, changed: changed)
     }
 
     /// While a face plays or holds, `check` runs every `interval` seconds: a

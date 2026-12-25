@@ -20,13 +20,13 @@ import UIKit
 struct ReaderSoundFloorTests {
     // MARK: - Fixtures
 
-    private struct StubSource: VideoSource {
+    fileprivate struct StubSource: VideoSource {
         func playableURL(for url: URL) async throws -> URL {
             FileManager.default.temporaryDirectory.appendingPathComponent("stub.mp4")
         }
     }
 
-    private struct OneSong: PostSoundProviding {
+    fileprivate struct OneSong: PostSoundProviding {
         func sound(forPost postID: PostID) -> PostSound? {
             PostSound(
                 id: "song", title: "Song", artist: "Ava", previewURL: URL(fileURLWithPath: "/tmp/song-3173.m4a"),
@@ -36,7 +36,7 @@ struct ReaderSoundFloorTests {
         func postIDs(using sound: PostSound) -> [PostID] { [] }
     }
 
-    private final class Clock {
+    fileprivate final class Clock {
         var now: TimeInterval = 100
         private var due: [(at: TimeInterval, body: @MainActor () -> Void)] = []
 
@@ -53,13 +53,13 @@ struct ReaderSoundFloorTests {
     }
 
     /// A voice, or a microphone.
-    private final class Speaker { var yields: [AudioFocus.Source] = [] }
+    fileprivate final class Speaker { var yields: [AudioFocus.Source] = [] }
 
     private static let clip = URL(string: "mock://video/lyon")!
 
     /// A screen with one page.
     @MainActor
-    private final class Screen: SnapSoundPlaybackHost {
+    fileprivate final class Screen: SnapSoundPlaybackHost {
         var isOnScreen = true
         var playbackOwner: Int? = 0
         var orderedIDs: [PostID] = []
@@ -82,7 +82,7 @@ struct ReaderSoundFloorTests {
     }
 
     @MainActor
-    private final class Reader {
+    fileprivate final class Reader {
         let clock = Clock()
         let focus: AudioFocus
         let activity = AppActivity()
@@ -133,7 +133,7 @@ struct ReaderSoundFloorTests {
     }
 
     /// A page whose clip plays.
-    private static func clipPage() async -> Reader {
+    fileprivate static func clipPage() async -> Reader {
         let reader = Reader(kind: .video)
         reader.cell.willBecomeActive()
         // The page's own start, and no other: a second one would replace it.
@@ -142,7 +142,7 @@ struct ReaderSoundFloorTests {
     }
 
     /// A photograph whose song plays.
-    private static func songPage() -> Reader {
+    fileprivate static func songPage() -> Reader {
         let reader = Reader(kind: .image)
         reader.sound.refreshAudibleSurface()
         return reader
@@ -275,6 +275,25 @@ struct ReaderSoundFloorTests {
         #expect(reader.clipPlays)
     }
 
+    /// The microphone waits for what is heard to be out: the session changed
+    /// under it, a clip ran on behind a frozen picture, then jumped. With
+    /// nothing heard it opens at once.
+    @Test func aTakeWaitsForWhatIsHeardAndForNothingElse() async {
+        let song = Self.songPage(), take = Speaker()
+        #expect(song.focus.take(.recording, by: take) { _ in } == VideoPlaybackController.soundOut)
+        let muted = await Self.clipPage()
+        #expect(muted.focus.take(.recording, by: take) { _ in } == 0)
+
+        for plays in [true, false] {
+            let focus = AudioFocus()
+            let holds = SoundSheetTrackHolds(
+                focus: focus, activity: AppActivity(), isPlaying: { plays }, pause: { _ in }, play: {}, letGo: {}
+            )
+            #expect(focus.take(.recording, by: take) { _ in } == (plays ? VideoPlaybackController.soundOut : 0))
+            withExtendedLifetime(holds) {}
+        }
+    }
+
     // MARK: - The app leaves (#3175)
 
     /// A glance at the switcher, Control Centre: held, no mark, and back.
@@ -390,6 +409,17 @@ struct SoundSheetTrackHoldsTests {
         holds.forget()
         activity.move(to: .active)
         #expect(!track.plays)
+    }
+
+    /// Two tracks, never together (the owner, 2026-10-31): the post played by
+    /// hand under the sheet, and its track gives the sound back.
+    @Test func thePostPlayedByHandTakesTheSoundFromTheTrack() async {
+        let reader = await ReaderSoundFloorTests.clipPage(), track = Track(), holds = holds(track, reader.focus)
+        #expect(holds.mayStart())
+        reader.cell.setCoveredBySheet(true)
+        #expect(!reader.clipPlays && !track.isLetGo)
+        reader.cell.togglePlayback()
+        #expect(reader.clipPlays && track.isLetGo)
     }
 
     @Test func aVoiceAndAGlanceTogetherHoldTheTrackUntilBothAreGone() {

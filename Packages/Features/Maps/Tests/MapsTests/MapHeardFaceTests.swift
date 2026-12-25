@@ -332,12 +332,12 @@ struct MapHeardFaceTests {
     /// is told at once; a presentation joining or leaving this window, a
     /// turn later and once; another window's, never.
     @Test func theCoversAreFollowed() async {
-        let center = NotificationCenter()
+        let center = NotificationCenter(), activity = AppActivity()
         let window = UIWindow(), other = UIWindow()
         var changes = 0
-        let watch = MapHeardCoverWatch(center: center, window: { window }) { changes += 1 }
-        center.post(name: UIApplication.willResignActiveNotification, object: nil)
-        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        let watch = MapHeardCoverWatch(center: center, activity: activity, window: { window }) { changes += 1 }
+        activity.move(to: .inactive)
+        activity.move(to: .active)
         #expect(changes == 2)
 
         center.post(name: AppWindow.subviewsDidChange, object: window)

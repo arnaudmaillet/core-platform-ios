@@ -11,8 +11,7 @@ import UIKit
 ///   the signal `ScreenCovers` reads, #1970). The presentation chain is
 ///   settled a turn later, so `changed` runs then, once per turn.
 /// - **The app inactive and back** — Notification Centre, Control Centre,
-///   a call's banner, Siri: `willResignActive` / `didBecomeActive`, which
-///   never reach `willEnterForeground` when the app stayed in front.
+///   a call's banner, Siri: told by `AppActivity` (#3175).
 ///
 /// The center is injected: the tests post on their own, never on the
 /// app's.
@@ -25,19 +24,15 @@ final class MapHeardCoverWatch {
 
     init(
         center: NotificationCenter = .default,
+        activity: AppActivity = .shared,
         window: @escaping @MainActor () -> UIWindow?,
         changed: @escaping @MainActor () -> Void
     ) {
         observers = NotificationTokens(center: center)
         self.window = window
         self.changed = changed
-        let app: [Notification.Name] = [
-            UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification,
-        ]
-        for name in app {
-            observers.add(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.changed() }
-            })
+        activity.follow(self) { [weak self] from, state in
+            if from == .active || state == .active { self?.changed() }
         }
         let windows = AppWindow.subviewsDidChange
         observers.add(center.addObserver(forName: windows, object: nil, queue: .main) { [weak self] note in
