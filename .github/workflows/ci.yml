@@ -5,21 +5,29 @@ on:
     branches: [develop]
   push:
     branches: [develop]
+  schedule:
+    # develop's full suite, once a day (#3172): the hours when we start the
+    # fewest runs, and not on the hour, when GitHub's own queue is longest.
+    - cron: "17 12 * * *"
+  # The full suite by hand, on develop or on any branch.
+  workflow_dispatch:
 
-# A pull request's new push cancels its own stale run. A push to develop never
-# cancels the one in progress: it waits, and a newer push replaces it while it
-# waits, so one full run is always going and the latest develop is always the
-# next one tested.
+# ⚠️ THREE KINDS OF RUN (#3172).
 #
-# ⚠️ WHY develop MUST NOT CANCEL ITSELF. A pull request runs only the lanes
-# `select_packages.py` picks from its diff, so the run on develop is the ONLY
-# full-suite run. With cancel-in-progress it was the run every merge killed:
-# on 2026-10-05, nine of the twelve develop runs between 09:26 and 20:08 UTC
-# were CANCELLED, and one that did finish (70cd349) caught a break no pull
-# request run could see — #530, a Feed-only change, failing DesignSystem's
-# repo-wide font guard.
+# - A PULL REQUEST tests the packages it changes, builds the app, and runs the
+#   guards and the lint. A new push cancels its own stale run.
+# - A PUSH TO DEVELOP builds the app (the only build with the optimiser on, and
+#   the one that saves the compilation cache), and runs the guards and the lint.
+#   It tests no package: with every merge running the full suite, develop took
+#   43 % of the Mac minutes, and had not been green for four days, for lack of
+#   machines alone.
+# - THE FULL SUITE runs every package's tests once a day, and by hand. It is
+#   the ONLY run that tests what depends on a changed package: #530, a change to
+#   Feed alone that failed DesignSystem's repo-wide font guard, showed nowhere
+#   else. So nothing may cancel it: a push to develop has a group of its own,
+#   where it would otherwise take the waiting suite's place.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'change' || 'full' }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Compile-time savings that change nothing a build can catch:
@@ -56,6 +64,9 @@ jobs:
   discover:
     name: discover packages
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       matrix: ${{ steps.list.outputs.matrix }}
       count: ${{ steps.list.outputs.count }}
@@ -63,18 +74,26 @@ jobs:
       hosted_count: ${{ steps.list.outputs.hosted_count }}
       app: ${{ steps.list.outputs.app }}
     steps:
-      # ⚠️ A PUSH TO DEVELOP WAITS ITS TURN. Every merge is followed within a
-      # minute by `update-branch` on the next pull request, so the develop run
-      # and that pull request's run were queued together — and the develop run,
-      # a few seconds older and twice the size (every lane), took the macOS
-      # slots first: the pull request someone is waiting on queued behind a
-      # backstop nobody is. Three minutes of an Ubuntu runner (free here) puts
-      # the backstop behind it instead. A merge landing meanwhile no longer
-      # cancels it (see `concurrency`): its run waits, replacing any older
-      # waiting one, and goes once this backstop has finished.
+      # ⚠️ A PUSH TO DEVELOP WAITS ITS TURN. The next pull request is often pushed
+      # within a minute of a merge, so both runs were queued together, and
+      # develop's, a few seconds older, took the Mac someone was waiting for.
+      # Three minutes of an Ubuntu runner, free here, put it behind.
       - name: Let pull request runs go first
         if: ${{ github.event_name == 'push' }}
         run: sleep 180
+
+      # The daily suite has nothing to say of a commit already tested whole.
+      # Asked for by hand, it runs anyway. If GitHub cannot tell, it runs.
+      - name: Has this commit passed the full suite?
+        id: tested
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+            --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")] | length') || PASSED=0
+          echo "Full suites this commit has passed: $PASSED"
+          [ "$PASSED" = "0" ] || echo "already=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
@@ -85,9 +104,11 @@ jobs:
       - name: Choose test lanes
         id: list
         env:
-          # Empty on a push to develop, which is what makes that run the full
-          # set: the only one that tests what depends on a changed package.
+          # Empty for the full suite, which is what makes it full. A push to
+          # develop is told apart by its event: it tests no package.
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
+          ALREADY_TESTED: ${{ steps.tested.outputs.already }}
           # `github` (the Mac off): every lane goes to the hosted job.
           MACOS_RUNNER: ${{ vars.MACOS_RUNNER }}
           # `1` (GitHub's macOS capacity out): the hosted lanes go to the Mac
@@ -132,7 +153,8 @@ jobs:
   build-app:
     name: build app
     needs: discover
-    # Skipped only for a documentation-only change (see select_packages.py).
+    # Skipped for a documentation-only change, and for a day with nothing new
+    # to test (see select_packages.py).
     if: ${{ needs.discover.outputs.app == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 60
@@ -243,8 +265,8 @@ jobs:
       # configuration (no DEBUG condition, Release's own settings) is what
       # catches a fenced member, and `-O` over the whole graph was 5.7 of this
       # job's 9.8 minutes (PR #354). The optimiser still runs on every push to
-      # develop, where a crash inside it would surface — nobody waits on that
-      # run.
+      # develop, and once a day, where a crash inside it would surface: nobody
+      # waits on those runs.
       #
       # TWO RELEASE BUILDS SINCE #2391, sharing one DerivedData so the packages
       # compile once: the production app (`core-platform-ios-production`, the
@@ -338,9 +360,12 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO ARCHS=arm64 CLANG_COVERAGE_MAPPING=NO "$NO_INDEX" "${OPT[@]}"
 
-  # ── One lane per package ─────────────────────────────────────────────────
+  # ── The packages' tests ──────────────────────────────────────────────────
+  # A few jobs of about half an hour, each testing several packages one after
+  # another (`select_packages.py`, #3172).
+  #
   # Was a sequential loop in a single job: 18 invocations, 45 min, of which
-  # ~5 min was test execution. The rest was the shared dependency graph
+  # ~5 min was test execution. Most of the rest was the shared dependency graph
   # (SwiftProtobuf, Connect, CoreModels, DesignSystem) recompiled once per
   # package, because each package gets its own DerivedData tree. Parallelism,
   # not sharing DerivedData, is the fix: a shared tree would put every module
@@ -384,7 +409,7 @@ jobs:
     # rather than handing GitHub an empty matrix.
     if: ${{ needs.discover.outputs.count != '0' }}
     runs-on: ${{ fromJSON('["self-hosted", "macOS", "ARM64", "xcode"]') }}
-    timeout-minutes: 45
+    timeout-minutes: 90   # a pack takes about 30, half as much again on a slow Mac
     strategy:
       fail-fast: false      # one red package must not hide the others
       matrix:
@@ -403,10 +428,6 @@ jobs:
 
       - name: Test ${{ matrix.pkg.label }}
         env:
-          # Empty for every lane but the legacy-backing one. VideoRenderFlags
-          # only reacts to the literal "0", so an empty value is the default
-          # path — no conditional needed.
-          TEST_RUNNER_AVSBDL_RENDER: ${{ matrix.pkg.avsbdl }}
           LANES: ${{ matrix.pkg.lanes }}
         run: .github/scripts/run_lanes.sh
 
@@ -416,22 +437,15 @@ jobs:
     needs: discover
     if: ${{ needs.discover.outputs.hosted_count != '0' }}
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 90   # a pack takes about 30, half as much again on a slow Mac
     strategy:
       fail-fast: false
       # The free plan allows 5 concurrent hosted macOS jobs across the
       # account, and `build app` and `compile tests` take two of them: 3
-      # hosted lanes at once, for a pull request and the develop backstop
-      # alike. With MACOS_RUNNER=github there is no `compile tests`, and every
-      # lane is here: 4 for a pull request, 3 for the backstop.
-      #
-      # ⚠️ THE BACKSTOP RAN ITS HOSTED LANES ONE AT A TIME, and they took 63
-      # minutes, as long as the Mac's (run 43607137004): once the Mac's lanes
-      # compile through their cache, the hosted side was the whole backstop.
-      # A pull request opened meanwhile waits for a slot at most one lane's
-      # length (≤ 14 min), and the backstop's discover already lets a pull
-      # request queued with it go first.
-      max-parallel: ${{ vars.MACOS_RUNNER == 'github' && (github.event_name == 'push' && 3 || 4) || 3 }}
+      # hosted jobs at once. With MACOS_RUNNER=github there is no
+      # `compile tests`, and every lane is here: 4 for a pull request, and 3 for
+      # the full suite, which leaves a Mac to a pull request.
+      max-parallel: ${{ vars.MACOS_RUNNER == 'github' && (github.event_name == 'pull_request' && 4 || 3) || 3 }}
       matrix:
         pkg: ${{ fromJSON(needs.discover.outputs.hosted_matrix) }}
     steps:
@@ -458,7 +472,6 @@ jobs:
 
       - name: Test ${{ matrix.pkg.label }}
         env:
-          TEST_RUNNER_AVSBDL_RENDER: ${{ matrix.pkg.avsbdl }}
           LANES: ${{ matrix.pkg.lanes }}
         run: .github/scripts/run_lanes.sh
 
@@ -481,7 +494,7 @@ jobs:
     needs: discover
     if: ${{ needs.discover.outputs.count != '0' && vars.MACOS_RUNNER != 'github' }}
     runs-on: macos-latest
-    # develop selects every package: 56.5 min on 34378740c, past 60 once
+    # The full suite selects every package: 56.5 min on 34378740c, past 60 once
     # ThreadKit gained a test target (4e46aafd2). A hosted job may run 6 h.
     timeout-minutes: 90
     steps:
@@ -507,8 +520,7 @@ jobs:
           key: spm-mirrors-${{ hashFiles('**/Package.resolved') }}
           restore-keys: spm-mirrors-
 
-      # One build per package directory: Feed's two shards and MediaPlayback's
-      # legacy lane compile the same tests as their siblings.
+      # One build per package: MediaPlayback and Feed are listed twice, for their two runs.
       - name: Compile the selected packages' tests
         env:
           MATRIX: ${{ needs.discover.outputs.matrix }}
@@ -517,7 +529,7 @@ jobs:
           SPM="$GITHUB_WORKSPACE/.spm"
           DERIVED="$RUNNER_TEMP/DerivedData"
           DIRS=$(jq -r '.[].lanes' <<< "$MATRIX" \
-            | tr ' ' '\n' | paste - - - - | awk '{print $1 " " $2}' | sort -u)
+            | tr ' ' '\n' | paste - - - | awk '{print $1 " " $2}' | sort -u)
           FAILED=()
           while read -r DIR NAME; do
             echo "::group::$NAME"
@@ -553,7 +565,7 @@ jobs:
   #   `build-test`. Warnings, and errors on lines it doesn't touch (develop's
   #   existing debt), stay annotations. Fix the line, or silence one finding
   #   with `// swiftlint:disable:next <rule>` and say why beside it.
-  # - A push to develop lints every file and never fails: the count per rule
+  # - Any other run lints every file and never fails: the count per rule
   #   goes to the job summary and the report to the `swiftlint-report`
   #   artifact (`gh run download <run> -n swiftlint-report`), the debt to pay
   #   down.
@@ -670,6 +682,9 @@ jobs:
     # report a red required check instead of no check at all.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Collect results
         run: |
@@ -722,9 +737,29 @@ jobs:
             exit 1
           fi
           if [ "${{ needs.build-app.result }}" = "skipped" ]; then
-            echo "Documentation-only change: nothing to build or test."
+            echo "Nothing to build or test: documentation only, or a commit the full suite has passed."
           elif [ "${{ needs.test.result }}" = "skipped" ] && [ "${{ needs.test-hosted.result }}" = "skipped" ]; then
-            echo "App builds (Debug, Release, Demo) passed. This change touches no tested package, so no lane ran."
+            echo "App builds (Debug, Release, Demo) passed. No package was tested: the change touches none, or it is a merge (the full suite runs once a day)."
           else
             echo "App builds (Debug, Release, Demo) and every selected package test passed."
           fi
+
+      # A red full suite blocks the queue (CLAUDE.md): whoever repairs it starts
+      # from what was merged since the last green one.
+      - name: Name the merges since the last green full suite
+        if: ${{ failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          GREEN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=develop&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].head_sha // empty')
+          if [ -z "$GREEN" ]; then
+            echo "No green full suite on develop to compare with." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "### Merged since the last green full suite (${GREEN:0:9})"
+            gh api "repos/$GITHUB_REPOSITORY/compare/$GREEN...$GITHUB_SHA" \
+              --jq '.commits[] | "- \(.sha[0:9]) \(.commit.message | split("\n")[0])"'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

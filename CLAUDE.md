@@ -67,14 +67,12 @@ Checking and merging is what takes time here, not writing code.
     its package's tests (`build-for-testing`) and push.
   - CI compiles with Xcode 26, which can reject Swift that a local Xcode 27
     accepts.
-  - While test lanes run on the self-hosted Mac (`MACOS_RUNNER` unset), an
-    **app build** and simulator captures wait until the self-hosted
-    runner is idle **and** no workflow run is in progress. With
-    `MACOS_RUNNER=github` they only wait for the runner to finish a job
-    started before the switch. The background
-    QoS (`taskpolicy -b xcodebuild …`) limits CPU and disk, not memory: a
-    Debug app build beside a Mac job turned #2449's Upload lane red (a video
-    poster that failed to decode, 2026-11-14).
+  - While test lanes run on the self-hosted Mac (`MACOS_RUNNER` unset),
+    **nothing is built, tested or filmed on it**: see "The owner's Mac does one
+    thing at a time" in CI shape. The background QoS (`taskpolicy -b
+    xcodebuild …`) limits CPU and disk, not memory: a Debug app build beside a
+    Mac job turned #2449's Upload lane red (a video poster that failed to
+    decode, 2026-11-14).
 - Prefer independent pull requests based on `develop`. **Stack only for a real
   dependency.** A stacked pull request has to be replayed and tested again once
   its predecessor lands. When two sessions touch the same files, coordinate:
@@ -105,23 +103,30 @@ Checking and merging is what takes time here, not writing code.
 - **A pull request tests only the packages it changes** (#3152, the owner,
   2026-12-24), plus `build app`, `guards`, `pipeline scripts` and `swiftlint`.
   `.github/scripts/select_packages.py` reads them from its diff. A path it does
-  not know, or a change to `.github/`, selects every lane.
+  not know, a change to `.github/`, or one to `Scripts/generate-contracts.sh`
+  selects every package. Any other script selects none.
   - So a pull request can be green and still break a test in a package that
-    depends on the one it changed: `develop`'s run finds it, after the merge.
+    depends on the one it changed: the full suite finds it, the next day.
     When a change to a shared contract makes that likely, put the label
     `ci: test dependents` on the pull request **before pushing**: its run then
     also tests every package that depends on the changed ones.
 - `guards` runs `Packages/Tools/RepoGuards` (the source scans and the package
   layering, #2371) on every pull request, on Ubuntu: it needs no Mac.
-- The run on `push: develop` is the full-suite backstop and never cancels
-  itself: one runs at a time, and the newest develop waits its turn. It is the
-  only check on two pull requests that are green apart but break together. **A
-  red `develop` run blocks the queue**: the session whose change broke it pushes
-  a fix first, ahead of everything else.
+- **The packages are packed into jobs of about 30 minutes** (#3172), several
+  packages one after another: GitHub has few Macs to give, so we ask for few.
+  Eight jobs for the full suite. A job's summary names the packages that failed.
+- **A merge on `develop` runs `build app`, the guards and the lint only.**
+- **The full suite runs once a day** (12:17 UTC, when we start the fewest runs), and by
+  hand on any branch: `gh workflow run ci.yml --ref <branch>`. It skips a commit
+  it has already passed. It is the only check on two pull requests that are
+  green apart but break together. **A red full suite blocks the queue**: its
+  summary names what was merged since the last green one, and the session whose
+  change broke it pushes a fix first, ahead of everything else.
 - **A run that is red only because GitHub never gave its jobs a machine
   relaunches itself** (`relaunch.yml`, #3152): for the latest commit only, at
-  most four times, and never when a job really failed. `develop`'s run waits
-  until no other run is going. Don't relaunch them by hand as well.
+  most four times, and never when a job really failed. A merge's run waits
+  until no other run is going; the full suite doesn't wait. Don't relaunch them
+  by hand as well.
 - Where each job runs:
   - `build app` (Debug + Release) always runs on GitHub's `macos-latest`,
     **Xcode 26**: the guard against Swift only Xcode 27 accepts.
@@ -140,7 +145,7 @@ Checking and merging is what takes time here, not writing code.
       2026-11-18 to 2026-11-24 `HOSTED_LANES_ON_MAC=1` sent every lane to the
       Mac, and local builds waited hours for it): **every lane runs on
       GitHub's `macos-latest`, Xcode 26**, four at a time for a pull request
-      and three for `develop`. `compile tests (Xcode 26)` is skipped, since the
+      and three for the full suite. `compile tests (Xcode 26)` is skipped, since the
       lanes are Xcode 26 themselves. The self-hosted Mac stays free for local
       builds.
     - Unset: the data-and-logic lanes (`HOSTED_LANES` in
@@ -153,5 +158,14 @@ Checking and merging is what takes time here, not writing code.
       job's temporary directory and is deleted after the package's tests, so
       no lane is green on a stale module. If the Mac is off, its lanes wait
       in the queue and the required `build-test` check never arrives.
+  - **The owner's Mac does one thing at a time: a session's work or CI, never
+    both** (the owner, 2026-12-25). CI goes there only as a fallback, with the
+    owner's OK, while no session needs the Mac, usually for a night:
+    1. Every session on the Mac stops its builds, its tests and its simulator,
+       starts none, and tells the coordinator the Mac is free.
+    2. Only then does the coordinator switch the variable.
+    3. Afterwards the coordinator sets `MACOS_RUNNER=github` again. Sessions
+       wait for its word that the runner has no job left, running or queued.
+    Nothing makes the runner wait for a session, so step 1 is never skipped.
   - A rerun keeps the original run's variables. To pick up a changed
     variable, push a new commit (an empty one will do).

@@ -8,11 +8,11 @@ green on the five macOS runners GitHub gives. Replayed on 83 runs, the changed
 packages alone take 4 jobs and 51 minutes.
 
 What this gives up, on the owner's decision: a change that breaks a package
-depending on it is found by develop's run, after the merge. Three things bound
-it. `build app` compiles every package in every pull request, so only a test
-can break unseen. Pushes to develop always run the full set. And anything the
-mapping does not recognise selects everything, so a new top-level directory
-fails safe rather than silently testing nothing.
+depending on it is found by develop's full suite, once a day (#3172). Three
+things bound it. `build app` compiles every package in every pull request and
+on every merge, so only a test can break unseen. The full suite runs every
+package. And anything the mapping does not recognise selects everything, so a
+new top-level directory fails safe rather than silently testing nothing.
 
 A pull request that wants the packages depending on its own (a change to a
 shared contract, say) asks for them with the label `ci: test dependents`, set
@@ -22,6 +22,7 @@ before the push: the closure is computed from the manifests, where
 """
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -32,31 +33,33 @@ ROOT = subprocess.run(
     capture_output=True, text=True, check=True,
 ).stdout.strip()
 
-# Paths that cannot affect a package test, because no package depends on them.
-APP_ONLY = ("App/", "UITests/", "core-platform-ios.xcodeproj/", "dev/")
-# Paths that select everything: the CI definition itself, and the tooling that
-# generates sources into the packages.
-EVERYTHING = (".github/", "Scripts/", "buf.gen.yaml")
+# Paths that select no package. Nothing in the packages depends on the app or on
+# the documentation. A script in `Scripts/` is run by hand: the app's build calls
+# none, and the files one produces are in the packages, which select those
+# packages. One script, new in the publishing batch, once made that pull request
+# test all 25 jobs (#3172).
+APP_ONLY = ("App/", "UITests/", "core-platform-ios.xcodeproj/", "dev/", "Scripts/")
+# Paths that select everything, looked at first: the CI definition itself, and
+# the tooling that generates sources into the packages.
+EVERYTHING = (".github/", "Scripts/generate-contracts.sh", "buf.gen.yaml")
 
-# Median minutes per lane on the hosted runner: the last 15 green develop
-# runs, 2026-11-11 to 11-12, measured for #2370. Only the ORDER matters:
-# lanes are started in matrix order under `max-parallel`, so the longest go
-# first and the short ones fill the gaps at the end. Alphabetical order once
-# started Upload LAST and ran it alone for its whole length; the October
-# table had CoreNavigation at 3 min (12.3 now), so it started last and ended
-# four wide runs in five. A package missing here sorts as an average one; the
-# table needs no upkeep to stay correct, only to stay optimal. Refresh it from
-# `gh run list --workflow CI --branch develop` when lanes drift.
+# Median minutes per package on a hosted runner, build and tests, without the
+# job's own start: the logs of 411 jobs, 2026-12-22 to 12-25 (#3172). They only
+# balance the packs below, so a stale number costs a little time and never a
+# test. A package missing here counts as an average one. Refresh them when the
+# packs drift apart.
 LANE_MINUTES = {
-    "Feed": 15.9, "Upload": 14.7, "Maps": 12.7, "CoreNavigation": 12.3,
-    "Chat": 10.2, "Profile": 10.2, "MediaPlayback": 9.6,
-    "MediaPlayback (legacy AVPlayerLayer)": 8.8, "Search": 8.3,
-    "DesignSystem": 8.1, "EmoteKit": 7.6, "PostGrid": 7.1, "HeroPage": 6.8,
-    "CoreNetworking": 6.2, "Notifications": 6.1, "VoiceKit": 5.6,
-    "StickerKit": 5.6, "Auth": 5.3, "MediaCore": 5.3, "ShareSheet": 4.8,
-    "CacheKit": 4.7, "LocalStore": 3.4, "CoreRealtime": 3.3,
-    "CoreStorage": 3.2, "AuthInterface": 3.2, "EntityStore": 2.9,
-    "CoreModels": 2.6,
+    "Feed": 19.0, "Upload": 14.1, "Maps": 13.9,
+    "MediaPlayback": 13.0,  # its tests run twice on one build
+    "Chat": 10.5, "Profile": 9.4, "Search": 9.3, "DesignSystem": 8.9,
+    "Settings": 8.4, "ProfileData": 7.5, "PostGrid": 7.1, "EmoteKit": 7.0,
+    "Place": 6.9, "MediaCore": 6.9, "ThreadKit": 6.6, "DebugTools": 6.3,
+    "Wallet": 6.2, "Notifications": 5.7, "Auth": 5.4, "CoreNavigation": 5.2,
+    "CoreNetworking": 5.0, "VoiceKit": 4.8, "HeroPage": 4.7,
+    "StickerKit": 3.8, "ShareSheet": 3.4, "CacheKit": 3.2,
+    "LaunchArguments": 3.0, "AppPreferences": 2.8, "CoreRealtime": 2.7,
+    "LocalStore": 2.3, "CoreStorage": 2.2, "EntityStore": 1.8,
+    "AuthInterface": 1.8, "CoreModels": 1.8, "TestSupport": 1.7,
 }
 DEFAULT_LANE_MINUTES = 5.0
 
@@ -66,17 +69,17 @@ DEFAULT_LANE_MINUTES = 5.0
 # machine is always free, and never take a lane (#3152).
 UBUNTU_LANES = ("Packages/Tools/RepoGuards",)
 
-# Lanes split across jobs (#2370): Feed runs ~2,600 tests, about 10 of its 17
-# minutes in execution, and ends most wide runs. `test_shard.py` balances its
-# suites; the last shard skips what the others took, so no test is lost.
-SHARDS = {"Packages/Features/Feed": 2}
+# FEW JOBS, EACH ONE LONG (#3172). GitHub hands out about ten Macs an hour while
+# jobs wait, whether we hold none or three, and drops a job that has waited some
+# twenty minutes: on the night measured, 79 of 201 never got a machine. What
+# costs is how many times we ask, not how long a job lasts. So the packages are
+# packed into jobs of about this many minutes, one after another in each: 8 jobs
+# for the full suite, where 25 ran before.
+PACK_MINUTES = 30.0
 
-# Lanes this short share a job (#2370): every job pays ~2.6 min of fixed cost
-# (checkout, Xcode, mirrors, package graph, a simulator boot), more than a
-# small lane's own build and tests. They run one after another in one job,
-# in batches of about this many minutes.
-SMALL_LANE_MINUTES = 5.6
-BATCH_MINUTES = 12.0
+# Never two of these in one pack: they are the longest, and the likeliest to go
+# red on a busy machine, which sends the whole pack back.
+APART = {"Feed", "Maps", "MediaPlayback"}
 
 # Lanes that run on GitHub's hosted Macs (Xcode 26) rather than the
 # self-hosted Mac (Xcode 27), side by side with it (#2370). One Mac runs one
@@ -174,53 +177,48 @@ def closure(pkgs, touched):
     return affected
 
 
-def lane(meta, d, **extra):
-    """One matrix entry. `lanes` is what the job runs, one after another:
-    `dir name scheme shard` each, `-` for an empty field."""
-    entry = {"label": meta["name"], "name": meta["name"], "dir": d,
-             "scheme": "", "avsbdl": "", "shard": ""}
-    entry.update(extra)
-    return entry
+def lanes(name, d):
+    """What `run_lanes.sh` runs for a package: `dir name run`, `-` for a plain run.
 
+    A package listed twice in a row tests twice on one build, in two processes.
 
-def with_lanes(entry):
-    def field(value):
-        return value or "-"
-    entry["lanes"] = " ".join(
-        f"{e['dir']} {e['name']} {field(e['scheme'])} {field(e['shard'])}"
-        for e in entry.pop("_batch", [entry])
-    )
-    return entry
+    MediaPlayback's layer class is chosen once per process and defaults to
+    AVSampleBufferDisplayLayer, so one run never covers the other backing: its
+    second forwards AVSBDL_RENDER=0 for the legacy AVPlayerLayer.
 
-
-def batched(small):
-    """Small lanes packed into jobs of about `BATCH_MINUTES` each.
-
-    First fit, longest first: each lane joins the first job it still fits in,
-    so a one-minute lane rides along with others instead of paying a job's
-    fixed cost alone.
+    Feed's tests run in halves (test_shard.py). In one process, some 360 video
+    layers were alive at once and took the display lock from the main thread:
+    five of eight local runs hit three tests' 600 s limit, develop's sources
+    included (2026-12-25).
     """
-    jobs, loads = [], []
-    for e in sorted(small, key=lambda e: -LANE_MINUTES.get(e["label"], DEFAULT_LANE_MINUTES)):
-        cost = LANE_MINUTES.get(e["label"], DEFAULT_LANE_MINUTES)
-        for index, load in enumerate(loads):
-            if load + cost <= BATCH_MINUTES:
-                jobs[index].append(e)
-                loads[index] += cost
-                break
-        else:
-            jobs.append([e])
-            loads.append(cost)
-    out = []
-    for group in jobs:
-        if len(group) == 1:
-            out.append(group[0])
-            continue
-        label = "small: " + ", ".join(e["label"] for e in group)
-        out.append({"label": label, "name": group[0]["name"], "dir": group[0]["dir"],
-                    "scheme": "", "avsbdl": "", "shard": "", "_batch": group,
-                    "_minutes": sum(LANE_MINUTES.get(e["label"], DEFAULT_LANE_MINUTES) for e in group)})
-    return out
+    runs = {"MediaPlayback": ("-", "0"), "Feed": ("1/2", "2/2")}.get(name, ("-",))
+    return " ".join(f"{d} {name} {run}" for run in runs)
+
+
+def pack(names):
+    """`names` in as few jobs of about `PACK_MINUTES` as hold them, balanced.
+
+    The longest first, each into the shortest job so far. One package longer
+    than a pack has a job of its own.
+    """
+    def minutes(name):
+        return LANE_MINUTES.get(name, DEFAULT_LANE_MINUTES)
+    if not names:
+        return []
+    ordered = sorted(names, key=lambda n: (-minutes(n), n))
+    count = max(1, math.ceil(sum(map(minutes, names)) / PACK_MINUTES), len(APART & set(names)))
+    while True:
+        jobs = [[] for _ in range(count)]
+
+        def load(job):
+            return sum(map(minutes, job))
+        for name in ordered:
+            free = [job for job in jobs if name not in APART or not APART & set(job)]
+            min(free, key=load).append(name)
+        # A job over the limit is one package alone, or one job more is needed.
+        if all(len(job) <= 1 or load(job) <= PACK_MINUTES for job in jobs):
+            return sorted((job for job in jobs if job), key=load, reverse=True)
+        count += 1
 
 
 def entries(pkgs, dirs, hosted_only=False, mac_only=False):
@@ -230,48 +228,13 @@ def entries(pkgs, dirs, hosted_only=False, mac_only=False):
     `mac_only` (HOSTED_LANES_ON_MAC=1, GitHub's macOS capacity out): every lane
     is the Mac's, `HOSTED_LANES` included. `hosted_only` wins when both are set.
     """
-    out = []
-    for d in sorted(dirs):
-        meta = pkgs[d]
-        if not meta["has_tests"]:
-            continue
-        count = SHARDS.get(d, 1)
-        if count > 1:
-            for index in range(1, count + 1):
-                out.append(lane(meta, d, label=f"{meta['name']} ({index}/{count})",
-                                shard=f"{index}/{count}",
-                                _minutes=LANE_MINUTES.get(meta["name"], DEFAULT_LANE_MINUTES) / count + 2.6))
-            continue
-        out.append(lane(meta, d))
-    # MediaPlayback's AVSampleBufferDisplayLayer backing is the process default
-    # and layerClass resolves once per process, so the lane above only ever
-    # covers the new path. This second lane forwards AVSBDL_RENDER=0 for the
-    # legacy AVPlayerLayer backing. It pins `MediaPlayback-Package`: since
-    # the package has a second library (`MediaPlaybackFixtures`, #2516), the
-    # `MediaPlayback` product scheme no longer carries the test target, and
-    # only the -Package scheme does.
-    mp = "Packages/Core/MediaPlayback"
-    if mp in dirs and pkgs[mp]["has_tests"]:
-        out.append({"label": "MediaPlayback (legacy AVPlayerLayer)",
-                    "name": "MediaPlayback", "dir": mp,
-                    "scheme": "MediaPlayback-Package", "avsbdl": "0", "shard": ""})
-    def jobs(lanes):
-        # The legacy-backing lane keeps a job of its own (its environment differs).
-        small = [e for e in lanes if not e.get("shard") and not e["avsbdl"]
-                 and LANE_MINUTES.get(e["label"], DEFAULT_LANE_MINUTES) <= SMALL_LANE_MINUTES]
-        lanes = [e for e in lanes if e not in small] + batched(small)
-
-        def minutes(e):
-            return e.get("_minutes", LANE_MINUTES.get(e["label"], DEFAULT_LANE_MINUTES))
-        # Longest first (stable, so ties keep their directory order).
-        lanes.sort(key=lambda e: -minutes(e))
-        for e in lanes:
-            e.pop("_minutes", None)
-        return [with_lanes(e) for e in lanes]
-
-    # Split before batching, so a batch never mixes the two machines.
-    hosted = [e for e in out if hosted_only or (not mac_only and e["name"] in HOSTED_LANES)]
-    return jobs([e for e in out if e not in hosted]), jobs(hosted)
+    where = {pkgs[d]["name"]: d for d in dirs if pkgs[d]["has_tests"]}
+    # Split before packing, so a pack never mixes the two machines.
+    hosted = {n for n in where if hosted_only or (not mac_only and n in HOSTED_LANES)}
+    return tuple(
+        [{"label": ", ".join(job), "lanes": " ".join(lanes(n, where[n]) for n in job)} for job in pack(names)]
+        for names in (set(where) - hosted, hosted)
+    )
 
 
 def docs_only(files):
@@ -288,16 +251,19 @@ def docs_only(files):
     return bool(files) and all(is_doc(f) for f in files)
 
 
-def choose(pkgs, files, dependents=False):
+def choose(pkgs, files, dependents=False, merged=False):
     """(package dirs to test, whether to build the app, why).
 
     `files` is what the pull request changes, None when it is not one or the
     change cannot be read. `dependents` adds the packages that depend on the
-    changed ones, at any depth.
+    changed ones, at any depth. `merged`: a push to develop, which tests no
+    package. The full suite does, once a day or when asked for (#3172).
     """
+    if merged:
+        return set(), True, "a merge - app build and guards; the full suite runs once a day"
     testable = {d for d, m in pkgs.items() if m["has_tests"] and d not in UBUNTU_LANES}
     if files is None:
-        return testable, True, "not a pull request, or no diff - testing everything"
+        return testable, True, "the full suite, or no diff to read - testing everything"
     if docs_only(files):
         return set(), False, "documentation only - nothing to build or test"
     touched = select(pkgs, files)
@@ -315,7 +281,10 @@ def main():
     pkgs = packages()
     base = os.environ.get("BASE_SHA", "").strip()
     dependents = os.environ.get("TEST_DEPENDENTS", "").strip() == "true"
-    chosen, build_app, why = choose(pkgs, changed_files(base) if base else None, dependents)
+    merged = os.environ.get("EVENT", "").strip() == "push"
+    chosen, build_app, why = choose(pkgs, changed_files(base) if base else None, dependents, merged)
+    if os.environ.get("ALREADY_TESTED", "").strip() == "true":
+        chosen, build_app, why = set(), False, "this commit has passed the full suite - nothing to test again"
 
     hosted_only = os.environ.get("MACOS_RUNNER", "").strip() == "github"
     # GitHub's hosted macOS capacity out (#2484's runs, 2026-11-17: lanes

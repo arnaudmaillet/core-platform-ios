@@ -1,15 +1,16 @@
 #!/bin/bash
 # Runs a test job's lanes, one after another (ci.yml, `test` and `test-hosted`).
 #
-# LANES is `dir name scheme shard` per package, `-` for an empty field
-# (select_packages.py). A long lane is one shard of a package (#2370: Feed in
-# two); short ones share a job, paying its fixed cost (checkout, Xcode,
-# mirrors, a simulator boot) once. Each package gets its own DerivedData, in
-# the job's temporary directory, so no module leaks onto another's search
-# path; it is deleted once the package's tests have run.
+# LANES is `dir name run` per package; run is `-`, `0` (the legacy
+# AVPlayerLayer) or `1/2` (that share of the tests, test_shard.py)
+# (select_packages.py): a job holds several, paying its fixed cost (a machine,
+# checkout, Xcode, mirrors, a simulator boot) once. One that fails does not stop
+# the next, and the job's summary names them. Each package gets its own
+# DerivedData, in the job's temporary directory, so no module leaks onto
+# another's search path; it is deleted once the package's tests have run.
+# One listed twice in a row (MediaPlayback, Feed) tests twice on its one build.
 #
-# Reads LANES, NO_INDEX, GITHUB_WORKSPACE and RUNNER_TEMP; TEST_RUNNER_*
-# variables pass through to the test runner.
+# Reads LANES, NO_INDEX, GITHUB_WORKSPACE, RUNNER_TEMP and GITHUB_STEP_SUMMARY.
 # `bash -e`, as the `run:` step this was, and pipefail.
 set -eo pipefail
 SPM="$GITHUB_WORKSPACE/.spm"
@@ -57,15 +58,28 @@ trim_cache() {
   fi
 }
 FAILED=()
-for ((i = 0; i < ${#FIELDS[@]}; i += 4)); do
-  DIR="${FIELDS[i]}"; NAME="${FIELDS[i+1]}"
-  PINNED="${FIELDS[i+2]}"; SHARD="${FIELDS[i+3]}"
-  [ "$PINNED" = "-" ] && PINNED=""
-  [ "$SHARD" = "-" ] && SHARD=""
-  echo "::group::$NAME${SHARD:+ ($SHARD)}"
+for ((i = 0; i < ${#FIELDS[@]}; i += 3)); do
+  DIR="${FIELDS[i]}"; NAME="${FIELDS[i+1]}"; RUN="${FIELDS[i+2]}"
+  LABEL="$NAME"
+  AVSBDL=""; FILTER=()
+  case "$RUN" in
+    -) ;;
+    */*)
+      LABEL="$NAME ($RUN)"
+      # No filter would run every test and read as green: stop instead.
+      SHARD=$(python3 "$GITHUB_WORKSPACE/.github/scripts/test_shard.py" \
+        "$GITHUB_WORKSPACE/$DIR" "${RUN%/*}" "${RUN#*/}")
+      [ -n "$SHARD" ] || { echo "::error::$LABEL: no test filter"; exit 1; }
+      read -ra FILTER <<< "$SHARD" ;;
+    *) AVSBDL="$RUN"; LABEL="$NAME (legacy AVPlayerLayer)" ;;
+  esac
+  echo "::group::$LABEL"
   trim_cache
-  DERIVED="$RUNNER_TEMP/DerivedData/$NAME${SHARD:+-${SHARD%/*}}"
+  DERIVED="$RUNNER_TEMP/DerivedData/$NAME"
+  LOG="$RUNNER_TEMP/lane-$NAME.log"
   if ! (
+    # xcodebuild hands TEST_RUNNER_* on to the tests, without the prefix.
+    [ -z "$AVSBDL" ] || export TEST_RUNNER_AVSBDL_RENDER="$AVSBDL"
     cd "$GITHUB_WORKSPACE/$DIR"
 
     # On a fresh runner xcodebuild reports "Supported platforms for
@@ -76,15 +90,11 @@ for ((i = 0; i < ${#FIELDS[@]}; i += 4)); do
     # Multi-product packages (e.g. CoreNetworking + CoreNetworkingMocks)
     # put the test action on the auto-generated "<name>-Package"
     # scheme, not the product scheme; single-product packages only
-    # have "<name>". Prefer -Package when it exists, unless the
-    # matrix pinned a scheme.
-    SCHEME="$PINNED"
-    if [ -z "$SCHEME" ]; then
-      SCHEME="$NAME"
-      if xcodebuild -list -clonedSourcePackagesDirPath "$SPM" 2>/dev/null \
-           | grep -qE "^[[:space:]]+${NAME}-Package$"; then
-        SCHEME="${NAME}-Package"
-      fi
+    # have "<name>". Prefer -Package when it exists.
+    SCHEME="$NAME"
+    if xcodebuild -list -clonedSourcePackagesDirPath "$SPM" 2>/dev/null \
+         | grep -qE "^[[:space:]]+${NAME}-Package$"; then
+      SCHEME="${NAME}-Package"
     fi
     echo "Using scheme: $SCHEME"
 
@@ -119,15 +129,6 @@ for ((i = 0; i < ${#FIELDS[@]}; i += 4)); do
     fi
     echo "Using simulator id=$DEST_ID (attempt $attempt)"
 
-    # A shard's filter (#2370): `-only-testing` for its suites, or,
-    # for the last shard, `-skip-testing` for every other shard's —
-    # so a suite the script cannot see still runs.
-    FILTER=()
-    if [ -n "$SHARD" ]; then
-      read -ra FILTER <<< "$(python3 -I "$GITHUB_WORKSPACE/.github/scripts/test_shard.py" . "${SHARD%/*}" "${SHARD#*/}")"
-      echo "Shard $SHARD: ${#FILTER[@]} filter arguments"
-    fi
-
     # ⚠️ DO NOT BOOT THE SIMULATOR DURING THE BUILD (PR #354: a
     # first boot on a 3-core, 7 GB runner starves the compiler). The
     # boot stays where `xcodebuild test` puts it, after the build;
@@ -135,12 +136,11 @@ for ((i = 0; i < ${#FIELDS[@]}; i += 4)); do
     #
     # No sysdiagnose on a red test: it added ~1m40s to every failing
     # lane (run 36904429986) and nothing ever downloads it.
-    LOG="$RUNNER_TEMP/lane-$NAME${SHARD:+-${SHARD%/*}}.log"
     lane() {
       xcodebuild test -scheme "$SCHEME" -destination "id=$DEST_ID" \
         -clonedSourcePackagesDirPath "$SPM" -derivedDataPath "$DERIVED" \
         -skipMacroValidation "$NO_INDEX" \
-        -collect-test-diagnostics never "${FILTER[@]}" "$@" 2>&1 | tee "$LOG"
+        -collect-test-diagnostics never ${FILTER[@]+"${FILTER[@]}"} "$@" 2>&1 | tee "$LOG"
     }
     if ! lane "${CACHE[@]}"; then
       # A crash of the build service is the cache's fault, not the
@@ -158,13 +158,17 @@ for ((i = 0; i < ${#FIELDS[@]}; i += 4)); do
     fi
     exit 0
   ); then
-    FAILED+=("$NAME${SHARD:+ ($SHARD)}")
-    echo "::error::$NAME${SHARD:+ ($SHARD)} failed"
+    FAILED+=("$LABEL")
+    echo "::error::$LABEL failed"
   fi
-  rm -rf "$DERIVED" "$RUNNER_TEMP/lane-$NAME${SHARD:+-${SHARD%/*}}.log"
+  # The same package next: its second run needs the build it just made.
+  [ "${FIELDS[i+3]:-}" = "$DIR" ] || rm -rf "$DERIVED"
+  rm -f "$LOG"
   echo "::endgroup::"
 done
 if [ ${#FAILED[@]} -ne 0 ]; then
-  echo "::error::Failed in this job: ${FAILED[*]}"
+  printf -v NAMES '%s, ' "${FAILED[@]}"
+  echo "::error::Failed in this job: ${NAMES%, }"
+  echo "**Failed:** ${NAMES%, }" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
   exit 1
 fi
