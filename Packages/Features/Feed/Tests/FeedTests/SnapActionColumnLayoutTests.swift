@@ -353,7 +353,7 @@ struct SnapActionColumnLayoutTests {
         #expect(Self.same(composer.rail, media.sound), "rail \(composer.rail) vs sound \(media.sound)")
         #expect(composer.bar.debugRailSymbol == CommentsInputBar.soundRailSymbol)
         let bubble = composer.bar.debugRowActionButton.convert(composer.bar.debugRowActionButton.bounds, to: window)
-        #expect(composer.bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(!composer.bar.debugShowsSend)
         #expect(abs(bubble.maxY - composer.field.maxY) < 0.5, "the own bubble is off the field's line: \(bubble)")
         #expect(abs(bubble.minX - (composer.field.maxX + Spacing.sm)) < 0.5, "own bubble \(bubble), field \(composer.field)")
         #expect(abs(bubble.maxX - (composer.rail.minX - Spacing.sm)) < 0.5, "own bubble \(bubble), slot \(composer.rail)")
@@ -409,7 +409,6 @@ struct SnapActionColumnLayoutTests {
         #expect(slot.isHidden, "no rail face, no rail bubble")
         let bubble = bar.debugRowActionButton
         #expect(bar.debugShowsRowAction)
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
         #expect(abs(bar.debugOwnBubbleFrame.maxX - (slot.frame.minX - Spacing.sm)) < 0.5, "own bubble \(bar.debugOwnBubbleFrame), slot \(slot.frame)")
         #expect(abs(bar.debugOwnBubbleFrame.maxY - field.frame.maxY) < 0.5)
         #expect(abs(bar.bounds.height - CommentsInputBar.restingHeight(for: .large, likeFace: false)) < 0.5)
@@ -479,75 +478,64 @@ struct SnapActionColumnLayoutTests {
         #expect(rail.isEnabled)
     }
 
-    /// ⚠️ THE OWN BUBBLE IS THE EMOTE BUTTON IN EVERY STATE (#2913; it was
-    /// the send over a draft, #2308). Its tap opens the emote panel, and a
-    /// second one the keyboard; it never records and never sends. The send
-    /// is the field's: it shows over a draft, a tap sends, and the emptied
-    /// field lets it go.
-    @Test func theOwnBubbleStaysTheEmoteButtonAndTheFieldSends() throws {
+    /// ⚠️ THE OWN BUBBLE IS THE MICROPHONE, THEN THE SEND (#3160; it was the
+    /// emote button in every state since #2913): over an empty field a tap
+    /// records hands-free, over a draft it sends, and the emptied field brings
+    /// the microphone back.
+    @Test func theOwnBubbleIsTheMicrophoneThenTheSend() throws {
         let (bar, _) = hostedColumnBar(railFace: .repost)
-        var sent: [String] = []
+        var sent: [String] = [], held: [CommentsInputBar.VoiceHoldEvent] = []
         bar.onSend = { sent.append($0) }
-        let action = bar.debugRowActionButton
-        let send = bar.debugFieldSend
+        bar.onVoiceHold = { held.append($0) }
 
-        #expect(action.configuration?.symbolContentTransition != nil, "the glyph swap is a symbol replace")
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
-        #expect(action.accessibilityLabel == "Emotes")
-        action.sendActions(for: .primaryActionTriggered)
-        #expect(bar.debugShowsEmotePanel, "the bubble is not the emote button")
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.keyboardSymbol)
-        action.sendActions(for: .primaryActionTriggered)
-        #expect(!bar.debugShowsEmotePanel)
-        #expect(sent.isEmpty)
+        #expect(bar.trailingFace == .microphone && bar.debugTrailingIsEnabled)
+        #expect(bar.debugTrailingLabel == "Record voice comment")
+        bar.debugTapTrailing()
+        #expect(held == [.handsFree] && sent.isEmpty)
 
         bar.draftText = "   "
-        #expect(!bar.debugShowsFieldSend, "blank is not a draft")
+        #expect(!bar.debugShowsSend, "blank is not a draft")
 
         bar.draftText = "Nice one"
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "the bubble left the emote over a draft")
-        #expect(action.accessibilityLabel == "Emotes")
-        #expect(bar.debugShowsFieldSend)
-        #expect(send.accessibilityLabel == "Send comment")
-        #expect(send.isEnabled)
-        action.sendActions(for: .primaryActionTriggered)
-        #expect(sent.isEmpty, "the emote bubble sent the draft")
-        send.sendActions(for: .primaryActionTriggered)
-        #expect(sent == ["Nice one"])
+        #expect(bar.debugShowsSend && bar.debugTrailingIsEnabled)
+        #expect(bar.debugTrailingLabel == "Send comment")
+        bar.debugTapTrailing()
+        #expect(sent == ["Nice one"] && held.count == 1)
 
-        // Sent: the field emptied, the send on its way out.
-        #expect(bar.draftText.isEmpty)
-        #expect(!bar.debugShowsFieldSend)
+        // Sent: the field emptied, the microphone back.
+        #expect(bar.draftText.isEmpty && bar.trailingFace == .microphone && !bar.debugShowsSend)
 
         // In flight: the send holds, quiet, until the host is done.
         bar.isSending = true
-        #expect(bar.debugShowsFieldSend)
-        #expect(!send.isEnabled)
-        #expect(action.isEnabled, "the emote button waits on a send")
+        #expect(bar.trailingFace == .sending && bar.bubbleBar.worn?.face == .sending && !bar.debugTrailingIsEnabled)
+        #expect(bar.emoteButton.isEnabled, "the emote button waits on a send")
         bar.isSending = false
-        #expect(!bar.debugShowsFieldSend)
+        #expect(bar.trailingFace == .microphone && bar.debugTrailingIsEnabled)
 
         // The draft post's wording.
         bar.sendAccessibilityLabel = "Publish post"
         bar.draftText = "Hello"
-        #expect(send.accessibilityLabel == "Publish post")
+        #expect(bar.debugTrailingLabel == "Publish post")
     }
 
-    /// The field holds its send alone, at its end, and only over a draft —
-    /// no waveform, no emote button (#2913: the emote never enters the
-    /// field).
-    @Test func theFieldHoldsOnlyTheSend() throws {
+    /// The field holds its emote button alone, at its end, in every state
+    /// (#3160): its tap opens the panel, and a second one the keyboard.
+    @Test func theFieldHoldsTheEmoteButtonAlone() throws {
         let (bar, _) = hostedColumnBar(railFace: .repost)
         let field = try #require(Self.fieldView(in: bar))
-        let send = bar.debugFieldSend
-        #expect(field.contentView.subviews.compactMap { $0 as? UIButton }.allSatisfy { $0 === send },
-                "another button in the field")
-        #expect(!bar.debugShowsFieldSend, "a send in the empty field")
-        bar.draftText = "Hello"
-        field.layoutIfNeeded()
-        #expect(bar.debugShowsFieldSend)
-        #expect(send.superview === field.contentView)
-        #expect(abs(send.frame.maxX - field.contentView.bounds.maxX) < 0.5, "the send is not at the field's end")
+        let emote = bar.emoteButton
+        for draft in ["", "Hello"] {
+            bar.draftText = draft
+            field.layoutIfNeeded()
+            #expect(field.contentView.subviews.compactMap { $0 as? UIButton } == [emote], "another button in the field")
+            #expect(abs(emote.frame.maxX - field.contentView.bounds.maxX) < 0.5, "the emotes are not at the field's end")
+        }
+        #expect(emote.configuration?.symbolContentTransition != nil, "the glyph swap is a symbol replace")
+        #expect(emote.accessibilityLabel == "Emotes")
+        emote.sendActions(for: .primaryActionTriggered)
+        #expect(bar.debugShowsEmotePanel && emote.accessibilityLabel == "Keyboard")
+        emote.sendActions(for: .primaryActionTriggered)
+        #expect(!bar.debugShowsEmotePanel && emote.accessibilityLabel == "Emotes")
     }
 
     // MARK: - The keyboard

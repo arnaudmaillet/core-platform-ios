@@ -3,8 +3,8 @@ import UIKit
 
 /// THE FIELD STANDS IN FOR THE BAR'S (#3170, the owner 2026-12-25: « il
 /// faudrait que ça soit le même input »). Docked, the composer's own field
-/// wears the resting field's capsule and words, alone: no avatar, no emote
-/// button. The quick composer lays it over that field and lets the keys carry
+/// wears the resting field's capsule and words, alone: no bubble round it, no
+/// emote button in it. The quick composer lays it over that field and lets the keys carry
 /// it (`QuickComposer`); it is the one capsule on screen from the first frame
 /// to the last.
 ///
@@ -32,15 +32,15 @@ final class FieldDocking {
     /// What stands round the field.
     struct Surroundings: OptionSet {
         let rawValue: Int
-        /// The avatar, the bin in its place while a take is kept.
-        static let avatar = Surroundings(rawValue: 1)
-        /// The emote button, which grows into the mic.
+        /// The leading bubble, the bin in it while a take is kept.
+        static let leading = Surroundings(rawValue: 1)
+        /// The own bubble, which grows into the mic.
         static let ownBubble = Surroundings(rawValue: 2)
-        static let all: Surroundings = [.avatar, .ownBubble]
+        static let all: Surroundings = [.leading, .ownBubble]
     }
 
     fileprivate(set) var shown: Surroundings = .all
-    /// Whether the avatar and the emote button show round the field.
+    /// Whether both bubbles show round the field, and the emote button in it.
     var surrounds: Bool { shown == .all }
     /// Whether the field wears the resting one's capsule and words.
     var isDocked: Bool { height != nil && hasOwnWords }
@@ -85,10 +85,11 @@ extension CommentsInputBar {
     /// on both sides never blink.
     func showRestingWords(_ resting: Bool, animated: Bool) {
         let label = docking.words
-        let same = label.text == placeholderLabel.text && !textView.hasText && placeholderHint == nil
+        let same = label.text == placeholderLabel.text && !textView.hasText
         guard docking.hasOwnWords else { return }
-        // All the composer's field holds: the draft, a take's strip.
-        let own = field.contentView.subviews.filter { $0 !== label }
+        // All the composer's field holds: the draft, a take's strip. The emote
+        // button comes and goes with the bubbles (`showSurroundings`).
+        let own = field.contentView.subviews.filter { $0 !== label && $0 !== emoteButton }
         let leaving = resting ? own : [label], coming = resting ? [label] : own
         guard animated, !same else {
             for view in leaving { view.alpha = 0 }
@@ -108,55 +109,56 @@ extension CommentsInputBar {
     /// mix. At 0.05 s, linear, two frames read as two placeholders.
     static let wordsCross: TimeInterval = 1.0 / 30
 
-    /// The avatar and the emote button round the field, or gone. In the
-    /// caller's animation.
+    /// The bubbles round the field and the emote button in it, or gone. In
+    /// the caller's animation.
     func showSurroundings(_ shown: FieldDocking.Surroundings) {
         docking.shown = shown
         let small = MotionPreference.reducesMotion ? CGAffineTransform.identity : .init(scaleX: 0.8, y: 0.8)
         // Centred on the bar's capsule, a little taller than they are.
         let lift = docking.height.map { min(0, (Metrics.controlSize - $0) / 2) } ?? 0
         let parts: [(glass: UIVisualEffectView, shows: Bool)] = [
-            (avatarBubble, shown.contains(.avatar)), (ownBubbleGlass, shown.contains(.ownBubble)),
+            (leadingBubble, shown.contains(.leading)), (ownBubbleGlass, shown.contains(.ownBubble)),
         ]
         for (glass, shows) in parts {
             glass.contentView.alpha = shows ? 1 : 0
             glass.transform = shows ? .init(translationX: 0, y: lift) : small
             if !shows { glass.effect = nil }
         }
+        bubbleBar.place(shown.contains(.ownBubble) ? .init(translationX: 0, y: lift) : small)
+        updateTrailingBubble()
+        // Docked, a kept take has both bubbles and still no emote under it.
+        emoteButton.alpha = shown == .all && !(docking.isDocked && keepsTake) ? 1 : 0
         applyFieldGlass()
     }
 
-    /// The field's own words — the text, or the placeholder — give way to a
-    /// take's strip and come back after it, fading.
+    /// The field's own words — the text, or the placeholder — and its emote
+    /// button give way to a take's strip and come back after it, fading.
     func setFieldWordsShown(_ shown: Bool, animated: Bool) {
         guard !docking.isDocked else { return showDockedWords(shown, animated: animated) }
-        let placeholderHidden = !shown || hasDraft
+        let parts: [UIView] = [textView, placeholderLabel, emoteButton]
+        let place = {
+            self.textView.isHidden = !shown
+            self.emoteButton.isHidden = !shown
+            self.placeholderLabel.isHidden = !shown || self.hasDraft
+        }
         guard animated, textView.isHidden == shown else {
-            textView.isHidden = !shown
-            placeholderLabel.isHidden = placeholderHidden
-            textView.alpha = 1
-            placeholderLabel.alpha = 1
+            place()
+            for part in parts { part.alpha = 1 }
             return
         }
         if shown {
-            textView.isHidden = false
-            placeholderLabel.isHidden = placeholderHidden
-            textView.alpha = 0
-            placeholderLabel.alpha = 0
+            place()
+            for part in parts { part.alpha = 0 }
             UIView.animate(withDuration: 0.25, delay: 0.08, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                self.textView.alpha = 1
-                self.placeholderLabel.alpha = 1
+                for part in parts { part.alpha = 1 }
             }
         } else {
             UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
-                self.textView.alpha = 0
-                self.placeholderLabel.alpha = 0
+                for part in parts { part.alpha = 0 }
             } completion: { _ in
                 guard self.voiceOverlay != nil else { return }
-                self.textView.isHidden = true
-                self.placeholderLabel.isHidden = true
-                self.textView.alpha = 1
-                self.placeholderLabel.alpha = 1
+                place()
+                for part in parts { part.alpha = 1 }
             }
         }
     }

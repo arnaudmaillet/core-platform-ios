@@ -172,6 +172,16 @@
       ]
     },
     {
+      "file": "envoi-fleche",
+      "folder": "send-message",
+      "symbol": "core.send.arrow",
+      "height": 70.46,
+      "files": [
+        "envoi-fleche.svg",
+        "envoi-fleche-plein.svg"
+      ]
+    },
+    {
       "file": "emote-sticker",
       "folder": "emote",
       "symbol": "core.emote",

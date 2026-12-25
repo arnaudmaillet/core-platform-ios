@@ -9,16 +9,15 @@ import VoiceKitUI
 /// this one value, and declare in it only what genuinely differs between
 /// them. Everything else is shared, and no host can make it drift:
 ///
-/// - **the row**, `[avatar][field][attachments…][own bubble]`, the post's
-///   column after it where a host has one;
-/// - **the own bubble**: the emote button over an empty field, the send
-///   over a draft;
+/// - **the row** (#3160), a bubble, the field with its emote button, a bubble,
+///   the post's column after it where a host has one;
+/// - **the own bubble**, trailing: the microphone over an empty field, the
+///   send over a draft;
 /// - **tap to type**, everywhere;
 /// - **hold to talk**, wherever `voice` records: the same mic, lock, pause,
 ///   listen back and send (#2102), with the host's limit;
-/// - **the attachments** stand before the own bubble, in ONE capsule with
-///   it (#2677), and fold into it while the reader writes
-///   (`CommentsInputBar.showsAttachments`, #2344);
+/// - **the leading bubble**: the avatar where comments are written, "+" and
+///   the menu of its attachments in a conversation (`leadingBubble`);
 /// - the keyboard ride, the growth with the text and the column staying
 ///   down, as before.
 ///
@@ -27,9 +26,9 @@ import VoiceKitUI
 /// photos later (#2310) declare the same entries, with no change to the
 /// composer. Voice comments (#2309) are `voice` at `.comment`.
 public struct ComposerConfiguration {
-    /// What the empty field's hold records, and so the host's limit. `.none`:
-    /// the field doesn't record, and nothing promises it (no "Hold for
-    /// voice" placeholder, no VoiceOver action).
+    /// What the microphone and the empty field's hold record, and so the host's
+    /// limit. `.none`: nothing records and nothing promises it (no microphone,
+    /// no VoiceOver action).
     public enum Voice: Equatable {
         case none
         /// A voice message: five minutes, on the clock (#2102).
@@ -61,7 +60,7 @@ public struct ComposerConfiguration {
             }
         }
 
-        /// The field's VoiceOver action, where it records.
+        /// The microphone's name, and the field's VoiceOver action.
         var recordActionName: String {
             switch self {
             case .none, .message: "Record voice message"
@@ -74,7 +73,7 @@ public struct ComposerConfiguration {
         static let commentLimit: TimeInterval = 60
     }
 
-    /// What the own bubble's smiley opens over an empty field. Today every
+    /// What the field's emote button opens. Today every
     /// host opens EmoteKit's panel in the keyboard's place — the
     /// conversation's sticker strip left with #2305 — so this has one case;
     /// a host's own panel (stickers) would be one more.
@@ -109,31 +108,51 @@ public struct ComposerConfiguration {
     public var writesCaption = false
     /// What the composer stands on: a page by default.
     public var ground: Ground = .page
-    /// The ORDERED list of what the reader can attach from the row: one
-    /// glyph per entry, in one glass capsule with the own bubble (#2677),
-    /// after the field. The
-    /// composer only calls an entry's `action`; what is picked travels as a
-    /// value the host owns, and the host sends it — the composer never
-    /// uploads.
+    /// The ORDERED list of what the reader can attach from the row: one row
+    /// per entry in the menu of "+" (#3160). The composer only calls an
+    /// entry's `action`; what is picked travels as a value the host owns, and
+    /// the host sends it — the composer never uploads.
     public var attachments: [ComposerAttachmentSource]
     public var emote: Emote
     var column: Column
+    /// Whether the row says who is speaking: comments can be written as any of
+    /// the viewer's profiles. A conversation has one voice, and no avatar.
+    let namesSpeaker: Bool
 
-    init(voice: Voice = .none, attachments: [ComposerAttachmentSource] = [], emote: Emote = .emotes, column: Column) {
+    /// The row's first bubble (`CommentsInputBar+LeadingBubble`).
+    enum LeadingBubble: Equatable {
+        case avatar
+        /// "+", its menu the attachments.
+        case attachments
+        /// Nothing to say and nothing to attach: no bubble, never an empty
+        /// menu.
+        case none
+    }
+
+    var leadingBubble: LeadingBubble {
+        if namesSpeaker { return .avatar }
+        return attachments.isEmpty ? .none : .attachments
+    }
+
+    init(
+        voice: Voice = .none, attachments: [ComposerAttachmentSource] = [], emote: Emote = .emotes, column: Column,
+        namesSpeaker: Bool = true
+    ) {
         self.voice = voice
+        self.namesSpeaker = namesSpeaker
         self.attachments = attachments
         self.emote = emote
         self.column = column
     }
 
     /// A conversation: its voice (a message, where its driver sends voice)
-    /// and its attachments (`[library]`, #2677; #2305 had the camera), no column.
+    /// and its attachments (`[library, camera]`, #3160), no avatar, no column.
     public static func conversation(voice: Voice, attachments: [ComposerAttachmentSource]) -> Self {
-        Self(voice: voice, attachments: attachments, column: .none)
+        Self(voice: voice, attachments: attachments, column: .none, namesSpeaker: false)
     }
 
-    /// A post's comments on the post screens: hold the field to record a
-    /// voice comment (#2309, a minute), no attachments (#2310 is on hold),
+    /// A post's comments on the post screens: the avatar, a voice comment
+    /// (#2309, a minute), no attachments (#2310 is on hold),
     /// the post's column. A host whose comments can't carry a voice turns
     /// `voice` off (`PostDetailViewController.commentsVoice`).
     public static var comments: Self { Self(voice: .comment, attachments: [], column: .post) }
@@ -144,26 +163,15 @@ public struct ComposerConfiguration {
 
     /// Whether `other` lays the composer out the same: the same voice,
     /// emote and column, and the same attachment ENTRIES (ids, glyphs,
-    /// labels) — a list that only changed its actions keeps its bubbles.
+    /// words) — a list that only changed its actions keeps its menu.
     func laysOutLike(_ other: Self) -> Bool {
-        voice == other.voice && emote == other.emote && column == other.column
+        voice == other.voice && emote == other.emote && column == other.column && namesSpeaker == other.namesSpeaker
             && Self.sameEntries(attachments, other.attachments)
     }
 
     static func sameEntries(_ lhs: [ComposerAttachmentSource], _ rhs: [ComposerAttachmentSource]) -> Bool {
         lhs.count == rhs.count && zip(lhs, rhs).allSatisfy {
-            $0.id == $1.id && $0.symbol == $1.symbol && $0.accessibilityLabel == $1.accessibilityLabel
+            $0.id == $1.id && $0.symbol == $1.symbol && $0.title == $1.title
         }
     }
-}
-
-/// What the reader has put in the composer — what "writing" means to the
-/// attachments' rule: text, a voice take (on its way or held), and later
-/// attachments (#2310). Any of them hides the attachment bubbles, so a
-/// picked photo fits the rule without changing it.
-struct ComposerDraftContents: OptionSet {
-    let rawValue: Int
-    static let text = Self(rawValue: 1 << 0)
-    static let voiceTake = Self(rawValue: 1 << 1)
-    static let attachments = Self(rawValue: 1 << 2)
 }

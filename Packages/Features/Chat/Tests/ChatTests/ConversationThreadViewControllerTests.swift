@@ -329,9 +329,12 @@ struct ConversationThreadViewControllerTests {
         #expect(edge.pocket === screen.debugComposeBar, "the composer is not the edge's pocket")
         #expect(edge.scrollView === stream)
         #expect(screen.debugComposeBar.interactions.contains { $0 is UIScrollEdgeElementContainerInteraction })
+        // Under the row alone: the stack's band lies over the screens, and
+        // blurred the row's lower third (the owner's capture, 2026-12-26).
+        #expect(!screen.declaredBottomEdge.isStandard)
         // A peek has no composer, and no edge of its own.
         let (peek, _, _, _) = makeScreen(mode: .preview)
-        #expect(!peek.debugBottomEdge.isWorn)
+        #expect(!peek.debugBottomEdge.isWorn && peek.declaredBottomEdge.isStandard)
     }
 
     /// The send arrow is the post's tint (`CommentsInputBar.sendTint`), not
@@ -340,11 +343,10 @@ struct ConversationThreadViewControllerTests {
         let (screen, _, _, _) = makeScreen()
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
         bar.draftText = "On my way"
-        #expect(bar.debugShowsFieldSend)
-        let color = bar.debugFieldSend.configuration?.baseForegroundColor
+        #expect(bar.debugShowsSend)
         for style in [UIUserInterfaceStyle.light, .dark] {
             let traits = UITraitCollection(userInterfaceStyle: style)
-            #expect(color?.resolvedColor(with: traits) == CommentsInputBar.sendTint.resolvedColor(with: traits))
+            #expect(TrailingBubbleBar.tint(bar.trailingFace).resolvedColor(with: traits) == CommentsInputBar.sendTint.resolvedColor(with: traits))
         }
     }
 
@@ -576,8 +578,8 @@ struct ConversationThreadViewControllerTests {
     }
 
     /// The composer's own bubble ends the input row, the field's height,
-    /// right of the field — the emote button in every state (#2913: the
-    /// send is the field's).
+    /// right of the field — the send, dimmed over an empty field where the
+    /// conversation records no voice (#3160).
     @Test func theOwnBubbleEndsTheInputRow() throws {
         let (screen, _, _, window) = makeScreen()
         screen.view.layoutIfNeeded()
@@ -586,8 +588,7 @@ struct ConversationThreadViewControllerTests {
         #expect(composer.stake == nil)
         #expect(abs(bubble.maxY - composer.field.maxY) < 0.5, "\(bubble) vs field \(composer.field)")
         #expect(bubble.minX >= composer.field.maxX, "the bubble overlaps the field")
-        #expect(composer.bar.debugRowActionButton.accessibilityLabel == "Emotes")
-        #expect(composer.bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(composer.bar.trailingFace == .emptySend && !composer.bar.debugTrailingIsEnabled)
     }
 
     /// Keyboard up, the input row rides it — the field and its own bubble,
@@ -647,7 +648,7 @@ struct ConversationThreadViewControllerTests {
         #expect(screen.debugBarItems.first { $0.identifier == "conversation.pin" } === pin, "the pin left the top bar")
 
         bar.draftText = "On my way"
-        bar.debugFieldSend.sendActions(for: .primaryActionTriggered)
+        bar.debugTapTrailing()
         #expect(driver.sent == ["On my way"])
         #expect(driver.pinned == true, "a send is not a pin")
 
@@ -664,62 +665,54 @@ struct ConversationThreadViewControllerTests {
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
         #expect(screen.debugPinItem.isEnabled == false)
         bar.draftText = "Hi"
-        #expect(bar.debugFieldSend.isEnabled, "send is never held back by the pin")
+        #expect(bar.debugTrailingIsEnabled, "send is never held back by the pin")
     }
 
     /// A draft is sendable with the keyboard down (a shared link or an emote
-    /// lands in the field to be sent) from the field's send, and the own
-    /// bubble is the emote button in every state, keyboard up or down.
+    /// lands in the field to be sent) from the own bubble, keyboard up or
+    /// down.
     @Test func aDraftIsSendableWithTheKeyboardDown() throws {
         let (screen, driver, _, _) = makeScreen()
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
-        let action = bar.debugFieldSend
 
-        // Empty, keyboard down: the emote button, no send.
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
-        #expect(!bar.debugShowsFieldSend)
+        // Empty, keyboard down: no send.
+        #expect(!bar.debugShowsSend && !bar.debugTrailingIsEnabled)
 
-        // A draft with the keyboard down: SEND, in the field.
+        // A draft with the keyboard down: SEND.
         bar.draftText = "https://example.test/p/1"
-        #expect(bar.debugShowsFieldSend)
-        #expect(action.isEnabled)
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(bar.debugShowsSend && bar.debugTrailingIsEnabled)
 
         // Keyboard up over the draft: still send.
         bar.setKeyboardOpen(true)
-        #expect(bar.debugShowsFieldSend)
+        #expect(bar.debugShowsSend)
 
         // Emptied with the keyboard up: no send — no dismiss-keyboard face.
         bar.draftText = ""
-        #expect(!bar.debugShowsFieldSend)
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(!bar.debugShowsSend)
         #expect(bar.subviews.compactMap { $0 as? UIButton }.allSatisfy { $0.accessibilityLabel != "Dismiss keyboard" })
 
         bar.draftText = "Sent with the keyboard down"
         bar.setKeyboardOpen(false)
-        action.sendActions(for: .primaryActionTriggered)
+        bar.debugTapTrailing()
         #expect(driver.sent == ["Sent with the keyboard down"])
     }
 
-    /// ⚠️ NO SPINNER IN THE FIELD (#886): the sent message's own bubble says
+    /// ⚠️ NO SPINNER IN THE COMPOSER (#886): the sent message's own bubble says
     /// it is on its way, so the composer is ready for the next one the
-    /// moment a text leaves — emptied, wearing the emote button, never busy.
+    /// moment a text leaves — emptied, its resting face on, never busy.
     @Test func theComposerIsReadyTheMomentATextLeaves() throws {
         let (screen, driver, _, _) = makeScreen()
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
-        let action = bar.debugFieldSend
 
         bar.draftText = "One"
-        action.sendActions(for: .primaryActionTriggered)
+        bar.debugTapTrailing()
         #expect(bar.draftText.isEmpty)
         #expect(bar.isSending == false, "the composer waits on the send")
-        #expect(action.configuration?.showsActivityIndicator == false, "a spinner in the field")
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
-        #expect(action.isEnabled)
+        #expect(bar.trailingFace == .emptySend, "a spinner in the composer")
 
         bar.draftText = "Two"
-        #expect(action.configuration?.showsActivityIndicator == false)
-        action.sendActions(for: .primaryActionTriggered)
+        #expect(bar.debugTrailingIsEnabled)
+        bar.debugTapTrailing()
         #expect(driver.sent == ["One", "Two"], "the next text was held back")
     }
 

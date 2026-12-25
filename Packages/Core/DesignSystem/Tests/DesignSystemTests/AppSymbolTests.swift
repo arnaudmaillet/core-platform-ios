@@ -48,6 +48,7 @@ struct AppSymbolTests {
             (.repost, .repostFill), (.search, .searchFill),
             (.lock, .lockFill), (.lockOpen, .lockOpenFill), (.copy, .copyFill), (.paste, .pasteFill),
             (.link, .linkFill), (.edit, .editFill), (.compose, .composeFill), (.sendMessage, .sendMessageFill),
+            (.sendArrow, .sendArrowFill),
             (.emote, .emoteFill), (.plus, .plusFill), (.qrcode, .qrcodeFill), (.selectText, .selectTextFill),
             (.timer, .timerFill), (.historyClear, .historyClearFill), (.unfollow, .unfollowFill),
             (.friends, .friendsFill), (.megaphone, .megaphoneFill),

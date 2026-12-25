@@ -11,9 +11,12 @@ import VoiceKitUI
 ///
 /// ```
 /// recording   ● 0:07   ‹ Slide to cancel
-/// locked      [● 0:42] ▁▂▅▇▅▃▂▁▃▆▇▅▃   (❚❚)  (↑)
-/// paused      [▶︎ 0:42] ▂▅▇▅▃▂▅▇▆▃▂▅   (🎙)  (↑)
+/// locked      [● 0:42] ▁▂▅▇▅▃▂▁▃▆▇▅▃   ❚❚
+/// paused      [▶︎ 0:42] ▂▅▇▅▃▂▅▇▆▃▂▅   🎙
 /// ```
+///
+/// Its send is the row's last bubble, where every send is (the owner,
+/// 2026-12-26; `CommentsInputBar.showVoiceOverlay`).
 ///
 /// A voice post's composer (#2209) writes its time in seconds — `● 7″`,
 /// `-7″` in red for the last ten — as every voice post's timer does
@@ -31,7 +34,6 @@ final class VoiceRecordingStrip: UIView {
     var onPause: (() -> Void)?
     var onResume: (() -> Void)?
     var onPlay: (() -> Void)?
-    var onSend: (() -> Void)?
     var onSeek: ((Double) -> Void)?
 
     private(set) var mode: Mode = .recording
@@ -57,7 +59,6 @@ final class VoiceRecordingStrip: UIView {
     /// always the symbol's own Replace) — the app's play ⇄ pause swap
     /// (`PlayPauseGlyph`, #2276), the owner's pause.
     private let takeButton = VoiceRecordingStrip.button(AppSymbol.pause.rawValue, label: "Pause recording")
-    private let sendButton = VoiceRecordingStrip.button(AppSymbol.sendMessage.name(role: .primary), label: "Send voice message")
     private let stack = UIStackView()
     private var liveLevels: [UInt8] = []
     /// What the bars draw: the take recording now, or the one listened back.
@@ -96,7 +97,6 @@ final class VoiceRecordingStrip: UIView {
         slideLabel.adjustsFontForContentSizeCategory = true
         slideLabel.textColor = .secondaryLabel
         slideLabel.lineBreakMode = .byTruncatingTail
-        sendButton.configuration?.baseForegroundColor = Palette.tint
 
         // The chip: the time, leading the field, the bubble's speed chip's
         // look.
@@ -147,12 +147,11 @@ final class VoiceRecordingStrip: UIView {
             guard let self else { return }
             if mode == .locked { onPause?() } else { onResume?() }
         }, for: .primaryActionTriggered)
-        sendButton.addAction(UIAction { [weak self] _ in self?.onSend?() }, for: .primaryActionTriggered)
 
         stack.axis = .horizontal
         stack.alignment = .center
         stack.spacing = Spacing.sm
-        for part in [dot, timerLabel, slideLabel, chip, box, takeButton, sendButton] as [UIView] {
+        for part in [dot, timerLabel, slideLabel, chip, box, takeButton] as [UIView] {
             stack.addArrangedSubview(part)
         }
         stack.setCustomSpacing(Spacing.xs, after: dot)
@@ -224,7 +223,6 @@ final class VoiceRecordingStrip: UIView {
         // back from the take's end (`resumable` false).
         let wasShown = !takeButton.isHidden
         takeButton.isHidden = !(locked || paused)
-        sendButton.isHidden = recording
         // The faces swap by the app's play ⇄ pause swap (#2276), in sight
         // only, before the row's layout: the scale and fade and the
         // cross-fade are view animations, which no `performWithoutAnimation`
@@ -288,7 +286,7 @@ final class VoiceRecordingStrip: UIView {
     }
 
     /// The parts a mode shows or hides.
-    private var animatedParts: [UIView] { [dot, timerLabel, slideLabel, chip, box, takeButton, sendButton] }
+    private var animatedParts: [UIView] { [dot, timerLabel, slideLabel, chip, box, takeButton] }
 
     /// The take's time; red in its last ten seconds, counting down (#2102) —
     /// in the voice's own format (#2294): a message's "0:12" and "-0:07", a
@@ -347,6 +345,11 @@ final class VoiceRecordingStrip: UIView {
     /// The locked bar's live waveform, scrolling: the newest level on the right.
     func appendLevel(_ level: Float) {
         liveLevels.append(UInt8(min(31, max(0, level * 31 * 2.2))))
+        drawLiveLevels()
+    }
+
+    /// The levels heard so far, a resting line before the first.
+    func drawLiveLevels() {
         let width = max(1, waveform.bounds.width)
         let count = ThreadVoiceView.barCount(forWidth: width)
         let shown = Array(liveLevels.suffix(count))
@@ -375,6 +378,9 @@ final class VoiceRecordingStrip: UIView {
         UIView.transition(with: waveform, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction], animations: draw)
     }
 
+    /// The dot's blink from its start: a picture of it stood there, whole.
+    func blinkAfresh() { blink(mode == .recording || mode == .locked) }
+
     /// While it records: the holding row's dot, or the chip's.
     private func blink(_ on: Bool) {
         let target: CALayer? = mode == .recording ? dot.layer : chip.imageView?.layer
@@ -396,7 +402,7 @@ final class VoiceRecordingStrip: UIView {
     /// The time is red: its last ten seconds.
     var debugTimerIsRunningOut: Bool { timerLabel.textColor == Palette.tint }
     var debugVisibleControls: [String] {
-        var shown = [takeButton, sendButton].filter { !$0.isHidden }.compactMap(\.accessibilityLabel)
+        var shown = [takeButton].filter { !$0.isHidden }.compactMap(\.accessibilityLabel)
         if !box.isHidden, chip.isAccessibilityElement, let label = chip.accessibilityLabel { shown.insert(label, at: 0) }
         return shown
     }
@@ -416,11 +422,9 @@ final class VoiceRecordingStrip: UIView {
     private(set) var debugSpringCount = 0
     /// How many times the bars cross-dissolved to another source.
     private(set) var debugWaveformTransitions = 0
-    var debugSendFrame: CGRect { sendButton.convert(sendButton.bounds, to: self) }
     func debugTap(_ label: String) {
         if chip.accessibilityLabel == label { return chip.sendActions(for: .primaryActionTriggered) }
-        [takeButton, sendButton]
-            .first { $0.accessibilityLabel == label }?.sendActions(for: .primaryActionTriggered)
+        if takeButton.accessibilityLabel == label { takeButton.sendActions(for: .primaryActionTriggered) }
     }
     #endif
 }

@@ -43,6 +43,9 @@ final class SnapCommentsDetachedComposer {
     /// points, as the keys move it: the panel's rows follow it for a reply
     /// (`PostDetailViewController.followDetachedComposer`, #2487).
     var onRise: ((CGFloat) -> Void)?
+    /// The sheet's recorder: it records in this bar while it edits (#3160).
+    var voice: (() -> VoiceComposer?)?
+    private weak var recorder: VoiceComposer?
     private(set) var isEditingDetached = false
     /// The window's whole bounds: its keyboard guide is the keys' (the
     /// window's own does not follow them, measured 2026-11-04). While the
@@ -92,9 +95,11 @@ final class SnapCommentsDetachedComposer {
         guard !isEditing, let source, let window = source.window else { return false }
         isEditing = true
         bar.mirrorLook(of: source)
-        // The sheet's bar's face at the hand-over, its avatar included.
-        bar.showsAvatar = true
         bar.draftText = source.draftText
+        // The sheet's microphone is this bar's now (#3160), and a take kept
+        // on it: before the bar is on screen, so nothing moves.
+        recorder = voice?()
+        recorder?.standIn(bar, host: host)
         let frame = source.convert(source.bounds, to: window)
         host.frame = window.bounds
         host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -196,6 +201,8 @@ final class SnapCommentsDetachedComposer {
         bar.transform = .identity
         host.removeFromSuperview()
         hideSource(false)
+        recorder?.returnHome()
+        recorder = nil
         isEditingDetached = false
         onEditingChanged?(false)
     }

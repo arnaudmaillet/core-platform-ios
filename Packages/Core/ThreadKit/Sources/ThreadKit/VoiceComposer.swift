@@ -91,7 +91,6 @@ public final class VoiceComposer {
         strip.onPause = { [weak self] in self?.pause() }
         strip.onResume = { [weak self] in self?.resume() }
         strip.onPlay = { [weak self] in self?.listenBack() }
-        strip.onSend = { [weak self] in self?.send() }
         strip.onSeek = { [weak self] fraction in self?.seekListenBack(to: fraction) }
     }
 
@@ -114,6 +113,43 @@ public final class VoiceComposer {
         }
     }
 
+    // MARK: - Another bar
+
+    /// The bar and the view it was attached to, while it records in a bar that
+    /// stands in for that one.
+    private weak var homeBar: CommentsInputBar?
+    private weak var homeHost: UIView?
+
+    /// The recorder goes on in `bar`, which stands in for its own over the keys
+    /// (the comments sheet's, #3160), until `returnHome`.
+    public func standIn(_ bar: CommentsInputBar, host: UIView) {
+        guard homeBar == nil else { return }
+        (homeBar, homeHost) = (self.bar, self.host)
+        bar.onVoiceHold = { [weak self] event in self?.handle(event) }
+        move(to: bar, host: host)
+    }
+
+    /// Back in its own bar, a take kept with it: it shows there as it stood.
+    public func returnHome() {
+        guard let homeBar, let homeHost else { return }
+        (self.homeBar, self.homeHost) = (nil, nil)
+        move(to: homeBar, host: homeHost)
+    }
+
+    private func move(to bar: CommentsInputBar, host: UIView) {
+        // The finger is on the bar that goes.
+        if case .holding = phase { cancel() }
+        let kept = hasTake
+        if kept {
+            self.bar?.showVoiceOverlay(nil)
+            self.bar?.showVoiceDelete(nil)
+        }
+        (self.bar, self.host) = (bar, host)
+        guard kept else { return }
+        bar.showVoiceOverlay(strip, onSend: { [weak self] in self?.send() })
+        showBin()
+    }
+
     // MARK: - The finger
 
     func handle(_ event: CommentsInputBar.VoiceHoldEvent) {
@@ -124,9 +160,8 @@ public final class VoiceComposer {
             phase = .holding(revealed: false)
             revealSoon()
             Task { await self.start(locked: false) }
-        case .accessibilityStart:
-            guard phase == .idle else { return }
-            Task { await self.start(locked: true) }
+        case .handsFree:
+            handsFree()
         case .moved(let leading, let up):
             guard case .holding(true) = phase else { return }
             switch VoiceHoldGesture.outcome(leading: leading, up: up) {
@@ -155,6 +190,23 @@ public final class VoiceComposer {
         }
     }
 
+    /// A tap on the microphone (#3160): the take locked straight away, no
+    /// finger to hold. The bar never waits for the microphone (#3173); only
+    /// behind the system's question, or a refusal, does nothing show.
+    private func handsFree() {
+        switch phase {
+        case .idle:
+            if recorder.mayRecord { lockTake() }
+            Task { await self.start(locked: true) }
+        case .holding:
+            // Pressed a little long for a tap, let go of before the take
+            // showed: the one under way goes on.
+            if recorder.mayRecord { lockTake() }
+        case .locked, .paused:
+            break
+        }
+    }
+
     private func start(locked: Bool) async {
         if case .finished = recorder.state { recorder.reset() }
         if recorder.state == .cancelled { recorder.reset() }
@@ -163,7 +215,6 @@ public final class VoiceComposer {
             // The microphone hears: the moment to speak, felt.
             Haptics.play(.commit)
             guard locked else { return }
-            lockTake()
             UIAccessibility.post(notification: .announcement, argument: "Recording")
         case .cancelled:
             // The finger lifted, or slid away, while the microphone was opening:
@@ -271,12 +322,20 @@ public final class VoiceComposer {
         lock.close()
         phase = .locked
         dismissLock()
-        strip.apply(.locked, animated: true)
-        // The bubble steps aside first, so it leaves wearing the mic.
-        bar?.showVoiceOverlay(strip, coversButton: true)
+        // Laid out with the strip, as a hold's (`reveal`).
+        if bar?.voiceOverlay == nil { strip.setTime(elapsed, remaining: nil) }
+        // Kept first, so the bubble goes home as the take's send.
+        showKeptTake(.locked)
         bar?.endVoiceHold()
         showBin()
         startClock()
+    }
+
+    /// The locked or paused strip in the field, the row's last bubble its send.
+    private func showKeptTake(_ mode: VoiceRecordingStrip.Mode) {
+        bar?.showVoiceOverlay(strip, onSend: { [weak self] in self?.send() }, restyle: { [strip] animated in
+            strip.apply(mode, animated: animated)
+        })
     }
 
     private func pause() {
@@ -348,8 +407,7 @@ public final class VoiceComposer {
     private func showPaused(resumable: Bool) {
         phase = .paused(resumable: resumable)
         stopClock()
-        strip.apply(.paused(resumable: resumable, playing: false), animated: true)
-        bar?.showVoiceOverlay(strip, coversButton: true)
+        showKeptTake(.paused(resumable: resumable, playing: false))
         showBin()
         strip.layoutIfNeeded()
         if let draft {

@@ -5,12 +5,11 @@ import UIKit
 @testable import Feed
 @testable import ThreadKit
 
-/// The composer's FIELD, asked 2026-10-02: the send arrow one blue on every
-/// host, the trailing glyphs never shaved by their containers at any text
-/// size, a 44pt target around the field's send, and a field that grows and
-/// shrinks with its lines in an animation rather than a jump. Since #2913
-/// the send is the field's (iMessage's) and the own bubble the emote button
-/// in every state, on every host.
+/// The composer's FIELD, asked 2026-10-02: the send one colour on every host,
+/// the row's glyphs never shaved by their containers at any text size, and a
+/// field that grows and shrinks with its lines in an animation rather than a
+/// jump. Since #3160 the emote button is the field's and the send the own
+/// bubble's, on every host.
 @MainActor
 struct CommentsInputBarFieldTests {
     /// A bar on a real window's root view — the field's growth animates only
@@ -56,39 +55,29 @@ struct CommentsInputBarFieldTests {
 
     // MARK: - Send tint
 
-    /// ⚠️ NAMED, NOT INHERITED. The arrow was `.tintColor`, which resolves
+    /// ⚠️ NAMED, NOT INHERITED. The send was `.tintColor`, which resolves
     /// against the button's ancestors — grey in a conversation, coloured on
     /// the post. A host tinting its view grey leaves it the brand's tint now
-    /// (#1124).
-    @Test func theSendArrowIsTheBrandTintWhateverTheHostsTint() throws {
+    /// (#1124): a white arrow on it, filling the bubble (#3160).
+    @Test func theSendIsAWhiteArrowOnTheBrandTintWhateverTheHostsTint() throws {
         for tint in [nil, UIColor.systemGray, UIColor.label] as [UIColor?] {
-            let (bar, _, window) = hostedBar(hostTint: tint)
+            let (bar, screen, window) = hostedBar(hostTint: tint)
             defer { window.isHidden = true }
             bar.draftText = "Hello"
-            #expect(bar.debugShowsFieldSend)
-            #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "the bubble left the emote")
-            let action = bar.debugFieldSend
-            let color = action.configuration?.baseForegroundColor
+            screen.view.layoutIfNeeded()
+            #expect(bar.debugShowsSend)
+            let send = try #require(bar.debugTrailingItem)
+            #expect(send.style == .prominent, "the send does not fill the bubble")
             for style in [UIUserInterfaceStyle.light, .dark] {
-                #expect(Self.resolved(color, style) == Self.resolved(Palette.tint, style),
-                        "send is \(String(describing: color)) under a \(String(describing: tint)) host")
+                #expect(Self.resolved(send.tintColor, style) == Self.resolved(Palette.tint, style),
+                        "send is \(String(describing: send.tintColor)) under a \(String(describing: tint)) host")
             }
-            // What the glyph is DRAWN in — `.tintColor` as a configuration
-            // colour resolves to the tint on its own and only turns grey here,
-            // against the button's ancestors.
-            action.layoutIfNeeded()
-            let drawn = try #require(action.imageView)
-            #expect(drawn.tintColor.resolvedColor(with: action.traitCollection)
-                == Palette.tint.resolvedColor(with: action.traitCollection),
-                    "drawn in \(String(describing: drawn.tintColor)) under a \(String(describing: tint)) host")
-            // The emote face stays the row's quiet ink.
-            bar.draftText = ""
-            #expect(bar.debugRowActionButton.configuration?.baseForegroundColor == .secondaryLabel)
+            #expect(send.image == TrailingBubbleBar.arrow && send.image?.renderingMode == .alwaysOriginal)
         }
         #expect(CommentsInputBar.sendTint === Palette.tint)
     }
 
-    // MARK: - The emote ↔ send swap
+    // MARK: - The glyphs' ink
 
     /// The painted pixels of `image` drawn under `style`: (r, g, b) of every
     /// pixel at least half opaque, un-premultiplied, 0…1.
@@ -125,223 +114,167 @@ struct CommentsInputBarFieldTests {
         return pixels
     }
 
-    /// The brand's tangerine (#1124), light #C76300 or dark #FFAD66: a
-    /// strong red channel well above the blue.
-    /// A pixel of the app's tint, in either appearance — measured against
-    /// `Palette.tint` itself, so the test follows the palette (#1169).
-    ///
-    /// Compared by HUE (each colour over its brightest channel): the owner's
-    /// send glyph (#2693) rasterises its edges in darker shades of the same
-    /// ink, which a brightness-exact match read as another colour. The hue is
-    /// what tells the tint from the grey, which is what this guards.
-    private static func isTint(_ pixel: (CGFloat, CGFloat, CGFloat)) -> Bool {
-        func hue(_ c: (CGFloat, CGFloat, CGFloat)) -> (CGFloat, CGFloat, CGFloat) {
-            let top = max(c.0, c.1, c.2, 0.001)
-            return (c.0 / top, c.1 / top, c.2 / top)
-        }
-        let drawn = hue(pixel)
-        return [UIUserInterfaceStyle.light, .dark].contains { style in
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            Palette.tint.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&r, green: &g, blue: &b, alpha: &a)
-            let tint = hue((r, g, b))
-            return abs(drawn.0 - tint.0) < 0.12 && abs(drawn.1 - tint.1) < 0.12 && abs(drawn.2 - tint.2) < 0.12
-        }
-    }
-
     private static func isGrey(_ pixel: (CGFloat, CGFloat, CGFloat)) -> Bool {
         abs(pixel.0 - pixel.2) < 0.1 && abs(pixel.1 - pixel.2) < 0.1
     }
 
-    /// ⚠️ THE COLOUR IS IN THE GLYPH. The emote face is grey and the arrow
-    /// blue whatever the image view's tint says, so the replace can never
-    /// show one glyph in the other's colour: the tint was a channel of its
-    /// own, applied apart from the image, and the swap flashed the wrong ink.
-    /// The grey still follows the appearance (a conversation is light or
-    /// dark; a media post's composer is dark).
+    /// ⚠️ THE COLOUR IS IN THE GLYPH, whatever the image view's tint says: a
+    /// tint is a channel of its own, applied apart from the image, and a swap
+    /// flashed the wrong ink. The emotes and the keyboard in the field's quiet
+    /// grey, the microphone in the label's ink, each following the appearance
+    /// (a conversation is light or dark; a media post's composer is dark).
     @Test func eachFaceCarriesItsOwnInk() throws {
-        let send = try #require(CommentsInputBar.sendImage)
-        let emote = try #require(CommentsInputBar.ownBubbleImage(panelUp: false))
-        for image in [send, emote] {
+        let faces = [CommentsInputBar.emoteImage, CommentsInputBar.keyboardImage, CommentsInputBar.microphoneImage]
+        for face in faces {
+            let image = try #require(face)
             #expect(image.renderingMode == .alwaysOriginal)
             #expect(image.isSymbolImage, "a symbol, so the replace still runs")
+            var greys: [UIUserInterfaceStyle: CGFloat] = [:]
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let ink = try Self.ink(of: image, style)
+                try #require(!ink.isEmpty)
+                #expect(ink.allSatisfy(Self.isGrey), "\(style.rawValue): drawn \(ink.prefix(3))")
+                greys[style] = ink.map(\.0).reduce(0, +) / CGFloat(ink.count)
+            }
+            #expect((greys[.dark] ?? 0) > (greys[.light] ?? 1) + 0.3, "the ink does not follow the appearance: \(greys)")
         }
-        var greys: [UIUserInterfaceStyle: CGFloat] = [:]
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            let sendInk = try Self.ink(of: send, style)
-            try #require(!sendInk.isEmpty)
-            #expect(sendInk.allSatisfy(Self.isTint), "\(style.rawValue): send drawn \(sendInk.filter { !Self.isTint($0) }.prefix(5)) of \(sendInk.count)")
-            let emoteInk = try Self.ink(of: emote, style)
-            try #require(!emoteInk.isEmpty)
-            #expect(emoteInk.allSatisfy(Self.isGrey), "\(style.rawValue): emote face drawn \(emoteInk.prefix(3))")
-            greys[style] = emoteInk.map(\.0).reduce(0, +) / CGFloat(emoteInk.count)
-        }
-        #expect((greys[.dark] ?? 0) > (greys[.light] ?? 1) + 0.3,
-                "the emote face's grey resolves per appearance: \(greys)")
+        let microphone = try Self.ink(of: #require(CommentsInputBar.microphoneImage), .light)
+        let emote = try Self.ink(of: #require(CommentsInputBar.emoteImage), .light)
+        #expect(microphone[0].0 + 0.2 < emote[0].0, "the microphone is as quiet as the emotes")
     }
 
     /// FAST: a down-then-up replace at 2.5× the system's speed (about 0.3 s at
-    /// 1×, about 0.13 s filmed at this one), whatever the draft — the bubble
-    /// is the emote button in every state (#2913).
-    @Test func theSwapIsAFastReplace() throws {
+    /// 1×, about 0.13 s filmed at this one), both ways.
+    @Test func theEmoteSwapIsAFastReplace() throws {
         let (bar, _, window) = hostedBar()
         defer { window.isHidden = true }
         #expect(CommentsInputBar.fieldActionTransitionSpeed >= 2)
-        for draft in ["", "Hello", ""] {
-            bar.draftText = draft
-            let transition = try #require(bar.debugRowActionButton.configuration?.symbolContentTransition)
+        for image in [CommentsInputBar.keyboardImage, CommentsInputBar.emoteImage] {
+            let transition = try #require(bar.emoteButton.configuration?.symbolContentTransition)
             #expect(transition.options == .speed(CommentsInputBar.fieldActionTransitionSpeed))
             let replace = try #require(transition.contentTransition as? ReplaceSymbolEffect)
             #expect(replace == .replace.downUp)
+            bar.emoteButton.sendActions(for: .primaryActionTriggered)
+            #expect(bar.emoteButton.configuration?.image == image)
         }
     }
 
-    /// Glyph and ink land in ONE update, at once: right after a keystroke the
-    /// field's send already shows the arrow in the brand's colour, and the
-    /// own bubble the emote face in grey whatever the draft (#2913) — no
-    /// later layout pass (which a line break runs inside the growth spring)
-    /// owes either.
-    @Test func glyphAndInkChangeInTheSameUpdate() throws {
-        let (bar, _, window) = hostedBar()
-        defer { window.isHidden = true }
-        let bubble = bar.debugRowActionButton
-        let send = bar.debugFieldSend
-        func drawnInk(_ button: UIButton) throws -> [(CGFloat, CGFloat, CGFloat)] {
-            let drawn = try #require(button.imageView)
-            return try Self.ink(of: #require(drawn.image), bar.traitCollection.userInterfaceStyle)
-        }
-        #expect(try drawnInk(bubble).allSatisfy(Self.isGrey))
-        for draft in ["H", "Hello\nworld", "", "Hi"] {
-            bar.draftText = draft
-            let sends = !draft.isEmpty
-            #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "\(draft.debugDescription): the bubble changed")
-            let emote = try drawnInk(bubble)
-            try #require(!emote.isEmpty)
-            #expect(emote.allSatisfy(Self.isGrey), "\(draft.debugDescription): the bubble drawn \(emote.prefix(3))")
-            #expect(bubble.configuration?.baseForegroundColor == CommentsInputBar.restingTint)
-            #expect(bar.debugShowsFieldSend == sends)
-            guard sends else { continue }
-            let arrow = try drawnInk(send)
-            try #require(!arrow.isEmpty)
-            #expect(arrow.allSatisfy(Self.isTint), "\(draft.debugDescription): the send drawn \(arrow.prefix(3))")
-            // The spinner's ink agrees with the face.
-            #expect(send.configuration?.baseForegroundColor == CommentsInputBar.sendTint)
-        }
-    }
+    // MARK: - The row's glyphs
 
-    // MARK: - Trailing glyphs
-
-    /// Every face of the row's trailing buttons — the field's send and its
-    /// spinner, the own bubble's emote and keyboard faces — drawn WHOLE
-    /// inside its button, the send inside the field and the own bubble
-    /// outside it, at every text size from the smallest to the largest
-    /// accessibility size.
+    /// Every glyph of the row — the emotes and the keyboard in the field, the
+    /// microphone, the send's arrow and its spinner in the own bubble, "+" —
+    /// drawn WHOLE inside its container, at every text size from the smallest
+    /// to the largest accessibility size. One size at all of them (a bar's
+    /// rule), the large content viewer standing in for scaling.
     @Test(arguments: [
         UIContentSizeCategory.extraSmall, .large, .extraExtraExtraLarge,
         .accessibilityMedium, .accessibilityExtraExtraExtraLarge,
     ])
-    func everyTrailingGlyphFitsItsContainer(category: UIContentSizeCategory) throws {
+    func everyGlyphOfTheRowFitsItsContainer(category: UIContentSizeCategory) throws {
         let (bar, screen, window) = hostedBar(category: category)
         defer { window.isHidden = true }
-        let field = try #require(SnapActionColumnLayoutTests.fieldView(in: bar))
-        let bubble = bar.debugRowActionButton
-        let toggle = bar.debugFieldSend
+        bar.configuration = .conversation(voice: .message, attachments: [
+            ComposerAttachmentSource(id: "a", symbol: "photo", title: "A") {},
+        ])
+        // At rest: UIKit draws a changing item's glyphs smaller on their way.
+        UIView.performWithoutAnimation { bar.onVoiceHold = { _ in } }
+        let side = CommentsInputBar.Metrics.controlSize
 
-        func expectWhole(_ button: UIButton, _ face: String) throws {
+        func expectWhole(_ view: UIView, in frame: CGRect, _ face: String) throws {
             screen.view.layoutIfNeeded()
-            button.layoutIfNeeded()
-            let inField = button.convert(button.bounds, to: field.contentView)
-            if button === toggle {
-                #expect(field.contentView.bounds.insetBy(dx: -0.5, dy: -0.5).contains(inField),
-                        "\(face) @\(category.rawValue): the button \(inField) leaves the field \(field.bounds)")
-            } else {
-                #expect(inField.minX >= field.contentView.bounds.maxX - 0.5,
-                        "\(face) @\(category.rawValue): the own bubble \(inField) overlaps the field \(field.bounds)")
-            }
-            let glyphs = Self.descendants(of: button).filter {
+            view.layoutIfNeeded()
+            let tag = "\(face) @\(category.rawValue)"
+            let place = view.convert(view.bounds, to: bar)
+            #expect(frame.insetBy(dx: -0.5, dy: -0.5).contains(place), "\(tag): \(place) leaves \(frame)")
+            #expect(abs(place.width - side) < 0.5 && abs(place.height - side) < 0.5, "\(tag): \(place.size)")
+            let glyphs = Self.descendants(of: view).filter {
                 !$0.isHidden && $0.alpha > 0.01 && ($0 is UIImageView || $0 is UIActivityIndicatorView)
             }
-            try #require(!glyphs.isEmpty, "\(face) @\(category.rawValue): nothing drawn")
+            try #require(!glyphs.isEmpty, "\(tag): nothing drawn")
             for glyph in glyphs {
-                let frame = glyph.convert(glyph.bounds, to: button)
-                #expect(button.bounds.insetBy(dx: -0.5, dy: -0.5).contains(frame),
-                        "\(face) @\(category.rawValue): \(frame) clipped by its \(button.bounds.size) button")
+                let drawn = glyph.convert(glyph.bounds, to: view)
+                #expect(view.bounds.insetBy(dx: -0.5, dy: -0.5).contains(drawn), "\(tag): \(drawn) clipped")
                 if let image = (glyph as? UIImageView)?.image {
-                    #expect(frame.width >= image.size.width - 0.5 && frame.height >= image.size.height - 0.5,
-                            "\(face) @\(category.rawValue): \(image.size) squeezed into \(frame.size)")
+                    #expect(drawn.width >= image.size.width - 0.5 && drawn.height >= image.size.height - 0.5,
+                            "\(tag): \(image.size) squeezed into \(drawn.size)")
                 }
             }
         }
 
-        try expectWhole(bubble, "emote face")
-        // The field's send shows with a draft; the bubble stays the emote.
-        bar.draftText = "Hello"
-        try expectWhole(toggle, "send")
-        try expectWhole(bubble, "emote face beside a draft")
-
-        bar.isSending = true
-        try expectWhole(toggle, "spinner")
+        screen.view.layoutIfNeeded()
+        let field = bar.field.frame
+        for button in [bar.emoteButton, bar.attachButton] {
+            #expect(button.showsLargeContentViewer)
+            // The buttons read the default size: a spinner sizes itself by it
+            // (63pt at XXXL on iOS 26).
+            #expect(button.traitCollection.preferredContentSizeCategory <= .large)
+        }
+        try expectWhole(bar.emoteButton, in: field, "emotes")
+        try expectWhole(bar.attachButton, in: bar.leadingBubble.frame, "plus")
+        #expect(bar.leadingBubble.frame.maxX < field.minX && bar.debugOwnBubbleFrame.minX > field.maxX)
+        try expectWhole(bar.bubbleBar, in: bar.debugOwnBubbleFrame, "microphone")
+        UIView.performWithoutAnimation { bar.draftText = "Hello" }
+        try expectWhole(bar.bubbleBar, in: bar.debugOwnBubbleFrame, "send")
+        UIView.performWithoutAnimation { bar.isSending = true }
+        #expect(bar.debugTrailingItem?.customView != nil, "no spinner")
+        try expectWhole(bar.bubbleBar, in: bar.debugOwnBubbleFrame, "spinner")
         bar.isSending = false
-
-        // The emote panel's face: the keyboard glyph, its widest.
-        bubble.configuration?.image = CommentsInputBar.ownBubbleImage(panelUp: true)
-        try expectWhole(bubble, "keyboard face")
+        bar.emoteButton.configuration?.image = CommentsInputBar.keyboardImage
+        try expectWhole(bar.emoteButton, in: bar.field.frame, "keyboard")
     }
 
-    /// The glyphs hold one size at every text size (a bar's rule), the large
-    /// content viewer standing in for scaling.
-    @Test func theTrailingGlyphsDoNotScaleWithTheText() throws {
-        func widths(_ category: UIContentSizeCategory) throws -> [CGFloat] {
-            let (bar, screen, window) = hostedBar(category: category)
-            defer { window.isHidden = true }
-            bar.draftText = "Hello"
-            let action = bar.debugRowActionButton
-            let toggle = bar.debugFieldSend
-            screen.view.layoutIfNeeded()
-            #expect(toggle.showsLargeContentViewer && action.showsLargeContentViewer)
-            // The spinner too: it sizes itself by the button's text size
-            // (63pt at XXXL on iOS 26), so the buttons read the default one.
-            for button in [toggle, action] {
-                #expect(button.traitCollection.preferredContentSizeCategory <= .large,
-                        "\(category.rawValue): the button reads \(button.traitCollection.preferredContentSizeCategory.rawValue)")
-            }
-            return [toggle, action].compactMap { button in
-                button.layoutIfNeeded()
-                return Self.descendants(of: button).compactMap { $0 as? UIImageView }
-                    .first { $0.image != nil }?.image?.size.width
-            }
-        }
-        let small = try widths(.large)
-        let huge = try widths(.accessibilityExtraExtraExtraLarge)
-        #expect(small.count == 2)
-        #expect(small == huge, "the glyphs scaled with the text: \(small) → \(huge)")
-    }
-
-    /// The field's send answers to a 44pt target around what it draws,
-    /// however narrow the glyph's own frame — never over the own bubble
-    /// beside the field.
-    @Test func theSendAnswersToA44ptTarget() throws {
-        let (bar, _, window) = hostedBar()
+    /// The narrowest screens and the largest text (#3160's table): the field is
+    /// what the two bubbles leave, its text what the emote button leaves, and
+    /// the placeholder is cut at its end, never over the button.
+    @Test(arguments: [(440, 249), (375, 184), (320, 129)], [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func theTextHasTheRoomTheRowLeavesIt(width: (screen: CGFloat, text: CGFloat), category: UIContentSizeCategory) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width.screen, height: 844))
+        window.traitOverrides.preferredContentSizeCategory = category
+        window.isHidden = false
         defer { window.isHidden = true }
-        let field = try #require(SnapActionColumnLayoutTests.fieldView(in: bar))
-        bar.draftText = "Hello"
-        bar.layoutIfNeeded()
-        let toggle = bar.debugFieldSend
-        let reach = CommentsInputBar.Metrics.minimumHitSide / 2 - 0.5
-        let frame = toggle.convert(toggle.bounds, to: bar)
-        let points = [
-            CGPoint(x: frame.midX, y: frame.midY - reach),
-            CGPoint(x: frame.midX, y: frame.midY + reach),
-            CGPoint(x: frame.midX + max(frame.width / 2 - 0.5, reach), y: frame.midY),
-        ]
-        for point in points {
-            #expect(bar.hitTest(point, with: nil) === toggle, "the send missed at \(point) (frame \(frame))")
+        let bar = CommentsInputBar()
+        bar.defaultPlaceholder = "Comment as somebody with a very long name"
+        bar.railFace = .noSlot // on the keys, or in a conversation: no column beside it
+        bar.frame = CGRect(x: 16, y: 600, width: width.screen - 32, height: 120)
+        window.addSubview(bar)
+        window.layoutIfNeeded()
+        let text = bar.debugTextView
+        #expect(abs(text.frame.width - text.textContainerInset.left - text.textContainerInset.right - width.text) < 1,
+                "\(width.screen): \(text.frame.width)")
+        let words = bar.debugPlaceholderFrame
+        #expect(words.maxX <= bar.emoteButton.frame.minX + 0.5 && words.width < bar.placeholderLabel.intrinsicContentSize.width)
+        #expect(bar.placeholderLabel.lineBreakMode == .byTruncatingTail)
+        let row = [bar.debugLeadingFrame, bar.field.frame, bar.debugOwnBubbleFrame]
+        #expect(row[0].maxX < row[1].minX && row[1].maxX < row[2].minX && row[2].maxX <= bar.bounds.maxX + 0.5, "\(row)")
+    }
+
+    /// What VoiceOver reads, in the row's order: who speaks or what to attach,
+    /// the field, the emotes, then the microphone or the send.
+    @Test func voiceOverReadsTheRowInOrder() {
+        for conversation in [true, false] {
+            let (bar, _, window) = hostedBar()
+            defer { window.isHidden = true }
+            if conversation {
+                bar.configuration = .conversation(voice: .message, attachments: [
+                    ComposerAttachmentSource(id: "a", symbol: "photo", title: "A") {},
+                ])
+                bar.defaultPlaceholder = "Message…"
+            }
+            bar.onVoiceHold = { _ in }
+            bar.layoutIfNeeded()
+            func read() -> [String] {
+                let parts: [UIView] = [
+                    conversation ? bar.attachButton : bar.avatarButton, bar.debugTextView, bar.emoteButton, bar.bubbleBar,
+                ]
+                #expect(parts.map { $0.convert($0.bounds, to: bar).minX } == parts.map { $0.convert($0.bounds, to: bar).minX }.sorted())
+                #expect(parts.allSatisfy { !$0.isHidden })
+                return parts.compactMap(\.accessibilityLabel) + [bar.debugTrailingLabel ?? "nothing"]
+            }
+            let start = conversation ? ["Add attachment", "Message…", "Emotes"] : ["Switch profile", "Add a comment…", "Emotes"]
+            #expect(read() == start + [conversation ? "Record voice message" : "Record voice comment"])
+            bar.draftText = "Hi"
+            #expect(read() == start + [conversation ? "Send message" : "Send comment"])
         }
-        // Well outside it, the field's own touches are untouched; the own
-        // bubble keeps its own.
-        let text = CGPoint(x: field.frame.minX + 40, y: field.frame.midY)
-        #expect(bar.hitTest(text, with: nil) !== toggle)
-        let bubble = bar.debugOwnBubbleFrame
-        #expect(bar.hitTest(CGPoint(x: bubble.midX, y: bubble.midY), with: nil) !== toggle)
     }
 
     // MARK: - Growth

@@ -5,7 +5,7 @@ import UIKit
 // … toujours au dessus du clavier comme s'il était fixé/accroché »).
 //
 //     in the bar        ( Add a comment…              ) (💬→ 27)
-//     on the keys   [◉] ( Comment as …              ) [☺]
+//     on the keys   (◉) ( Comment as …            ☺ ) (🎙)
 //
 // - The composer's own field takes the bar field's capsule and words
 //   (`LentField`, `CommentsInputBar+Docking`), and that one draws nothing
@@ -19,7 +19,7 @@ import UIKit
 //   animation and start, and it grows the frame every other composer follows.
 //   What parted the field from the keys is WHEN the ride is committed
 //   (`rideKeys`).
-// - What surrounds the field — the avatar, the emote button, the accessory
+// - What surrounds the field — its bubbles, the emote button, the accessory
 //   row — comes once the field has left the bar, and is gone before the way
 //   down crosses the author's row.
 extension QuickComposer {

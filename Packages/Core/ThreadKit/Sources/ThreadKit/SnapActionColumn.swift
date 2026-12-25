@@ -23,8 +23,8 @@ import UIKit
 ///   bubble, which stays in place; closing the comments reveals it from
 ///   it. A text page's composer draws its own stake pill
 ///   and rail slot on the same frames, as before. The composer's OWN BUBBLE
-///   (#2308) stands on the row just before the slot: the emote button over
-///   an empty field, the SEND arrow while there is text (a symbol replace).
+///   (#2308) stands on the row just before the slot: the microphone over
+///   an empty field, the SEND while there is text (#3160).
 /// - The Messages thread and the comments sheet: no column (a conversation
 ///   has nothing to like); the row's own bubble ends it.
 ///

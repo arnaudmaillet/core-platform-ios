@@ -121,7 +121,7 @@ struct ConversationThreadChannelTests {
         #expect(screen.debugFooterIsBare)
         // No bar over the stream: its own edge goes, the stack's soft band
         // at the screen's foot is the inbox's (#2743).
-        #expect(!screen.debugBottomEdge.isShown)
+        #expect(!screen.debugBottomEdge.isShown && screen.declaredBottomEdge.isStandard)
     }
 
     @Test func theBarFollowsTheStanding() async {
@@ -134,7 +134,7 @@ struct ConversationThreadChannelTests {
         window.layoutIfNeeded()
         #expect(screen.debugBottomEdge.isWorn, "guard: the edge is not worn")
         #expect(screen.debugBottomEdge.pocket is ConversationReaderBar)
-        #expect(screen.debugBottomEdge.isShown)
+        #expect(screen.debugBottomEdge.isShown && !screen.declaredBottomEdge.isStandard)
         // Joined: the bar leaves.
         driver.change(to: Self.channel(.subscribed))
         #expect(screen.debugReaderStanding == .subscribed)

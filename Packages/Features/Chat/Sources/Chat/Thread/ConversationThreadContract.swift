@@ -25,10 +25,11 @@ enum ConversationThreadMode: Sendable {
     case preview
 }
 
-/// Where a photo or video to send comes from: the library (the camera left
-/// the conversation with #2677).
+/// Where a photo or video to send comes from: the menu of the composer's "+"
+/// (#3160). One taken is sent as one picked.
 public enum ConversationThreadMediaSource: Equatable, Sendable {
     case library
+    case camera
 }
 
 /// One message, as the screen needs it.

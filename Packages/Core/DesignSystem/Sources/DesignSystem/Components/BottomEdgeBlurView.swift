@@ -62,8 +62,10 @@ import UIKit
 /// screen. The stack's band then goes to strength 0 alongside the
 /// transition (back to 1 under a pushed standard screen, an interactive
 /// pop's finger driving it): the two cross, never a jump.
-/// `BottomEdgeGuardTests` lists the screens that declare anything else
-/// than standard.
+/// Over a bar of the screen's own that wears its edge (`.underOwnBar`, a
+/// conversation's writing row), the stack's band goes the same way, and
+/// nothing takes its place. `BottomEdgeGuardTests` lists the screens that
+/// declare anything else than standard.
 ///
 /// ## Behind a view: the view is the edge's element (measured 2026-12-15)
 ///
@@ -161,15 +163,17 @@ public final class BottomEdgeBlurView: UIView {
     /// Applies `screen`'s declaration (`ScreenBottomEdge`), alongside
     /// `coordinator`'s transition: `.standard`, this band at full strength;
     /// `.behind(view, margin:)`, the screen's own band behind the view
-    /// (`reach(behind:margin:in:)`) and this one at nothing. A push from
+    /// (`reach(behind:margin:in:)`) and this one at nothing; `.underOwnBar`,
+    /// this one at nothing. A push from
     /// such a screen fades this band in as the next screen slides over, the
     /// pop back fades it out — an interactive one with the finger, and back
     /// if it is let go: the bottom edge never jumps.
     public func follow(_ screen: UIViewController?, alongside coordinator: UIViewControllerTransitionCoordinator?) {
-        var target: CGFloat = 1
-        if let screen, case .behind(let view, let margin) = screen.declaredBottomEdge,
-           Self.reach(behind: view, margin: margin, in: screen) != nil {
-            target = 0
+        let target: CGFloat = switch screen?.declaredBottomEdge ?? .standard {
+        case .standard: 1
+        case .behind(let view, let margin):
+            screen.flatMap { Self.reach(behind: view, margin: margin, in: $0) } == nil ? 1 : 0
+        case .underOwnBar: 0
         }
         followEdgeStrength(from: strength, to: target, alongside: coordinator) { [weak self] in
             self?.strength = $0

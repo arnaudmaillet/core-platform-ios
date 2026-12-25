@@ -144,6 +144,11 @@ struct QuickComposerTakeTests {
             composer.relayVoiceHold(.ended(leading: 0))
         }
 
+        /// The disc is home: the row's last bubble is the kept take's send.
+        func sendIsHome() async -> Bool {
+            await QuickComposerTakeTests.settle { self.bar.debugTrailingLabel == "Send voice message" }
+        }
+
         /// Where the resting words stand, in the window.
         var words: CGRect { bar.docking.words.convert(bar.docking.words.bounds, to: window) }
         /// The composer's field as laid out and moved, in the window.
@@ -177,7 +182,7 @@ struct QuickComposerTakeTests {
         #expect(Self.near(stage.standing, stage.field.frame), "\(stage.standing) for \(stage.field.frame)")
         #expect(stage.recorder.debugStrip.isDescendant(of: stage.bar.field))
         #expect(!stage.composer.accessoryRow.isShown, "the emote row stands over the page")
-        #expect(stage.bar.avatarBubble.effect == nil && stage.bar.avatarBubble.contentView.alpha == 0)
+        #expect(stage.bar.leadingBubble.effect == nil && stage.bar.leadingBubble.contentView.alpha == 0)
         #expect(stage.bar.docking.words.alpha == 0 && stage.bar.placeholderLabel.alpha == 0, "words under the take")
         let mic = stage.bar.debugOwnBubbleFrame
         let place = stage.bar.convert(mic, to: stage.window)
@@ -203,11 +208,14 @@ struct QuickComposerTakeTests {
         stage.composer.relayVoiceHold(.moved(leading: 0, up: 130))
         stage.lift()
         #expect(stage.recorder.phase == .locked)
-        let bin = stage.bar.avatarBubble.convert(stage.bar.avatarBubble.bounds, to: stage.window)
-        #expect(stage.bar.debugShowsVoiceDelete && stage.bar.avatarBubble.contentView.alpha == 1)
+        let bin = stage.bar.leadingBubble.convert(stage.bar.leadingBubble.bounds, to: stage.window)
+        #expect(stage.bar.debugShowsVoiceDelete && stage.bar.leadingBubble.contentView.alpha == 1)
         #expect(abs(bin.minX - stage.field.frame.minX) < 0.5 && abs(bin.midY - stage.field.frame.midY) < 0.5, "\(bin)")
         #expect(abs(stage.standing.minX - bin.maxX - Spacing.sm) < 0.5)
-        #expect(abs(stage.standing.maxX - stage.read.frame.maxX) < 0.5, "\(stage.standing)")
+        let send = stage.bar.convert(stage.bar.debugOwnBubbleFrame, to: stage.window)
+        #expect(abs(send.maxX - stage.read.frame.maxX) < 0.5, "the send is at \(send)")
+        #expect(abs(stage.standing.maxX - (send.minX - Spacing.sm)) < 0.5, "\(stage.standing)")
+        #expect(stage.bar.emoteButton.alpha == 0, "the emote under the pause")
         #expect(abs(stage.standing.midY - stage.field.frame.midY) < 0.5)
         #expect(!stage.composer.accessoryRow.isShown)
         // A touch on the page leaves it there.
@@ -215,7 +223,7 @@ struct QuickComposerTakeTests {
         #expect(stage.composer.isPresented && !stage.composer.isLeaving && stage.recorder.phase == .locked)
     }
 
-    /// A locked take's send takes its touch, where the emote button stood: from
+    /// A locked take's send takes its touch, where the microphone stood: from
     /// the bar, and over the keys as every composer.
     @Test(arguments: [false, true])
     func aLockedTakesSendTakesItsTouch(overTheKeys: Bool) async throws {
@@ -231,12 +239,11 @@ struct QuickComposerTakeTests {
         }
         stage.recorder.handle(.moved(leading: 0, up: 130))
         #expect(stage.recorder.phase == .locked)
-        #expect(await Self.settle { stage.bar.rowActionButton.isHidden }, "the emote button never left")
+        #expect(await stage.sendIsHome(), "the microphone never became the send")
         stage.window.layoutIfNeeded()
-        // The send ends the field, in its last circle.
-        let field = stage.standing
-        let hit = stage.window.hitTest(CGPoint(x: field.maxX - field.height / 2, y: field.midY), with: nil)
-        #expect(hit?.accessibilityLabel == "Send voice message", "the touch went to \(String(describing: hit))")
+        let send = stage.bar.convert(stage.bar.debugOwnBubbleFrame, to: stage.window)
+        let hit = stage.window.hitTest(CGPoint(x: send.midX, y: send.midY), with: nil)
+        #expect(hit?.isDescendant(of: stage.bar.bubbleBar) == true, "the touch went to \(String(describing: hit))")
     }
 
     enum Ending: CaseIterable {
@@ -257,9 +264,11 @@ struct QuickComposerTakeTests {
         case .underASecond: stage.lift(after: 0.1)
         case .lockedAndSent:
             stage.composer.relayVoiceHold(.moved(leading: 0, up: 130))
-            stage.recorder.debugStrip.debugTap("Send voice message")
+            #expect(await stage.sendIsHome())
+            stage.bar.debugTapTrailing()
         case .lockedAndThrownAway:
             stage.composer.relayVoiceHold(.moved(leading: 0, up: 130))
+            #expect(await stage.sendIsHome())
             stage.bar.debugTapVoiceDelete()
         }
         #expect(await Self.settle { !stage.composer.isPresented }, "the composer stays")
@@ -271,8 +280,27 @@ struct QuickComposerTakeTests {
         stage.composer.debugKeys(up: true)
         #expect(stage.composer.accessoryRow.isShown && stage.bar.docking.surrounds && !stage.composer.rider.isHidden)
         #expect(!stage.bar.debugShowsVoiceDelete, "the bin is left in the avatar's place")
-        #expect(stage.bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "the mic is left on the emote button")
+        #expect(stage.bar.trailingFace == .microphone && stage.bar.debugHoldGlyph.isHidden, "the hold's mic is left there")
+        #expect(stage.bar.debugTrailingItem?.image == TrailingBubbleBar.microphone)
+        #expect(stage.bar.emoteButton.alpha == 1 && !stage.bar.emoteButton.isHidden)
         #expect(stage.bar.textView.alpha == 1 && !stage.bar.textView.isHidden)
+    }
+
+    /// The held disc leaves the bar as it was: no resting microphone put on it
+    /// on its way out (filmed, 2026-12-25).
+    @Test(arguments: [true, false])
+    func noMicrophoneOnTheDiscsWayOut(sent: Bool) async {
+        let stage = Stage()
+        defer { stage.window.isHidden = true }
+        #expect(await stage.hold())
+        var glyphsOnTheWay: [UIImage?] = []
+        stage.field.onReturn = { [unowned stage] in
+            glyphsOnTheWay.append(stage.bar.debugTrailingItem?.image)
+        }
+        if sent { stage.lift() } else { stage.composer.relayVoiceHold(.moved(leading: 100, up: 0)) }
+        #expect(stage.bar.debugTrailingItem == nil)
+        #expect(await Self.settle { !stage.composer.isPresented })
+        #expect(glyphsOnTheWay.count == 1 && glyphsOnTheWay.allSatisfy { $0 == nil })
     }
 
     /// Lifted before the take shows, or a touch elsewhere meanwhile: the bar
@@ -363,13 +391,15 @@ struct QuickComposerTakeTests {
         let stage = Stage()
         defer { stage.window.isHidden = true }
         stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        stage.composer.debugKeys(up: true)
         let take = FileManager.default.temporaryDirectory.appending(path: "take-\(UUID().uuidString).m4a")
         stage.recorder.restore(VoiceDraft(fileURL: take, duration: 3, waveform: []))
         #expect(stage.recorder.phase == .paused(resumable: false))
         stage.microphone.isSlow = true
         stage.recorder.debugStrip.debugTap("Record more")
         #expect(await Self.settle { stage.microphone.isOpening })
-        stage.recorder.debugStrip.debugTap("Send voice message")
+        #expect(await stage.sendIsHome())
+        stage.bar.debugTapTrailing()
         #expect(stage.sent == 1)
         stage.microphone.opens()
         #expect(await Self.settle { stage.microphone.stops == 1 }, "it records behind")

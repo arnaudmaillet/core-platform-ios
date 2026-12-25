@@ -602,55 +602,31 @@ struct SnapCommentsPresentationTests {
     }
 
 
-    /// The own bubble is the EMOTE button and the field's SEND shows over a
-    /// draft (#2913, every host) — the keyboard plays no part.
-    /// There is no ✕ (the exit moved to the toolbar), no dismiss-keyboard
-    /// chevron (a tap on the stream retires the keyboard), and no voice: a
-    /// comment's field doesn't record yet (#2309), and nothing promises it.
-    /// Every host's bar is the same here, the pushed comments screen's too.
+    /// The own bubble is the SEND over a draft (#3160, every host) — the
+    /// keyboard plays no part. There is no ✕ (the exit moved to the toolbar),
+    /// no dismiss-keyboard chevron (a tap on the stream retires the keyboard),
+    /// and no microphone without a recorder: the send waits, dimmed.
     @Test func composerFieldButtonFollowsTheText() throws {
         let bar = CommentsInputBar()
         bar.onPageSwipe = { _, _, _ in }
-        let action = bar.debugRowActionButton
         func button(_ label: String) -> UIButton? {
             bar.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == label }
         }
+        #expect(bar.trailingFace == .emptySend && !bar.debugTrailingIsEnabled)
+        #expect(button("Close comments") == nil && button("Record voice comment") == nil)
 
-        // Keyboard closed, empty: the emote button — and NO close
-        // affordance, and no voice, anywhere on the bar.
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
-        #expect(action.accessibilityLabel == "Emotes")
-        #expect(button("Close comments") == nil)
-        #expect(button("Record voice comment") == nil)
-
-        // Keyboard closed, text drafted: the field's send — a draft is
-        // sendable with the keyboard down; the bubble stays the emote.
+        // Drafted with the keyboard down: sendable.
         bar.draftText = "draft"
-        #expect(bar.debugShowsFieldSend)
-        #expect(bar.debugFieldSend.accessibilityLabel == "Send comment")
-        #expect(bar.debugFieldSend.isEnabled)
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
-
-        // Keyboard up over the draft: still the send.
+        #expect(bar.debugShowsSend && bar.debugTrailingIsEnabled && bar.debugTrailingLabel == "Send comment")
         bar.setKeyboardOpen(true)
-        #expect(bar.debugShowsFieldSend)
+        #expect(bar.debugShowsSend)
 
-        // Text cleared with the keyboard up: no send, the emote button,
-        // never a dismiss-keyboard chevron.
+        // Cleared with the keyboard up: never a dismiss-keyboard chevron.
         bar.draftText = ""
-        #expect(!bar.debugShowsFieldSend)
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(!bar.debugShowsSend && !bar.debugTrailingIsEnabled)
         #expect(button("Dismiss keyboard") == nil)
-
-        // Keyboard retires: still the emote button.
         bar.setKeyboardOpen(false)
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
-
-        // No other send on the bar.
-        #expect(button("Send comment") == nil)
-        let pushed = CommentsInputBar()
-        #expect(pushed.subviews.compactMap { $0 as? UIButton }.allSatisfy { $0.accessibilityLabel != "Send comment" })
-        #expect(pushed.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(bar.trailingFace == .emptySend)
     }
 
     // MARK: - Screen chrome
@@ -1035,7 +1011,8 @@ struct SnapCommentsPresentationTests {
 
         // The button spans the bubble and lives in the CONTENT view (adding
         // it to the effect view itself raises).
-        let button = try #require(Self.firstView(UIButton.self, in: bubble))
+        let button = bar.avatarButton
+        #expect(button.isDescendant(of: bubble) && !button.isHidden && bar.attachButton.isHidden)
         #expect(button.superview === bubble.contentView)
         #expect(button.bounds.size == bubble.bounds.size)
         // A tap opens the app's one switcher (#2034), not a `UIMenu`.
@@ -1046,12 +1023,9 @@ struct SnapCommentsPresentationTests {
     /// The switcher arms the face and nothing else does: with none the
     /// button is disabled, so a host that wires no switcher (the pushed
     /// comments screen) can't open an empty one.
-    @Test func profileSwitchArmsTheAvatarAndNilDisarmsIt() throws {
+    @Test func profileSwitchArmsTheAvatarAndNilDisarmsIt() {
         let bar = CommentsInputBar()
-        let button = try #require(
-            Self.firstView(UIButton.self, in: bar.subviews.compactMap { $0 as? UIVisualEffectView }
-                .first { Self.firstView(MonogramAvatarView.self, in: $0) != nil }!)
-        )
+        let button = bar.avatarButton
         #expect(button.isEnabled == false)
 
         var opened: UIView?
@@ -1177,36 +1151,21 @@ struct SnapCommentsPresentationTests {
 
     /// TEXT-POST parity: a text engagement wires the page-swipe drive and
     /// nothing else, and its bar must behave exactly like a media post's —
-    /// the emote button in every state (keyboard up or down), the field's
-    /// send the moment text is entered (#2913), and a rail slot that never
-    /// changes with it.
+    /// the send the moment text is entered, keyboard up or down, and a rail
+    /// slot that never changes with it.
     @Test func textPostBarMatchesTheMediaBar() throws {
         let bar = CommentsInputBar()
         bar.onPageSwipe = { _, _, _ in } // feed engagement, text post
         bar.railFace = .repost
-        let action = bar.debugRowActionButton
-
-        // Keyboard down: the emote button, exactly as on media.
-        #expect(action.accessibilityLabel == "Emotes")
         #expect(bar.debugRailSymbol == PostActionSymbol.repost)
-
-        // Keyboard up over an empty field: still the emote button.
-        bar.setKeyboardOpen(true)
-        #expect(action.accessibilityLabel == "Emotes")
-
-        // Text entered: the field's send; the bubble and the rail stay.
-        bar.draftText = "hi"
-        #expect(bar.debugShowsFieldSend)
-        #expect(bar.debugFieldSend.accessibilityLabel == "Send comment")
-        #expect(action.accessibilityLabel == "Emotes")
-        #expect(bar.debugRailSymbol == PostActionSymbol.repost)
-        // Cleared with the keyboard still up: back to the emote button.
-        bar.draftText = ""
-        #expect(action.accessibilityLabel == "Emotes")
-
-        // …and it stays once the keyboard retires.
-        bar.setKeyboardOpen(false)
-        #expect(action.accessibilityLabel == "Emotes")
+        for keyboard in [true, false] {
+            bar.setKeyboardOpen(keyboard)
+            bar.draftText = "hi"
+            #expect(bar.debugShowsSend && bar.debugTrailingLabel == "Send comment")
+            #expect(bar.debugRailSymbol == PostActionSymbol.repost)
+            bar.draftText = ""
+            #expect(!bar.debugShowsSend)
+        }
     }
 
     /// The 2-level thread order: each top-level comment immediately

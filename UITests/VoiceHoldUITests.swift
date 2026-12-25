@@ -74,6 +74,61 @@ final class VoiceHoldUITests: XCTestCase {
         XCTAssertTrue(input.exists && app.keyboards.firstMatch.exists, "the reply went with its take")
     }
 
+    /// A comment's row on the keys: a tap records, the bin stands where the
+    /// face was, and the face is back once the take is thrown away.
+    @MainActor func testACommentIsRecordedOverTheKeys() {
+        let (app, field) = open("10")
+        touch(field)
+        let microphone = app.buttons["Record voice comment"], bin = app.buttons["Delete recording"]
+        XCTAssertTrue(microphone.waitForExistence(timeout: 6), "no microphone on the keys")
+        sleep(2)
+        for _ in 0..<2 {
+            touch(microphone)
+            XCTAssertTrue(bin.waitForExistence(timeout: 4), "a tap records nothing")
+            sleep(2)
+            touch(bin)
+            XCTAssertTrue(app.buttons["Switch profile"].waitForExistence(timeout: 4), "the face is not back")
+            sleep(1)
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keys went with the take")
+    }
+
+    /// The microphone of a conversation's row is a bar's item, taken away under
+    /// the finger that holds it (#3160): the hold goes on, and the item is back
+    /// after it. A tap records locked at once; a draft's tap sends.
+    @MainActor func testTheRowsMicrophoneIsHeldAndTapped() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-mock-auto-login", "-open-conversation", "conv-1"]
+        app.launch()
+        let microphone = app.buttons["Record voice message"], send = app.buttons["Send voice message"]
+        XCTAssertTrue(microphone.waitForExistence(timeout: 40), "no microphone in the row")
+        sleep(3)
+        func expectBack(_ after: String) {
+            XCTAssertTrue(microphone.waitForExistence(timeout: 6) && microphone.isHittable, "no microphone after \(after)")
+            sleep(1)
+        }
+        hold(microphone, for: 1.4, thenBy: CGVector(dx: 0, dy: -130))
+        XCTAssertTrue(send.waitForExistence(timeout: 4), "the hold was lost with the item")
+        touch(app.buttons["Delete recording"])
+        expectBack("a take thrown away")
+        hold(microphone, for: 1.4, thenBy: CGVector(dx: -120, dy: 0))
+        XCTAssertFalse(send.exists, "a take slid away was kept")
+        expectBack("a take slid away")
+        hold(microphone, for: 2)
+        expectBack("a take sent")
+        touch(microphone)
+        XCTAssertTrue(send.waitForExistence(timeout: 4), "a tap records nothing")
+        touch(app.buttons["Delete recording"])
+        expectBack("a tapped take")
+        let field = app.textViews.firstMatch
+        field.tap()
+        field.typeText("Hi")
+        let text = app.buttons["Send message"]
+        XCTAssertTrue(text.waitForExistence(timeout: 4) && text.isHittable, "no send over a draft")
+        touch(text)
+        XCTAssertTrue(microphone.waitForExistence(timeout: 4), "the draft was not sent")
+    }
+
     // MARK: - The finger
 
     @MainActor private func open(_ page: String) -> (XCUIApplication, XCUIElement) {

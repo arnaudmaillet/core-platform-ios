@@ -48,8 +48,8 @@ struct QuickComposerRiseTests {
             ]
             #expect(off.allSatisfy { abs($0) < 0.5 }, "\(comment): \(standing) for \(capsule)")
             #expect(words == (1, 0), "\(comment): \(words)")
-            #expect(composer.bar.avatarBubble.effect == nil && composer.bar.avatarBubble.contentView.alpha == 0)
-            #expect(composer.bar.ownBubbleGlass.effect == nil && composer.bar.ownBubbleGlass.contentView.alpha == 0)
+            #expect(composer.bar.leadingBubble.effect == nil && composer.bar.leadingBubble.contentView.alpha == 0)
+            #expect(composer.bar.debugTrailingItem == nil && composer.bar.ownBubbleGlass.effect == nil)
             #expect(!composer.accessoryRow.isShown)
             #expect(field.isLent, "\(comment): two fields in the bar")
         }
@@ -71,7 +71,7 @@ struct QuickComposerRiseTests {
         #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
         #expect(abs(stage.window.bounds.width - composer.bar.frame.maxX - Spacing.lg) < 0.5)
         #expect(composer.rider.transform == .identity, "the field is off its place over the keys")
-        #expect(composer.bar.avatarBubble.effect is UIGlassEffect && composer.accessoryRow.isShown)
+        #expect(composer.bar.leadingBubble.effect is UIGlassEffect && composer.accessoryRow.isShown)
 
         composer.debugKeys(up: false)
         #expect(composer.bar.field === field)

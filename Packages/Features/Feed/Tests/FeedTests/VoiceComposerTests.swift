@@ -153,17 +153,18 @@ struct VoiceComposerTests {
         #expect(composer.phase == .locked)
         composer.handle(.ended(leading: 0))
         #expect(composer.phase == .locked, "lifting the finger after the lock ended the take")
-        #expect(composer.debugStrip.debugVisibleControls == ["Pause recording", "Send voice message"])
+        #expect(composer.debugStrip.debugVisibleControls == ["Pause recording"])
+        #expect(bar.debugTrailingLabel == "Send voice message", "the send stands in the row's last bubble")
         #expect(composer.debugStrip.debugShowsWaveform, "locked, the bars fill the field")
         #expect(bar.debugShowsVoiceDelete, "the bin stands in the avatar's place")
         composer.debugStrip.debugTap("Pause recording")
         #expect(composer.phase == .paused(resumable: true))
         #expect(device.pauses == 1)
-        #expect(composer.debugStrip.debugVisibleControls == ["Play recording", "Resume recording", "Send voice message"],
+        #expect(composer.debugStrip.debugVisibleControls == ["Play recording", "Resume recording"],
                 "paused, the chip plays the take back")
         #expect(bar.debugShowsVoiceDelete)
         device.currentTime = 7
-        composer.debugStrip.debugTap("Send voice message")
+        bar.debugTapTrailing()
         #expect(sent.takes.count == 1)
         #expect(bar.voiceOverlay == nil)
         #expect(!bar.debugShowsVoiceDelete, "the face is back")
@@ -180,10 +181,7 @@ struct VoiceComposerTests {
         window.isHidden = false
         defer { window.isHidden = true }
         bar.layoutIfNeeded()
-        let bubble = bar.debugRowActionButton
         let rest = bar.debugOwnBubbleFrame
-        bubble.layoutIfNeeded()
-        let restSymbol = bubble.imageView?.frame.size ?? .zero
         composer.handle(.began)
         #expect(await settle { composer.phase == .holding(revealed: true) })
         bar.layoutIfNeeded()
@@ -201,35 +199,32 @@ struct VoiceComposerTests {
         bar.layoutIfNeeded()
         #expect(bar.debugOwnBubbleFrame.midX < rest.midX, "the bubble did not follow the finger")
         #expect(abs(glyph.frame.midX - bar.debugOwnBubbleFrame.midX) < 1, "the glyph drifted off centre as the bubble moved")
-        #expect(bubble.tintColor == .systemRed, "no bin on the way to cancel")
+        #expect((bar.ownBubbleGlass.effect as? UIGlassEffect)?.tintColor == .systemRed, "no bin on the way to cancel")
         composer.handle(.moved(leading: 100, up: 0))
         #expect(composer.phase == .idle)
         bar.layoutIfNeeded()
         #expect(!bar.isVoiceHolding)
         #expect(bar.debugOwnBubbleFrame == rest, "the bubble did not come back: \(bar.debugOwnBubbleFrame) vs \(rest)")
-        #expect(bubble.tintColor != .systemRed, "the bubble kept the bin's red")
+        #expect((bar.ownBubbleGlass.effect as? UIGlassEffect)?.tintColor != .systemRed, "the bubble kept the bin's red")
         // The waveform rides home on the bar's glyph, centred all the way —
         // handed to the button in the big bubble, it came back from the
         // corner (filmed, 2026-11-07) — and the button takes it once landed.
         #expect(!glyph.isHidden, "the waveform did not ride home on the glyph")
         if !glyph.isHidden {
-            #expect(bubble.configuration?.image == nil, "two waveforms on the way back")
-            // The button's own size, or the waveform jumps at the hand-over
-            // (the width: the button's image box is a text line tall).
-            let size = glyph.intrinsicContentSize
-            #expect(abs(size.width - restSymbol.width) < 1,
-                    "the waveform comes back at \(size), the button draws it at \(restSymbol)")
+            #expect(bar.debugTrailingItem == nil, "two glyphs on the way back")
+            // The item's own size as drawn, or the glyph jumps at the hand-over.
+            let size = glyph.intrinsicContentSize, item = (TrailingBubbleBar.microphone?.size.width ?? 0) * TrailingBubbleBar.fit
+            #expect(abs(size.width - item) < 1, "the glyph comes back at \(size), the item draws it at \(item)")
             #expect(abs(glyph.frame.midX - bar.debugOwnBubbleFrame.midX) < 1 && abs(glyph.frame.midY - bar.debugOwnBubbleFrame.midY) < 1,
                     "the waveform left the bubble's centre on the way back")
         }
         #expect(await settle { glyph.isHidden }, "the held glyph stayed")
-        #expect(bubble.configuration?.image?.isSymbolImage == true, "the button never took the waveform back")
+        #expect(bar.debugTrailingItem?.image == TrailingBubbleBar.microphone, "the item never took the glyph back")
     }
 
-    /// Locked, the bubble steps aside wearing the mic: no waveform shows
-    /// over the take's send on its way out (filmed, 2026-11-07), and it
-    /// comes back with its waveform once the take is gone.
-    @Test func theLockedBubbleLeavesWearingTheMic() async {
+    /// Locked, the held disc goes home as the take's send (the owner,
+    /// 2026-12-26), and the microphone is back once the take is gone.
+    @Test func theLockedBubbleGoesHomeAsTheSend() async {
         let (composer, bar, _) = composer()
         // In a window: the bubble animates its way back, as on screen.
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
@@ -237,20 +232,20 @@ struct VoiceComposerTests {
         window.isHidden = false
         defer { window.isHidden = true }
         bar.layoutIfNeeded()
-        let bubble = bar.debugRowActionButton
         let glyph = bar.debugHoldGlyph
         composer.handle(.began)
         #expect(await settle { composer.phase == .holding(revealed: true) })
-        let mic = glyph.image
         composer.handle(.moved(leading: 0, up: 101))
         #expect(composer.phase == .locked)
-        #expect(bubble.configuration?.image == nil, "the leaving bubble wears the waveform")
-        #expect(!glyph.isHidden && glyph.image == mic, "the leaving glyph turned to the waveform")
+        #expect(bar.debugTrailingItem == nil, "two glyphs on the way home")
+        #expect(!glyph.isHidden && glyph.image == CommentsInputBar.sendArrowImage, "the disc does not come home as the send")
+        #expect((bar.ownBubbleGlass.effect as? UIGlassEffect)?.tintColor == Palette.tint, "the disc lost the send's colour")
         #expect(await settle { glyph.isHidden }, "the held glyph stayed")
+        #expect(bar.debugShowsSend && bar.debugTrailingIsEnabled)
         bar.debugTapVoiceDelete()
         #expect(await settle { composer.phase == .idle })
-        #expect(await settle { bar.debugShowsRowAction }, "the bubble never came back")
-        #expect(bubble.configuration?.image?.isSymbolImage == true, "the bubble came back bare")
+        #expect(await settle { bar.trailingFace == .microphone }, "the bubble never came back")
+        #expect(bar.debugTrailingItem?.image == TrailingBubbleBar.microphone, "the bubble came back bare")
     }
 
     /// The bin in the avatar's place throws the locked take away.
@@ -269,7 +264,7 @@ struct VoiceComposerTests {
     }
 
     /// A take that fills the bars never squeezes the buttons: the pause
-    /// keeps its size beside the send (the owner's video, 2026-11-07).
+    /// keeps its size at the field's end (the owner's video, 2026-11-07).
     @Test func fullBarsNeverSqueezeTheButtons() {
         let strip = VoiceRecordingStrip(frame: CGRect(x: 0, y: 0, width: 280, height: 44))
         strip.apply(.locked)
@@ -278,8 +273,8 @@ struct VoiceComposerTests {
             strip.appendLevel(0.4)
             strip.layoutIfNeeded()
         }
-        let take = strip.debugTakeFrame, send = strip.debugSendFrame
-        #expect(!take.intersects(send), "\(take) under \(send)")
+        let take = strip.debugTakeFrame
+        #expect(take.maxX <= strip.bounds.maxX, "the pause leaves the field: \(take)")
         #expect(take.width >= 26, "the pause was squeezed: \(take)")
         #expect(strip.debugWaveformFrame.maxX <= take.minX, "the bars run under the pause")
     }
@@ -326,55 +321,90 @@ struct VoiceComposerTests {
         #expect(VoiceComposer.debugDraft(for: key) == nil, "the draft was shown and kept")
     }
 
-    /// "· hold for voice" (the owner, 2026-11-07; #2913's words): in a
-    /// conversation the field says so, its long press records, and the
-    /// bubble is the emote button in every state — a draft brings the send
-    /// into the field, never into the bubble.
-    @Test func theFieldSpeaksAndTheBubbleIsTheEmoteButton() async {
-        let (composer, bar, _) = composer()
+    /// THE MICROPHONE (#3160): in the own bubble over an empty field, where the
+    /// host records; the field's hold records too. A draft brings the send in
+    /// its place, and neither hold records any more.
+    @Test func theMicrophoneStandsOverAnEmptyField() {
+        let (_, bar, _) = composer()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.addSubview(bar)
         window.isHidden = false
         defer { window.isHidden = true }
         bar.layoutIfNeeded()
-        let bubble = bar.debugRowActionButton
-        #expect(bar.speaksFromField)
-        #expect(bar.debugPlaceholderHint == CommentsInputBar.voiceHint)
-        #expect(bubble.accessibilityLabel == "Emotes")
-        #expect(!bar.debugShowsFieldSend, "a send over an empty field")
-        #expect(bar.debugFieldHoldBegins, "the field's hold does not record")
-        #expect(bubble.gestureRecognizers?.contains { $0 is UILongPressGestureRecognizer } != true,
-                "the emote bubble still carries a voice hold")
-
-        // A tap on the bubble: the panel, and the bubble offers the keyboard back.
-        bubble.sendActions(for: .primaryActionTriggered)
-        #expect(bar.debugShowsEmotePanel)
-        #expect(bubble.accessibilityLabel == "Keyboard")
-        bubble.sendActions(for: .primaryActionTriggered)
-        #expect(!bar.debugShowsEmotePanel)
-        #expect(composer.phase == .idle, "the bubble's tap recorded")
-
-        // A draft: the send in the field; the bubble stays the emote button.
+        #expect(bar.speaksFromField && bar.trailingFace == .microphone)
+        #expect(bar.debugTrailingItem?.image == TrailingBubbleBar.microphone && bar.debugTrailingLabel == "Record voice message")
+        #expect(bar.debugFieldHoldBegins && bar.debugMicrophoneHoldBegins)
         bar.draftText = "hi"
-        bar.layoutIfNeeded()
-        #expect(bubble.accessibilityLabel == "Emotes", "a draft turned the bubble into something else")
-        #expect(bar.debugShowsFieldSend, "no send in the field")
-        #expect(!bar.debugFieldHoldBegins, "a draft's long press recorded")
+        #expect(bar.debugShowsSend && !bar.debugFieldHoldBegins && !bar.debugMicrophoneHoldBegins, "a draft's long press records")
         bar.draftText = ""
-        #expect(!bar.debugShowsFieldSend)
+        #expect(!bar.debugShowsSend && bar.debugMicrophoneHoldBegins)
     }
 
-    /// The placeholder stands at the text's start (#2913: no longer
-    /// centred at rest), its words first and the hold's hint after them.
-    @Test func thePlaceholderLeadsAndTheHintFollows() {
-        let (_, bar, _) = composer()
-        bar.frame = CGRect(x: 0, y: 0, width: 390, height: 120)
-        bar.layoutIfNeeded()
-        let words = bar.debugPlaceholderFrame
-        #expect(abs(words.minX - CommentsInputBar.placeholderInset(padding: bar.debugTextView.textContainer.lineFragmentPadding)) < 0.5,
-                "the placeholder is not at the text's start: \(words)")
-        #expect(bar.debugPlaceholderAlignment == .natural)
-        #expect(bar.debugShowsVoiceHint, "the hint does not follow the words: \(bar.debugPlaceholder ?? "-")")
+    /// A tap on the microphone records hands-free (#3160): the take is locked
+    /// at once, never a hold that starts and is thrown away, and the microphone
+    /// is its send.
+    @Test func aTapOnTheMicrophoneRecordsLockedAtOnce() async {
+        let (composer, bar, sent) = composer()
+        var phases: [VoiceComposer.Phase] = []
+        composer.onPhaseChange = { phases.append($0) }
+        bar.debugTapTrailing()
+        #expect(composer.phase == .locked && bar.voiceOverlay === composer.debugStrip, "the take waits for the microphone")
+        #expect(bar.debugShowsVoiceDelete && !bar.isVoiceHolding)
+        #expect(await settle { composer.recorder.state == .recording })
+        device.currentTime = 3
+        bar.debugTapTrailing()
+        #expect(sent.takes.map(\.duration) == [3] && sent.hints.isEmpty)
+        #expect(phases == [.locked, .idle], "\(phases)")
+    }
+
+    /// Pressed a little long for a tap — the hold began, the take not shown
+    /// yet — then let go of: the take under way goes on, locked.
+    @Test func aSlowTapOnTheMicrophoneGoesOnLocked() async {
+        let (composer, _, sent) = composer()
+        var phases: [VoiceComposer.Phase] = []
+        composer.onPhaseChange = { phases.append($0) }
+        composer.handle(.began)
+        composer.handle(.handsFree)
+        #expect(phases == [.holding(revealed: false), .locked], "\(phases)")
+        try? await Task.sleep(for: .seconds(VoiceHoldGesture.revealDelay + 0.1))
+        #expect(composer.phase == .locked && composer.recorder.state == .recording && sent.hints.isEmpty)
+        #expect(composer.debugLock.superview == nil, "the hold's lock came up")
+    }
+
+    /// Refused, a tap offers Settings, as a hold: nothing shows meanwhile.
+    @Test func aTapOnARefusedMicrophoneOffersSettings() async {
+        let (composer, bar, sent) = composer(.denied)
+        composer.handle(.handsFree)
+        #expect(bar.voiceOverlay == nil && composer.phase == .idle)
+        #expect(await settle { sent.denied == 1 })
+        #expect(composer.phase == .idle && bar.voiceOverlay == nil)
+    }
+
+    /// The recorder goes on in a bar that stands in for its own (the comments
+    /// sheet's, over the keys) and comes back with its take.
+    @Test func theRecorderMovesToAStandInBarAndBack() async {
+        let (composer, bar, sent) = composer()
+        let standIn = CommentsInputBar(), host = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        // Kept here: the recorder holds its own bar's host weakly.
+        let home = UIView(frame: host.bounds)
+        home.addSubview(bar)
+        composer.attach(to: bar, host: home)
+        standIn.mirrorLook(of: bar)
+        host.addSubview(standIn)
+        #expect(standIn.trailingFace == .emptySend, "a microphone nothing listens to")
+        composer.standIn(standIn, host: host)
+        #expect(standIn.trailingFace == .microphone)
+        standIn.debugTapTrailing()
+        #expect(standIn.voiceOverlay === composer.debugStrip && standIn.debugShowsVoiceDelete)
+        #expect(bar.voiceOverlay == nil)
+        #expect(await settle { composer.recorder.state == .recording })
+
+        composer.returnHome()
+        #expect(composer.phase == .locked && bar.voiceOverlay === composer.debugStrip && bar.debugShowsVoiceDelete)
+        #expect(composer.debugStrip.isDescendant(of: bar) && standIn.voiceOverlay == nil && !standIn.debugShowsVoiceDelete)
+        device.currentTime = 3
+        bar.debugTapTrailing()
+        #expect(sent.takes.count == 1 && bar.voiceOverlay == nil)
     }
 
     /// The strip is laid out the moment it shows, before the bubble's grow
@@ -406,7 +436,7 @@ struct VoiceComposerTests {
         strip.layoutIfNeeded()
         strip.apply(.locked, animated: true)
         #expect(strip.debugShowsWaveform)
-        #expect(strip.debugVisibleControls == ["Pause recording", "Send voice message"])
+        #expect(strip.debugVisibleControls == ["Pause recording"])
         #expect(await settle { strip.debugTimerFrame.width == 0 || strip.debugHidesTimer }, "the hint's time stayed")
     }
 
@@ -441,9 +471,8 @@ struct VoiceComposerTests {
     }
 
     /// A post's comments from a source that carries no voice (#2308, #2309):
-    /// the same own bubble — the emote button at rest — and no voice: the
-    /// field's hold records nothing, and nothing promises it (no
-    /// instructions, no VoiceOver action).
+    /// the send in the own bubble, dimmed over an empty field, and no voice:
+    /// neither hold records, and nothing promises it.
     @Test func aPostsFieldWithoutVoiceHasTheOwnBubbleAndNoVoice() {
         let bar = CommentsInputBar()
         bar.frame = CGRect(x: 0, y: 0, width: 390, height: 120)
@@ -453,9 +482,8 @@ struct VoiceComposerTests {
         #expect(bar.configuration.voice == .none)
         #expect(!bar.speaksFromField)
         #expect(!bar.debugFieldHoldBegins, "a comment's field records")
-        #expect(bar.debugRowActionButton.accessibilityLabel == "Emotes")
-        #expect(!bar.debugShowsFieldSend, "a send over an empty field")
-        #expect(bar.debugPlaceholderHint == nil, "a field that records nothing promises the hold")
+        #expect(bar.trailingFace == .emptySend && !bar.debugMicrophoneHoldBegins)
+        #expect(!bar.debugTrailingIsEnabled)
         #expect(bar.debugTextView.accessibilityCustomActions == nil)
     }
 
@@ -468,7 +496,7 @@ struct VoiceComposerTests {
     /// 2026-11-08).
     @Test func afterAListenBackTheMicRecordsOnAndBothPartsGoAsOne() async {
         let joins = Joins()
-        let (composer, _, sent) = composer(join: { first, second in
+        let (composer, bar, sent) = composer(join: { first, second in
             joins.pairs.append([first.duration, second.duration])
             return VoiceDraft(fileURL: first.fileURL, duration: first.duration + second.duration, waveform: first.waveform)
         })
@@ -484,7 +512,7 @@ struct VoiceComposerTests {
         composer.debugStrip.debugTap("Record more")
         #expect(await settle { composer.phase == .locked }, "the mic did not record on")
         device.currentTime = 2
-        composer.debugStrip.debugTap("Send voice message")
+        bar.debugTapTrailing()
         #expect(await settle { sent.takes.count == 1 }, "nothing was sent")
         #expect(joins.pairs == [[3, 2]], "the two parts were not joined, first then second")
         #expect(sent.takes.first?.duration == 5)
@@ -493,7 +521,7 @@ struct VoiceComposerTests {
     /// A second part under a second is dropped: the part before is sent.
     @Test func aRecordOnUnderASecondSendsThePartBefore() async {
         let joins = Joins()
-        let (composer, _, sent) = composer(join: { first, second in
+        let (composer, bar, sent) = composer(join: { first, second in
             joins.pairs.append([first.duration, second.duration])
             return first
         })
@@ -506,7 +534,7 @@ struct VoiceComposerTests {
         composer.debugStrip.debugTap("Record more")
         #expect(await settle { composer.phase == .locked })
         device.currentTime = 0.4
-        composer.debugStrip.debugTap("Send voice message")
+        bar.debugTapTrailing()
         #expect(await settle { sent.takes.count == 1 })
         #expect(joins.pairs.isEmpty)
         #expect(sent.takes.first?.duration == 4)
@@ -533,8 +561,9 @@ struct VoiceComposerTests {
     }
 
     /// Focused, the field writes: the host's placeholder at the text's start,
-    /// and no voice hold or VoiceOver recording (the owner, 2026-11-08).
-    @Test func aFocusedFieldWritesAndRecordsNothing() async throws {
+    /// and no voice hold or VoiceOver recording (the owner, 2026-11-08). The
+    /// microphone beside it records, the keys up (#3160).
+    @Test func aFocusedFieldWritesAndItsMicrophoneRecords() async throws {
         let (composer, bar, _) = composer()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         bar.frame = CGRect(x: 0, y: 700, width: 390, height: 120)
@@ -549,8 +578,7 @@ struct VoiceComposerTests {
         bar.debugTextView.raisesNoKeyboard()
         bar.defaultPlaceholder = "Message…"
         bar.layoutIfNeeded()
-        // The words lead; the hint stands apart, at the field's end (#3014).
-        #expect(bar.debugPlaceholder == "Message…" && bar.debugPlaceholderHint == CommentsInputBar.voiceHint)
+        #expect(bar.debugPlaceholder == "Message…")
         #expect(bar.debugFieldHoldBegins)
         let resting = bar.debugPlaceholderFrame.minX
         bar.debugTextView.becomeFirstResponder()
@@ -560,9 +588,9 @@ struct VoiceComposerTests {
         #expect(bar.debugPlaceholderAlignment == .natural)
         #expect(abs(bar.debugPlaceholderFrame.minX - resting) < 0.5, "the words moved on focus")
         #expect(!bar.debugFieldHoldBegins, "the focused field's long press records")
+        #expect(bar.trailingFace == .microphone && bar.debugMicrophoneHoldBegins)
         #expect(bar.debugTextView.accessibilityCustomActions?.isEmpty ?? true, "VoiceOver still records from the focused field")
         bar.debugTextView.resignFirstResponder()
-        #expect(bar.debugPlaceholderHint == CommentsInputBar.voiceHint)
         #expect(bar.debugFieldHoldBegins)
         #expect(composer.phase == .idle)
     }
@@ -630,40 +658,25 @@ struct VoiceComposerTests {
     }
 
     /// The emote button is a step larger (the owner, 2026-11-08), and its
-    /// widest face fits its bubble; the field's send fits its slot (#2913).
-    @Test func theEmoteButtonIsLargerAndFitsItsSlot() throws {
+    /// widest face fits its slot. "+" and the microphone draw at its size: the
+    /// family's glyphs have one stroke at every weight (#2777).
+    @Test func theRowsGlyphsAreOneSizeAndFitTheirSlots() throws {
         let small = try #require(AppSymbol.emote.image(role: .control, UIImage.SymbolConfiguration(pointSize: 17, weight: .medium, scale: .large)))
-        let keyboard = try #require(AppSymbol.keyboardKeys.image(role: .control, CommentsInputBar.emoteToggleConfiguration))
-        let smile = try #require(AppSymbol.emote.image(role: .control, CommentsInputBar.emoteToggleConfiguration))
+        let keyboard = try #require(CommentsInputBar.keyboardImage)
+        let smile = try #require(CommentsInputBar.emoteImage)
+        let microphone = try #require(CommentsInputBar.microphoneImage)
         #expect(smile.size.width > small.size.width, "the face is no larger than at 17 pt")
-        #expect(max(keyboard.size.width, smile.size.width) <= CommentsInputBar.Metrics.controlSize,
-                "the widest face is \(max(keyboard.size.width, smile.size.width)) pt in a \(CommentsInputBar.Metrics.controlSize) pt bubble")
-        // The send's face fills the field's cap less its inset (the owner,
-        // 2026-12-13), on a page and over media, in its slot.
-        for ground in [ComposerConfiguration.Ground.page, .media] {
-            let send = try #require(CommentsInputBar.sendImage(on: ground))
-            #expect(abs(send.size.width - CommentsInputBar.sendDiameter) < 1.5, "\(ground): the send is \(send.size.width) pt")
-            #expect(send.size.width <= CommentsInputBar.Metrics.sendSlotWidth - 2 * CommentsInputBar.sendInset + 1)
-        }
+        #expect(max(keyboard.size.width, smile.size.width) <= CommentsInputBar.Metrics.emoteSlotWidth)
+        #expect(abs(microphone.size.height - smile.size.height) <= smile.size.height * 0.1, "\(microphone.size), \(smile.size)")
+        let (_, bar, _) = composer()
+        #expect(bar.attachButton.configuration?.image == AppSymbol.plus.image(role: .control, CommentsInputBar.rowGlyphConfiguration))
     }
 
-    /// The family's glyphs draw one stroke at every weight, so only the size
-    /// sets it on screen: the gallery beside the emote draws at the emote's
-    /// size, one stroke for both (the owner, 2026-12-07, #2777).
-    @Test func theAttachmentsDrawAtTheEmotesSize() throws {
-        #expect(CommentsInputBar.attachmentConfiguration == CommentsInputBar.emoteToggleConfiguration)
-        let gallery = try #require(AppSymbol.gallery.image(CommentsInputBar.attachmentConfiguration))
-        let smile = try #require(AppSymbol.emote.image(role: .control, CommentsInputBar.emoteToggleConfiguration))
-        #expect(abs(gallery.size.height - smile.size.height) <= smile.size.height * 0.1,
-                "gallery \(gallery.size), emote \(smile.size)")
-    }
-
-    /// The field's send comes and goes in sight (#2913, as the emote button
-    /// that stood there did, the owner 2026-11-08): the first character
-    /// brings it in, swelling and fading in, as the field opens its slot;
-    /// emptied, it leaves the same way and hides once out. A repeat of the
-    /// same state does not animate again.
-    @Test func theFieldsSendComesAndGoesInMotion() async {
+    /// The microphone and the send are ONE item of a bar, made again under its
+    /// identifier (the owner, 2026-12-26: UIKit's own content morph, which only
+    /// a bar's items play). The next letters of a draft leave the item alone, or
+    /// the morph would start over at each of them; the row never moves.
+    @Test func theMicrophoneBecomesTheSendAsABarsItemDoes() throws {
         let (_, bar, _) = composer()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         bar.frame = CGRect(x: 0, y: 700, width: 390, height: 120)
@@ -671,24 +684,23 @@ struct VoiceComposerTests {
         window.isHidden = false
         defer { window.isHidden = true }
         bar.layoutIfNeeded()
-        let toggle = bar.debugFieldSend
-        #expect(toggle.isHidden, "a send in the empty field")
-        let before = bar.debugFieldSendMotions
-        bar.draftText = "hi"
-        #expect(!toggle.isHidden, "the draft's send is not on its way in")
-        // The slot is open before the scale starts: nothing swings from the edge.
-        #expect(bar.debugSendSlotWidth == CommentsInputBar.Metrics.sendSlotWidth, "the slot widens under the scale")
-        #expect(toggle.bounds.width == CommentsInputBar.Metrics.sendSlotWidth, "the button grows from the field's edge")
-        #expect(bar.debugFieldSendMotions == before + 1, "the send came in with no motion")
-        #expect(!(toggle.layer.animationKeys() ?? []).isEmpty, "nothing animates the send in")
-        bar.draftText = "hi there"
-        #expect(bar.debugFieldSendMotions == before + 1, "a longer draft animated it again")
-        bar.draftText = ""
-        #expect(bar.debugFieldSendMotions == before + 2, "the send left with no motion")
-        #expect(!bar.debugShowsFieldSend, "the send is not on its way out")
-        #expect(await settle { toggle.isHidden }, "the send never hid once out")
-        #expect(toggle.alpha == 1 && toggle.transform == .identity, "the send kept its way-out look")
-        #expect(await settle { bar.debugSendSlotWidth == 0 }, "the slot never closed for the text")
+        let place = bar.debugOwnBubbleFrame, field = bar.field.frame
+        var last = try #require(bar.debugTrailingItem)
+        let identifier = try #require(last.identifier, "the bubble swells at each change")
+        for draft in ["h", "", "h", "he", "hey"] {
+            bar.draftText = draft
+            let item = try #require(bar.debugTrailingItem, "\(draft.debugDescription)"), microphone = draft.isEmpty
+            #expect((item === last) == (draft.count > 1), "\(draft.debugDescription): the morph")
+            #expect(item.identifier == identifier && bar.bubbleBar.items?.count == 1)
+            #expect(item.image == (microphone ? TrailingBubbleBar.microphone : TrailingBubbleBar.arrow))
+            #expect(item.style == (microphone ? .plain : .prominent))
+            #expect(bar.debugOwnBubbleFrame == place && bar.field.frame == field, "\(draft.debugDescription): the row moved")
+            last = item
+        }
+        #expect(bar.ownBubbleGlass.effect == nil, "a second glass under the bar's")
+        // The bar is drawn at the row's size, on the bubble's place.
+        let drawn = bar.bubbleBar.frame
+        #expect(abs(drawn.midX - place.midX) < 0.5 && abs(drawn.midY - place.midY) < 0.5 && abs(drawn.width - place.width) < 0.5, "\(drawn)")
     }
 
     /// ⚠️ A bar laid out for the first time inside an animation — a push,
@@ -707,69 +719,16 @@ struct VoiceComposerTests {
         UIView.animate(withDuration: 1) { window.layoutIfNeeded() }
         func frameAnimations(_ view: UIView) -> [String] {
             (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("position") || $0.hasPrefix("bounds") }
+                .map { "\(type(of: view)).\($0) \((view.layer.animation(forKey: $0) as? CABasicAnimation)?.fromValue ?? "") \(view.frame)" }
                 + view.subviews.flatMap(frameAnimations)
         }
-        #expect(frameAnimations(bar.debugFieldSend).isEmpty, "the send grew from a zero frame")
-        #expect(frameAnimations(bar.debugRowActionButton).isEmpty, "the bubble grew from a zero frame")
-        #expect(bar.debugFieldSend.frame.minX > 0, "the send is still at the corner")
+        #expect(frameAnimations(bar.emoteButton).isEmpty, "the emotes grew from a zero frame")
+        #expect(frameAnimations(bar.bubbleBar).isEmpty, "the bubble grew from a zero frame: \(frameAnimations(bar.bubbleBar))")
+        #expect(bar.emoteButton.frame.minX > 0, "the emotes are still at the corner")
         // Later layouts animate as asked: the keyboard's rise rides its block.
         bar.setNeedsLayout()
         UIView.animate(withDuration: 1) { bar.frame.origin.y = 600; window.layoutIfNeeded() }
         #expect(!(bar.layer.animationKeys() ?? []).isEmpty, "a later layout no longer animates")
-    }
-
-    /// Typed fast: the button comes back while its slot is still closing.
-    /// The closing stops where it stands, so no frame of the button runs on
-    /// under its way in (the owner's video, 2026-11-09: the glyph came in
-    /// stretched from the left).
-    @Test func aButtonBackWhileItsSlotClosesCarriesNoFrameMotion() async {
-        let (_, bar, _) = composer()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        bar.frame = CGRect(x: 0, y: 700, width: 390, height: 120)
-        window.addSubview(bar)
-        window.isHidden = false
-        defer { window.isHidden = true }
-        bar.layoutIfNeeded()
-        let toggle = bar.debugFieldSend
-        bar.draftText = "a"
-        bar.draftText = ""
-        // Out, and its slot on its way closed.
-        #expect(await settle { toggle.isHidden }, "the send never left")
-        bar.draftText = "b"
-        func frameAnimations(_ view: UIView) -> [String] {
-            (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("position") || $0.hasPrefix("bounds") }
-                + view.subviews.flatMap(frameAnimations)
-        }
-        #expect(frameAnimations(toggle).isEmpty, "the slot's closing ran on under the way in: \(frameAnimations(toggle))")
-        #expect(bar.debugSendSlotWidth == CommentsInputBar.Metrics.sendSlotWidth)
-        #expect(toggle.bounds.width == CommentsInputBar.Metrics.sendSlotWidth)
-    }
-
-    /// Typed fast: the next letters of the draft leave the send's way in
-    /// running to its end, and its way out too (the owner, 2026-11-09: the
-    /// bounce was cut at the second letter).
-    @Test func theNextLettersLeaveTheSendsMotionRunning() async {
-        let (_, bar, _) = composer()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        bar.frame = CGRect(x: 0, y: 700, width: 390, height: 120)
-        window.addSubview(bar)
-        window.isHidden = false
-        defer { window.isHidden = true }
-        bar.layoutIfNeeded()
-        let toggle = bar.debugFieldSend
-        bar.draftText = "h"
-        #expect(toggle.layer.animation(forKey: "transform") != nil, "no bounce on the way in")
-        bar.draftText = "he"
-        bar.draftText = "hey"
-        #expect(toggle.layer.animation(forKey: "transform") != nil, "the next letters cut the bounce")
-        #expect(toggle.transform == .identity, "the bounce does not end at full size")
-        bar.draftText = ""
-        let leaving = toggle.layer.animationKeys() ?? []
-        bar.draftText = ""
-        #expect(!leaving.isEmpty, "no motion on the way out")
-        #expect(!(toggle.layer.animationKeys() ?? []).isEmpty, "the same empty field again cut the way out")
-        #expect(bar.debugSendSlotWidth == CommentsInputBar.Metrics.sendSlotWidth, "the slot closed under the way out")
-        #expect(await settle { toggle.isHidden && bar.debugSendSlotWidth == 0 }, "the way out never ended")
     }
 
     /// A post's comments record a voice comment (#2309, 3), but a bar with
