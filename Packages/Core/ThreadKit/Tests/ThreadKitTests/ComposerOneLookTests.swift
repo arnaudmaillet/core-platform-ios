@@ -145,20 +145,19 @@ struct ComposerOneLookTests {
         #expect(bar.textView.keyboardAppearance == (host == .mediaPage ? .dark : .default))
     }
 
-    /// Over media the one look is tinted: the ground is the host's
-    /// declaration (`ComposerConfiguration.Ground`), the tint the composer's
-    /// (`glassTint(for:)`) — black in the dark look the composer wears there
-    /// (#3008) — on the field, the avatar, the emote capsule and the
-    /// accessory row's capsules alike. On a page, no tint.
+    /// The ground is the host's declaration (`ComposerConfiguration.Ground`).
+    /// It turns the look and the ink, never the glass: UIKit's own on the
+    /// field, the avatar, the emote capsule and the accessory row's capsules,
+    /// on every ground (#3170, the owner 2026-12-25).
     @Test(arguments: Host.allCases)
-    func theGroundIsDeclaredAndOnlyTintsTheGlass(host: Host) throws {
+    func theGroundIsDeclaredAndNeverTintsTheGlass(host: Host) throws {
         let stage = Self.stage(host)
         defer { stage.tearDown() }
         let bar = stage.bar
         let ground = host.ground
         #expect(bar.configuration.ground == ground, "\(host) declares \(bar.configuration.ground)")
         let field = try #require(bar.field.effect as? UIGlassEffect)
-        #expect((field.tintColor == nil) == (ground == .page), "\(host): \(String(describing: field.tintColor))")
+        #expect(field.tintColor == nil, "\(host): \(String(describing: field.tintColor))")
         #expect(bar.debugLook == CommentsInputBar.debugOneLook(on: ground), "\(host): \(bar.debugLook)")
         // The words' ink is the app's one contract, by that ground (#3136).
         let words = bar.placeholderLabel.attributedText
@@ -171,29 +170,17 @@ struct ComposerOneLookTests {
         #expect(hint.words.textColor?.resolvedColor(with: bar.traitCollection) == worn, "\(host): the hint's words")
         #expect(hint.glyph.tintColor?.resolvedColor(with: bar.traitCollection) == worn, "\(host): the hint's microphone")
         #expect(abs(hint.alpha - PlaceholderInk.hintOpacity) < 0.001, "\(host): the hint is not a step fainter")
-        guard ground == .media, let tint = CommentsInputBar.glassTint(for: .media) else {
-            #expect(CommentsInputBar.glassTint(for: .page) == nil)
-            return
+        guard ground == .media else { return }
+        let composer = try #require(stage.composer), row = composer.debugAccessoryRow
+        let others: [(UIVisualEffectView, String)] = [
+            (bar.avatarBubble, "the avatar"), (bar.ownBubbleGlass, "the emote capsule"),
+            (row.rail, "the rail"), (row.viewCommentsGlass, "View comments"),
+        ]
+        for (view, what) in others {
+            let glass = try #require(view.effect as? UIGlassEffect, "\(what) has no glass")
+            #expect(glass.tintColor == nil, "\(what)'s glass is not the field's")
         }
-        var white: CGFloat = 0, alpha: CGFloat = 0
-        tint.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)).getWhite(&white, alpha: &alpha)
-        #expect(white < 0.01 && abs(alpha - CommentsInputBar.mediaGlassTintAlpha) < 0.001, "dark look: \(white) \(alpha)")
-        tint.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).getWhite(&white, alpha: &alpha)
-        #expect(white > 0.99 && abs(alpha - CommentsInputBar.mediaGlassTintAlpha) < 0.001, "light look: \(white) \(alpha)")
-        let composer = try #require(stage.composer)
-        let rail = composer.debugAccessoryRow.rail
-        let traits = bar.traitCollection
-        #expect((rail.effect as? UIGlassEffect)?.tintColor?.resolvedColor(with: traits) == tint.resolvedColor(with: traits),
-                "the rail's glass is not the field's")
-        func effectTint(_ view: UIVisualEffectView) -> UIColor? {
-            (view.effect as? UIGlassEffect)?.tintColor?.resolvedColor(with: traits)
-        }
-        #expect(effectTint(composer.debugAccessoryRow.viewCommentsGlass) == tint.resolvedColor(with: traits),
-                "View comments' glass is not the field's")
-        #expect(effectTint(bar.ownBubbleGlass) == tint.resolvedColor(with: traits),
-                "the emote capsule's glass is not the field's")
-        // The send's arrow white: with the words' stronger ink, one of the two
-        // that the tint alone left under 3:1 over a white frame.
+        // The send's arrow white, as the words' ink there.
         let face = try #require(CommentsInputBar.sendImage(on: .media)?.cgImage)
         #expect(Self.isWhite(face, atFraction: 0.5, 0.5), "the media send's arrow is not white")
         #expect(!Self.isWhite(try #require(CommentsInputBar.sendImage(on: .page)?.cgImage), atFraction: 0.5, 0.5),
@@ -222,10 +209,6 @@ struct ComposerOneLookTests {
             var white: CGFloat = 0, alpha: CGFloat = 0
             PlaceholderInk.color(on: host.ground).resolvedColor(with: bar.traitCollection).getWhite(&white, alpha: &alpha)
             #expect((white > 0.5) == (wanted == .dark), "\(tag): the placeholder's ink is \(white)")
-            if let tint = (bar.field.effect as? UIGlassEffect)?.tintColor {
-                tint.resolvedColor(with: bar.traitCollection).getWhite(&white, alpha: &alpha)
-                #expect(white < 0.01, "\(tag): the glass's tint is not black: \(white)")
-            }
             guard let composer = stage.composer else { continue }
             let row = composer.debugAccessoryRow
             let parts: [(UIView, String)] = [
@@ -681,7 +664,7 @@ struct ComposerOneLookTests {
     /// kept a 5.95 pt corner) nor a clip (it shaved the glass and cut its
     /// press: "un container dans un container"). View comments the same, a
     /// capsule. The conversation's two items: one capsule two sides wide. On
-    /// every host, both looks, over media (tinted) and on pages.
+    /// every host, both looks, over media and on pages.
     @Test(arguments: Host.allCases, [UIUserInterfaceStyle.light, .dark])
     func everyGlassItemIsBuiltAsTheApprovedBubble(host: Host, look: UIUserInterfaceStyle) throws {
         let stage = Self.stage(host)

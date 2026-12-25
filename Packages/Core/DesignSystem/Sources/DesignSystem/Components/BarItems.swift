@@ -139,6 +139,7 @@ public enum BarItems {
         tall.isActive = true
         let item = UIBarButtonItem(customView: label)
         item.identifier = id
+        label.item = item
         return (item, label)
     }
 
@@ -183,6 +184,7 @@ public enum BarItems {
         tall.isActive = true
         let item = UIBarButtonItem(customView: label)
         item.identifier = id
+        label.item = item
         return (item, label)
     }
 
@@ -666,6 +668,31 @@ public final class StretchedBarLabel: UIView {
 
     static let disabledAlpha: CGFloat = 0.4
 
+    /// The bar item it is in, for one whose place may be lent (`isLent`).
+    fileprivate(set) weak var item: UIBarButtonItem?
+
+    /// What the bar's glass reached past it as it was lent: hidden since.
+    fileprivate var lentReach: CGSize?
+    fileprivate var glassReach: CGSize { SelectorHosting.measuredPlatterOverhang(around: self) ?? .zero }
+
+    /// A composer stands in its place (`LentField`, #3170): the bar's glass
+    /// under it and its words go, and come back, in one frame.
+    public var isLent = false {
+        didSet {
+            guard isLent != oldValue else { return }
+            lentReach = isLent ? glassReach : nil
+            UIView.performWithoutAnimation {
+                content.isHidden = isLent
+                item?.hidesSharedBackground = isLent
+                // VoiceOver finds the one that stands in for it.
+                isAccessibilityElement = !isLent
+            }
+        }
+    }
+
+    /// The item after it, lent with it to a voice take (`LentField`).
+    public weak var neighbour: (any LentField)?
+
     public init(
         title: String, image: UIImage? = nil, ink: UIColor,
         textStyle: UIFont.TextStyle = .body, weight: UIFont.Weight = .semibold, busy: Bool = false,
@@ -796,4 +823,24 @@ public final class StretchedBarLabel: UIView {
     }
     var debugLoaderSize: CGSize? { loader?.bounds.size }
     #endif
+}
+
+/// The bar's field, for the composer that rises from it (#3170).
+extension StretchedBarLabel: LentField {
+    /// The bar's glass round it, which reaches past the view on each side.
+    public var capsuleInWindow: CGRect? {
+        guard let window else { return nil }
+        let reach = lentReach ?? glassReach
+        return convert(bounds.insetBy(dx: -reach.width, dy: -reach.height), to: window)
+    }
+
+    public var restingWords: LentFieldWords? {
+        guard !title.isEmpty, let window, let capsule = capsuleInWindow else { return nil }
+        let words = label.convert(label.bounds, to: window)
+        let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        return LentFieldWords(
+            text: title, font: label.font, ink: ink,
+            leading: rightToLeft ? capsule.maxX - words.maxX : words.minX - capsule.minX
+        )
+    }
 }

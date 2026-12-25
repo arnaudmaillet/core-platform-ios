@@ -77,22 +77,18 @@ final class ComposerAccessoryRow: UIView {
         }
     }
     private(set) var isFolded = false
-    /// Its capsules' ground: the composer's (`CommentsInputBar.glassTint`),
-    /// so the row and the field are one glass over media — in the same look
-    /// (`CommentsInputBar.appearance(for:)`, #3008): dark over media, the
-    /// folded bubble included.
+    /// Whether its capsules show: they come and go round the field (#3170).
+    private(set) var isShown = true
+    /// Its capsules' ground: the composer's, so the row and the field wear
+    /// the same look (`CommentsInputBar.appearance(for:)`, #3008): dark over
+    /// media, the folded bubble included.
     var ground: ComposerConfiguration.Ground = .page {
         didSet {
             guard ground != oldValue else { return }
             overrideUserInterfaceStyle = CommentsInputBar.appearance(for: ground)
-            rail.glassTint = CommentsInputBar.glassTint(for: ground)
-            if viewCommentsGlass.effect != nil { viewCommentsGlass.effect = viewCommentsGlassEffect }
         }
     }
 
-    private var viewCommentsGlassEffect: UIGlassEffect {
-        CapsuleGlassView.glass(tint: CommentsInputBar.glassTint(for: ground))
-    }
     /// What "View comments" says to VoiceOver (or the failure it shows in
     /// its place) and the count it wears, for tests.
     private(set) var viewCommentsTitle = "View comments"
@@ -120,8 +116,21 @@ final class ComposerAccessoryRow: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         // Glass once in a window, as every glass surface.
-        guard window != nil, !isFolded, viewCommentsGlass.effect == nil else { return }
-        viewCommentsGlass.effect = viewCommentsGlassEffect
+        guard window != nil, isShown, !isFolded, viewCommentsGlass.effect == nil else { return }
+        viewCommentsGlass.effect = CapsuleGlassView.glass()
+    }
+
+    /// Its capsules in or out, their glass materialising round what they
+    /// hold (an effect view takes no partial alpha). In the caller's
+    /// animation.
+    func setShown(_ shown: Bool) {
+        isShown = shown
+        isUserInteractionEnabled = shown
+        let small = MotionPreference.reducesMotion ? CGAffineTransform.identity : .init(scaleX: 0.9, y: 0.9)
+        transform = shown ? .identity : small
+        viewCommentsGlass.contentView.alpha = shown ? 1 : 0
+        viewCommentsGlass.effect = shown && !isFolded && window != nil ? CapsuleGlassView.glass() : nil
+        rail.setShown(shown)
     }
 
     /// "View comments" as its glyph and its count (#3008): `[💬→] 12`, the
@@ -193,7 +202,7 @@ final class ComposerAccessoryRow: UIView {
         // animation — an effect view takes no partial alpha — its words fade.
         viewComments.alpha = folded ? 0 : 1
         viewComments.isUserInteractionEnabled = !folded
-        if window != nil { viewCommentsGlass.effect = folded ? nil : viewCommentsGlassEffect }
+        if window != nil, isShown { viewCommentsGlass.effect = folded ? nil : CapsuleGlassView.glass() }
         let shrink = CGAffineTransform(scaleX: 0.8, y: 0.8)
         viewCommentsGlass.transform = folded ? shrink : .identity
         setNeedsLayout()
@@ -259,13 +268,6 @@ final class ComposerReactionRail: CapsuleGlassView {
     let face = EmoteTileView()
     /// The bubble's tap, while folded.
     let bubbleButton = UIButton(type: .custom)
-    /// The glass's tint: its ground's, as the field's (#2913).
-    var glassTint: UIColor? {
-        didSet {
-            guard effect != nil else { return }
-            effect = Self.glass(tint: glassTint)
-        }
-    }
     /// The strip's width, the unfolded rail's.
     var stripWidth: CGFloat = 0 { didSet { if stripWidth != oldValue { setNeedsLayout() } } }
     private(set) var isFolded = false
@@ -293,8 +295,16 @@ final class ComposerReactionRail: CapsuleGlassView {
         super.didMoveToWindow()
         // Glass once in a window, as every glass surface (headless CI stalls
         // on one made in `init`). Interactive: a control's press response.
-        guard window != nil, effect == nil else { return }
-        effect = Self.glass(tint: glassTint)
+        guard window != nil, isShown, effect == nil else { return }
+        effect = Self.glass()
+    }
+
+    /// Its glass and its emotes in or out (`ComposerAccessoryRow.setShown`).
+    private var isShown = true
+    func setShown(_ shown: Bool) {
+        isShown = shown
+        contentView.alpha = shown ? 1 : 0
+        effect = shown && window != nil ? Self.glass() : nil
     }
 
     func setEmotes(_ emotes: [Emote]) {

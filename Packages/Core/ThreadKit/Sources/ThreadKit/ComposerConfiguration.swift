@@ -95,9 +95,9 @@ public struct ComposerConfiguration {
     }
 
     /// The ground the composer stands on (#2913): a page's, or a moving
-    /// picture's. Declared, never drawn by the host: over media the row's
-    /// glass takes a tint so its words read over a white frame
-    /// (`CommentsInputBar.glassTint(for:)`) — the same glass, the same row.
+    /// picture's. Declared, never drawn by the host: over media the row
+    /// wears the dark look (`CommentsInputBar.appearance(for:)`) — the same
+    /// glass, the same row.
     /// The ground its placeholder's ink is asked by, too (#3136).
     public typealias Ground = PlaceholderInk.Ground
 

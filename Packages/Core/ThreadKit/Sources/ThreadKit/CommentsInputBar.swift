@@ -309,10 +309,12 @@ public final class CommentsInputBar: UIView {
         voiceHoldTrash = false
         // A locked or paused take has already sent the bubble aside: its
         // mic leaves with it — no resting face over the take's send (filmed,
-        // 2026-11-07). Otherwise the resting face rides home on the glyph.
-        voiceHoldReturning = !rowActionStepsAside
-        if rowActionStepsAside { carryHoldGlyphAway() }
-        applyVoiceHoldFace()
+        // 2026-11-07). Otherwise the resting face rides home on the glyph —
+        // but in the bar (#3170), where no emote button waits: the mic goes.
+        let leaves = rowActionStepsAside || docking.isDocked
+        voiceHoldReturning = !leaves
+        if leaves { carryHoldGlyphAway() }
+        if rowActionStepsAside || !docking.isDocked { applyVoiceHoldFace() }
         layOutVoiceHold(spring: 0.42, bounce: 0.15) { [weak self] in self?.landVoiceHold() }
         updateAttachments()
     }
@@ -330,7 +332,8 @@ public final class CommentsInputBar: UIView {
             self.holdGlyph.transform = .identity
         }
         guard window != nil, !MotionPreference.reducesMotion else { return finish() }
-        UIView.animate(springDuration: 0.45, bounce: 0, options: [.beginFromCurrentState]) {
+        // In the bar, before the item whose place it had shows its own glyph.
+        UIView.animate(springDuration: docking.isDocked ? 0.16 : 0.45, bounce: 0, options: [.beginFromCurrentState]) {
             self.holdGlyph.alpha = 0
             self.holdGlyph.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
         } completion: { _ in
@@ -349,7 +352,7 @@ public final class CommentsInputBar: UIView {
 
     /// The bubble's resting face put on in place, no Replace played; later
     /// changes replace again.
-    private func wearRestingFace() {
+    func wearRestingFace() {
         applyVoiceHoldFace(replaces: false)
         rowActionButton.configuration?.symbolContentTransition = UISymbolContentTransition(.replace.offUp, options: .speed(2))
     }
@@ -811,7 +814,7 @@ public final class CommentsInputBar: UIView {
             overlay.removeFromSuperview()
             return
         }
-        UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState]) {
+        UIView.animate(withDuration: docking.isDocked ? 0.1 : 0.22, delay: 0, options: [.beginFromCurrentState]) {
             overlay.alpha = 0
             overlay.transform = CGAffineTransform(translationX: -Self.voiceOverlaySlide * self.layoutDirectionSign, y: 0)
         } completion: { _ in
@@ -822,41 +825,9 @@ public final class CommentsInputBar: UIView {
         }
     }
 
-    /// The field's own words — the text, or the placeholder — give way to a
-    /// take's strip and come back after it, fading.
-    private func setFieldWordsShown(_ shown: Bool, animated: Bool) {
-        let placeholderHidden = !shown || hasDraft
-        guard animated, textView.isHidden == shown else {
-            textView.isHidden = !shown
-            placeholderLabel.isHidden = placeholderHidden
-            textView.alpha = 1
-            placeholderLabel.alpha = 1
-            return
-        }
-        if shown {
-            textView.isHidden = false
-            placeholderLabel.isHidden = placeholderHidden
-            textView.alpha = 0
-            placeholderLabel.alpha = 0
-            UIView.animate(withDuration: 0.25, delay: 0.08, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                self.textView.alpha = 1
-                self.placeholderLabel.alpha = 1
-            }
-        } else {
-            UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
-                self.textView.alpha = 0
-                self.placeholderLabel.alpha = 0
-            } completion: { _ in
-                guard self.voiceOverlay != nil else { return }
-                self.textView.isHidden = true
-                self.placeholderLabel.isHidden = true
-                self.textView.alpha = 1
-                self.placeholderLabel.alpha = 1
-            }
-        }
-    }
     private(set) var voiceOverlay: UIView?
-    private var voiceOverlayCoversButton = false
+    /// Whether the take shown is kept, locked or paused: it has its own send.
+    private(set) var voiceOverlayCoversButton = false
     /// A take shows in the field's place, or the field is back: hosts clear
     /// what floats over the composer's end (the lock rises there).
     public var onVoiceOverlayChange: ((Bool) -> Void)?
@@ -872,7 +843,10 @@ public final class CommentsInputBar: UIView {
             self.avatarView.isHidden = showing
             self.avatarButton.isHidden = showing
         }
-        guard window != nil, !MotionPreference.reducesMotion else { return swap() }
+        // In the bar the bin comes and goes with its bubble, no face before
+        // or after it (#3170): it is taken off once the bubble is gone.
+        if docking.isDocked, !showing { return }
+        guard window != nil, !docking.isDocked, !MotionPreference.reducesMotion else { return swap() }
         UIView.transition(
             with: avatarBubble.contentView, duration: 0.2,
             options: [.transitionCrossDissolve, .allowUserInteraction], animations: swap
@@ -1189,8 +1163,9 @@ public final class CommentsInputBar: UIView {
     let placeholderLabel = UILabel()
     /// "🎙 hold for voice" at the field's end, at rest (#3014), riding the label.
     let voiceHintView = ComposerVoiceHintView()
-    /// The words and the hint, as last resolved; the hint drops for room
-    /// (`fitPlaceholder`, `CommentsInputBar+Placeholder`).
+    /// The field in the bar's capsule, before the keys (#3170).
+    let docking = FieldDocking()
+    /// The words and hint, as last resolved (`fitPlaceholder` drops the hint).
     var placeholderWords = "Add a comment…"
     var placeholderHint: String?
     /// The emote panel and the inline `:query` strip for this field; the own
@@ -2033,8 +2008,7 @@ public final class CommentsInputBar: UIView {
         !textView.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The own bubble's tap: the emote button in every state (#2913) — the
-    /// panel or the keyboard. Keyboard up or down, every host.
+    /// The own bubble's tap: the panel or the keyboard, in every state (#2913).
     private func fieldActionTapped() {
         emotes.toggle()
         updateFieldAction()
@@ -2763,7 +2737,7 @@ public final class CommentsInputBar: UIView {
             CGSize(width: textWidth, height: .greatestFiniteMagnitude)
         ).height
         let ceiling = holdsOneLine ? Metrics.controlSize : maxHeight
-        let target = min(max(ceil(fitting), Metrics.controlSize), ceiling)
+        let target = docking.height ?? min(max(ceil(fitting), Metrics.controlSize), ceiling)
 
         let scrolls = fitting > ceiling
         if textView.isScrollEnabled != scrolls { textView.isScrollEnabled = scrolls }

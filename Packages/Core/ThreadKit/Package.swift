@@ -47,7 +47,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ThreadKitTests",
-            dependencies: ["ThreadKit", "CoreModels", "DesignSystem", "CoreNavigation", "MediaCore"]
+            dependencies: ["ThreadKit", "CoreModels", "DesignSystem", "CoreNavigation", "MediaCore", "VoiceKit"]
         )
     ]
 )
