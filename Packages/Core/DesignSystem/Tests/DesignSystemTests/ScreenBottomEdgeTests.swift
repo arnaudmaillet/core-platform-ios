@@ -56,6 +56,29 @@ struct ScreenBottomEdgeTests {
         }
     }
 
+    /// A bar of the screen's own at its foot (#3160): the stack's band, over
+    /// the screens, goes; it is back when the bar leaves, asked for or not.
+    @Test func aScreenWithItsOwnBarHasNoBandOverIt() {
+        hosting { window in
+            let stack = ChevronBackNavigationController(rootViewController: UIViewController())
+            let band = BottomEdgeBlurView.install(in: stack)
+            window.rootViewController = stack
+            let screen = Barred()
+            stack.pushViewController(screen, animated: false)
+            window.layoutIfNeeded()
+            #expect(band.strength == 0 && !screen.declaredBottomEdge.isStandard)
+            screen.hasBar = false
+            screen.setNeedsBottomEdgeUpdate()
+            #expect(band.strength == 1, "no bar left: the stack's band")
+            screen.hasBar = true
+            stack.pushViewController(UIViewController(), animated: false)
+            screen.setNeedsBottomEdgeUpdate()
+            #expect(band.strength == 1, "a screen underneath took the band")
+            stack.popViewController(animated: false)
+            #expect(band.strength == 0)
+        }
+    }
+
     /// The band tracks the view: it moves with it, and it hides with it.
     @Test func theOwnBandTracksTheView() throws {
         try hosting { window in
@@ -152,6 +175,13 @@ struct ScreenBottomEdgeTests {
         }
         try body(window)
     }
+}
+
+/// A screen whose own bar wears its bottom edge, while it has one.
+@MainActor
+private final class Barred: UIViewController, BottomEdgeDeclaring {
+    var hasBar = true
+    var bottomEdge: ScreenBottomEdge { hasBar ? .underOwnBar : .standard }
 }
 
 /// A screen whose bottom edge reaches behind its row.

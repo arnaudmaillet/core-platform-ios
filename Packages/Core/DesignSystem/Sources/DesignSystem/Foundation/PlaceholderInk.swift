@@ -32,15 +32,6 @@ public enum PlaceholderInk {
         ground == .media ? overMedia : .secondaryLabel
     }
 
-    /// A hint beside the words ("hold for voice", #3014) wears their ink, a
-    /// step fainter: the opacity of the VIEW that holds it.
-    ///
-    /// ⚠️ NOT A FAINTER INK. On glass UIKit draws the secondary grey vibrant,
-    /// and every label inside the words' own with it, whatever alpha its ink
-    /// has: at 75, 65, 55 or 45 % the hint read as the words did (150 on 253,
-    /// the simulator, 2026-12-24).
-    public static let hintOpacity: CGFloat = 0.75
-
     private static let overMedia = UIColor.label.withAlphaComponent(0.7)
 }
 

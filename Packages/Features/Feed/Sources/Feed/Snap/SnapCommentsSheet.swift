@@ -1793,8 +1793,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     /// How far the rows go on under the keys' top while they carry the sheet.
     private static let rowsUnderKeys: CGFloat = 48
 
-    /// The composer's stand-in over the keyboard, the expanded detent's
-    /// (`detachesKeyboard`).
+    /// The composer's stand-in over the keyboard, the expanded detent's (`detachesKeyboard`).
     private var detachedComposer: SnapCommentsDetachedComposer?
 
     func endDetachedEditing() {
@@ -1845,6 +1844,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
             let composer = SnapCommentsDetachedComposer(source: detail.composeBar, bottomEdge: detail.bottomEdge)
             composer.onEditingChanged = { [weak self] editing in self?.onDetachedEditingChanged?(editing) }
             composer.detaches = { [weak self] in self?.detachesKeyboard?() ?? true }
+            composer.voice = { [weak detail] in detail?.voiceComposer }
             composer.onRise = { [weak detail] in detail?.followDetachedComposer(rise: $0) }
             detachedComposer = composer
         }

@@ -1,7 +1,7 @@
 /// THE FOLD RULE of the quick composer's accessory row (#2913, the owner
 /// 2026-12-13): the reaction rail (and "View comments" with it) over the
 /// field while the draft is empty or on one line; from the draft's second
-/// line, folded into one small reaction bubble above the emote capsule.
+/// line, folded into one small reaction bubble above the own bubble.
 ///
 /// - **Folds on line 2** and **stays folded for that draft** until it is
 ///   sent or the field is emptied — deleting a word right at a line break

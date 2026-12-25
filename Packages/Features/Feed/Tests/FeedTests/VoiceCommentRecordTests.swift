@@ -186,9 +186,9 @@ struct VoiceCommentRecordTests {
     }
 
     /// A post's comments from a source that takes voices: the field's hold
-    /// records a voice comment, the field says so and VoiceOver offers it —
+    /// records a voice comment, the microphone says so and VoiceOver offers it —
     /// and a tap still types: focused, the field writes and its long press
-    /// records nothing.
+    /// records nothing. The microphone's does, focused or not (#3160).
     @Test func thePostsFieldHoldsForAVoiceCommentAndATapStillTypes() throws {
         let (controller, window) = page(VoiceCommentSource())
         let bar = controller.composeBar
@@ -205,12 +205,13 @@ struct VoiceCommentRecordTests {
         #expect(composer.debugStrip.timerStyle == .seconds)
         #expect(bar.speaksFromField)
         #expect(bar.debugFieldHoldBegins, "the field's hold doesn't record")
-        #expect(bar.debugPlaceholderHint == CommentsInputBar.voiceHint)
+        #expect(bar.trailingFace == .microphone && bar.debugTrailingLabel == "Record voice comment")
         #expect(bar.debugTextView.accessibilityCustomActions?.map(\.name) == ["Record voice comment"])
 
         bar.debugTextView.becomeFirstResponder()
         try #require(bar.debugTextView.isFirstResponder, "a tap didn't type")
         #expect(!bar.debugFieldHoldBegins, "the focused field's long press records")
+        #expect(bar.debugMicrophoneHoldBegins, "the microphone records with the keyboard down only")
         #expect(composer.phase == .idle)
     }
 
@@ -233,7 +234,7 @@ struct VoiceCommentRecordTests {
         #expect(bar.configuration.voice == .none)
         #expect(controller.voiceComposer == nil)
         #expect(!bar.speaksFromField)
-        #expect(bar.debugPlaceholderHint == nil)
+        #expect(bar.trailingFace == .emptySend && !bar.debugMicrophoneHoldBegins)
         #expect(bar.debugTextView.accessibilityCustomActions == nil)
     }
 

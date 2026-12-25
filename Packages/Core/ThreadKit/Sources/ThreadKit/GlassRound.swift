@@ -1,3 +1,5 @@
+import CoreNavigation
+import DesignSystem
 import UIKit
 
 /// A TRUE CIRCLE, OR A TRUE CAPSULE (#2913, the owner on the device,
@@ -36,7 +38,7 @@ enum GlassRound {
 /// glass effect view whose corners are a capsule — a circle on a square
 /// frame — with its control INSIDE it, so the glass hears the touch and its
 /// press swells it natively. The folded ⚡ bubble is one (the owner: "c'est
-/// bon"); the own bubble and "View comments" are built the same, never as a
+/// bon"); a hold's disc and "View comments" are built the same, never as a
 /// glass button configuration with an effect of its own (its background took
 /// no capsule style, 5.95 pt) nor clipped (a clip shaved the glass, drawn a
 /// little past its bounds, and cut its press — "un container dans un
@@ -51,8 +53,8 @@ class CapsuleGlassView: UIVisualEffectView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// ⚠️ ITS CONTROL'S TOUCHES, NEVER ITS OWN: with the control gone the glass
-    /// draws nothing and is still there. Over a locked take's send — the own
-    /// bubble stepped aside, the field in its place — it took every tap (a real
+    /// draws nothing and is still there. Over a locked take's send, then in
+    /// the field, it took every tap (a real
     /// finger in the simulator, 2026-12-25, #3170).
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
@@ -68,9 +70,12 @@ class CapsuleGlassView: UIVisualEffectView {
 }
 
 extension CommentsInputBar {
-    /// The own bubble inside its glass (`CapsuleGlassView`), the glass on the
-    /// button's frame — it follows the hold's growth.
+    /// The held disc (`ownBubbleGlass`): one glass on the button's frame, which
+    /// it follows as it grows and shrinks. At rest the bubble is a bar's item
+    /// (`TrailingBubbleBar`), and this draws nothing.
     func installOwnBubbleGlass() {
+        rowActionButton.isUserInteractionEnabled = false
+        rowActionButton.accessibilityElementsHidden = true
         ownBubbleGlass.translatesAutoresizingMaskIntoConstraints = false
         rowActionButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(ownBubbleGlass)
@@ -83,30 +88,34 @@ extension CommentsInputBar {
         ])
     }
 
-    /// Whether the own bubble wears its own glass: no attachments' capsule
-    /// drawing it, no hold (the button's prominent glass), not stepped aside
-    /// or gone with the row.
-    var ownBubbleWearsOwnGlass: Bool {
-        attachmentColumn == nil && !voiceHolding && !rowActionStepsAside && !rowActionButton.isHidden
-            && docking.shown.contains(.ownBubble)
-    }
-
-    /// The own bubble's glass in or out, as the state asks — once in a window,
-    /// as every glass (headless CI stalls on one made off screen).
+    /// The disc's glass as the state asks: the brand's under the held mic, red
+    /// under the bin, UIKit's own on its way home (the brand's still when it
+    /// lands as a locked take's send), none at rest — once in a
+    /// window, as every glass (headless CI stalls on one made off screen).
+    ///
+    /// One glass all the way: its colour melts into the resting glass as it
+    /// shrinks, where a glass button's went at once.
     func applyOwnBubbleGlass() {
-        // The button sits in the glass's content: laid out in the bar's pass,
-        // so a first layout inside an animation never grows it from the corner.
         ownBubbleGlass.contentView.layoutIfNeeded()
-        guard window != nil, ownBubbleWearsOwnGlass else {
+        let shows = window != nil && wearsHoldFace
+            && !field.isHidden && docking.shown.contains(.ownBubble)
+        guard shows else {
             if ownBubbleGlass.effect != nil { ownBubbleGlass.effect = nil }
             return
         }
-        guard ownBubbleGlass.effect == nil else { return }
-        ownBubbleGlass.effect = CapsuleGlassView.glass()
+        let tint: UIColor? = voiceHoldTrash ? .systemRed : (voiceHolding || keepsTake ? Palette.tint : nil)
+        let worn = ownBubbleGlass.effect as? UIGlassEffect
+        guard worn == nil || worn?.tintColor != tint else { return }
+        let glass = CapsuleGlassView.glass()
+        glass.tintColor = tint
+        guard worn != nil, !MotionPreference.reducesMotion else { return ownBubbleGlass.effect = glass }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.ownBubbleGlass.effect = glass
+        }
     }
 
     #if DEBUG
-    /// The own bubble's frame in the bar's space: it sits inside its glass.
+    /// The own bubble's place in the bar's space, a hold's disc included.
     /// Tests.
     var debugOwnBubbleFrame: CGRect { rowActionButton.convert(rowActionButton.bounds, to: self) }
     #endif

@@ -11,7 +11,7 @@ extension CommentsInputBar {
     /// width.
     public var fieldLineCount: Int {
         guard textView.hasText else { return 0 }
-        let width = field.bounds.width - Metrics.sendSlotWidth
+        let width = field.bounds.width - Metrics.emoteSlotWidth
         guard width > 0 else { return 1 }
         let insets = textView.textContainerInset
         let lineHeight = textView.font?.lineHeight ?? UIFont.appFont(forTextStyle: .body).lineHeight

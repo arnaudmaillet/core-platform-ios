@@ -220,6 +220,10 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     /// send button.
     case sendMessage = "core.send.message"
     case sendMessageFill = "core.send.message.fill"
+    /// The arrow of `sendMessage` alone, for a button that is its disc: the
+    /// composer's last bubble, whose glass takes the colour (#3160).
+    case sendArrow = "core.send.arrow"
+    case sendArrowFill = "core.send.arrow.fill"
     /// Emotes and stickers (`face.smiling`): the owner's sticker, redrawn
     /// 2026-12-19 (#3034): oval eyes, the folded corner filled in both faces.
     case emote = "core.emote"
@@ -871,7 +875,7 @@ public enum AppSymbol: String, CaseIterable, Sendable {
         case .link, .linkFill: "Link"
         case .edit, .editFill: "Edit"
         case .compose, .composeFill: "Compose"
-        case .sendMessage, .sendMessageFill: "Send"
+        case .sendMessage, .sendMessageFill, .sendArrow, .sendArrowFill: "Send"
         case .emote, .emoteFill: "Emotes"
         case .plus, .plusFill: "Create"
         case .qrcode, .qrcodeFill: "QR Code"

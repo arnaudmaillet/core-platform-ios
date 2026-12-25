@@ -132,7 +132,7 @@ final class QuickComposerProbe {
         switch name {
         case "down": composer.debugTouchOutside()
         case "up": reopen?()
-        case "panel": composer.bar.debugRowActionButton.sendActions(for: .primaryActionTriggered)
+        case "panel": composer.bar.emoteButton.sendActions(for: .primaryActionTriggered)
         case "line": composer.bar.draftText = "So good"
         case "long": composer.bar.draftText = QuickComposer.demoLongDraft
         default: break

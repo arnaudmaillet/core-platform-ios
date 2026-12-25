@@ -29,7 +29,7 @@ extension QuickComposer {
 ///
 /// ```
 ///   (💬→ 12) ( 👏 👑 👍 😆 🤣 → )             ← one line: the row
-///   [◉][Add a comment…  🎙 hold for voice][☺]
+///   (◉)[Add a comment…               ☺](🎙)
 ///
 ///                                     (👏)   ← from line 2: the bubble
 ///   [◉][So good, the light at the  ][☺]
@@ -37,7 +37,7 @@ extension QuickComposer {
 /// ```
 ///
 /// - **Folded** (`setFolded`), the rail shrinks into ONE small bubble at its
-///   trailing end — above the emote capsule — wearing the post's most-given
+///   trailing end — above the own bubble — wearing the post's most-given
 ///   emote, and "View comments" folds with it: the whole row goes together.
 /// - A tap on the bubble is the host's (`onBubbleTap`): the rail unfolds back
 ///   to this same place.
@@ -141,7 +141,7 @@ final class ComposerAccessoryRow: UIView {
         viewCommentsCount = count
         viewCommentsShowsGlyph = true
         var face = viewComments.configuration ?? .plain()
-        face.image = Self.viewCommentsSymbol.image(CommentsInputBar.emoteToggleConfiguration)
+        face.image = Self.viewCommentsSymbol.image(CommentsInputBar.rowGlyphConfiguration)
         face.imagePlacement = .leading
         face.imagePadding = count == nil ? 0 : Self.viewCommentsGap
         face.baseForegroundColor = .label

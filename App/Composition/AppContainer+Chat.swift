@@ -55,11 +55,11 @@ extension AppContainer {
         )
     }
 
-    /// The thread's library (#681; its camera left with #2677): the upload
-    /// flow's own sheet, in its send mode, its picks spelled as Chat sends them.
+    /// The thread's library (#681) and camera (#3160): the upload flow's own
+    /// sheets, in its send mode, what they give spelled as Chat sends it.
     private var chatMediaPicker: ChatMediaPickerFactory {
-        { [unowned self] _, completion in
-            self.uploadBuilder.makeSendMediaPicker(.library) { picked in
+        { [unowned self] source, completion in
+            self.uploadBuilder.makeSendMediaPicker(source == .camera ? .camera : .library) { picked in
                 completion(picked.map(Self.chatUpload))
             }
         }

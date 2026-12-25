@@ -6,18 +6,18 @@ import UIKit
 //
 //     at rest        ( Add a comment…              ) (💬→ 27)
 //     held           ( ● 3″      ‹ Slide to cancel ) ( 🎙 )
-//     locked     (🗑) ( [● 7″] ▁▂▅▇▅▃▂▁▃▆▇▅  ❚❚  ↑ )
+//     locked     (🗑) ( [● 7″] ▁▂▅▇▅▃▂▁▃▆  ❚❚ ) ( ↑ )
 //
 // - HELD FROM THE BAR, the composer's field takes the bar's capsule as it does
 //   for the keys (`takeOver`) and stays there. The mic stands where the item
 //   after it stood (`LentField.neighbour`); with none, the field gives it the
 //   room at its end.
 // - LOCKED OR PAUSED, the take keeps the line and needs its controls: the bin
-//   where the field began, the field from there to the end of the bar.
+//   where the field began, its send where the mic stood.
 // - NOTHING CHANGES UNTIL THE TAKE SHOWS: a hold too short, or refused the
 //   microphone, never touches the bar.
 // - OVER THE KEYS (a reply's hold) the field is where it was; the accessory row
-//   goes with the emote button, and comes back after.
+//   goes with the microphone, and comes back after.
 //
 // The finger stays the bar's: its field hears it all along, under the composer
 // (`relayVoiceHold`).
@@ -53,11 +53,11 @@ extension QuickComposer {
             return
         }
         // Locked, no finger holds it any more.
-        let kept = bar.voiceOverlayCoversButton
+        let kept = bar.keepsTake
         if kept { measureCapsule() }
         animateTake(spring: Self.takeSpring) {
             if kept {
-                self.bar.showSurroundings(.avatar)
+                self.bar.showSurroundings(.all)
                 self.bar.dockField(height: self.restingCapsule.height)
                 self.standAtRest()
             }
@@ -117,8 +117,8 @@ extension QuickComposer {
     private func standForTake() {
         let field = edges(of: restingCapsule)
         let row = source?.neighbour?.capsuleAtRest.map { edges(of: $0).trailing } ?? field.trailing
-        if bar.voiceOverlayCoversButton {
-            stand(fieldAt: (field.leading + Self.bubbleRoom, row))
+        if bar.keepsTake {
+            stand(fieldAt: (field.leading + Self.bubbleRoom, row + Self.bubbleRoom))
         } else {
             stand(fieldAt: (field.leading, max(field.trailing, row + Self.bubbleRoom)))
         }

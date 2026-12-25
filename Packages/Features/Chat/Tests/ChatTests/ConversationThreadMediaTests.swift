@@ -95,27 +95,23 @@ struct ConversationThreadMediaTests {
         return nil
     }
 
-    // MARK: - The composer's row (#2305)
+    // MARK: - The composer's "+" (#3160)
 
-    /// `[avatar][field][🖼 ☺]` (#2677): the library is the composer's, in
-    /// one capsule with the own bubble, labelled, and hands its source to the
-    /// driver; the camera left the conversation. The top bar is `[pill] …
+    /// The library and the camera are the composer's, under "+", and each hands
+    /// its source to the driver, a draft or not. The top bar is `[pill] …
     /// [pin]` — no camera or library there.
-    @Test func theRowOffersTheLibrary() throws {
+    @Test func plusOffersTheLibraryAndTheCamera() throws {
         let (screen, driver, window) = screen()
         defer { window.isHidden = true }
         let bar = screen.debugComposeBar
-        let sources = bar.debugAttachmentButtons
-        #expect(sources.map(\.accessibilityLabel) == ["Photo Library"])
-        #expect(sources.map(\.accessibilityIdentifier) == [ConversationThreadViewController.libraryID])
-        #expect(bar.debugShowsAttachments, "an empty field at rest hides its attachments")
-        // In every state (#2913): a draft keeps them.
-        bar.draftText = "Look at this"
-        #expect(bar.debugShowsAttachments, "a draft folded the library")
-        bar.draftText = ""
-
-        for button in sources { button.sendActions(for: .primaryActionTriggered) }
-        #expect(driver.picked == [.library])
+        for draft in ["", "Look at this"] {
+            bar.draftText = draft
+            #expect(bar.debugAttachMenu?.children.map(\.title) == ["Photo Library", "Camera"], "\(draft.debugDescription)")
+        }
+        bar.debugAttach(ConversationThreadViewController.libraryID)
+        bar.debugAttach(ConversationThreadViewController.cameraID)
+        #expect(driver.picked == [.library, .camera])
+        #expect(bar.draftText == "Look at this", "the draft went with the menu")
 
         let items = screen.debugBarItems
         #expect(items.first?.customView is SnapAuthorIdentityView)
@@ -123,12 +119,11 @@ struct ConversationThreadMediaTests {
         #expect(labels == ["Pin conversation"], "the top bar reads \(labels)")
     }
 
-    /// A driver that sends text only: no attachments in the row.
+    /// A driver that sends text only: no "+" in the row.
     @Test func aTextOnlyThreadHasNoMediaButtons() {
         let (screen, _, window) = screen(sendsMedia: false)
         defer { window.isHidden = true }
-        #expect(screen.debugComposeBar.debugAttachmentButtons.isEmpty)
-        #expect(!screen.debugComposeBar.debugShowsAttachments)
+        #expect(screen.debugComposeBar.debugAttachMenu == nil)
         #expect(screen.debugBarItems.filter { $0.customView == nil }.compactMap(\.accessibilityLabel) == ["Pin conversation"])
     }
 

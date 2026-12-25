@@ -13,13 +13,14 @@ import UIKit
 ///   ┌───────────────────────────────┐
 ///   │   post (untouched)            │  ← stays put, plays on; a tap here closes
 ///   │(💬→ 12)(👏 👑 👍 😆 🤣 😮 →)  │  ← the accessory row, in glass (#2913)
-///   │[◉][Add a comment…   🎙 hold…][☺]│  ← the composer: the one look, every host
+///   │(◉)[Add a comment…         ☺](🎙)│  ← the composer: the one look, every host
 ///   │▓▓▓▓▓▓▓▓▓ keyboard ▓▓▓▓▓▓▓▓▓▓▓│  ← dark keys over media
 ///   └───────────────────────────────┘
 /// ```
 ///
 /// - **One look** (#2913, the owner 2026-12-13): the conversation's row —
-///   the avatar, the glass field, the emote capsule, the send in the field.
+///   the avatar, the glass field with its emote button, the microphone or
+///   the send (#3160).
 ///   #2783's dark tray and plain field are gone; over a moving picture the
 ///   glass and the keys are dark, the glass UIKit's own as the bar's (#3170).
 /// - **No veil over the page** (#3040, the owner 2026-12-19: « retirer
@@ -139,8 +140,8 @@ public final class QuickComposer {
         bar.onSend = { [weak self] text in self?.submit(text) }
         bar.showsStake = false
         // The avatar leads, as on every host (#2913; it had none here). No
-        // column over the post: no rail slot, the field runs to the emote
-        // capsule (the owner on the device, 2026-12-06: "que le input prenne
+        // column over the post: no rail slot, the field runs to the own
+        // bubble (the owner on the device, 2026-12-06: "que le input prenne
         // toute la largeur restante").
         bar.railFace = .noSlot
         // The fold follows the draft's lines (#2913).
@@ -231,8 +232,8 @@ public final class QuickComposer {
         rider.addSubview(bar)
         // ⚠️ THE ROW OVER THE BAR (the owner on the device, 2026-12-13: a
         // tap on the folded bubble closed the composer). A field of several
-        // lines makes the bar claim its whole band, the room over the emote
-        // capsule included (`CommentsInputBar.point(inside:)`): under it, the
+        // lines makes the bar claim its whole band, the room over the own
+        // bubble included (`CommentsInputBar.point(inside:)`): under it, the
         // bubble lost its touch to the bar, whose touch rose to the host and
         // closed. On top, the row answers for its capsules only.
         rider.addSubview(accessoryRow)
@@ -281,7 +282,7 @@ public final class QuickComposer {
             bar.bottomAnchor.constraint(equalTo: guide.topAnchor, constant: -Spacing.sm).withPriority(.defaultHigh),
             // The accessory row: the composer's width, on the ONE-LINE row's
             // top — so it never moves with the field's lines (it folds from
-            // the second), its end on the emote capsule's.
+            // the second), its end on the own bubble's.
             accessoryRow.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
             accessoryRow.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
             accessoryRow.heightAnchor.constraint(equalToConstant: ComposerAccessoryRow.height),

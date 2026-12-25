@@ -364,7 +364,7 @@ struct QuickComposerTests {
         #expect(media.rider.backgroundColor == nil)
         #expect(media.bar.textView.keyboardAppearance == .dark)
         #expect(media.bar.debugLook == CommentsInputBar.debugOneLook(on: .media), "\(media.bar.debugLook)")
-        #expect(media.bar.debugShowsInputRow && media.bar.avatarBubble.alpha == 1, "no avatar over the post")
+        #expect(media.bar.debugShowsInputRow && media.bar.leadingBubble.alpha == 1, "no avatar over the post")
         media.dismiss()
 
         let page = Self.composer()

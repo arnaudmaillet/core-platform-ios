@@ -1,7 +1,6 @@
 import UIKit
 
-/// The own bubble (the emote over an empty field, the send over a draft), for
-/// a host that stands something of its own on it — a text page's way back,
+/// The own bubble (the microphone, then the send, #3160), for a host that stands something of its own on it — a text page's way back,
 /// directly above it (#2488). It rides the keyboard with the input row, so
 /// whatever is pinned to it rides along.
 extension CommentsInputBar {

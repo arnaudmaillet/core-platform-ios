@@ -7,9 +7,9 @@ import UIKit
 /// #2913 (the owner, 2026-12-13): ONE LOOK, the conversation's, on every
 /// host — a conversation, the comments sheet, the media page and the text
 /// page — and a row that holds still from rest to focus to a draft to
-/// several lines: the placeholder at the text's start, the gallery and emote
-/// capsule in place, the send inside the field. And the quick composer's
-/// accessory row folding into a bubble from the second line.
+/// several lines: the placeholder at the text's start, both bubbles and the
+/// emote button in place (#3160). And the quick composer's accessory row
+/// folding into a bubble from the second line.
 @MainActor
 struct ComposerOneLookTests {
     enum Host: String, CaseIterable, CustomTestStringConvertible {
@@ -46,11 +46,10 @@ struct ComposerOneLookTests {
         }
     }
 
-    private static let library = ComposerAttachmentSource(
-        id: "test.library", symbol: "photo", accessibilityLabel: "Photo Library"
-    ) {}
+    static let library = ComposerAttachmentSource(id: "test.library", symbol: "photo", title: "Photo Library") {}
+    static let camera = ComposerAttachmentSource(id: "test.camera", symbol: "camera", title: "Camera") {}
 
-    private static func stage(_ host: Host, width: CGFloat = 402) -> Stage {
+    static func stage(_ host: Host, width: CGFloat = 402) -> Stage {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 874))
         let screen = UIViewController()
         window.rootViewController = screen
@@ -59,7 +58,7 @@ struct ComposerOneLookTests {
         case .conversation, .commentsSheet:
             let bar = CommentsInputBar()
             if host == .conversation {
-                bar.configuration = .conversation(voice: .message, attachments: [library])
+                bar.configuration = .conversation(voice: .message, attachments: [library, camera])
                 bar.defaultPlaceholder = "Message…"
             } else {
                 bar.configuration = .commentsSheet
@@ -92,22 +91,24 @@ struct ComposerOneLookTests {
         }
     }
 
-    /// What must not move, in the window's space: the avatar, the own
-    /// bubble, the field's trailing end and its foot.
+    /// What must not move, in the window's space: the two bubbles, the emote
+    /// button, the field's ends and its foot.
     @MainActor private struct Still {
-        let avatar: CGRect
+        let leading: CGRect
         let ownBubble: CGRect
+        let emote: CGRect
+        let fieldStart: CGFloat
         let fieldEnd: CGFloat
         let fieldFoot: CGFloat
-        let attachments: [CGRect]
 
         @MainActor init(_ bar: CommentsInputBar, in window: UIWindow) {
-            avatar = bar.convert(bar.debugAvatarFrame, to: window)
+            leading = bar.convert(bar.debugLeadingFrame, to: window)
+            emote = bar.emoteButton.convert(bar.emoteButton.bounds, to: window)
             ownBubble = bar.convert(bar.debugOwnBubbleFrame, to: window)
             let field = bar.convert(bar.field.frame, to: window)
+            fieldStart = field.minX
             fieldEnd = field.maxX
             fieldFoot = field.maxY
-            attachments = bar.debugAttachmentButtons.map { $0.convert($0.bounds, to: window) }
         }
 
         func matches(_ other: Still) -> Bool {
@@ -115,19 +116,18 @@ struct ComposerOneLookTests {
                 abs(lhs.minX - rhs.minX) < 0.5 && abs(lhs.minY - rhs.minY) < 0.5 && abs(lhs.width - rhs.width) < 0.5
                     && abs(lhs.height - rhs.height) < 0.5
             }
-            return near(avatar, other.avatar) && near(ownBubble, other.ownBubble)
-                && abs(fieldEnd - other.fieldEnd) < 0.5 && abs(fieldFoot - other.fieldFoot) < 0.5
-                && attachments.count == other.attachments.count && zip(attachments, other.attachments).allSatisfy(near)
+            return near(leading, other.leading) && near(ownBubble, other.ownBubble) && near(emote, other.emote)
+                && abs(fieldStart - other.fieldStart) < 0.5 && abs(fieldEnd - other.fieldEnd) < 0.5
+                && abs(fieldFoot - other.fieldFoot) < 0.5
         }
     }
 
     // MARK: - One look
 
     /// Every host wears the one look (`Material.tray` and the tray are gone):
-    /// the field interactive glass with no fill of its own, the avatar in
-    /// its glass bubble and leading the row, the look its ground asks
-    /// (#3008: dark over media, the device's on a page), the same metrics —
-    /// the field's line, the avatar, the own bubble.
+    /// the field interactive glass with no fill of its own, a glass bubble
+    /// leading the row, the look its ground asks (#3008: dark over media, the
+    /// device's on a page), the same metrics — the field's line, its bubbles.
     @Test(arguments: Host.allCases)
     func everyHostWearsTheOneLook(host: Host) {
         let stage = Self.stage(host)
@@ -135,19 +135,20 @@ struct ComposerOneLookTests {
         let bar = stage.bar
         #expect(bar.debugLook == CommentsInputBar.debugOneLook(on: host.ground), "\(host): \(bar.debugLook)")
         let side = CommentsInputBar.Metrics.controlSize
-        #expect(bar.debugShowsInputRow && bar.showsAvatar && bar.avatarBubble.alpha == 1, "\(host): no avatar")
-        #expect(abs(bar.debugAvatarFrame.width - side) < 0.5 && abs(bar.debugAvatarFrame.minX) < 0.5,
-                "\(host): the avatar does not lead the row: \(bar.debugAvatarFrame)")
+        #expect(bar.debugShowsInputRow && bar.leadingBubble.alpha == 1, "\(host): no leading bubble")
+        #expect(abs(bar.debugLeadingFrame.width - side) < 0.5 && abs(bar.debugLeadingFrame.minX) < 0.5,
+                "\(host): the bubble does not lead the row: \(bar.debugLeadingFrame)")
+        #expect(abs(bar.field.frame.width - (bar.bounds.width - 2 * (side + Spacing.sm))) < 0.5, "\(host): \(bar.field.frame)")
         #expect(abs(bar.field.frame.height - side) < 0.5, "\(host): the field's line is \(bar.field.frame.height)")
         #expect(abs(bar.debugOwnBubbleFrame.width - side) < 0.5)
-        #expect(abs(bar.debugOwnBubbleFrame.maxX - bar.bounds.maxX) < 0.5, "\(host): the emote capsule does not end the row")
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(abs(bar.debugOwnBubbleFrame.maxX - bar.bounds.maxX) < 0.5, "\(host): the own bubble does not end the row")
+        #expect(bar.trailingFace == .microphone)
         #expect(bar.textView.keyboardAppearance == (host == .mediaPage ? .dark : .default))
     }
 
     /// The ground is the host's declaration (`ComposerConfiguration.Ground`).
     /// It turns the look and the ink, never the glass: UIKit's own on the
-    /// field, the avatar, the emote capsule and the accessory row's capsules,
+    /// field, its bubbles and the accessory row's capsules,
     /// on every ground (#3170, the owner 2026-12-25).
     @Test(arguments: Host.allCases)
     func theGroundIsDeclaredAndNeverTintsTheGlass(host: Host) throws {
@@ -163,28 +164,16 @@ struct ComposerOneLookTests {
         let words = bar.placeholderLabel.attributedText
         let ink = words?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
         #expect(ink == PlaceholderInk.color(on: ground), "\(host): the placeholder's ink")
-        // The hint wears the same one, fainter by its view's opacity: glass
-        // drops a fainter ink's alpha.
-        let hint = bar.voiceHintView
-        let worn = ink?.resolvedColor(with: bar.traitCollection)
-        #expect(hint.words.textColor?.resolvedColor(with: bar.traitCollection) == worn, "\(host): the hint's words")
-        #expect(hint.glyph.tintColor?.resolvedColor(with: bar.traitCollection) == worn, "\(host): the hint's microphone")
-        #expect(abs(hint.alpha - PlaceholderInk.hintOpacity) < 0.001, "\(host): the hint is not a step fainter")
         guard ground == .media else { return }
         let composer = try #require(stage.composer), row = composer.debugAccessoryRow
         let others: [(UIVisualEffectView, String)] = [
-            (bar.avatarBubble, "the avatar"), (bar.ownBubbleGlass, "the emote capsule"),
+            (bar.leadingBubble, "the avatar"),
             (row.rail, "the rail"), (row.viewCommentsGlass, "View comments"),
         ]
         for (view, what) in others {
             let glass = try #require(view.effect as? UIGlassEffect, "\(what) has no glass")
             #expect(glass.tintColor == nil, "\(what)'s glass is not the field's")
         }
-        // The send's arrow white, as the words' ink there.
-        let face = try #require(CommentsInputBar.sendImage(on: .media)?.cgImage)
-        #expect(Self.isWhite(face, atFraction: 0.5, 0.5), "the media send's arrow is not white")
-        #expect(!Self.isWhite(try #require(CommentsInputBar.sendImage(on: .page)?.cgImage), atFraction: 0.5, 0.5),
-                "the page's send lost its cut-out arrow")
     }
 
     /// ⚠️ OVER MEDIA, THE DARK LOOK WHATEVER THE DEVICE'S THEME (#3008, the
@@ -220,241 +209,71 @@ struct ComposerOneLookTests {
         }
     }
 
-    /// Whether `image`'s pixel at a fraction of its size is near white.
-    private static func isWhite(_ image: CGImage, atFraction fx: CGFloat, _ fy: CGFloat) -> Bool {
-        var pixel = [UInt8](repeating: 0, count: 4)
-        let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return false }
-        let width = CGFloat(image.width), height = CGFloat(image.height)
-        context.draw(image, in: CGRect(x: -width * fx + 0.5, y: -height * (1 - fy) + 0.5, width: width, height: height))
-        return pixel[0] > 230 && pixel[1] > 230 && pixel[2] > 230 && pixel[3] > 230
-    }
-
     // MARK: - The row per state
 
     /// Rest → focus → a one-line draft → several lines, on every host:
     ///
-    /// - the placeholder at the text's start, where it stays on focus; "🎙
-    ///   hold for voice" at the field's end at rest only (#3014);
-    /// - the gallery and emote capsule, the avatar and the field's end never
-    ///   move, and the own bubble stays the emote button;
-    /// - the send shows inside the field from the first character, at its
-    ///   trailing end, and stays bottom-trailing as the text wraps.
+    /// - the placeholder at the text's start, where it stays on focus;
+    /// - the bubbles, the field's ends and the emote button inside it never
+    ///   move; as the text wraps the button stays on the last line;
+    /// - the text and the placeholder stop before it.
     @Test(arguments: Host.allCases)
     func theRowHoldsStillFromRestToSeveralLines(host: Host) throws {
         let stage = Self.stage(host)
         defer { stage.tearDown() }
-        let bar = stage.bar
-        let window = stage.window
+        let bar = stage.bar, window = stage.window, emote = bar.emoteButton
 
         // Rest.
         let rest = Still(bar, in: window)
         let words = bar.debugPlaceholderFrame
-        #expect(bar.debugPlaceholderHint == CommentsInputBar.voiceHint, "\(host): no hint at rest where the field records")
         #expect(bar.debugPlaceholderAlignment == .natural)
         let inset = CommentsInputBar.placeholderInset(padding: bar.textView.textContainer.lineFragmentPadding)
         #expect(abs(words.minX - inset) < 0.5, "\(host): the placeholder is not at the text's start: \(words)")
-        #expect(!bar.debugShowsFieldSend)
-        #expect(bar.debugShowsAttachments == (host == .conversation))
+        #expect(words.maxX <= emote.frame.minX + 0.5, "\(host): the placeholder runs under the emotes")
+        func expectEmoteInItsCorner(_ when: String) {
+            let content = bar.field.contentView.bounds
+            #expect(emote.superview === bar.field.contentView && !emote.isHidden && emote.alpha == 1, "\(host), \(when)")
+            #expect(abs(emote.frame.maxX - content.maxX) < 0.5 && abs(emote.frame.maxY - content.maxY) < 0.5,
+                    "\(host), \(when): the emotes are not at the field's end: \(emote.frame) in \(content)")
+            #expect(min(emote.frame.width, emote.frame.height) >= 44, "\(host), \(when): \(emote.frame.size) to touch")
+            #expect(bar.textView.frame.maxX <= emote.frame.minX + 0.5, "\(host), \(when): the text runs under the emotes")
+            let middle = emote.convert(CGPoint(x: emote.bounds.midX, y: emote.bounds.midY), to: bar)
+            #expect(bar.hitTest(middle, with: nil) === emote, "\(host), \(when): the emotes lost their touch")
+        }
+        expectEmoteInItsCorner("at rest")
 
-        // Focus: the words stay where they were, the hint goes.
+        // Focus.
         bar.textView.inputView = UIView(frame: .zero)
         try #require(bar.textView.becomeFirstResponder(), "\(host): the field took no focus")
         stage.layout()
-        #expect(bar.debugPlaceholderHint == nil, "\(host): the hint stayed on focus")
-        #expect(abs(bar.debugPlaceholderFrame.minX - words.minX) < 0.5, "\(host): the placeholder moved on focus")
-        #expect(abs(bar.debugPlaceholderFrame.midY - words.midY) < 0.5)
+        #expect(bar.debugPlaceholderFrame == words, "\(host): the placeholder moved on focus")
         #expect(Still(bar, in: window).matches(rest), "\(host): the row moved on focus")
-        #expect(bar.debugShowsAttachments == (host == .conversation), "\(host): the gallery folded on focus")
 
-        // One line: the send, inside the field at its end; nothing outside moves.
-        bar.draftText = "So good"
-        stage.layout()
-        #expect(bar.debugShowsFieldSend, "\(host): no send in the field")
-        let send = bar.debugFieldSend
-        let content = bar.field.contentView.bounds
-        #expect(send.superview === bar.field.contentView)
-        #expect(abs(send.frame.maxX - content.maxX) < 0.5 && abs(send.frame.maxY - content.maxY) < 0.5,
-                "\(host): the send is not at the field's trailing end: \(send.frame) in \(content)")
-        #expect(bar.textView.frame.maxX <= send.frame.minX + 0.5, "\(host): the text runs under the send")
-        // The disc fills the field's cap (the owner, 2026-12-13): concentric
-        // with it, `sendInset` from its trailing, bottom and top edges.
-        func expectDiscInTheCap(_ when: String, oneLine: Bool) throws {
-            send.layoutIfNeeded()
-            let drawn = try #require(send.imageView)
-            let disc = drawn.convert(drawn.bounds, to: bar.field.contentView)
-            let cap = bar.field.contentView.bounds
-            let side = CommentsInputBar.Metrics.controlSize
-            let inset = CommentsInputBar.sendInset
-            let tag = "\(host), \(when): disc \(disc) in \(cap)"
-            #expect(abs(disc.width - CommentsInputBar.sendDiameter) < 1.5 && abs(disc.height - disc.width) < 1, "\(tag)")
-            #expect(abs(disc.midX - (cap.maxX - side / 2)) < 0.5 && abs(disc.midY - (cap.maxY - side / 2)) < 0.5,
-                    "\(tag): not concentric with the cap")
-            #expect(abs(cap.maxX - disc.maxX - inset) < 1 && abs(cap.maxY - disc.maxY - inset) < 1, "\(tag): not 4 pt in")
-            if oneLine { #expect(abs(disc.minY - cap.minY - inset) < 1, "\(tag): not 4 pt under the top") }
-            #expect(bar.textView.frame.maxX <= disc.minX + 0.5, "\(tag): the text runs under the disc")
+        // One line, then none, then one again.
+        for draft in ["S", "So good", "", "So good"] {
+            bar.draftText = draft
+            stage.layout()
+            #expect(Still(bar, in: window).matches(rest), "\(host): the row moved with \(draft.debugDescription)")
+            expectEmoteInItsCorner(draft.debugDescription)
         }
-        try expectDiscInTheCap("one line", oneLine: true)
-        #expect(Still(bar, in: window).matches(rest), "\(host): the row moved with a draft")
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "\(host): the emote entered the field or left the bubble")
-        #expect(bar.debugShowsAttachments == (host == .conversation), "\(host): the gallery folded with a draft")
 
-        // Several lines: the field grows upward, the send stays bottom-trailing.
+        // Several lines: the field grows upward.
         bar.draftText = "So good, the light\nat the end is unreal\nand I watched it twice"
         stage.layout()
         #expect(bar.field.frame.height > CommentsInputBar.Metrics.controlSize + 20, "\(host): the field did not grow")
-        let grown = bar.field.contentView.bounds
-        #expect(abs(send.frame.maxX - grown.maxX) < 0.5 && abs(send.frame.maxY - grown.maxY) < 0.5,
-                "\(host): the send left the bottom-trailing corner: \(send.frame) in \(grown)")
-        try expectDiscInTheCap("several lines", oneLine: false)
+        expectEmoteInItsCorner("several lines")
         #expect(Still(bar, in: window).matches(rest), "\(host): the row moved with the lines")
     }
 
-    /// "🎙 hold for voice" stands at the field's TRAILING edge (#3014, the
-    /// owner 2026-12-18), the words staying at its start: the owner's
-    /// microphone in outline, then the hint's words, as far in from the
-    /// field's end as the words are from its start, on their line. A draft
-    /// brings the send into that same place and the hint goes; focus takes
-    /// it away. On every host whose field records.
-    @Test(arguments: Host.allCases)
-    func theHintStandsAtTheFieldsTrailingEdgeBehindTheMicrophone(host: Host) throws {
-        let stage = Self.stage(host)
-        defer { stage.tearDown() }
-        let bar = stage.bar
-        #expect(ComposerVoiceHintView.symbol == .mic, "not the microphone's outline: \(ComposerVoiceHintView.symbol)")
-        let content = bar.field.contentView.bounds
-        let inset = CommentsInputBar.placeholderInset(padding: bar.textView.textContainer.lineFragmentPadding)
-        let words = bar.debugPlaceholderFrame
-        let shown = bar.debugVoiceHintShown
-        try #require(shown != .none, "\(host): no hint at rest")
-        #expect(bar.debugPlaceholder == bar.debugPlaceholderWords, "\(host): the hint is still in the words' line")
-        let (glyph, hintWords) = bar.debugVoiceHintFrames
-        let end = shown == .glyphAndWords ? hintWords.maxX : glyph.maxX
-        #expect(abs(end - (content.maxX - inset)) < 1, "\(host): the hint does not end at the field's end: \(end) in \(content)")
-        #expect(abs(glyph.midY - words.midY) < 1, "\(host): the microphone is off the words' line: \(glyph) vs \(words)")
-        #expect(glyph.minX >= words.maxX + CommentsInputBar.voiceHintGap - 0.5, "\(host): the hint runs into the words")
-        if shown == .glyphAndWords {
-            #expect(abs(hintWords.minX - glyph.maxX - ComposerVoiceHintView.glyphGap) < 1, "\(host): the microphone is not 4 pt from its words")
-        }
-        // A draft: the send in the hint's place, the hint gone.
-        bar.draftText = "Hi"
-        stage.layout()
-        let send = bar.debugFieldSend.frame
-        #expect(bar.debugShowsFieldSend && send.maxX > end - 1 && send.minX < end, "\(host): the send is not where the hint stood: \(send) vs \(end)")
-        #expect(bar.placeholderLabel.isHidden, "\(host): the hint stayed beside a draft")
-        bar.draftText = ""
-        stage.layout()
-        #expect(!bar.placeholderLabel.isHidden && bar.debugVoiceHintShown == shown, "\(host): the hint did not come back")
-        // Focus: the hint, microphone included, goes.
-        bar.textView.inputView = UIView(frame: .zero)
-        try #require(bar.textView.becomeFirstResponder(), "\(host): the field took no focus")
-        stage.layout()
-        #expect(bar.debugVoiceHintShown == .none, "\(host): the hint stayed on focus")
-    }
-
-    /// An empty field let go shows the WHOLE hint again, its words with its
-    /// microphone, whatever happened while it was focused (the owner's device,
-    /// 2026-12-18: after the keyboard closed only the microphone came back,
-    /// for good). The keyboard lays the bar out inside its animation, over
-    /// and over: the hint has to come back from as many hidden passes.
-    @Test(arguments: Host.allCases)
-    func anEmptyFieldLetGoShowsTheWholeHintAgain(host: Host) throws {
-        // The widest iPhone: the whole hint fits every host's field at rest.
-        let stage = Self.stage(host, width: 440)
-        defer { stage.tearDown() }
-        let bar = stage.bar
-        let rest = bar.debugVoiceHintShown
-        try #require(rest == .glyphAndWords, "\(host): the hint is not whole at rest: \(rest)")
-        let words = bar.voiceHintView.words
-        let restWidth = words.bounds.width
-
-        bar.textView.inputView = UIView(frame: .zero)
-        try #require(bar.textView.becomeFirstResponder(), "\(host): the field took no focus")
-        for _ in 0..<3 {
-            UIView.animate(withDuration: 0.25) {
-                bar.setNeedsLayout()
-                bar.layoutIfNeeded()
-            }
-        }
-        #expect(bar.debugVoiceHintShown == .none, "\(host): the hint stayed on focus")
-
-        UIView.animate(withDuration: 0.25) {
-            _ = bar.textView.resignFirstResponder()
-            bar.setNeedsLayout()
-            bar.layoutIfNeeded()
-        }
-        stage.layout()
-        #expect(bar.debugVoiceHintShown == .glyphAndWords, "\(host): the hint came back as \(bar.debugVoiceHintShown)")
-        #expect(!bar.voiceHintView.isHidden && !words.isHidden, "\(host): the hint's words stayed hidden after focus")
-        #expect(abs(words.bounds.width - restWidth) < 0.5, "\(host): the hint's words came back \(words.bounds.width) pt wide, not \(restWidth)")
-        let inset = CommentsInputBar.placeholderInset(padding: bar.textView.textContainer.lineFragmentPadding)
-        let (glyph, hintWords) = bar.debugVoiceHintFrames
-        #expect(abs(hintWords.maxX - (bar.field.contentView.bounds.maxX - inset)) < 1, "\(host): the hint does not end at the field's end: \(hintWords)")
-        #expect(abs(hintWords.minX - glyph.maxX - ComposerVoiceHintView.glyphGap) < 1, "\(host): the microphone is not 4 pt from its words")
-    }
-
-    /// Where room runs out the hint's words drop first, then its microphone;
-    /// the placeholder's words are never cut for it. Pure, then drawn: a
-    /// field shrinking from a wide host to a narrow one goes whole → the
-    /// microphone alone → nothing, never back, and the microphone stays on
-    /// the narrowest supported width.
-    @Test func theHintsWordsDropFirstThenItsMicrophone() {
-        let fit = CommentsInputBar.voiceHintFit
-        let gap = CommentsInputBar.voiceHintGap
-        #expect(fit(100, 110, 18, 100 + gap + 110) == .glyphAndWords)
-        #expect(fit(100, 110, 18, 100 + gap + 109) == .glyph)
-        #expect(fit(100, 110, 18, 100 + gap + 18) == .glyph)
-        #expect(fit(100, 110, 18, 100 + gap + 17) == .none)
-        #expect(fit(100, 110, 18, 0) == .none)
-
-        func bar(width: CGFloat, conversation: Bool) -> CommentsInputBar {
-            let bar = CommentsInputBar()
-            if conversation {
-                bar.configuration = .conversation(voice: .message, attachments: [Self.library])
-                bar.defaultPlaceholder = "Message…"
-            } else {
-                bar.configuration = .commentsSheet
-            }
-            bar.onVoiceHold = { _ in }
-            bar.frame = CGRect(x: 0, y: 0, width: width, height: 120)
-            bar.layoutIfNeeded()
-            return bar
-        }
-        let order: [ComposerVoiceHintView.Shown] = [.glyphAndWords, .glyph, .none]
-        var seen: [ComposerVoiceHintView.Shown] = []
-        for width in stride(from: CGFloat(440), through: 140, by: -10) {
-            let bar = bar(width: width, conversation: false)
-            let shown = bar.debugVoiceHintShown
-            if let last = seen.last {
-                #expect(order.firstIndex(of: shown)! >= order.firstIndex(of: last)!, "\(width) pt: \(shown) after \(last)")
-            }
-            seen.append(shown)
-            #expect(bar.debugPlaceholderWords == "Add a comment…", "the words dropped before the hint")
-            if shown != .none {
-                let label = bar.placeholderLabel
-                #expect(label.frame.width >= label.intrinsicContentSize.width - 0.5, "\(width) pt: the words were cut for the hint")
-            }
-        }
-        #expect(seen.first == .glyphAndWords && seen.contains(.glyph) && seen.last == ComposerVoiceHintView.Shown.none, "\(seen)")
-        // The narrowest supported iPhone (375 pt), a conversation's field
-        // beside its gallery and emote capsule: the microphone at least.
-        #expect(bar(width: 375 - 2 * Spacing.lg, conversation: true).debugVoiceHintShown != .none)
-    }
-
-    /// The placeholder's words and hint, per axis: the hint follows the
-    /// host's words where the field records at rest, never a guest's or a
-    /// reply's.
-    @Test func thePlaceholderResolvesItsWordsAndHint() {
+    /// The placeholder's words, per axis: a guest's and a reply's over the
+    /// host's, the host's over the viewer's name.
+    @Test func thePlaceholderResolvesItsWords() {
         let resolve = CommentsInputBar.placeholder
-        #expect(resolve(false, nil, "Message…", nil, true) == ("Message…", CommentsInputBar.voiceHint))
-        #expect(resolve(false, nil, "Message…", nil, false) == ("Message…", nil))
-        #expect(resolve(false, nil, nil, "Ava", true) == ("Comment as Ava", CommentsInputBar.voiceHint))
-        #expect(resolve(false, nil, nil, nil, true) == ("Add a comment…", CommentsInputBar.voiceHint))
-        #expect(resolve(false, "Kenji", nil, nil, true) == ("Reply to Kenji…", nil))
-        #expect(resolve(true, nil, nil, nil, true) == ("Sign up to comment", nil))
+        #expect(resolve(false, nil, "Message…", nil) == "Message…")
+        #expect(resolve(false, nil, nil, "Ava") == "Comment as Ava")
+        #expect(resolve(false, nil, nil, nil) == "Add a comment…")
+        #expect(resolve(false, "Kenji", nil, nil) == "Reply to Kenji…")
+        #expect(resolve(true, nil, nil, nil) == "Sign up to comment")
     }
 
     // MARK: - The fold rule
@@ -505,10 +324,10 @@ struct ComposerOneLookTests {
     }
 
     /// The fold drawn (the media page): from the second line the rail
-    /// shrinks into ONE bubble at the row's end — over the emote capsule —
+    /// shrinks into ONE bubble at the row's end — over the own bubble —
     /// and "View comments" folds with it; deleting back to one line keeps
     /// it; emptied, the row is back.
-    @Test func theRailFoldsIntoABubbleOverTheEmoteCapsule() throws {
+    @Test func theRailFoldsIntoABubbleOverTheOwnBubble() throws {
         let stage = Self.stage(.mediaPage)
         defer { stage.tearDown() }
         let composer = try #require(stage.composer)
@@ -529,7 +348,7 @@ struct ComposerOneLookTests {
         let bubble = row.convert(row.rail.frame, to: host)
         let own = bar.convert(bar.debugOwnBubbleFrame, to: host)
         #expect(abs(bubble.width - side) < 0.5 && abs(bubble.height - side) < 0.5, "not one bubble: \(bubble)")
-        #expect(abs(bubble.midX - own.midX) < 0.5 && bubble.maxY < own.minY, "the bubble is not over the emote capsule: \(bubble) vs \(own)")
+        #expect(abs(bubble.midX - own.midX) < 0.5 && bubble.maxY < own.minY, "the bubble is not over the own bubble: \(bubble) vs \(own)")
         #expect(row.viewComments.alpha < 0.01 && !row.viewComments.isUserInteractionEnabled, "View comments stayed")
         #expect(row.rail.face.alpha == 1 && row.rail.strip.alpha == 0 && !row.rail.bubbleButton.isHidden)
 
@@ -598,8 +417,8 @@ struct ComposerOneLookTests {
 
     /// ⚠️ A TAP ON THE FOLDED BUBBLE CLOSED THE COMPOSER (the owner's
     /// recording, the text page, a draft of four lines): a field of several
-    /// lines makes the bar claim its whole band — the room over the emote
-    /// capsule, where the bubble stands, included — and the bar lay over the
+    /// lines makes the bar claim its whole band — the room over the own
+    /// bubble, where the folded one stands, included — and the bar lay over the
     /// row, so the bubble's touch went to the bar and rose to the host, which
     /// closes. Every part of the row answers its own touch in every state, on
     /// both hosts, and nothing the composer holds closes it.
@@ -663,8 +482,7 @@ struct ComposerOneLookTests {
     /// glass button configuration with an effect of its own (its background
     /// kept a 5.95 pt corner) nor a clip (it shaved the glass and cut its
     /// press: "un container dans un container"). View comments the same, a
-    /// capsule. The conversation's two items: one capsule two sides wide. On
-    /// every host, both looks, over media and on pages.
+    /// capsule. On every host, both looks, over media and on pages.
     @Test(arguments: Host.allCases, [UIUserInterfaceStyle.light, .dark])
     func everyGlassItemIsBuiltAsTheApprovedBubble(host: Host, look: UIUserInterfaceStyle) throws {
         let stage = Self.stage(host)
@@ -681,21 +499,19 @@ struct ComposerOneLookTests {
             if square { #expect(abs(glass.bounds.width - glass.bounds.height) < 0.5, "\(tag) is not square: \(glass.bounds)") }
             #expect(!glass.clipsToBounds, "\(tag) is clipped: its press would be cut")
         }
+        // A bar's item, drawn at the row's size (#3160).
+        func expectItem(_ what: String) {
+            let frame = bar.bubbleBar.frame
+            #expect(bar.debugTrailingItem != nil && bar.ownBubbleGlass.effect == nil, "\(host): \(what)")
+            #expect(abs(frame.width - side) < 0.5 && abs(frame.height - side) < 0.5, "\(host): \(what) \(frame)")
+            #expect(!bar.bubbleBar.clipsToBounds, "\(host): \(what) is clipped")
+        }
         func expectControlInside(_ control: UIButton, _ glass: UIView, _ what: String) {
             #expect(control.isDescendant(of: glass), "\(host): \(what) is not inside its glass")
             #expect(control.configuration?.background.visualEffect == nil, "\(host): \(what) draws a glass of its own")
             #expect(abs(control.bounds.width - glass.bounds.width) < 0.5 && abs(control.bounds.height - glass.bounds.height) < 0.5)
         }
-        if host == .conversation {
-            // Two items, one capsule two sides wide (`SnapGlassColumn`); the
-            // own bubble's glass gives way to it.
-            let column = try #require(bar.debugAttachmentColumn)
-            #expect(column.debugShapes.map(\.size) == [CGSize(width: 2 * side, height: side)], "\(column.debugShapes)")
-            #expect(bar.ownBubbleGlass.effect == nil, "two glasses under the own bubble")
-        } else {
-            expectGlass(bar.ownBubbleGlass, square: true, "the emote capsule")
-            expectControlInside(bar.debugRowActionButton, bar.ownBubbleGlass, "the emote button")
-        }
+        expectItem("the own bubble")
         guard let composer = stage.composer else { return }
         let row = composer.debugAccessoryRow
         if host == .mediaPage {
@@ -707,7 +523,7 @@ struct ComposerOneLookTests {
         stage.layout()
         try #require(composer.debugFold.shape == .bubble)
         #expect(abs(row.rail.bounds.width - row.rail.bounds.height) < 0.5, "the folded bubble is not square")
-        expectGlass(bar.ownBubbleGlass, square: true, "the emote capsule under the bubble")
+        expectItem("the own bubble under the folded one")
     }
 
     /// The press swells the glass past its bounds: nothing between a glass
@@ -727,9 +543,9 @@ struct ComposerOneLookTests {
             return found
         }
         var glasses: [(UIView, UIView, String)] = [
-            (bar.ownBubbleGlass, bar, "the emote capsule"), (bar.avatarBubble, bar, "the avatar"),
+            (bar.bubbleBar, bar, "the own bubble"), (bar.leadingBubble, bar, "the leading bubble"),
         ]
-        #expect(!bar.ownBubbleGlass.clipsToBounds && !bar.avatarBubble.clipsToBounds)
+        #expect(!bar.bubbleBar.clipsToBounds && !bar.leadingBubble.clipsToBounds)
         if let composer = stage.composer, let surface = composer.debugHost {
             let row = composer.debugAccessoryRow
             glasses.append((row.viewCommentsGlass, surface, "View comments"))

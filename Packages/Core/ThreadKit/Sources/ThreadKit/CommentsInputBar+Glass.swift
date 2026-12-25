@@ -2,8 +2,8 @@ import LaunchArguments
 import UIKit
 
 /// ONE LOOK, EVERY HOST (#2913, the owner 2026-12-13): the conversation's.
-/// The field a glass capsule, the avatar in a glass bubble, the own bubble
-/// glass — in a conversation, in the comments sheet, on a post's screens and
+/// The field a glass capsule between two glass bubbles, the leading one and
+/// the own bubble (#3160) — in a conversation, in the comments sheet, on a post's screens and
 /// in the quick composer over a post (`QuickComposer`). #2783's second look
 /// (`Material.tray`: a plain field on a dark blurred tray) is gone: three
 /// screens read as three different inputs. Over a moving picture the quick
@@ -47,33 +47,32 @@ extension CommentsInputBar {
         overrideUserInterfaceStyle = Self.appearance(for: configuration.ground)
         textView.keyboardAppearance = Self.keyboardAppearance(for: configuration.ground)
         field.effect = nil
-        avatarBubble.effect = nil
+        leadingBubble.effect = nil
         ownBubbleGlass.effect = nil
         applyFieldGlass()
-        applyVoiceHoldFace(replaces: false)
-        applyFieldSendFace()
+        applyVoiceHoldFace()
         applyPlaceholder()
     }
 
-    /// The field's and the avatar bubble's glass. Applied once the bar is in
+    /// The field's and the leading bubble's glass. Applied once the bar is in
     /// a window, as every glass surface: materialising one in `init`
     /// contacts the render server and stalls headless CI simulators.
     func applyFieldGlass() {
         guard window != nil else { return }
         if field.effect == nil { field.effect = fieldGlass() }
         // Docked in the bar's capsule, the field stands alone (#3170).
-        if docking.shown.contains(.avatar), avatarBubble.effect == nil {
+        if docking.shown.contains(.leading), leadingBubble.effect == nil {
             let glass = UIGlassEffect(style: .regular)
             // INTERACTIVE, unlike the caption card's glass: this one is a
             // control, and the system's press response (the lensing dip
             // under a finger) is the affordance that says so.
             glass.isInteractive = true
-            avatarBubble.effect = glass
+            leadingBubble.effect = glass
         }
         applyOwnBubbleGlass()
     }
 
-    /// Interactive (#730): the field answers a touch the way the avatar
+    /// Interactive (#730): the field answers a touch the way the leading
     /// bubble beside it does — the native stretch and lensing. The same in the
     /// bar's capsule, whose own glass is UIKit's too (#3170).
     func fieldGlass() -> UIGlassEffect {
@@ -101,11 +100,11 @@ extension CommentsInputBar {
     var debugLook: DebugLook {
         DebugLook(
             fieldIsInteractiveGlass: (field.effect as? UIGlassEffect)?.isInteractive == true,
-            avatarIsGlass: avatarBubble.effect is UIGlassEffect,
+            avatarIsGlass: leadingBubble.effect is UIGlassEffect,
             fieldHasFill: field.backgroundColor != nil,
             appearance: overrideUserInterfaceStyle,
             keyboard: textView.keyboardAppearance,
-            isUntinted: [field, avatarBubble].allSatisfy { ($0.effect as? UIGlassEffect)?.tintColor == nil }
+            isUntinted: [field, leadingBubble].allSatisfy { ($0.effect as? UIGlassEffect)?.tintColor == nil }
         )
     }
 

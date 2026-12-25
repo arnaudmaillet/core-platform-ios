@@ -39,6 +39,7 @@ Each is as tall as the system glyph it replaces at 100 pt semibold (0.6647 templ
 | `link/` | `copier-lien` | `core.link` | `link` |
 | `edit/`, `compose/` | `edition`, `nouveau-message-b-crayon` | `core.edit`, `core.compose` | `pencil`, `square.and.pencil` |
 | `send-message/` | `envoi` | `core.send.message` | `arrow.up.circle.fill` |
+| `send-message/` | `envoi-fleche` (the arrow of `envoi`, its path unchanged, #3160) | `core.send.arrow` | the arrow in a disc, where the button itself is the disc (the composer's last bubble) |
 | `emote/` | `emote-sticker` | `core.emote` | `face.smiling` |
 | `plus/` | `nouveau-post` | `core.plus` | `plus` |
 | `qrcode/` | `qrcode` | `core.qrcode` | `qrcode` |

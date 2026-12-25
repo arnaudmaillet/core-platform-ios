@@ -64,10 +64,10 @@ final class ConversationThreadViewController: UIViewController {
     let contextMenu = ThreadRowContextMenu()
     /// A shared video's bubble playing muted while nearest the middle (#2742); nil without the reader's pool.
     lazy var bubbleAutoplay: ConversationBubbleAutoplay? = makeBubbleAutoplay()
-    /// The app's one composer (#2308), from the conversation's contract (`composerConfiguration`): a message's
-    /// voice where the driver sends voice, the camera and the library as its attachments (#2305), no column. The
-    /// row, the own bubble and the hold are every host's. The pin and the bell are the footer's, the way back to
-    /// the newest message floats over the composer (`returnButton`).
+    /// The app's one composer (#2308), from the conversation's contract (`composerConfiguration`): a message's voice
+    /// where the driver sends voice, the library and the camera under its "+" (#3160), no column. The rest of the row
+    /// and the hold are every host's. The pin and the bell are the footer's, the way back to the newest message floats
+    /// over the composer (`returnButton`).
     private let composeBar = CommentsInputBar()
     /// The leftward swipe's push of the peer's profile (#1525).
     private(set) var swipeArbiter: SwipeStageArbiter?
@@ -200,10 +200,9 @@ final class ConversationThreadViewController: UIViewController {
     }
     var debugStreamOffset: CGFloat { collectionView.contentOffset.y }
     /// The composer's bottom edge: UIKit's soft scroll edge, the composer as
-    /// its pocket, the inbox's material (#2743) — not a frost band, whose
-    /// veil washed the media under the composer to grey-white. No band of
-    /// its own at the top (2026-10-02): the status-bar blur is the only one.
-    private let bottomEdge = SoftBottomEdge()
+    /// its pocket (#2743), never a frost band. No band of its own at the top
+    /// (2026-10-02): the status-bar blur is the only one.
+    private let composerEdge = SoftBottomEdge()
     /// A failed first load, with its way out (#797).
     let statusView = EmptyStateView()
     /// Under the bar while older history is on its way (#600): pinned to the
@@ -457,8 +456,8 @@ final class ConversationThreadViewController: UIViewController {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         // Edge effects in a window only — touched in init they stall headless CI.
-        guard mode == .full, !bottomEdge.isWorn else { return }
-        bottomEdge.wear(pocket: composeBar, over: [collectionView], visible: collectionView)
+        guard mode == .full, !composerEdge.isWorn else { return }
+        composerEdge.wear(pocket: composeBar, over: [collectionView], visible: collectionView)
         placeBottomEdge()
     }
 
@@ -765,7 +764,7 @@ final class ConversationThreadViewController: UIViewController {
     /// channel's subscriber, a group closed to its reader. The thread takes
     /// the composer's height back, and the footer is the pill and the ⋯, as
     /// on a post.
-    private var footerIsBare: Bool { mode == .full && composeBar.isHidden && !readerBarShown }
+    var footerIsBare: Bool { mode == .full && composeBar.isHidden && !readerBarShown }
 
     /// Puts the edge and the way back on the composer's row, or on the
     /// toolbar while the footer is bare. The caller lays out.
@@ -788,8 +787,9 @@ final class ConversationThreadViewController: UIViewController {
     /// None over a bare footer (#2236): its foot is the stack's own soft
     /// band (`BottomEdgeBlurView`), as the inbox's.
     private func placeBottomEdge() {
-        bottomEdge.setShown(!footerIsBare)
-        bottomEdge.move(to: readerBarShown ? readerBar ?? composeBar : composeBar)
+        composerEdge.setShown(!footerIsBare)
+        composerEdge.move(to: readerBarShown ? readerBar ?? composeBar : composeBar)
+        setNeedsBottomEdgeUpdate()
     }
 
     /// The top bar's trailing run and the composer's attachments follow the
@@ -840,15 +840,10 @@ final class ConversationThreadViewController: UIViewController {
     }
     private var barShape = BarShape()
 
-    /// The library (#681), in the composer's row: `[avatar][field][🖼 ☺]` —
-    /// one capsule with the own bubble, the library folding into it while
-    /// the reader writes (#2677; the camera left with it) — for a thread
-    /// whose driver sends media. A list of sources, not a button: the
-    /// conversation's declared attachments (#2308).
     /// The conversation's composer contract (#2308): what differs from a
     /// post's comments, and nothing else — a message's voice (five minutes)
     /// where the screen is the full conversation and its driver sends voice,
-    /// the library (#2677), no column.
+    /// "+" and its menu in the avatar's place (#3160), no column.
     func composerConfiguration() -> ComposerConfiguration {
         .conversation(voice: recordsVoice ? .message : .none, attachments: attachmentSources())
     }
@@ -856,19 +851,23 @@ final class ConversationThreadViewController: UIViewController {
     /// Whether the field's hold records a voice message (#2102).
     var recordsVoice: Bool { mode == .full && driver.sendsVoice }
 
+    /// The rows of "+", for a thread whose driver sends media: the library
+    /// (#681) on top, the camera below, back since #3160 (gone with #2677).
     private func attachmentSources() -> [ComposerAttachmentSource] {
         // A channel's reader sends nothing (#2215).
         guard mode == .full, driver.sendsMedia, group?.canPost != false else { return [] }
         return [
-            ComposerAttachmentSource(
-                id: Self.libraryID, symbol: AppSymbol.gallery.rawValue, accessibilityLabel: "Photo Library"
-            ) { [weak self] in
-                self?.pickMedia(.library)
+            ComposerAttachmentSource(id: Self.libraryID, symbol: AppSymbol.gallery.rawValue, title: "Photo Library") {
+                [weak self] in self?.pickMedia(.library)
+            },
+            ComposerAttachmentSource(id: Self.cameraID, symbol: AppSymbol.camera.rawValue, title: "Camera") {
+                [weak self] in self?.pickMedia(.camera)
             },
         ]
     }
 
     static let libraryID = "conversation.library"
+    static let cameraID = "conversation.camera"
 
     private func pickMedia(_ source: ConversationThreadMediaSource) {
         view.endEditing(true)
@@ -2383,7 +2382,7 @@ extension ConversationThreadViewController {
     /// Whether the footer is bare, the edge and the way back on the toolbar (#2236). Tests.
     var debugFooterIsBare: Bool { footerIsBare }
     /// The composer's soft bottom edge (#2743). Tests.
-    var debugBottomEdge: SoftBottomEdge { bottomEdge }
+    var debugBottomEdge: SoftBottomEdge { composerEdge }
     /// The stream's bottom inset (#2236). Tests.
     var debugBottomInset: CGFloat { collectionView.contentInset.bottom }
     /// A reader bar tap, as the bar sends it (#2217). Tests.

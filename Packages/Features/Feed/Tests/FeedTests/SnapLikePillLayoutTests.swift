@@ -151,7 +151,7 @@ struct SnapLikePillLayoutTests {
         host.layoutIfNeeded()
         let side = SnapActionColumn.bubbleSize
         #expect(abs(bar.debugField.frame.height - side) < 0.5, "field \(bar.debugField.frame.height) vs \(side)")
-        #expect(abs(bar.debugAvatarFrame.height - side) < 0.5, "avatar \(bar.debugAvatarFrame.height) vs \(side)")
+        #expect(abs(bar.debugLeadingFrame.height - side) < 0.5, "leading bubble \(bar.debugLeadingFrame.height) vs \(side)")
         #expect(abs(bar.debugRailButton.frame.height - side) < 0.5)
     }
 }

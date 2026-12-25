@@ -16,6 +16,11 @@ public enum ScreenBottomEdge {
     /// view moves. What must read on the blur (the map row's first names,
     /// #2947) sits in the view, which stays sharp over it.
     case behind(UIView, margin: CGFloat)
+    /// The screen's own bar stands at the foot and wears its edge
+    /// (`SoftBottomEdge`), UNDER the bar. The stack's band lies over the
+    /// screens, bar included: it blurred the lower third of a conversation's
+    /// writing row (the owner's capture, 2026-12-26, #3160). It goes.
+    case underOwnBar
 
     /// Whether this is the default: what `BottomEdgeGuardTests` lists the
     /// exceptions to.
@@ -41,6 +46,13 @@ public extension UIViewController {
     /// What this screen declares (`BottomEdgeDeclaring`), or `.standard`.
     var declaredBottomEdge: ScreenBottomEdge {
         (self as? BottomEdgeDeclaring)?.bottomEdge ?? .standard
+    }
+
+    /// What this screen declares has changed while it is up (a bar came to its
+    /// foot, or left it): its stack reads it again.
+    func setNeedsBottomEdgeUpdate() {
+        guard let stack = navigationController, stack.topViewController === self else { return }
+        BottomEdgeBlurView.installed(in: stack)?.follow(self, alongside: stack.transitionCoordinator)
     }
 }
 

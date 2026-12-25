@@ -19,7 +19,7 @@ struct ComposerContractTests {
     private static let step = CommentsInputBar.Metrics.controlSize + Spacing.sm
 
     private static func source(_ index: Int) -> ComposerAttachmentSource {
-        ComposerAttachmentSource(id: "test.source.\(index)", symbol: "photo", accessibilityLabel: "Source \(index)") {}
+        ComposerAttachmentSource(id: "test.source.\(index)", symbol: "photo", title: "Source \(index)") {}
     }
 
     /// A bar on a window's root view, laid out.
@@ -83,9 +83,9 @@ struct ComposerContractTests {
 
     /// On the post screens the comments composer is the one composer, from
     /// the comments' contract. From a source that carries no voice (#2309:
-    /// `commentsVoice`) — this panel has none — no hold, no voice promised,
-    /// and no waveform: the field holds its send alone (#2913), the own
-    /// bubble the emote button.
+    /// `commentsVoice`) — this panel has none — no hold, no microphone and no
+    /// voice promised: the own bubble is the send, dimmed while the field is
+    /// empty (#3160).
     @Test func thePostsComposerWithoutAVoiceSourceHasNoVoiceAndNoInlineWaveform() throws {
         let (controller, window) = SnapActionColumnLayoutTests.engagedPanel()
         defer { window.isHidden = true }
@@ -96,18 +96,16 @@ struct ComposerContractTests {
         #expect(controller.voiceComposer == nil)
         #expect(!bar.speaksFromField)
         #expect(!bar.debugFieldHoldBegins, "a comment's field records")
-        #expect(bar.debugPlaceholderHint == nil, "the field promises a hold")
         #expect(bar.debugTextView.accessibilityCustomActions == nil, "VoiceOver offers a voice")
-        #expect(bar.debugAttachmentButtons.isEmpty && bar.debugAttachmentColumn == nil)
+        #expect(bar.configuration.leadingBubble == .avatar && bar.debugAttachMenu == nil)
         let buttons = Self.descendants(of: bar).compactMap { $0 as? UIButton }
         #expect(!buttons.contains { $0.accessibilityLabel == "Record voice comment" }, "a voice that doesn't work")
         let field = try #require(SnapActionColumnLayoutTests.fieldView(in: bar))
-        #expect(Self.descendants(of: field).compactMap { $0 as? UIButton }.allSatisfy { $0 === bar.debugFieldSend },
-                "a button in the field besides the send")
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol)
+        #expect(Self.descendants(of: field).compactMap { $0 as? UIButton }.allSatisfy { $0 === bar.emoteButton },
+                "a button in the field besides the emotes")
+        #expect(bar.trailingFace == .emptySend && !bar.debugTrailingIsEnabled)
         bar.draftText = "Nice one"
-        #expect(bar.debugShowsFieldSend, "no send in the field over a draft")
-        #expect(bar.debugOwnBubbleSymbol == CommentsInputBar.emoteSymbol, "the bubble left the emote")
+        #expect(bar.debugShowsSend && bar.debugTrailingIsEnabled, "no send over a draft")
     }
 
     /// The comments sheet (#2087) declares no column: no stake, no slot,
@@ -160,83 +158,40 @@ struct ComposerContractTests {
 
     // MARK: - The attachments, any number
 
-    /// A list of ANY length — none, one, the conversation's library, more —
-    /// is ONE glass capsule WITH the own bubble (#2677; #2344 had a capsule
-    /// of its own): the glyphs in the list's order, each a row-high square,
-    /// side by side, running on into the own bubble; the field ends `sm`
-    /// short of the capsule. ⚠️ A DRAFT FOLDS NOTHING (#2913, reverses
-    /// #2344): the capsule, the own bubble and the field's end stay put. On
-    /// a post's composer (with its column) as on a conversation's.
-    @Test(arguments: [ComposerConfiguration.Column.post, .none])
-    func anAttachmentListOfAnyLengthIsOneCapsuleThatStaysPutWithADraft(column: ComposerConfiguration.Column) throws {
+    /// A conversation's list of any length is the menu of "+", in its order; an
+    /// empty one is no "+" and no empty menu (#3160). The field and the own
+    /// bubble stand where they stand on every host.
+    @Test func anAttachmentListOfAnyLengthIsTheMenuOfPlus() {
         for count in 0...4 {
-            let contract = ComposerConfiguration(attachments: (0..<count).map(Self.source), column: column)
-            let (bar, host, window) = hostedBar(contract)
+            let (bar, _, window) = hostedBar(.conversation(voice: .none, attachments: (0..<count).map(Self.source)))
             defer { window.isHidden = true }
-            let field = try #require(SnapActionColumnLayoutTests.fieldView(in: bar))
-            let buttons = bar.debugAttachmentButtons
-            #expect(buttons.count == count)
-            #expect(buttons.map(\.accessibilityIdentifier) == (0..<count).map { "test.source.\($0)" })
-            let bubble = bar.debugOwnBubbleFrame
+            #expect(bar.configuration.leadingBubble == (count > 0 ? .attachments : .none))
+            let titles = (0..<count).map { "Source \($0)" }
+            #expect((bar.debugAttachMenu?.children.map(\.title) ?? []) == titles, "\(count)")
+            #expect((bar.debugAttachMenu == nil) == (count == 0), "\(count): an empty menu")
             let side = CommentsInputBar.Metrics.controlSize
-            var leading = field.frame.maxX + Spacing.sm
-            for button in buttons {
-                let frame = button.convert(button.bounds, to: bar)
-                #expect(button.isAccessibilityElement)
-                #expect(abs(frame.width - side) < 0.5 && abs(frame.height - side) < 0.5)
-                #expect(abs(frame.minX - leading) < 0.5, "\(count) of \(column): \(frame) vs \(leading)")
-                #expect(abs(frame.maxY - field.frame.maxY) < 0.5, "off the field's line")
-                leading = frame.maxX
-            }
-            // One capsule with the own bubble (#2677): no gap before it.
-            #expect(abs(bubble.minX - leading) < 0.5, "\(count) of \(column): the own bubble \(bubble) vs \(leading)")
-            #expect(bar.debugShowsAttachments == (count > 0))
-            if count == 0 {
-                #expect(bar.debugAttachmentColumn == nil, "a glass column with nothing to hold")
-                continue
-            }
-            let glass = try #require(bar.debugAttachmentColumn)
-            let capsule = CGFloat(count + 1) * side
-            #expect(glass.debugShapes.map(\.width) == [capsule], "\(count): not one capsule with the own bubble")
-            #expect(bar.ownBubbleWearsColumnGlass, "\(count): the own bubble kept a glass of its own over the capsule")
-
-            let fieldAtRest = field.frame.maxX
-            bar.draftText = "Hello"
-            SnapActionColumnLayoutTests.relayout(host, bar)
-            #expect(bar.debugShowsAttachments, "\(count): a draft folded the attachments")
-            #expect(glass.debugShapes.map(\.width) == [capsule], "\(count): the capsule changed with a draft")
-            #expect(buttons.allSatisfy { $0.isAccessibilityElement })
-            #expect(abs(field.frame.maxX - fieldAtRest) < 0.5, "\(count): the field's end moved with a draft")
-            #expect(abs(bar.debugOwnBubbleFrame.minX - bubble.minX) < 0.5, "\(count): the own bubble moved")
-
-            bar.draftText = ""
-            SnapActionColumnLayoutTests.relayout(host, bar)
-            #expect(bar.debugShowsAttachments)
-            #expect(glass.debugShapes.map(\.width) == [capsule])
-            #expect(abs(field.frame.maxX - fieldAtRest) < 0.5)
+            #expect(abs(bar.field.frame.minX - (count > 0 ? side + Spacing.sm : 0)) < 0.5, "\(count): \(bar.field.frame)")
+            #expect(abs(bar.debugOwnBubbleFrame.minX - (bar.field.frame.maxX + Spacing.sm)) < 0.5)
         }
     }
 
-    /// A host's new list — an entry added — rebuilds the capsule in place;
+    /// A host's new list — an entry added, the last one gone — is a new menu;
     /// the composer names no kind of media, it draws what the list says.
-    @Test func aNewEntryIsOneMoreGlyphInTheCapsule() {
+    @Test func aNewEntryIsOneMoreRow() {
         let bar = CommentsInputBar()
-        bar.configuration.attachments = [Self.source(0)]
-        let first = bar.debugAttachmentButtons.first
+        bar.configuration = .conversation(voice: .none, attachments: [Self.source(0)])
+        #expect(bar.debugAttachMenu?.children.map(\.title) == ["Source 0"])
         bar.configuration.attachments = [Self.source(0), Self.source(1)]
-        #expect(bar.debugAttachmentButtons.count == 2)
-        #expect(bar.debugAttachmentButtons.first !== first, "an entry added rebuilds the capsule")
-        #expect(bar.debugAttachmentButtons.map(\.accessibilityLabel) == ["Source 0", "Source 1"])
+        #expect(bar.debugAttachMenu?.children.map(\.title) == ["Source 0", "Source 1"])
         bar.configuration.attachments = []
-        #expect(bar.debugAttachmentButtons.isEmpty)
-        #expect(bar.debugAttachmentColumn == nil)
+        #expect(bar.debugAttachMenu == nil && bar.leadingBubble.isHidden)
     }
 
     // MARK: - Voice, where a host declares it
 
     /// Turned on (a text post's draft records a voice post, #2209; a post's
     /// comments a voice comment, #2309): the field's hold begins over an empty field
-    /// at rest, the field says so and VoiceOver offers it under the host's
+    /// at rest, the microphone shows and VoiceOver offers it under the host's
     /// wording; turned off, all of it goes.
     @Test func aDeclaredVoiceTurnsTheHoldOnAndOff() {
         let bar = CommentsInputBar()
@@ -246,15 +201,14 @@ struct ComposerContractTests {
         bar.layoutIfNeeded()
         #expect(bar.speaksFromField)
         #expect(bar.debugFieldHoldBegins)
-        #expect(bar.debugPlaceholderHint == CommentsInputBar.voiceHint)
+        #expect(bar.trailingFace == .microphone && bar.debugMicrophoneHoldBegins)
         #expect(bar.debugTextView.accessibilityCustomActions?.map(\.name) == ["Record voice post"])
-        #expect(bar.debugRowActionButton.accessibilityLabel == "Emotes", "the bubble at rest is the emote button")
+        #expect(bar.debugTrailingLabel == "Record voice post")
 
         bar.configuration.voice = .none
         #expect(!bar.speaksFromField)
         #expect(!bar.debugFieldHoldBegins)
-        #expect(bar.debugPlaceholderHint == nil)
-        #expect(!bar.debugShowsVoiceHint)
+        #expect(bar.trailingFace == .emptySend && !bar.debugMicrophoneHoldBegins)
         #expect(bar.debugTextView.accessibilityCustomActions == nil)
     }
 }

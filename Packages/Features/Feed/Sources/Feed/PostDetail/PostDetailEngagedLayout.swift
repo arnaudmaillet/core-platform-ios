@@ -49,7 +49,7 @@ final class PostDetailEngagedLayout {
     /// bubbles — same size, same screen coordinates — so opening and closing
     /// the comments crossfades two bubbles that never move. The slot wears
     /// the post's sound (`publishedRailFace`); the composer's own bubble —
-    /// the emote button, the send over a draft — stands beside it, on the
+    /// the microphone, the send over a draft — stands beside it, on the
     /// row (#2308).
     ///
     /// - AT REST the bar's input row sits on the toolbar like every composer's
