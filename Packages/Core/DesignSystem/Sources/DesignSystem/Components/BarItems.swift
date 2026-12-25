@@ -828,15 +828,30 @@ public final class StretchedBarLabel: UIView {
 /// The bar's field, for the composer that rises from it (#3170).
 extension StretchedBarLabel: LentField {
     /// The bar's glass round it, which reaches past the view on each side.
-    public var capsuleInWindow: CGRect? {
-        guard let window else { return nil }
+    private var capsule: CGRect {
         let reach = lentReach ?? glassReach
-        return convert(bounds.insetBy(dx: -reach.width, dy: -reach.height), to: window)
+        return bounds.insetBy(dx: -reach.width, dy: -reach.height)
+    }
+
+    public var capsuleInWindow: CGRect? { window.map { convert(capsule, to: $0) } }
+
+    /// ⚠️ A FINGER ON A BAR'S ITEM SWELLS IT ABOUT ITS CENTRE (#3170, read in the
+    /// view tree on iOS 27.2, 2026-12-25): UIKit scales the glass's view by 4 % or
+    /// so and moves its origin with it. Its own size, about the centre it is
+    /// drawn at, is where it stands once let go.
+    public var capsuleAtRest: CGRect? {
+        guard let drawn = capsuleInWindow else { return nil }
+        let size = capsule.size
+        return CGRect(
+            x: drawn.midX - size.width / 2, y: drawn.midY - size.height / 2, width: size.width, height: size.height
+        )
     }
 
     public var restingWords: LentFieldWords? {
-        guard !title.isEmpty, let window, let capsule = capsuleInWindow else { return nil }
-        let words = label.convert(label.bounds, to: window)
+        guard !title.isEmpty, window != nil else { return nil }
+        // Read in this view's own space: in the window's, they are as swollen as
+        // the capsule under a finger, 1 pt further in than at rest.
+        let words = label.convert(label.bounds, to: self)
         let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         return LentFieldWords(
             text: title, font: label.font, ink: ink,

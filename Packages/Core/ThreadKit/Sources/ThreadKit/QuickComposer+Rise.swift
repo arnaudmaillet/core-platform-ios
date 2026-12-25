@@ -35,7 +35,7 @@ extension QuickComposer {
     func takeOver(_ view: UIView) {
         let field = (view as? any LentField) ?? PlainLentField(standingFor: view)
         source = field
-        measureCapsule()
+        measureCapsule(atRest: false)
         bar.takeRestingWords(field.restingWords)
         keysPath = KeysPath()
         standsWithoutKeys = false
@@ -49,8 +49,10 @@ extension QuickComposer {
         field.isLent = true
     }
 
-    func measureCapsule() {
-        if let capsule = source?.capsuleInWindow { restingCapsule = capsule }
+    /// The bar's capsule: where it is drawn as it is taken over, under a finger
+    /// maybe, or where it rests (`atRest`), which is where the field goes back.
+    func measureCapsule(atRest: Bool = true) {
+        if let capsule = atRest ? source?.capsuleAtRest : source?.capsuleInWindow { restingCapsule = capsule }
         slack = host.bounds.height - Spacing.sm - restingCapsule.maxY
     }
 

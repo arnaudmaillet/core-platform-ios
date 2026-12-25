@@ -18,7 +18,24 @@ struct QuickComposerTakeTests {
         }
         var neighbour: (any LentField)?
         private(set) var timesLent = 0
-        var isLent = false { didSet { if isLent, !oldValue { timesLent += 1 } } }
+        /// Told as it is given back, the composer's field still over it.
+        var onReturn: (() -> Void)?
+        var isLent = false {
+            didSet {
+                if isLent, !oldValue { timesLent += 1 }
+                if !isLent, oldValue { onReturn?() }
+            }
+        }
+        /// Swollen about its centre, as UIKit's glass under a finger.
+        var isPressed = false {
+            didSet { transform = isPressed ? CGAffineTransform(scaleX: 1.04, y: 1.04) : .identity }
+        }
+        var capsuleAtRest: CGRect? {
+            CGRect(
+                x: center.x - bounds.width / 2, y: center.y - bounds.height / 2,
+                width: bounds.width, height: bounds.height
+            )
+        }
     }
 
     private final class Session: VoiceAudioSessionControlling {
@@ -96,6 +113,7 @@ struct QuickComposerTakeTests {
             window.rootViewController = UIViewController()
             window.makeKeyAndVisible()
             if rightToLeft {
+                window.traitOverrides.layoutDirection = .rightToLeft
                 composer.host.semanticContentAttribute = .forceRightToLeft
                 bar.semanticContentAttribute = .forceRightToLeft
                 field.frame.origin.x = 402 - field.frame.maxX
@@ -126,22 +144,26 @@ struct QuickComposerTakeTests {
             composer.relayVoiceHold(.ended(leading: 0))
         }
 
+        /// Where the resting words stand, in the window.
+        var words: CGRect { bar.docking.words.convert(bar.docking.words.bounds, to: window) }
         /// The composer's field as laid out and moved, in the window.
         var standing: CGRect { bar.field.convert(bar.field.bounds, to: window) }
     }
 
+    /// Looks until `condition` holds. ⚠️ A budget of looks, never a clock: on a
+    /// starved runner three looks took 25 s (#2392).
     fileprivate static func settle(_ condition: () -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now + .seconds(30)
-        while ContinuousClock.now < deadline {
+        for _ in 0..<3_000 {
+            await Task.yield()
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }
         return condition()
     }
 
-    private static func near(_ one: CGRect, _ other: CGRect) -> Bool {
+    private static func near(_ one: CGRect, _ other: CGRect, within limit: CGFloat = 0.5) -> Bool {
         [one.minX - other.minX, one.maxX - other.maxX, one.minY - other.minY, one.maxY - other.maxY]
-            .allSatisfy { abs($0) < 0.5 }
+            .allSatisfy { abs($0) < limit }
     }
 
     /// Held, the take shows in the bar's capsule and nowhere else: no second
@@ -352,5 +374,40 @@ struct QuickComposerTakeTests {
         stage.microphone.opens()
         #expect(await Self.settle { stage.microphone.stops == 1 }, "it records behind")
         #expect(stage.recorder.phase == .idle)
+    }
+
+    // MARK: - Where the field lands (#3170)
+
+    /// Taken over swollen under the finger, the field goes back to the bar's at
+    /// rest, its words on the bar's own: neither moves as the bar's takes over.
+    @Test(arguments: [false, true])
+    func theFieldLandsOnTheBarsAtRest(rightToLeft: Bool) async throws {
+        let stage = Stage(rightToLeft: rightToLeft)
+        defer { stage.window.isHidden = true }
+        let rest = stage.field.frame
+        stage.field.isPressed = true
+        #expect(await stage.hold())
+        #expect(stage.standing.height > rest.height + 1, "it was not taken over as drawn")
+        var landed: (field: CGRect, words: CGRect)?
+        stage.field.onReturn = { landed = (stage.standing, stage.words) }
+        stage.lift()
+        #expect(await Self.settle { landed != nil && !stage.composer.isPresented })
+        let end = try #require(landed)
+        #expect(Self.near(end.field, rest, within: 0.05), "\(end.field) for \(rest)")
+        let lead = rightToLeft ? rest.maxX - end.words.maxX : end.words.minX - rest.minX
+        #expect(abs(lead - 17) < 0.05, "the words stand at \(lead)")
+        #expect(abs(end.words.midY - rest.midY) < 0.5)
+    }
+
+    /// Locked, it keeps the bar's line, not the finger's.
+    @Test func aLockedTakeStandsAtTheBarsHeight() async {
+        let stage = Stage()
+        defer { stage.window.isHidden = true }
+        let rest = stage.field.frame
+        stage.field.isPressed = true
+        #expect(await stage.hold())
+        stage.composer.relayVoiceHold(.moved(leading: 0, up: 130))
+        #expect(abs(stage.standing.minY - rest.minY) < 0.05 && abs(stage.standing.maxY - rest.maxY) < 0.05,
+                "\(stage.standing) for \(rest)")
     }
 }

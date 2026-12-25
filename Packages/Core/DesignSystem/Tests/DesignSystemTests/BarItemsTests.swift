@@ -349,6 +349,30 @@ struct BarItemsTests {
         #expect(field.subviews.filter { $0.isHidden }.isEmpty)
     }
 
+    /// Under a finger UIKit swells what holds the field: it is drawn larger, and
+    /// where it rests and where its words stand in it do not move (#3170).
+    @Test func aSwollenFieldKnowsWhereItRests() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        defer { window.isHidden = true }
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        let field = BarItems.field(id: "test.write", placeholder: "Add a comment…") {}.label
+        let holder = UIView(frame: CGRect(x: 30, y: 780, width: 280, height: 48))
+        field.frame = holder.bounds
+        holder.addSubview(field)
+        window.addSubview(holder)
+        field.layoutIfNeeded()
+        let rest = try #require(field.capsuleInWindow), lead = try #require(field.restingWords).leading
+        #expect(field.capsuleAtRest == rest)
+        holder.transform = CGAffineTransform(scaleX: 1.056, y: 1.056)
+        let drawn = try #require(field.capsuleInWindow)
+        #expect(drawn.height > rest.height + 2)
+        let measured = try #require(field.capsuleAtRest)
+        #expect(abs(measured.minX - rest.minX) < 0.01 && abs(measured.maxY - rest.maxY) < 0.01, "\(measured)")
+        let pressed = try #require(field.restingWords).leading
+        #expect(abs(pressed - lead) < 0.01, "its words moved with the finger")
+    }
+
     @Test func aContainerKeepsItsViewAndIdentity() {
         let view = UIView()
         let item = BarItems.container(id: BarItems.SharedID.walletBalance, view: view)
