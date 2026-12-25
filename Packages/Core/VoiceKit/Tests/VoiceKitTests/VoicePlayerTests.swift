@@ -10,6 +10,7 @@ struct VoicePlayerTests {
     let session = FakeSession()
     let center = NotificationCenter()
     let focus = AudioFocus.forTests()
+    let activity = AppActivity()
     let defaults: UserDefaults = {
         let name = "voice-player-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -26,7 +27,7 @@ struct VoicePlayerTests {
             let engine = FakeEngine()
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus)
+        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus, activity: activity)
     }
 
     final class Box { var all: [FakeEngine] = [] }
@@ -68,7 +69,7 @@ struct VoicePlayerTests {
             let engine = FakeEngine()
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus)
+        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus, activity: activity)
         player.play("a", url: a)
         #expect(player.state == .loading, "it played before the session was taken")
         #expect(engines.all[0].rates.isEmpty)
@@ -188,6 +189,49 @@ struct VoicePlayerTests {
             AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue,
         ])
         #expect(media.cues == [.yield(atOnce: false), .stay])
+    }
+
+    /// A glance at the switcher (#3175): held where it is, and on again. It
+    /// keeps the floor meanwhile: the video behind never comes back between.
+    @Test func aVoiceHoldsThroughAGlanceAndGoesOn() {
+        let engines = Box()
+        let player = player(engines), media = CueLog(focus)
+        player.play("a", url: a)
+        let taken = session.activations.count
+        activity.move(to: .inactive)
+        #expect(player.state == .paused && engines.all[0].pauses == 1 && focus.isHeld(by: player))
+        activity.move(to: .active)
+        #expect(player.state == .playing && engines.all.count == 1)
+        #expect(media.cues == [.yield(atOnce: false)] && session.activations.count == taken)
+    }
+
+    @Test func aVoiceStaysPausedAtItsPlaceAfterTheBackground() {
+        let engines = Box()
+        let player = player(engines)
+        player.play("a", url: a)
+        engines.all[0].currentTime = 3
+        activity.move(to: .inactive)
+        activity.move(to: .background)
+        #expect(!focus.isHeld(by: player) && session.activations.last?.0 == false)
+        activity.move(to: .inactive)
+        activity.move(to: .active)
+        #expect(player.state == .paused && player.progress == 0.3)
+    }
+
+    @Test func aVoicePausedByHandOrByACallStaysPausedAfterAGlance() {
+        let player = player(Box())
+        player.play("a", url: a)
+        player.pause()
+        activity.move(to: .inactive)
+        activity.move(to: .active)
+        #expect(player.state == .paused)
+        player.play("a", url: a)
+        activity.move(to: .inactive)
+        center.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [
+            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue,
+        ])
+        activity.move(to: .active)
+        #expect(player.state == .paused, "the call's end played the voice")
     }
 
     @Test func aVoiceIsRefusedDuringATake() {

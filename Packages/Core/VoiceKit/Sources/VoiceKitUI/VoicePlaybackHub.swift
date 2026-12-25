@@ -26,7 +26,6 @@ public final class VoicePlaybackHub {
     private var shownID: String?
     private var bindings: [ObjectIdentifier: Binding] = [:]
     private var observer: NSObjectProtocol?
-    private var backgroundObserver: NSObjectProtocol?
 
     private struct Binding {
         weak var view: VoiceView?
@@ -40,13 +39,6 @@ public final class VoicePlaybackHub {
         self.player = player
         observer = notifications.addObserver(forName: VoicePlayer.didChange, object: player, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.playerChanged() }
-        }
-        // Sent to the background, a voice post pauses where it is (#2207): it
-        // is a deliberate tap's listening, not a Background Play track.
-        backgroundObserver = notifications.addObserver(
-            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pauseForBackground() }
         }
     }
 
@@ -121,15 +113,6 @@ public final class VoicePlaybackHub {
     /// one goes on, at the same place, on the next. `rawID` is the post's id.
     public nonisolated static func postID(_ rawID: String) -> String { "post-\(rawID)" }
 
-    /// Pauses what plays, keeping its place.
-    func pauseForBackground() {
-        guard player.state == .playing || player.state == .loading else { return }
-        rememberShown()
-        // Sent away, the session goes back at once: no grace (#2414).
-        player.pause(releaseAtOnce: true)
-        refresh()
-    }
-
     /// Whether voice `id` is the one playing.
     public func isPlaying(_ id: String) -> Bool {
         player.messageID == id && (player.state == .playing || player.state == .loading)
@@ -166,6 +149,9 @@ public final class VoicePlaybackHub {
 
     private func playerChanged() {
         if player.state == .ended, let id = player.messageID { positions[id] = nil }
+        // Paused from elsewhere (the app left, a video played by hand): its
+        // place is kept.
+        if player.state == .paused { rememberShown() }
         refresh()
     }
 

@@ -99,6 +99,9 @@ public final class AVPlayerEngine: VoicePlaybackEngine {
 /// - **A video played by hand pauses it**, and it keeps its place.
 /// - **A call, Siri or an alarm pauses it, and so do headphones coming
 ///   out.** Nothing resumes on its own.
+/// - **It holds while the app is not active (#3175)**, from the start of the
+///   swipe: back from a glance it goes on; from the background it stays paused
+///   where it is.
 /// - **The speed is one app-wide choice, remembered across launches**, and
 ///   applied to whatever plays.
 /// - **The position is told at the display's rate while it plays**
@@ -189,6 +192,7 @@ public final class VoicePlayer {
         notifications: NotificationCenter = .default,
         graceTimer: any VoiceTicking = TimerTicker(),
         focus: AudioFocus = .shared,
+        activity: AppActivity = .shared,
         after: @escaping @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, body in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { body() } }
         }
@@ -202,6 +206,35 @@ public final class VoicePlayer {
         self.after = after
         speed = VoicePlaybackSpeed(rawValue: defaults.double(forKey: Self.speedKey)) ?? .normal
         observeInterruptions()
+        activity.follow(self) { [weak self] from, state in self?.appMoved(from: from, to: state) }
+    }
+
+    /// The app left while the voice played: it goes on if the app comes back
+    /// without having been in the background.
+    private var resumesAfterGlance = false
+
+    /// ⚠️ A GLANCE KEEPS THE FLOOR AND THE SESSION (#3175): let go, the video
+    /// behind would take the sound back and give it up again. The background
+    /// gives both back at once: a voice is a deliberate listening, not a
+    /// Background Play track (#2207).
+    private func appMoved(from: AppActivity.State, to state: AppActivity.State) {
+        switch state {
+        case .inactive where from == .active:
+            guard self.state == .playing || self.state == .loading, let engine else { return }
+            cancelStart()
+            engine.pause()
+            stopLink()
+            resumesAfterGlance = true
+            set(.paused)
+        case .background:
+            resumesAfterGlance = false
+            releaseFocus()
+        case .active:
+            guard resumesAfterGlance else { return }
+            resumesAfterGlance = false
+            if self.state == .paused, let engine { start(engine) }
+        case .inactive: break
+        }
     }
 
     /// Plays message `id` from `url` — from where it was paused when it is
@@ -233,14 +266,14 @@ public final class VoicePlayer {
     }
 
     /// Silent at once, where it is. A start still waiting on the session is
-    /// cancelled. The session and the focus go back after `releaseGrace`, or
-    /// at once with `releaseAtOnce` (the app going to the background).
-    public func pause(releaseAtOnce: Bool = false) {
+    /// cancelled. The session and the focus go back after `releaseGrace`.
+    public func pause() {
+        resumesAfterGlance = false
         guard state == .playing || state == .loading, let engine else { return }
         cancelStart()
         engine.pause()
         stopLink()
-        if releaseAtOnce { releaseFocus() } else { releaseAfterGrace() }
+        releaseAfterGrace()
         set(.paused)
     }
 
@@ -275,6 +308,7 @@ public final class VoicePlayer {
     /// Stops and forgets the message on show.
     public func stop() {
         cancelStart()
+        resumesAfterGlance = false
         engine?.pause()
         engine = nil
         pendingFraction = nil
@@ -435,6 +469,7 @@ public final class VoicePlayer {
         }
         guard holdsFocus else { return }
         letGo()
+        resumesAfterGlance = false
         if source != .media { session.deactivate() }
     }
 
@@ -452,6 +487,7 @@ public final class VoicePlayer {
     /// The system asked (a call, Siri, an alarm, headphones out): paused if it
     /// plays, and released at once, a grace under way included.
     private func interrupted() {
+        resumesAfterGlance = false
         if state == .playing || state == .loading, let engine {
             cancelStart()
             engine.pause()

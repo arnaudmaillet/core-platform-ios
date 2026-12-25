@@ -562,6 +562,10 @@ final class AppContainer {
     /// Docker-internal minio host to the published one.
     private(set) lazy var imagePipeline: ImagePipeline = makeImagePipeline()
 
+    /// Where the app stands, for all that plays (#3175): the one reader of the
+    /// system's signals. Made with the container, before any player.
+    private let appActivity = AppActivityReader()
+
     private(set) lazy var videoPlayback: VideoPlaybackController = {
         Self.sizedToPreference(VideoPlaybackController(source: makeVideoSource(), byteCache: videoByteCache))
     }()

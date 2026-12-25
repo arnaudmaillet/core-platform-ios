@@ -1,6 +1,6 @@
 import AVFoundation
 import CacheKit
-import CoreMedia
+import CoreModels
 import Foundation
 import LaunchArguments
 import UIKit
@@ -247,7 +247,8 @@ public final class VideoPlaybackController {
     public var feedSound: FeedSoundSession = .shared {
         didSet { oldValue.focus.unfollow(self); followFloor(); settleAudioSession() }
     }
-    let holding = ClipHolding() // A clip on its way to a hold (#3173): `+Holding`.
+    let holding = ClipHolding(), away = AwayHold() // A clip on its way to a hold (`+Holding`), the app not active (`+Away`).
+    public let activity: AppActivity // Where the app stands (#3175).
     private var feedSoundObservers: [NSObjectProtocol] = []
     /// The surface a viewer listens to, the player last made heard for it (`setAudibleSurface`), and
     /// the one carried heard until the next named surface binds one (`carryAudible`, #2793).
@@ -315,13 +316,12 @@ public final class VideoPlaybackController {
     ///   (`VideoByteCache.asset(for:priority:)`), and `makeLookahead` can plan
     ///   the vertical feed's preload. Without one (tests, the upload preview),
     ///   players open the URL directly, as before.
-    public init(source: any VideoSource, poolSize: Int = 6, capacity: Int = 6, byteCache: VideoByteCache? = nil) {
+    public init(source: any VideoSource, poolSize: Int = 6, capacity: Int = 6, byteCache: VideoByteCache? = nil, activity: AppActivity = .shared) {
         self.source = source
-        self.poolSize = poolSize
-        self.capacity = capacity
+        (self.poolSize, self.capacity, self.activity) = (poolSize, capacity, activity)
         self.byteCache = byteCache
         try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .moviePlayback)
-        followFloor()
+        followFloor(); followActivity()
         // A volume key turned the feed's sound on (#1931, #2185), until silent again.
         feedSoundObservers = [
             FeedSoundSession.didTurnOn, FeedSoundSession.didNeedPlayThrough, FeedSoundSession.didTurnOff,
@@ -433,7 +433,7 @@ public final class VideoPlaybackController {
             surfaces[key] = WeakSurface(view: view)
             playingURL[key] = mediaURL
             playingScope[key] = scope
-            parked.player.play()
+            run(parked.player)
             return
         }
 
@@ -451,7 +451,7 @@ public final class VideoPlaybackController {
            current.currentItem.map({ $0.status != .failed }) ?? false {
             if wasStilled { bind(current, to: view) }
             current.currentItem?.preferredPeakBitRate = peakBitRate
-            current.play()
+            run(current)
             stillPausedSurfaces(sharing: current, besides: key)
             return
         }
@@ -481,7 +481,7 @@ public final class VideoPlaybackController {
             playingScope[key] = scope
             VideoProducerLog.emit("JOIN \(VideoProducerLog.name(shared)) owner+=\(view.debugProducerName) \(mediaURL.lastPathComponent)")
             playsForAnotherSurface(shared)
-            shared.play()
+            run(shared)
             stillPausedSurfaces(sharing: shared, besides: key)
             return
         }
@@ -534,7 +534,7 @@ public final class VideoPlaybackController {
             playingScope[key] = scope
             VideoProducerLog.emit("JOIN \(VideoProducerLog.name(shared)) owner+=\(view.debugProducerName) \(mediaURL.lastPathComponent)")
             playsForAnotherSurface(shared)
-            shared.play()
+            run(shared)
             stillPausedSurfaces(sharing: shared, besides: key)
             return
         }
@@ -618,7 +618,7 @@ public final class VideoPlaybackController {
         playingScope[key] = scope
         VideoProducerLog.emit("MINT \(VideoProducerLog.name(player)) owner=\(view.debugProducerName) "
             + "\(url?.lastPathComponent ?? "arrangement") start=\(start.map { String(format: "%.2fs", $0.seconds) } ?? "0")")
-        player.play()
+        run(player)
     }
 
     /// Plays an ARRANGEMENT of a file in `view`: its pieces laid end to end in
@@ -799,7 +799,7 @@ public final class VideoPlaybackController {
         if wasPaused {
             player.pause()
         } else {
-            player.rate = 1
+            run(player)
         }
     }
 
@@ -878,7 +878,7 @@ public final class VideoPlaybackController {
     /// A player that loops no range answers its `timeControlStatus` alone, as
     /// it always did.
     func readsPaused(_ player: AVPlayer) -> Bool {
-        guard player.timeControlStatus == .paused else { return false }
+        guard player.timeControlStatus == .paused, !isOwedRun(player) else { return false }
         guard case .range = looping[ObjectIdentifier(player)] else { return true }
         return player.rate == 0 && !isWrapping(player)
     }
@@ -1009,7 +1009,7 @@ public final class VideoPlaybackController {
         activePlayers[key] = parked.player
         surfaces[key] = WeakSurface(view: view)
         playingURL[key] = mediaURL
-        parked.player.play()
+        run(parked.player)
         return true
     }
 
@@ -1445,7 +1445,7 @@ public final class VideoPlaybackController {
         // player that will be loaned to a different clip, the frames decoded
         // before the pause are shown instead of dropped, and the drift re-pin
         // never runs. All three exist because each was a visible defect once.
-        if !setPaused(false, in: view) { player.play() }
+        if !setPaused(false, in: view) { run(player) }
         return true
     }
 
@@ -1623,7 +1623,7 @@ public final class VideoPlaybackController {
     /// `detach`, shared with `forgetDeadSurfaces` — which reaches the same
     /// state by a different route and must leave the pool in the same one.
     func retire(_ player: AVPlayer) {
-        player.pause()
+        forgetAway(player); player.pause()
         removeLoop(for: player)
         // The anchor dies with the loan. It is keyed by the PLAYER, and the
         // pool reuses players — one left behind here belongs to a clip that no

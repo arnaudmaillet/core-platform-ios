@@ -2,8 +2,8 @@ import AVFoundation
 import CoreModels
 import MediaPlayback
 
-/// Why the sound sheet's own track holds while it would play (#3173): a voice
-/// speaks, or a take records. A set of reasons, as a clip's
+/// Why the sound sheet's own track holds while it would play: a voice speaks or
+/// a take records (#3173), the app is not active (#3175). A set of reasons, as a clip's
 /// (`SnapCellPlayback.Hold`): the track goes on when none is left, and only if
 /// it played.
 @MainActor
@@ -11,6 +11,8 @@ final class SoundSheetTrackHolds {
     enum Hold: Hashable {
         /// A voice speaks, or a take records.
         case voice
+        /// The app is not active: a glance at the switcher, Control Centre.
+        case away
     }
 
     private var holds: Set<Hold> = []
@@ -23,8 +25,9 @@ final class SoundSheetTrackHolds {
     private let play: @MainActor () -> Void
 
     init(
-        focus: AudioFocus, isPlaying: @escaping @MainActor () -> Bool,
-        pause: @escaping @MainActor (_ fading: Bool) -> Void, play: @escaping @MainActor () -> Void
+        focus: AudioFocus, activity: AppActivity, isPlaying: @escaping @MainActor () -> Bool,
+        pause: @escaping @MainActor (_ fading: Bool) -> Void, play: @escaping @MainActor () -> Void,
+        letGo: @escaping @MainActor () -> Void
     ) {
         self.focus = focus
         self.isPlaying = isPlaying
@@ -40,6 +43,16 @@ final class SoundSheetTrackHolds {
             case .stay:
                 owesPlay = false
                 release(.voice)
+            }
+        }
+        activity.follow(self) { [weak self] from, state in
+            guard let self else { return }
+            switch state {
+            case .inactive: if from == .active { hold(.away) }
+            // Stopped where it is, and the post behind has its sound back: it
+            // plays on the return, the track on a tap.
+            case .background: if owesPlay { letGo() }
+            case .active: release(.away)
             }
         }
     }

@@ -61,7 +61,7 @@ struct VoiceComposerTests {
         let composer = VoiceComposer(
             recorder: recorder, draftKey: key, now: { time.now },
             // Its own: the app's takes the sound from every clip of the run.
-            player: VoicePlayer(session: Session(), notifications: NotificationCenter(), focus: AudioFocus()),
+            player: VoicePlayer(session: Session(), notifications: NotificationCenter(), focus: AudioFocus(), activity: AppActivity()),
             join: join ?? { first, second in
                 VoiceDraft(fileURL: first.fileURL, duration: first.duration + second.duration, waveform: first.waveform)
             }

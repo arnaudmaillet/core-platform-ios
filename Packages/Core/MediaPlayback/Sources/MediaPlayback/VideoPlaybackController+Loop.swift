@@ -76,7 +76,7 @@ extension VideoPlaybackController {
                 // ended at the range's end, not at its own.
                 let start = self?.loopStart(of: player) ?? .zero
                 player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero)
-                player.play()
+                self?.run(player)
             }
         }
     }

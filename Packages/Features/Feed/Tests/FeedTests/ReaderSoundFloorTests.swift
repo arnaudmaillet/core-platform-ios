@@ -85,6 +85,7 @@ struct ReaderSoundFloorTests {
     private final class Reader {
         let clock = Clock()
         let focus: AudioFocus
+        let activity = AppActivity()
         let pool: VideoPlaybackController
         let screen = Screen()
         let sound: SnapSoundPlayback
@@ -93,7 +94,7 @@ struct ReaderSoundFloorTests {
         init(kind: MediaKind) {
             let clock = clock
             focus = AudioFocus(now: { clock.now }, after: { clock.after($0, $1) })
-            pool = VideoPlaybackController(source: StubSource(), poolSize: 2, capacity: 2)
+            pool = VideoPlaybackController(source: StubSource(), poolSize: 2, capacity: 2, activity: activity)
             pool.feedSound = FeedSoundSession(
                 otherAudioPlaying: { false }, observe: { _ in nil }, probeSilent: { _ in }, tick: { _ in nil }, focus: focus
             )
@@ -274,7 +275,64 @@ struct ReaderSoundFloorTests {
         #expect(reader.clipPlays)
     }
 
+    // MARK: - The app leaves (#3175)
+
+    /// A glance at the switcher, Control Centre: held, no mark, and back.
+    @Test func aGlanceHoldsTheClipWithNoMarkAndItGoesOn() async {
+        let reader = await Self.clipPage()
+        reader.activity.move(to: .inactive)
+        #expect(!reader.clipPlays && !reader.cell.showsPausedMark && reader.sound.isForeground)
+        reader.activity.move(to: .active)
+        #expect(reader.clipPlays)
+    }
+
+    @Test func aGlanceHoldsThePostsSongAndItGoesOn() {
+        let reader = Self.songPage()
+        reader.activity.move(to: .inactive)
+        #expect(!reader.sound.debugSongPlays)
+        reader.activity.move(to: .active)
+        #expect(reader.sound.debugSongPlays)
+    }
+
+    @Test func whatTheViewerPausedStaysPausedAfterAGlance() async {
+        let reader = await Self.clipPage(), song = Self.songPage()
+        reader.cell.togglePlayback()
+        song.sound.togglePostTrack(on: song.cell, id: PostID("post-lyon"))
+        for page in [reader, song] {
+            page.activity.move(to: .inactive)
+            page.activity.move(to: .active)
+        }
+        #expect(!reader.clipPlays && reader.cell.showsPausedMark && !song.sound.debugSongPlays)
+    }
+
+    /// The page is taken down in the real background only.
+    @Test func theFullStopIsTheBackgroundsAlone() {
+        let reader = Self.songPage()
+        reader.activity.move(to: .inactive)
+        #expect(reader.sound.isForeground)
+        reader.activity.move(to: .background)
+        #expect(!reader.sound.isForeground)
+        reader.activity.move(to: .inactive)
+        #expect(reader.sound.isForeground && !reader.sound.debugSongPlays)
+        reader.activity.move(to: .active)
+        #expect(reader.sound.debugSongPlays)
+    }
+
     // MARK: - Two reasons at once
+
+    /// The app away and a voice, in the four orders.
+    @Test(arguments: [true, false], [true, false])
+    func theAppAwayAndAVoiceTogetherHoldTheClipUntilBothAreGone(voiceFirst: Bool, voiceEndsFirst: Bool) async {
+        let reader = await Self.clipPage()
+        var voice: Speaker?
+        if voiceFirst { voice = reader.speak() }
+        reader.activity.move(to: .inactive)
+        let speaker = voice ?? reader.speak()
+        if voiceEndsFirst { reader.end(speaker) } else { reader.activity.move(to: .active) }
+        #expect(!reader.clipPlays, "one reason gone started the clip under the other")
+        if voiceEndsFirst { reader.activity.move(to: .active) } else { reader.end(speaker) }
+        #expect(reader.clipPlays)
+    }
 
     /// Whatever the order they leave in, the clip plays when none is left.
     @Test(arguments: [true, false])
@@ -305,15 +363,45 @@ struct SoundSheetTrackHoldsTests {
     private final class Track {
         var plays = true
         var fades: [Bool] = []
+        var isLetGo = false
     }
 
     private final class Speaker { var yields: [AudioFocus.Source] = [] }
 
+    private let activity = AppActivity()
+
     private func holds(_ track: Track, _ focus: AudioFocus) -> SoundSheetTrackHolds {
         SoundSheetTrackHolds(
-            focus: focus, isPlaying: { track.plays },
-            pause: { track.plays = false; track.fades.append($0) }, play: { track.plays = true }
+            focus: focus, activity: activity, isPlaying: { track.plays },
+            pause: { track.plays = false; track.fades.append($0) }, play: { track.plays = true },
+            letGo: { track.isLetGo = true }
         )
+    }
+
+    @Test func theTrackGoesOnAfterAGlanceAndStopsInTheBackground() {
+        let track = Track(), holds = holds(track, AudioFocus())
+        activity.move(to: .inactive)
+        #expect(!track.plays && track.fades == [true])
+        activity.move(to: .active)
+        #expect(track.plays && !track.isLetGo)
+        activity.move(to: .inactive)
+        activity.move(to: .background)
+        #expect(track.isLetGo)
+        holds.forget()
+        activity.move(to: .active)
+        #expect(!track.plays)
+    }
+
+    @Test func aVoiceAndAGlanceTogetherHoldTheTrackUntilBothAreGone() {
+        let focus = AudioFocus(after: { $1() }), track = Track(), voice = Speaker()
+        let holds = holds(track, focus)
+        focus.take(.voice, by: voice) { _ in }
+        activity.move(to: .inactive)
+        focus.release(by: voice)
+        #expect(!track.plays)
+        activity.move(to: .active)
+        #expect(track.plays)
+        withExtendedLifetime(holds) {}
     }
 
     @Test func theTrackHoldsForAVoiceAndGoesOnAfterIt() {

@@ -280,7 +280,7 @@ extension VideoPlaybackController {
         let file: String = url.lastPathComponent
         VideoProducerLog.emit("LOOKAHEAD ADOPT \(name) owner=\(owner) \(file)")
         VideoCacheAudit.emit("lookahead player adopted \(url.absoluteString)")
-        player.play()
+        run(player)
     }
 
     private func trimLookaheadPlaybacks() {
@@ -436,7 +436,7 @@ extension VideoPlaybackController {
 
     public func isAdvancing(in view: VideoRenderView) -> Bool {
         guard !isStilled(view), !isGoingOut(view), let player = watchedPlayer(in: view) else { return false }
-        return !readsPaused(player)
+        return !readsPaused(player) && !isOwedRun(player)
     }
 
     /// Whether `view` is already bound to a player for **this** asset.
@@ -494,7 +494,7 @@ extension VideoPlaybackController {
             // itself advancing 0.111s per 0.017s of real time. That is not the
             // display being wrong — playback really is somewhere else.
             pausedAnchors[ObjectIdentifier(player)] = player.currentTime()
-            player.pause()
+            forgetAway(player); player.pause()
         } else {
             resumeSurface(key: key, view: view, on: player)
             // ⚠️ Whatever is queued belongs to BEFORE the pause.
@@ -530,7 +530,7 @@ extension VideoPlaybackController {
                     player.seek(to: anchor, toleranceBefore: .zero, toleranceAfter: .zero)
                 }
             }
-            player.play()
+            run(player)
             stillPausedSurfaces(sharing: player, besides: key)
         }
         return true
@@ -573,7 +573,7 @@ extension VideoPlaybackController {
               !readsPaused(player)
         else { return }
         pausedAnchors[ObjectIdentifier(player)] = player.currentTime()
-        player.pause()
+        forgetAway(player); player.pause()
     }
 
     /// `player` starts again for a surface that did not pause it: the clock
@@ -635,7 +635,7 @@ extension VideoPlaybackController {
         guard let player = watchedPlayer(in: view) else { return false }
         guard rate.isFinite, rate > 0 else { return false }
         player.defaultRate = Float(rate)
-        if !readsPaused(player) { player.rate = Float(rate) }
+        if !readsPaused(player), !isOwedRun(player) { player.rate = Float(rate) }
         return true
     }
 
@@ -1021,10 +1021,10 @@ extension VideoPlaybackController {
             return false
         }
         if readsPaused(player) {
-            player.play()
+            run(player)
             return false
         } else {
-            player.pause()
+            forgetAway(player); player.pause()
             return true
         }
     }
