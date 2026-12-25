@@ -48,6 +48,15 @@ class Relaunch(unittest.TestCase):
         self.assertTrue(self.decide(STARVED, SUM, event="push"))
         self.assertTrue(self.decide(STARVED, SUM, others=True), "a pull request does not wait")
 
+    def test_the_full_suite_waits_for_nobody(self):
+        self.assertTrue(self.decide(STARVED, SUM, event="schedule", others=True))
+        self.assertTrue(self.decide(STARVED, SUM, event="workflow_dispatch", others=True))
+        self.assertFalse(self.decide(STARVED, RED, SUM, event="schedule"))
+
+    def test_a_merge_does_not_outdate_the_full_suite(self):
+        for event in ("schedule", "workflow_dispatch"):
+            self.assertEqual(sut.latest("owner/repo", {"event": event, "head_sha": "a", "head_branch": "develop"}), "a")
+
     def test_a_red_with_nothing_missing_is_left(self):
         self.assertFalse(self.decide(PASSED, SUM))
 

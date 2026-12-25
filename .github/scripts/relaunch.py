@@ -11,6 +11,11 @@ waits on develop's run: relaunched at once, it takes them from the pull request
 someone wants to merge. So develop's run relaunches only when no other CI run
 is going, and every run that ends looks at it again.
 
+THE FULL SUITE DOES NOT WAIT (#3172). It starts at a fixed hour whatever is
+going on, and on a busy night there may be no quiet moment at all. Nor does a
+merge outdate it: its commit is worth finishing, since the next full suite is a
+day away.
+
 `decide` holds the rule; relaunch.yml runs this from develop, never from the
 pull request's own copy.
 """
@@ -22,6 +27,7 @@ import sys
 
 # A run is relaunched at most four times (the owner's rule), so attempts 1 to 4.
 MAX_RELAUNCHES = 4
+FULL_SUITE = ("schedule", "workflow_dispatch")
 # Jobs that only add up the others' results.
 AGGREGATES = {"build-test"}
 
@@ -59,7 +65,10 @@ def api(path, *args):
 
 
 def latest(repo, run):
-    """The commit the run's pull request, or develop, stands at now."""
+    """The commit the run's pull request, or develop, stands at now. The full
+    suite's own, whatever was merged since."""
+    if run["event"] in FULL_SUITE:
+        return run["head_sha"]
     if run["event"] == "push":
         return json.loads(api(f"repos/{repo}/commits/{run['head_branch']}"))["sha"]
     # Open pull requests of this branch, from this repository.
@@ -93,7 +102,7 @@ def main():
     relaunched = consider(repo, run, going)
     if run["event"] == "push":
         return 0
-    # A pull request's run has ended: develop's may have been waiting for it.
+    # Another run has ended: develop's may have been waiting for it.
     develop = next((other for other in runs if other["event"] == "push"), None)
     if develop and develop["status"] == "completed":
         consider(repo, develop, going or relaunched)
