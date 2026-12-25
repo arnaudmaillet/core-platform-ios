@@ -177,6 +177,52 @@ struct BarItemsTests {
         #expect(made.label.intrinsicContentSize.width == round)
     }
 
+    /// The glyph is drawn at its own size (#3156), in the middle of its round
+    /// button, with a word, without one and while the word comes and goes, up
+    /// to the app's largest text. It was 16 pt wide for the 19 it needs.
+    @Test(arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge])
+    func aLabeledItemsGlyphIsNeverSqueezed(textSize: UIContentSizeCategory) throws {
+        try TextSizeCeiling.$testing.withValue(textSize) {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 200))
+            window.traitOverrides.preferredContentSizeCategory = textSize
+            window.isHidden = false
+            defer { window.isHidden = true }
+            let made = BarItems.labeled(id: "test.read", title: "12", image: AppSymbol.commentOpen.image()) {}
+            window.addSubview(made.label)
+            @MainActor func glyphFrame() -> CGRect {
+                made.label.frame = CGRect(
+                    x: 16, y: 100, width: made.label.intrinsicContentSize.width, height: BarItems.bubbleHeight
+                )
+                made.label.layoutIfNeeded()
+                return made.label.debugGlyphFrame
+            }
+            let natural = made.label.debugGlyphNaturalSize
+            try #require(natural.width > 16, "guard: a glyph narrow enough for the old margins")
+            for word in ["12", "", "1.2K", ""] {
+                made.label.title = word
+                let drawn = glyphFrame()
+                #expect(abs(drawn.width - natural.width) < 0.5 && abs(drawn.height - natural.height) < 0.5,
+                        "\"\(word)\": \(drawn.size), its own size is \(natural)")
+                guard word.isEmpty else { continue }
+                #expect(abs(drawn.midX - made.label.bounds.midX) < 0.5, "off centre: \(drawn)")
+                #expect(made.label.bounds.width == BarItems.bubbleHeight - 2 * SelectorCapsuleMetrics.platterOverhang)
+            }
+            made.label.isBusy = true
+            made.label.layoutIfNeeded()
+            #expect(made.label.debugLoaderSize == AppLoaderView(size: .medium).intrinsicContentSize, "the loader in its place")
+        }
+    }
+
+    /// Given less room than it needs, the glyph keeps its size and stands too
+    /// close to the edge (#3156): a layout mistake that shows as one.
+    @Test func aGlyphShortOfRoomKeepsItsSize() {
+        let made = BarItems.labeled(id: "test.read", title: "1.2K", image: AppSymbol.commentOpen.image()) {}
+        made.label.frame = CGRect(x: 0, y: 0, width: 36, height: BarItems.bubbleHeight)
+        made.label.layoutIfNeeded()
+        let natural = made.label.debugGlyphNaturalSize
+        #expect(abs(made.label.debugGlyphFrame.width - natural.width) < 0.5, "\(made.label.debugGlyphFrame)")
+    }
+
     /// A word with its glyph, not stretched: the bar's bubble, no control.
     @Test func aLabeledItemIsAPlainViewWithItsGlyph() {
         var tapped = 0
