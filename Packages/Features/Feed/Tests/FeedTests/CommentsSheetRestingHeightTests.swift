@@ -91,12 +91,12 @@ struct CommentsSheetRestingHeightTests {
 
     // MARK: - On an iPhone SE
 
-    /// 16:9 ≈ 65 %, 4:3 ≈ 55 %, portrait 60 %, and the square at the
-    /// minimum sheet.
+    /// 16:9 ≈ 65 %, portrait 60 %, and 4:3 and the square at the minimum
+    /// sheet (#3174: tall enough for the post's card and a whole comment).
     @Test func theFourHeightsOnAnSE() {
         #expect(abs(share(1080, 1920, on: Self.se) - 0.60) < 0.005)
         #expect(abs(share(1280, 720, on: Self.se) - 0.655) < 0.005, "\(share(1280, 720, on: Self.se))")
-        #expect(abs(share(960, 720, on: Self.se) - 0.553) < 0.005, "\(share(960, 720, on: Self.se))")
+        #expect(resting(cut(960, 720), on: Self.se) == layout.minimumSheetHeight, "\(share(960, 720, on: Self.se))")
     }
 
     /// A full-width square would leave an SE about 280 pt: the sheet stops at
@@ -108,13 +108,11 @@ struct CommentsSheetRestingHeightTests {
     }
 
     @Test func anSELandscapeKeepsItsWholeWidth() {
-        for (width, height) in [(960.0, 720.0), (1280, 720)] as [(CGFloat, CGFloat)] {
-            let picture = cut(width, height)
-            let sheet = resting(picture, on: Self.se)
-            #expect(sheet > layout.minimumSheetHeight)
-            let media = fullWidth(on: Self.se) * picture.height / picture.width
-            #expect(abs(room(above: sheet, on: Self.se) - media) < 0.5)
-        }
+        let picture = cut(1280, 720)
+        let sheet = resting(picture, on: Self.se)
+        #expect(sheet > layout.minimumSheetHeight)
+        let media = fullWidth(on: Self.se) * picture.height / picture.width
+        #expect(abs(room(above: sheet, on: Self.se) - media) < 0.5)
     }
 
     // MARK: - The edges

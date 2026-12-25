@@ -42,7 +42,7 @@ public enum GalleryPostProjection {
     /// `FeedEntry` has a like count and no more, so a hydrated model knows
     /// strictly less about views and comments than the grid that opened it —
     /// which is why `cardMetrics` is seeded here and never recomputed
-    /// downstream (see `CaptionBubbleCell.configure`).
+    /// downstream (see `PostDetailViewController.seedCaption`).
     ///
     /// **How complete this is depends on the origin, and the difference is
     /// visible.** `DiscoverRepository` builds its `GalleryPost`s from feed
@@ -80,7 +80,7 @@ public enum GalleryPostProjection {
             likeCount: post.reactionCount ?? 0,
             timestampText: age,
             // Passed through as OPTIONALS, not collapsed to zero: this is the
-            // one place that knows both, and a text page's caption row spells
+            // one place that knows both, and a page's card spells
             // them exactly as the row it was opened from does.
             cardMetrics: PostCardMetrics(
                 reactions: post.reactionCount,

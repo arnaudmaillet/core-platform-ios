@@ -210,7 +210,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// happened to be carrying, and a caption measured against the wrong width
     /// answers the wrong question — three lines at one width is five at
     /// another. The attributes are authoritative, which is the same reason
-    /// `CaptionBubbleCell` measures here rather than there.
+    /// the card's cell measures here rather than there.
     ///
     /// The measurement is the honest one: how tall the caption WANTS to be
     /// against how tall the cap allows. Asking `UILabel` whether it truncated
@@ -766,6 +766,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         captionClosesCard.isActive = isEmpty && textFoot
         embedClosesCard.isActive = isEmpty && hasEmbed
         mediaClosesCard.isActive = isEmpty && hasMedia
+        syncCaptionToBand()
         hangLineEnds()
     }
 
@@ -931,14 +932,6 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         // A bare band says nothing about WHEN; the closing line does.
         closingAgeLabel.text = model.age
         closingAgeLabel.isHidden = model.showsIdentity
-    }
-
-    /// Follows the band's shape: the caption sits a gap under a band that
-    /// draws something and flush with the card's top under one that has
-    /// collapsed — a profile's own post with nothing to offer in a "...".
-    private func syncCaptionToBand() {
-        captionFollowsBand.constant = authorBand.isCollapsed ? 0 : Self.authorFollowGap
-        voiceFollowsBand.constant = captionFollowsBand.constant
     }
 
     @available(*, unavailable)

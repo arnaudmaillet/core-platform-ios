@@ -203,7 +203,7 @@ struct TextPostComposePageTests {
         let empty = try #require(Self.all(CommentsEmptyPageCell.self, in: page.panel.view).first)
         #expect(Self.texts(in: empty).contains("Start your post"))
         #expect(Self.texts(in: empty).contains("Your first message becomes the post."))
-        #expect(Self.all(CaptionBubbleCell.self, in: page.panel.view).isEmpty, "nothing is written yet")
+        #expect(Self.all(TextPageCardCell.self, in: page.panel.view).isEmpty, "nothing is written yet")
         #expect(Self.all(CommentSkeletonRowView.self, in: page.panel.view).isEmpty, "empty because new, not loading")
     }
 
@@ -424,10 +424,10 @@ struct TextPostComposePageTests {
         let page = try await openPage()
 
         try await publish(page)
-        try await settle { !Self.all(CaptionBubbleCell.self, in: page.panel.view).isEmpty }
+        try await settle { !Self.all(TextPageCardCell.self, in: page.panel.view).isEmpty }
 
         #expect(page.composer.children.first === page.panel, "never rebuilt, never re-parented")
-        let caption = try #require(Self.all(CaptionBubbleCell.self, in: page.panel.view).first)
+        let caption = try #require(Self.all(TextPageCardCell.self, in: page.panel.view).first)
         #expect(Self.texts(in: caption).contains("Hello from the page"))
         // Published, it is a post: its panel follows the rule (#2287) and
         // opens Popular — the caption first, no comments yet.
@@ -502,7 +502,7 @@ struct TextPostComposePageTests {
         #expect(page.composer.publishedEntry?.post.caption == "Hello")
         // Its own row too: it kept the old words.
         try await settle {
-            Self.all(CaptionBubbleCell.self, in: page.panel.view).contains { Self.texts(in: $0).contains("Hello") }
+            Self.all(TextPageCardCell.self, in: page.panel.view).contains { Self.texts(in: $0).contains("Hello") }
         }
     }
 

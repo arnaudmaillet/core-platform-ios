@@ -115,7 +115,7 @@ struct SnapStakeSessionTests {
         #expect(stakes.menuState(for: PostID("a")).undoable == 1, "the pill's tap missed the stakes")
 
         let card = TextPageCardCell(frame: CGRect(x: 0, y: 0, width: 358, height: 200))
-        try #require(feed.textCaptionCard(for: PostID("a"))).bind(card.card)
+        feed.captionCard(for: PostID("a")).bind(card.card)
         // Two statements: calling `#require`'s result in place crashes the
         // compiler's type checker.
         let stake = try #require(card.card.onStake, "the card's heart is not wired")
@@ -131,7 +131,7 @@ struct SnapStakeSessionTests {
         let feed = makeFeed([text("a")], wallet: Self.wallet())
         try settle(feed, on: 0)
         let card = TextPageCardCell(frame: CGRect(x: 0, y: 0, width: 358, height: 200))
-        try #require(feed.textCaptionCard(for: PostID("a"))).bind(card.card)
+        feed.captionCard(for: PostID("a")).bind(card.card)
         #expect(card.card.stakeMenu == nil, "the card's ♥ still raises the stake menu")
         #expect(card.card.onStake != nil, "the card's ♥ no longer stakes")
         withExtendedLifetime(feed) {}

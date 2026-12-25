@@ -37,7 +37,7 @@ extension CommentRowView {
     /// accessory. A run's row with none (a photo, a voice, a shared post on
     /// its own) has nothing to draw, and its cell leaves it out.
     public var drawsContentBelowHeader: Bool {
-        !bodyTextLabel.isHidden || !attachmentSlot.isHidden || bodyAccessory != nil || bodyFooter != nil
+        !bodyTextLabel.isHidden || !attachmentSlot.isHidden || bodyAccessory != nil
     }
 
     /// The row's leading inset: a reply's indent, plus the face's column

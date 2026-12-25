@@ -15,7 +15,7 @@ extension AuthorFollowOffer {
     /// HOW A HOST WORDS ITS FOLLOW (#3035, #3036): chosen per host, never for
     /// everyone. A host whose line under the name says "Follows you"
     /// (`AuthorContextLine`) says "Follow" on its button; one with no such
-    /// line (a text page's caption row) keeps "Follow back".
+    /// line keeps "Follow back".
     public enum Wording: Equatable, Sendable {
         /// The offer's own words: "Follow back" for someone who follows the
         /// viewer.

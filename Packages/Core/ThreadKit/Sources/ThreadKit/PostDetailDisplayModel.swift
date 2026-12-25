@@ -15,12 +15,11 @@ public struct PostDetailDisplayModel: Sendable, Equatable {
     public let avatarURL: URL?
     public let avatarMonogram: String
     public let caption: String
-    public let hasCaption: Bool
     public let mediaURL: URL?
     public let mediaAspectRatio: Double
     public let hasMedia: Bool
     /// The caption's voice, when voice posts are drawn (#2207, `-voice-posts`):
-    /// the caption row is the voice component, its words under it.
+    /// the post's card plays it.
     public let voice: PostVoice?
 
     /// A channel showcase's card, when showcases are drawn (#2216,
@@ -31,9 +30,6 @@ public struct PostDetailDisplayModel: Sendable, Equatable {
     /// The post it was made from: what a page drawing the post as its card
     /// projects (a text post's page, #2704).
     public let entry: FeedEntry
-
-    /// Whether the stream leads with a caption row: words, a voice, or a card.
-    public var showsCaptionRow: Bool { hasCaption || voice != nil || embed != nil }
 
     public init(
         entry: FeedEntry, now: Date = Date(), showsVoice: Bool = VoicePosts.areDrawn,
@@ -52,7 +48,6 @@ public struct PostDetailDisplayModel: Sendable, Equatable {
 
         let trimmed = entry.post.caption.trimmingCharacters(in: .whitespacesAndNewlines)
         caption = trimmed
-        hasCaption = !trimmed.isEmpty
 
         let attachment = entry.post.attachments.first
         mediaURL = attachment?.url

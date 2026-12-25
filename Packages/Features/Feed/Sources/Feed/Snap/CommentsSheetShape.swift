@@ -175,10 +175,10 @@ struct CommentsSheetLayout: Equatable, Sendable {
     var floorShare: CGFloat = 0.6
     var ceilingShare: CGFloat = 0.75
     /// The shortest a `fullWidth` shape's sheet gets (#2184): its bar
-    /// (~56 pt), three comment rows (~60 pt each) and its composer (~64 pt),
-    /// measured on the simulator. Under it, the media shrinks to fit — a
-    /// square on an iPhone SE.
-    var minimumSheetHeight: CGFloat = 300
+    /// (~56 pt), the card of a post of one line (~140 pt, #3174), two short
+    /// comments (~60 pt each) and its composer (~64 pt). Under it, the media
+    /// shrinks to fit — a square or a 4:3 on an iPhone SE.
+    var minimumSheetHeight: CGFloat = 380
     /// The most the cut takes off a picture's width or height, half on each
     /// side (`CommentsSheetShape.commentsSheetCut`): a 9:16 clip reaches 3:4 by it
     /// exactly; a picture beyond the catalogue's ends (a screenshot, a

@@ -5,18 +5,17 @@ import PostSurfaces
 import ThreadKit
 import UIKit
 
-/// A text post's page (#2704, the owner 2026-12-04), the screen's side: the
-/// post drawn as its list card, wired to the page's own actions — the same
-/// stake, save, share and follow a media page's column and bars use, so a
-/// like on the card is the page's like. The page's bars carry no balance,
-/// and its toolbar reads on into its comments (#2844, `SnapPageToolbar`): no
-/// composer bar.
+/// The post over its comments (#2704, the owner 2026-12-04; #3174,
+/// 2026-12-25), the screen's side: the post drawn as its list card, on a text
+/// page and in a media post's comments sheet alike, wired to the page's own
+/// actions — the same stake, save, share and follow a media page's column and
+/// bars use, so a like on the card is the page's like. A text page's bars
+/// carry no balance, and its toolbar reads on into its comments (#2844,
+/// `SnapPageToolbar`): no composer bar.
 extension SnapFeedViewController {
-    /// The card `id`'s comments panel draws in place of its caption row, nil
-    /// on a media page.
-    func textCaptionCard(for id: PostID) -> TextPageCaptionCard? {
-        guard isTextPage(id) else { return nil }
-        return TextPageCaptionCard { [weak self] card in
+    /// What the card at the head of `id`'s comments does.
+    func captionCard(for id: PostID) -> TextPageCaptionCard {
+        TextPageCaptionCard(standsOnTextPage: isTextPage(id)) { [weak self] card in
             self?.bindCaptionCard(card, to: id)
         }
     }
@@ -34,13 +33,29 @@ extension SnapFeedViewController {
         setEngagedChrome(true, hasMedia: false, animated: true)
     }
 
-    /// Dresses `content`, `id`'s comments panel, for its page: on a text page
-    /// its caption row is the post's card; a media page's panel keeps its
-    /// caption row. Before the panel's first layout, so a page built ahead
-    /// wears its card from its first frame.
-    func applyTextPageCard(to content: UIViewController?, for id: PostID) {
-        guard let detail = content as? PostDetailViewController else { return }
-        detail.captionCard = textCaptionCard(for: id)
+    /// Wires the card of `content`, `id`'s comments panel, to this screen.
+    /// Before the panel's first layout, so a page built ahead wears its card
+    /// from its first frame.
+    func applyCaptionCard(to content: UIViewController?, for id: PostID) {
+        (content as? PostDetailViewController)?.captionCard = captionCard(for: id)
+    }
+
+    /// The open comments panel showing `id`: the comments sheet's (#3174),
+    /// the engagement's, or the incoming page's preview.
+    func commentsPanel(for id: PostID) -> PostDetailViewController? {
+        [commentsSheet?.content.panel, commentsContentVC, commentsCoordinator.previewRestingVC].lazy
+            .compactMap { $0 as? PostDetailViewController }
+            .first { $0.postID == id }
+    }
+
+    /// Where a post's actions open from (#3174): the comments sheet while it
+    /// is up — over it, and it is still there when they close — else this
+    /// screen.
+    var postActionsScreen: UIViewController {
+        guard let sheet = commentsSheet?.sheet, sheet.viewIfLoaded?.window != nil, !sheet.isBeingDismissed else {
+            return self
+        }
+        return sheet
     }
 
     /// The text page `id`'s panel (#2844): the engagement's, or the preview's
@@ -89,14 +104,19 @@ extension SnapFeedViewController {
             }
         }
         card.onShareTapped = { [weak self] in self?.presentShareSheet(for: id) }
-        // 💬: the quick composer, as the toolbar's field (#3090) — the comments are this page.
-        card.onCommentsTapped = { [weak self] in self?.textPagePanel(for: id)?.textPage.openComposer() }
+        // 💬: the text page's quick composer, as its toolbar's field (#3090);
+        // in the comments sheet, the sheet's own field (#3174).
+        card.onCommentsTapped = { [weak self] in
+            guard let self, let panel = commentsPanel(for: id) else { return }
+            if isTextPage(id) { panel.textPage.openComposer() } else { panel.composeBar.focusComposer() }
+        }
         card.authorMenuActions = { [weak self] in self?.captionCardMenuActions(for: id) ?? [] }
         bindCaptionCardAuthor(card, to: id)
         card.showStanding(viewModel.standing(of: id), of: id)
         // The bell (#2715), now that the post is known: a page engaged
         // before its model arrived composed its bar without one (seen on the
-        // simulator, `-open-post` on a text post).
+        // simulator, `-open-post` on a text post). A media page has none.
+        guard isTextPage(id) else { return }
         navigationBarComposer.applyTrailingNavItems(navigationBarComposer.engagedTrailingItems(), animated: true)
     }
 
@@ -129,7 +149,7 @@ extension SnapFeedViewController {
         return commentBell.barItem(for: id, authorID: modelsByID[id]?.authorID)
     }
 
-    /// The card's "...": a text page's rows (`TextPageMenu`).
+    /// The card's "...": its rows (`TextPageMenu`), opening where it stands.
     private func captionCardMenuActions(for id: PostID) -> [PostCardMenuAction] {
         let author = modelsByID[id]?.authorID
         return TextPageMenu(
@@ -142,7 +162,7 @@ extension SnapFeedViewController {
                 guard let self, let author else { return }
                 viewModel.didTapAuthorPill(author, isViewer: followStore.relation(for: author) == .viewer)
             }
-        ).rows(from: view)
+        ).rows(from: postActionsScreen.view)
     }
 }
 

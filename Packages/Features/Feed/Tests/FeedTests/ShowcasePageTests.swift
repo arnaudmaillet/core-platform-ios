@@ -32,53 +32,10 @@ struct ShowcasePageTests {
     @Test func theModelCarriesTheCardOnlyWithTheSwitch() {
         let on = PostDetailDisplayModel(entry: entry(caption: "Come aboard", embed: embed), showsEmbed: true)
         #expect(on.embed == embed)
-        #expect(on.showsCaptionRow)
         #expect(!on.hasMedia)
         let off = PostDetailDisplayModel(entry: entry(caption: "Come aboard", embed: embed), showsEmbed: false)
         #expect(off.embed == nil, "the switch off drew a card")
         #expect(off.caption == "Come aboard", "the switch off lost the caption")
-        let alone = PostDetailDisplayModel(entry: entry(caption: "", embed: embed), showsEmbed: true)
-        #expect(alone.showsCaptionRow, "a card alone has no caption row")
-    }
-
-    // MARK: - The row
-
-    @Test func theCaptionRowShowsTheWordsThenTheFullCard() throws {
-        let cell = CaptionBubbleCell()
-        cell.configure(with: PostDetailDisplayModel(entry: entry(caption: "Come aboard", embed: embed), showsEmbed: true),
-                       imagePipeline: nil)
-        let card = try #require(cell.debugEmbedView)
-        #expect(card.size == .full)
-        #expect(card.debugActionTitle == "Join")
-        #expect(cell.debugShowsBody, "the author's words went")
-
-        // A card alone: no empty line above it.
-        cell.configure(with: PostDetailDisplayModel(entry: entry(caption: "", embed: embed), showsEmbed: true),
-                       imagePipeline: nil)
-        #expect(cell.debugEmbedView != nil && !cell.debugShowsBody)
-
-        // The switch off, and a plain text post: today's row.
-        cell.configure(with: PostDetailDisplayModel(entry: entry(caption: "Come aboard", embed: embed), showsEmbed: false),
-                       imagePipeline: nil)
-        #expect(cell.debugEmbedView == nil && cell.debugShowsBody)
-        cell.configure(with: PostDetailDisplayModel(entry: entry(caption: "Just words", embed: nil), showsEmbed: true),
-                       imagePipeline: nil)
-        #expect(cell.debugEmbedView == nil)
-    }
-
-    /// The row is measured with the card: no jump when it lands.
-    @Test func theRowIsMeasuredWithTheCard() {
-        func height(_ embed: PostEmbed?) -> CGFloat {
-            let cell = CaptionBubbleCell()
-            cell.configure(with: PostDetailDisplayModel(entry: entry(caption: "Come aboard", embed: embed), showsEmbed: true),
-                           imagePipeline: nil)
-            cell.bounds.size.width = 390
-            cell.contentView.layoutIfNeeded()
-            return cell.contentView.systemLayoutSizeFitting(
-                CGSize(width: 390, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
-            ).height
-        }
-        #expect(height(embed) > height(nil) + 60, "the card took no room")
     }
 
     // MARK: - The page
@@ -150,8 +107,8 @@ struct ShowcasePageTests {
         #expect(stream.numberOfItems(inSection: 0) == 4, "the caption, then the three comments")
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: controller.view))
         #expect(bar.debugShowsInputRow, "a showcase lost its input row")
-        let cell = try #require(Self.firstView(CaptionBubbleCell.self, in: stream))
-        #expect(cell.debugEmbedView?.debugActionTitle == "Join")
+        let cell = try #require(Self.firstView(TextPageCardCell.self, in: stream))
+        #expect(Self.firstView(PostEmbedView.self, in: cell)?.debugActionTitle == "Join")
     }
 
     @Test func aPlainTextPostKeepsItsComments() async throws {

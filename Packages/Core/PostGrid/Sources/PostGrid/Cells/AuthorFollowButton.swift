@@ -24,21 +24,15 @@ import UIKit
 /// ONE ENTRANCE FOR EVERY FOLLOW (the owner's device, 2026-12-12): the
 /// button comes in through the app's appear (`AppControl.appear`), a bounce
 /// from smaller with a fade WHERE IT WILL STAND — in a list row's band and a
-/// text page's card (trailing, beside the "…"), a text page's caption row, a
-/// media page's author line (leading, after the name) alike. Never a slide:
+/// post's card over its comments (trailing, beside the "…"), a media page's
+/// author line (leading, after the name) alike. Never a slide:
 /// the band's trailing stack grows to the left to take it, and that move is
 /// the appear's to cancel, not the button's to ride.
-///
-/// Two sizes, one button: `.row`, the band's, at its pill height; `.compact`,
-/// a text page's caption row's (#2419, the owner 2026-11-28), set in that
-/// row's footnote line, left of its ♥ count, as tall as the line: the host
-/// pins its height to the line's, so the line never grows while it shows,
-/// confirms or folds, and the caption under it never moves.
 ///
 /// ONE WORD PER HOST (#3035, #3036): a host whose line under the name says
 /// "Follows you" (`AuthorContextLine`) says "Follow" for Follow back
 /// (`wording: .follow`) — the media page's author line and a list row's
-/// band; a text page's caption row keeps "Follow back" (`.offer`).
+/// band; elsewhere it stays "Follow back" (`.offer`).
 ///
 /// OVER MEDIA IS ANOTHER BUTTON (#3035, the owner on device, 2026-12-19):
 /// the media page's author wears a "+" on the face (`SnapAuthorFollowBadge`
@@ -67,22 +61,19 @@ public final class AuthorFollowButton: AppButton {
     private let confirmation = AuthorFollowConfirmation()
 
     /// - Parameters:
-    ///   - size: `.row` for a band, `.compact` for a line of words.
     ///   - aspect: the row action's tinted ground; `.pill(.prominent)` where
     ///     it is the page's one Follow (#2409) — the full-screen page's author
     ///     line (#2651).
     ///   - wording: how Follow back is worded here (#3035).
-    public init(size: AppButton.Size = .row, aspect: AppButton.Aspect = .rowAction, wording: AuthorFollowOffer.Wording = .offer) {
+    public init(aspect: AppButton.Aspect = .rowAction, wording: AuthorFollowOffer.Wording = .offer) {
         self.wording = wording
-        super.init(aspect: aspect, size: size, content: .title(Self.title(for: .follow, wording: wording)))
-        // The trailing edge stays put through every morph: the "…" (the
-        // band's) or the ♥ count (the caption row's) is there.
+        super.init(aspect: aspect, size: .row, content: .title(Self.title(for: .follow, wording: wording)))
+        // The trailing edge stays put through every morph: the band's "…" is
+        // there.
         morphAnchor = .trailing
         isHidden = true
         setContentCompressionResistancePriority(.required, for: .horizontal)
         setContentHuggingPriority(.required, for: .horizontal)
-        // In a line of words, the line's height wins over the words' own.
-        if size == .compact { setContentCompressionResistancePriority(.defaultLow, for: .vertical) }
         addAction(UIAction { [weak self] _ in self?.tapped() }, for: .primaryActionTriggered)
     }
 
@@ -131,7 +122,7 @@ public final class AuthorFollowButton: AppButton {
     }
 
     /// Folds away WHERE IT STANDS: a stand-in (its own pixels) scales out
-    /// and fades in the band (or the caption's text column), while the
+    /// and fades in the band, while the
     /// controls' stack closes and the name takes the room back. ⚠️ Not
     /// `AppControl.disappear`: its stand-in rides the stack, and a
     /// trailing-pinned stack that shrinks slid it right, over the "…"

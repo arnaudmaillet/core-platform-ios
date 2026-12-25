@@ -232,4 +232,18 @@ extension PostGridListRowCell {
             length: (title as NSString).length
         )
     }
+
+    /// Follows the band's shape: the caption sits a gap under a band that
+    /// draws something and flush with the card's top under one that has
+    /// collapsed — a profile's own post with nothing to offer in a "...".
+    ///
+    /// ⚠️ NO WORDS, NO GAP FOR THEM (#3174): with nothing between the band and
+    /// the closing line — a media post's card over its comments, the media
+    /// not drawn — the line stands one gap under the band, not two.
+    func syncCaptionToBand() {
+        let gap = authorBand.isCollapsed ? 0 : Self.authorFollowGap
+        let nothingBetween = fullCaption.isEmpty && mediaView.isHidden && embedCard.isHidden
+        captionFollowsBand.constant = nothingBetween ? 0 : gap
+        voiceFollowsBand.constant = gap
+    }
 }

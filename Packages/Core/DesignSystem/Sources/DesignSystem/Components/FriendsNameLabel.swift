@@ -4,7 +4,7 @@ import UIKit
 /// 2026-11-29): the owner's two people (`AppSymbol.friendsFill`) right after
 /// a friend's name, on the same line. The one name label of every host that
 /// says where the viewer stands with someone: the person pill, a post's
-/// author band, a text post's caption row, the inbox rows, the message
+/// author band, the inbox rows, the message
 /// requests and the profile header. No face wears a mark any more.
 ///
 /// A drop-in `UILabel`: a host keeps its constraints, priorities and fonts,
@@ -21,7 +21,7 @@ import UIKit
 ///   ("Alexandra Mart… 👥"); the label's intrinsic width includes it, so a
 ///   host's compression priorities still decide who shrinks.
 /// - **A suffix** (`setName(_:suffix:)`) is text drawn after the glyph and
-///   never truncated: the caption row's " · 2h". The name is the one that
+///   never truncated: a time, " · 2h". The name is the one that
 ///   shrinks.
 /// - **Animated, never a cut** (#2419's rule): a mark that changes on screen
 ///   fades the glyph in or out over 0.2 s; the name re-truncates at once

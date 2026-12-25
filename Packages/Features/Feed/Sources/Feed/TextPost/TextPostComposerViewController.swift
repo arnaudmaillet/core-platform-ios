@@ -119,7 +119,7 @@ final class TextPostComposerViewController: UIViewController {
     private var walletBadgeItem: UIBarButtonItem?
     private var walletObservation: StoreObservation?
     /// The saved pile: the app's one (`shared`) outside tests.
-    private let bookmarks: PostBookmarkStore
+    let bookmarks: PostBookmarkStore
     private lazy var bookmarkItem = SnapFooterToolbar.makeSaveItem { [weak self] in self?.toggleBookmark() }
     /// The footer's repost and ⋯, and the leading run's space, kept from the
     /// draft's bars into the published post's (#2331): a new instance under
@@ -760,6 +760,7 @@ final class TextPostComposerViewController: UIViewController {
         // The post is shown whole: the keyboard goes down with what it wrote.
         view.endEditing(true)
         showPublishedBars(model, author: entry.author)
+        bindPublishedCard()
         #if DEBUG
         if let text = LaunchArgument.textPostComment.value() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.panel.debugSend(text) }
@@ -890,7 +891,7 @@ final class TextPostComposerViewController: UIViewController {
         present(makeWalletSheet(), animated: true)
     }
 
-    private func toggleBookmark() {
+    func toggleBookmark() {
         guard let id = publishedModel?.id else { return }
         // The fill says it; the hand feels it, saving only (#803, #1881).
         Feedback.toggled(on: bookmarks.toggle(id.rawValue))
@@ -908,6 +909,7 @@ final class TextPostComposerViewController: UIViewController {
         drawnBookmarkSymbol = SnapToolbarComposer.bookmarkSymbol(saved: saved)
         bookmarkItem.accessibilityLabel = saved ? "Saved" : "Save"
         bookmarkItem.image = SnapFooterToolbar.saveImage(saved: saved)
+        drawPublishedCardSave()
     }
 
     /// The post's words changed under the page (#3109): what it shares, copies

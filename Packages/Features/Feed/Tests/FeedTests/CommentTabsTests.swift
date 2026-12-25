@@ -633,8 +633,10 @@ struct CommentTabsTests {
         controller.showStream(.recent, animated: false)
         let recent = controller.recent.collectionView
         controller.debugScroll(to: Self.tailOffset(recent) - 300, userScroll: true)
-        let before = recent.contentOffset.y
+        // Laid out first: the rows just revealed take their size, and UIKit moves
+        // the offset with them.
         recent.layoutIfNeeded()
+        let before = recent.contentOffset.y
         // The first comment a little under the room's top: high up.
         let highUp = recent.indexPathsForVisibleItems.sorted().compactMap { path -> String? in
             guard case .comment(let id) = controller.recent.streamDataSource.itemIdentifier(for: path),

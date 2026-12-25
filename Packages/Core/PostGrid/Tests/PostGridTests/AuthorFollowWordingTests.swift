@@ -23,16 +23,16 @@ struct AuthorFollowWordingTests {
         #expect(AuthorFollowOffer.following.buttonTitle(.follow) == nil)
         // Where the line says "Requested", no Requested button (2026-12-19).
         #expect(!AuthorFollowOffer.requested.showsButton(wording: .follow), "a Requested button where the line says it")
-        #expect(AuthorFollowOffer.requested.showsButton(wording: .offer), "the caption row lost its Requested")
+        #expect(AuthorFollowOffer.requested.showsButton(wording: .offer), "the button lost its Requested")
         #expect(AuthorFollowOffer.follow.showsButton(wording: .follow) && AuthorFollowOffer.followBack.showsButton(wording: .follow))
     }
 
     @Test func theButtonSaysItsHostsWord() {
-        let caption = AuthorFollowButton(size: .compact)
-        caption.personName = "Noah Brandt"
-        caption.show(.followBack, animated: false)
-        #expect(caption.content.title == "Follow back", "the caption row lost its Follow back")
-        #expect(caption.accessibilityLabel == "Follow Noah Brandt back")
+        let plain = AuthorFollowButton()
+        plain.personName = "Noah Brandt"
+        plain.show(.followBack, animated: false)
+        #expect(plain.content.title == "Follow back", "the button lost its Follow back")
+        #expect(plain.accessibilityLabel == "Follow Noah Brandt back")
 
         let line = AuthorFollowButton(wording: .follow)
         line.personName = "Noah Brandt"

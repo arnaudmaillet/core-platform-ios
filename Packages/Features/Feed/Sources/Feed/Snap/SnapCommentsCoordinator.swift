@@ -52,11 +52,11 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
     func isTextPage(_ id: PostID?) -> Bool
     func markPostUnavailable(_ id: PostID, recording: Bool)
     func applyRailSlot(to panel: UIViewController?, hostedByPage: Bool)
-    func applyTextPageCard(to content: UIViewController?, for id: PostID)
+    func applyCaptionCard(to content: UIViewController?, for id: PostID)
     /// The engaged bar for a settled page that stands in (#2855): the sort,
     /// unbound, when the page will have one.
     func wearStandInChrome(sortAvailable: Bool)
-    func textCaptionCard(for id: PostID) -> TextPageCaptionCard?
+    func captionCard(for id: PostID) -> TextPageCaptionCard
     /// The text page's toolbar follows `detail`, the page `id`'s panel (#2844).
     func followTextPageToolbar(of detail: PostDetailViewController?, for id: PostID)
     func observeCommentCount(of detail: PostDetailViewController?)
@@ -177,6 +177,7 @@ final class SnapCommentsCoordinator {
               let cell = host.collectionView.cellForItem(at: indexPath) as? SnapFeedCell,
               let content = takeCommentsSheetWarm(for: id) ?? host.makeCommentsPanelContent?(id)
         else { return }
+        landingSheet?.content.routeOnceClosed = nil
         let handover = landingSheet?.handOverLanding()
         let detail = content as? PostDetailViewController
         // The panel learns here that its post turned out unavailable (#1409),
@@ -184,6 +185,9 @@ final class SnapCommentsCoordinator {
         detail?.onPostUnavailable = { [weak self] id in self?.host.markPostUnavailable(id, recording: true) }
         if let detail {
             SnapCommentsSheetViewController.prepare(detail, commentCount: host.modelsByID[id]?.cardMetrics?.comments)
+            // Bound to the page as it stands now: a warm one was dressed as
+            // it was built.
+            dressCommentsSheetPanel(detail, for: id)
         }
         // ⚠️ AFTER THE HANDOVER: a turned-around session ends inside
         // `handOverLanding`, and its end releases the sheet's hold — taken
@@ -202,6 +206,7 @@ final class SnapCommentsCoordinator {
             } }
         ) { [weak self] in
             guard let self else { return }
+            let route = commentsSheet?.content.routeOnceClosed
             commentsSheet = nil
             host.pagerScrollLock.release(.sheet)
             // Reopening is as cheap as opening — warmed once the screen is
@@ -209,6 +214,7 @@ final class SnapCommentsCoordinator {
             // there held the first frames of whatever the finger did next
             // (#2116).
             scheduleIdleCommentsWarm()
+            route?()
         }
         commentsSheet = session
         host.refreshWalletBadge()
@@ -235,6 +241,7 @@ final class SnapCommentsCoordinator {
         (content as? PostDetailViewController)?.onPostUnavailable = { [weak self] id in
             self?.host.markPostUnavailable(id, recording: true)
         }
+        dressCommentsSheetPanel(content, for: id)
         content.loadViewIfNeeded()
         commentsSheetWarm = (id, content)
     }
@@ -848,7 +855,7 @@ final class SnapCommentsCoordinator {
 
         let panel = (host.makeRestingCommentsPanelContent ?? makeCommentsPanelContent)(id)
         host.applyRailSlot(to: panel, hostedByPage: false)
-        host.applyTextPageCard(to: panel, for: id)
+        host.applyCaptionCard(to: panel, for: id)
         // Transparent, so the lent ground is still what is on screen — and so a
         // flight that clears both floors is not lidded by this.
         panel.view.backgroundColor = .clear

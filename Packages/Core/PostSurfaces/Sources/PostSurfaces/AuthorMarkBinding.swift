@@ -8,7 +8,7 @@ import ThreadKit
 import UIKit
 
 /// Something that draws the friends mark after an author's name (#2603):
-/// the bar's pill (#1972), a text page's caption row and a list card's
+/// the bar's pill (#1972) and a post card's
 /// author band (#2300). Every author name a surface shows is one of these,
 /// bound by `AuthorMarkBinding` (`TextPostAuthorMarkTests`' guard).
 @MainActor
@@ -20,8 +20,8 @@ public protocol AuthorMarkDrawing: AnyObject {
     var drawsAuthorMarkOnScreen: Bool { get }
 }
 
-/// Something that also draws the author's Follow beside its name: a list
-/// row's author band and a text page's caption row (#2419), from the same
+/// Something that also draws the author's Follow beside its name: a post
+/// card's author band (#2419), from the same
 /// answer as the mark, so the two never disagree.
 @MainActor
 public protocol AuthorFollowDrawing: AuthorMarkDrawing {
@@ -162,21 +162,6 @@ final public class AuthorMarkBinding {
         let author: ProfileID
         let offersFollow: Bool
     }
-}
-
-/// A text page's author face (#2300) and its Follow left of the ♥ count
-/// (#2419): its caption's row, as the screen's binding draws it — bound at
-/// configure, redrawn on every answer.
-extension CaptionBubbleCell: AuthorFollowDrawing {
-    public func drawAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
-        setAuthorMark(mark, animated: animated)
-    }
-
-    public func drawAuthorFollow(_ offer: AuthorFollowOffer, animated: Bool) {
-        setAuthorFollowOffer(offer, animated: animated)
-    }
-
-    public var drawsAuthorMarkOnScreen: Bool { window != nil }
 }
 
 /// A list card's author band (#2300): the flat rows and a shelf's text card,

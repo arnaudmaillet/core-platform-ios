@@ -63,9 +63,7 @@ public final class CommentRowView: UIView {
 
     /// Exposed for layout tests: the leading inset a reply row applies.
     public static var replyIndent: CGFloat { replyIndent(for: nil) }
-    /// The avatar column, shared with the caption bubble row so the two
-    /// align to the point — that alignment is what makes the caption read
-    /// as the thread's first message.
+    /// The avatar column.
     public static var avatarSize: CGFloat { avatarSize(for: nil) }
     public static var avatarGap: CGFloat { Metrics.avatarGap }
 
@@ -78,17 +76,6 @@ public final class CommentRowView: UIView {
     /// the loading ladder — which cancels and identity-guards a recycled
     /// row's late picture by itself.
     let avatarView: AvatarView
-    /// Whether this is a post's caption row (#2300): its header's name is the
-    /// post's author's and wears the friends mark its host binds (#2603).
-    /// A comment's row wears none: commenters stay bare, as on a media post.
-    private let marksAuthor: Bool
-    /// The caption face's tap — a person beside content (#2145). Nil on a
-    /// comment's row, whose avatar keeps its own tap.
-    private let captionOpening: PersonOpening?
-    /// The caption row's Follow (#2419, the owner 2026-11-28): on the name
-    /// line, left of the ♥ count, at the line's own height. Nil on a comment's
-    /// row. See `CommentRowView+AuthorFollow.swift`.
-    let authorFollowButton: AuthorFollowButton?
     /// Whether this row is a reply — kept so a Dynamic Type change can restate
     /// the indent, which is sized from the same type as the avatar.
     var isReplyRow = false
@@ -97,13 +84,8 @@ public final class CommentRowView: UIView {
     /// The reply indent, restated per configure — a reused row can switch
     /// depth between a top-level comment and a reply.
     private var rowLeading: NSLayoutConstraint?
-    /// The row's own two comment-only interactions, held so a caption can take
-    /// them off and a recycled row can put them back.
-    private var rowTapRecognizer: UITapGestureRecognizer?
-    private var contextMenu: UIContextMenuInteraction?
-    /// The name · time line. On a caption row the name carries the friends
-    /// mark, the time after it (`FriendsNameLabel.setName(_:suffix:)`).
-    private let headerLabel = FriendsNameLabel()
+    /// The name · time line.
+    private let headerLabel = UILabel()
     /// Emotes in a comment animate in place (`EmoteLabel` marks plain
     /// `text` on the way in).
     private let bodyLabel = EmoteLabel()
@@ -115,11 +97,8 @@ public final class CommentRowView: UIView {
     /// under the rail.
     private let likeButton = UIButton(configuration: .plain())
 
-    /// Avatar tapped — push the author's profile. On the caption's face it
-    /// is `PersonOpening`'s tap (#2145, #2594).
-    public var onAvatarTap: (() -> Void)? {
-        didSet { captionOpening?.open = onAvatarTap }
-    }
+    /// Avatar tapped — push the author's profile.
+    public var onAvatarTap: (() -> Void)?
     /// The header's ♥ tapped. Like state is the HOST's affair (session-
     /// local optimistic toggle — the bookmark posture; comment.v1 carries
     /// no like API yet).
@@ -145,14 +124,8 @@ public final class CommentRowView: UIView {
     /// belongs to the stream there, which lifts the pressed row itself
     /// (`ThreadRowContextMenu`), so a row-level interaction would only compete
     /// with it.
-    ///
-    /// `marksAuthor: true` is `CaptionBubbleCell`'s row (#2300): the post's
-    /// author's name, wearing the friends mark its host binds (#2603).
-    public init(installsContextMenu: Bool = true, marksAuthor: Bool = false) {
-        self.marksAuthor = marksAuthor
+    public init(installsContextMenu: Bool = true) {
         avatarView = AvatarView(diameter: CommentRowView.avatarSize, size: .avatar)
-        captionOpening = marksAuthor ? PersonOpening(on: avatarView) : nil
-        authorFollowButton = marksAuthor ? AuthorFollowButton(size: .compact) : nil
         super.init(frame: .zero)
         buildLayout()
         // The disc and the reply indent are sized from the type, so they are
@@ -161,27 +134,15 @@ public final class CommentRowView: UIView {
             row.refreshTypeDrivenGeometry()
         }
 
-        // The avatar's tap outranks the row's (the deepest view wins). The
-        // caption's face has the contract's tap and hold instead.
+        // The avatar's tap outranks the row's (the deepest view wins).
         avatarView.isUserInteractionEnabled = true
-        if !marksAuthor {
-            avatarView.addGestureRecognizer(
-                UITapGestureRecognizer(target: self, action: #selector(avatarTapped))
-            )
-        }
+        avatarView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(avatarTapped)))
         // The row's tap is FILTERED (see the gesture delegate): the avatar
         // and any control (the like button) keep their own actions.
         let rowTap = UITapGestureRecognizer(target: self, action: #selector(rowTapped))
         rowTap.delegate = self
         addGestureRecognizer(rowTap)
-        rowTapRecognizer = rowTap
-        // Held, because a caption row takes them away and a recycled row puts
-        // them back — see `configureAsPostCaption`.
-        if installsContextMenu {
-            let menu = UIContextMenuInteraction(delegate: self)
-            contextMenu = menu
-            addInteraction(menu)
-        }
+        if installsContextMenu { addInteraction(UIContextMenuInteraction(delegate: self)) }
     }
 
     /// The body's label — what Select Text lays its overlay over.
@@ -189,8 +150,7 @@ public final class CommentRowView: UIView {
 
     /// The text column: the header, then the body.
     private var textStack: UIStackView?
-    /// What stands between the header and the body (#2207): a voice post's
-    /// voice, the caption's own words under it.
+    /// What stands between the header and the body (#2207).
     public private(set) var bodyAccessory: UIView?
 
     /// Puts `view` under the header, above the body — nil takes it away.
@@ -206,46 +166,10 @@ public final class CommentRowView: UIView {
         bodyLabel.isHidden = bodyLabel.text?.isEmpty ?? true
     }
 
-    /// What stands under the body (#2216): a channel showcase's card, the
-    /// author's words above it.
-    public private(set) var bodyFooter: UIView?
-
-    /// Puts `view` under the body — nil takes it away.
-    public func setBodyFooter(_ view: UIView?) {
-        guard view !== bodyFooter else { return }
-        bodyFooter?.removeFromSuperview()
-        bodyFooter = view
-        guard let view, let textStack else { return }
-        textStack.addArrangedSubview(view)
-        textStack.setCustomSpacing(Spacing.sm, after: bodyLabel)
-    }
     /// The name · time line, for what sits beside the time (#725).
     public var headerTextLabel: UILabel { headerLabel }
     /// The avatar's picture on show, nil while the monogram shows. Tests.
     public var debugAvatarImage: UIImage? { avatarView.shownPicture }
-
-    // MARK: - The post's author's mark (#2300, #2603)
-
-    /// The friends mark after the caption's name — `.none` on a comment's
-    /// row, which wears none.
-    public var authorMark: PersonRelationMark { marksAuthor ? headerLabel.mark : .none }
-
-    /// Draws `mark` after the caption's name, as the host's binding draws
-    /// it. A comment's row has no mark to wear.
-    public func setAuthorMark(_ mark: PersonRelationMark, animated: Bool) {
-        guard marksAuthor else { return }
-        headerLabel.setMark(mark, animated: animated)
-    }
-
-    #if DEBUG
-    /// The name · time line, with the caption's mark. Tests.
-    public var debugHeaderLabel: FriendsNameLabel { headerLabel }
-    /// Whether anything is drawn on the face — a badge, a mask: never
-    /// (#2603). Tests.
-    public var debugFaceIsMarked: Bool { avatarView.layer.mask != nil }
-    /// The caption face's tap, nil on a comment's row. Tests.
-    public var debugCaptionOpening: PersonOpening? { captionOpening }
-    #endif
 
     // MARK: - Variant and effect (#920)
 
@@ -258,8 +182,7 @@ public final class CommentRowView: UIView {
         /// and a control that does nothing is worse than none); it rises in
         /// from the composer.
         case message
-        /// A post's comment, and the caption row: the trailing ♥; it bounces
-        /// in.
+        /// A post's comment: the trailing ♥; it bounces in.
         case comment
 
         public var showsLikeControl: Bool { self == .comment }
@@ -352,104 +275,15 @@ public final class CommentRowView: UIView {
         rowLeading?.constant = rowInset(for: traitCollection)
     }
 
-    /// Points the row at the POST — the thread's first message.
-    ///
-    /// ⚠️ THE SAME VIEW, not a twin. The caption used to be its own component
-    /// (a Liquid Glass bubble, then a flat card) and its own geometry, and the
-    /// whole job of that geometry was to line up with this row: same avatar
-    /// column, same header line, same body inset. Two objects kept in step by
-    /// hand drift the first time either is touched, so there is one now.
-    ///
-    /// What it does NOT inherit is a comment's affordances. A caption is not
-    /// something to reply to, block or report, and its counter is not a control
-    /// — the post's like lives on the toolbar, and two places to like one post
-    /// is one too many. Everything a comment can do is switched off here rather
-    /// than left wired to a nil handler, so a stray tap cannot find it.
-    public func configureAsPostCaption(
-        authorName: String,
-        timestamp: String,
-        caption: String,
-        monogram: String,
-        avatarURL: URL?,
-        avatarFrameID: String? = nil,
-        likeCount: Int64?,
-        imagePipeline: ImagePipeline?
-    ) {
-        bodyLabel.textColor = .label
-        liveHeader = nil
-        // The name gives way, never the time or the mark after it (#2603).
-        headerLabel.setName(authorName, suffix: timestamp.isEmpty ? nil : " · \(timestamp)")
-        authorFollowButton?.personName = authorName
-        bodyLabel.text = caption
-        // A voice post's caption may be its voice alone (#2207): no empty
-        // line under it.
-        bodyLabel.isHidden = caption.isEmpty && (bodyAccessory != nil || bodyFooter != nil)
-        avatarView.setMonogram(monogram)
-        isReplyRow = false
-        refreshTypeDrivenGeometry()
-        setCaptionLikeCount(likeCount)
-        becomeCaption()
-        loadAvatar(avatarURL, for: nil, using: imagePipeline)
-        // The post author's frame (#943) — never a recycled comment's.
-        avatarView.frameID = avatarFrameID
-    }
-
-    /// The counter as a READING: the heart is quiet, the number is the post's,
-    /// and an unknown count draws nothing at all rather than a nought.
-    private func setCaptionLikeCount(_ count: Int64?) {
-        var config = likeButton.configuration
-        config?.image = UIImage.symbol(
-            named: AppSymbol.like.rawValue,
-            configuration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
-        )
-        config?.baseForegroundColor = .secondaryLabel
-        if let count {
-            var title = AttributedString(CountFormatter.compactString(for: Int(count)))
-            title.font = UIFont.appFont(forTextStyle: .caption1)
-            config?.attributedTitle = title
-        } else {
-            config?.attributedTitle = nil
-        }
-        likeButton.configuration = config
-    }
-
-    /// Switches off everything that belongs to a comment and not to a post.
-    /// Idempotent: a recycled row re-runs it, and `prepareForReuse` undoes it.
-    private func becomeCaption() {
-        isCaption = true
-        likeButton.isUserInteractionEnabled = false
-        rowTapRecognizer?.isEnabled = false
-        if let menu = contextMenu { removeInteraction(menu) }
-    }
-
-    /// Whether this row is standing in for the post rather than a comment.
-    private var isCaption = false
     var liveHeader: (name: String, isHeld: Bool, age: Date)?
 
     /// Cell recycling: drop the in-flight fetch, the picture, and the
     /// identity it belonged to. Called from `CommentCell.prepareForReuse`.
     public func prepareForReuse() {
         avatarView.reset()
-        // The previous post's author's mark never rides a recycled row: the
-        // host binds the next one (#2300).
-        headerLabel.setMark(.none, animated: false)
-        resetAuthorFollow()
         setBodyAccessory(nil)
-        setBodyFooter(nil)
         // A voice it played stops, unless shown elsewhere on screen (#2309).
         showAttachment(nil, body: "", authorName: "", commentID: "")
-        // ⚠️ BACK TO A COMMENT. A row that stood in for a caption has its reply
-        // tap, its menu and its like control switched off, and a recycled cell
-        // that inherited that would be a comment nobody could interact with —
-        // the tile-cell lesson applied to a row.
-        if isCaption {
-            isCaption = false
-            likeButton.isUserInteractionEnabled = true
-            rowTapRecognizer?.isEnabled = true
-            if let contextMenu, !interactions.contains(where: { $0 === contextMenu }) {
-                addInteraction(contextMenu)
-            }
-        }
         onAvatarTap = nil
         onLikeTap = nil
         onReply = nil
@@ -1077,8 +911,8 @@ public final class CommentRowView: UIView {
         bodyLabel.adjustsFontForContentSizeCategory = true
         bodyLabel.textColor = .label
         bodyLabel.numberOfLines = 0
-        // `@handle`s and `#tag`s stand out (#524): comments, replies, chat
-        // messages and a text post's caption all draw here.
+        // `@handle`s and `#tag`s stand out (#524): comments, replies and
+        // chat messages all draw here.
         bodyLabel.textEntityStyle = .link
         bodyLabel.opensTextEntities = true
 
@@ -1101,14 +935,8 @@ public final class CommentRowView: UIView {
         headerLabel.setContentCompressionResistancePriority(UILayoutPriority(749), for: .horizontal)
         likeButton.setContentHuggingPriority(.required, for: .horizontal)
         likeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        // A caption's Follow stands left of the ♥ count (#2419).
-        let headerViews: [UIView?] = [headerLabel, authorFollowButton, likeButton]
-        let headerRow = UIStackView(arrangedSubviews: headerViews.compactMap { $0 })
+        let headerRow = UIStackView(arrangedSubviews: [headerLabel, likeButton])
         self.headerRow = headerRow
-        // ⚠️ AS TALL AS THE NAME, NEVER TALLER: the line keeps its height
-        // while the Follow shows, confirms and folds, so the caption's body
-        // under it never moves.
-        authorFollowButton?.heightAnchor.constraint(equalTo: headerLabel.heightAnchor).isActive = true
         headerRow.axis = .horizontal
         headerRow.alignment = .center
         headerRow.spacing = Spacing.sm
@@ -1191,8 +1019,7 @@ public final class CommentCell: UICollectionViewCell {
 
 extension UICollectionViewCell {
     /// A comment row measured at the width the layout is going to give it,
-    /// laid out there first — the caption cell's fix (`CaptionBubbleCell`),
-    /// for the comments: a reused cell asked its height is measured against
+    /// laid out there first: a reused cell asked its height is measured against
     /// the width it last carried, and a multi-line body measured too wide
     /// keeps a one-line height, its end cut by an ellipsis (filmed on a tier
     /// coming in, #2042). Nil without a width to measure at.

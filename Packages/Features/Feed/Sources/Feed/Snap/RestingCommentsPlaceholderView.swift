@@ -37,10 +37,7 @@ import UIKit
 /// built once. It is removed once the real panel has been mounted over it.
 final class RestingCommentsPlaceholderView: UIView {
     private let stack = UIStackView()
-    /// The caption's row as the panel's is: its author's face wearing the
-    /// relation mark (#2300), so the swap to the real panel changes nothing.
-    private let caption = CommentRowView(installsContextMenu: false, marksAuthor: true)
-    /// The post's card on a text page (#2704), in place of the caption row.
+    /// The post's card (#2704).
     private var card: (cell: TextPageCardCell, height: NSLayoutConstraint, width: CGFloat)?
     /// The text page's room under the stream: the card's cap is half of it.
     private let streamBottom: CGFloat
@@ -67,7 +64,7 @@ final class RestingCommentsPlaceholderView: UIView {
         var embed: PostEmbed?
         /// The page's binding of its card (`TextPageCaptionCard.bind`).
         var bind: ((PostGridListRowCell) -> Void)?
-        var streamBottom: CGFloat
+        var streamBottom: CGFloat = 0
         /// The post as the source holds it, projected as the panel's card
         /// projects it (`GalleryPost(entry:)`): its handle and its
         /// date. Nil: the seed, as the panel draws it before its post lands.
@@ -79,7 +76,7 @@ final class RestingCommentsPlaceholderView: UIView {
 
     init(
         model: FeedItemDisplayModel, imagePipeline: ImagePipeline, safeAreaTop: CGFloat,
-        heldComments: [CommentEntry] = [], authorMark: PersonRelationMark = .none, textCard: TextCard? = nil
+        heldComments: [CommentEntry] = [], textCard: TextCard = TextCard()
     ) {
         knownComments = model.cardMetrics?.comments
         let now = Date()
@@ -87,7 +84,7 @@ final class RestingCommentsPlaceholderView: UIView {
         held = CommentThreadPresentation.items(from: models, expanded: [])
         heldTopLevel = models.filter { !$0.isReply }.count
         self.imagePipeline = imagePipeline
-        streamBottom = textCard?.streamBottom ?? 0
+        streamBottom = textCard.streamBottom
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         clipsToBounds = true
@@ -107,22 +104,7 @@ final class RestingCommentsPlaceholderView: UIView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
         ])
 
-        if let textCard {
-            installCard(model: model, textCard: textCard)
-        } else if let text = model.caption, !text.isEmpty {
-            caption.configureAsPostCaption(
-                authorName: model.authorName,
-                timestamp: model.timestampText,
-                caption: text,
-                monogram: CommentsInputBar.monogram(model.authorName),
-                avatarURL: model.avatarURL,
-                likeCount: model.cardMetrics?.reactions ?? model.likeCount,
-                imagePipeline: imagePipeline
-            )
-            // What the screen's binding knows of the author now (#2300).
-            caption.setAuthorMark(authorMark, animated: false)
-            stack.addArrangedSubview(Self.gapped(caption))
-        }
+        installCard(model: model, textCard: textCard)
     }
 
     @available(*, unavailable)
@@ -133,7 +115,8 @@ final class RestingCommentsPlaceholderView: UIView {
     private func installCard(model: FeedItemDisplayModel, textCard: TextCard) {
         var post = textCard.post ?? GalleryPost(
             id: model.id, kind: .text, isRepost: false, thumbnailURL: nil, caption: model.caption ?? "",
-            publishedAtMS: 0, authorName: model.authorName, authorHandle: model.authorHandle,
+            publishedAtMS: model.publishedAt.map { Int64($0.timeIntervalSince1970 * 1000) } ?? 0,
+            authorID: model.authorID, authorName: model.authorName, authorHandle: model.authorHandle,
             authorAvatarURL: model.avatarURL
         )
         if textCard.post == nil {
@@ -149,9 +132,9 @@ final class RestingCommentsPlaceholderView: UIView {
         cell.isUserInteractionEnabled = false
         cell.configure(with: post, imagePipeline: imagePipeline, fold: TextPageCardCell.Fold(limit: 0, unfolded: false) {})
         textCard.bind?(cell.card)
-        // The seed's date, as the panel's seed draws it — after the binding,
-        // which draws the band again. A held post carries its own.
-        if textCard.post == nil { cell.card.overrideAgeText(model.timestampText) }
+        // A seed with no date says its age as given — after the binding, which
+        // draws the band again.
+        if post.publishedAtMS == 0 { cell.card.overrideAgeText(model.timestampText) }
         // In a plain row: a stack view would take the cell's autoresizing,
         // which UIKit refuses a collection view cell.
         let row = UIView()
@@ -186,7 +169,7 @@ final class RestingCommentsPlaceholderView: UIView {
     #if DEBUG
     /// The post the card draws. Tests.
     private(set) var debugCardPost: GalleryPost?
-    /// The card standing in for the post, when it is a text page's.
+    /// The height of the card standing in for the post.
     var debugCardHeight: CGFloat? { card?.height.constant }
     /// The comment bones standing in — what a test reads.
     var debugBoneCount: Int { rows.count }

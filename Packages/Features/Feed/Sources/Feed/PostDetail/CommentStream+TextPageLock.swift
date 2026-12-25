@@ -17,12 +17,11 @@ extension CommentStream {
         pageDrive = nil
         lockedHold = nil
         landsOnThread = nil
-        let appended = extraThreads > 0
         extraThreads = 0
         guard hasAppliedStream else { return }
         // `applyStream` reconfigures the card itself: passing it again would
         // list `.caption` twice, and UIKit aborts on a duplicate identifier.
-        if appended || drawsCaptionCard { applyStream(animated: false) }
+        applyStream(animated: false)
         scrollToStart(animated: false)
     }
 
@@ -123,18 +122,38 @@ extension CommentStream {
     #endif
 }
 
-// MARK: - The post, capped at half the page (#2844)
+// MARK: - The post, capped at half its comments' room (#2844, #3174)
 
 extension CommentStream {
-    /// The card's fold on a text page in its feed (`TextPagePostCap`): half
-    /// the room between the bar and the toolbar, unfolded once the reader
-    /// tapped "… See more". Nil elsewhere: the post whole.
+    /// The card's fold (`TextPagePostCap`): half the room its comments have,
+    /// unfolded once the reader tapped "… See more". On a text page in its
+    /// feed, the room between the bar and the toolbar; in the comments sheet,
+    /// the one Popular's cut is measured in, which the sheet keeps when it
+    /// grows (`cutRoom`) — so a post never folds or unfolds by itself. Nil
+    /// for a text post just published: whole.
     var captionFold: TextPageCardCell.Fold? {
-        guard readsFromToolbar else { return nil }
-        let limit = availableStreamHeight / 2
-        guard limit > 0 else { return nil }
-        let unfolded = host.textPage.lock.unfoldsPost
-        return TextPageCardCell.Fold(limit: limit, unfolded: unfolded) { [weak self] in self?.unfoldPost() }
+        let room: CGFloat
+        let unfolded: Bool
+        if readsFromToolbar {
+            room = availableStreamHeight
+            unfolded = host.textPage.lock.unfoldsPost
+        } else if host.cutsStreamsToRoom {
+            room = cutRoom
+            unfolded = host.unfoldsSheetPost
+        } else {
+            return nil
+        }
+        guard room > 0 else { return nil }
+        return TextPageCardCell.Fold(limit: room / 2, unfolded: unfolded) { [weak self] in self?.unfoldPost() }
+    }
+
+    /// The card drawn before its room was known, or in another one, folded
+    /// again in this one: asked with `refitCut`, on every layout pass. A text
+    /// page has its room before its rows.
+    func refitCaptionFold() {
+        guard !readsFromToolbar, host.cutsStreamsToRoom, hasAppliedStream, let fold = captionFold else { return }
+        if let applied = appliedCaptionFold, abs(applied.limit - fold.limit) < 0.5 { return }
+        reconfigureCaption()
     }
 
     /// What the caption row's measure depends on past its words: the fold's
@@ -145,10 +164,12 @@ extension CommentStream {
         return "\u{1}fold\(Int(fold.limit))"
     }
 
-    /// The caption row's height when it is the card (#2704), its words capped
-    /// as the page opens; nil when the row is the caption's bubble.
-    func captionCardRowHeight(width: CGFloat) -> CGFloat? {
-        guard drawsCaptionCard, let drawn = captionCardPost() else { return nil }
+    /// The caption row's height at `width`, its words capped as the page
+    /// opens, or 0 when this stream has no post yet (a draft). Sized through
+    /// the real cell so the answer cannot drift from what the layout will
+    /// produce.
+    func captionRowHeight(width: CGFloat) -> CGFloat {
+        guard width > 0, let drawn = captionCardPost() else { return 0 }
         let cell = cardSizingCell
         var fold = captionFold
         fold?.unfolded = false
@@ -156,8 +177,10 @@ extension CommentStream {
         return cell.height(atWidth: width)
     }
 
-    /// "… See more" tapped: the post unfolds in place, and the list unlocks.
+    /// "… See more" tapped: the post unfolds in place, and a text page's list
+    /// unlocks.
     private func unfoldPost() {
+        host.unfoldsSheetPost = true
         host.textPage.unlock(.seeMore)
         // The row grows where it stands: its self-sizing asked again.
         collectionView.performBatchUpdates(nil)

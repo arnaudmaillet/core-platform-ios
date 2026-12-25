@@ -111,7 +111,16 @@ final class RouteResolver: Router {
         animated: Bool = true
     ) {
         guard let navigation = navigator.activeNavigationController else {
-            repeatProfiles.stoppedWaiting(destination)
+            // A sheet with no stack of its own (#3174): it leaves first, so
+            // the destination lands where the viewer is.
+            guard let sheet = navigator.frontmostScreen as? any RouteYieldingScreen else {
+                repeatProfiles.stoppedWaiting(destination)
+                return
+            }
+            sheet.yield { [weak self, weak navigator] in
+                guard let self, let navigator else { return }
+                push(destination, using: navigator, animated: animated)
+            }
             return
         }
         // A route arriving while a transition runs (a deep link during a hero
@@ -170,7 +179,7 @@ final class RouteResolver: Router {
         // Checked here so every origin — a profile's button, a share sheet, a
         // deep link — is covered by one rule.
         if let action = route.gatedAction,
-           let source = navigator.activeNavigationController,
+           let source = navigator.activeNavigationController ?? navigator.frontmostScreen,
            let gate = MemberGates.gate(from: source), !gate.isMember {
             Task { [weak self] in
                 guard await gate.requireMember(for: action) else { return }
@@ -435,16 +444,17 @@ extension RouteResolver {
     /// dismissal is dropped by UIKit, and the showcase's route follows the
     /// creation sheet's close and the thread's push (#2216).
     private func presentWhenAtRest(_ screen: UIViewController, using navigator: AppNavigating, attempts: Int = 0) {
-        guard let navigation = navigator.activeNavigationController else { return }
+        let navigation = navigator.activeNavigationController
         // A push or a pop on the stack: once it lands.
-        guard navigation.transitionCoordinator == nil else {
+        if let navigation, navigation.transitionCoordinator != nil {
             navigation.whenAtRest { [weak self, weak navigator] in
                 guard let self, let navigator else { return }
                 presentWhenAtRest(screen, using: navigator, attempts: attempts)
             }
             return
         }
-        var presenter: UIViewController = navigation
+        // A sheet with no stack presents too: it is still there afterwards.
+        guard var presenter = navigation ?? navigator.frontmostScreen else { return }
         while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
             presenter = presented
         }
