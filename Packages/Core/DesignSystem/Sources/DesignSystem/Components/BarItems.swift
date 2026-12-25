@@ -479,6 +479,7 @@ public final class StretchedBarLabel: UIView {
             guard newValue != label.text else { return }
             label.text = newValue
             label.isHidden = newValue.isEmpty
+            applyMargins()
             accessibilityLabel = newValue
             invalidateIntrinsicContentSize()
         }
@@ -540,8 +541,28 @@ public final class StretchedBarLabel: UIView {
     var minimumWidth: CGFloat = 0 {
         didSet {
             guard minimumWidth != oldValue else { return }
+            applyMargins()
             invalidateIntrinsicContentSize()
         }
+    }
+
+    /// The word's margins on each side. ⚠️ A GLYPH ALONE HAS NONE (#3156): in
+    /// its round bubble they left it 16 pt of the 19 it needs, and it was
+    /// drawn squeezed.
+    private lazy var margins: [NSLayoutConstraint] = {
+        let margins = [
+            content.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: Spacing.md),
+            content.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Spacing.md),
+        ]
+        margins.forEach { $0.priority = .init(999) }
+        return margins
+    }()
+
+    /// Its glyph (or its loader) alone, in a round bubble (`minimumWidth`).
+    private var isGlyphAlone: Bool { label.isHidden && minimumWidth > 0 }
+
+    private func applyMargins() {
+        margins.forEach { $0.isActive = !isGlyphAlone }
     }
 
     /// Its words lead, as a field's (`BarItems.field`), instead of standing
@@ -602,6 +623,10 @@ public final class StretchedBarLabel: UIView {
         glyph.tintColor = ink
         glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: textStyle, scale: .medium)
         glyph.setContentHuggingPriority(.required, for: .horizontal)
+        // Never distorted, whatever room it is given (#3156): it keeps its
+        // width before the margins do, and its picture is not stretched.
+        glyph.setContentCompressionResistancePriority(.required, for: .horizontal)
+        glyph.contentMode = .center
         content.axis = .horizontal
         content.alignment = .center
         content.spacing = Spacing.sm
@@ -610,16 +635,8 @@ public final class StretchedBarLabel: UIView {
         content.addArrangedSubview(label)
         content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(content)
-        // The word's margins, which a glyph alone in a round bubble gives up
-        // (`intrinsicContentSize`).
-        let margins = [
-            content.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: Spacing.md),
-            content.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Spacing.md),
-        ]
-        margins.forEach { $0.priority = .init(999) }
-        NSLayoutConstraint.activate(
-            [centred, content.centerYAnchor.constraint(equalTo: centerYAnchor)] + margins
-        )
+        NSLayoutConstraint.activate([centred, content.centerYAnchor.constraint(equalTo: centerYAnchor)])
+        applyMargins()
         isAccessibilityElement = true
         accessibilityLabel = title
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
@@ -672,7 +689,7 @@ public final class StretchedBarLabel: UIView {
     override public var intrinsicContentSize: CGSize {
         let fitted = content.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         // A glyph alone takes its round bubble (`minimumWidth`), no margins.
-        let margins = label.isHidden && minimumWidth > 0 ? 0 : 2 * Spacing.md
+        let margins = isGlyphAlone ? 0 : 2 * Spacing.md
         let width = max(ceil(fitted.width) + margins, minimumWidth)
         return CGSize(width: min(width, maximumWidth ?? width), height: UIView.noIntrinsicMetric)
     }
@@ -702,5 +719,12 @@ public final class StretchedBarLabel: UIView {
     public var debugIsLoading: Bool { loader?.isAnimating ?? false }
     /// Where the word stands in it, for tests.
     var debugWordFrame: CGRect { label.convert(label.bounds, to: self) }
+    /// Where the glyph is drawn in it, and the size it has on its own, for
+    /// tests.
+    var debugGlyphFrame: CGRect { glyph.convert(glyph.bounds, to: self) }
+    var debugGlyphNaturalSize: CGSize {
+        glyph.frame(forAlignmentRect: CGRect(origin: .zero, size: glyph.intrinsicContentSize)).size
+    }
+    var debugLoaderSize: CGSize? { loader?.bounds.size }
     #endif
 }
