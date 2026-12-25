@@ -303,7 +303,7 @@ extension VideoPlaybackController {
                 entry.player.seek(to: anchor, toleranceBefore: .zero, toleranceAfter: .zero)
             }
         }
-        entry.player.play()
+        run(entry.player)
         VideoProducerLog.emit("RETURN RESUME \(VideoProducerLog.name(entry.player)) -> \(view.debugProducerName)")
         return true
     }
@@ -315,7 +315,7 @@ extension VideoPlaybackController {
         guard let entry = returnPlaybacks.first(where: { $0.key == key })
         else { return }
         pausedAnchors[ObjectIdentifier(entry.player)] = entry.player.currentTime()
-        entry.player.pause()
+        forgetAway(entry.player); entry.player.pause()
     }
 
     /// Releases the player parked for this clip, if any, and cancels a park

@@ -11,6 +11,7 @@ import Testing
 struct VoiceTapSpamTests {
     let center = NotificationCenter()
     let focus = AudioFocus.forTests()
+    let activity = AppActivity()
     let defaults: UserDefaults = {
         let name = "voice-tap-spam-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -27,7 +28,7 @@ struct VoiceTapSpamTests {
             let engine = FakeEngine()
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus)
+        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus, activity: activity)
     }
 
     /// The bug: a tap while a resume waits on the session (`.loading`)
@@ -175,7 +176,9 @@ struct VoiceTapSpamTests {
 
         // Sent to the background.
         player.play("a", url: a)
-        player.pause(releaseAtOnce: true)
+        player.pause()
+        activity.move(to: .inactive)
+        activity.move(to: .background)
         #expect(!player.releasePending && session.activations.last?.0 == false)
     }
 }

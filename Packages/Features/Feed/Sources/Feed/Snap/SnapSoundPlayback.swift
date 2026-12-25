@@ -80,6 +80,10 @@ final class SnapSoundPlayback {
     /// The song holds for a voice or a take, and whether it was heard then.
     private var isSongHeldForVoice = false
     private var owesSong = false
+    /// Where the app stands (#3175), and whether the song was last asked with
+    /// the app active.
+    private var activity: AppActivity { videoPlayback?.activity ?? .shared }
+    private var songSawActive = true
     /// The app is in the foreground — or is not, but kept the screen as it
     /// was for Background Play or the floating window.
     private(set) var isForeground = true
@@ -102,6 +106,32 @@ final class SnapSoundPlayback {
         self.imagePipeline = imagePipeline
         self.soundState = soundState
         focus.follow(self) { [weak self] in self?.floorMoved($0) }
+        activity.follow(self) { [weak self] in self?.appMoved(from: $0, to: $1) }
+    }
+
+    // MARK: - The app leaves, and comes back (#3175)
+
+    /// As the app stops being active the song holds here, the clip in its pool
+    /// (`VideoPlaybackController+Away`): a hold, the page as it is.
+    ///
+    /// ⚠️ THE FULL STOP (`setForeground(false)`) IS THE REAL BACKGROUND'S. It
+    /// takes the page down; at a glance it would come back from a poster.
+    private func appMoved(from: AppActivity.State, to state: AppActivity.State) {
+        switch state {
+        case .background: setForeground(false)
+        case .inactive:
+            if from == .background { setForeground(true) }
+            refreshSong()
+        case .active:
+            // ⚠️ THE FLOATING WINDOW IS CLOSED ONCE THE APP IS ACTIVE (#483).
+            // Asked as the app only enters the foreground (the app's icon
+            // tapped), the system kept the window up over the app, and the page
+            // showed its "playing in Picture in Picture" placeholder (the
+            // owner's device, 2026-11-06).
+            videoPlayback?.stopPictureInPicture()
+            refreshSong()
+        }
+        refreshCoverSpin()
     }
 
     // MARK: - A voice speaks, a take records (#3173)
@@ -197,6 +227,11 @@ final class SnapSoundPlayback {
             return
         }
         ownAudibleSurface = surface
+        if surface == nil {
+            videoPlayback.keepWhenAway(nil)
+        } else {
+            videoPlayback.keepWhenAway { [weak self] in self?.clipKeptInBackground }
+        }
         videoPlayback.setAudibleSurface(surface)
     }
 
@@ -263,7 +298,8 @@ final class SnapSoundPlayback {
             isSongHeld = false
             owesSong = false
         }
-        let voiceMoved = settleSongForVoice()
+        let voiceMoved = settleSongForVoice(), appMoved = songSawActive != activity.isActive
+        songSawActive = activity.isActive
         var song: URL?
         if let model = ownerModel, trackMayRun(model) {
             song = soundState.song(for: model)
@@ -284,7 +320,7 @@ final class SnapSoundPlayback {
             handedTrack = nil
             return
         }
-        songPlayer.play(song, fading: voiceMoved && !focus.isRecording)
+        songPlayer.play(song, fading: (voiceMoved || appMoved) && !focus.isRecording)
     }
 
     /// The floor taken or let go since the song was last asked: notes whether it
@@ -307,7 +343,7 @@ final class SnapSoundPlayback {
     /// has neither paused nor held it. The song's rule, and the muted
     /// record's (#1875).
     private func trackMayRun(_ model: FeedItemDisplayModel) -> Bool {
-        host.isOnScreen && isForeground && !isAudioYielded && !isSongHeld && !focus.holdsMedia
+        host.isOnScreen && isForeground && !isAudioYielded && !isSongHeld && !focus.holdsMedia && activity.isActive
             && model.id != songPausedFor && !host.unavailablePostIDs.contains(model.id)
     }
 
@@ -458,7 +494,7 @@ final class SnapSoundPlayback {
         // the clip came back from elsewhere (the owner's device, 2026-11-06).
         // The page keeps playing; the foreground takes over.
         if videoPlayback?.pictureInPictureClosedIntoApp == true { return }
-        guard !isPlayingInBackground, UIApplication.shared.applicationState == .background else { return }
+        guard !isPlayingInBackground, activity.state == .background else { return }
         isForeground = false
         host.refreshVisibility()
     }
@@ -498,16 +534,23 @@ final class SnapSoundPlayback {
         }
     }
 
+    /// The clip Background Play keeps, if the app left now: never paused first,
+    /// not for the instant of the swipe (#3175).
+    private var clipKeptInBackground: VideoRenderView? {
+        guard MediaPlaybackPolicy.playsInBackground, host.isOnScreen, !isAudioYielded,
+              let videoPlayback, videoPlayback.feedSound.isHeard, let surface = ownAudibleSurface,
+              surface === videoPlayback.currentAudibleSurface
+        else { return nil }
+        return surface
+    }
+
     /// Background Play (#483): keeps the clip this screen is being heard
     /// through playing off screen — only when the viewer turned it on, the
     /// feed is heard (the sound turned on, or a ringing phone: #1931, a phone
     /// on silent never hears it through the background), and this screen (not
     /// one under it) owns the sound.
     private func continueInBackground() -> Bool {
-        guard MediaPlaybackPolicy.playsInBackground, host.isOnScreen, !isAudioYielded,
-              let videoPlayback, videoPlayback.feedSound.isHeard, let surface = ownAudibleSurface,
-              surface === videoPlayback.currentAudibleSurface
-        else { return false }
+        guard let videoPlayback, let surface = clipKeptInBackground else { return false }
         let model = host.playbackOwner.flatMap {
             $0 < host.orderedIDs.count ? host.displayModel(for: host.orderedIDs[$0]) : nil
         }

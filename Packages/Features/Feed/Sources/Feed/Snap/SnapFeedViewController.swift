@@ -1357,26 +1357,7 @@ final class SnapFeedViewController: UIViewController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.isKeyboardOnScreen = false }
         })
-        appObservers.add(center.addObserver(
-            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.soundPlayback.setForeground(false) }
-        })
-        appObservers.add(center.addObserver(
-            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.soundPlayback.setForeground(true) }
-        })
-        // ⚠️ THE FLOATING WINDOW IS CLOSED ONCE THE APP IS ACTIVE (#483). Asked
-        // as the app only enters the foreground (the app's icon tapped), the
-        // system kept the window up over the app, and the page showed its
-        // "playing in Picture in Picture" placeholder (the owner's device,
-        // 2026-11-06).
-        appObservers.add(center.addObserver(
-            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.videoPlayback?.stopPictureInPicture() }
-        })
+        // The app leaving and coming back is the sound's (`SnapSoundPlayback`, #3175).
         // The sound turned on, or off by the silent switch (#1931), or the
         // switch moved while it follows the device (#483): Background Play and
         // Picture in Picture follow it.

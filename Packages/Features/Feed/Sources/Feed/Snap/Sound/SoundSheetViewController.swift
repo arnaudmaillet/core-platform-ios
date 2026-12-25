@@ -1599,8 +1599,9 @@ final class SoundSheetViewController: UIViewController {
 
     /// The track holds for a voice, and goes on after it (#3173).
     private lazy var trackHolds = SoundSheetTrackHolds(
-        focus: videoPlayback?.feedSound.focus ?? .shared, isPlaying: { [weak self] in self?.isPreviewing ?? false },
-        pause: { [weak self] in self?.stopPreview(fading: $0) }, play: { [weak self] in self?.startPreview(fading: true) }
+        focus: videoPlayback?.feedSound.focus ?? .shared, activity: videoPlayback?.activity ?? .shared,
+        isPlaying: { [weak self] in self?.isPreviewing ?? false }, pause: { [weak self] in self?.stopPreview(fading: $0) },
+        play: { [weak self] in self?.startPreview(fading: true) }, letGo: { [weak self] in self?.releaseTrack() }
     )
 
     private func startPreview(fading: Bool = false) {
@@ -1679,8 +1680,7 @@ final class SoundSheetViewController: UIViewController {
     /// The preview's player and its observers go with the sheet.
     private func tearDownPreview() {
         previewStart?.cancel(); previewStart = nil
-        previewLoop?.invalidate()
-        previewLoop = nil
+        previewLoop?.invalidate(); previewLoop = nil
         stopPreviewFeed()
         previewFraction = nil
         trackShown = false

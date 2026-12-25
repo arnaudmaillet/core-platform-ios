@@ -25,6 +25,7 @@ enum ThreadMediaViewer {
             let screen = AVPlayerViewController()
             let player = ThreadVideoPlayer(url: url)
             screen.player = player
+            screen.delegate = player
             screen.modalPresentationStyle = .fullScreen
             player.open()
             return screen

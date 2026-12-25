@@ -52,7 +52,7 @@ extension VideoPlaybackController {
 
     /// Whether `player`'s sound is this pool's to fade: heard, and not at a hero
     /// flight's level (#2926).
-    private func fades(_ player: AVPlayer) -> Bool {
+    func fades(_ player: AVPlayer) -> Bool {
         player === surfaceHeardPlayer && !player.isMuted && !heroLeases.governsSound(of: player)
     }
 
@@ -73,7 +73,7 @@ extension VideoPlaybackController {
         holding.fade.fade(to: 1, over: 0) { [weak self] _ in self?.applyHeardLevel() }
     }
 
-    private func applyHeardLevel() {
+    func applyHeardLevel() {
         guard !heroLeases.governsSound(of: surfaceHeardPlayer) else { return }
         surfaceHeardPlayer?.volume = heardLevel
     }
