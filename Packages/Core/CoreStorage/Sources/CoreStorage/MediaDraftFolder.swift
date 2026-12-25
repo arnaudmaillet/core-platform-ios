@@ -109,6 +109,7 @@ public struct MediaDraftPage: Sendable {
 ///      publish.json   the idempotency keys of a publish under way (#3107)
 ///      cover.jpg
 ///      media/         the captures and the songs, copied out of tmp
+///      prepared/      the videos a publish has made ready, while it waits (#3158)
 /// ```
 ///
 /// ⚠️ A FOLDER WITH NO SUMMARY IS NOT A DRAFT. Its writer died before it was
@@ -125,6 +126,7 @@ public struct MediaDraftFolder: Equatable, Sendable {
     public var id: String { url.lastPathComponent }
     public var coverURL: URL { url.appending(path: "cover.jpg", directoryHint: .notDirectory) }
     private var mediaURL: URL { url.appending(path: "media", directoryHint: .isDirectory) }
+    private var preparedURL: URL { url.appending(path: "prepared", directoryHint: .isDirectory) }
     private var contentURL: URL { url.appending(path: "post.json", directoryHint: .notDirectory) }
     private var publishURL: URL { url.appending(path: "publish.json", directoryHint: .notDirectory) }
     private var summaryURL: URL { url.appending(path: "summary.json", directoryHint: .notDirectory) }
@@ -132,6 +134,11 @@ public struct MediaDraftFolder: Equatable, Sendable {
     /// Where the file kept as `name` is, whether or not it is still there.
     public func file(named name: String) -> URL {
         mediaURL.appending(path: name, directoryHint: .notDirectory)
+    }
+
+    /// Where the video made ready as `name` is, whether or not it is there.
+    public func prepared(named name: String) -> URL {
+        preparedURL.appending(path: name, directoryHint: .notDirectory)
     }
 
     /// The name `file` is kept under, when it is one of this draft's own.
@@ -196,10 +203,31 @@ public struct MediaDraftFolder: Equatable, Sendable {
         }
     }
 
+    /// Moves a video made ready for the publish in, under `name`.
+    func keepPrepared(_ file: URL, as name: String) throws -> URL {
+        let manager = FileManager.default
+        try manager.createDirectory(at: preparedURL, withIntermediateDirectories: true)
+        let kept = prepared(named: name)
+        if manager.fileExists(atPath: kept.path) { try manager.removeItem(at: kept) }
+        try manager.moveItem(at: file, to: kept)
+        return kept
+    }
+
+    /// Lets go of every video made ready but `names`.
+    func keepOnlyPrepared(_ names: Set<String>) {
+        let manager = FileManager.default
+        guard !names.isEmpty else { return (try? manager.removeItem(at: preparedURL)) ?? () }
+        for name in (try? manager.contentsOfDirectory(atPath: preparedURL.path)) ?? [] where !names.contains(name) {
+            try? manager.removeItem(at: prepared(named: name))
+        }
+    }
+
     func byteCount() -> Int64 {
         let manager = FileManager.default
-        let media = (try? manager.contentsOfDirectory(at: mediaURL, includingPropertiesForKeys: nil)) ?? []
-        return (media + [coverURL]).reduce(0) { total, file in
+        let owned = [mediaURL, preparedURL].flatMap {
+            (try? manager.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? []
+        }
+        return (owned + [coverURL]).reduce(0) { total, file in
             let size = (try? manager.attributesOfItem(atPath: file.path))?[.size] as? Int64
             return total + (size ?? 0)
         }

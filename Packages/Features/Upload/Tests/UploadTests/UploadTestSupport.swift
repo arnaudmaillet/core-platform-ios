@@ -54,6 +54,10 @@ final class FakeSurroundings: OutboxSurroundings {
     private(set) var holdsTime = false
     private(set) var pauses: [Duration] = []
 
+    /// Nearly full: no video waits on it.
+    var isFull = false
+
+    func hasRoom() async -> Bool { !isFull }
     func holdBackgroundTime(_ isNeeded: Bool) { holdsTime = isNeeded }
     func pause(_ delay: Duration) async throws {
         pauses.append(delay)

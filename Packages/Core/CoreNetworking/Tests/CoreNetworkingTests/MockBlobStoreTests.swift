@@ -51,6 +51,27 @@ struct MockBlobStoreTests {
         #expect(MockBlobStore(directory: folder).clip(for: clip) != nil)
     }
 
+    /// A post taken up again finds what it had sent (#3158), and an upload begun
+    /// under the same key goes to the same asset.
+    @Test func whatWasReservedAndSentIsKnownAtTheNextLaunch() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func reserve(_ store: MockBlobStore, _ key: String) -> MockBlobStore.Reservation {
+            store.reserve(ownerID: "me", mimeType: "video/mp4", size: 4, sha256: "s", idempotencyKey: key)
+        }
+        let first = MockBlobStore(directory: folder)
+        let sent = try await upload(Data("film".utf8), as: "video/mp4", to: first).deletingPathExtension().lastPathComponent
+        guard case .fresh(let begun) = reserve(first, "begun") else { Issue.record("not a new one"); return }
+
+        let next = MockBlobStore(directory: folder)
+        #expect(next.record(for: sent)?.state == .mediaAssetStateReady)
+        guard case .replay(begun) = reserve(next, "begun") else { Issue.record("another asset"); return }
+
+        next.lose(sent)
+        next.lose(begun)
+        #expect(MockBlobStore(directory: folder).record(for: sent) == nil)
+        guard case .fresh = reserve(next, "begun") else { Issue.record("its key is still held"); return }
+    }
+
     /// What earlier launches uploaded is kept up to a size, the newest first.
     @Test func theOldestUploadsAreDroppedPastTheirBudget() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }

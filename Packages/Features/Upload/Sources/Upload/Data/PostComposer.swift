@@ -1,5 +1,4 @@
 import AuthInterface
-import CryptoKit
 import FeedInterface
 import CoreContracts
 import CoreNetworking
@@ -77,10 +76,9 @@ public struct PickedVideo: Sendable, Equatable {
     /// so a retried clip retries its poster under the same one too.
     var posterUploadKey: String { uploadKey + ".poster" }
 
-    /// The still an earlier try sent for this clip (#3107), and who writes
-    /// down the one this try sends.
-    var sentStill: SentStill?
-    var onStillSent: (@Sendable (SentStill) async -> Void)?
+    /// Its author asked for a copy of the film in Photos: made even when the
+    /// server has all of it already (#3158).
+    var isKeptByItsAuthor = false
 
     public init(
         sourceURL: URL, keptPieces: [VideoExportSegment] = [], finish: FrameFinish = .none,
@@ -244,6 +242,23 @@ public protocol PostComposing: Sendable {
         idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry
 
+    /// The same, going on from what an earlier try did (#3158): `memory` says
+    /// which files the server has and which clips are made, and is told of each
+    /// one as it is done.
+    @discardableResult
+    func publish(
+        media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?, place: PostPlaceChoice,
+        idempotencyKey: String, memory: (any PostFileMemory)?, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> FeedEntry
+
+    /// `publishVoicePost` going on from an earlier try the same way, its
+    /// recording sent under `uploadKey`.
+    @discardableResult
+    func publishVoicePost(
+        caption: String, voice: TextPostVoice, place: PostPlaceChoice, as author: AuthorSummary?,
+        idempotencyKey: String, uploadKey: String, memory: (any PostFileMemory)?
+    ) async throws -> FeedEntry
+
     /// A voice post (#2209): `voice` uploaded as an audio asset, then a TEXT
     /// post created with it as its caption's voice and `caption` (possibly
     /// empty) as its words — no attachment, no `audio_ref` — on the map as
@@ -314,6 +329,29 @@ public extension PostComposing {
     ) async throws -> FeedEntry {
         try await publish(
             media: media, caption: caption, as: author, idempotencyKey: idempotencyKey, progress: progress
+        )
+    }
+
+    /// Composers that remember nothing (fakes).
+    @discardableResult
+    func publish(
+        media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?, place: PostPlaceChoice,
+        idempotencyKey: String, memory: (any PostFileMemory)?, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> FeedEntry {
+        try await publish(
+            media: media, caption: caption, sound: sound, as: author, place: place, idempotencyKey: idempotencyKey,
+            progress: progress
+        )
+    }
+
+    /// Composers that remember nothing (fakes).
+    @discardableResult
+    func publishVoicePost(
+        caption: String, voice: TextPostVoice, place: PostPlaceChoice, as author: AuthorSummary?,
+        idempotencyKey: String, uploadKey: String, memory: (any PostFileMemory)?
+    ) async throws -> FeedEntry {
+        try await publishVoicePost(
+            caption: caption, voice: voice, place: place, as: author, idempotencyKey: idempotencyKey
         )
     }
 
@@ -417,8 +455,7 @@ public actor PostComposer: PostComposing {
             uploader: MediaAssetUploader(
                 mediaClient: mediaClient, transport: uploadTransport,
                 resolveMaxAttempts: resolveMaxAttempts, resolvePollSeconds: resolvePollSeconds, retry: retry
-            ),
-            now: now
+            )
         )
         self.now = now
     }
@@ -452,6 +489,17 @@ public actor PostComposer: PostComposing {
         media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?, place: PostPlaceChoice,
         idempotencyKey: String, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> FeedEntry {
+        try await publish(
+            media: media, caption: caption, sound: sound, as: author, place: place, idempotencyKey: idempotencyKey,
+            memory: nil, progress: progress
+        )
+    }
+
+    @discardableResult
+    public func publish(
+        media: [ComposeMedia], caption: String, sound: PostSoundLink?, as author: AuthorSummary?, place: PostPlaceChoice,
+        idempotencyKey: String, memory: (any PostFileMemory)?, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> FeedEntry {
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !media.isEmpty || !trimmedCaption.isEmpty else {
             throw ComposeError.emptyPost
@@ -466,10 +514,11 @@ public actor PostComposer: PostComposing {
         // What is done, for the author (#1775, #3107): the media, by their
         // bytes, then the post's creation and publication.
         let landing = PostPublisher.landingShare
-        let sent = try await mediaSender.send(media, ownerID: viewer.accountID) { share in
+        let delivery = try await mediaSender.send(media, ownerID: viewer.accountID, memory: memory) { share in
             // Short of `landing` until everything is in, not only sent.
             progress(min(share, 0.99) * landing)
         }
+        let sent = delivery.pieces
         progress(landing)
         var optimisticAttachments = sent.map(\.attachment)
         // Each clip's export, by its index in the carousel: what the entry
@@ -490,7 +539,7 @@ public actor PostComposer: PostComposing {
             }
             let draft = try await createDraft(
                 profileID: viewer.author.id, caption: trimmedCaption, attachments: attachmentInputs, place: place,
-                idempotencyKey: idempotencyKey, sound: sound?.reference
+                idempotencyKey: idempotencyKey, sound: sound?.reference, isFromBefore: delivery.isPartlyFromBefore
             )
             try await publishDraft(postID: draft.id, profileID: viewer.author.id)
             return draft
@@ -519,7 +568,7 @@ public actor PostComposer: PostComposing {
         // (The clip itself plays from the local file URL carried on the
         // optimistic attachment.)
         for piece in sent {
-            if let url = piece.attachment.thumbnailURL { imagePipeline.store(piece.face, for: url) }
+            if let url = piece.attachment.thumbnailURL, let face = piece.face { imagePipeline.store(face, for: url) }
         }
         await announce(entry)
         return entry
@@ -550,25 +599,29 @@ public actor PostComposer: PostComposing {
         caption: String, voice: TextPostVoice, place: PostPlaceChoice, as author: AuthorSummary?,
         idempotencyKey: String
     ) async throws -> FeedEntry {
+        try await publishVoicePost(
+            caption: caption, voice: voice, place: place, as: author, idempotencyKey: idempotencyKey,
+            uploadKey: idempotencyKey + "-voice", memory: nil
+        )
+    }
+
+    public func publishVoicePost(
+        caption: String, voice: TextPostVoice, place: PostPlaceChoice, as author: AuthorSummary?,
+        idempotencyKey: String, uploadKey: String, memory: (any PostFileMemory)?
+    ) async throws -> FeedEntry {
         guard voice.duration > 0 else { throw ComposeError.emptyPost }
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         try PostRules.check(items: 0, caption: trimmedCaption)
         let viewer = try await resolveViewer(as: author)
-        let data: Data
-        do { data = try Data(contentsOf: voice.fileURL) } catch {
-            throw ComposeError.media("the recording couldn't be read", failure: nil)
-        }
-        let asset = try await mediaSender.upload(
-            .file(voice.fileURL), ownerID: viewer.accountID, mimeType: "audio/mp4", sizeBytes: UInt64(data.count),
-            sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
-            idempotencyKey: idempotencyKey + "-voice"
+        let (asset, isFromBefore) = try await mediaSender.send(
+            recording: voice.fileURL, key: uploadKey, ownerID: viewer.accountID, memory: memory
         )
         // A tenth of a second, as the server keeps it.
         let duration = (voice.duration * 10).rounded() / 10
         let served = PostVoice(assetID: asset.assetID, url: asset.url, duration: duration, waveform: voice.waveform)
         let created = try await createDraft(
             profileID: viewer.author.id, caption: trimmedCaption, attachments: [],
-            place: place, idempotencyKey: idempotencyKey, voice: served
+            place: place, idempotencyKey: idempotencyKey, voice: served, isFromBefore: isFromBefore
         )
         try await publishDraft(postID: created.id, profileID: viewer.author.id)
         // The author's own voice plays at once, from the take (#2209).
@@ -624,9 +677,8 @@ public actor PostComposer: PostComposing {
     /// (#898).** The export used to stay in `tmp` for good; it now goes into
     /// the device cache (`PublishedVideoFiles`), and its temporary file is
     /// gone. A clip the cache cannot take (a nearly full disk) plays from its
-    /// delivery URL, and the export is deleted with its last copy. A publish
-    /// that fails never gets here: its exports are deleted on the way out,
-    /// and a retry exports again.
+    /// delivery URL, and the export goes with its last copy, or with the post's
+    /// stored copy when it waited there (`PostFileMemory`).
     private func keepPublishedClips(_ exports: [Int: ExportedVideo], in attachments: inout [MediaAttachment]) {
         for (index, exported) in exports where attachments.indices.contains(index) {
             let server = attachments[index]
@@ -657,7 +709,7 @@ public actor PostComposer: PostComposing {
     private func createDraft(
         profileID: ProfileID, caption: String, attachments: [Post_V1_MediaAttachmentInput],
         place: PostPlaceChoice, idempotencyKey: String, voice: PostVoice? = nil, embed: PostEmbed? = nil,
-        sound: PostSoundReference? = nil
+        sound: PostSoundReference? = nil, isFromBefore: Bool = false
     ) async throws -> (id: PostID, point: PostPlacePoint?) {
         var request = Post_V1_CreatePostRequest()
         request.profileID = profileID.rawValue
@@ -692,6 +744,10 @@ public actor PostComposer: PostComposing {
             }
             if (response.error?.message ?? "").contains("PST-1009") { throw ComposeError.mentionRefused }
             if (response.error?.message ?? "").contains("PST-1008") { throw ComposeError.soundRefused }
+            // PST-3005: a file of an earlier try, there when the server was
+            // asked and not any more. Its words don't say which one, nor always
+            // its code (`IdempotencyKey.isInFlight`).
+            if isFromBefore, response.error?.code == .failedPrecondition { throw PostFilesGone() }
             let body = try unwrapWrite(
                 response.message, errorMessage: response.error?.message, exception: response.error?.exception,
                 failure: response.error.flatMap { NetworkFailure.of($0) }

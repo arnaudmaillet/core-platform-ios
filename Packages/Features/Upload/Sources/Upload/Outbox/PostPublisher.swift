@@ -34,6 +34,13 @@ struct PostPublisher {
     /// creation is left: too late to take it back.
     nonisolated static let landingShare = 0.95
 
+    /// The share of the publish done when `media` of its files are, as they
+    /// have arrived: what the card shows of a post taken up again (#3158).
+    nonisolated static func share(ofMedia media: Double) -> Double {
+        guard media > 0 else { return 0 }
+        return preparationShare + (1 - preparationShare) * min(media, 0.99) * landingShare
+    }
+
     /// The size a full-bleed thumbnail is asked for. Generous, because the
     /// published image comes from this same seam.
     private static let publishPixels = CGSize(width: 1080, height: 1080)
@@ -41,12 +48,12 @@ struct PostPublisher {
     /// - Parameters:
     ///   - keepKeys: run once the keys and the place are settled, before
     ///     anything goes out under them: a retry after a relaunch must be the
-    ///     same post, so they are written down first (#795, #3106). And each
-    ///     time a clip's still is on the server (#3107).
+    ///     same post, so they are written down first (#795, #3106).
+    ///   - files: what earlier tries did, for this one not to do again (#3158).
     ///   - progress: the share done, 0 to 1.
     func publish(
         _ draft: PostDraft, from library: any MediaLibraryReading, as author: AuthorSummary?,
-        keepKeys: @escaping @MainActor @Sendable () async -> Void = {},
+        files: OutboxFiles? = nil, keepKeys: @escaping @MainActor @Sendable () async -> Void = {},
         progress: @escaping @MainActor @Sendable (Double) -> Void = { _ in }
     ) async throws -> Published {
         let order = draft.publishOrder
@@ -55,7 +62,9 @@ struct PostPublisher {
         try PostRules.check(
             items: order.count, caption: draft.caption.trimmingCharacters(in: .whitespacesAndNewlines)
         )
-        let media = try await prepare(order, of: draft, from: library, keepKeys: keepKeys) {
+        draft.keys.hold(draft.uploads)
+        await files?.tidy()
+        let media = try await prepare(order, of: draft, from: library) {
             progress(Self.preparationShare * $0)
         }
         // As "On the map" said it when it was posted (#3102), never read again.
@@ -71,7 +80,8 @@ struct PostPublisher {
         try Task.checkCancellation()
         if let voice = draft.voice {
             let entry = try await composer.publishVoicePost(
-                caption: draft.caption, voice: voice, place: place, as: author, idempotencyKey: key
+                caption: draft.caption, voice: voice, place: place, as: author, idempotencyKey: key,
+                uploadKey: draft.keys.uploadKey(for: voice.uploadID, edits: .untouched), memory: files
             )
             draft.keys.settle()
             return Published(entry: entry, copyFailed: false)
@@ -79,6 +89,7 @@ struct PostPublisher {
         let share = Self.preparationShare
         let entry = try await composer.publish(
             media: media, caption: draft.caption, sound: sound, as: author, place: place, idempotencyKey: key,
+            memory: files,
             progress: { fraction in Task { @MainActor in progress(share + (1 - share) * fraction) } }
         )
         draft.keys.settle()
@@ -106,7 +117,7 @@ struct PostPublisher {
     /// inside the export for a clip.
     private func prepare(
         _ order: [MediaLibraryItem], of draft: PostDraft, from library: any MediaLibraryReading,
-        keepKeys: @escaping @MainActor @Sendable () async -> Void, progress: (Double) -> Void
+        progress: (Double) -> Void
     ) async throws -> [ComposeMedia] {
         var media: [ComposeMedia] = []
         for (index, item) in order.enumerated() {
@@ -117,11 +128,7 @@ struct PostPublisher {
                 var video = try await clip(
                     item, edits: edits, uploadKey: key, holdsSound: order.count == 1, from: library
                 )
-                video.sentStill = draft.keys.sentStill(for: key)
-                video.onStillSent = { [keys = draft.keys] still in
-                    await keys.keep(still, for: key)
-                    await keepKeys()
-                }
+                video.isKeptByItsAuthor = draft.settings.savesToPhotos
                 media.append(.video(video))
             } else {
                 media.append(try await photograph(item, edits: edits, uploadKey: key, from: library))
@@ -267,6 +274,7 @@ struct PostPublisher {
 enum PublishFailureText {
     static func words(for error: any Error) -> String {
         if let compose = error as? ComposeError { return message(for: compose) }
+        if error is PostFilesGone { return "A photo or video couldn't be uploaded." }
         if let opening = error as? DraftOpenError { return opening.localizedDescription }
         return "Something went wrong."
     }

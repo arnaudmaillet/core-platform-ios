@@ -55,6 +55,20 @@ final class PostDraft {
     /// The keys its publish goes out under, kept with it.
     let keys = PublishKeyring()
 
+    /// The files its publish sends, as the post is now.
+    var uploads: [PublishKeyring.Item] {
+        guard let voice, items.isEmpty else {
+            let order = publishOrder
+            return order.map { item in
+                let edits = self.edits[item.id] ?? .untouched
+                return .init(
+                    id: item.id, edits: edits, holdsSound: item.isVideo && order.count == 1 && edits.soundtrack != nil
+                )
+            }
+        }
+        return [.init(id: voice.uploadID)]
+    }
+
     /// Writes this post down as it is made. Weak: it holds the post.
     weak var keeper: (any PostDraftKeeping)?
 
@@ -115,6 +129,11 @@ final class PostDraft {
         for item in items { next[item.id] = decided[item.id] }
         if next != edits { edits = next }
     }
+}
+
+extension TextPostVoice {
+    /// What its upload is known by: its file's name, the same in a stored copy.
+    var uploadID: String { fileURL.lastPathComponent }
 }
 
 /// A take in progress: its clips, and the look and the shape they are handed to

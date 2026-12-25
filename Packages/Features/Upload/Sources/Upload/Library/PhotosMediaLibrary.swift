@@ -274,6 +274,12 @@ final class PhotosMediaLibrary: MediaLibraryRecalling {
         PostPlace(takenAt: assetsByID[item]?.location)
     }
 
+    /// Photos moves this date for less than an edit (a favourite): the item is
+    /// then sent again for nothing, never the old picture for the new one.
+    func version(of item: MediaLibraryItem.ID) -> String? {
+        assetsByID[item]?.modificationDate.map { String($0.timeIntervalSince1970) }
+    }
+
     // MARK: - Video files
 
     /// ⚠️ **TWO ROUTES, AND THE FAST ONE IS NOT AN OPTIMISATION — IT IS THE

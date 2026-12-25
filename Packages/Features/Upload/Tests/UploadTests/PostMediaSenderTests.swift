@@ -361,12 +361,11 @@ struct PostMediaSenderTests {
         #expect(await settle { tunnel.isOver && !phone.holdsTime })
         #expect(app.outbox.posts.count == 1 && app.drafts.media.drafts.isEmpty)
         phone.isInBackground = false
-        #expect(await settle { depot.held.count == 1 })
-        depot.letIn()
 
         #expect(await settle { app.outbox.posts.isEmpty })
         #expect(app.drafts.media.drafts.isEmpty)
-        #expect(requests("CreatePost") == 1 && Set(depot.assets).count == 1)
+        #expect(requests("CreatePost") == 1)
+        #expect(depot.assets.count == 1, "the photo was there already (#3158)")
     }
 
     /// A file the server refuses is the post's failure, in words, and the
@@ -421,26 +420,6 @@ struct PostMediaSenderTests {
     private func isKept(_ asset: String, in folder: URL) -> Bool {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return files.contains { (try? String(contentsOf: $0, encoding: .utf8))?.contains(asset) == true }
-    }
-
-    /// It goes with the clip's key, across a relaunch, and not for ever.
-    @Test func aStillIsKeptWithItsClip() throws {
-        let sent = SentStill(assetID: "a", url: URL(fileURLWithPath: "/a"), sentAt: Date(timeIntervalSince1970: 1_000))
-        let keys = PublishKeyring()
-        let key = keys.uploadKey(for: "clip", edits: .untouched)
-        keys.keep(sent, for: key)
-        keys.keep(sent, for: "nobody's")
-
-        let next = PublishKeyring()
-        next.restore(try #require(keys.data))
-        #expect(next.sentStill(for: next.uploadKey(for: "clip", edits: .untouched)) == sent)
-        var trimmed = MediaEdits()
-        trimmed.soundtrack = VideoSoundtrack(fileURL: URL(fileURLWithPath: "/song.m4a"), title: "Song")
-        #expect(next.sentStill(for: next.uploadKey(for: "clip", edits: trimmed)) == nil, "another film's still")
-
-        #expect(sent.isGood(at: Date(timeIntervalSince1970: 1_000 + SentStill.lifetime - 1)))
-        #expect(!sent.isGood(at: Date(timeIntervalSince1970: 1_000 + SentStill.lifetime)))
-        #expect(!sent.isGood(at: Date(timeIntervalSince1970: 0)))
     }
 
     // MARK: - How far

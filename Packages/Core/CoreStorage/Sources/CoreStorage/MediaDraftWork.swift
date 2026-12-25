@@ -80,11 +80,31 @@ public final class MediaDraftWork: Sendable {
         }
     }
 
+    /// Takes a video made ready for the publish, so a try after this one, in
+    /// this process or the next, need not make it again (#3158). It goes with
+    /// the post: published, deleted, or a draft like any other again (`save`).
+    /// Nil when it could not be kept: `file` is then still where it was.
+    public func keepPrepared(_ file: URL, as name: String) async -> URL? {
+        try? await onDisk { work in
+            guard work.isOpen else { throw MediaDraftError.gone }
+            return try work.folder.keepPrepared(file, as: name)
+        }
+    }
+
+    /// Lets go of every video made ready but `names`.
+    public func keepOnlyPrepared(_ names: Set<String>) async {
+        try? await onDisk { work in
+            guard work.isOpen else { return }
+            work.folder.keepOnlyPrepared(names)
+        }
+    }
+
     /// Makes the copy a draft of its own, in place of the one it was opened
     /// from, holding no other file than `names`. Returns the draft's id.
     ///
     /// - Parameter failure: why its publish failed: the draft then says so,
-    ///   and offers to try again (#3107), unless it `needsEdit` first.
+    ///   and offers to try again (#3107), unless it `needsEdit` first. The
+    ///   videos made ready for it wait with it; without one they go (#3158).
     @discardableResult
     public func save(
         keeping names: Set<String>? = nil, failure: String? = nil, needsEdit: Bool = false
@@ -93,6 +113,7 @@ public final class MediaDraftWork: Sendable {
         try await onDisk { work in
             guard work.isOpen, var summary = work.folder.summary() else { throw MediaDraftError.gone }
             if let names { work.folder.keepOnly(names) }
+            if failure == nil { work.folder.keepOnlyPrepared([]) }
             summary.isPublishing = nil
             summary.publishRuns = nil
             summary.publishFailure = failure
@@ -180,8 +201,10 @@ public final class MediaDraftWork: Sendable {
 
     private var isOpen: Bool { state.withLock { $0 } == .open }
 
-    private func onDisk(_ job: @escaping @Sendable (MediaDraftWork) throws -> Void) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+    private func onDisk<Answer: Sendable>(
+        _ job: @escaping @Sendable (MediaDraftWork) throws -> Answer
+    ) async throws -> Answer {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Answer, any Error>) in
             disk.async { continuation.resume(with: Result { try job(self) }) }
         }
     }
