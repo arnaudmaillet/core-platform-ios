@@ -32,8 +32,9 @@ public final class PostOutbox: OutgoingPostsHandling {
     private let surroundings: any OutboxSurroundings
     /// In the order they were posted; the first is the one going out.
     private var jobs: [OutboxJob] = []
-    /// Drafts being taken up again by `retry`, not jobs yet.
-    private var retrying: Set<String> = []
+    /// Drafts being taken up again by `retry`, not jobs yet, and how far each
+    /// had come.
+    private var retrying: [String: Double] = [:]
     /// The interrupted publishes already taken up, once a launch each.
     private var settled: Set<String> = []
     /// How many of those are being read back, not jobs yet.
@@ -180,6 +181,11 @@ public final class PostOutbox: OutgoingPostsHandling {
 
     /// Whether `error` is a publish cut short rather than refused.
     private func mayGoAgain(_ job: OutboxJob, after error: any Error, since interruptions: Int?) -> Bool {
+        // The server lost a file it had: all of them go again, unasked (#3158).
+        if error is PostFilesGone {
+            job.renewals += 1
+            return job.renewals <= Self.renewalLimit
+        }
         // The network went, or the app was left, while it ran: an export stops
         // in the background, an upload's address expires, a call is dropped.
         if surroundings.interruptions != interruptions {
@@ -199,6 +205,7 @@ public final class PostOutbox: OutgoingPostsHandling {
     }
 
     private static let interruptedTryLimit = 20
+    private static let renewalLimit = 2
     static let retryDelays: [Duration] = [.seconds(2), .seconds(8), .seconds(20)]
 
     private func waitBeforeAnotherTry(_ job: OutboxJob) async throws {
@@ -234,18 +241,24 @@ public final class PostOutbox: OutgoingPostsHandling {
             job.isLanding = true
             changes.send()
         }
-        return try await publisher.publish(
-            post.draft, from: post.source(library), as: author,
-            keepKeys: {
-                guard let data = keys.data else { return }
-                job.page?.keys.restore(data)
-                await job.work.writePublishKeys(data)
-            },
-            progress: { [weak self, weak job] fraction in
-                guard let job else { return }
-                self?.advance(job, to: fraction, uploaded: uploaded)
-            }
-        )
+        let files = OutboxFiles(keys: keys, work: job.work, surroundings: surroundings) { data in
+            job.page?.keys.restore(data)
+            await job.work.writePublishKeys(data)
+        }
+        do {
+            return try await publisher.publish(
+                post.draft, from: post.source(library), as: author,
+                files: files, keepKeys: { await files.save() },
+                progress: { [weak self, weak job] fraction in
+                    guard let job else { return }
+                    self?.advance(job, to: fraction, uploaded: uploaded)
+                }
+            )
+        } catch let error as PostFilesGone {
+            keys.forgetSentFiles()
+            await files.save()
+            throw error
+        }
     }
 
     /// The author's own voice plays from the recording once it is posted
@@ -280,6 +293,7 @@ public final class PostOutbox: OutgoingPostsHandling {
             await job.work.discard()
         } else {
             let failure = job.isCancelled ? nil : PublishFailureText.words(for: error)
+            if failure != nil { await OutboxFiles.giveBackRoom(of: job.work, on: surroundings) }
             // Not written: the copy stays where it is, and the next launch
             // finds it.
             _ = try? await job.work.save(failure: failure, needsEdit: !PublishFailureText.isRetryable(error))
@@ -365,7 +379,7 @@ public final class PostOutbox: OutgoingPostsHandling {
             return OutgoingPost(
                 id: draft.id, kind: .init(draft.words), itemsText: draft.itemsText, text: draft.text,
                 coverURL: drafts.folder(of: draft.id).coverURL,
-                phase: retrying.contains(draft.id) ? .posting(0) : .failed(failure), canCancel: false,
+                phase: retrying[draft.id].map { .posting($0) } ?? .failed(failure), canCancel: false,
                 canRetry: draft.publishNeedsEdit != true
             )
         }
@@ -382,12 +396,12 @@ public final class PostOutbox: OutgoingPostsHandling {
     }
 
     public func retry(_ id: String) {
-        guard !retrying.contains(id), !jobs.contains(where: { $0.work.id == id }) else { return }
-        retrying.insert(id)
+        guard retrying[id] == nil, !jobs.contains(where: { $0.work.id == id }) else { return }
+        retrying[id] = drafts.folder(of: id).arrivedShare
         changes.send()
         Task {
             defer {
-                retrying.remove(id)
+                retrying[id] = nil
                 changes.send()
             }
             // Gone meanwhile (deleted, or opened and saved): there is nothing

@@ -103,6 +103,10 @@ protocol MediaLibraryReading: AnyObject {
     /// for the items a post is made of alone.
     func place(for item: MediaLibraryItem.ID) -> PostPlace?
 
+    /// What tells the item as it is now from the same one changed since, in
+    /// Photos (#3158); nil for one that can't change, or when it isn't known.
+    func version(of item: MediaLibraryItem.ID) -> String?
+
     /// A plain local file holding a video item, or nil when it could not be
     /// read. Photos only — a still answers nil.
     ///
@@ -147,6 +151,8 @@ extension MediaLibraryReading {
 extension MediaLibraryReading {
     /// A library that knows no places (stand-ins).
     func place(for item: MediaLibraryItem.ID) -> PostPlace? { nil }
+    /// A library whose items never change (stand-ins, the captures).
+    func version(of item: MediaLibraryItem.ID) -> String? { nil }
 }
 
 /// A library that can be asked for items it has not listed yet: what a draft

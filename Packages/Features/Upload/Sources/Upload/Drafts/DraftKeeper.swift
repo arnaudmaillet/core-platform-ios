@@ -295,6 +295,13 @@ final class DraftKeeper: PostDraftKeeping {
         let (post, files) = snapshot()
         end()
         refreshCover()
+        // What an earlier try did for this post stays its own, less whatever
+        // was changed since, here or in Photos (#3158).
+        draft.keys.hold(draft.uploads.map { upload in
+            var upload = upload
+            upload.version = library.version(of: upload.id)
+            return upload
+        })
         do {
             try await work.write(page(of: post, files: files))
             if let keys = draft.keys.data { await work.writePublishKeys(keys) }

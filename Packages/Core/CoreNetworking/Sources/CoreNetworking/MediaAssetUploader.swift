@@ -1,3 +1,4 @@
+import Connect
 import CoreContracts
 import Foundation
 
@@ -166,6 +167,38 @@ public struct MediaAssetUploader: Sendable {
         }
 
         return Asset(assetID: assetID, url: try await resolveDeliveryURL(assetID: assetID))
+    }
+
+    /// Whether the server still holds an asset it was sent.
+    public enum Presence: Sendable, Equatable {
+        /// `url`: where it is delivered from now, when the server says.
+        case here(url: URL?)
+        /// Unknown to it, removed, or never fully received.
+        case gone
+    }
+
+    /// Asks the server for an asset sent earlier, by this process or one before
+    /// it: the only one who knows how long a file no post holds is kept.
+    ///
+    /// ⚠️ NO ANSWER IS NOT "GONE": without a network it throws, like any step of
+    /// an upload. Any other refusal leaves the word to whoever uses the asset.
+    public func presence(of assetID: String) async throws -> Presence {
+        do {
+            let media = try await retry.run("a sent file's presence") { try await askDelivery(of: assetID) }
+            switch media.state {
+            case .mediaAssetStatePending, .mediaAssetStateFailed, .mediaAssetStateQuarantined, .mediaAssetStateDeleted:
+                return .gone
+            default:
+                return .here(url: media.renditions.lazy.compactMap { URL(string: $0.url) }.first)
+            }
+        } catch {
+            if (error as? ConnectError)?.code == .notFound { return .gone }
+            switch NetworkFailure.of(error) {
+            case .offline, .timeout, .cancelled:
+                throw UploadError.ticket(String(describing: error), failure: NetworkFailure.of(error))
+            case .server, .refused, nil: return .here(url: nil)
+            }
+        }
     }
 
     private func commit(_ assetID: String, etag: String, sha256: String) async throws {

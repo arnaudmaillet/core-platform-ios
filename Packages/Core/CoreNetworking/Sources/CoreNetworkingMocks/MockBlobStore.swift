@@ -11,7 +11,7 @@ import Foundation
 /// 200 MiB. An uploaded file is copied beside the others, which on the device's
 /// disk shares its blocks and costs nothing until one of the two changes.
 public final class MockBlobStore: @unchecked Sendable {
-    struct AssetRecord {
+    struct AssetRecord: Codable {
         var ownerID: String
         var mimeType: String
         var declaredSize: UInt64
@@ -21,6 +21,40 @@ public final class MockBlobStore: @unchecked Sendable {
         var file: URL?
 
         var isVideo: Bool { mimeType.hasPrefix("video/") }
+
+        /// ⚠️ THE STATE BY ITS NUMBER, AND NO FILE: the app's folder moves
+        /// between two launches, so the file is found again by the asset's name.
+        private enum CodingKeys: String, CodingKey { case ownerID, mimeType, declaredSize, sha256, state }
+
+        init(ownerID: String, mimeType: String, declaredSize: UInt64, sha256: String) {
+            (self.ownerID, self.mimeType, self.declaredSize, self.sha256) = (ownerID, mimeType, declaredSize, sha256)
+            state = .mediaAssetStatePending
+        }
+
+        init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            ownerID = try values.decode(String.self, forKey: .ownerID)
+            mimeType = try values.decode(String.self, forKey: .mimeType)
+            declaredSize = try values.decode(UInt64.self, forKey: .declaredSize)
+            sha256 = try values.decode(String.self, forKey: .sha256)
+            state = Media_V1_AssetState(rawValue: try values.decode(Int.self, forKey: .state)) ?? .mediaAssetStatePending
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var values = encoder.container(keyedBy: CodingKeys.self)
+            try values.encode(ownerID, forKey: .ownerID)
+            try values.encode(mimeType, forKey: .mimeType)
+            try values.encode(declaredSize, forKey: .declaredSize)
+            try values.encode(sha256, forKey: .sha256)
+            try values.encode(state.rawValue, forKey: .state)
+        }
+    }
+
+    /// What a store kept across launches writes down: a post taken up again
+    /// finds the files it had sent, as on the fleet (#3158).
+    private struct Index: Codable {
+        var assets: [String: AssetRecord]
+        var assetsByKey: [String: String]
     }
 
     private let lock = NSLock()
@@ -41,7 +75,45 @@ public final class MockBlobStore: @unchecked Sendable {
         let own = FileManager.default.temporaryDirectory.appendingPathComponent("mock-assets-\(UUID().uuidString)")
         self.directory = directory ?? own
         isTemporary = directory == nil
-        if directory != nil { Self.trim(self.directory, to: keptBytes) }
+        guard directory != nil else { return }
+        Self.trim(self.directory, to: keptBytes)
+        readIndex()
+    }
+
+    private var indexURL: URL { directory.appendingPathComponent(Self.indexName) }
+    private static let indexName = "assets.json"
+
+    private func readIndex() {
+        guard let data = try? Data(contentsOf: indexURL),
+              let index = try? JSONDecoder().decode(Index.self, from: data) else { return }
+        assetsByKey = index.assetsByKey
+        for (id, record) in index.assets {
+            var record = record
+            let file = Self.file(of: id, isVideo: record.isVideo, in: directory)
+            if FileManager.default.fileExists(atPath: file.path) { record.file = file }
+            // Dropped with the oldest: the server has it no longer.
+            guard record.file != nil || record.state == .mediaAssetStatePending else { continue }
+            assets[id] = record
+        }
+        assetsByKey = assetsByKey.filter { assets[$0.value] != nil }
+    }
+
+    /// Call it with the lock held.
+    private func writeIndex() {
+        guard !isTemporary, let data = try? JSONEncoder().encode(Index(assets: assets, assetsByKey: assetsByKey))
+        else { return }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? data.write(to: indexURL, options: .atomic)
+    }
+
+    /// The server lost `assetID`, as it may a file no post holds: unknown from
+    /// now on, its key free.
+    public func lose(_ assetID: String) {
+        lock.withLock {
+            if let file = assets.removeValue(forKey: assetID)?.file { try? FileManager.default.removeItem(at: file) }
+            assetsByKey = assetsByKey.filter { $0.value != assetID }
+            writeIndex()
+        }
     }
 
     deinit {
@@ -54,7 +126,7 @@ public final class MockBlobStore: @unchecked Sendable {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: Array(keys)
         )) ?? []
-        let dated = files.map { file -> (file: URL, date: Date, size: Int) in
+        let dated = files.filter { $0.lastPathComponent != indexName }.map { file -> (file: URL, date: Date, size: Int) in
             let values = try? file.resourceValues(forKeys: keys)
             return (file, values?.contentModificationDate ?? .distantPast, values?.fileSize ?? 0)
         }
@@ -102,10 +174,10 @@ public final class MockBlobStore: @unchecked Sendable {
             }
             let assetID = "asset-\(UUID().uuidString.prefix(12))"
             assets[assetID] = AssetRecord(
-                ownerID: ownerID, mimeType: mimeType, declaredSize: size,
-                sha256: sha256, state: .mediaAssetStatePending, file: nil
+                ownerID: ownerID, mimeType: mimeType, declaredSize: size, sha256: sha256
             )
             if let keyed { assetsByKey[keyed] = assetID }
+            writeIndex()
             return .fresh(assetID)
         }
     }
@@ -142,6 +214,7 @@ public final class MockBlobStore: @unchecked Sendable {
             try? FileManager.default.removeItem(at: file)
             guard (try? FileManager.default.moveItem(at: staged, to: file)) != nil else { return false }
             assets[assetID]?.file = file
+            writeIndex()
             return true
         }
     }
@@ -183,6 +256,7 @@ public final class MockBlobStore: @unchecked Sendable {
             guard record.state == .mediaAssetStatePending else { return record }
             record.state = .mediaAssetStateReady
             assets[assetID] = record
+            writeIndex()
             return record
         }
     }

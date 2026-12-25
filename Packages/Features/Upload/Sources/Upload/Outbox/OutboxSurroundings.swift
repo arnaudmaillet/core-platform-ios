@@ -1,3 +1,4 @@
+import CacheKit
 import CoreModels
 import CoreNetworking
 import DesignSystem
@@ -19,6 +20,9 @@ protocol OutboxSurroundings: AnyObject {
     var interruptions: Int { get }
     /// Called when any of the above changed.
     var onChange: (() -> Void)? { get set }
+    /// Whether the phone can keep a post's prepared videos while it waits
+    /// (#3158): not one nearly full, where making them again is the better cost.
+    func hasRoom() async -> Bool
     /// Asks iOS for time to finish, or gives it back.
     func holdBackgroundTime(_ isNeeded: Bool)
     /// Waits: before a post is tried again, or between two looks.
@@ -108,6 +112,14 @@ final class AppSurroundings: OutboxSurroundings {
             if isInBackground, time.isHeld { PublishTrace.note("background time given back") }
             time.isNeeded = false
         }
+    }
+
+    /// The line under which the caches shut their videos out too. Off the main
+    /// thread: the system may take its time to count.
+    func hasRoom() async -> Bool {
+        await Task.detached {
+            DiskPressure(availableCapacity: CacheDevice.current.availableDiskCapacity()) != .critical
+        }.value
     }
 
     private func askForTime() {

@@ -94,6 +94,33 @@ struct MediaAssetUploaderTests {
         }
     }
 
+    /// The server alone says whether it still has a file sent earlier (#3158);
+    /// a network that is not there says nothing.
+    @Test func theServerSaysWhetherItStillHasAFile() async throws {
+        let (uploader, blobs) = uploader()
+        let asset = try await uploader.upload(
+            .data(Data([1, 2, 3])), ownerID: MockAuthService.accountID, mimeType: "image/jpeg",
+            sizeBytes: 3, sha256: String(repeating: "d", count: 64), idempotencyKey: "k-3"
+        )
+        #expect(try await uploader.presence(of: asset.assetID) == .here(url: asset.url))
+        blobs.lose(asset.assetID)
+        #expect(try await uploader.presence(of: asset.assetID) == .gone)
+
+        let faults = MockNetworkFaults()
+        let bff = MockBFF()
+        bff.faults = faults
+        faults.isForcedOffline = true
+        let offline = MediaAssetUploader(
+            mediaClient: Media_V1_MediaServiceClient(
+                client: ConnectClientFactory.makeUnauthenticated(host: "https://mock.bff.local", httpClient: bff)
+            ),
+            transport: FailingTransport()
+        )
+        await #expect {
+            _ = try await offline.presence(of: asset.assetID)
+        } throws: { ($0 as? MediaAssetUploader.UploadError)?.networkFailure == .offline }
+    }
+
     /// ⚠️ THE TICKET CARRIES THE CALLER'S KEY, EVERY TIME (#795). It used to
     /// be minted inside `upload`, a new one per call — so no retry could ever
     /// be recognised as one. On the wire it is joined to the content's hash.

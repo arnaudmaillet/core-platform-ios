@@ -161,6 +161,9 @@ public final class MediaDraftStore {
         guard var summary = unfinished else { return }
         let folder = shelf.working(summary.id)
         summary.openedFrom = nil
+        // A post that failed, then opened to be changed: a draft now.
+        folder.keepOnlyPrepared([])
+        summary.byteCount = folder.byteCount()
         do {
             try folder.write(summary)
             try MediaDraftShelf.move(folder, to: shelf.saved(summary.id))

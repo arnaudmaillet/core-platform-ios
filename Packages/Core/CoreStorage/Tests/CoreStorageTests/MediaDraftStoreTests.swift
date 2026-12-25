@@ -176,6 +176,44 @@ struct MediaDraftStoreTests {
         withExtendedLifetime(work) {}
     }
 
+    /// A video made ready for a publish waits with the post that failed, a
+    /// launch and a retry later too, and only with it (#3158).
+    @Test func aPreparedVideoWaitsWithItsPostAndNoLonger() async throws {
+        let store = makeStore()
+        let work = store.begin()
+        try await work.write(page("Cut"))
+        try await work.beginPublishing()
+        let made = try file()
+        let kept = try #require(await work.keepPrepared(made, as: "film.mp4"))
+        #expect(exists(kept) && !exists(made) && kept == work.folder.prepared(named: "film.mp4"))
+        let isBackedUp = try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup != true
+        #expect(kept.path.hasPrefix(root.path) && !isBackedUp)
+
+        let id = try await work.save(failure: "Lost")
+        #expect(exists(makeStore().folder(of: id).prepared(named: "film.mp4")))
+        #expect(store.drafts.first?.byteCount == 64)
+        #expect(await work.keepPrepared(try file(), as: "late.mp4") == nil, "a post put back took a file")
+
+        // Tried again, then taken back: a draft like any other.
+        let again = try await store.open(id)
+        try await again.beginPublishing()
+        #expect(exists(again.folder.prepared(named: "film.mp4")))
+        try await again.save()
+        #expect(!exists(store.folder(of: id).prepared(named: "film.mp4")))
+        #expect(store.drafts.first?.byteCount == 0)
+    }
+
+    @Test func theVideosAPostNoLongerHasGo() async throws {
+        let store = makeStore()
+        let work = store.begin()
+        try await work.write(page("Edited"))
+        for name in ["one.mp4", "two.mp4"] { _ = await work.keepPrepared(try file(), as: name) }
+
+        await work.keepOnlyPrepared(["two.mp4"])
+
+        #expect(!exists(work.folder.prepared(named: "one.mp4")) && exists(work.folder.prepared(named: "two.mp4")))
+    }
+
     // MARK: - Deleting
 
     @Test func aDeletedDraftFreesItsFiles() async throws {
