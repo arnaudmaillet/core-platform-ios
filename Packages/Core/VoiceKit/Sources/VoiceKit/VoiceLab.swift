@@ -107,6 +107,7 @@ final class VoiceLabViewController: UIViewController {
         case .askedPermission(let granted): note(granted ? "permission granted: record again" : "permission refused")
         case .denied: note("microphone denied: Settings")
         case .failed: note("could not record")
+        case .cancelled: note("given up while opening")
         }
     }
 

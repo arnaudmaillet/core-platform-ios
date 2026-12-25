@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import Foundation
 import Testing
 @testable import VoiceKit
@@ -8,6 +9,7 @@ import Testing
 struct VoicePlayerTests {
     let session = FakeSession()
     let center = NotificationCenter()
+    let focus = AudioFocus.forTests()
     let defaults: UserDefaults = {
         let name = "voice-player-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -24,7 +26,7 @@ struct VoicePlayerTests {
             let engine = FakeEngine()
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center, graceTimer: grace)
+        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus)
     }
 
     final class Box { var all: [FakeEngine] = [] }
@@ -66,7 +68,7 @@ struct VoicePlayerTests {
             let engine = FakeEngine()
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center, graceTimer: grace)
+        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus)
         player.play("a", url: a)
         #expect(player.state == .loading, "it played before the session was taken")
         #expect(engines.all[0].rates.isEmpty)
@@ -134,26 +136,73 @@ struct VoicePlayerTests {
     @Test func theSessionIsTheListeningRoleAndTheOthersYield() {
         let engines = Box()
         let player = player(engines)
-        let focus = NameLog()
-        let observers = [VoiceAudioFocus.didTake, VoiceAudioFocus.didRelease].map { name in
-            center.addObserver(forName: name, object: nil, queue: nil) { focus.names.append($0.name) }
-        }
-        defer { observers.forEach(center.removeObserver) }
+        let media = CueLog(focus)
         player.play("a", url: a)
         #expect(session.roles == [.listening])
         #expect(VoiceSessionRole.listening.category == .playback)
         #expect(VoiceSessionRole.listening.mode == .spokenAudio)
         engines.all[0].onEnd?()
         #expect(player.state == .ended)
-        #expect(focus.names == [VoiceAudioFocus.didTake, VoiceAudioFocus.didRelease])
+        #expect(media.cues == [.yield(atOnce: false), .resume])
         #expect(session.activations.last?.0 == false)
+    }
+
+    /// A video played by hand (#3173): the voice pauses at its place, and the
+    /// session is not given back under the video that goes on in it.
+    @Test func aMediaPlayedByHandPausesTheVoiceAtItsPlace() {
+        let engines = Box()
+        let player = player(engines)
+        player.play("a", url: a)
+        engines.all[0].currentTime = 4
+        let given = session.activations.count
+        #expect(focus.takeForMedia())
+        #expect(player.state == .paused && player.progress == 0.4)
+        #expect(session.activations.count == given, "the session went from under the video")
+        player.play("a", url: a)
+        #expect(player.state == .playing && engines.all.count == 1 && engines.all[0].seeks.isEmpty)
+        #expect(focus.isHeld(by: player))
+    }
+
+    /// The session is taken once the video has gone quiet, not under it.
+    @Test func theVoiceWaitsForTheVideoToGoQuiet() {
+        var waits: [(TimeInterval, @MainActor () -> Void)] = []
+        let engines = Box()
+        let player = VoicePlayer(session: session, makeEngine: {
+            let engine = FakeEngine()
+            engines.all.append(engine)
+            return engine
+        }, defaults: defaults, notifications: center, graceTimer: grace, focus: focus, after: { waits.append(($0, $1)) })
+        focus.follow(grace) { [focus] _ in focus.goesQuiet(in: 0.1) }
+        player.play("a", url: a)
+        #expect(session.roles.isEmpty && waits.map(\.0) == [0.1] && player.state == .loading)
+        waits[0].1()
+        #expect(session.roles == [.listening] && player.state == .playing)
+    }
+
+    /// A call ends the voice: the media are told to stay where they are.
+    @Test func aCallLeavesTheMediaPaused() {
+        let player = player(Box())
+        let media = CueLog(focus)
+        player.play("a", url: a)
+        center.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [
+            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue,
+        ])
+        #expect(media.cues == [.yield(atOnce: false), .stay])
+    }
+
+    @Test func aVoiceIsRefusedDuringATake() {
+        let engines = Box()
+        let player = player(engines)
+        focus.take(.recording, by: grace) { _ in }
+        player.play("a", url: a)
+        #expect(player.state == .paused && session.roles.isEmpty && focus.isRecording)
     }
 
     /// A take starting pauses the message playing.
     @Test func aTakeStartingPausesTheMessage() {
         let player = player(Box())
         player.play("a", url: a)
-        center.post(name: VoiceAudioFocus.didTake, object: NSObject())
+        focus.take(.recording, by: grace) { _ in }
         #expect(player.state == .paused)
     }
 
@@ -166,7 +215,7 @@ struct VoicePlayerTests {
             engine.duration = nil
             engines.all.append(engine)
             return engine
-        }, defaults: defaults, notifications: center)
+        }, defaults: defaults, notifications: center, focus: focus)
         player.play("a", url: a, from: 0.5)
         #expect(engines.all[0].seeks.isEmpty)
         engines.all[0].duration = 8

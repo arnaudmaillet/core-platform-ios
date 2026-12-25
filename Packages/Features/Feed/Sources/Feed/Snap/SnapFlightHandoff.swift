@@ -12,6 +12,7 @@ import UIKit
 protocol SnapFlightHandoffHost: AnyObject {
     var mediaCard: SnapMediaCardView { get }
     var videoPlayback: VideoPlaybackController? { get }
+    var playback: SnapCellPlayback { get }
     var isActive: Bool { get }
     /// The page wears the stopped mark (▶): the viewer paused its clip.
     var showsPausedMark: Bool { get }
@@ -140,6 +141,7 @@ final class SnapFlightHandoff {
         // only when there is genuinely nothing to join.
         if VideoRenderFlags.usesSampleBufferLayer, videoPlayback.attachSurface(view, to: url, scope: playbackScope) {
             view.revealOnFirstFrame()
+            host.playback.settleHolds(in: view)
             return
         }
         let scope = playbackScope
@@ -148,8 +150,10 @@ final class SnapFlightHandoff {
         // one the viewer opened: it plays whatever Autoplay and Low Power Mode
         // say, which govern grids, rails and previews (#409 held it here
         // under the pause mark).
+        let playback = host.playback
         Task {
             await videoPlayback.play(url, in: view, peakBitRate: peakBitRate, scope: scope)
+            playback.settleHolds(in: view)
         }
     }
 
@@ -174,7 +178,8 @@ final class SnapFlightHandoff {
     /// viewer stopped still wears it here, and it stays stopped.
     private func resumeJoinedPausedPlayer(_ videoPlayback: VideoPlaybackController) {
         let view = mediaCard.renderView
-        guard videoPlayback.isPaused(in: view) == true else { return }
+        // The card flew it playing: a voice speaking holds it from here (#3173).
+        guard videoPlayback.isPaused(in: view) == true else { return host.playback.settleHolds(in: view) }
         guard !host.showsPausedMark else {
             #if DEBUG
             if LaunchArgument.mediaLog.isPassed() {
@@ -184,7 +189,7 @@ final class SnapFlightHandoff {
             #endif
             return
         }
-        _ = videoPlayback.setPaused(false, in: view)
+        _ = host.playback.startByItself(in: view)
     }
 
     /// Whether this page's media area has something REAL on screen — the

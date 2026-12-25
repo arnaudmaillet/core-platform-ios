@@ -7,7 +7,8 @@ import Foundation
 /// tested without a finger.
 struct VoiceHoldGesture: Equatable {
     /// The recording UI shows this long after touch-down — a quick tap never
-    /// flashes it (Signal). The microphone starts at once.
+    /// flashes it (Signal). The microphone starts opening at once, and the UI
+    /// never waits for it (#3173).
     static let revealDelay: TimeInterval = 0.2
     /// Horizontal travel toward the leading edge that cancels.
     static let cancelTravel: CGFloat = 100

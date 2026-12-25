@@ -51,7 +51,8 @@ public final class VoiceComposer {
     private let strip = VoiceRecordingStrip()
     private let lock = VoiceLockCapsule()
     private var holdStarted: Date?
-    private var fingerDown = false
+    /// Counts the holds: a reveal answers for its own only.
+    private var holds = 0
     private var draft: VoiceDraft?
     /// Recording on after a listen back (the owner, 2026-11-08): the take
     /// before, closed, joined to the one recording now once it closes in
@@ -59,6 +60,8 @@ public final class VoiceComposer {
     private var earlier: VoiceDraft?
     /// Two closed takes as one: `VoiceTakeJoin` in the app, a fake in tests.
     private let join: (VoiceDraft, VoiceDraft) async throws -> VoiceDraft
+    /// Plays the take back: the app's one voice player.
+    private let player: VoicePlayer
     /// A join on its way: listening and sending wait for it.
     private(set) var isJoining = false
     private var clock: Timer?
@@ -66,7 +69,7 @@ public final class VoiceComposer {
     public init(
         recorder: VoiceRecorder = VoiceRecorder(), draftKey: String?, now: @escaping () -> Date = Date.init,
         limit: TimeInterval = VoiceRecorder.maximumDuration,
-        timerStyle: VoiceView.TimerStyle = .clock,
+        timerStyle: VoiceView.TimerStyle = .clock, player: VoicePlayer = .shared,
         join: @escaping (VoiceDraft, VoiceDraft) async throws -> VoiceDraft = { first, second in
             try await VoiceTakeJoin.join(
                 first, second,
@@ -75,6 +78,7 @@ public final class VoiceComposer {
         }
     ) {
         self.recorder = recorder
+        self.player = player
         recorder.limit = limit
         // A voice post's take reads in seconds, a message's on the clock (#2294).
         strip.timerStyle = timerStyle
@@ -116,9 +120,9 @@ public final class VoiceComposer {
         switch event {
         case .began:
             guard phase == .idle else { return }
-            fingerDown = true
             holdStarted = now()
             phase = .holding(revealed: false)
+            revealSoon()
             Task { await self.start(locked: false) }
         case .accessibilityStart:
             guard phase == .idle else { return }
@@ -134,7 +138,6 @@ public final class VoiceComposer {
                 bar?.moveVoiceHold(cancel: cancel, travel: VoiceHoldGesture.cancelTravel)
             }
         case .ended(let leading):
-            fingerDown = false
             guard case .holding = phase else { return }
             switch VoiceHoldGesture.release(heldFor: now().timeIntervalSince(holdStarted ?? now()), leading: leading) {
             case .tap:
@@ -148,7 +151,6 @@ public final class VoiceComposer {
                 send()
             }
         case .cancelled:
-            fingerDown = false
             if case .holding = phase { cancel() }
         }
     }
@@ -158,23 +160,15 @@ public final class VoiceComposer {
         if recorder.state == .cancelled { recorder.reset() }
         switch await recorder.start() {
         case .started:
+            // The microphone hears: the moment to speak, felt.
             Haptics.play(.commit)
-            if locked {
-                lockTake()
-                UIAccessibility.post(notification: .announcement, argument: "Recording")
-                return
-            }
-            // A finger lifted while the microphone was opening: a tap, so
-            // nothing is kept.
-            guard fingerDown, phase == .holding(revealed: false) else {
-                recorder.cancel()
-                recorder.reset()
-                return
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + VoiceHoldGesture.revealDelay) { [weak self] in
-                guard let self, self.phase == .holding(revealed: false) else { return }
-                self.reveal()
-            }
+            guard locked else { return }
+            lockTake()
+            UIAccessibility.post(notification: .announcement, argument: "Recording")
+        case .cancelled:
+            // The finger lifted, or slid away, while the microphone was opening:
+            // the bar already went back.
+            break
         case .askedPermission:
             // Nothing records behind the alert: the gesture ends there.
             reset()
@@ -187,6 +181,19 @@ public final class VoiceComposer {
     }
 
     // MARK: - The phases
+
+    /// ⚠️ THE INTERFACE NEVER WAITS FOR THE MICROPHONE (#3173, the owner's
+    /// recording): it came once the take ran, 0.75 s late over a video. Only
+    /// behind the system's question does nothing show.
+    private func revealSoon() {
+        holds += 1
+        guard recorder.mayRecord else { return }
+        let hold = holds
+        DispatchQueue.main.asyncAfter(deadline: .now() + VoiceHoldGesture.revealDelay) { [weak self] in
+            guard let self, hold == holds, phase == .holding(revealed: false) else { return }
+            reveal()
+        }
+    }
 
     private func reveal() {
         phase = .holding(revealed: true)
@@ -273,7 +280,7 @@ public final class VoiceComposer {
     }
 
     private func pause() {
-        guard phase == .locked else { return }
+        guard phase == .locked, !recorder.isOpening else { return }
         recorder.pause()
         showPaused(resumable: true)
     }
@@ -283,7 +290,7 @@ public final class VoiceComposer {
     private func resume() {
         if phase == .paused(resumable: false) { return recordOn() }
         guard phase == .paused(resumable: true) else { return }
-        VoicePlayer.shared.stop()
+        player.stop()
         recorder.resume()
         phase = .locked
         strip.apply(.locked, animated: true)
@@ -294,7 +301,7 @@ public final class VoiceComposer {
     /// it closes in turn — listened back, sent, or left.
     private func recordOn() {
         guard let taken = draft, !isJoining else { return }
-        VoicePlayer.shared.stop()
+        player.stop()
         Task {
             if case .finished = recorder.state { recorder.reset() }
             if recorder.state == .cancelled { recorder.reset() }
@@ -314,7 +321,12 @@ public final class VoiceComposer {
     /// joined to the part before a record-on. A join that fails, or a second
     /// part under a second, leaves the part before.
     private func closeTake(_ done: @escaping (VoiceRecorder.FinishOutcome?) -> Void) {
-        if let draft { return done(.draft(draft)) }
+        if let draft {
+            // Sent or left while the microphone was opening to record on: it
+            // closes, or it would go on recording behind (#3173).
+            if recorder.isOpening { recorder.cancel() }
+            return done(.draft(draft))
+        }
         let outcome = recorder.finish()
         guard let before = earlier else { return done(outcome) }
         earlier = nil
@@ -350,12 +362,11 @@ public final class VoiceComposer {
     /// ▶︎ on the paused bar. A take still open is finished first — an `.m4a`
     /// plays only once closed — so it can no longer be resumed.
     private func listenBack() {
-        guard !isJoining else { return }
+        guard !isJoining, !recorder.isOpening else { return }
         closeTake { [weak self] outcome in
             guard let self else { return }
             guard case .draft(let finished) = outcome else { return reset() }
             draft = finished
-            let player = VoicePlayer.shared
             let id = "voice-draft-\(finished.fileURL.lastPathComponent)"
             player.onChange = { [weak self] in self?.listenBackChanged(id: id) }
             player.toggle(id, url: finished.fileURL)
@@ -365,7 +376,6 @@ public final class VoiceComposer {
 
     private func listenBackChanged(id: String) {
         guard let draft, case .paused = phase else { return }
-        let player = VoicePlayer.shared
         let playing = player.messageID == id && player.state == .playing
         phase = .paused(resumable: false)
         strip.apply(.paused(resumable: false, playing: playing))
@@ -374,14 +384,14 @@ public final class VoiceComposer {
 
     private func seekListenBack(to fraction: Double) {
         guard draft != nil else { return }
-        VoicePlayer.shared.seek(to: fraction)
+        player.seek(to: fraction)
     }
 
     /// Release, or ↑: the take as it is.
     private func send() {
         guard !isJoining else { return }
         stopClock()
-        VoicePlayer.shared.stop()
+        player.stop()
         closeTake { [weak self] outcome in
             guard let self else { return }
             switch outcome {
@@ -407,7 +417,7 @@ public final class VoiceComposer {
     /// The take and its files go, with no feedback: the bar is idle again.
     private func discard() {
         stopClock()
-        VoicePlayer.shared.stop()
+        player.stop()
         recorder.cancel()
         recorder.reset()
         for part in [draft, earlier].compactMap({ $0 }) { try? FileManager.default.removeItem(at: part.fileURL) }
@@ -436,7 +446,7 @@ public final class VoiceComposer {
         switch phase {
         case .locked, .paused:
             guard !isJoining else { return done(nil) }
-            VoicePlayer.shared.stop()
+            player.stop()
             stopClock()
             closeTake { [weak self] outcome in
                 // The file is the draft's now: nothing here removes it.
@@ -527,7 +537,7 @@ public final class VoiceComposer {
         switch phase {
         case .locked, .paused:
             let key = draftKey
-            VoicePlayer.shared.stop()
+            player.stop()
             stopClock()
             bar?.endVoiceHold()
             dismissLock(animated: false)

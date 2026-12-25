@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreModels
 import UIKit
 import VoiceKit
 
@@ -200,7 +201,8 @@ public final class VoicePlaybackHub {
         defaults.removePersistentDomain(forName: name)
         let center = NotificationCenter()
         let player = VoicePlayer(
-            session: SilentSession(), makeEngine: { SilentEngine() }, defaults: defaults, notifications: center
+            session: SilentSession(), makeEngine: { SilentEngine() }, defaults: defaults, notifications: center,
+            focus: AudioFocus()
         )
         return VoicePlaybackHub(player: player, notifications: center)
     }

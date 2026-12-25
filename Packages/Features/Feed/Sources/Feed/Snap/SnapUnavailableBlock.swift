@@ -77,7 +77,7 @@ final class SnapUnavailableBlock {
             if mediaCard.showsCollection, let surface = mediaCard.currentPageSurface {
                 videoPlayback?.setPaused(true, in: surface)
             }
-            playback.forgetOwedResumes()
+            playback.forgetOwedPlay()
             setPauseGlyphVisible(false)
             // The clip bar's feed, the occlusion and the comment streams
             // stand down with it.

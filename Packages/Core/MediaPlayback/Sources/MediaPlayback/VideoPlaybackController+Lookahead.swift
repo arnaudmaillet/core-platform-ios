@@ -435,7 +435,7 @@ extension VideoPlaybackController {
     }
 
     public func isAdvancing(in view: VideoRenderView) -> Bool {
-        guard !isStilled(view), let player = watchedPlayer(in: view) else { return false }
+        guard !isStilled(view), !isGoingOut(view), let player = watchedPlayer(in: view) else { return false }
         return !readsPaused(player)
     }
 
@@ -475,7 +475,7 @@ extension VideoPlaybackController {
     @discardableResult
     public func setPaused(_ paused: Bool, in view: VideoRenderView) -> Bool {
         guard let player = watchedPlayer(in: view) else { return false }
-        // The floating window shows its own play / pause; it is told.
+        finishHold(of: view) // The floating window shows its own play / pause; it is told.
         defer { if pictureInPicture?.surface === view { refreshPictureInPictureState() } }
         let key = ObjectIdentifier(view)
         if paused {
@@ -1006,7 +1006,7 @@ extension VideoPlaybackController {
     /// play button that does nothing, because it is already trying.
     public func isPaused(in view: VideoRenderView) -> Bool? {
         guard let player = watchedPlayer(in: view) else { return nil }
-        if isStilled(view) { return true }
+        if isStilled(view) || isGoingOut(view) { return true }
         return readsPaused(player)
     }
 
@@ -1016,7 +1016,7 @@ extension VideoPlaybackController {
     @discardableResult
     public func togglePlayback(in view: VideoRenderView) -> Bool {
         guard let player = watchedPlayer(in: view) else { return false }
-        if isStilled(view) {
+        if isStilled(view) || isGoingOut(view) {
             setPaused(false, in: view)
             return false
         }

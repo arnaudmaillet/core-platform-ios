@@ -84,7 +84,7 @@ extension VideoPlaybackController {
         audibleVolume = min(1, max(0, volume))
         // A hero flight's player is heard at the flight's level (#2926).
         guard !heroLeases.governsSound(of: surfaceHeardPlayer) else { return }
-        surfaceHeardPlayer?.volume = audibleVolume
+        surfaceHeardPlayer?.volume = heardLevel
     }
 
     /// The surface `setAudibleSurface` last named, if it is still alive.
@@ -149,7 +149,7 @@ extension VideoPlaybackController {
         // names a surface meanwhile.
         if !heroLeases.governsSound(of: target) {
             target?.isMuted = false
-            target?.volume = audibleVolume
+            target?.volume = heardLevel
         }
         surfaceHeardPlayer = target
     }
@@ -227,12 +227,16 @@ extension VideoPlaybackController {
     /// reconfigures the output, the sound cuts and the picture hitches. So the
     /// key on a ringing phone changes nothing here; Background Play and Picture
     /// in Picture still switch at their own moment.
+    ///
+    /// ⚠️ NEVER UNDER A VOICE OR A TAKE (#3173): the session is theirs until
+    /// they let the floor go, and `followFloor` comes back here then.
     func settleAudioSession() {
+        guard !feedSound.focus.isTaken else { return }
         let session = AVAudioSession.sharedInstance()
         let quiet = audiblePlayers.isEmpty && backgroundPlayer == nil && pictureInPicture == nil
             && !feedSound.playsThroughSilentSwitch
         let wanted: AVAudioSession.Category = quiet ? .ambient : .playback
-        guard session.category != wanted else { return }
+        guard session.category != wanted || session.mode == .spokenAudio else { return }
         try? session.setCategory(wanted, mode: .moviePlayback)
     }
 }

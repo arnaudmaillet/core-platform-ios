@@ -1,4 +1,3 @@
-import CoreModels
 import AVFoundation
 import UIKit
 
@@ -23,8 +22,11 @@ public protocol VoiceAudioSessionControlling: AnyObject {
     func activate(
         _ role: VoiceSessionRole, then completion: @escaping @MainActor @Sendable (_ error: (any Error)?) -> Void
     )
-    /// Gives the session back, telling the others they may play again.
+    /// Gives the session back, telling the other apps they may play again.
     func deactivate()
+    /// Gives it back, and says when it is (#3173): the media wait for it, so
+    /// the category they put back never changes under a playing clip.
+    func deactivate(then done: @escaping @MainActor @Sendable () -> Void)
     /// Whether haptics still play while it records — iOS mutes them by
     /// default, and the lock's tap went unfelt (the owner, 2026-11-07).
     func setAllowHapticsAndSystemSoundsDuringRecording(_ allow: Bool) throws
@@ -43,6 +45,10 @@ public extension VoiceAudioSessionControlling {
         }
     }
     func deactivate() { try? setActive(false, options: .notifyOthersOnDeactivation) }
+    func deactivate(then done: @escaping @MainActor @Sendable () -> Void) {
+        deactivate()
+        done()
+    }
     func setAllowHapticsAndSystemSoundsDuringRecording(_ allow: Bool) throws {}
 }
 
@@ -58,10 +64,12 @@ extension AVAudioSession: VoiceAudioSessionControlling {
         }
     }
 
-    public func deactivate() {
-        VoiceSessionLine.shared.release {
+    public func deactivate() { deactivate(then: {}) }
+
+    public func deactivate(then done: @escaping @MainActor @Sendable () -> Void) {
+        VoiceSessionLine.shared.release({
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
+        }, then: done)
     }
 
     /// ⚠️ THE CLAIM FOR A PLAY NEVER HOLDS THE MAIN THREAD EITHER (#2329):
@@ -107,14 +115,19 @@ final class VoiceSessionLine: @unchecked Sendable {
     /// is still the last.
     private var ticket = 0
 
-    func release(_ work: @escaping @Sendable () -> Void) {
+    /// `done` is told on the main thread, the work done or skipped.
+    func release(
+        _ work: @escaping @Sendable () -> Void, then done: @escaping @MainActor @Sendable () -> Void = {}
+    ) {
         let mine = lock.withLock {
             ticket += 1
             return ticket
         }
         queue.async { [self] in
-            guard lock.withLock({ ticket == mine }) else { return }
-            work()
+            if lock.withLock({ ticket == mine }) { work() }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { done() }
+            }
         }
     }
 
@@ -135,6 +148,13 @@ final class VoiceSessionLine: @unchecked Sendable {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { done(error) }
             }
+        }
+    }
+
+    /// Runs `work` on the line, after a claim under way, and answers.
+    func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { answer in
+            queue.async { answer.resume(with: Result(catching: work)) }
         }
     }
 
@@ -190,18 +210,6 @@ public struct VoiceSessionRole: Equatable, Sendable {
         if records { try? session.setAllowHapticsAndSystemSoundsDuringRecording(true) }
         try session.activate()
     }
-}
-
-/// While a voice message records or plays, everything else that makes sound
-/// pauses — the feed's audible video, the sound sheet's track — and gets
-/// the sound back when it ends (#2101). The voice engine POSTS these; the
-/// players that must yield observe them through CoreModels' `AudioFocus`,
-/// with no dependency on this package.
-public enum VoiceAudioFocus {
-    /// A take started recording, or a voice message started playing.
-    public static let didTake = AudioFocus.voiceDidTake
-    /// It ended, paused or was cancelled: the others may play again.
-    public static let didRelease = AudioFocus.voiceDidRelease
 }
 
 /// The microphone permission (#2101): asked on the first recording attempt,

@@ -72,7 +72,7 @@ struct FeedClipHandoffTests {
         FeedClipHandoff.didOpen(Self.clip)
         #expect(FeedClipHandoff.handBack(from: page, pool: pool))
         let carrier = try #require(pool.currentAudibleSurface)
-        let fader = HeardSoundFade()
+        let fader = SoundFade()
         let heard = HeardClipPlayback(pool: pool, url: Self.clip, scope: "post-2798", rules: Self.rules(), fader: fader)
         defer { heard.end(opened: false); fader.finish(); FeedClipHandoff.reset(); pool.stop(page) }
 
@@ -93,7 +93,7 @@ struct FeedClipHandoffTests {
         FeedClipHandoff.didOpen(Self.clip)
         #expect(FeedClipHandoff.handBack(from: page, pool: pool))
 
-        let fader = HeardSoundFade()
+        let fader = SoundFade()
         let another = HeardClipPlayback(
             pool: pool, url: Self.other, scope: "post-other", rules: Self.rules(), fader: fader
         )
@@ -112,7 +112,7 @@ struct FeedClipHandoffTests {
         let page = await Self.leavingPage(pool)
         FeedClipHandoff.didOpen(Self.clip)
         #expect(FeedClipHandoff.handBack(from: page, pool: pool))
-        let fader = HeardSoundFade()
+        let fader = SoundFade()
         let heard = HeardClipPlayback(pool: pool, url: Self.clip, scope: "post-2798", rules: Self.rules(), fader: fader)
         defer { heard.end(opened: false); fader.finish(); FeedClipHandoff.reset(); pool.stop(page) }
         heard.start()

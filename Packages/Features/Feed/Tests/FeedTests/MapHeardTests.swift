@@ -82,9 +82,9 @@ struct MapHeardTests {
 /// The heard sound's one fade (#2769): a new fade lands the one before it
 /// at once — its completion runs — and starts from where it was.
 @MainActor
-struct HeardSoundFadeTests {
+struct SoundFadeTests {
     @Test func aNewFadeLandsTheOneBefore() {
-        let fade = HeardSoundFade()
+        let fade = SoundFade()
         var applied: [Float] = []
         var released = 0
         fade.fade(to: 1, over: 10, apply: { applied.append($0) }, completion: { released += 1 })
@@ -96,7 +96,7 @@ struct HeardSoundFadeTests {
     }
 
     @Test func aFadeOfNoTimeLandsAtOnce() {
-        let fade = HeardSoundFade()
+        let fade = SoundFade()
         var level: Float = -1
         var done = false
         fade.fade(to: 0.5, over: 0, apply: { level = $0 }, completion: { done = true })

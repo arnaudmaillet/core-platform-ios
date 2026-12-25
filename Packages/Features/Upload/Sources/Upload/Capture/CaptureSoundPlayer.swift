@@ -76,8 +76,8 @@ final class SystemCaptureSoundSession: CaptureSoundSession {
     func take() async {
         if !isTaken {
             isTaken = true
-            // The feed behind goes quiet, and leaves the session alone.
-            NotificationCenter.default.post(name: AudioFocus.voiceDidTake, object: self)
+            // All that plays goes quiet, and leaves the session alone.
+            AudioFocus.shared.take(.recording, by: self) { _ in }
         }
         await withCheckedContinuation { continuation in
             AVAudioSession.sharedInstance().activate(.filming) { _ in continuation.resume() }
@@ -87,8 +87,11 @@ final class SystemCaptureSoundSession: CaptureSoundSession {
     func release() {
         guard isTaken else { return }
         isTaken = false
-        AVAudioSession.sharedInstance().deactivate()
-        NotificationCenter.default.post(name: AudioFocus.voiceDidRelease, object: self)
+        AudioFocus.shared.leaves(self)
+        AVAudioSession.sharedInstance().deactivate { [self] in
+            guard !isTaken else { return }
+            AudioFocus.shared.release(by: self)
+        }
     }
 
     /// Out loud, on a phone that does not take its own speaker out of its

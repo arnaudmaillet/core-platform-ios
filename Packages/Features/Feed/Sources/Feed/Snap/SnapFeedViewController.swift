@@ -1380,9 +1380,6 @@ final class SnapFeedViewController: UIViewController {
         // The sound turned on, or off by the silent switch (#1931), or the
         // switch moved while it follows the device (#483): Background Play and
         // Picture in Picture follow it.
-        // A voice post or a voice message holding the floor silences the
-        // feed until it lets go (#2207).
-        FeedSoundSession.shared.followVoiceFloor()
         for name in [FeedSoundSession.didTurnOn, FeedSoundSession.didTurnOff, FeedSoundSession.audibilityDidChange] {
             appObservers.add(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.soundPlayback.refreshAudibleSurface() }

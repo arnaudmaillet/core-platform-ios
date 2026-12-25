@@ -56,7 +56,7 @@ protocol SnapSideListSessionHost: UIViewController {
 /// view model's session begin wait, as they did.
 @MainActor
 final class SnapSideListSession {
-    private unowned let host: any SnapSideListSessionHost
+    unowned let host: any SnapSideListSessionHost
     private let videoPlayback: VideoPlaybackController?
 
     init(host: any SnapSideListSessionHost, videoPlayback: VideoPlaybackController?) {
@@ -66,7 +66,7 @@ final class SnapSideListSession {
 
     /// The screen's side list, read where the moved code names it — its
     /// `if let sideList` bindings included.
-    private var sideList: SnapSideListController? { host.sideList }
+    var sideList: SnapSideListController? { host.sideList }
 
     /// How far the pages' overlays sit down while the side list is open
     /// (#1509): the band the bottom toolbar covers, in the page's space.

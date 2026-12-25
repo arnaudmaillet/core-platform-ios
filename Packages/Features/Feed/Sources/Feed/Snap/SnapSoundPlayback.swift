@@ -21,6 +21,10 @@ protocol SnapSoundPlaybackHost: AnyObject {
     var viewIfLoaded: UIView? { get }
     /// The view the share of the screen is measured on.
     var viewportShareHost: UIView { get }
+    /// The pages on screen, two during a scroll.
+    var snapCells: [SnapFeedCell] { get }
+    /// `cell`'s stopped mark, on whatever shows its picture now.
+    func wearStoppedMark(_ cell: SnapFeedCell)
     func displayModel(for id: PostID) -> FeedItemDisplayModel?
     func lifecycleCell(at index: Int) -> SnapCellLifecycle?
     /// The screen's watched state, asked again: the share crossed half, or
@@ -71,6 +75,11 @@ final class SnapSoundPlayback {
     /// The sound sheet open over the page, mirroring it (#1148).
     weak var soundSheet: SoundSheetViewController?
     private var coverSpinTimer: Timer?
+    /// The app's one owner of the sound (#3173).
+    private var focus: AudioFocus { videoPlayback?.feedSound.focus ?? .shared }
+    /// The song holds for a voice or a take, and whether it was heard then.
+    private var isSongHeldForVoice = false
+    private var owesSong = false
     /// The app is in the foreground — or is not, but kept the screen as it
     /// was for Background Play or the floating window.
     private(set) var isForeground = true
@@ -92,6 +101,31 @@ final class SnapSoundPlayback {
         self.videoPlayback = videoPlayback
         self.imagePipeline = imagePipeline
         self.soundState = soundState
+        focus.follow(self) { [weak self] in self?.floorMoved($0) }
+    }
+
+    // MARK: - A voice speaks, a take records (#3173)
+
+    /// The page's clip and its song hold for whoever took the floor, and go on
+    /// from there once it is free — by themselves, but not after a call, Siri or
+    /// the headphones coming out: the page then wears the stopped mark, and the
+    /// viewer's tap plays it.
+    private func floorMoved(_ cue: AudioFocus.Cue) {
+        switch cue {
+        case .yield(let atOnce):
+            let clip = host.activeSnapCell.flatMap { $0.isClipAdvancing ? $0.audibleSurface : nil }
+            let clipSounds = clip.flatMap { videoPlayback?.isMuted(in: $0) } == false
+            host.snapCells.forEach { $0.playback.hold(.voice, atOnce: atOnce) }
+            refreshSong()
+            if clipSounds || owesSong { focus.goesQuiet(in: VideoPlaybackController.soundOut) }
+        case .resume:
+            host.snapCells.forEach { $0.playback.release(.voice) }
+            refreshSong()
+        case .stay:
+            for cell in host.snapCells where cell.playback.voiceEndedByInterruption() { host.wearStoppedMark(cell) }
+            refreshSong()
+        }
+        refreshCoverSpin()
     }
 
     // MARK: - The share of the screen (#1914)
@@ -227,7 +261,9 @@ final class SnapSoundPlayback {
             songPostID = owned
             if songPausedFor != owned { songPausedFor = nil }
             isSongHeld = false
+            owesSong = false
         }
+        let voiceMoved = settleSongForVoice()
         var song: URL?
         if let model = ownerModel, trackMayRun(model) {
             song = soundState.song(for: model)
@@ -248,7 +284,22 @@ final class SnapSoundPlayback {
             handedTrack = nil
             return
         }
-        songPlayer.play(song)
+        songPlayer.play(song, fading: voiceMoved && !focus.isRecording)
+    }
+
+    /// The floor taken or let go since the song was last asked: notes whether it
+    /// was heard, and after an interruption leaves it paused, as if by hand.
+    /// Returns whether it moved — the song then fades.
+    private func settleSongForVoice() -> Bool {
+        guard focus.holdsMedia != isSongHeldForVoice else { return false }
+        isSongHeldForVoice.toggle()
+        if isSongHeldForVoice {
+            owesSong = songPlayer.isPlaying
+        } else {
+            if focus.endedByInterruption, owesSong { songPausedFor = songPostID }
+            owesSong = false
+        }
+        return true
     }
 
     /// Whether `model`'s track may run now, heard or muted: the post owns
@@ -256,7 +307,7 @@ final class SnapSoundPlayback {
     /// has neither paused nor held it. The song's rule, and the muted
     /// record's (#1875).
     private func trackMayRun(_ model: FeedItemDisplayModel) -> Bool {
-        host.isOnScreen && isForeground && !isAudioYielded && !isSongHeld
+        host.isOnScreen && isForeground && !isAudioYielded && !isSongHeld && !focus.holdsMedia
             && model.id != songPausedFor && !host.unavailablePostIDs.contains(model.id)
     }
 
@@ -270,6 +321,11 @@ final class SnapSoundPlayback {
         )
     }
 
+    #if DEBUG
+    /// Whether the post's song runs. Tests.
+    var debugSongPlays: Bool { songPlayer.isPlaying }
+    #endif
+
     /// The post that owns the screen.
     private var ownerModel: FeedItemDisplayModel? {
         guard let owner = host.playbackOwner, host.orderedIDs.indices.contains(owner) else { return nil }
@@ -279,7 +335,18 @@ final class SnapSoundPlayback {
     /// A tap on a carousel's page (#1849): the post's track and the clip on
     /// screen pause together, or resume together. On a picture page the
     /// picture wears the stopped mark, as a clip's does.
+    ///
+    /// Over a voice, the tap PLAYS (#3173): the post holds, the viewer asks for
+    /// it, and the voice pauses where it is. Never over a take.
     func togglePostTrack(on cell: SnapFeedCell, id: PostID) {
+        if focus.holdsMedia {
+            guard focus.takeForMedia() else { return }
+            songPausedFor = nil
+            if cell.canTogglePlayback, !cell.isClipAdvancing { cell.togglePlayback() }
+            cell.setPausedMarkVisible(false)
+            refreshSong()
+            return refreshCoverSpin()
+        }
         let pausing: Bool
         if cell.canTogglePlayback, let paused = cell.togglePlayback() {
             pausing = paused

@@ -16,7 +16,7 @@ extension FeedClipHandoffTests {
     /// the face, and the face let go for the next.
     private static func openAndClose(_ post: Int, pool: VideoPlaybackController) async throws {
         FeedClipHandoff.reset()
-        let fader = HeardSoundFade()
+        let fader = SoundFade()
         let clip = try #require(URL(string: "mock://video/clip-3128-\(post)"))
         let heard = HeardClipPlayback(
             pool: pool, url: clip, scope: "post-3128-\(post)", rules: keptRules(), fader: fader

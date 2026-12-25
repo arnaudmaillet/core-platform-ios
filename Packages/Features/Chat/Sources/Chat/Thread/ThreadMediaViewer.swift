@@ -22,11 +22,12 @@ enum ThreadMediaViewer {
             return nil
         case .video:
             guard let url = media.url else { return nil }
-            let player = AVPlayerViewController()
-            player.player = AVPlayer(url: url)
-            player.modalPresentationStyle = .fullScreen
-            player.player?.play()
-            return player
+            let screen = AVPlayerViewController()
+            let player = ThreadVideoPlayer(url: url)
+            screen.player = player
+            screen.modalPresentationStyle = .fullScreen
+            player.open()
+            return screen
         case .image:
             let viewer = ThreadPhotoViewerController(
                 image: media.preview ?? shownImage, url: media.url, pipeline: pipeline

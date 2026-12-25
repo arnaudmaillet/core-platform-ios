@@ -982,13 +982,10 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// alone) — and resumes it after, but only if it was running when
     /// covered: a clip the viewer had paused stays paused.
     func setCoveredBySheet(_ covered: Bool) {
-        guard videoPlayback != nil, let surface = audibleSurface else { return }
         // Uncovered while the page is no longer the playing one (the sheet
-        // expanded meanwhile, #1914): the resume owed is forgotten, not paid.
-        if !covered, !isActive {
-            playback.forgetSheetPause()
-            return
-        }
+        // expanded meanwhile, #1914): the play owed is forgotten, not paid.
+        if !covered, !isActive { return playback.forgetSheetPause() }
+        guard videoPlayback != nil, let surface = audibleSurface else { return }
         playback.setCovered(covered, on: surface)
     }
 

@@ -498,7 +498,7 @@ public final class CommentRowView: UIView {
 
     /// The app's one voice hub (`VoicePlaybackHub`): one voice at a time,
     /// app-wide, the feed's video and sound paused while it speaks
-    /// (`VoiceAudioFocus`). Tests put their own in.
+    /// (`AudioFocus`). Tests put their own in.
     public static var voiceHub: VoicePlaybackHub = .shared
 
     /// Whether the row binds its voice to the hub. Off for a row that is

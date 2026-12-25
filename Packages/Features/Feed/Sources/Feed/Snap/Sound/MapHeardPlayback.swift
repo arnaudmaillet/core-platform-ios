@@ -46,66 +46,6 @@ enum MapHeard: Equatable {
     }
 }
 
-/// The sound's level, faded on one clock (#2769): the pool's audible volume
-/// is one number, so two fades never run at once — a new one finishes the
-/// one before it at once (its completion runs) and starts from where it was.
-@MainActor
-final class HeardSoundFade {
-    private var link: CADisplayLink?
-    private var from: Float = 0
-    private var to: Float = 0
-    private var start: CFTimeInterval = 0
-    private var duration: TimeInterval = 0
-    private var apply: (@MainActor (Float) -> Void)?
-    private var completion: (@MainActor () -> Void)?
-    /// The level now.
-    private(set) var level: Float = 0
-
-    /// Fades from `level` to `target` over `duration`, through `apply`.
-    func fade(
-        to target: Float, over duration: TimeInterval, apply: @escaping @MainActor (Float) -> Void,
-        completion: (@MainActor () -> Void)? = nil
-    ) {
-        finish()
-        from = level
-        to = target
-        self.duration = duration
-        self.apply = apply
-        self.completion = completion
-        start = CACurrentMediaTime()
-        guard duration > 0 else { return finish() }
-        let link = CADisplayLink(target: HeardFadeTarget(self), selector: #selector(HeardFadeTarget.tick))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-    }
-
-    fileprivate func tick() {
-        let progress = Float(min(1, (CACurrentMediaTime() - start) / duration))
-        level = from + (to - from) * progress
-        apply?(level)
-        if progress >= 1 { finish() }
-    }
-
-    /// Lands the running fade where it was going, now.
-    func finish() {
-        link?.invalidate()
-        link = nil
-        guard let apply else { return }
-        level = to
-        apply(level)
-        self.apply = nil
-        let done = completion
-        completion = nil
-        done?()
-    }
-}
-
-private final class HeardFadeTarget: NSObject {
-    weak var fade: HeardSoundFade?
-    init(_ fade: HeardSoundFade) { self.fade = fade }
-    @MainActor @objc func tick() { fade?.tick() }
-}
-
 /// The rules the heard face is heard by (#2769), the feed's: the device
 /// decides (`FeedSoundSession`, #1931), and on the map another app's audio
 /// always wins — the face plays its picture and stays silent. So does the
@@ -132,7 +72,7 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     private let warm: FlightPlaybackWarm
     private let pool: VideoPlaybackController
     private let rules: HeardSoundRules
-    private let fader: HeardSoundFade
+    private let fader: SoundFade
     private let url: URL
     private let scope: String
     /// The page's carrier, back from the post (#2798), until this surface
@@ -150,7 +90,7 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     static let fadeOut: TimeInterval = 0.2
 
     convenience init(
-        pool: VideoPlaybackController, url: URL, scope: String, rules: HeardSoundRules, fader: HeardSoundFade
+        pool: VideoPlaybackController, url: URL, scope: String, rules: HeardSoundRules, fader: SoundFade
     ) {
         let warm = FlightPlaybackWarm(pool: pool, url: url, scope: scope)
         #if DEBUG
@@ -161,7 +101,7 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
 
     private init(
         warm: FlightPlaybackWarm, pool: VideoPlaybackController, url: URL, scope: String,
-        rules: HeardSoundRules, fader: HeardSoundFade
+        rules: HeardSoundRules, fader: SoundFade
     ) {
         self.pool = pool
         self.rules = rules
@@ -178,7 +118,7 @@ final class HeardClipPlayback: FeedHeardPlayback, VideoFrameConsumer {
     /// fades in again. Its frames reach the face from its next one.
     static func adopting(
         _ warm: FlightPlaybackWarm, pool: VideoPlaybackController, url: URL, scope: String,
-        rules: HeardSoundRules, fader: HeardSoundFade
+        rules: HeardSoundRules, fader: SoundFade
     ) -> HeardClipPlayback {
         let playback = HeardClipPlayback(warm: warm, pool: pool, url: url, scope: scope, rules: rules, fader: fader)
         rules.session.setWatching(true, by: playback, readsRinger: true)
@@ -400,7 +340,7 @@ final class HeardTrackPlayback: FeedHeardPlayback {
     private let song: FeedSongPlayer
     private let url: URL
     private let rules: HeardSoundRules
-    private let fader = HeardSoundFade()
+    private let fader = SoundFade()
     private var hasEnded = false
     private var tookSound = false
 

@@ -215,14 +215,35 @@ struct MapHeardFaceTests {
 
     /// A voice holding the floor is followed.
     @Test func aVoiceTakingTheFloorIsHeard() {
-        let center = NotificationCenter()
+        let focus = AudioFocus(after: { $1() }), voice = NSObject()
         let heard = Self.make(Feed())
         var changes = 0
-        heard.followVoiceFloor(on: center) { changes += 1 }
-        center.post(name: AudioFocus.voiceDidTake, object: nil)
+        heard.followVoiceFloor(of: focus) { changes += 1 }
+        focus.take(.voice, by: voice) { _ in }
         #expect(heard.voiceHoldsFloor && changes == 1)
-        center.post(name: AudioFocus.voiceDidRelease, object: nil)
+        focus.release(by: voice)
         #expect(!heard.voiceHoldsFloor && changes == 2)
+    }
+
+    /// A call ended the voice (#3173): the face held stays held, until the
+    /// viewer's map picks another.
+    @Test func aCallEndingTheVoiceLeavesTheFaceHeld() {
+        let feed = Feed()
+        feed.sounds = [PostID("a"): .clip, PostID("b"): .clip]
+        let heard = Self.make(feed)
+        let focus = AudioFocus(after: { $1() }), voice = NSObject()
+        heard.followVoiceFloor(of: focus) { [weak heard] in
+            guard let heard else { return }
+            heard.update(tops: Self.tops("a"), mayPlay: !heard.voiceHoldsFloor, covered: heard.voiceHoldsFloor)
+        }
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        focus.take(.voice, by: voice) { _ in }
+        #expect(heard.isHeld)
+        focus.release(by: voice, interrupted: true)
+        heard.update(tops: Self.tops("a"), mayPlay: true)
+        #expect(heard.isHeld && feed.started[0].playsOn == 0, "a call's end played the map")
+        heard.update(tops: Self.tops("b"), mayPlay: true)
+        #expect(heard.isPlaying && feed.started.count == 2)
     }
 
     // MARK: - Covers (#2839)
