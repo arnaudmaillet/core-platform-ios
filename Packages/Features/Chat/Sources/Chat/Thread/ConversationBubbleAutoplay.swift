@@ -97,15 +97,15 @@ final class ConversationBubbleAutoplay: NSObject {
         playback = GridVideoPlaybackCoordinator(pool: pool, maxConcurrent: Self.concurrentPlayers + Self.pausedKept)
         viewportShare = ViewportShare(host: host)
         super.init()
-        let center = NotificationCenter.default
-        center.addObserver(
-            self, selector: #selector(didEnterBackground),
-            name: UIApplication.didEnterBackgroundNotification, object: nil
-        )
-        center.addObserver(
-            self, selector: #selector(willEnterForeground),
-            name: UIApplication.willEnterForegroundNotification, object: nil
-        )
+        // At a glance (the app only inactive) the pool holds the clip where it is
+        // (`VideoPlaybackController+Away`); the background takes the players back.
+        pool.activity.follow(self) { [weak self] from, state in
+            if state == .background {
+                self?.didEnterBackground()
+            } else if from == .background {
+                self?.willEnterForeground()
+            }
+        }
     }
 
     // MARK: - When it plays
@@ -130,12 +130,12 @@ final class ConversationBubbleAutoplay: NSObject {
         if !visible { stopCountdown() }
     }
 
-    @objc private func didEnterBackground() {
+    private func didEnterBackground() {
         isInBackground = true
         applyVisibility()
     }
 
-    @objc private func willEnterForeground() {
+    private func willEnterForeground() {
         isInBackground = false
         applyVisibility()
         onNeedsReconcile?()

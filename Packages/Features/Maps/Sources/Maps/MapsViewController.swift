@@ -744,28 +744,21 @@ final class MapsViewController: UIViewController {
     }
 
     private func observeAppLifecycle() {
-        let center = NotificationCenter.default
-        appObservers.add(center.addObserver(
-            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                // Back from Settings with location allowed: unlocked (#564).
-                self?.updateGuestLock(animated: true)
-                self?.showPublishedWhileAway()
-                self?.refreshHeardFace()
-                self?.usageForeground()
-            }
-        })
-        // The app leaves: the heard face stops (#2769).
-        appObservers.add(center.addObserver(
-            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.refreshHeardFace()
+        activity.follow(self) { [weak self] from, state in
+            guard let self else { return }
+            if state == .background {
+                // The app leaves: the heard face stops (#2769).
+                refreshHeardFace()
                 // The session ends with the app in the background (#2935).
-                self?.usageSessionEnd()
+                usageSessionEnd()
+            } else if from == .background {
+                // Back from Settings with location allowed: unlocked (#564).
+                updateGuestLock(animated: true)
+                showPublishedWhileAway()
+                refreshHeardFace()
+                usageForeground()
             }
-        })
+        }
     }
 
     private func configureMapView() {

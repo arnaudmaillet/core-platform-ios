@@ -109,7 +109,7 @@ Each guard in `Packages/Tools/RepoGuards` holds one rule across the whole reposi
 | State | `ViewerStoreGuardTests`, `ViewerScopedGuardTests`, `NotificationNameGuardTests`, `LaunchArgumentReadGuardTests` |
 | Navigation | `StackScreenGuardTests`, `ScreenGroundGuardTests`, `StackCloseGuardTests`, `ScreenCoveringGuardTests`, `SheetPaceGuardTests`, `AppWindowGuardTests`, `PersonOpeningGuardTests`, `TextPostOpeningGuardTests` |
 | Shared components | `HandMadeAvatarGuardTests`, `HandMadeBannerGuardTests`, `CardContractGuardTests`, `BarContractGuardTests`, `HeroPageArithmeticGuardTests`, `TitledHeaderTopEdgeGuardTests`, `BottomEdgeGuardTests`, `ToastGuardTests`, `SharedHelperGuardTests`, `PersonListContractGuardTests`, `TimeTextGuardTests` |
-| Images and media | `BareImageLoadGuardTests`, `DirectPipelineReadGuardTests`, `HandWrittenImageLoadGuardTests`, `ImageCachesOutsidePipelineGuardTests`, `UnsizedImageDecodesGuardTests`, `MediaGroundScanGuardTests` |
+| Images and media | `BareImageLoadGuardTests`, `DirectPipelineReadGuardTests`, `HandWrittenImageLoadGuardTests`, `ImageCachesOutsidePipelineGuardTests`, `UnsizedImageDecodesGuardTests`, `MediaGroundScanGuardTests`, `AudiblePlayerGuardTests`, `PlaybackActivityGuardTests` |
 | Loading states | `StockSpinnerGuardTests`, `LoaderTimerGuardTests`, `LoadingTextGuardTests`, `SkeletonCrossfadeGuardTests`, `SkeletonGroundScanGuardTests` |
 | Look and feel | `RawHueGuardTests`, `ScaledFontGuardTests`, `HapticsGuardTests`, `OwnedSymbolGuardTests`, `PlayPauseSymbolGuardTests`, `SymbolContractGuardTests`, `SymbolSourceGuardTests`, `SymbolExtentGuardTests`, `EmptyActionGuardTests`, `PlaceholderInkGuardTests` |
 

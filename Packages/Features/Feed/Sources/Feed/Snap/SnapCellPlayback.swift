@@ -188,7 +188,8 @@ final class SnapCellPlayback: NSObject {
     func toggle() -> Bool? {
         guard let pool, let view = surface() else { return nil }
         if !holds.isEmpty {
-            if holds.contains(.voice), !pool.feedSound.focus.takeForMedia() { return nil }
+            // The voice, or the sound sheet's own track: whoever has the sound.
+            guard pool.feedSound.focus.takeForMedia() else { return nil }
             holds = []
             owesPlay = false
             if pool.isPaused(in: view) != false { pool.resume(view) }

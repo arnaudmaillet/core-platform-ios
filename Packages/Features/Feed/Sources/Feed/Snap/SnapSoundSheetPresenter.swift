@@ -127,8 +127,7 @@ final class SnapSoundSheetPresenter {
         weak var covered = host.activeSnapCell
         // The record is the sheet's own track (the owner, 2026-10-31): its
         // preview covers the page while it plays (`onCoverChanged`), and the
-        // page playing again stops it (`refreshCoverSpin`).
-        host.soundPlayback.soundSheet = sheet
+        // post played by hand stops it (`AudioFocus.takeForMedia`).
         sheet.onCoverChanged = { [weak self] covering in
             covered?.setCoveredBySheet(covering)
             self?.host.soundPlayback.yieldAudio(covering)

@@ -161,10 +161,6 @@ extension MapboxCanvas {
         UIColor(red: CGFloat(rim.x), green: CGFloat(rim.y), blue: CGFloat(rim.z), alpha: 1)
     }
 
-    /// Whether the heard face may play by the canvas: the map in a window,
-    /// the app active (`facesSheetsMayPlay`).
-    var heardFaceMayPlay: Bool { facesSheetsMayPlay && UIApplication.shared.applicationState == .active }
-
     // MARK: - Instruments
 
     /// Whether the top three's lines are printed.
