@@ -17,7 +17,7 @@ import UIKit
 /// lighter, 2026-09-29). The sheet's own screen hides its edge instead — its
 /// sound sits UNDER the bar at rest.
 ///
-/// The sheet's toolbar stays — [Use this sound][🔖][↑] is about the sound,
+/// The sheet's toolbar stays, whichever it is (`+Toolbar`): it is about the sound,
 /// and the sound is still what this screen is about; the items are fresh ones
 /// made by the sheet (`toolbarItems`), since a bar item cannot live in two
 /// screens' bars at once.

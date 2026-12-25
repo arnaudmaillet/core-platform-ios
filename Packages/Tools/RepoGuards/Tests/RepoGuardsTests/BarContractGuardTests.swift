@@ -60,6 +60,8 @@ struct BarContractGuardTests {
         // Someone else's toolbar on their profile (#2475).
         "Packages/Features/Profile/Sources/Profile/Views/ProfileRelationToolbar.swift",
         "Packages/Features/Chat/Sources/Chat/Info/ConversationInfoPageViewController.swift",
+        // The sound sheet's, and its pushed sections' (#3164).
+        "Packages/Features/Feed/Sources/Feed/Snap/Sound/SoundSheetViewController+Toolbar.swift",
     ]
 
     /// Where custom-view items are MADE: the contract's own factory.

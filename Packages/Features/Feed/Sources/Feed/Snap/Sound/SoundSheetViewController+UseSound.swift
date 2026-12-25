@@ -40,7 +40,7 @@ extension SoundSheetViewController {
     func showPreparing(_ fraction: Double?) {
         let shown = (navigationController?.toolbar.items ?? []) + [useItem].compactMap { $0 }
         let title = fraction.map { "Getting the sound… \(Int(($0 * 100).rounded()))%" } ?? "Use this sound"
-        for item in shown where item.identifier == "soundSheet.use" {
+        for item in shown where item.identifier == ToolbarID.use {
             BarItems.update(stretched: item, title: title, prominent: true, busy: fraction != nil)
         }
     }
