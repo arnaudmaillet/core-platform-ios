@@ -80,6 +80,62 @@ struct InlineLinkConfigurationTests {
         }
     }
 
+    /// A button with no insets and no background, as the app shapes them, with
+    /// the glyphs it shows (#2884).
+    struct Bare: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        let symbols: [AppSymbol]
+        /// nil: the button hugs its content.
+        var size: CGSize?
+        var title: String?
+        var glyphAfterTitle = false
+        /// nil: the size a button gives a glyph, its own font's.
+        var points: CGFloat?
+    }
+
+    nonisolated static let bareButtons: [Bare] = [
+        Bare(testDescription: "New post, Change cover", symbols: [.copy], title: "Change cover"),
+        Bare(testDescription: "Editor, the crop tools", symbols: [.rotate, .mirror, .collapseArrows, .expandArrows], size: CGSize(width: 30, height: 30)),
+        Bare(testDescription: "Editor, the effects tools", symbols: [.prohibited, .refreshArrow], size: CGSize(width: 30, height: 30)),
+        Bare(testDescription: "A comment's like", symbols: [.like, .liked], points: 12),
+        Bare(testDescription: "A comment's like, counted", symbols: [.like, .liked], title: "3", glyphAfterTitle: true, points: 12)
+    ]
+
+    @Test(arguments: bareButtons, textSizes)
+    func aBareButtonDrawsItsGlyphWhole(_ bare: Bare, _ category: UIContentSizeCategory) throws {
+        try hosting(category) { window in
+            for symbol in bare.symbols {
+                @MainActor func share(_ start: UIButton.Configuration) throws -> Double {
+                    var configuration = start
+                    configuration.contentInsets = .zero
+                    configuration.baseForegroundColor = .black
+                    configuration.image = UIImage.symbol(named: symbol.rawValue)
+                    configuration.title = bare.title
+                    // Unseen: its ink next to the glyph would hide a cut.
+                    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                        var attributes = attributes
+                        attributes.uiKit.foregroundColor = UIColor.clear
+                        return attributes
+                    }
+                    configuration.imagePlacement = bare.glyphAfterTitle ? .trailing : .leading
+                    configuration.preferredSymbolConfigurationForImage = bare.points.map { UIImage.SymbolConfiguration(pointSize: $0, weight: .semibold) }
+                    let button = UIButton(configuration: configuration)
+                    window.addSubview(button)
+                    defer { button.removeFromSuperview() }
+                    button.frame = CGRect(
+                        origin: CGPoint(x: 20, y: 100),
+                        size: bare.size ?? button.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+                    )
+                    button.layoutIfNeeded()
+                    let drawn = Self.drawnShare(of: button)
+                    return try #require(drawn)
+                }
+                let square = try share(.bare()), rounded = try share(.plain())
+                #expect(square > 0.995, "\(symbol.rawValue) is cut: \(square); with UIKit's rounded corner, \(rounded)")
+            }
+        }
+    }
+
     /// The cause, kept as a fact: the same button with UIKit's rounded
     /// corner cuts the chain's end. If UIKit stops clipping there, this
     /// fails, and the square corner can go.

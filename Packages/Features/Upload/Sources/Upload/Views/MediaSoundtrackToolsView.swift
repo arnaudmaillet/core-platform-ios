@@ -68,13 +68,12 @@ final class MediaSoundtrackToolsView: UIView {
         self?.onPick?(.video)
     }
     private lazy var remove: UIButton = {
-        var configuration = UIButton.Configuration.plain()
+        var configuration = UIButton.Configuration.bare()
         configuration.image = UIImage.symbol(
             named: Symbol.remove,
             configuration: UIImage.SymbolConfiguration(pointSize: Metrics.symbol, weight: .semibold)
         )
         configuration.baseForegroundColor = .label
-        configuration.contentInsets = .zero
         let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
             self?.onRemove?()
         })

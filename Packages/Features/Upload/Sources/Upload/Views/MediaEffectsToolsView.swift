@@ -337,10 +337,14 @@ final class MediaEffectsToolsView: UIView {
     private static func button(
         symbol: String, label: String, action: @escaping @MainActor () -> Void
     ) -> UIButton {
-        var configuration = UIButton.Configuration.plain()
+        var configuration = UIButton.Configuration.bare()
         configuration.image = UIImage.symbol(named: symbol)
+        // The button keeps its 30 pt, so the glyph stops growing before it
+        // reaches its neighbour (#2884).
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
+            pointSize: UIFont.scaledSystemFont(ofSize: 17, weight: .regular, relativeTo: .body, maximumPointSize: 19).pointSize
+        )
         configuration.baseForegroundColor = .label
-        configuration.contentInsets = .zero
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
         button.accessibilityLabel = label
         button.widthAnchor.constraint(equalToConstant: Metrics.button).isActive = true

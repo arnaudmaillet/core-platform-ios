@@ -95,7 +95,7 @@ public final class CommentRowView: UIView {
     /// the engaged layout already stops at the reactions rail's boundary
     /// (`setEngagedInsets(trailing:)`), so the counter can never sit
     /// under the rail.
-    private let likeButton = UIButton(configuration: .plain())
+    private let likeButton = UIButton(configuration: .bare())
 
     /// Avatar tapped — push the author's profile.
     public var onAvatarTap: (() -> Void)?
@@ -917,7 +917,6 @@ public final class CommentRowView: UIView {
         bodyLabel.opensTextEntities = true
 
         likeButton.configuration?.imagePadding = 3
-        likeButton.configuration?.contentInsets = .zero
         // COUNT LEFT OF HEART: the button is trailing-anchored, so with
         // the glyph at the trailing edge the control grows LEFTWARD as
         // the counter appears or gains digits — the heart never shifts

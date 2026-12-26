@@ -45,7 +45,7 @@ struct FileSizeGuardTests {
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridFlightCard.swift": 1078,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridPageView.swift": 4263,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/Shelf/PostShelf/PostShelfSection.swift": 1322,
-        "Packages/Core/ThreadKit/Sources/ThreadKit/CommentRowView.swift": 1375,
+        "Packages/Core/ThreadKit/Sources/ThreadKit/CommentRowView.swift": 1374,
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar.swift": 2363,
         "Packages/Core/VoiceKit/Sources/VoiceKitUI/VoiceView.swift": 2271,
         "Packages/Features/Chat/Sources/Chat/Data/ChatRepository.swift": 1006,
@@ -74,7 +74,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Upload/Sources/Upload/Views/MediaEditorViewController.swift": 2083,
         "Packages/Features/Upload/Sources/Upload/Views/MediaPickerViewController.swift": 1124,
         "Packages/Features/Upload/Sources/Upload/Views/MediaTimelineTrackView.swift": 1935,
-        "Packages/Features/Upload/Sources/Upload/Views/NewPostCells.swift": 1085,
+        "Packages/Features/Upload/Sources/Upload/Views/NewPostCells.swift": 1083,
         "Packages/Features/Upload/Sources/Upload/Views/NewPostViewController.swift": 1242,
     ]
 
