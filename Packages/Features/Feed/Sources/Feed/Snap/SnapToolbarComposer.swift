@@ -197,13 +197,14 @@ final class SnapToolbarComposer {
     /// second glyph drawing the same fact (a text page's card, #2704).
     func toggleBookmark(for id: PostID, then done: (() -> Void)? = nil) {
         guard !host.unavailablePostIDs.contains(id) else { return }
-        MemberGates.perform(.save, from: host) { [weak self] in
-            guard let self else { return }
-            // The fill says it; the hand feels it, saving only (#803, #1881).
-            Feedback.toggled(on: host.bookmarks.toggle(id.rawValue))
-            refreshBookmarkGlyph(for: id)
+        let bookmarks = host.bookmarks
+        // The fill says it; the hand feels it, saving only (#803, #1881).
+        MemberGates.toggle(.save, from: host, isOn: { bookmarks.isSaved(id.rawValue) }, flip: {
+            Feedback.toggled(on: bookmarks.toggle(id.rawValue))
+        }, then: { [weak self] in
+            self?.refreshBookmarkGlyph(for: id)
             done?()
-        }
+        })
     }
 
     /// Points the bookmark glyph at `id`'s state — called on toggle, when

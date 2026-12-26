@@ -50,10 +50,9 @@ public struct PostMenuRows {
             let savedDidChange = savedDidChange
             rows.append(.save(isOn: bookmarks.isSaved(id.rawValue)) { [weak anchor] in
                 guard let anchor else { return }
-                MemberGates.perform(.save, from: anchor) {
+                MemberGates.toggle(.save, from: anchor, isOn: { bookmarks.isSaved(id.rawValue) }, flip: {
                     Feedback.toggled(on: bookmarks.toggle(id.rawValue))
-                    savedDidChange?(bookmarks.isSaved(id.rawValue))
-                }
+                }, then: { savedDidChange?(bookmarks.isSaved(id.rawValue)) })
             })
         }
         rows.append(.repost(isOn: false, perform: repost))

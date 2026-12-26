@@ -1,4 +1,5 @@
 import CoreModels
+import CoreNavigation
 import CoreStorage
 import DesignSystem
 import Testing
@@ -213,5 +214,43 @@ struct StakeSessionLikeToggleTests {
             #expect(stakes.menuState(for: post).undoable == 4)
             #expect(Self.toasts(on: screen).count == 1)
         }
+    }
+
+    /// A guest who taps ♥, then signs in to an account that already likes the
+    /// post, keeps that like: the tap run again takes nothing back.
+    @Test func aGuestsLikeKeepsTheOneTheirAccountHolds() async {
+        let (wallet, _) = Self.memberWallet()
+        _ = wallet.stake(.likes(1), on: key)
+        let gate = MemberGate(isMember: false)
+        let signUp = SignsInAtOnce()
+        gate.presenter = signUp
+        let holder = GatedScreen(gate: gate)
+        let control = RecordingControl()
+        holder.view.addSubview(control)
+        let stakes = StakeSession(wallet: wallet, togglesLike: true)
+        stakes.bind(control, to: post)
+
+        stakes.stake(.likes(1), on: post, from: control)
+        while !signUp.asked { await Task.yield() }
+        for _ in 0..<10 { await Task.yield() }
+
+        #expect(wallet.boostTotal(forTarget: key) == 1)
+    }
+
+    private final class SignsInAtOnce: SignUpPresenting {
+        private(set) var asked = false
+        func presentSignUp(for action: GatedAction?, completion: @escaping @MainActor (Bool) -> Void) {
+            asked = true
+            completion(true)
+        }
+    }
+
+    private final class GatedScreen: UIViewController, MemberGateProviding {
+        let memberGate: any MemberGating
+        init(gate: any MemberGating) {
+            memberGate = gate
+            super.init(nibName: nil, bundle: nil)
+        }
+        required init?(coder: NSCoder) { fatalError() }
     }
 }

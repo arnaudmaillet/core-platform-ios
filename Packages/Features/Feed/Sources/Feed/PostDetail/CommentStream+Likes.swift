@@ -7,7 +7,7 @@ import UIKit
 /// model's like, and what the viewer is told when it cannot land.
 extension CommentStream {
     func likeTapped(_ commentID: String) {
-        MemberGates.perform(.comment, from: host) { [weak self] in
+        MemberGates.toggle(.comment, from: host, isOn: { [weak self] in self?.host.viewModel.isCommentLiked(commentID) ?? false }, flip: { [weak self] in
             guard let self else { return }
             let viewModel = host.viewModel
             // No like reaches the server (#3095, backend#1013): said, as a
@@ -22,6 +22,6 @@ extension CommentStream {
             }
             // Turned on at the optimistic flip (#1885).
             if viewModel.likeComment(commentID: commentID) { Haptics.play(.toggleOn) }
-        }
+        })
     }
 }

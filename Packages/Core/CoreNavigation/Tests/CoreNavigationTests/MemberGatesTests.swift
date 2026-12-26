@@ -97,4 +97,36 @@ struct MemberGatesTests {
 
         #expect(!ran)
     }
+
+    /// A member's tap flips a toggle, on or off, in the same turn.
+    @Test(arguments: [false, true])
+    func aMembersTapFlipsAToggle(on: Bool) {
+        let holder = GateHolder(gate: MemberGate(isMember: true))
+        var isOn = on, drawn = 0
+
+        MemberGates.toggle(.like, from: control(in: holder), isOn: { isOn }, flip: { isOn.toggle() }, then: { drawn += 1 })
+
+        #expect(isOn == !on)
+        #expect(drawn == 1)
+    }
+
+    /// A guest's tap meant on: signed in to an account that already has it,
+    /// it takes nothing back, and the control is drawn again either way.
+    @Test(arguments: [false, true])
+    func aGuestsTapNeverTurnsAToggleOff(accountHasIt: Bool) async {
+        let presenter = FakeSignUpPresenter()
+        let gate = MemberGate()
+        gate.presenter = presenter
+        let holder = GateHolder(gate: gate)
+        var isOn = false, drawn = 0
+
+        MemberGates.toggle(.save, from: control(in: holder), isOn: { isOn }, flip: { isOn.toggle() }, then: { drawn += 1 })
+        while presenter.presented.isEmpty { await Task.yield() }
+        isOn = accountHasIt
+        presenter.finish(signedIn: true)
+        for _ in 0..<10 where drawn == 0 { await Task.yield() }
+
+        #expect(isOn)
+        #expect(drawn == 1)
+    }
 }

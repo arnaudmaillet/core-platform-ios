@@ -59,4 +59,23 @@ public enum MemberGates {
             if await gate.requireMember(for: action) { body() }
         }
     }
+
+    /// `perform` for a control that turns something on and off (a like, a
+    /// save). A member's tap flips it. A guest's tap meant ON, whatever the
+    /// account they then sign in to already holds: it never takes back a like
+    /// or a save made before. `then` runs in both cases: the control may have
+    /// to be redrawn as the account has it.
+    public static func toggle(
+        _ action: GatedAction,
+        from source: UIResponder,
+        isOn: @escaping @MainActor () -> Bool,
+        flip: @escaping @MainActor () -> Void,
+        then: @escaping @MainActor () -> Void = {}
+    ) {
+        let wasGuest = isGuest(source)
+        perform(action, from: source) {
+            if !(wasGuest && isOn()) { flip() }
+            then()
+        }
+    }
 }
