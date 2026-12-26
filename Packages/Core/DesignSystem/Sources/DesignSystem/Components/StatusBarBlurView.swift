@@ -195,7 +195,7 @@ public final class StatusBarBlurView: UIView {
     /// animated, so an interactive pop's finger drives it, and back to the
     /// strength it had if the transition is cancelled; at once otherwise.
     public func follow(strength target: CGFloat, alongside coordinator: UIViewControllerTransitionCoordinator?) {
-        followEdgeStrength(from: strength, to: target, alongside: coordinator) { [weak self] in
+        followEdgeStrength(of: edgeScrollView, from: strength, to: target, alongside: coordinator) { [weak self] in
             self?.strength = $0
         }
     }

@@ -174,12 +174,20 @@ private final class Declaring: UIViewController, StatusBandDeclaring {
 final class FakeTransition: NSObject, UIViewControllerTransitionCoordinator {
     private(set) var animations: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
     private var completions: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
+    private var releases: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
     private var wasCancelled = false
+    private var isHeld = true
     private let runsAnimated: Bool
     private let container = UIView()
 
     init(animated: Bool = true) {
         runsAnimated = animated
+    }
+
+    /// The finger commits: the interaction is over, the landing still to come.
+    func release() {
+        isHeld = false
+        releases.forEach { $0(self) }
     }
 
     func run(cancelled: Bool) {
@@ -207,13 +215,13 @@ final class FakeTransition: NSObject, UIViewControllerTransitionCoordinator {
 
     typealias Handler = (any UIViewControllerTransitionCoordinatorContext) -> Void
     func notifyWhenInteractionEnds(_ handler: @escaping Handler) {}
-    func notifyWhenInteractionChanges(_ handler: @escaping Handler) {}
+    func notifyWhenInteractionChanges(_ handler: @escaping Handler) { releases.append(handler) }
 
     var isAnimated: Bool { runsAnimated }
     var presentationStyle: UIModalPresentationStyle { .none }
     var initiallyInteractive: Bool { true }
     var isInterruptible: Bool { false }
-    var isInteractive: Bool { true }
+    var isInteractive: Bool { isHeld }
     var isCancelled: Bool { wasCancelled }
     var transitionDuration: TimeInterval { 0.35 }
     var percentComplete: CGFloat { 0 }

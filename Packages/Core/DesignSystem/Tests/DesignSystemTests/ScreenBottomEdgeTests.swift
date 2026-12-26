@@ -134,6 +134,66 @@ struct ScreenBottomEdgeTests {
         #expect(band.strength == 0)
     }
 
+    /// ⚠️ A post dragged closed on the map leaves UIKit's fade stopped on the
+    /// band (2026-12-26). The band fades out from where it is drawn as the
+    /// finger commits, or at the landing if no release was heard, once; let
+    /// go, it is whole again. A fade that still runs, the system's swipe
+    /// back, is left to UIKit.
+    @Test(arguments: [FadeEnd.release, .landing, .letGo, .swipeBack])
+    func aFadeUIKitLeavesBehindEndsHere(_ end: FadeEnd) async throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.makeKeyAndVisible()
+        let band = BottomEdgeBlurView(), screen = Behind()
+        defer {
+            band.removeFromSuperview()
+            window.isHidden = true
+        }
+        window.addSubview(band)
+        band.frame = window.bounds
+        screen.loadViewIfNeeded()
+        let layer = band.edgeScrollView.layer
+        let transition = FakeTransition()
+        band.follow(screen, alongside: transition)
+        transition.animations.forEach { $0(transition) }
+        let left = CABasicAnimation(keyPath: "opacity")
+        (left.fromValue, left.toValue, left.duration, left.speed) = (0.8, 0, 0.35, 0)
+        left.fillMode = .both
+        left.isRemovedOnCompletion = false
+        layer.add(left, forKey: "opacity")
+        CATransaction.flush()
+        try #require(abs((layer.presentation()?.opacity ?? 0) - 0.8) < 0.01)
+        if end == .swipeBack {
+            left.speed = 1
+            layer.add(left, forKey: "opacity")
+        }
+
+        let fades: [TimeInterval]
+        if end == .release || end == .swipeBack {
+            transition.release()
+            // Read in the turn right behind the release's: a busy suite can
+            // resume a test long after a 0.22 s fade is over.
+            fades = await withCheckedContinuation { read in
+                DispatchQueue.main.async { read.resume(returning: Self.fades(on: layer)) }
+            }
+        } else {
+            transition.run(cancelled: end == .letGo)
+            fades = Self.fades(on: layer)
+        }
+        #expect(band.strength == (end == .letGo ? 1 : 0))
+        let expected: [TimeInterval] = switch end {
+        case .letGo: []
+        case .swipeBack: [left.duration]
+        case .release, .landing: [AppearMotion.fadeDuration]
+        }
+        #expect(fades == expected)
+    }
+
+    private static func fades(on layer: CALayer) -> [TimeInterval] {
+        (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0)?.duration }
+    }
+
+    enum FadeEnd: Sendable { case release, landing, letGo, swipeBack }
+
     /// A view not yet in the screen gets no band, and the stack keeps its own.
     @Test func aViewOutsideTheScreenKeepsTheStandardBand() {
         let screen = Behind(addsRow: false)
