@@ -88,6 +88,10 @@ public enum DebugFlags {
              appliesAtLaunch: true),
         Flag(argument: "-idle-calm-off", title: "Idle calm off",
              detail: "Endless decoration never rests when untouched (#580)", appliesAtLaunch: true),
+        Flag(argument: "-mock-new-account", title: "Mock: new account",
+             detail: "Your own profile lists none of the mock's posts, as on the day an account is made: the "
+                + "invitation to a first post (#3115). What you publish shows",
+             appliesAtLaunch: false),
         Flag(argument: "-video-cache-remote", title: "Remote mock clips",
              detail: "The mock serves its clips from the network", appliesAtLaunch: true),
         Flag(argument: "-sound-cache-remote", title: "Remote mock sounds",

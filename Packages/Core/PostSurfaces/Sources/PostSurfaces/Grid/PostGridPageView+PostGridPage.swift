@@ -35,14 +35,23 @@ extension PostGridPageView: PostGridPage {
                 .filter { !$0.posts.isEmpty }
             settle { [weak self] in self?.applyGroups(kept) }
         case .status(let status):
-            settle { [weak self] in
-                self?.showStatus(
-                    symbolName: status.symbolName, title: status.title, subtitle: status.subtitle,
-                    actionTitle: status.actionTitle,
-                    action: status.actionTitle == nil ? nil : { [weak self] in self?.retry() }
-                )
-            }
+            settle { [weak self] in self?.showStatus(status) }
         }
+    }
+
+    private func showStatus(_ status: PostGridPageStatus) {
+        var menu: UIMenu?
+        var press: (() -> Void)?
+        switch status.action {
+        case .retry: press = { [weak self] in self?.retry() }
+        case .press(let action): press = action
+        case .menu(let rows): menu = UIMenu(children: [UIDeferredMenuElement.uncached { $0(rows()) }])
+        }
+        let hasAction = status.actionTitle != nil
+        showStatus(
+            symbolName: status.symbolName, title: status.title, subtitle: status.subtitle,
+            actionTitle: status.actionTitle, menu: hasAction ? menu : nil, action: hasAction ? press : nil
+        )
     }
 
     /// Hears the record once a host has shown something: a post learnt

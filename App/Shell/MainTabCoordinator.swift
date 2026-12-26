@@ -737,6 +737,8 @@ extension MainTabCoordinator {
 // MARK: - AppNavigating
 
 extension MainTabCoordinator: AppNavigating {
+    var createEntry: any CreateEntry { createItem }
+
     var frontmostScreen: UIViewController? {
         var top: UIViewController = tabBarController
         while let presented = top.presentedViewController, !presented.isBeingDismissed {

@@ -23,6 +23,8 @@ final class ProfileMediaGalleryViewController: UIViewController {
     var onOpen: ((GalleryPost, _ stream: [GalleryPost], _ showingComments: Bool) -> Void)?
     /// The mosaic neared its end: the profile's next page.
     var onNearEnd: (() -> Void)?
+    /// The own profile's invitation, once it has no post left (#3115).
+    var firstPost: () -> PostGridPageStatus? = { nil }
     /// Popped: the profile's Posts is the list on screen again.
     var onClose: (() -> Void)?
 
@@ -59,7 +61,7 @@ final class ProfileMediaGalleryViewController: UIViewController {
     }
 
     func render(_ state: ProfileViewModel.GalleryPageState) {
-        grid.show(ProfileGalleryPagerView.pageState(state, for: .format(.media)))
+        grid.show(ProfileGalleryPagerView.pageState(state, for: .format(.media), firstPost: firstPost()))
     }
 
     override func viewDidLayoutSubviews() {

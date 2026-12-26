@@ -110,6 +110,9 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         public var commentFollows: PostCommentFollowStore?
         /// The card of the author's posts on their way (#3107), drawn by Upload.
         public var makeOutgoingPosts: @MainActor () -> any OutgoingPostsCard
+        /// The map's "+", for the empty profile's first post (#3115). Nil
+        /// answered until the shell stands.
+        public var createEntry: @MainActor @Sendable () -> (any CreateEntry)?
 
         public init(
             repository: any ProfileFeatureRepository,
@@ -141,7 +144,8 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             justPublished: JustPublishedPosts,
             viewerEvents: ViewerEvents,
             commentFollows: PostCommentFollowStore?,
-            makeOutgoingPosts: @escaping @MainActor () -> any OutgoingPostsCard
+            makeOutgoingPosts: @escaping @MainActor () -> any OutgoingPostsCard,
+            createEntry: @escaping @MainActor @Sendable () -> (any CreateEntry)?
         ) {
             self.repository = repository
             self.reporting = reporting
@@ -173,6 +177,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             self.viewerEvents = viewerEvents
             self.commentFollows = commentFollows
             self.makeOutgoingPosts = makeOutgoingPosts
+            self.createEntry = createEntry
         }
     }
 
@@ -260,6 +265,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
     /// The gallery menus' notifications row (#2715); nil: none.
     private let commentFollows: PostCommentFollowStore?
     private let makeOutgoingPosts: @MainActor () -> any OutgoingPostsCard
+    private let createEntry: @MainActor @Sendable () -> (any CreateEntry)?
 
     public init(dependencies: Dependencies) {
         presence = dependencies.presence
@@ -293,6 +299,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         viewerEvents = dependencies.viewerEvents
         commentFollows = dependencies.commentFollows
         makeOutgoingPosts = dependencies.makeOutgoingPosts
+        createEntry = dependencies.createEntry
         cache.observe(followEvents)
         publishedObservation = dependencies.justPublished.observe { [cache, unowned posts = dependencies.justPublished] in
             let byAuthor = Dictionary(grouping: posts.awaited(on: .gallery), by: \.author.id)
@@ -403,6 +410,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         controller.staking = makeCardStaking()
         controller.commentFollows = commentFollows
         controller.galleryPager.outgoingPosts = makeOutgoingPosts()
+        controller.galleryPager.firstPost = FirstPostInvitation(entry: createEntry)
         return controller
     }
 

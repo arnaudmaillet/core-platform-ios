@@ -32,3 +32,11 @@ extension LaunchArgument {
     static let walletGems = LaunchArgument("-wallet-gems")
     static let walletReset = LaunchArgument("-wallet-reset")
 }
+
+extension MockSocialServices {
+    /// `-mock-new-account` (#3115): the viewer's own profile lists only what
+    /// they publish here, none of the seeded posts.
+    static func listsSeeded(of profileID: String) -> Bool {
+        profileID != MockSocialDataset.viewerProfileID || !DebugFlags.isOn("-mock-new-account")
+    }
+}

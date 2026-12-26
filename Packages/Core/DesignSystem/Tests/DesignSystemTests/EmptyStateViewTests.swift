@@ -42,6 +42,19 @@ struct EmptyStateViewTests {
         #expect(view.hitTest(centre, with: nil) === button)
     }
 
+    /// An action can be a menu's button (#3115): a tap opens the menu, and
+    /// the next message leaves nothing of it behind.
+    @Test func theActionCanOpenAMenu() throws {
+        let menu = UIMenu(children: [UIAction(title: "Camera") { _ in }])
+        let view = laidOut { $0.configure(title: "Share your first post", actionTitle: "Create", actionMenu: menu) }
+        #expect(visibleContent(of: view).buttons == ["Create"])
+        let button = try #require(view.subviews.flatMap(\.subviews).compactMap { $0 as? UIButton }.first)
+        #expect(button.showsMenuAsPrimaryAction && button.menu?.children.map(\.title) == ["Camera"])
+
+        view.configure(title: "Couldn't load", actionTitle: "Try Again", actionHandler: {})
+        #expect(!button.showsMenuAsPrimaryAction && button.menu == nil)
+    }
+
     @Test func aTitleAloneDrawsOnlyATitle() {
         let view = laidOut { $0.configure(title: "No activity yet") }
         let content = visibleContent(of: view)

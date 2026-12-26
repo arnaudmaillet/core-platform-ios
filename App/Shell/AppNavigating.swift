@@ -19,6 +19,10 @@ protocol AppNavigating: AnyObject {
     /// Switches the selected tab (a no-op if already selected).
     func selectTab(_ tab: AppTab)
 
+    /// The "+" and its menu, for a screen that offers them too: the empty
+    /// profile's Create (#3115).
+    var createEntry: any CreateEntry { get }
+
     /// Closes whatever stands BESIDE the tab stacks rather than on them — the
     /// notifications drawer. Called at the start of every route: a route
     /// lands on a tab stack, and the viewer should see it land.

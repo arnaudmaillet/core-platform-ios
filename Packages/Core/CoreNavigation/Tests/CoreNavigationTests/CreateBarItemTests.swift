@@ -95,6 +95,37 @@ struct CreateBarItemTests {
         #expect(create.item.menu?.children.map(\.title) == ["Camera", "Upload Media", "Text Post"])
     }
 
+    /// Another screen offers the same "+" (#3115): its rows, its
+    /// destinations, and the post left unfinished as it comes and goes.
+    @Test func anotherScreenOffersTheSameWayIn() throws {
+        let (create, spy) = make()
+        let entry: any CreateEntry = create
+        #expect(entry.createRows.map(\.title) == ["Camera", "Upload Media", "Text Post"])
+        entry.open(.upload)
+        #expect(spy.opened == [.upload])
+        #expect(entry.continueUnfinished == nil)
+
+        var resumed = 0
+        var changes = 0
+        var observation: AnyObject? = entry.observeUnfinished { changes += 1 }
+        // The pool the app drains at each turn of its run loop: it holds the
+        // observers a call went through.
+        autoreleasepool {
+            create.offer(.init(detail: "1 photo", resume: { resumed += 1 }, keep: {}, discard: {}))
+        }
+        #expect(changes == 1)
+        let resume = try #require(entry.continueUnfinished)
+        resume()
+        #expect(resumed == 1)
+        #expect(entry.createRows.first?.title == "Continue your post?")
+
+        withExtendedLifetime(observation) {}
+        observation = nil
+        create.offer(nil)
+        #expect(changes == 1, "still called after the observation was let go")
+        #expect(entry.continueUnfinished == nil)
+    }
+
     /// The offer waits behind a guest's Sign in, and comes with the member.
     @Test func aGuestIsOfferedNothing() {
         let (create, _) = make()

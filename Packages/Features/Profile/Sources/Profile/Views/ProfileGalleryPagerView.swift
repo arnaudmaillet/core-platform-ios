@@ -99,7 +99,40 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
     private func placeOutgoingPosts(on page: any PostGridPage) {
         guard let outgoingPosts, bounds.width > 0 else { return }
         placedWidth = bounds.width
-        page.setLead(outgoingPosts, height: outgoingPosts.height(forWidth: bounds.width))
+        let height = outgoingPosts.height(forWidth: bounds.width)
+        page.setLead(outgoingPosts, height: height)
+        hasOutgoingPosts = height > 0
+    }
+
+    /// What the viewer's own profile offers while it has no post (#3115);
+    /// nil on anyone else's.
+    var firstPost: FirstPostInvitation? {
+        didSet {
+            firstPost?.onChange = { [weak self] in self?.refreshFirstPost() }
+            refreshFirstPost()
+        }
+    }
+    /// A post on its way is the first one already.
+    private var hasOutgoingPosts = false {
+        didSet { if hasOutgoingPosts != oldValue { refreshFirstPost() } }
+    }
+
+    /// What an empty `tab` shows in place of its own words. Posts decides for
+    /// the media gallery too: a profile with one text post has its first.
+    func firstPostStatus(for tab: ProfileTab) -> PostGridPageStatus? {
+        guard !hasOutgoingPosts, case .empty = lastSnapshot?.state(for: .format(.activity)) else { return nil }
+        return firstPost?.status(for: tab)
+    }
+
+    private func refreshFirstPost() {
+        let tab = ProfileTab.format(.activity)
+        guard let lastSnapshot, case .empty = lastSnapshot.state(for: tab), let page = builtPage(for: tab) else { return }
+        show(lastSnapshot, for: tab, on: page, screen: presenceScreen())
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { refreshFirstPost() }
     }
 
     override func layoutSubviews() {
@@ -210,6 +243,7 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
             snapshot.state(for: tab), for: tab,
             groups: tab == .history ? snapshot.historyGroups : [],
             viewedAt: tab == .history ? snapshot.historyViewedAt : [:],
+            firstPost: firstPostStatus(for: tab),
             remembered: screen.flatMap { presence.count(screen: $0, section: section) }
         ))
     }
@@ -225,12 +259,15 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
     /// no lock line above them (#1445). The lock is the state of a page with
     /// nothing to show, and never a tab of its own.
     ///
+    /// `firstPost` is the own profile's invitation, in place of an empty
+    /// tab's words (`FirstPostInvitation`).
+    ///
     /// ⚠️ SECTIONS BY PRESENCE (#1773): `remembered`, the tab's count last
     /// time. A tab that was empty then gets no bones that would turn into its
     /// empty page — nothing, then the answer fades in.
     static func pageState(
         _ state: ProfileViewModel.GalleryPageState, for tab: ProfileTab, groups: [HistoryGroup] = [],
-        viewedAt: [PostID: Date] = [:], remembered: Int? = nil
+        viewedAt: [PostID: Date] = [:], firstPost: PostGridPageStatus? = nil, remembered: Int? = nil
     ) -> PostGridPageState {
         switch state {
         case .loading:
@@ -249,6 +286,7 @@ final class ProfileGalleryPagerView: HeroPagePager<ProfileTab> {
                 )
             })
         case .empty(let message):
+            if let firstPost { return .status(firstPost) }
             let copy = tab.emptyState
             return .status(PostGridPageStatus(
                 symbolName: copy.symbol, title: copy.title,
