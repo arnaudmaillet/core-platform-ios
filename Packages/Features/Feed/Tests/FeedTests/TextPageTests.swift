@@ -180,9 +180,11 @@ struct TextPageTests {
             #expect(page.commentsEngagement.isShowingComments, "guard: page \(id) shows no panel")
             let views = Self.tree(page)
             #expect(!views.contains { $0 is ProgressiveFrostView }, "a frost band on page \(id)")
-            // The emote rail hides its edge as it joins a window, which this
-            // feed has none of; a text page does not show it.
-            let underHeader = views.compactMap { $0 as? UIScrollView }.filter { !($0 is SnapShortcutRailView) }
+            // The emote rail and a panel's stand-in hide their edge as they
+            // join a window, which this feed has none of: a text page does not
+            // show the rail, `SnapRestingPanelStagingTests` holds the stand-in.
+            let underHeader = views.compactMap { $0 as? UIScrollView }
+                .filter { !($0 is SnapShortcutRailView) && !($0.superview is RestingCommentsPlaceholderView) }
                 .filter { $0.bounds.height > 0 && $0.convert($0.bounds, to: page).minY < 100 }
             #expect(underHeader.count >= 2, "guard: page \(id)'s pager and streams were not found")
             for list in underHeader {

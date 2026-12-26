@@ -532,6 +532,7 @@ struct SnapRestingPanelStagingTests {
         let edge = standIn.debugEdge
         #expect(edge.isWorn && edge.isShown, "the stand-in wears no soft edge")
         let pocket = try #require(edge.pocket), scroll = try #require(edge.scrollView)
+        #expect(scroll.topEdgeEffect.isHidden, "the system's edge under the page's header")
         #expect(pocket.frame == CGRect(x: 0, y: 844 - 94, width: 390, height: 94))
         #expect(scroll.bottomEdgeEffect.style == .soft && !scroll.bottomEdgeEffect.isHidden)
         #expect(scroll.frame == standIn.bounds && scroll.contentOffset == .zero)
