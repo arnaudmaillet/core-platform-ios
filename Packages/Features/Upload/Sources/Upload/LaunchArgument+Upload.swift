@@ -16,6 +16,8 @@ extension LaunchArgument {
     static let uploadFakeLatency = LaunchArgument("-upload-fake-latency")
     static let uploadFakeLibrary = LaunchArgument("-upload-fake-library")
     static let uploadFakeMissing = LaunchArgument("-upload-fake-missing")
+    static let uploadFakeShapes = LaunchArgument("-upload-fake-shapes")
+    static let uploadGridLevel = LaunchArgument("-upload-grid-level")
     static let uploadLogSheet = LaunchArgument("-upload-log-sheet")
     static let uploadNoReveal = LaunchArgument("-upload-no-reveal")
     static let uploadPost = LaunchArgument("-upload-post")

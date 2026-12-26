@@ -34,7 +34,7 @@ import UIKit
 /// the hand-written call is gone.
 ///
 /// **One height, one axis.** The sheet has a single detent and each album is a
-/// vertical three-column grid. This screen used to rest at one album row and turn
+/// vertical grid, whose photos per row a pinch changes (#3163). This screen used to rest at one album row and turn
 /// the grid sideways to suit, on a custom detent measured from the bars; that,
 /// its resolver, the axis swap and the re-resolve guards are all gone.
 ///
@@ -108,7 +108,9 @@ final class MediaPickerViewController: UIViewController {
     /// including while the system is asking the viewer for permission.
     /// The album's stand-in until the library answers (charter P8): bones
     /// where the tiles will be, not a wheel in an empty sheet.
-    private let skeleton = MediaAlbumSkeletonView()
+    private lazy var skeleton = MediaAlbumSkeletonView(level: gridZoom.level)
+    /// How many photos per row, in every album (#3163).
+    private let gridZoom: MediaPickerGridZoom
     /// Built once the albums are known: a strip with no segments has nothing to
     /// lay out, and the toolbar stays down until there is something to show.
     private var albumBar: PagedTabBar?
@@ -168,9 +170,11 @@ final class MediaPickerViewController: UIViewController {
 
     init(
         library: any MediaLibraryReading,
+        levels: MediaGridLevelStore = MediaGridLevelStore(),
         onNext: @escaping ([MediaLibraryItem]) -> UIViewController
     ) {
         self.library = library
+        gridZoom = MediaPickerGridZoom(store: levels)
         self.onNext = onNext
         self.onChoose = nil
         self.nextTitle = "Next"
@@ -184,9 +188,11 @@ final class MediaPickerViewController: UIViewController {
     init(
         library: any MediaLibraryReading,
         nextTitle: String,
+        levels: MediaGridLevelStore = MediaGridLevelStore(),
         onChoose: @escaping ([MediaLibraryItem]) -> Void
     ) {
         self.library = library
+        gridZoom = MediaPickerGridZoom(store: levels)
         self.onNext = { _ in UIViewController() }
         self.onChoose = onChoose
         self.nextTitle = nextTitle
@@ -260,77 +266,11 @@ final class MediaPickerViewController: UIViewController {
         // transparent background that never came back, a dark resolved trait,
         // and a wrong tint are three different fixes.
         logBarState("didAppear")
-        logBubbleMetrics()
+        MediaPickerBubbleProbe.log(bar: navigationController?.navigationBar, notice: accessNotice, in: view)
         #endif
     }
 
     #if DEBUG
-    /// ⚠️ **ASK UIKIT, DO NOT MEASURE PIXELS.** Matching the notice to the bar's
-    /// bubbles needs two numbers UIKit owns and the repo never writes down — bar
-    /// items are system-laid-out. Four attempts to read them off a screenshot all
-    /// failed for the same structural reason: a white pill on a white sheet has
-    /// no usable contrast, and the notice is translucent glass over coloured
-    /// tiles. The last run returned a height that moved between 37.7pt and 28.0pt
-    /// depending on the threshold — a number that depends on the threshold is not
-    /// a measurement. The view hierarchy answers exactly.
-    private func logBubbleMetrics() {
-        guard LaunchArgument.uploadLogSheet.isPassed(),
-              let bar = navigationController?.navigationBar
-        else { return }
-        // ⚠️ **THE LAYOUT PASS BELONGS INSIDE THE GUARD, NOT BEFORE IT.** These
-        // two lines first sat in `viewDidAppear`, which forced two layout passes
-        // on every appearance of this screen in every DEBUG build — a permanent
-        // cost for an occasional instrument. They cannot simply be dropped
-        // either: without them the frames below read zero, and a probe that
-        // reports zero is indistinguishable from a probe that never ran.
-        view.layoutIfNeeded()
-        bar.layoutIfNeeded()
-
-        // ⚠️ **THE FIRST CUT FOUND THE LABEL'S WRAPPER, NOT THE CAPSULE.** It
-        // took "the view whose child is a label" and reported `leading=0
-        // trailing=0` — a label filling its parent edge to edge, which is
-        // precisely what a bubble is NOT. The plausibility guard passed anyway,
-        // because a wrong number can sit comfortably inside a plausible range.
-        // So do not guess which ancestor is the capsule: print the chain and let
-        // the one that is genuinely larger than its label identify itself.
-        func walk(_ view: UIView) {
-            for child in view.subviews {
-                if let label = child as? UILabel, let text = label.text, !text.isEmpty {
-                    var chain: [String] = []
-                    var node: UIView? = label
-                    var depth = 0
-                    while let current = node, current !== bar, depth < 5 {
-                        let kind = String(describing: type(of: current))
-                        chain.append(String(
-                            format: "%@ %.1fx%.1f", kind, current.bounds.width, current.bounds.height
-                        ))
-                        node = current.superview
-                        depth += 1
-                    }
-                    write("[bubble] bar \"\(text)\" chain: " + chain.joined(separator: " < "))
-                }
-                walk(child)
-            }
-        }
-        walk(bar)
-
-        // The notice, measured the same way: its own box, and where its label
-        // sits inside it. Comparing heights without comparing the padding would
-        // answer half the question.
-        let pill = accessNotice.bounds
-        let inner = accessNotice.debugLabelFrame
-        write(
-            "[bubble] notice box=\(pill.width)x\(pill.height)"
-            + " label=\(inner.minX),\(inner.minY) \(inner.width)x\(inner.height)"
-            + " leading=\(inner.minX) top=\(inner.minY)"
-            + " bottom=\(pill.height - inner.maxY) hidden=\(accessNotice.isHidden)"
-        )
-    }
-
-    private func write(_ line: String) {
-        FileHandle.standardError.write(Data((line + "\n").utf8))
-    }
-
     private func logBarState(_ when: String) {
         guard LaunchArgument.uploadLogSheet.isPassed(),
               let bar = navigationController?.toolbar
@@ -499,6 +439,7 @@ final class MediaPickerViewController: UIViewController {
         // pages say the same (`MediaAlbumPageView.configureGrid`).
         let pager = HorizontalPagerView(pages: pages, initialIndex: 0, prefersClearTopEdge: false)
         self.pager = pager
+        gridZoom.attach(to: pages, pager: pager, bar: bar)
         // ⚠️ **`pin(to:)` WOULD UNDO THE LINE ABOVE IT.** That helper calls
         // `parent.addSubview(self)` unconditionally, and `addSubview` MOVES a
         // view that is already in the hierarchy to the TOP of its siblings — so
@@ -609,7 +550,7 @@ final class MediaPickerViewController: UIViewController {
     }
 
     private func makePage() -> MediaAlbumPageView {
-        let page = MediaAlbumPageView()
+        let page = MediaAlbumPageView(level: gridZoom.level, pictures: gridZoom.pictures)
         page.tile = { [weak self] id in
             guard let self, let item = itemsByID[id] else { return nil }
             return MediaAlbumPageView.Tile(
@@ -973,6 +914,7 @@ extension MediaPickerViewController {
     var debugPager: HorizontalPagerView? { pager }
     /// Internal for tests: one page per album.
     var debugPageCount: Int { pages.count }
+    var debugPages: [MediaAlbumPageView] { pages }
     /// Where the strip and its blur actually ARE, behind `-upload-log-sheet`.
     ///
     /// ⚠️ MEASURED, NOT DEDUCED. The strip stopped drawing when the blur arrived,
@@ -1002,14 +944,14 @@ extension MediaPickerViewController {
     }
 
     /// Internal for tests: the one gap that is both margin and gutter.
-    static var debugGutter: CGFloat { MediaAlbumPageView.gutter }
+    static var debugGutter: CGFloat { MediaGridGeometry.gutter }
 
     /// Internal for tests: the tile a page would cut at this width.
     static func debugTileSide(forWidth width: CGFloat) -> CGFloat {
-        MediaAlbumPageView.tileSide(forWidth: width)
+        MediaGridGeometry.tileSide(forWidth: width)
     }
 
-    private var debugActivePage: MediaAlbumPageView? {
+    var debugActivePage: MediaAlbumPageView? {
         guard let index = pager?.activeIndex, pages.indices.contains(index) else { return nil }
         return pages[index]
     }

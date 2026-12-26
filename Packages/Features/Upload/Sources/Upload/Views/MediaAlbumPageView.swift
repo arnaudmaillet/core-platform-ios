@@ -2,8 +2,9 @@ import DesignSystem
 import LaunchArguments
 import UIKit
 
-/// One album, as a page of the picker's pager: a three-column grid of what it
-/// holds, and nothing else.
+/// One album, as a page of the picker's pager: a grid of what it holds, at five,
+/// three or one photo per row (`MediaGridLevel`, #3163), and nothing else. The
+/// pinch between them is in `MediaAlbumPageView+Zoom`.
 ///
 /// **Why a view rather than a child view controller.** The relationship lists
 /// put a whole screen on each page — its own view model, its own loading phases
@@ -20,29 +21,12 @@ import UIKit
 /// strip's top edge. A mask here as well would take the pixels away before the
 /// blur could work on them.
 ///
-/// ⚠️ **THE GEOMETRY LIVES HERE AND ONLY HERE.** The tile side, the gutter and
-/// the column count were the picker's before the album became pages, and a copy
-/// on each side is a copy that drifts. The picker's debug accessors forward to
-/// these, so a test and the screen cannot disagree about what they measure.
+/// ⚠️ **THE GEOMETRY LIVES IN ONE PLACE**, `MediaGridGeometry`: the tile side,
+/// the gutter and the column count were the picker's before the album became
+/// pages, and a copy on each side is a copy that drifts. The picker's debug
+/// accessors forward to it, so a test and the screen cannot disagree about what
+/// they measure.
 final class MediaAlbumPageView: UIView {
-    /// ⚠️ ONE NUMBER FOR BOTH GAPS. The space around the grid and the space
-    /// between two tiles are the same measurement, so a tile is never closer to
-    /// its neighbour than it is to the edge — which is what makes a grid read as
-    /// a grid rather than as a block that has been nudged.
-    /// ⚠️ **DELIBERATELY TINY.** At `Spacing.sm` the grid read as a set of
-    /// separated cards; a library is a contact sheet, and the pictures are the
-    /// subject, not the spaces between them. Because this ONE number is both the
-    /// margin and the gutter, shrinking it closes the screen edges by exactly as
-    /// much as it closes the gaps — which is what keeps it uniform.
-    static let gutter: CGFloat = 2
-    static let columns: CGFloat = 3
-
-    /// Three tiles and FOUR gaps: one at each edge and one between each pair.
-    static func tileSide(forWidth width: CGFloat) -> CGFloat {
-        let gaps = gutter * (columns + 1)
-        return max(((width - gaps) / columns).rounded(.down), 60)
-    }
-
     /// What a tile needs to draw itself, answered by the picker because the
     /// selection is the picker's.
     struct Tile {
@@ -59,7 +43,10 @@ final class MediaAlbumPageView: UIView {
     /// isolated and not `Sendable`, so a plainly-typed closure cannot carry a
     /// call to it out of this file — the tray's thumbnail provider wears the
     /// same annotation for the same reason.
-    var thumbnail: (@MainActor (String, CGSize) async -> UIImage?)?
+    var thumbnail: (@MainActor (String, CGSize) async -> UIImage?)? {
+        get { pictures.source }
+        set { pictures.source = newValue }
+    }
     /// The grid is about to reach these, or has given up on them.
     var onPrefetch: (([String], CGSize) -> Void)?
     var onCancelPrefetch: (([String], CGSize) -> Void)?
@@ -70,8 +57,20 @@ final class MediaAlbumPageView: UIView {
     /// a claim it cannot yet make.
     private(set) var hasLoaded = false
 
-    private var grid: UICollectionView!
-    private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
+    /// The pinch, told to the picker: scrolling between albums is off while it
+    /// runs, and the level it lands on is every album's (`+Zoom`).
+    var zoom = ZoomState()
+
+    /// The level the grid stands at. Set through `setLevel` or a pinch.
+    private(set) var level: MediaGridLevel
+    let gridLayout: MediaGridLayout
+    let pictures: MediaTilePictures
+    /// Pictures handed from a pinch's grids to the album's own, for the one
+    /// layout pass that takes over from them.
+    private var handedOver: [String: UIImage] = [:]
+
+    private(set) var grid: UICollectionView!
+    private(set) var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private let emptyState = EmptyStateView()
     /// ⚠️ **EVERY PAGE WEARS ITS BONES UNTIL ITS ALBUM LANDS (#831).** Only the
     /// first album used to: the picker's own skeleton stood in while the library
@@ -80,7 +79,7 @@ final class MediaAlbumPageView: UIView {
     /// bones are the tiles' (`MediaAlbumSkeletonView`: same gutter, side and
     /// corner), and they leave by the charter's cross-fade (P10) as the tiles
     /// arrive under them.
-    private let skeleton = MediaAlbumSkeletonView()
+    private let skeleton: MediaAlbumSkeletonView
 
     /// This page has been filled but its tiles have not sprung in yet. Consumed
     /// by `playReveal()`, which the picker calls once the page is genuinely on
@@ -214,9 +213,17 @@ final class MediaAlbumPageView: UIView {
         static let fadeDuration: TimeInterval = 0.52
     }
 
-    override init(frame: CGRect) {
+    /// - Parameter pictures: the picker's, shared by its albums.
+    init(
+        frame: CGRect = .zero, level: MediaGridLevel = .initial, pictures: MediaTilePictures = MediaTilePictures()
+    ) {
+        self.level = level
+        self.pictures = pictures
+        gridLayout = MediaGridLayout(level: level)
+        skeleton = MediaAlbumSkeletonView(level: level)
         super.init(frame: frame)
         configureGrid()
+        configureZoom()
         // Over the grid, under the empty state — which only a loaded album
         // can show, by which time the bones are leaving.
         skeleton.pin(to: self)
@@ -228,11 +235,19 @@ final class MediaAlbumPageView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // A pinch's grids are cut for one width.
+        if let stage = zoom.stage, stage.model.viewport != bounds.size { endZoom() }
+    }
+
     // MARK: - What it shows
 
     func setItems(_ items: [MediaLibraryItem], albumID: String = "") {
         let wasEmpty = self.items.isEmpty
+        endZoom()
         self.items = items
+        gridLayout.aspects = items.map(\.aspectRatio)
         self.albumID = albumID
         hasLoaded = true
         #if DEBUG
@@ -454,6 +469,7 @@ final class MediaAlbumPageView: UIView {
         guard !stale.isEmpty else { return }
         snapshot.reconfigureItems(stale)
         dataSource.apply(snapshot, animatingDifferences: false)
+        zoom.stage?.refreshTiles()
     }
 
     /// ⚠️ THE TILE THAT WAS TAPPED IS UPDATED IN PLACE. A reconfigure re-runs
@@ -462,24 +478,62 @@ final class MediaAlbumPageView: UIView {
     /// snapshot. Answers whether it was on screen to update.
     @discardableResult
     func updateTile(_ id: String, animated: Bool) -> Bool {
+        zoom.stage?.refreshTiles()
         guard let indexPath = dataSource.indexPath(for: id),
               let cell = grid.cellForItem(at: indexPath) as? MediaPickerGridCell,
               let tile = tile?(id)
         else { return false }
-        cell.configure(
-            item: tile.item, order: tile.order, isSelectable: tile.isSelectable, animated: animated
-        )
+        cell.configure(tile, level: level, animated: animated)
         return true
     }
 
     // MARK: - The grid
 
-    private var tileSide: CGFloat { Self.tileSide(forWidth: bounds.width) }
+    /// The size a thumbnail is asked for at: the square, or at one per row the
+    /// photo's own frame.
+    func thumbnailSize(of id: String, at level: MediaGridLevel) -> CGSize {
+        let displayScale = traitCollection.displayScale
+        let side = MediaGridGeometry.tileSide(forWidth: bounds.width, level: level, displayScale: displayScale)
+        guard level.showsWholePhotos, let aspect = tile?(id)?.item.aspectRatio else {
+            return CGSize(width: side, height: side)
+        }
+        return CGSize(
+            width: side, height: MediaGridGeometry.height(ofWidth: side, aspect: aspect, displayScale: displayScale)
+        )
+    }
+
+    /// Asks for `id`'s picture at `level`, for a cell or a pinch's tile.
+    func fill(_ tile: MediaPickerTileView, with id: String, at level: MediaGridLevel) {
+        pictures.fill(
+            tile, with: id, size: thumbnailSize(of: id, at: level),
+            quick: level.showsWholePhotos ? thumbnailSize(of: id, at: .three) : nil
+        )
+    }
+
+    /// Lays the album out at `level`, scrolled to `offset`, in this very turn.
+    /// `pictures`: what the grids of a pinch were showing.
+    func apply(_ level: MediaGridLevel, offset: CGFloat, pictures: [String: UIImage] = [:]) {
+        self.level = level
+        skeleton.level = level
+        handedOver = pictures
+        gridLayout.level = level
+        // Every cell again: the circle, the shape and the picture's size are
+        // the level's.
+        dataSource.applySnapshotUsingReloadData(dataSource.snapshot())
+        grid.layoutIfNeeded()
+        grid.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+        grid.layoutIfNeeded()
+        handedOver = [:]
+    }
 
     private func configureGrid() {
-        grid = UICollectionView(frame: .zero, collectionViewLayout: Self.gridLayout())
+        grid = UICollectionView(frame: .zero, collectionViewLayout: gridLayout)
         grid.backgroundColor = .systemBackground
         grid.alwaysBounceVertical = true
+        // ⚠️ NOT `.automatic`: that gives up the safe area as soon as scrolling
+        // is off, and a pinch turns it off (#3163). The album jumped under the
+        // bars as the pinch began, and another photo was caught.
+        grid.contentInsetAdjustmentBehavior = .always
         // ⚠️ NOT `prefersClearTopEdge()`, unlike every other list under a
         // header, and NOT for a visual reason: the album runs crisp under the
         // picker's bar on iOS 26.5 and iOS 27 alike, so hiding an effect that
@@ -500,48 +554,14 @@ final class MediaAlbumPageView: UIView {
 
         let cell = UICollectionView.CellRegistration<MediaPickerGridCell, String> { [weak self] cell, _, id in
             guard let self, let tile = tile?(id) else { return }
-            cell.configure(item: tile.item, order: tile.order, isSelectable: tile.isSelectable)
-            let size = CGSize(width: tileSide, height: tileSide)
-            Task { [weak cell] in
-                let image = await self.thumbnail?(id, size)
-                cell?.showThumbnail(image, for: id)
-            }
+            cell.levelActions = { [weak self, weak cell] in self?.levelActions(from: cell) ?? [] }
+            cell.configure(tile, level: level, standIn: handedOver[id] ?? pictures.picture(of: id))
+            fill(cell.tile, with: id, at: level)
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: grid) { view, indexPath, id in
             view.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: id)
         }
     }
-
-    /// ⚠️ THE TILE IS MEASURED FROM THE LAYOUT ENVIRONMENT, not from `bounds`. A
-    /// page is laid out at one width and re-laid at another as the sheet or the
-    /// device turns, and a layout built against a stale width leaves a column
-    /// hanging over the edge.
-    private static func gridLayout() -> UICollectionViewCompositionalLayout {
-        UICollectionViewCompositionalLayout(
-            sectionProvider: { _, environment in
-                let side = tileSide(forWidth: environment.container.effectiveContentSize.width)
-                let size = NSCollectionLayoutSize(
-                    widthDimension: .absolute(side), heightDimension: .absolute(side)
-                )
-                let item = NSCollectionLayoutItem(layoutSize: size)
-                let group = NSCollectionLayoutGroup.horizontal(
-                    layoutSize: NSCollectionLayoutSize(
-                        widthDimension: .fractionalWidth(1), heightDimension: .absolute(side)
-                    ),
-                    repeatingSubitem: item,
-                    count: Int(columns)
-                )
-                group.interItemSpacing = .fixed(gutter)
-                let section = NSCollectionLayoutSection(group: group)
-                section.interGroupSpacing = gutter
-                section.contentInsets = NSDirectionalEdgeInsets(
-                    top: gutter, leading: gutter, bottom: gutter, trailing: gutter
-                )
-                return section
-            }
-        )
-    }
-
 }
 
 // MARK: - Delegates
@@ -563,6 +583,8 @@ extension MediaAlbumPageView: UICollectionViewDelegate {
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: false)
+        // Two fingers never choose (#3163).
+        guard !zoom.isHolding else { return }
         guard let id = dataSource.itemIdentifier(for: indexPath) else { return }
         onTap?(id)
     }
@@ -570,13 +592,20 @@ extension MediaAlbumPageView: UICollectionViewDelegate {
 
 extension MediaAlbumPageView: UICollectionViewDataSourcePrefetching {
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        let side = tileSide
-        onPrefetch?(ids(at: indexPaths), CGSize(width: side, height: side))
+        for (size, ids) in idsBySize(at: indexPaths) { onPrefetch?(ids, size) }
     }
 
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
-        let side = tileSide
-        onCancelPrefetch?(ids(at: indexPaths), CGSize(width: side, height: side))
+        for (size, ids) in idsBySize(at: indexPaths) { onCancelPrefetch?(ids, size) }
+    }
+
+    /// One group of squares; at one per row, one for each shape.
+    private func idsBySize(at indexPaths: [IndexPath]) -> [(CGSize, [String])] {
+        let ids = ids(at: indexPaths)
+        guard let first = ids.first else { return [] }
+        let width = thumbnailSize(of: first, at: level).width
+        return Dictionary(grouping: ids) { thumbnailSize(of: $0, at: level).height }
+            .map { (CGSize(width: width, height: $0.key), $0.value) }
     }
 
     private func ids(at indexPaths: [IndexPath]) -> [String] {

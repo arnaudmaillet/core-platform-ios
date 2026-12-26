@@ -24,6 +24,16 @@ import UIKit
 final class MediaAlbumSkeletonView: UIView {
     private var bones: [SkeletonBoneView] = []
 
+    /// How many bones per row: the picker's level (#3163), so the photos land
+    /// where the bones were.
+    var level: MediaGridLevel {
+        didSet { if level != oldValue { setNeedsLayout() } }
+    }
+
+    /// One per row, a photo wears its own shape and none is known yet: the bones
+    /// are upright, as most photos taken with a phone are.
+    private static let wholePhotoAspect: CGFloat = 3 / 4
+
     /// Room claimed above the first row on top of the safe area: the access
     /// notice's, which a page gives its grid as inset
     /// (`MediaAlbumPageView.setNoticeReserve`) — so the bones start where that
@@ -32,8 +42,9 @@ final class MediaAlbumSkeletonView: UIView {
         didSet { if topReserve != oldValue { setNeedsLayout() } }
     }
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(level: MediaGridLevel = .initial) {
+        self.level = level
+        super.init(frame: .zero)
         isUserInteractionEnabled = false
         clipsToBounds = true
     }
@@ -43,17 +54,21 @@ final class MediaAlbumSkeletonView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let gutter = MediaAlbumPageView.gutter
-        let columns = Int(MediaAlbumPageView.columns)
-        let side = MediaAlbumPageView.tileSide(forWidth: bounds.width)
+        let gutter = MediaGridGeometry.gutter
+        let columns = level.columns
+        let displayScale = traitCollection.displayScale
+        let side = MediaGridGeometry.tileSide(forWidth: bounds.width, level: level, displayScale: displayScale)
+        let height = level.showsWholePhotos
+            ? MediaGridGeometry.height(ofWidth: side, aspect: Self.wholePhotoAspect, displayScale: displayScale)
+            : side
         guard side > 0, bounds.height > 0 else { return }
         // The bones start where the grid's first row starts: under the bar,
         // and under the notice when there is one.
         let top = safeAreaInsets.top + topReserve + gutter
-        let rows = Int(((bounds.height - top) / (side + gutter)).rounded(.up))
+        let rows = Int(((bounds.height - top) / (height + gutter)).rounded(.up))
         let needed = max(0, rows * columns)
         while bones.count < needed {
-            let bone = SkeletonBoneView(rounding: .fixed(MediaPickerGridCell.Metrics.corner))
+            let bone = SkeletonBoneView(rounding: .fixed(MediaPickerTileView.Metrics.corner))
             addSubview(bone)
             bones.append(bone)
         }
@@ -65,8 +80,8 @@ final class MediaAlbumSkeletonView: UIView {
             let row = CGFloat(index / columns)
             bone.frame = CGRect(
                 x: gutter + column * (side + gutter),
-                y: top + row * (side + gutter),
-                width: side, height: side
+                y: top + row * (height + gutter),
+                width: side, height: height
             )
         }
     }

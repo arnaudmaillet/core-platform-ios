@@ -238,7 +238,7 @@ final class RulerView: UIView {
             // is drawn over the canvas, which is the author's own footage — a
             // `.label` timecode is black over a bright clip and gone over a dark
             // one. One fixed colour with a shadow is what every reference does,
-            // and what `MediaPickerGridCell`'s duration stamp already does here.
+            // and what `MediaPickerTileView`'s duration stamp already does here.
             label.textColor = UIColor.white.withAlphaComponent(0.85)
             label.layer.shadowColor = UIColor.black.cgColor
             label.layer.shadowOpacity = 0.35

@@ -76,7 +76,7 @@ public struct UploadFeatureBuilder: UploadFeatureBuilding {
 
     /// "Upload Media" — photos and videos from the library.
     ///
-    /// Full screen (#1904), showing the album as a three-column grid.
+    /// Full screen (#1904), showing the album as a grid.
     public func makeMediaUploadViewController() -> UIViewController {
         // Exports and flattened clips a process that died mid-flow left in
         // `tmp/UploadMedia` (#898); files a live flow holds are spared.

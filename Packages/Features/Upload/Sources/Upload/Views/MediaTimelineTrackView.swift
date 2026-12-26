@@ -541,7 +541,7 @@ final class MediaTimelineTrackView: UIView, UIScrollViewDelegate, UIGestureRecog
         // that reason — CapCut white, Instagram yellow, TikTok red — and lifts it
         // with a shadow rather than a plate. The band's no-plate rule still
         // holds; this is ink with a shadow, which is exactly what
-        // `MediaPickerGridCell`'s duration stamp already does.
+        // `MediaPickerTileView`'s duration stamp already does.
         for ink in [topBar, bottomBar, startGrab, endGrab] {
             ink.backgroundColor = .white
             ink.isUserInteractionEnabled = false
