@@ -24,7 +24,7 @@ struct LiveMediaBackdropTests {
         let size = CGSize(width: 720, height: 900)
         let still = try #require(MediaBackdrop.blurred(Self.solid(colour, size)))
         let frame = try #require(Self.bgraBuffer(colour, size))
-        let live = try #require(BackdropFrameReducer.shared.backdrop(from: frame))
+        let live = try #require(Self.reduced(frame))
         let stillPixels = try #require(still.cgImage)
         let livePixels = try #require(live.cgImage)
         #expect(stillPixels.width == livePixels.width && stillPixels.height == livePixels.height,
@@ -40,12 +40,18 @@ struct LiveMediaBackdropTests {
     /// (the colour a mis-read chroma plane gives).
     @Test func aDecodedYCbCrFrameReducesToItsColourDarkened() throws {
         let frame = try #require(Self.greyYCbCrBuffer(CGSize(width: 1080, height: 1350)))
-        let band = try #require(BackdropFrameReducer.shared.backdrop(from: frame))
+        let band = try #require(Self.reduced(frame))
         let pixels = try #require(band.cgImage)
         #expect(max(pixels.width, pixels.height) == MediaBackdrop.reducedLongSide)
         let (r, g, b) = try #require(Self.averageColour(band))
         #expect(r > 0.3 && r < 0.5, "red \(r)")
         #expect(abs(r - g) < 0.05 && abs(g - b) < 0.05, "\(r) \(g) \(b)")
+    }
+
+    /// ⚠️ ON THE REDUCER'S QUEUE: its session is not safe from two threads, and
+    /// these tests run beside the ones whose band reduces there.
+    private static func reduced(_ frame: CVPixelBuffer) -> UIImage? {
+        BackdropFrameReducer.queue.sync { BackdropFrameReducer.shared.backdrop(from: frame) }
     }
 
     // MARK: - In step with the picture
