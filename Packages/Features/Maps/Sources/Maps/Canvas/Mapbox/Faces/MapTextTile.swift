@@ -68,6 +68,10 @@ struct MapTextTile: Sendable, Equatable, Hashable {
         /// bottom: three lines of 16 pt come to ~85 pt, two to ~66 pt.
         var sideInset = 14.0
         var endInset = 14.0
+        /// More room under the last line of a tile whose bottom the speaker's
+        /// cut opens (#3071): the cut reaches 23 pt up from it, 9 pt past
+        /// `endInset`, and no word runs into it.
+        var speakerRoom = 10.0
         /// The voice panel's height (#2329's 44 pt), the gap under it and
         /// the words a voice post shows beside it.
         var voicePanel = 44.0
@@ -89,12 +93,14 @@ struct MapTextTile: Sendable, Equatable, Hashable {
     }
 
     /// The tile for `text` on a screen `screenWidth` wide; `hasVoice`, a
-    /// voice post's (its words may be none). Nil: nothing to show — no
-    /// words and no voice.
+    /// voice post's (its words may be none); `hasSpeaker`, a post that sounds,
+    /// whose speaker is cut into its bottom once heard — a voice post's does.
+    /// Nil: nothing to show — no words and no voice.
     static func of(
-        _ text: String, hasVoice: Bool = false, screenWidth: Double, rules: Rules = .shipped,
-        measure: any Measuring
+        _ text: String, hasVoice: Bool = false, hasSpeaker: Bool = false, screenWidth: Double,
+        rules: Rules = .shipped, measure: any Measuring
     ) -> MapTextTile? {
+        let ends = 2 * rules.endInset + (hasVoice || hasSpeaker ? rules.speakerRoom : 0)
         let paragraphs = Self.paragraphs(of: text)
         let widest = Self.widest(screenWidth: screenWidth, rules: rules)
         let column = Self.column(screenWidth: screenWidth, rules: rules)
@@ -106,7 +112,7 @@ struct MapTextTile: Sendable, Equatable, Hashable {
             )
             let words = shown.isEmpty ? 0 : rules.voiceGap + Double(shown.count) * measure.lineHeight(size: rules.bodySize)
             return MapTextTile(
-                width: widest, height: 2 * rules.endInset + rules.voicePanel + words, fontSize: rules.bodySize,
+                width: widest, height: ends + rules.voicePanel + words, fontSize: rules.bodySize,
                 lines: shown, isTruncated: broken.count > shown.count, isShort: false, hasVoice: true
             )
         }
@@ -117,14 +123,14 @@ struct MapTextTile: Sendable, Equatable, Hashable {
             if wide <= column {
                 return MapTextTile(
                     width: min(max(wide + 2 * rules.sideInset, rules.minWidth), widest),
-                    height: 2 * rules.endInset + measure.lineHeight(size: rules.shortSize), fontSize: rules.shortSize,
+                    height: ends + measure.lineHeight(size: rules.shortSize), fontSize: rules.shortSize,
                     lines: [first], isTruncated: false, isShort: true, hasVoice: false
                 )
             }
         }
         let broken = paragraphs.flatMap { measure.lines(of: $0, size: rules.bodySize, width: column) }
         let shown = shownLines(broken, count: rules.maxLines, size: rules.bodySize, column: column, measure: measure)
-        let height = 2 * rules.endInset + Double(shown.count) * measure.lineHeight(size: rules.bodySize)
+        let height = ends + Double(shown.count) * measure.lineHeight(size: rules.bodySize)
         // One line at the body's size (too long for the larger one): the
         // tile its width, as a short post's.
         let width = shown.count == 1

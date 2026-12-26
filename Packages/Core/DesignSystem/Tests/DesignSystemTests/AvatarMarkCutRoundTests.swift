@@ -4,8 +4,8 @@ import UIKit
 @testable import DesignSystem
 
 /// The round mark (#3046, the map's faces): one perfectly round badge,
-/// centred at the face's bottom and shifted outward by a tenth of its
-/// diameter (#3071), the face cut round it with its gap and rounded tips — a UIKit
+/// its centre a fifth of its diameter above the face's bottom (#3071), the
+/// face cut round it with its gap and rounded tips — a UIKit
 /// path and a signed distance that agree, on a circle, a rounded tile and a
 /// face at its media's shape, at several sizes.
 @MainActor
@@ -27,22 +27,22 @@ struct AvatarMarkCutRoundTests {
     static let wide: [(name: String, exponent: Double, halfWidth: Double, halfHeight: Double)] = [4, 2.8, 2, 1.6]
         .map { ratio in ("\(ratio):1", 2.6, ratio.squareRoot(), 1 / ratio.squareRoot()) }
 
-    /// The offset is one number (#3071): the centre a tenth of the diameter
-    /// below the face's bottom, on any face's bottom; the gap and the tips
+    /// The offset is one number (#3071): the centre a fifth of the diameter
+    /// above the face's bottom, on any face's bottom; the gap and the tips
     /// are the oval's at its width; the room under the face follows.
-    @Test func theRoundMarkHangsATenthOfItsDiameterBelowTheFace() {
-        #expect(AvatarMarkCut.roundOutward == 0.10)
+    @Test func theRoundMarksCentreStandsAFifthOfItsDiameterInTheFace() {
+        #expect(AvatarMarkCut.roundOutward == -0.20)
         let mark = AvatarMarkCut.roundMark(diameter: 0.8, halfHeight: 1.1)
-        #expect(abs(mark.centreY - (1.1 + 0.08)) < 1e-12 && mark.radiusX == 0.4 && mark.radiusY == 0.4)
+        #expect(abs(mark.centreY - (1.1 - 0.16)) < 1e-12 && mark.radiusX == 0.4 && mark.radiusY == 0.4)
         #expect(abs(AvatarMarkCut.roundGapShare * 16 - 1.5) < 1e-9 && abs(AvatarMarkCut.roundTipShare * 16 - 3) < 1e-9)
-        #expect(abs(AvatarMarkCut.roundOverhang(diameter: 16) - 9.6) < 1e-9)
+        #expect(abs(AvatarMarkCut.roundOverhang(diameter: 16) - 4.8) < 1e-9)
         // A circle's distance, exactly.
-        #expect(abs(AvatarMarkCut.markDistance(x: 0.3, y: 1.18 + 0.4, mark: mark) - (0.5 - 0.4)) < 1e-12)
+        #expect(abs(AvatarMarkCut.markDistance(x: 0.3, y: 0.94 + 0.4, mark: mark) - (0.5 - 0.4)) < 1e-12)
     }
 
-    /// More of the mark lies outside the face than in it — about 60 %, no
-    /// longer 75 % (#3071): the cut takes a slightly deeper arc of it.
-    @Test func moreOfTheMarkLiesOutsideTheFaceThanInIt() {
+    /// About 30 % of the mark lies outside its face (#3071, the owner's
+    /// choice), whatever the face: it no longer reads as a tall rectangle.
+    @Test func aboutAThirdOfTheMarkLiesOutsideTheFace() {
         for shape in Self.shapes {
             for size in Self.sizes {
                 let diameter = Double(size.mark / size.side * 2)
@@ -60,7 +60,7 @@ struct AvatarMarkCutRoundTests {
                     }
                 }
                 let outside = 1 - Double(inside) / Double(total)
-                #expect(outside > 0.55 && outside < 0.7,
+                #expect(outside > 0.22 && outside < 0.38,
                         "\(shape.name) \(size): \(outside) of the mark outside the face")
             }
         }

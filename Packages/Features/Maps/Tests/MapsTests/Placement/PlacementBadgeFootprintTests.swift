@@ -7,8 +7,9 @@ import Testing
 /// (#3046): no face is laid over a neighbour's badge — in the pass, and the
 /// numbers it costs the layout, printed for the issue.
 struct PlacementBadgeFootprintTests {
-    /// A 48-pt face's 18-pt badge: its centre 24 + 4.5 pt below the face's.
-    private static let skirt = PlacementCollisionGrid.Skirt(dy: 24 + 4.5, radius: 9)
+    /// A 48-pt face's 18-pt badge: its centre 24 - 3.6 pt below the face's
+    /// (#3071).
+    private static let skirt = PlacementCollisionGrid.Skirt(dy: 24 - 3.6, radius: 9)
 
     /// A face just under a badged one — clear of the face, on its badge — is
     /// refused; beside it, it is not. Either way round.
@@ -33,7 +34,7 @@ struct PlacementBadgeFootprintTests {
 
     /// The chrome keeps clear of a badge as of its face.
     @Test func theKeepOutCountsTheBadge() {
-        let bar = [CGRect(x: -100, y: 30, width: 200, height: 40)]
+        let bar = [CGRect(x: -100, y: 27, width: 200, height: 40)]
         let outline = PlacementFlower.Outline.circle(24)
         #expect(PlacementProjection.clears(bar, outline, at: .zero))
         #expect(!PlacementProjection.clears(bar, outline, at: .zero, skirt: Self.skirt))

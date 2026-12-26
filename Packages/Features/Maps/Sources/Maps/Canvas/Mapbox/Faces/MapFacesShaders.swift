@@ -107,6 +107,9 @@ enum MapFacesShaders {
     constant float kRoundOutward = \(Double(AvatarMarkCut.roundOutward));
     constant float kRoundGap = \(Double(AvatarMarkCut.roundGapShare));
     constant float kRoundTip = \(Double(AvatarMarkCut.roundTipShare));
+    // The room an icon makes for the badge's cut (#3071, `MapFaceIconRoom`):
+    // the line it shrinks toward, its lowest point, its least scale.
+    constant float3 kIconRoom = float3(\(MapFaceIconRoom.top), \(MapFaceIconRoom.bottom), \(MapFaceIconRoom.least));
     constant float kMarkMinTipPx = \(Double(AvatarMarkCut.minimumTipPixels));
     constant float3 kMarkGround = float3(\(MapFaceBadge.ground.red), \(MapFaceBadge.ground.green), \(MapFaceBadge.ground.blue));
     // An icon's disc: how far the blurred map leans to the appearance's
@@ -355,6 +358,25 @@ enum MapFacesShaders {
         return length(w) - r;
     }
 
+    // Where the icon is read for the point `p` of its face: itself with no
+    // cut near it, else through its scale and shift. `MapFaceIconRoom`'s twin.
+    static float2 iconRoom(float2 p, float2 box, float markY, float markR, float gap) {
+        if (markR <= 0.0) { return p; }
+        float side = min(box.x, box.y);
+        float cutTop = (markY - markR - gap) / side;
+        float scale = clamp((cutTop + kIconRoom.x) / (kIconRoom.y + kIconRoom.x), kIconRoom.z, 1.0);
+        return float2(p.x, p.y - kIconRoom.x * (scale - 1.0) * side) / scale;
+    }
+
+    // The icon of a bubble wider than its cell, `p` in the cell's halves: the
+    // resting face's read, nothing past the cell. ⚠️ SAMPLED OUTSIDE ANY
+    // BRANCH: inside one its gradient breaks at the cell's sides, and a
+    // coarse level drew a hairline down each (#3071).
+    static float4 growingIcon(float2 p, float2 origin, uint page, float cell, texture2d_array<float> atlas, sampler s) {
+        float4 pic = atlas.sample(s, origin + pictureUV(p, kCellEdge.x) * cell, page);
+        return max(abs(p.x), abs(p.y)) <= 1.0 ? pic : float4(0.0);
+    }
+
     // The speaker's glyph at `l` across its disc (-1…1, y down), 0…1
     // (#3070, `MapSpeakerGlyphs`): the sound on's tile, cross-fading to the
     // muted one's by `muted`.
@@ -493,19 +515,17 @@ enum MapFacesShaders {
         float2 across = in.local / in.box;
         float faceAspect = in.box.x / in.box.y;
         float2 filled = across * fillScale(faceAspect, in.content);
+        // An emoji or the bubble's glyph makes room for the badge (#3071).
+        float2 icon = (bare || bubble) ? iconRoom(in.local, in.box, in.markY, in.markR, in.markGap) : in.local;
         if (in.cell != kNoCell && bubble && in.box.x != in.box.y) {
             // A bubble growing into its text tile (#2952): its icon keeps its
             // size on the face's short side, centred — never stretched — and
             // fades out as the face widens (`MapTextTileFade.icon`).
-            float2 onShort = in.local / min(in.box.x, in.box.y);
-            float4 pic = float4(0.0);
-            if (max(abs(onShort.x), abs(onShort.y)) <= 1.0) {
-                pic = atlas.sample(s, in.uvOrigin + (onShort * 0.48 + 0.5) * u.misc.y, in.page);
-            }
+            float4 pic = growingIcon(icon / min(in.box.x, in.box.y), in.uvOrigin, in.page, u.misc.y, atlas, s);
             pic *= 1.0 - smoothstep(kIconFade.x, kIconFade.y, max(faceAspect, 1.0 / faceAspect));
             picture = pic.rgb + disc * (1.0 - pic.a);
         } else if (in.cell != kNoCell) {
-            float2 uv = in.uvOrigin + pictureUV(filled, kCellEdge.x) * u.misc.y;
+            float2 uv = in.uvOrigin + pictureUV(icon / in.box * fillScale(faceAspect, in.content), kCellEdge.x) * u.misc.y;
             float4 pic = atlas.sample(s, uv, in.page);
             picture = pic.rgb + disc * (1.0 - pic.a);
         }
