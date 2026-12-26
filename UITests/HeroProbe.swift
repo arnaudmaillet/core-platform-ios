@@ -25,9 +25,6 @@ struct HeroProbe {
     /// swallows every marker tap. It was counted from the day it was written
     /// and never published, so no assertion could see it.
     let controllers: Int
-    /// Reveals in flight. Zero at a settle; non-zero says the audit's other
-    /// numbers are describing a transition, not a resting screen.
-    let reveals: Int
     /// Landing COVERS: cards left on screen after a transition has completed,
     /// while the page catches up. Zero at a settle BY CONSTRUCTION — the audit
     /// counts a cover as activity — so a settled sample carrying one would mean
@@ -79,8 +76,7 @@ struct HeroProbe {
               let animators = int("animators"), let interruptors = int("interruptors"),
               let drivers = int("drivers"), let retries = int("retries"),
               let cards = int("cards"), let pins = int("pins"),
-              let controllers = int("controllers"), let reveals = int("reveals"),
-              let covers = int("covers"),
+              let controllers = int("controllers"), let covers = int("covers"),
               let stranded = int("stranded"), let players = int("players"),
               let idle = int("idle"), let duplicates = int("dupes"),
               let anchors = int("anchors"), let stalls = int("stalls"),
@@ -95,7 +91,6 @@ struct HeroProbe {
         self.cards = cards
         self.pins = pins
         self.controllers = controllers
-        self.reveals = reveals
         self.covers = covers
         self.stranded = stranded
         self.players = players
@@ -160,6 +155,12 @@ extension XCTestCase {
                     if probe.sequence > sequence, probe.isSettled {
                         return probe
                     }
+                } else if element.exists {
+                    // Not a stuck transition: the audit publishes a count
+                    // less, or more, than `HeroProbe` reads (#3019 took
+                    // `reveals` out, and every suite waited 20 s for nothing).
+                    XCTFail("the audit's line and HeroProbe no longer agree: \(lastIdentifier)", file: file, line: line)
+                    return last
                 }
             }
         }
