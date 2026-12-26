@@ -864,8 +864,8 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // owner's device): finishing in the release's own turn ran UIKit's
         // alongside blocks — the bars' glass coming back, ~25 ms — in the
         // release's frame, the 61–65 ms hitch of most grabs. A turn later
-        // the release spring has its first frame. Still the same transition
-        // (checked by identity), still long before the spring ends.
+        // the release spring has its first frame. Never after the end
+        // (`CommitReport`).
         //
         // ⚠️ A CANCEL IS REPORTED WHEN ITS SPRING HAS SETTLED (#2362), in the
         // settle watch below, right before the teardown. Until then the
@@ -881,11 +881,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         releaseGeneration += 1
         let generation = releaseGeneration
         if commit {
-            let releasing = context
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let current = self.context, current === releasing else { return }
-                current.finishInteractiveTransition()
-            }
+            commitReport.reportNextTurn(context)
         } else {
             isCancelSettling = true
         }
@@ -1010,7 +1006,10 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     /// its own.
     private var orientationLease: FlightOrientationLock.Lease?
 
+    private let commitReport = CommitReport()
+
     private func finishTransition(cancelled: Bool) {
+        commitReport.reportNow()
         releaseShield?.removeFromSuperview()
         releaseShield = nil
         regrabPan = nil

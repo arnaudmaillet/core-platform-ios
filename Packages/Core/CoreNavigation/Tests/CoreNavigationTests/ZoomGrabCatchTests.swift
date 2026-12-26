@@ -213,6 +213,28 @@ struct DismissDragCatchTests {
         }
     }
 
+    /// The landing can end before the main queue turns once: a run loop inside
+    /// another main-queue block ticks the screen but not the queue, as a
+    /// starved runner did (CI, 2026-12-26). The commit is reported all the
+    /// same, before the end — UIKit is never told of an end it was not told
+    /// was coming.
+    @Test func aLandingThatBeatsTheMainQueueStillReportsTheCommit() async throws {
+        try await hosting { rig in
+            let view = rig.feed.view!
+            rig.driver.beginGrab()
+            rig.driver.updateDrag(translation: CGPoint(x: 300, y: 0), in: view)
+            var queueTurned = false
+            DispatchQueue.main.async { queueTurned = true }
+            rig.driver.releaseGrab(translation: CGPoint(x: 300, y: 0), velocity: .zero, ended: true, in: view)
+            Self.runLoopWithoutTheQueue { rig.context.completed != nil }
+            #expect(!queueTurned, "the main queue turned: the race is not staged")
+            #expect(rig.context.completed == true)
+            #expect(rig.context.finishesAtCompletion == 1, "the end came before the commit's report")
+            #expect(await TestSupport.settle { queueTurned })
+            #expect(rig.context.finishes == 1, "the commit was reported \(rig.context.finishes) times")
+        }
+    }
+
     /// #3006: a released grab onto a source that asks for the bounce dips
     /// under the source's size and hands over (the source shown again) only
     /// once the card is back at EXACTLY that size — never on the way up,
@@ -385,6 +407,14 @@ struct DismissDragCatchTests {
         }
     }
 
+    /// Runs the run loop from inside this main-queue block: display links
+    /// tick, the queue does not turn.
+    private static func runLoopWithoutTheQueue(until condition: () -> Bool) {
+        for _ in 0..<3_000 where !condition() {
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+        }
+    }
+
     private static func near(_ a: CGPoint, _ b: CGPoint, tolerance: CGFloat = 1e-6) -> Bool {
         abs(a.x - b.x) < tolerance && abs(a.y - b.y) < tolerance
     }
@@ -512,7 +542,12 @@ private final class CatchTransitionContext: NSObject, UIViewControllerContextTra
     func finishInteractiveTransition() { finishes += 1 }
     func cancelInteractiveTransition() { wasCancelled = true }
     func pauseInteractiveTransition() {}
-    func completeTransition(_ didComplete: Bool) { completed = didComplete }
+    /// How many commits had been reported when the end was.
+    private(set) var finishesAtCompletion: Int?
+    func completeTransition(_ didComplete: Bool) {
+        completed = didComplete
+        finishesAtCompletion = finishes
+    }
     func viewController(forKey key: UITransitionContextViewControllerKey) -> UIViewController? {
         key == .from ? from : to
     }
