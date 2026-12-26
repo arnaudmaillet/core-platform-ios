@@ -117,6 +117,17 @@ import UIKit
 /// it lends both bands at once; a declaration is read as the screen joins
 /// or returns. Left for a follow-up of #2947.)
 ///
+/// ## The keys leaving (#3178)
+///
+/// ⚠️ UIKIT CAN RAISE THE EFFECT WHILE THE KEYS ARE UP, AND LEAVE IT THERE
+/// (iOS 27.2). In the reader, as a page's comments panel mounted under the
+/// open keyboard, every bottom edge effect on the screen went up by its own
+/// height: this one from 894…956 to 704…828 pt. The keys gone, it stayed, over
+/// the caption and the author. It takes a first keyboard slow to come (a fresh
+/// install, a restart). A layout pass of the empty scroll view places it again:
+/// as the keys leave, before they uncover it, and once they have left
+/// (`placeAgain`).
+///
 /// ## Touches, VoiceOver, tap-to-top
 ///
 /// None: the band, its scroll view and its label take no touch, are hidden
@@ -294,7 +305,8 @@ public final class BottomEdgeBlurView: UIView {
     let element = UILabel()
     private var configuredEdges = false
 
-    init() {
+    /// `keys` says when the keyboard leaves; a test's own centre.
+    init(keys: NotificationCenter = .default) {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         accessibilityElementsHidden = true
@@ -307,7 +319,35 @@ public final class BottomEdgeBlurView: UIView {
         element.isAccessibilityElement = false
         pocket.addSubview(element)
         addSubview(pocket)
+        for name in [UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
+            keys.addObserver(self, selector: #selector(keysLeave), name: name, object: nil)
+        }
     }
+
+    @objc private func keysLeave() {
+        // After this turn's layout, in which the bars on the keys move down.
+        DispatchQueue.main.async { [weak self] in self?.placeAgain() }
+    }
+
+    /// Has UIKit place the effect again, for the bars as they stand now.
+    ///
+    /// ⚠️ WITHOUT ANIMATION: left to the keys' own, a band already in its
+    /// place slid by a hundred points at every close.
+    func placeAgain() {
+        guard window != nil else { return }
+        UIView.performWithoutAnimation {
+            edgeScrollView.setNeedsLayout()
+            edgeScrollView.layoutIfNeeded()
+        }
+        #if DEBUG
+        debugPlacedAgain += 1
+        #endif
+    }
+
+    #if DEBUG
+    /// How many times the effect was placed again. Tests.
+    private(set) var debugPlacedAgain = 0
+    #endif
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }

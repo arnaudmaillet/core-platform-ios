@@ -179,6 +179,34 @@ struct BottomEdgeBlurViewTests {
         #expect(band.isHidden)
     }
 
+    // MARK: The keys leaving (#3178)
+
+    /// UIKit can leave the effect raised by a keyboard that has gone: the band
+    /// has it placed again as the keys leave and once they have left, and at no
+    /// other moment. On a centre of the test's own, never the app's.
+    @Test func theEffectIsPlacedAgainAsTheKeysLeave() async {
+        let keys = NotificationCenter()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let band = BottomEdgeBlurView(keys: keys)
+        band.frame = window.bounds
+        window.addSubview(band)
+        window.layoutIfNeeded()
+        func tell(_ name: Notification.Name) async {
+            keys.post(name: name, object: nil)
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        }
+        await tell(UIResponder.keyboardWillShowNotification)
+        await tell(UIResponder.keyboardDidShowNotification)
+        #expect(band.debugPlacedAgain == 0)
+        await tell(UIResponder.keyboardWillHideNotification)
+        #expect(band.debugPlacedAgain == 1, "before the keys uncover it")
+        await tell(UIResponder.keyboardDidHideNotification)
+        #expect(band.debugPlacedAgain == 2)
+        band.removeFromSuperview()
+        await tell(UIResponder.keyboardWillHideNotification)
+        #expect(band.debugPlacedAgain == 2, "nothing to place out of a window")
+    }
+
     // MARK: Style
 
     @Test func aScreenLendsItsStyleAndTakesItBack() {
