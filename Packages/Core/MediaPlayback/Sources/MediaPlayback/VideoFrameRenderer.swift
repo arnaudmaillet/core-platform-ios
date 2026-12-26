@@ -386,7 +386,19 @@ final class VideoFrameRenderer {
             // In the same turn as the enqueue — see `VideoFrameCompanion` — and
             // only if the layer took the frame: a companion must not change
             // for a picture that did not.
-            if surface.enqueue(sample), let id { surface.frameCompanion?.present(id) }
+            guard surface.enqueue(sample), let companion = surface.frameCompanion else { continue }
+            if let id {
+                companion.present(id)
+            } else if companion.wantsFramesAhead {
+                // ⚠️ TAKEN JUST IN TIME, AND TOLD ALL THE SAME (#3193). The
+                // first frame after a flush: nobody asked for it ahead, since
+                // the surface counted no frame until this one. After a jump it
+                // stands still for up to 150 ms, and the band stayed on the old
+                // scene all that time.
+                let late = held.nextID()
+                companion.prepare(buffer, as: late)
+                companion.present(late)
+            }
         }
         drawnSurfaceCount = drawn
         dispatchedFrameCount += 1

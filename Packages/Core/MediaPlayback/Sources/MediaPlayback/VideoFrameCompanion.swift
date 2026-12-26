@@ -47,8 +47,9 @@ public protocol VideoFrameCompanion: AnyObject {
     /// conversion takes and no longer.
     func prepare(_ buffer: CVPixelBuffer, as frame: VideoFrameID)
     /// `frame` is being enqueued on the surface IN THIS TURN. Whatever is set
-    /// now is committed with it. A frame that was never prepared (the refresh
-    /// the companion first asked on) is never presented either.
+    /// now is committed with it. Always prepared before: a refresh or two ago,
+    /// or, for the first frame after a flush (a start, a jump, a resume), in
+    /// this very turn (#3193).
     func present(_ frame: VideoFrameID)
 }
 
@@ -99,10 +100,15 @@ struct LeadingFrameQueue {
         return max(next, requestedHostTime - max(behind, 0) / rate)
     }
 
+    /// The next name, for a frame held or shown without being held.
+    mutating func nextID() -> VideoFrameID {
+        defer { nextSerial += 1 }
+        return VideoFrameID(nextSerial)
+    }
+
     /// Holds a frame and names it.
     mutating func hold(_ buffer: CVPixelBuffer, itemTime: CMTime, due: CFTimeInterval) -> VideoFrameID {
-        let id = VideoFrameID(nextSerial)
-        nextSerial += 1
+        let id = nextID()
         entries.append(Entry(buffer: buffer, itemTime: itemTime, id: id, due: due))
         return id
     }
