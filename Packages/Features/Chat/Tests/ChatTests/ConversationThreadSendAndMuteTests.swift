@@ -887,6 +887,9 @@ struct ConversationThreadSendAndMuteTests {
         // flag below could not tell it from one the relation caused. The read
         // is held until the pill is still, then released.
         #expect(await settle { graph.hasHeldRead && !pill.isRedrawingWholePill })
+        // Then time held for the layers: on a starved runner the line's fade
+        // was over before the test looked (#3172).
+        window.layer.speed = 0
         graph.releaseReads()
         #expect(await settle { screen.debugPeerContextLine == .friends })
         #expect(!pill.isRedrawingWholePill, "the whole pill was redrawn for the relation")
