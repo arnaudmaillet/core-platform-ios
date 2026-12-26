@@ -9,9 +9,8 @@ extension LaunchArgument {
     static let composerKeyboardQa = LaunchArgument("-composer-keyboard-qa")
     static let emoteKeyboardQa = LaunchArgument("-emote-keyboard-qa")
     static let gestureLog = LaunchArgument("-gesture-log")
-    /// `-quick-composer-demo line|fold|peek` (#2913): the quick composer,
-    /// once up, wears a one-line draft, a folded long one, or the bubble
-    /// tapped over it — the states a finger reaches, for captures.
+    /// `-quick-composer-demo line|long` (#2913): the quick composer, once
+    /// up, wears a draft of one line or of three, for captures.
     static let quickComposerDemo = LaunchArgument("-quick-composer-demo")
     /// `-quick-composer-white-frame` (#2913): a white picture under the
     /// composer, #2760's legibility measure.

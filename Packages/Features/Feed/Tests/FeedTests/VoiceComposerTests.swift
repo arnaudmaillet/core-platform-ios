@@ -657,17 +657,19 @@ struct VoiceComposerTests {
         #expect(strip.debugWaveformTransitions == 2)
     }
 
-    /// The emote button is a step larger (the owner, 2026-11-08), and its
-    /// widest face fits its slot. "+" and the microphone draw at its size: the
-    /// family's glyphs have one stroke at every weight (#2777).
-    @Test func theRowsGlyphsAreOneSizeAndFitTheirSlots() throws {
-        let small = try #require(AppSymbol.emote.image(role: .control, UIImage.SymbolConfiguration(pointSize: 17, weight: .medium, scale: .large)))
-        let keyboard = try #require(CommentsInputBar.keyboardImage)
-        let smile = try #require(CommentsInputBar.emoteImage)
+    /// TWO SIZES (the owner on the device, 2026-12-26; reverses the larger emote
+    /// button of 2026-11-08): the tools in the field are a step smaller than what
+    /// is alone in a bubble ("+", the microphone), and one size between them, so
+    /// the words read first.
+    @Test func theFieldsToolsAreSmallerThanTheBubblesGlyphs() throws {
+        let emote = try #require(CommentsInputBar.emoteImage), keyboard = try #require(CommentsInputBar.keyboardImage)
         let microphone = try #require(CommentsInputBar.microphoneImage)
-        #expect(smile.size.width > small.size.width, "the face is no larger than at 17 pt")
-        #expect(max(keyboard.size.width, smile.size.width) <= CommentsInputBar.Metrics.emoteSlotWidth)
-        #expect(abs(microphone.size.height - smile.size.height) <= smile.size.height * 0.1, "\(microphone.size), \(smile.size)")
+        #expect(emote.size.height < microphone.size.height * 0.95, "\(emote.size), \(microphone.size)")
+        let tools = try [CommentsInputBar.blockEmoteImage, ComposerBlockEnd.microphone].map { try #require($0) }
+        for tool in tools {
+            #expect(abs(tool.size.height - emote.size.height) <= emote.size.height * 0.1, "\(tool.size), \(emote.size)")
+        }
+        #expect(max(keyboard.size.width, emote.size.width) <= CommentsInputBar.Metrics.emoteSlotWidth)
         let (_, bar, _) = composer()
         #expect(bar.attachButton.configuration?.image == AppSymbol.plus.image(role: .control, CommentsInputBar.rowGlyphConfiguration))
     }

@@ -219,6 +219,8 @@ public final class CommentsInputBar: UIView {
     /// The bubble wears the hold's face, on its way home or out of the bar
     /// too, until the resting one is put on (`wearRestingFace`).
     private(set) var wearsHoldFace = false
+    /// The disc goes where the finger left it (`letVoiceHoldGo`).
+    private(set) var discLeaves = false
     /// The held glyph fades away with a bubble stepping aside.
     private var holdGlyphLeaving = false
 
@@ -229,6 +231,7 @@ public final class CommentsInputBar: UIView {
         guard !voiceHolding else { return }
         voiceHolding = true
         voiceHoldReturning = false
+        discLeaves = false
         if holdGlyphLeaving {
             holdGlyphLeaving = false
             holdGlyph.layer.removeAllAnimations()
@@ -240,14 +243,14 @@ public final class CommentsInputBar: UIView {
         voiceHoldTrash = false
         // Under a finger the item's glass is swollen: the disc grows from there.
         let pressed = [.began, .changed].contains(microphoneHold.state)
-        if pressed {
-            sizeRowAction(TrailingBubbleBar.pressedSide)
+        if pressed || writesInBlock {
+            sizeRowAction(writesInBlock ? restingDiscSide : TrailingBubbleBar.pressedSide)
             UIView.performWithoutAnimation { layoutIfNeeded() }
         }
         applyVoiceHoldFace()
         // ⚠️ A glass's capsule takes its radius when it is drawn: unflushed, the
         // disc grew from the corners of its resting size, a rounded square.
-        if pressed, window != nil { CATransaction.flush() }
+        if pressed || writesInBlock, window != nil { CATransaction.flush() }
         layOutVoiceHold(spring: 0.42, bounce: 0.3)
     }
 
@@ -276,6 +279,7 @@ public final class CommentsInputBar: UIView {
     /// to its place, its size and its face.
     func endVoiceHold() {
         guard voiceHolding else { return }
+        if writesInBlock, !keepsTake { return letVoiceHoldGo() }
         voiceHolding = false
         voiceHoldShift = 0
         voiceHoldSwell = 1
@@ -285,6 +289,27 @@ public final class CommentsInputBar: UIView {
         voiceHoldReturning = keepsTake || !docking.isDocked
         if voiceHoldReturning { applyVoiceHoldFace() } else { carryHoldGlyphAway() }
         layOutVoiceHold(spring: 0.42, bounce: 0.15) { [weak self] in self?.landVoiceHold() }
+    }
+
+    /// In the block, no take kept: the disc goes WHERE THE FINGER LEFT IT, and the
+    /// microphone comes back at its own place with the other tools.
+    ///
+    /// ⚠️ IT DOES NOT TRAVEL HOME (the owner on the device, 2026-12-26): its red
+    /// gone on the way, a bare microphone slid over the emote, and jumped a
+    /// point as the field's own, stretched under the finger, took over.
+    private func letVoiceHoldGo() {
+        voiceHolding = false
+        voiceHoldSwell = 1
+        discLeaves = true
+        carryHoldGlyphAway()
+        wearRestingFace()
+        layOutVoiceHold(spring: 0.22) { [weak self] in
+            guard let self, !voiceHolding else { return }
+            (discLeaves, voiceHoldTrash, voiceHoldShift) = (false, false, 0)
+            sizeRowAction(restingDiscSide)
+        }
+        guard window != nil, docking.shown.contains(.ownBubble), !MotionPreference.reducesMotion else { return }
+        bringBack([block.end])
     }
 
     /// The bubble goes under the held glyph: the glyph shrinks and fades with
@@ -326,7 +351,7 @@ public final class CommentsInputBar: UIView {
 
     var isVoiceHolding: Bool { voiceHolding }
 
-    private func sizeRowAction(_ side: CGFloat) {
+    func sizeRowAction(_ side: CGFloat) {
         let grow = (side - Metrics.controlSize) / 2
         rowActionWidth.constant = side
         rowActionHeight.constant = side
@@ -339,7 +364,7 @@ public final class CommentsInputBar: UIView {
     private func layOutVoiceHold(
         spring duration: TimeInterval?, bounce: CGFloat = 0, landed: (() -> Void)? = nil
     ) {
-        sizeRowAction(voiceHolding ? Self.voiceHoldSide * voiceHoldSwell : Metrics.controlSize)
+        sizeRowAction(voiceHolding ? Self.voiceHoldSide * voiceHoldSwell : restingDiscSide)
         guard let duration, window != nil, !MotionPreference.reducesMotion else {
             setNeedsLayout()
             landed?()
@@ -366,10 +391,11 @@ public final class CommentsInputBar: UIView {
     /// resizes the outgoing one first, and the last is the size the item draws.
     func applyVoiceHoldFace() {
         wearsHoldFace = voiceHolding || voiceHoldReturning
-        if voiceHolding { bubbleBar.wear(nil, animated: false) }
+        if voiceHolding { wearTrailing(nil, animated: false) }
         let glyph = voiceHolding
             ? (voiceHoldTrash ? AppSymbol.trash : .mic).image(role: .primary, Self.holdGlyphConfiguration)
-            : (keepsTake ? Self.sendArrowImage : Self.microphoneImage)
+            : (keepsTake ? (writesInBlock ? ComposerBlockEnd.arrow : Self.sendArrowImage)
+                : (writesInBlock ? ComposerBlockEnd.microphone : Self.microphoneImage))
         if !wearsHoldFace {
             if !holdGlyphLeaving { holdGlyph.isHidden = true }
         } else if holdGlyph.isHidden {
@@ -385,7 +411,7 @@ public final class CommentsInputBar: UIView {
     /// it — none while there is no input row (a guest's sign-up, a post that
     /// takes no comments).
     private var ownBubbleInset: CGFloat {
-        field.isHidden ? 0 : Metrics.controlSize + Spacing.sm
+        field.isHidden || writesInBlock ? 0 : Metrics.controlSize + Spacing.sm
     }
 
     /// Where the own bubble RESTS: at the row's end, short of a post's slot
@@ -402,7 +428,7 @@ public final class CommentsInputBar: UIView {
     var debugHoldGlyph: UIImageView { holdGlyph }
     var debugShowsRowAction: Bool { !rowActionButton.isHidden }
     /// Whether the own bubble is the send, or on its way to it.
-    var debugShowsSend: Bool { bubbleBar.worn?.face == .send }
+    var debugShowsSend: Bool { trailingWorn?.face == .send }
     /// The emote panel stands in for the keyboard.
     var debugShowsEmotePanel: Bool { emotes.isShowingPanel }
     /// The placeholder's words.
@@ -426,162 +452,15 @@ public final class CommentsInputBar: UIView {
     func debugTapVoiceDelete() { voiceDeleteButton.sendActions(for: .primaryActionTriggered) }
     #endif
 
-    /// Shows a recording strip or bar in the field's place (#2102): the text
-    /// and the emote button go. `onSend` is given for a take that is kept, locked
-    /// or paused: the row's last bubble is its send (the owner, 2026-12-26: the
-    /// send always in the same place). Nil gives the field back.
-    ///
-    /// In the row the field's content changes as a bar's item does
-    /// (`ContentMorphBar`). Where the field itself moves meanwhile — in the
-    /// bar's capsule, or making room for the bin — its parts fade and slide.
-    /// `restyle` puts the strip in its next state, sprung or, in a morph, at once.
-    func showVoiceOverlay(
-        _ overlay: UIView?, onSend: (() -> Void)? = nil, restyle: ((_ animated: Bool) -> Void)? = nil
-    ) {
-        let previous = voiceOverlay
-        let animated = window != nil && !MotionPreference.reducesMotion
-        let kept = overlay != nil && onSend != nil
-        let morphs = animated && !docking.isDocked && configuration.leadingBubble != .none
-            && (previous !== overlay || kept != keepsTake)
-        voiceOverlay = overlay
-        let showing = overlay != nil
-        sendKeptTake = overlay == nil ? nil : onSend
-        // Its disc still on its way home takes the face it lands with.
-        if voiceHoldReturning { applyVoiceHoldFace() }
-        updateFieldAction()
-        onVoiceOverlayChange?(showing)
-        guard morphs else {
-            fieldMorph.finish()
-            restyle?(true)
-            return placeVoiceOverlay(overlay, after: previous, animated: animated)
-        }
-        fieldMorph.play(in: field.contentView) {
-            restyle?(false)
-            self.placeVoiceOverlay(overlay, after: previous, animated: false)
-            self.field.contentView.layoutIfNeeded()
-            if let strip = overlay as? VoiceRecordingStrip, strip.mode == .locked { strip.drawLiveLevels() }
-        } then: { [weak self] in
-            (self?.voiceOverlay as? VoiceRecordingStrip)?.blinkAfresh()
-        }
-    }
-
-    private func placeVoiceOverlay(_ overlay: UIView?, after previous: UIView?, animated: Bool) {
-        setFieldWordsShown(overlay == nil, animated: animated)
-        if let previous, previous !== overlay { retireVoiceOverlay(previous, animated: animated) }
-        guard let overlay else { return }
-        if previous === overlay {
-            // The same strip, another bar (locked, paused): only its end moves.
-            voiceOverlayTrailing?.isActive = false
-            voiceOverlayTrailing = voiceOverlayTrailingConstraint(for: overlay)
-            voiceOverlayTrailing?.isActive = true
-            if animated {
-                UIView.animate(springDuration: 0.45, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-                    self.field.contentView.layoutIfNeeded()
-                }
-            }
-            return
-        }
-        // A strip still leaving (cancelled, then held again) starts over.
-        overlay.layer.removeAllAnimations()
-        overlay.removeFromSuperview()
-        overlay.translatesAutoresizingMaskIntoConstraints = false
-        field.contentView.addSubview(overlay)
-        let trailing = voiceOverlayTrailingConstraint(for: overlay)
-        voiceOverlayTrailing = trailing
-        NSLayoutConstraint.activate([
-            overlay.leadingAnchor.constraint(equalTo: field.contentView.leadingAnchor, constant: Spacing.md),
-            trailing,
-            overlay.topAnchor.constraint(equalTo: field.contentView.topAnchor),
-            overlay.bottomAnchor.constraint(equalTo: field.contentView.bottomAnchor),
-        ])
-        // ⚠️ LAID OUT AT ONCE, OUTSIDE ANY ANIMATION (the owner, 2026-11-07):
-        // left to the next pass, the strip was laid out inside the bubble's
-        // grow spring, and its parts flew in from the field's top-left
-        // corner the first time it showed.
-        UIView.performWithoutAnimation {
-            field.contentView.layoutIfNeeded()
-            overlay.layoutIfNeeded()
-        }
-        overlay.alpha = 1
-        overlay.transform = .identity
-        guard animated else { return }
-        // In: it fades in sliding a little from the end it comes from.
-        overlay.alpha = 0
-        overlay.transform = CGAffineTransform(translationX: Self.voiceOverlaySlide * layoutDirectionSign, y: 0)
-        UIView.animate(springDuration: 0.4, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState]) {
-            overlay.alpha = 1
-            overlay.transform = .identity
-        }
-    }
-
-    /// How far a take's strip slides as it comes in or leaves.
-    static let voiceOverlaySlide: CGFloat = 16
-
-    private var layoutDirectionSign: CGFloat { effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1 }
-
-    private var voiceOverlayTrailing: NSLayoutConstraint?
-
-    private func voiceOverlayTrailingConstraint(for overlay: UIView) -> NSLayoutConstraint {
-        overlay.trailingAnchor.constraint(
-            equalTo: field.contentView.trailingAnchor, constant: keepsTake ? -Spacing.sm : 0
-        )
-    }
-
-    /// The strip leaves — sent, cancelled: it fades out sliding toward the
-    /// cancel's side, unless it is shown again meanwhile.
-    private func retireVoiceOverlay(_ overlay: UIView, animated: Bool) {
-        guard animated else {
-            overlay.removeFromSuperview()
-            return
-        }
-        UIView.animate(withDuration: docking.isDocked ? 0.1 : 0.22, delay: 0, options: [.beginFromCurrentState]) {
-            overlay.alpha = 0
-            overlay.transform = CGAffineTransform(translationX: -Self.voiceOverlaySlide * self.layoutDirectionSign, y: 0)
-        } completion: { _ in
-            // Shown again meanwhile, or gone on in another bar (`VoiceComposer.standIn`).
-            guard self.voiceOverlay !== overlay, overlay.superview === self.field.contentView else { return }
-            overlay.removeFromSuperview()
-            overlay.alpha = 1
-            overlay.transform = .identity
-        }
-    }
-
-    private(set) var voiceOverlay: UIView?
+    /// The take's strip in the field (`CommentsInputBar+VoiceOverlay`).
+    var voiceOverlay: UIView?
+    var voiceOverlayPins: [NSLayoutConstraint] = []
     /// Sends the take shown, once it is kept: locked or paused.
-    private(set) var sendKeptTake: (() -> Void)?
+    var sendKeptTake: (() -> Void)?
     var keepsTake: Bool { sendKeptTake != nil }
     /// A take shows in the field's place, or the field is back: hosts clear
     /// what floats over the composer's end (the lock rises there).
     public var onVoiceOverlayChange: ((Bool) -> Void)?
-
-    /// The bin in the leading bubble while a voice take can be thrown away
-    /// (#2102): `onDelete` nil gives the avatar or the "+" back. One changes
-    /// into the other as a bar's item does. A row with no leading bubble makes room for it.
-    func showVoiceDelete(_ onDelete: (() -> Void)?) {
-        onVoiceDelete = onDelete
-        let showing = onDelete != nil
-        guard voiceDeleteButton.isHidden == showing else { return }
-        let swap = {
-            self.voiceDeleteButton.isHidden = !showing
-            self.applyLeadingBubble()
-        }
-        // In the bar the bin comes and goes with its bubble, no face before
-        // or after it (#3170): it is taken off once the bubble is gone.
-        if docking.isDocked { leadingMorph.finish() }
-        if docking.isDocked, !showing { return }
-        guard window != nil, !docking.isDocked, !MotionPreference.reducesMotion else { return swap() }
-        guard configuration.leadingBubble != .none else {
-            // The bubble comes, or goes, with the strip's own spring.
-            UIView.animate(
-                springDuration: 0.45, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]
-            ) {
-                swap()
-                self.layoutIfNeeded()
-            }
-            return
-        }
-        leadingMorph.play(in: leadingBubble.contentView, swap)
-    }
 
     @objc private func voiceHeld(_ hold: UILongPressGestureRecognizer) {
         let point = hold.location(in: self)
@@ -872,6 +751,16 @@ public final class CommentsInputBar: UIView {
     /// here: materializing one in `init` contacts the render server and
     /// stalls headless CI simulators.
     let leadingBubble = UIVisualEffectView(effect: nil)
+    /// What it holds: in the writing block, the field's (`placeLeadingContent`).
+    let leadingContent = UIView()
+    var leadingContentPins: [NSLayoutConstraint] = []
+    var leadingContentWidth: NSLayoutConstraint!
+    /// The bubble's own square: the avatar, the "+", the bin, or the first
+    /// attachment, which change into one another.
+    let leadingCell = UIView()
+    /// The attachments one by one, in the block: the first, and the others.
+    let attachFirst = UIStackView()
+    let attachRow = UIStackView()
     let avatarButton = UIButton(type: .system)
     /// "+" in a conversation (#3160): the menu of what the host can attach.
     let attachButton = UIButton(configuration: .plain())
@@ -887,10 +776,10 @@ public final class CommentsInputBar: UIView {
         button.isHidden = true
         return button
     }()
-    private var onVoiceDelete: (() -> Void)?
+    var onVoiceDelete: (() -> Void)?
     /// How the leading bubble's content and the field's change.
-    private let leadingMorph = ContentMorphBar()
-    private let fieldMorph = ContentMorphBar()
+    let leadingMorph = ContentMorphBar()
+    let fieldMorph = ContentMorphBar()
 
     // Effect set on window attach: materializing one in init contacts the
     // render server and stalls headless CI simulators (see ci memory).
@@ -902,6 +791,8 @@ public final class CommentsInputBar: UIView {
     let placeholderLabel = UILabel()
     /// The field in the bar's capsule, before the keys (#3170).
     let docking = FieldDocking()
+    /// One line, or the two of a quick comment (`CommentsInputBar+Block`).
+    let block = ComposerBlock()
     /// The placeholder's words, as last resolved.
     var placeholderWords = "Add a comment…"
     /// The emote panel and the inline `:query` strip for this field; the
@@ -946,12 +837,6 @@ public final class CommentsInputBar: UIView {
     /// own deinit does the unregistering (the VC-side pattern).
     private let keyboardObservers = NotificationTokens()
     private var fieldHeight: NSLayoutConstraint!
-    /// The field on ONE line whatever the draft, its last line and the
-    /// caret in view, the rest scrolling inside — while a host's accessory
-    /// row unfolds over a long draft (`QuickComposer`, #2913).
-    public var holdsOneLine = false {
-        didSet { if holdsOneLine != oldValue { applyHoldsOneLine() } }
-    }
     /// The stake's claim on the bar's top — off while `showsStake` is false.
     private var stakeStationConstraints: [NSLayoutConstraint] = []
     /// Where the input row RESTS: the bar's bottom, the field's height. The
@@ -981,6 +866,12 @@ public final class CommentsInputBar: UIView {
     /// larger).
     static let rowGlyphConfiguration = UIImage.SymbolConfiguration(pointSize: rowGlyphPointSize, weight: .medium, scale: .large)
     static let rowGlyphPointSize: CGFloat = 20
+    /// THE TOOLS IN THE FIELD: the emotes, and the block's others. Smaller and
+    /// lighter than what is written: in black at the bubbles' size, four of them
+    /// drew the eye before the words (the owner, 2026-12-26).
+    static let toolGlyphConfiguration = UIImage.SymbolConfiguration(pointSize: toolGlyphPointSize, weight: .medium, scale: .large)
+    static let toolGlyphPointSize: CGFloat = 17
+    static let toolTint: UIColor = .label.withAlphaComponent(0.7)
     /// The send's colour, on every host: the brand's (#1124), NAMED rather
     /// than inherited. It was `.tintColor`, which resolves against the
     /// button's ancestors — and came out grey in a conversation while the
@@ -1074,6 +965,7 @@ public final class CommentsInputBar: UIView {
                     guard let self, self.hearsKeyboard(aimedAt: scope) else { return }
                     self.setKeyboardTop(endFrame: frame)
                     self.setKeyboardOpen(true)
+                    self.followKeys(open: true)
                 }
             },
             NotificationCenter.default.addObserver(
@@ -1094,6 +986,7 @@ public final class CommentsInputBar: UIView {
                     guard let self, self.hearsKeyboard(aimedAt: scope) else { return }
                     self.setKeyboardTop(endFrame: nil)
                     self.setKeyboardOpen(false)
+                    self.followKeys(open: false)
                 }
             },
         ])
@@ -1108,14 +1001,15 @@ public final class CommentsInputBar: UIView {
         leadingBubble.cornerConfiguration = .capsule(maximumRadius: Metrics.controlSize / 2)
         leadingBubble.clipsToBounds = false // its press swells past its bounds (#2913)
         avatarView.translatesAutoresizingMaskIntoConstraints = false
-        leadingBubble.contentView.addSubview(avatarView)
+        installLeadingContent()
+        leadingCell.addSubview(avatarView)
         NSLayoutConstraint.activate([
-            avatarView.centerXAnchor.constraint(equalTo: leadingBubble.contentView.centerXAnchor),
-            avatarView.centerYAnchor.constraint(equalTo: leadingBubble.contentView.centerYAnchor),
+            avatarView.centerXAnchor.constraint(equalTo: leadingCell.centerXAnchor),
+            avatarView.centerYAnchor.constraint(equalTo: leadingCell.centerYAnchor),
         ])
         // Into the CONTENT VIEW, never the effect view itself — UIKit raises
         // on a direct subview. Added after the face, so it lies over it.
-        avatarButton.pin(to: leadingBubble.contentView)
+        installLeadingCell(avatarButton)
         avatarButton.accessibilityLabel = "Switch profile"
         // A tap opens the app's one switcher (#2034), anchored to the face.
         avatarButton.addAction(UIAction { [weak self] _ in
@@ -1125,10 +1019,10 @@ public final class CommentsInputBar: UIView {
         // Nothing to open until a host wires a switcher; without this the
         // button would swallow taps.
         avatarButton.isEnabled = false
-        voiceDeleteButton.pin(to: leadingBubble.contentView)
+        installLeadingCell(voiceDeleteButton)
         // Under the face's button: the two never show together, and the face
         // stays the bubble's top view.
-        leadingBubble.contentView.sendSubviewToBack(voiceDeleteButton)
+        leadingCell.sendSubviewToBack(voiceDeleteButton)
         installAttachButton()
         voiceDeleteButton.addAction(UIAction { [weak self] _ in self?.onVoiceDelete?() }, for: .primaryActionTriggered)
 
@@ -1137,6 +1031,7 @@ public final class CommentsInputBar: UIView {
         addSubview(railButton)
         addLayoutGuide(ownBubbleSlot)
         installBubbleBar()
+        installBlockEnd()
         installOwnBubbleGlass()
         ownBubbleSlotTrailing = ownBubbleSlot.trailingAnchor.constraint(
             equalTo: trailingAnchor, constant: -Self.fieldTrailingInset(progress: 0)
@@ -1196,6 +1091,7 @@ public final class CommentsInputBar: UIView {
         fieldAtRest.priority = .defaultHigh
         fieldAfterBubble = field.leadingAnchor.constraint(equalTo: leadingBubble.trailingAnchor, constant: Spacing.sm)
         fieldAtLeading = field.leadingAnchor.constraint(equalTo: leadingAnchor)
+        leadingEdge = leadingBubble.leadingAnchor.constraint(equalTo: leadingAnchor)
         NSLayoutConstraint.activate([
             fieldHeight,
             restingInputRow.leadingAnchor.constraint(equalTo: field.leadingAnchor),
@@ -1203,7 +1099,7 @@ public final class CommentsInputBar: UIView {
             restingInputRow.bottomAnchor.constraint(equalTo: bottomAnchor),
             restingInputRow.heightAnchor.constraint(equalTo: field.heightAnchor),
             restingInputRow.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
-            leadingBubble.leadingAnchor.constraint(equalTo: leadingAnchor),
+            leadingEdge,
             leadingBubble.bottomAnchor.constraint(equalTo: field.bottomAnchor),
             leadingBubble.widthAnchor.constraint(equalToConstant: Metrics.controlSize),
             leadingBubble.heightAnchor.constraint(equalToConstant: Metrics.controlSize),
@@ -1313,7 +1209,7 @@ public final class CommentsInputBar: UIView {
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         if emotes.suggestionsContain(point, in: self) { return true }
         if point.y >= field.frame.minY, point.y <= field.frame.maxY,
-           point.x >= bounds.minX, point.x <= bounds.maxX {
+           point.x >= bounds.minX - block.overhang.leading, point.x <= bounds.maxX + block.overhang.trailing {
             return true
         }
         guard super.point(inside: point, with: event) else { return false }
@@ -1504,7 +1400,7 @@ public final class CommentsInputBar: UIView {
         riseProgress = progress
         // The slot's room, as the rise leaves it: the own bubble stands
         // short of it, and the field short of the bubble.
-        let slot = Self.fieldTrailingInset(progress: progress, keepsSlot: keepsRailSlot)
+        let slot = Self.fieldTrailingInset(progress: progress, keepsSlot: keepsRailSlot) - block.overhang.trailing
         let inset = slot + ownBubbleInset
         var moved = false
         if abs(ownBubbleSlotTrailing.constant + slot) > 0.01 {
@@ -1839,6 +1735,7 @@ public final class CommentsInputBar: UIView {
     /// row that has none (`applyLeadingBubble`).
     var fieldAfterBubble: NSLayoutConstraint!
     var fieldAtLeading: NSLayoutConstraint!
+    var leadingEdge: NSLayoutConstraint!
 
     /// Asked as the field is about to edit, for a member: false keeps the
     /// keyboard away — a host that edits in another bar instead (#2087's
@@ -2351,15 +2248,12 @@ public final class CommentsInputBar: UIView {
     /// width is the field's less the emote button's slot, known as soon as the
     /// field is placed. Returns whether the height moved without an
     /// animation, for `layoutSubviews` to apply it in the same pass.
-    ///
-    /// `holdsOneLine` (#2913): one line whatever the draft, the rest
-    /// scrolling inside.
     @discardableResult
     func updateFieldHeight(animated: Bool = false) -> Bool {
-        let textWidth = field.bounds.width - Metrics.emoteSlotWidth
+        let textWidth = field.bounds.width - textTrailingRoom
         guard textWidth > 0 else { return false }
         // The text size may have moved the line's height.
-        let centred = Self.fieldInsets(for: textView.font)
+        let centred = textInsets
         if textView.textContainerInset != centred { textView.textContainerInset = centred }
         let insets = textView.textContainerInset
         let lineHeight = textView.font?.lineHeight ?? UIFont.appFont(forTextStyle: .body).lineHeight
@@ -2367,10 +2261,14 @@ public final class CommentsInputBar: UIView {
         let fitting = textView.sizeThatFits(
             CGSize(width: textWidth, height: .greatestFiniteMagnitude)
         ).height
-        let ceiling = holdsOneLine ? Metrics.controlSize : maxHeight
-        let target = docking.height ?? min(max(ceil(fitting), Metrics.controlSize), ceiling)
+        let floor = writesInBlock ? oneLineHeight - ComposerBlock.toolsHeight : Metrics.controlSize
+        let text = min(max(ceil(fitting), floor), maxHeight)
+        let target = docking.height
+            ?? (writesInBlock ? (foldsForTake ? 0 : text) + ComposerBlock.toolsHeight : text)
+        block.firstLine?.constant = docking.height.map { $0 / 2 } ?? (insets.top + lineHeight / 2)
+        if block.textHeight?.constant != text, docking.height != nil || !animated { block.textHeight?.constant = text }
 
-        let scrolls = fitting > ceiling
+        let scrolls = fitting > maxHeight
         if textView.isScrollEnabled != scrolls { textView.isScrollEnabled = scrolls }
         guard fieldHeight.constant != target else { return false }
         guard animated, window != nil, UIView.areAnimationsEnabled, let root = layoutRoot else {
@@ -2387,6 +2285,7 @@ public final class CommentsInputBar: UIView {
             delay: 0, options: [.allowUserInteraction]
         ) {
             self.fieldHeight.constant = target
+            self.block.textHeight?.constant = text
             root.layoutIfNeeded()
         }
         return false

@@ -25,9 +25,6 @@ extension CommentsInputBar {
         NSLayoutConstraint.activate([
             textView.leadingAnchor.constraint(equalTo: field.contentView.leadingAnchor),
             textView.topAnchor.constraint(equalTo: field.contentView.topAnchor),
-            textView.bottomAnchor.constraint(equalTo: field.contentView.bottomAnchor),
-            textView.trailingAnchor.constraint(equalTo: emote.leadingAnchor),
-            emote.trailingAnchor.constraint(equalTo: field.contentView.trailingAnchor),
             emote.bottomAnchor.constraint(equalTo: field.contentView.bottomAnchor),
             emote.widthAnchor.constraint(equalToConstant: Metrics.emoteSlotWidth),
             emote.heightAnchor.constraint(equalToConstant: Metrics.controlSize),
@@ -47,24 +44,40 @@ extension CommentsInputBar {
     /// applied on the spot: the face also waited for the next layout pass,
     /// which a line break runs INSIDE the field's growth spring
     /// (`updateFieldHeight`), stretching the swap to the spring's length.
-    func applyEmoteFace() {
+    ///
+    /// `inPlace`: the same face in the other ink, as the block opens or folds. No
+    /// Replace: it squashed the glyph and drew it again on the way.
+    func applyEmoteFace(inPlace: Bool = false) {
         let panelUp = emotes.isShowingPanel
         emoteButton.accessibilityLabel = panelUp ? "Keyboard" : "Emotes"
-        let image = panelUp ? Self.keyboardImage : Self.emoteImage
+        let image = writesInBlock
+            ? (panelUp ? Self.blockKeyboardImage : Self.blockEmoteImage)
+            : (panelUp ? Self.keyboardImage : Self.emoteImage)
         guard emoteButton.configuration?.image != image else { return }
+        if inPlace { emoteButton.configuration?.symbolContentTransition = nil }
         emoteButton.configuration?.image = image
         // Never on the first pass (from the corner).
-        if hasLaidOutOnce { emoteButton.layoutIfNeeded() }
+        if hasLaidOutOnce {
+            if inPlace {
+                UIView.performWithoutAnimation { emoteButton.layoutIfNeeded() }
+            } else {
+                emoteButton.layoutIfNeeded()
+            }
+        }
+        if inPlace { emoteButton.configuration?.symbolContentTransition = Self.fieldActionTransition }
     }
 
     /// The emote button's face, COLOUR BAKED IN, in the field's quiet ink: one
     /// image, no tint channel of its own to lag it.
     static let emoteImage = quietImage(emoteSymbol)
     static let keyboardImage = quietImage(keyboardSymbol)
+    /// In the block, beside the microphone: its ink.
+    static let blockEmoteImage = quietImage(emoteSymbol, ink: toolTint)
+    static let blockKeyboardImage = quietImage(keyboardSymbol, ink: toolTint)
 
-    private static func quietImage(_ symbol: String) -> UIImage? {
-        UIImage.symbol(named: symbol, configuration: rowGlyphConfiguration)?
-            .withTintColor(restingTint, renderingMode: .alwaysOriginal)
+    private static func quietImage(_ symbol: String, ink: UIColor = restingTint) -> UIImage? {
+        UIImage.symbol(named: symbol, configuration: toolGlyphConfiguration)?
+            .withTintColor(ink, renderingMode: .alwaysOriginal)
     }
 
     /// VoiceOver's record action on the field, where its hold would record.

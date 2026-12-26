@@ -46,12 +46,11 @@ struct QuickComposerTests {
         let composer = Self.composer()
         var states: [Bool] = []
         composer.onPresentedChange = { states.append($0) }
-        composer.present(for: "p1", commentCount: 12, in: window)
+        composer.present(for: "p1", in: window)
         let host = try #require(composer.debugHost)
         #expect(host.superview === window && window.subviews.last === host)
         #expect(host.frame == window.bounds)
         #expect(composer.bar.isDescendant(of: host))
-        #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == "12")
         #expect(composer.targetID == "p1" && states == [true])
         let below = UIView(frame: window.bounds)
         window.insertSubview(below, belowSubview: host)
@@ -63,8 +62,7 @@ struct QuickComposerTests {
         let window = Self.window()
         defer { window.isHidden = true }
         let composer = Self.composer()
-        composer.present(for: "p1", commentCount: 0, in: window)
-        #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == nil)
+        composer.present(for: "p1", in: window)
         composer.debugTouchOutside()
         #expect(!composer.isPresented && composer.debugHost == nil)
     }
@@ -74,14 +72,14 @@ struct QuickComposerTests {
         let window = Self.window()
         defer { window.isHidden = true }
         let composer = Self.composer()
-        composer.present(for: "p1", commentCount: 3, in: window)
+        composer.present(for: "p1", in: window)
         composer.bar.draftText = "half a thought"
         composer.dismiss()
         #expect(composer.debugDraft(for: "p1") == "half a thought")
-        composer.present(for: "p2", commentCount: 3, in: window)
+        composer.present(for: "p2", in: window)
         #expect(composer.bar.draftText.isEmpty)
         composer.dismiss()
-        composer.present(for: "p1", commentCount: 3, in: window)
+        composer.present(for: "p1", in: window)
         #expect(composer.bar.draftText == "half a thought")
     }
 
@@ -92,9 +90,10 @@ struct QuickComposerTests {
         let composer = Self.composer()
         var sent: [(String, String)] = []
         composer.send = { text, id in sent.append((text, id)) }
-        composer.present(for: "p1", commentCount: 3, in: window)
+        composer.present(for: "p1", in: window)
         composer.bar.draftText = "so good"
         composer.bar.send()
+        #expect(composer.debugAccessoryRow.isShown, "the rail leaves while it sends")
         #expect(await Self.eventually { !composer.isPresented })
         #expect(sent.map(\.0) == ["so good"] && sent.map(\.1) == ["p1"])
         #expect(composer.debugDraft(for: "p1") == nil)
@@ -106,14 +105,17 @@ struct QuickComposerTests {
         defer { window.isHidden = true }
         let composer = Self.composer()
         composer.send = { _, _ in throw Refused() }
-        composer.present(for: "p1", commentCount: 3, in: window)
+        composer.present(for: "p1", in: window)
         composer.bar.draftText = "so good"
         composer.bar.send()
-        #expect(await Self.eventually { composer.debugViewCommentsTitle == QuickComposer.failureText })
-        #expect(composer.debugCountBadge == nil, "the count stayed beside the failure")
-        #expect(composer.isPresented)
+        let row = composer.debugAccessoryRow
+        #expect(row.isShown && !row.rail.isHidden, "the rail leaves what is written")
+        #expect(await Self.eventually { row.failure == QuickComposer.failureText })
+        #expect(composer.isPresented && row.isShown && row.rail.isHidden, "the failure is not said over the field")
         #expect(composer.bar.draftText == "so good")
         #expect(!composer.bar.isSending)
+        composer.bar.draftText = "so good!"
+        #expect(row.failure == nil && row.isShown && !row.rail.isHidden, "it is still said over the next try")
     }
 
     /// It rises from any view that opened it (#3170; a bar's own field:
@@ -126,7 +128,7 @@ struct QuickComposerTests {
         field.alpha = 0.9
         window.addSubview(field)
         let composer = Self.composer()
-        composer.present(for: "p1", commentCount: 3, in: window, from: field)
+        composer.present(for: "p1", in: window, from: field)
         func standing() -> CGRect { composer.bar.field.convert(composer.bar.field.bounds, to: window) }
         #expect(standing().insetBy(dx: -0.5, dy: -0.5).contains(field.frame) && standing().height < 41)
         #expect(field.alpha == 0 && composer.bar.alpha == 1)
@@ -148,11 +150,11 @@ struct QuickComposerTests {
         let field = UIView(frame: CGRect(x: 88, y: 790, width: 200, height: 48))
         window.addSubview(field)
         let composer = Self.composer()
-        composer.present(for: "p1", commentCount: 3, in: window, from: field)
+        composer.present(for: "p1", in: window, from: field)
         #expect(abs(composer.bar.field.convert(composer.bar.field.bounds, to: window).minX - 88) < 0.5)
         composer.debugKeys(up: true)
-        #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
-        #expect(abs(window.bounds.width - composer.bar.frame.maxX - Spacing.lg) < 0.5)
+        #expect(abs(composer.bar.frame.minX - ComposerBlock.margin) < 0.5)
+        #expect(abs(window.bounds.width - composer.bar.frame.maxX - ComposerBlock.margin) < 0.5)
     }
 
     /// ⚠️ NO KEYS CAME (a hardware keyboard): risen from a field, it does not
@@ -164,17 +166,17 @@ struct QuickComposerTests {
         let field = UIView(frame: CGRect(x: 28, y: 780, width: 260, height: 48))
         window.addSubview(field)
         let composer = Self.composer()
-        composer.present(for: "p1", commentCount: 3, in: window, from: field)
+        composer.present(for: "p1", in: window, from: field)
         #expect(!composer.accessoryRow.isShown, "it is open before its keys")
         composer.debugNoKeysCame()
         let standing = composer.bar.convert(composer.bar.bounds, to: window)
         #expect(composer.accessoryRow.isShown && field.alpha == 0, "two fields")
         #expect(standing.maxY <= field.frame.minY - Spacing.md + 0.5, "it covers the bar")
-        #expect(abs(window.bounds.width - standing.maxX - Spacing.lg) < 0.5)
+        #expect(abs(window.bounds.width - standing.maxX - ComposerBlock.margin) < 0.5)
         composer.dismiss()
         #expect(!composer.isPresented && field.alpha == 1)
 
-        composer.present(for: "p1", commentCount: 3, in: window, from: field)
+        composer.present(for: "p1", in: window, from: field)
         composer.debugKeys(up: true)
         composer.debugNoKeysCame()
         #expect(composer.rider.transform == .identity, "it left its keys")
@@ -192,7 +194,7 @@ struct QuickComposerTests {
         let composer = Self.composer()
         var heard: [CommentsInputBar.VoiceHoldEvent] = []
         composer.bar.onVoiceHold = { heard.append($0) }
-        composer.present(for: "p1", commentCount: 3, in: window)
+        composer.present(for: "p1", in: window)
         composer.relayVoiceHold(.began)
         composer.voiceTakeEnded()
         #expect(heard.isEmpty && composer.isPresented && !composer.isUpForHold)
@@ -200,7 +202,7 @@ struct QuickComposerTests {
 
         let field = UIView(frame: CGRect(x: 28, y: 780, width: 260, height: 48))
         window.addSubview(field)
-        composer.present(for: "p1", commentCount: 3, in: window, from: field, raisesKeys: false)
+        composer.present(for: "p1", in: window, from: field, raisesKeys: false)
         #expect(composer.isUpForHold && field.alpha == 1)
         composer.relayVoiceHold(.began)
         #expect(heard == [.began])
@@ -215,78 +217,60 @@ struct QuickComposerTests {
         let window = Self.window()
         defer { window.isHidden = true }
         let composer = Self.composer()
-        composer.present(for: "p1", commentCount: 0, in: window)
+        composer.present(for: "p1", in: window)
         #expect(composer.bar.railFace == .noSlot)
         #expect(!composer.bar.keepsRailSlot)
     }
 
-    /// Without a field, it stands at the usual margin.
+    /// Without a field, it stands at the block's margin.
     @Test func withoutAFieldItStandsAtTheMargin() {
         let window = Self.window()
         defer { window.isHidden = true }
         let composer = Self.composer()
-        composer.present(for: "p1", commentCount: 0, in: window)
+        composer.present(for: "p1", in: window)
         #expect(composer.source == nil && composer.bar.alpha == 1)
-        #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
-    }
-
-    /// "View comments" closes the composer and hands the post to the sheet.
-    @Test func viewCommentsOpensTheSheet() {
-        let window = Self.window()
-        defer { window.isHidden = true }
-        let composer = Self.composer()
-        var opened: [String] = []
-        composer.onViewComments = { opened.append($0) }
-        composer.present(for: "p1", commentCount: 3, in: window)
-        composer.debugTapViewComments()
-        #expect(opened == ["p1"])
-        #expect(!composer.isPresented)
+        #expect(abs(composer.bar.frame.minX - ComposerBlock.margin) < 0.5)
     }
 
     // MARK: - The accessory row (#2913)
 
     private static let sevenEmotes = ["noto:1f525", "noto:1f44f", "noto:1f60a", "noto:26a1", "noto:1f606", "noto:1f633", "noto:1f923"]
+    private static let fourMore = ["noto:1f44d", "noto:1f602", "noto:1f440", "noto:1f60d"]
 
-    /// The media page's slot: "View comments 12" in its own glass capsule,
-    /// then the rail in a second one taking the rest of the width, the row
-    /// on the one-line field's top with the composer's own gap; the text
-    /// page's: the rail alone, full width; none: nothing. No tray.
-    @Test(arguments: [QuickComposer.Accessory.viewCommentsAndRail, .rail, .none])
-    func theSlotHoldsWhatTheHostDeclares(accessory: QuickComposer.Accessory) throws {
+    /// The rail alone, the composer's width, over the block with its own gap,
+    /// written in or not, and riding on its lines (the owner, 2026-12-26). No tray.
+    @Test func theRailStandsOverTheBlockWhateverIsWritten() throws {
         let window = Self.window()
         defer { window.isHidden = true }
         let composer = Self.composer()
-        composer.accessory = accessory
         composer.setEmotes(Self.sevenEmotes.compactMap { EmoteCatalog.shared.emote(id: $0) })
-        composer.present(for: "p1", commentCount: 12, in: window)
+        composer.present(for: "p1", in: window)
         composer.debugKeys(up: true)
         let host = try #require(composer.debugHost)
         host.layoutIfNeeded()
-        let row = composer.debugAccessoryRow
+        let row = composer.debugAccessoryRow, rail = row.rail
         row.layoutIfNeeded()
-        #expect(row.isHidden == (accessory == .none))
         #expect(!host.subviews.contains { $0 is UIVisualEffectView }, "a tray behind the keys")
-        guard accessory != .none else { return composer.dismiss() }
-        let side = CommentsInputBar.Metrics.controlSize
-        #expect(abs(row.frame.height - side) < 0.5)
+        #expect(abs(row.frame.height - CommentsInputBar.Metrics.controlSize) < 0.5)
         #expect(abs(row.frame.minX - composer.bar.frame.minX) < 0.5 && abs(row.frame.maxX - composer.bar.frame.maxX) < 0.5,
                 "the row is not the composer's width")
-        #expect(abs((composer.bar.frame.maxY - side - ComposerAccessoryRow.gap) - row.frame.maxY) < 0.5,
-                "the row is not on the one-line field's top")
-        let rail = row.rail
-        if accessory == .viewCommentsAndRail {
-            let lead = row.viewComments
-            #expect(!row.viewCommentsGlass.isHidden && row.viewCommentsGlass.frame.minX == 0 && lead.frame.minX == 0 && lead.frame.width > side, "View comments does not lead: \(lead.frame)")
-            #expect(abs(rail.frame.minX - (lead.frame.maxX + ComposerAccessoryRow.gap)) < 0.5)
-            #expect(composer.debugViewCommentsTitle == "View comments" && composer.debugCountBadge == "12")
-        } else {
-            #expect(row.viewCommentsGlass.isHidden)
-            #expect(rail.frame.minX == 0, "the rail alone does not take the whole width")
-        }
-        #expect(abs(rail.frame.maxX - row.bounds.maxX) < 0.5)
-        #expect(rail.effect is UIGlassEffect, "the rail is not glass")
+        func field() -> CGRect { composer.bar.field.convert(composer.bar.field.bounds, to: composer.rider) }
+        func standsOnTheField() -> Bool { abs(field().minY - ComposerAccessoryRow.gap - row.frame.maxY) < 0.5 }
+        #expect(standsOnTheField(), "\(row.frame) over \(field())")
+        #expect(rail.frame == row.bounds && rail.effect is UIGlassEffect)
         #expect(rail.strip.emotes.count == 7 && rail.strip.debugTargetFrame(0).height >= 44)
         #expect(rail.strip.touchesShouldCancel(in: UIButton()), "a drag begun on an emote would not scroll")
+
+        let empty = field()
+        composer.bar.draftText = "S"
+        host.layoutIfNeeded()
+        #expect(row.isShown && row.isUserInteractionEnabled && field() == empty, "it leaves at the first letter")
+        composer.bar.draftText = "One\nTwo\nThree"
+        host.layoutIfNeeded()
+        #expect(field().height > empty.height + 20 && standsOnTheField(), "the lines cover it: \(row.frame) over \(field())")
+        composer.bar.draftText = ""
+        host.layoutIfNeeded()
+        #expect(row.isShown && field() == empty && standsOnTheField())
         composer.dismiss()
     }
 
@@ -296,12 +280,12 @@ struct QuickComposerTests {
         let window = Self.window()
         defer { window.isHidden = true }
         let composer = Self.composer()
-        composer.setEmotes(Self.sevenEmotes.compactMap { EmoteCatalog.shared.emote(id: $0) })
-        composer.present(for: "p1", commentCount: 3, in: window)
+        composer.setEmotes((Self.sevenEmotes + Self.fourMore).compactMap { EmoteCatalog.shared.emote(id: $0) })
+        composer.present(for: "p1", in: window)
         composer.debugHost?.layoutIfNeeded()
         let strip = composer.debugAccessoryRow.rail.strip
         strip.layoutIfNeeded()
-        try #require(strip.contentSize.width > strip.bounds.width, "seven emotes fit: nothing to fade")
+        try #require(strip.contentSize.width > strip.bounds.width, "the emotes fit: nothing to fade")
         let mask = try #require(strip.layer.mask as? CAGradientLayer, "no soft edge on a cut rail")
         let colors = try #require(mask.colors as? [CGColor])
         #expect(colors.last?.alpha ?? 1 < 0.5, "the cut end does not fade")
@@ -324,7 +308,7 @@ struct QuickComposerTests {
         var sent: [String] = []
         composer.onReact = { emote, id in reactions.append((emote.id, id)) }
         composer.send = { text, _ in sent.append(text) }
-        composer.present(for: "p1", commentCount: 0, in: window)
+        composer.present(for: "p1", in: window)
         composer.debugHost?.layoutIfNeeded()
         composer.bar.draftText = "Nice post"
         let field = composer.bar.debugTextView
@@ -355,7 +339,7 @@ struct QuickComposerTests {
         let field = UIView(frame: CGRect(x: 16, y: 800, width: 180, height: 40))
         window.addSubview(field)
         let media = Self.composer()
-        media.present(for: "p1", commentCount: 0, in: window, from: field)
+        media.present(for: "p1", in: window, from: field)
         media.debugKeys(up: true)
         let host = try #require(media.debugHost)
         #expect(host.subviews == [media.rider], "a view other than the composer: \(host.subviews)")
@@ -363,63 +347,18 @@ struct QuickComposerTests {
         #expect(host.backgroundColor == nil || host.backgroundColor == .clear, "the host paints the page")
         #expect(media.rider.backgroundColor == nil)
         #expect(media.bar.textView.keyboardAppearance == .dark)
-        #expect(media.bar.debugLook == CommentsInputBar.debugOneLook(on: .media), "\(media.bar.debugLook)")
-        #expect(media.bar.debugShowsInputRow && media.bar.leadingBubble.alpha == 1, "no avatar over the post")
+        #expect(media.bar.debugLook == CommentsInputBar.debugBlockLook(on: .media), "\(media.bar.debugLook)")
+        #expect(media.bar.debugShowsInputRow && media.bar.leadingContent.alpha == 1, "no avatar over the post")
         media.dismiss()
 
         let page = Self.composer()
-        page.accessory = .rail
         page.standsOverMedia = false
-        page.present(for: "p2", commentCount: 0, in: window)
+        page.present(for: "p2", in: window)
         page.debugKeys(up: true)
         let pageHost = try #require(page.debugHost)
         #expect(pageHost.subviews == [page.rider] && page.rider.subviews == [page.bar, page.debugAccessoryRow])
         #expect(page.bar.textView.keyboardAppearance == .default)
-        #expect(page.bar.debugLook == CommentsInputBar.debugOneLook(on: .page))
+        #expect(page.bar.debugLook == CommentsInputBar.debugBlockLook(on: .page))
         page.dismiss()
-    }
-
-    /// "View comments 12" is the owner's open-comments glyph and the count
-    /// (#3008): `commentaire-ouvrir` in OUTLINE — a control that opens a
-    /// sheet (#2777) — then the count, in one glass capsule; with no
-    /// comments the glyph alone, in a circle. No words on screen; VoiceOver
-    /// keeps them: "View comments, 12". A failure still says so in words.
-    @Test func viewCommentsIsTheOpenCommentsGlyphAndTheCount() async throws {
-        #expect(ComposerAccessoryRow.viewCommentsSymbol == .commentOpen, "not the outline: \(ComposerAccessoryRow.viewCommentsSymbol)")
-        let window = Self.window()
-        defer { window.isHidden = true }
-        let side = CommentsInputBar.Metrics.controlSize
-        for count in [12, 0] {
-            let composer = Self.composer()
-            composer.present(for: "p\(count)", commentCount: count, in: window)
-            composer.debugKeys(up: true)
-            try #require(composer.debugHost).layoutIfNeeded()
-            let row = composer.debugAccessoryRow
-            row.layoutIfNeeded()
-            let button = row.viewComments
-            let face = try #require(button.configuration)
-            #expect(face.image != nil, "\(count): no glyph")
-            #expect(button.accessibilityLabel == "View comments")
-            let glass = row.viewCommentsGlass.bounds
-            if count > 0 {
-                #expect((face.attributedTitle.map { String($0.characters) } ?? "") == "12", "the count: \(String(describing: face.attributedTitle))")
-                #expect(button.accessibilityValue == "12")
-                #expect(glass.width > side + 4, "the count does not follow the glyph: \(glass)")
-            } else {
-                #expect(face.attributedTitle == nil, "a count with no comments")
-                #expect(button.accessibilityValue == nil)
-                #expect(abs(glass.width - glass.height) < 0.5 && abs(glass.height - side) < 0.5, "the glyph alone is not a circle: \(glass)")
-            }
-            composer.dismiss()
-        }
-        let failing = Self.composer()
-        failing.send = { _, _ in throw Refused() }
-        failing.present(for: "pf", commentCount: 3, in: window)
-        failing.bar.draftText = "so good"
-        failing.bar.send()
-        #expect(await Self.eventually { failing.debugViewCommentsTitle == QuickComposer.failureText })
-        let face = try #require(failing.debugAccessoryRow.viewComments.configuration)
-        #expect(face.image == nil && (face.attributedTitle.map { String($0.characters) } ?? "") == QuickComposer.failureText)
-        failing.dismiss()
     }
 }

@@ -95,8 +95,8 @@ extension QuickComposer {
     func stand(inTheBar docked: Bool) {
         bar.dockField(height: docked ? restingCapsule.height : nil)
         guard docked else {
-            barLeading?.constant = Spacing.lg
-            barTrailing?.constant = -Spacing.lg
+            barLeading?.constant = margin
+            barTrailing?.constant = -margin
             return
         }
         stand(fieldAt: edges(of: restingCapsule))
@@ -188,7 +188,7 @@ extension QuickComposer {
 
     private func showSurroundings(_ shown: Bool) {
         bar.showSurroundings(shown ? .all : [])
-        accessoryRow.setShown(shown && bar.voiceOverlay == nil)
+        accessoryRow.setShown(shown && wantsAccessoryRow)
     }
 
     private static let liftKey = "keys-lift"

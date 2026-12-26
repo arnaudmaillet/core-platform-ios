@@ -48,8 +48,8 @@ struct QuickComposerRiseTests {
             ]
             #expect(off.allSatisfy { abs($0) < 0.5 }, "\(comment): \(standing) for \(capsule)")
             #expect(words == (1, 0), "\(comment): \(words)")
-            #expect(composer.bar.leadingBubble.effect == nil && composer.bar.leadingBubble.contentView.alpha == 0)
-            #expect(composer.bar.debugTrailingItem == nil && composer.bar.ownBubbleGlass.effect == nil)
+            #expect(composer.bar.leadingBubble.effect == nil && composer.bar.leadingContent.alpha == 0)
+            #expect(composer.bar.block.end.alpha == 0 && composer.bar.debugTrailingItem == nil && composer.bar.ownBubbleGlass.effect == nil)
             #expect(!composer.accessoryRow.isShown)
             #expect(field.isLent, "\(comment): two fields in the bar")
         }
@@ -61,17 +61,17 @@ struct QuickComposerRiseTests {
         let stage = Stage()
         defer { stage.window.isHidden = true }
         let composer = stage.composer, field = composer.bar.field
-        composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        composer.present(for: "p1", in: stage.window, from: stage.field)
         stage.expectInTheBar("opened")
         #expect(field.effect is UIGlassEffect, "the words stand without their capsule")
 
         composer.debugKeys(up: true)
         #expect(composer.bar.field === field && stage.field.isLent)
         #expect(stage.words == (0, 1), "\(stage.words)")
-        #expect(abs(composer.bar.frame.minX - Spacing.lg) < 0.5)
-        #expect(abs(stage.window.bounds.width - composer.bar.frame.maxX - Spacing.lg) < 0.5)
+        #expect(abs(composer.bar.frame.minX - ComposerBlock.margin) < 0.5)
+        #expect(abs(stage.window.bounds.width - composer.bar.frame.maxX - ComposerBlock.margin) < 0.5)
         #expect(composer.rider.transform == .identity, "the field is off its place over the keys")
-        #expect(composer.bar.leadingBubble.effect is UIGlassEffect && composer.accessoryRow.isShown)
+        #expect(composer.bar.leadingContent.alpha == 1 && composer.accessoryRow.isShown)
 
         composer.debugKeys(up: false)
         #expect(composer.bar.field === field)
@@ -87,7 +87,7 @@ struct QuickComposerRiseTests {
         let stage = Stage()
         defer { stage.window.isHidden = true }
         let composer = stage.composer
-        composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        composer.present(for: "p1", in: stage.window, from: stage.field)
         composer.debugKeys(up: true)
         stage.window.layoutIfNeeded()
         composer.debugKeys(up: false, duration: 0.3833)
@@ -102,7 +102,7 @@ struct QuickComposerRiseTests {
     @Test func itStandsOverTheBarsFieldRightToLeft() {
         let stage = Stage(rightToLeft: true)
         defer { stage.window.isHidden = true }
-        stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         let standing = stage.standing
         #expect(abs(standing.minX - stage.capsule.minX) < 0.5 && abs(standing.maxX - stage.capsule.maxX) < 0.5)
     }
@@ -112,7 +112,7 @@ struct QuickComposerRiseTests {
     @Test func itComesBackToWhereTheFieldIsNow() {
         let stage = Stage()
         defer { stage.window.isHidden = true }
-        stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         stage.composer.debugKeys(up: true)
         stage.field.frame = CGRect(x: 33, y: 798, width: 262, height: 48)
         stage.composer.debugKeys(up: false)
@@ -124,7 +124,7 @@ struct QuickComposerRiseTests {
         let stage = Stage()
         defer { stage.window.isHidden = true }
         let composer = stage.composer
-        composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        composer.present(for: "p1", in: stage.window, from: stage.field)
         composer.debugKeys(up: true)
         composer.bar.draftText = QuickComposer.demoLongDraft
         composer.host.layoutIfNeeded()
@@ -135,7 +135,7 @@ struct QuickComposerRiseTests {
         #expect(composer.bar.textView.alpha == 0, "the draft shows in the bar's field")
         composer.debugKeysDidHide()
 
-        composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        composer.present(for: "p1", in: stage.window, from: stage.field)
         stage.expectInTheBar("opened with a draft")
         composer.debugKeys(up: true)
         #expect(composer.bar.draftText == QuickComposer.demoLongDraft && composer.bar.textView.alpha == 1)
@@ -150,7 +150,7 @@ struct QuickComposerRiseTests {
         let composer = stage.composer
         var states: [Bool] = []
         composer.onPresentedChange = { states.append($0) }
-        composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        composer.present(for: "p1", in: stage.window, from: stage.field)
         composer.debugKeys(up: true)
         composer.debugKeys(up: false)
         composer.debugTouch(at: CGPoint(x: 200, y: 200))
@@ -170,16 +170,16 @@ struct QuickComposerRiseTests {
         let stage = Stage()
         defer { stage.window.isHidden = true }
         let composer = stage.composer
-        composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        composer.present(for: "p1", in: stage.window, from: stage.field)
         composer.debugKeys(up: true)
         composer.debugKeys(up: false)
-        composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        composer.present(for: "p1", in: stage.window, from: stage.field)
         #expect(!composer.isLeaving && composer.targetID == "p1")
 
         composer.debugKeys(up: false)
         let other = BarField(frame: CGRect(x: 33, y: 798, width: 280, height: 48))
         stage.window.insertSubview(other, belowSubview: composer.host)
-        composer.present(for: "p2", commentCount: 0, in: stage.window, from: other)
+        composer.present(for: "p2", in: stage.window, from: other)
         #expect(composer.targetID == "p2" && other.isLent && !stage.field.isLent)
     }
 
@@ -187,7 +187,7 @@ struct QuickComposerRiseTests {
     @Test func closedBeforeTheKeysItGivesTheFieldBack() {
         let stage = Stage()
         defer { stage.window.isHidden = true }
-        stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         stage.composer.dismiss()
         #expect(!stage.composer.isPresented && !stage.field.isLent)
     }
@@ -203,7 +203,7 @@ struct QuickComposerRiseTests {
             guard let glass = stage.composer.bar.field.effect as? UIGlassEffect else { return false }
             return glass.tintColor == nil
         }
-        stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         #expect(isTheBars())
         stage.composer.debugKeys(up: true)
         #expect(isTheBars())

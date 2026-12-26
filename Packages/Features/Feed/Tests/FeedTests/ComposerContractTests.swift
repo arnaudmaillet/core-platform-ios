@@ -101,7 +101,10 @@ struct ComposerContractTests {
         let buttons = Self.descendants(of: bar).compactMap { $0 as? UIButton }
         #expect(!buttons.contains { $0.accessibilityLabel == "Record voice comment" }, "a voice that doesn't work")
         let field = try #require(SnapActionColumnLayoutTests.fieldView(in: bar))
-        #expect(Self.descendants(of: field).compactMap { $0 as? UIButton }.allSatisfy { $0 === bar.emoteButton },
+        // The writing block's last button waits there, unseen (#3160).
+        #expect(bar.block.end.worn == nil && bar.block.end.isDescendant(of: field))
+        #expect(Self.descendants(of: field).compactMap { $0 as? UIButton }
+            .allSatisfy { $0 === bar.emoteButton || $0.isDescendant(of: bar.block.end) },
                 "a button in the field besides the emotes")
         #expect(bar.trailingFace == .emptySend && !bar.debugTrailingIsEnabled)
         bar.draftText = "Nice one"

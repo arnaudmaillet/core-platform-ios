@@ -8,6 +8,9 @@ import UIKit
 //     a conversation        (+)       the menu of what the host can attach
 //     nothing to attach     —         the field starts at the row's edge
 //
+// While writing, all of it is in the field's glass, and a conversation's
+// attachments stand there one by one (`CommentsInputBar+Block`).
+//
 // A locked or paused take's bin takes its place meanwhile (#2102), and makes one
 // where there is none.
 extension CommentsInputBar {
@@ -22,7 +25,59 @@ extension CommentsInputBar {
         attachButton.accessibilityLabel = "Add attachment"
         attachButton.showsMenuAsPrimaryAction = true
         attachButton.isHidden = true
-        attachButton.pin(to: leadingBubble.contentView)
+        installLeadingCell(attachButton)
+        installLeadingCell(attachFirst)
+        for stack in [attachFirst, attachRow] { stack.alpha = 0 }
+        attachRow.translatesAutoresizingMaskIntoConstraints = false
+        leadingContent.addSubview(attachRow)
+        NSLayoutConstraint.activate([
+            attachRow.leadingAnchor.constraint(equalTo: leadingCell.trailingAnchor),
+            attachRow.topAnchor.constraint(equalTo: leadingContent.topAnchor),
+            attachRow.bottomAnchor.constraint(equalTo: leadingContent.bottomAnchor),
+        ])
+    }
+
+    /// What the bubble holds, in a view of its own: in the writing block it is the
+    /// field's content (`placeLeadingContent`).
+    func installLeadingContent() {
+        leadingContent.translatesAutoresizingMaskIntoConstraints = false
+        leadingBubble.contentView.addSubview(leadingContent)
+        leadingContentWidth = leadingContent.widthAnchor.constraint(equalToConstant: Metrics.controlSize)
+        leadingContentWidth.isActive = true
+        leadingContentPins = [
+            leadingContent.leadingAnchor.constraint(equalTo: leadingBubble.leadingAnchor),
+            leadingContent.topAnchor.constraint(equalTo: leadingBubble.topAnchor),
+            leadingContent.bottomAnchor.constraint(equalTo: leadingBubble.bottomAnchor),
+        ]
+        NSLayoutConstraint.activate(leadingContentPins)
+        leadingCell.translatesAutoresizingMaskIntoConstraints = false
+        leadingContent.addSubview(leadingCell)
+        NSLayoutConstraint.activate([
+            leadingCell.leadingAnchor.constraint(equalTo: leadingContent.leadingAnchor),
+            leadingCell.topAnchor.constraint(equalTo: leadingContent.topAnchor),
+            leadingCell.bottomAnchor.constraint(equalTo: leadingContent.bottomAnchor),
+            leadingCell.widthAnchor.constraint(equalToConstant: Metrics.controlSize),
+        ])
+    }
+
+    /// `view` over the bubble's own square.
+    func installLeadingCell(_ view: UIView) { view.pin(to: leadingCell) }
+
+    /// One attachment, a button of the block.
+    private func attachmentButton(_ source: ComposerAttachmentSource) -> UIButton {
+        let id = source.id
+        let button = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
+            self?.configuration.attachments.first { $0.id == id }?.action()
+        })
+        button.configuration?.image = UIImage.symbol(named: source.symbol, configuration: Self.toolGlyphConfiguration)?
+            .withTintColor(Self.toolTint, renderingMode: .alwaysOriginal)
+        button.configuration?.contentInsets = .zero
+        button.maximumContentSizeCategory = .large
+        button.accessibilityLabel = source.title
+        button.showsLargeContentViewer = true
+        button.largeContentTitle = source.title
+        button.widthAnchor.constraint(equalToConstant: Metrics.controlSize).isActive = true
+        return button
     }
 
     /// The host's list, one row each, top to bottom in its order. A row reads
@@ -38,6 +93,11 @@ extension CommentsInputBar {
         }
         attachButton.menu = rows.isEmpty ? nil : UIMenu(children: rows)
         attachButton.preferredMenuElementOrder = .fixed
+        (attachFirst.arrangedSubviews + attachRow.arrangedSubviews).forEach { $0.removeFromSuperview() }
+        for (index, source) in configuration.attachments.enumerated() {
+            (index == 0 ? attachFirst : attachRow).addArrangedSubview(attachmentButton(source))
+        }
+        applyAttachmentsApart()
     }
 
     /// The bubble as the host's contract, a take's bin and a guest's row ask;
@@ -50,10 +110,13 @@ extension CommentsInputBar {
         attachButton.isHidden = showsBin || kind != .attachments
         let stands = showsBin || kind != .none
         leadingBubble.isHidden = field.isHidden || !stands
-        guard fieldAfterBubble.isActive != stands else { return }
+        applyAttachmentsApart()
+        // In the block, the face is in the field.
+        let after = stands && !writesInBlock
+        guard fieldAfterBubble.isActive != after else { return }
         // The one before the other: both at once conflict.
-        (stands ? fieldAtLeading : fieldAfterBubble).isActive = false
-        (stands ? fieldAfterBubble : fieldAtLeading).isActive = true
+        (after ? fieldAtLeading : fieldAfterBubble).isActive = false
+        (after ? fieldAfterBubble : fieldAtLeading).isActive = true
         setNeedsLayout()
     }
 

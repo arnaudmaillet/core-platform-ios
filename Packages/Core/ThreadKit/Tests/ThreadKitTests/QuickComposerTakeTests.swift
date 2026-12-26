@@ -135,7 +135,7 @@ struct QuickComposerTakeTests {
         }
 
         func down() {
-            composer.present(for: "p1", commentCount: 3, in: window, from: field, raisesKeys: false)
+            composer.present(for: "p1", in: window, from: field, raisesKeys: false)
             composer.relayVoiceHold(.began)
         }
 
@@ -230,7 +230,7 @@ struct QuickComposerTakeTests {
         let stage = Stage()
         defer { stage.window.isHidden = true }
         if overTheKeys {
-            stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+            stage.composer.present(for: "p1", in: stage.window, from: stage.field)
             stage.composer.debugKeys(up: true)
             stage.recorder.handle(.began)
             #expect(await Self.settle { stage.recorder.phase == .holding(revealed: true) })
@@ -243,7 +243,8 @@ struct QuickComposerTakeTests {
         stage.window.layoutIfNeeded()
         let send = stage.bar.convert(stage.bar.debugOwnBubbleFrame, to: stage.window)
         let hit = stage.window.hitTest(CGPoint(x: send.midX, y: send.midY), with: nil)
-        #expect(hit?.isDescendant(of: stage.bar.bubbleBar) == true, "the touch went to \(String(describing: hit))")
+        let button: UIView = overTheKeys ? stage.bar.block.end : stage.bar.bubbleBar
+        #expect(hit?.isDescendant(of: button) == true, "the touch went to \(String(describing: hit))")
     }
 
     enum Ending: CaseIterable {
@@ -276,12 +277,12 @@ struct QuickComposerTakeTests {
         #expect(stage.sent == ([.sent, .lockedAndSent].contains(ending) ? 1 : 0))
         #expect(stage.composer.host.superview == nil && stage.composer.source == nil)
 
-        stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         stage.composer.debugKeys(up: true)
         #expect(stage.composer.accessoryRow.isShown && stage.bar.docking.surrounds && !stage.composer.rider.isHidden)
         #expect(!stage.bar.debugShowsVoiceDelete, "the bin is left in the avatar's place")
         #expect(stage.bar.trailingFace == .microphone && stage.bar.debugHoldGlyph.isHidden, "the hold's mic is left there")
-        #expect(stage.bar.debugTrailingItem?.image == TrailingBubbleBar.microphone)
+        #expect(stage.bar.block.end.worn?.face == .microphone && stage.bar.debugTrailingItem == nil)
         #expect(stage.bar.emoteButton.alpha == 1 && !stage.bar.emoteButton.isHidden)
         #expect(stage.bar.textView.alpha == 1 && !stage.bar.textView.isHidden)
     }
@@ -317,18 +318,22 @@ struct QuickComposerTakeTests {
     }
 
     /// Over the keys, a reply's hold: the emote row goes while the take is in
-    /// the field and comes back after it; the field stays where it was.
+    /// the field and comes back after it; the field folds to one line on the same
+    /// foot (#3160).
     @Test func overTheKeysTheEmoteRowGoesWhileItRecords() async {
         let stage = Stage()
         defer { stage.window.isHidden = true }
-        stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         stage.composer.debugKeys(up: true)
         #expect(stage.composer.accessoryRow.isShown)
         let before = stage.standing
         stage.recorder.handle(.began)
         #expect(await Self.settle { stage.recorder.phase == .holding(revealed: true) })
         #expect(!stage.composer.accessoryRow.isShown, "the emote row stays over the take")
-        #expect(Self.near(stage.standing, before))
+        stage.window.layoutIfNeeded()
+        let during = stage.standing
+        #expect(abs(during.maxY - before.maxY) < 0.5 && abs(during.minX - before.minX) < 0.5 && abs(during.maxX - before.maxX) < 0.5)
+        #expect(abs(during.height - ComposerBlock.toolsHeight) < 0.5 && before.height > during.height + 10, "\(before) then \(during)")
         // A touch on the page, or a swipe down: the take, and the reply, stay.
         stage.composer.debugTouchOutside()
         #expect(!stage.composer.isLeaving && stage.recorder.phase == .holding(revealed: true), "the page took it away")
@@ -390,7 +395,7 @@ struct QuickComposerTakeTests {
     @Test func aTakeSentWhileItRecordsOnClosesTheMicrophone() async {
         let stage = Stage()
         defer { stage.window.isHidden = true }
-        stage.composer.present(for: "p1", commentCount: 3, in: stage.window, from: stage.field)
+        stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         stage.composer.debugKeys(up: true)
         let take = FileManager.default.temporaryDirectory.appending(path: "take-\(UUID().uuidString).m4a")
         stage.recorder.restore(VoiceDraft(fileURL: take, duration: 3, waveform: []))
