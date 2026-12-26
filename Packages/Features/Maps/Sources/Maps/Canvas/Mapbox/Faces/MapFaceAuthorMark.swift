@@ -25,7 +25,7 @@ struct MapFaceAuthorMark: Hashable {
 }
 
 /// The ONE round badge's size and seat on a face (#3046): perfectly round,
-/// centred at the face's bottom, shifted outward a tenth of its diameter
+/// seated on the face's bottom edge, about 30 % of it below
 /// (`AvatarMarkCut.roundOutward`), the face cut round it. The heard face's
 /// speaker (`MapSoundToggle`) seats in the same cut. Pure.
 enum MapFaceMark {
@@ -71,12 +71,46 @@ enum MapFaceMark {
     /// at most, reads as nothing — its going, too.
     static let smallestCut = 1.0
 
-    /// The badge's centre, from its face's centre (y down): centred, below
-    /// the face's bottom edge — `halfHeight` points under its centre — by
-    /// `AvatarMarkCut.roundOutward` of its `diameter`. The same on a circle,
+    /// The badge's centre, from its face's centre (y down): centred,
+    /// `AvatarMarkCut.roundOutward` of its `diameter` from the face's bottom
+    /// edge, `halfHeight` points under its centre (negative: above it). The same on a circle,
     /// a rounded tile and a face at its media's shape.
     static func centreOffset(halfHeight: Double, diameter: Double) -> Double {
         halfHeight + Double(AvatarMarkCut.roundOutward) * diameter
+    }
+}
+
+/// The room an emoji (or the grey bubble glyph) makes for its face's badge
+/// (#3071): the cut reaches into it, so it is drawn smaller and higher, by the
+/// cut the face draws NOW. It follows the badge coming, going and growing
+/// into the speaker's seat, and a face without a cut draws it as ever. In half
+/// the face's short side, from its centre, y down: the same at every size.
+/// Pure: the shader's `iconRoom` is its twin.
+enum MapFaceIconRoom {
+    /// The line above the icon it shrinks toward.
+    static let top = 0.772
+    /// The lowest point of an icon at its own size: the lowest the app's
+    /// emoji reach in their square (`MapFaceIconRoomTests` measures them).
+    static let bottom = 0.64
+    /// The least it shrinks to: a cut never takes it whole.
+    static let least = 0.5
+
+    /// The icon's scale under a cut whose top is at `cutTop`: whole when the
+    /// cut stops short of it, else down to touching the cut's edge, which the
+    /// gap keeps off the badge.
+    static func scale(cutTop: Double) -> Double {
+        min(max((cutTop + top) / (bottom + top), least), 1)
+    }
+
+    /// How far its centre moves for `scale`: up, 0 at its own size.
+    static func shift(scale: Double) -> Double { top * (scale - 1) }
+
+    /// The top of the cut round a badge `diameter` wide, on a face whose
+    /// short side is half `half` and whose bottom is `halfHeight` below its
+    /// centre, all in one unit.
+    static func cutTop(diameter: Double, half: Double, halfHeight: Double) -> Double {
+        let mark = AvatarMarkCut.roundMark(diameter: diameter, halfHeight: halfHeight)
+        return (mark.centreY - mark.radiusY - mark.gap) / half
     }
 }
 

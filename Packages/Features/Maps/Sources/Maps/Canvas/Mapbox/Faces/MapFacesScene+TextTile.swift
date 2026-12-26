@@ -84,8 +84,8 @@ extension MapFacesScene {
         for id in ids ?? Array(Set(textTiles.sources.keys).union(textTiles.tiles.keys)) {
             let tile = textTiles.sources[id].flatMap { source in
                 MapTextTile.of(
-                    source.text, hasVoice: source.hasVoice, screenWidth: heardWidth, rules: textTiles.rules,
-                    measure: MapTextTileType()
+                    source.text, hasVoice: source.hasVoice, hasSpeaker: soundOf?(id) == true,
+                    screenWidth: heardWidth, rules: textTiles.rules, measure: MapTextTileType()
                 )
             }
             textTiles.tiles[id] = tile

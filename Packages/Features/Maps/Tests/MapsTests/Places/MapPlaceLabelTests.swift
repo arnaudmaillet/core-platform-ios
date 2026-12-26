@@ -31,9 +31,9 @@ struct MapPlaceLabelTests {
             under: Self.face("a", 200, 300).frame, size: CGSize(width: 60, height: 16), gap: 3
         )
         #expect(spot == CGRect(x: 170, y: 327, width: 60, height: 16))
-        // Below the badge that hangs under it, not across it.
+        // Below the badge that hangs under it (30 % of it, #3071), not across it.
         let badged = MapPlaceLabelPlan.frame(centre: CGPoint(x: 200, y: 300), halves: (24, 24), mark: 18)
-        #expect(badged.minY == 276 && badged.maxY > 324 + 9 && badged.midX == 200)
+        #expect(badged.minY == 276 && abs(badged.maxY - (324 + 5.4)) < 0.001 && badged.midX == 200)
     }
 
     /// Lyon's dot on the reticle, measured on the simulator (#3142): a face

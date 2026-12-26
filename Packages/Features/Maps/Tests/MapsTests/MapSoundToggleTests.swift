@@ -14,10 +14,10 @@ struct MapSoundToggleTests {
         markDiameter: MapFaceMark.seatCap / 67
     )
 
-    @Test func theSpeakerSitsInTheCutCentredBelowTheFace() throws {
+    @Test func theSpeakerSitsInTheCutCentredOnTheFacesBottom() throws {
         let badge = try #require(Self.heard.badge)
         #expect(badge.centre.x == 200)
-        #expect(abs(Double(badge.centre.y) - (300 + 67 + MapFaceMark.seatCap * 0.10)) < 1e-9)
+        #expect(abs(Double(badge.centre.y) - (300 + 67 + MapFaceMark.seatCap * -0.20)) < 1e-9)
         #expect(abs(badge.radius * 2 - MapFaceMark.seatCap) < 1e-9, "the seat isn't capped")
     }
 

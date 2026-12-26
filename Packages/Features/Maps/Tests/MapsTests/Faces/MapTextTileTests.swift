@@ -112,11 +112,11 @@ struct MapTextTileSizeTests {
 
     @Test func aVoicePostWearsThePanelAndAtMostTwoLines() throws {
         let alone = try #require(Self.tile("", voice: true))
-        #expect(alone.hasVoice && alone.lines.isEmpty && alone.width == 241 && alone.height == 28 + 44)
+        #expect(alone.hasVoice && alone.lines.isEmpty && alone.width == 241 && alone.height == 28 + 10 + 44)
         let words = Array(repeating: "lorem ipsum dolor", count: 8).joined(separator: " ")
         let spoken = try #require(Self.tile(words, voice: true))
         #expect(spoken.lines.count == 2 && spoken.isTruncated && spoken.lines[1].hasSuffix(MapTextTile.ellipsis))
-        #expect(abs(spoken.height - (28 + 44 + 6 + 2 * 19.2)) < 1e-9)
+        #expect(abs(spoken.height - (28 + 10 + 44 + 6 + 2 * 19.2)) < 1e-9)
     }
 
     /// The real type (Core Text, the system font): the owner's numbers —

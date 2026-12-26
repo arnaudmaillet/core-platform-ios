@@ -1,19 +1,19 @@
 import UIKit
 
 // The round mark (#3046, the map's faces): ONE perfectly round badge,
-// centred at the face's bottom and shifted OUTWARD — more of it hangs below
-// the face than in it, so the cut takes a shallow arc of the face's content. The
-// face is cut round it as round the oval: the gap, the rounded tips, no point
-// anywhere. Its size is the caller's (a share of its face, in points); its
+// seated on the face's bottom edge — most of it stands IN the face, a third
+// hangs below, so a badged face stays round and never reads as a tall
+// rectangle. The face is cut round it as round the oval: the gap, the rounded
+// tips, no point anywhere. Its size is the caller's (a share of its face, in points); its
 // gap, tips and offset are shares of its diameter, here and nowhere else.
 //
 // ```
 //        ╭──────────╮
 //       │   face     │
-//        ╲ ╭╮    ╭╮ ╱    ← the tips: round arcs, tangent to both
-//         ╰╯╭────╮╰╯       the outline and the cut
-//           │ mk │       ← the mark: its centre a tenth of its
-//           ╰────╯         diameter below the face's bottom
+//        ╲   ╭──╮   ╱
+//         ╰╮│ mk │╭╯     ← the tips: round arcs, tangent to both the
+//           ╰────╯         outline and the cut; the mark's centre a fifth
+//                          of its diameter above the face's bottom
 // ```
 
 extension AvatarMarkCut {
@@ -31,13 +31,13 @@ extension AvatarMarkCut {
     }
 
     /// How far the round mark's centre sits below its face's bottom edge,
-    /// over the mark's diameter: a tenth (#3071, the owner 2026-12-21: the
-    /// badge a little deeper in its face; #3046 started at a quarter). The
-    /// starting value, tuned on device. About 60 % of the mark lies outside
-    /// the face, 40 % in its cut. The same on a circle, a rounded tile
+    /// over the mark's diameter: a fifth ABOVE it (#3071, the owner
+    /// 2026-12-24: « 30 % dehors »). Hanging lower, at a quarter (#3046) then
+    /// a tenth below, it made a badged face read as a tall rectangle. About
+    /// 30 % of the mark lies outside the face, 70 % in its cut. The same on a circle, a rounded tile
     /// (#2673) and a face at its media's shape (#2785); `roundOverhang`, and
     /// the placement's footprint with it, follow.
-    public static let roundOutward: CGFloat = 0.10
+    public static let roundOutward: CGFloat = -0.20
 
     /// The round mark's gap and tip rounding, over its diameter: the oval's
     /// at its width (16 pt: a 1.5 pt gap, 3 pt tips), so a round mark of
@@ -53,8 +53,8 @@ extension AvatarMarkCut {
     }
 
     /// The round mark `diameter` radii wide on a face whose bottom is
-    /// `halfHeight` below its centre: centred, shifted outward by
-    /// `roundOutward` of its diameter, its gap its share.
+    /// `halfHeight` below its centre: centred, `roundOutward` of its diameter
+    /// from that bottom, its gap its share.
     public static func roundMark(diameter: Double, halfHeight: Double = 1) -> Mark {
         Mark(centreY: halfHeight + Double(roundOutward) * diameter, radiusX: diameter / 2, radiusY: diameter / 2,
              gap: Double(roundGapShare) * diameter)
@@ -119,7 +119,12 @@ extension AvatarMarkCut {
         let leftCut = atan2(tip.toCutY, -tip.toCutX)
         addArc(to: path, centre: point(left.x, left.y), radius: rounding * radius, from: leftOutline, to: leftCut)
         // The cut's top, from the left tip to the right one.
-        let cutLeft = atan2(left.y + rounding * tip.toCutY - mark.centreY, left.x - rounding * tip.toCutX)
+        // ⚠️ OVER THE TOP, WHATEVER THE TIPS' HEIGHT (#3071): with the mark's
+        // centre above the face's bottom, its tips touch the cut BELOW that
+        // centre, where `atan2` turns to +π on the left and the sweep would
+        // run round the mark's bottom.
+        var cutLeft = atan2(left.y + rounding * tip.toCutY - mark.centreY, left.x - rounding * tip.toCutX)
+        if cutLeft > 0 { cutLeft -= 2 * .pi }
         let cutRight = atan2(tip.centreY + rounding * tip.toCutY - mark.centreY, tip.centreX + rounding * tip.toCutX)
         for step in 1...steps {
             let angle = cutLeft + (cutRight - cutLeft) * Double(step) / Double(steps)
