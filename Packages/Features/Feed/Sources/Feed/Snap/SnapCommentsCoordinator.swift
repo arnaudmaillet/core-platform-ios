@@ -100,7 +100,6 @@ final class SnapCommentsCoordinator {
     /// is the only thing it is given.
     private var loadingPageID: PostID?
     private(set) var loadingPage: UIViewController?
-    private(set) var loadingPageFrost: ProgressiveFrostView?
     /// Parked in the prewarm slot, awaiting a cell's adoption.
     private var handedOverLoadingPage: UIViewController?
     /// Set on a COMPLETED disappearance: the builder's seed Task is never
@@ -320,8 +319,6 @@ final class SnapCommentsCoordinator {
         panel.willMove(toParent: nil)
         panel.removeFromParent()
         panel.view.isUserInteractionEnabled = true
-        loadingPageFrost?.removeFromSuperview()
-        loadingPageFrost = nil
         restingWarm.insert(panel, for: head)
         handedOverLoadingPage = panel
         #if DEBUG
@@ -353,18 +350,14 @@ final class SnapCommentsCoordinator {
 
     /// 0.15s — this file's length for late content.
     private func fadeOutLoadingPage(_ panel: UIViewController, animated: Bool) {
-        let frost = loadingPageFrost
-        loadingPageFrost = nil
         let strip = {
             panel.willMove(toParent: nil)
             panel.view.removeFromSuperview()
             panel.removeFromParent()
-            frost?.removeFromSuperview()
         }
         guard animated, host.view.window != nil else { return strip() }
         UIView.animate(withDuration: 0.15, animations: {
             panel.view.alpha = 0
-            frost?.alpha = 0
         }, completion: { _ in strip() })
     }
     func presentRestingComments(for id: PostID, host cell: SnapFeedCell) {
@@ -867,18 +860,7 @@ final class SnapCommentsCoordinator {
         host.view.insertSubview(panel.view, aboveSubview: host.collectionView)
         panel.didMove(toParent: host)
 
-        // The band the CELL owns at rest. The panel brings its own footer and
-        // composer; only the header band has to be stood in for.
-        let frost = ProgressiveFrostView(
-            maskColors: SnapCommentsLayout.headerFrostMaskColors,
-            maskLocations: SnapCommentsLayout.headerFrostMaskLocations
-        )
-        frost.setVeilOpacity(SnapCommentsLayout.frostVeilOpacity(hasMedia: false))
-        frost.autoresizingMask = [.flexibleWidth]
-        host.view.insertSubview(frost, aboveSubview: panel.view)
-
         loadingPage = panel
-        loadingPageFrost = frost
         (panel as? PostDetailViewController)?.setComposerEntranceState(offstage: false)
         (panel as? PostDetailViewController)?.setComposerTracksKeyboard(false)
         // ⚠️ THE INSETS ARE ZERO HERE — this runs before the push. The geometry
