@@ -29,6 +29,14 @@ Each folder's `source/` holds the owner's two files, copied from the Desktop.
 
 **Centred on the owner's balance, not the ink box (#3057).** The owner balanced the seven badge profiles' weight on the canvas's middle (x = 32), but the badge reaches further right than the head, so their ink box's middle stands 2.6 to 3.1 units right of it. Centred by their box, as every glyph was, the profile sat visibly left in the media page's folded Follow bubble (the owner on the simulator, 2026-12-20). Marked `"centreX": 32` in the manifest, they are centred on the drawing's middle instead (`TemplateWriter.centreX`): the ink is unchanged, the left side margin grows (by 8.7 to 9.8 template units), so a bubble, a button or a menu's image column centres the glyph by its balance.
 
+**Redrawn by the owner on 2026-12-24 (#3165):** 36 glyphs, 70 files, compared file by file with the Desktop's folder: no other file differed, none was added or removed. Same names, sizes (`height`, `optical`) and sites.
+- **Sharp inner corners** where an arrow's shaft meets its head and inside a chevron (the smoothing used to round them, most in the fills): `chevron`, `chevron-gauche`, `chevron-haut`, `chevron-bas`, `activite`, `actualiser`, `agrandir`, `annuler`, `brouillon-programme`, `compresser`, `connexion`, `continuer`, `deconnexion`, `deplacer`, `erreur-synchro`, `exporter`, `lien-externe`, `miroir`, `pivoter`, `reduire`, `remplir-recherche`, `repondre`, `retour-ligne`, `selecteur`, `telecharger`, `telecharger-document`; the fills only of `commentaire-lien` and `commentaire-ouvrir`. The owner's new `aisselles.py` lists the zones.
+- **Redrawn arrows**: `retourner-camera` (they touched the camera's body).
+- **A new drawing**: `filtres`, three turning circles, each passing under the next (the old one's centre filled up at small sizes).
+- **Rounder letters** (the new `lettres.py`): `texte`, `abc`, `lettre`, `lettre-surlignee`, `taille-texte`, and the badge of `eclair-auto`. Their fills are no longer larger than their outlines, so none is fitted into the outline's box any more.
+
+The recipe, run on the whole family, changed those 70 symbols and their previews and nothing else. (`core.gallery` alone came out with a margin guide 0.001 unit away on macOS 27.2, unchanged drawing or not: its committed files are kept.) Board: `previews/redrawn-2026-12-24.png` (before | after).
+
 ## Part 2: new symbols for the system glyphs they replace
 Each is as tall as the system glyph it replaces at 100 pt semibold (0.6647 template units per point, calibrated on part 1). Every site that drew the system's glyph draws the owner's, outline where it drew the outline and fill where it drew `.fill`.
 
@@ -110,7 +118,8 @@ On 2026-12-14 and 15 the owner redrew, in the family, every glyph the app still 
   - every drawing, `<name>.svg` (outline) and `<name>-plein.svg` (fill): 438 files. The earlier glyphs' files are there too, byte-identical to the copies in their own folders, which their recipes keep reading;
   - `correspondance-sf.md`: the owner's table, in French (each drawing, the SF Symbols it replaces, its status, `reprise de …` for a reuse);
   - `sources/`: the owner's Python generators (numpy, `rsvg-convert`, ImageMagick's `magick`), with their README in French. One change from the Desktop: the ten older scripts that named the Desktop folder (`D='/Users/…/icones-famille/'`) name it `D='../'`, the folder above `sources/`. `cd lots/source/sources && python3 regenerer.py` writes every icon it can rebuild to `sources/sortie/` (not committed) and compares it with the folder's: on 2026-12-15, all 187 came out identical (the lots, Settings' sixteen and the older twelve).
-  - Not copied: `apercus/` (the owner's boards) and `explorations/` (set aside, as before).
+  - Brought up to the Desktop's on 2026-12-24 (#3165): the 70 redrawn drawings, `correspondance-sf.md`, `regenerer.py`, `lot4.py`, `lot5.py`, and the new `aisselles.py` and `lettres.py`. All 195 icons `regenerer.py` rebuilds came out identical.
+  - Not copied: `apercus/` (the owner's boards) and `explorations/` (set aside, as before); nor `animations/`, with its generators `animer.py`, `mouvements/` and `rendu_lottie.swift` and their section of the owner's README (the animated icons are #3179's).
 - **`lots/previews/`**: each symbol's preview, written by the recipe (`SymbolSourceTests` compares the glyph with it).
 - **`previews/lots-overview.png`**: the board, every new glyph at 22 pt, outline and fill, light and dark, from the compiled catalogue (`owner-trace/render-lots.swift`).
 
@@ -425,6 +434,7 @@ Run without names, the recipe rebuilds the whole family: on 2026-12-15 all 432 s
 - `redrawn-2026-12-07-a.png`, `-b.png`, `-c.png` (#2777): the owner's seven redrawn glyphs, `develop`'s then the new, at 17 and 28 pt, light and dark, beside the heart and the star: the bell, edit, compose and the timer; the bin, the emote and the pin; then the derived bell slashed, slashed filled and badged, and the unpin. The older boards above show the drawings of #2693.
 - `redrawn-2026-12-13.png` (#2894): the owner's three redrawn glyphs, compose, edit and the emote, `develop`'s then the new, outline and fill, at 17 and 28 pt, light and dark, beside the heart and the star.
 - `redrawn-2026-12-19.png` (#3034): the emote, `develop`'s then the owner's redraw, outline and fill, at 13, 17, 22 and 28 pt, light and dark, beside the gallery, the heart and the star.
+- `redrawn-2026-12-24.png` (#3165): the 36 redrawn glyphs, before and after, outline and fill, at 17 and 34 pt, light and dark.
 - `part3-back-overlay.png`: the back button's chevron as the bar lays it, the system's in red under the owner's, light and dark. `BackIndicatorStyleTests` writes it when run with `TEST_RUNNER_BOARD_DIR=<this folder>`.
 
 ## Regenerate

@@ -169,6 +169,9 @@ ICONES.update({nm:(lambda nm=nm: lot10(nm)) for nm in LOT10})
 ICONES.update({nm:(lambda nm=nm: lot11(nm)) for nm in LOT11})
 ICONES.update({nm:(lambda nm=nm: lot12(nm)) for nm in LOT12})
 ICONES.update({nm:(lambda nm=nm: profils(nm)) for nm in PROFILS})
+import aisselles   # flèches et chevrons : aisselles vives (2026-12-24)
+ICONES.update({nm:(lambda nm=nm,fn=ICONES[nm]: aisselles.vives(nm,fn)) for nm in aisselles.ZONES})
+ICONES.update({nm:(lambda nm=nm: aisselles.chevron(nm)) for nm in aisselles.TOURS})
 for nom,fn in ICONES.items():
     c,p=fn(); res=[]
     for suf,s in (('',c),('-plein',p)):

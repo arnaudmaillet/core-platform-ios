@@ -11,20 +11,7 @@ rect_fe = R['R']['rect_fe']
 WP = 6.5
 def deux(d): return st(d), st(d, WP)
 
-# ---------- lettres en trait ----------
-def A(x0, x1, y0, y1, k=0.66):
-    xm = (x0 + x1)/2; yb = y0 + k*(y1 - y0); t = (yb - y0)/(y1 - y0)
-    return 'M%s %sL%s %sL%s %sM%s %sH%s' % (f(x0), f(y1), f(xm), f(y0), f(x1), f(y1), f(xm - t*(xm - x0)), f(yb), f(xm + t*(x1 - xm)))
-def a_(cx, cy, r):   # a minuscule : panse ronde + jambage à droite
-    return 'M%s %sA%s %s 0 1 0 %s %sA%s %s 0 1 0 %s %sM%s %sV%s' % (f(cx + r), f(cy), f(r), f(r), f(cx - r), f(cy), f(r), f(r),
-            f(cx + r), f(cy), f(cx + r), f(cy - r), f(cy + r))
-def b_(cx, cy, r, haut):
-    return 'M%s %sA%s %s 0 1 0 %s %sA%s %s 0 1 0 %s %sM%s %sV%s' % (f(cx + r), f(cy), f(r), f(r), f(cx - r), f(cy), f(r), f(r),
-            f(cx + r), f(cy), f(cx - r), f(haut), f(cy + r))
-def c_(cx, cy, r, a=50):
-    p0 = (cx + r*math.cos(math.radians(-a)), cy + r*math.sin(math.radians(-a)))
-    p1 = (cx + r*math.cos(math.radians(a)), cy + r*math.sin(math.radians(a)))
-    return 'M%sA%s %s 0 1 0 %s' % (P(p0), f(r), f(r), P(p1))
+import lettres as T     # A à sommet arrondi, minuscules à panse ovale (2026-12-24)
 
 # ---------- alignements ----------
 LY = (14.5, 26.2, 37.8, 49.5)
@@ -40,17 +27,23 @@ def aligner_centre(): return _aligner('c')
 def aligner_droite(): return _aligner('d')
 
 # ---------- texte « Aa » (outil texte) ----------
-def texte(): return deux(A(11, 34.5, 13, 51) + a_(44.5, 43, 8))
+def texte():
+    d = lambda w: st(T.A(8, 11, 33.5, 53, w) + T.a_(36.5, 31, 56, 53, w), w)
+    return d(5), d(WP)
 # ---------- abc (mots masqués) ----------
-def abc(): return deux(a_(13, 39, 5) + b_(30.5, 39, 5, 20) + c_(47.5, 39, 5))
+def abc():
+    d = lambda w: st(T.a_(8, 28.5, 22.4, 47, w) + T.b_(25.2, 28.5, 39.6, 47, w, 15.5) + T.c_(42.4, 28.5, 56, 47, w), w)
+    return d(5), d(6)
 # ---------- lettre seule (style « aucun ») / lettre surlignée ----------
-def lettre(): return deux(A(14, 50, 11.5, 52.5))
+def lettre(): return tuple(st(T.A(12, 8.5, 52, 55.5, w), w) for w in (5, WP))
 def lettre_surlignee():
     boite = rect_fe(11.5, 11.5, 52.5, 52.5, 11, 0.012)
-    a = st(A(21.5, 42.5, 20.5, 43.5))
+    a = st(T.A(20, 18, 44, 46, 5))
     return st(boite) + a, masque(fill(boite, '#fff'), a)
 # ---------- taille du texte (petit A + grand A) ----------
-def taille_texte(): return deux(A(11, 24.5, 29, 51) + A(30.5, 53, 13, 51))
+def taille_texte():      # le petit A reste en trait 5,5 au plus, barre plus basse, pour garder son œil ouvert
+    d = lambda w: st(T.A(8, 28, 27, 53, min(w, 5.5), .7), min(w, 5.5)) + st(T.A(30, 11, 56, 53, w), w)
+    return d(5), d(WP)
 
 # ---------- guillemets (citation) ----------
 def _guillemet(dx):
@@ -100,7 +93,7 @@ PISTES = {'aligner-gauche': aligner_gauche, 'aligner-centre': aligner_centre, 'a
           'texte': texte, 'abc': abc, 'lettre': lettre, 'lettre-surlignee': lettre_surlignee, 'taille-texte': taille_texte,
           'citation': citation, 'texte-barre': texte_barre, 'liste': liste, 'diese': diese, 'retour-ligne': retour_ligne,
           'filtrer': filtrer, 'curseurs': curseurs, 'remplir-recherche': remplir_recherche}
-RO_PLEIN = {'lettre-surlignee': 1.0}
+RO_PLEIN = {}
 
 def construire(nm):
     c, p = PISTES[nm]()

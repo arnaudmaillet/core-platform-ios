@@ -6,6 +6,7 @@ Source : `core-platform-ios/docs/design/icon-inventory-2026-12-13.md` (section 4
 - **Reprise** : une icône existante de la famille, de même sens, est réutilisée telle quelle.
 - **158 dessins nouveaux**, répartis en 11 lots.
 - **4 compléments hors inventaire** (lot 12) : icônes demandées en plus des glyphes SF.
+- **Flèches et chevrons** : aisselles vives depuis le 2026-12-24 (liste dans `sources/aisselles.py`).
 
 ## Lot 1 — Alertes et statuts (22 nouveaux, installés le 2026-12-14)
 
@@ -93,11 +94,11 @@ Source : `core-platform-ios/docs/design/icon-inventory-2026-12-13.md` (section 4
 
 | Icône | Glyphes SF | Sites restants | Statut |
 |---|---|---|---|
-| `filtres` | `camera.filters` | 4 | installée |
+| `filtres` | `camera.filters` | 4 | installée (redessinée le 2026-12-24 : cercles tournants) |
 | `eclair` | `bolt`, `bolt.fill` | 4 | installée |
 | `eclair-barre` | `bolt.slash` | 1 | installée |
-| `eclair-auto` | `bolt.badge.automatic` | 1 | installée |
-| `retourner-camera` | `arrow.triangle.2.circlepath.camera` | 1 | installée |
+| `eclair-auto` | `bolt.badge.automatic` | 1 | installée (lettres arrondies le 2026-12-24) |
+| `retourner-camera` | `arrow.triangle.2.circlepath.camera` | 1 | installée (flèches redessinées le 2026-12-24) |
 | `format` | `aspectratio` | 1 | installée |
 | `grille` | `squareshape.split.3x3` | 1 | installée |
 | `grille-desactivee` | `square.dashed` | 1 | installée |
@@ -113,11 +114,11 @@ Source : `core-platform-ios/docs/design/icon-inventory-2026-12-13.md` (section 4
 | `aligner-gauche` | `text.alignleft` | 4 | installée |
 | `aligner-centre` | `text.aligncenter` | 1 | installée |
 | `aligner-droite` | `text.alignright` | 1 | installée |
-| `texte` | `textformat` | 3 | installée |
-| `abc` | `textformat.abc` | 1 | installée |
-| `lettre` | `character` | 1 | installée |
-| `lettre-surlignee` | `character.textbox` | 1 | installée |
-| `taille-texte` | `textformat.size` | 1 | installée |
+| `texte` | `textformat` | 3 | installée (lettres arrondies le 2026-12-24) |
+| `abc` | `textformat.abc` | 1 | installée (lettres arrondies le 2026-12-24) |
+| `lettre` | `character` | 1 | installée (lettres arrondies le 2026-12-24) |
+| `lettre-surlignee` | `character.textbox` | 1 | installée (lettres arrondies le 2026-12-24) |
+| `taille-texte` | `textformat.size` | 1 | installée (lettres arrondies le 2026-12-24) |
 | `citation` | `text.quote` | 1 | installée |
 | `texte-barre` | `text.badge.xmark` | 1 | installée |
 | `liste` | `list.bullet`, `list.bullet.rectangle` | 2 | installée |
