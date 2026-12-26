@@ -78,8 +78,8 @@ final class GuestModeUITests: XCTestCase {
 
     /// No bell, no balance and no Shop in a guest's bars (#1146, the owner
     /// 2026-10-14) — Home and Settings — and signing in brings them back
-    /// without a relaunch: the bell alone on Home (the map wears no
-    /// balance, #2336), the balance on the own profile.
+    /// without a relaunch: the bell, on Home. No header wears the balance,
+    /// the map's (#2336) nor the own profile's (#2475).
     func testAGuestSeesNoBellBalanceOrShopUntilTheySignIn() {
         let app = launch(["-guest-sign-in-after", "60"])
         let bar = app.tabBars.firstMatch
@@ -90,14 +90,16 @@ final class GuestModeUITests: XCTestCase {
         assertNoMemberItems(in: app, on: "Home")
 
         // Signed in (`-guest-sign-in-after`): Home re-dressed in place,
-        // and the own profile in the bar with its balance.
+        // and the own profile in the bar.
         XCTAssertTrue(bar.buttons["Profile"].waitForExistence(timeout: 90), "signing in did not bring Profile back")
         bar.buttons["Home"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars.buttons["Notifications"].waitForExistence(timeout: Self.step),
                       "signing in did not bring Home's bell back")
         XCTAssertFalse(balance(in: app).exists, "the member's map wears the balance (#2336)")
         bar.buttons["Profile"].firstMatch.tap()
-        XCTAssertTrue(balance(in: app).waitForExistence(timeout: 15), "signing in did not bring the profile's balance")
+        XCTAssertTrue(app.navigationBars.buttons["Settings"].waitForExistence(timeout: Self.step),
+                      "the own profile's bar has no Settings")
+        XCTAssertFalse(balance(in: app).exists, "the own profile wears the balance (#2475)")
     }
 
     /// Signing out takes the bell, the balance and the Shop off Home, in
@@ -264,7 +266,21 @@ final class GuestModeUITests: XCTestCase {
         assertLikeLanded(like, before: before, in: app)
     }
 
+    /// The post's comment field, in its toolbar (#3090), asks a guest to
+    /// sign up in place of opening the composer.
+    func testAGuestsCommentAsksThemToSignUp() {
+        let app = launch(["-open-post", Self.publicPost])
+        let field = commentField(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 25), "the post's toolbar has no comment field")
+        field.tap()
+        XCTAssertTrue(signInSheet(in: app).waitForExistence(timeout: Self.step), "commenting did not ask the guest to sign up")
+    }
+
     // MARK: Steps
+
+    private func commentField(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add a comment'")).firstMatch
+    }
 
     /// Opens the post's sign-up sheet by liking it as a guest: the like
     /// button, its value before, and the sheet's bar. `-open-post` opens
@@ -273,12 +289,7 @@ final class GuestModeUITests: XCTestCase {
         let like = app.buttons["Like"]
         XCTAssertTrue(like.waitForExistence(timeout: 25), "the post never showed its like button")
         // The comments are readable; writing one is what needs an account.
-        XCTAssertTrue(
-            app.descendants(matching: .any)
-                .matching(NSPredicate(format: "placeholderValue == 'Sign up to comment' OR label == 'Sign up to comment'"))
-                .firstMatch.waitForExistence(timeout: Self.step),
-            "the comment field does not invite the guest to sign up"
-        )
+        XCTAssertTrue(commentField(in: app).waitForExistence(timeout: Self.step), "the post's toolbar has no comment field")
         let before = like.value as? String
         like.tap()
         // The sheet's one title (#1969): never the welcome gift, nor an
