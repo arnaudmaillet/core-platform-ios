@@ -266,8 +266,8 @@ final class GuestModeUITests: XCTestCase {
         assertLikeLanded(like, in: app)
     }
 
-    /// The post's comment field, in its toolbar (#3090), asks a guest to
-    /// sign up in place of opening the composer.
+    /// The post's comment field, in its toolbar (#3090), invites a guest to
+    /// sign up, and opens the sheet in place of the composer.
     func testAGuestsCommentAsksThemToSignUp() {
         let app = launch(["-open-post", Self.publicPost])
         let field = commentField(in: app)
@@ -279,7 +279,7 @@ final class GuestModeUITests: XCTestCase {
     // MARK: Steps
 
     private func commentField(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add a comment'")).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sign up to comment'")).firstMatch
     }
 
     /// Opens the post's sign-up sheet by liking it as a guest: the like
@@ -324,6 +324,7 @@ final class GuestModeUITests: XCTestCase {
     private func assertLikeLanded(_ like: XCUIElement, in app: XCUIApplication) {
         let landed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: like)
         XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: Self.step), .completed, "the like did not land")
+        XCTAssertTrue(commentField(in: app).waitForNonExistence(timeout: Self.step), "the member is still asked to sign up")
         XCTAssertTrue(like.exists, "signing in moved the viewer off the post")
         XCTAssertTrue(app.navigationBars.buttons["Back"].firstMatch.exists, "signing in reset the post's stack")
     }

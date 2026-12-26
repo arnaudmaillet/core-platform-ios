@@ -398,7 +398,7 @@ final class SnapFeedViewController: UIViewController {
             self?.authorBar.authorMarkBinding.relationDidChange(for: author)
         }
         followStore.onEveryRelationChange = { [weak self] in
-            self?.authorBar.authorMarkBinding.viewerDidChange()
+            self?.viewerDidChange()
         }
         followSubscription = followEvents?.subscribeOnMain { [weak self] change in
             self?.followStore.graphDidChange(change)
