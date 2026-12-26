@@ -8,12 +8,14 @@ import UIKit
 /// host — a conversation, the comments sheet, the media page and the text
 /// page — and a row that holds still from rest to focus to a draft to
 /// several lines: the placeholder at the text's start, both bubbles and the
-/// emote button in place (#3160). And the quick composer's accessory row
-/// folding into a bubble from the second line.
+/// emote button in place (#3160). A quick comment over a post is written in
+/// the block at once: its own tests are `ComposerBlockTests`.
 @MainActor
 struct ComposerOneLookTests {
     enum Host: String, CaseIterable, CustomTestStringConvertible {
         case conversation, commentsSheet, mediaPage, textPage
+        /// Those with a row at rest: a quick comment has none.
+        static let rows: [Host] = [.conversation, .commentsSheet]
         var testDescription: String { rawValue }
         /// The ground the host declares: only the media page stands over a
         /// moving picture.
@@ -77,13 +79,12 @@ struct ComposerOneLookTests {
         case .mediaPage, .textPage:
             let composer = QuickComposer(followsSystemKeyboard: false)
             if host == .textPage {
-                composer.accessory = .rail
                 composer.standsOverMedia = false
             }
             composer.bar.configuration.voice = .comment
             composer.bar.onVoiceHold = { _ in }
             composer.setEmotes(["noto:1f525", "noto:1f44f", "noto:1f60a"].compactMap { EmoteCatalog.shared.emote(id: $0) })
-            composer.present(for: "p1", commentCount: 2, in: window)
+            composer.present(for: "p1", in: window)
             composer.debugKeys(up: true)
             let stage = Stage(window: window, bar: composer.bar, composer: composer)
             stage.layout()
@@ -128,7 +129,7 @@ struct ComposerOneLookTests {
     /// the field interactive glass with no fill of its own, a glass bubble
     /// leading the row, the look its ground asks (#3008: dark over media, the
     /// device's on a page), the same metrics — the field's line, its bubbles.
-    @Test(arguments: Host.allCases)
+    @Test(arguments: Host.rows)
     func everyHostWearsTheOneLook(host: Host) {
         let stage = Self.stage(host)
         defer { stage.tearDown() }
@@ -148,7 +149,7 @@ struct ComposerOneLookTests {
 
     /// The ground is the host's declaration (`ComposerConfiguration.Ground`).
     /// It turns the look and the ink, never the glass: UIKit's own on the
-    /// field, its bubbles and the accessory row's capsules,
+    /// field, its bubbles and the reaction rail,
     /// on every ground (#3170, the owner 2026-12-25).
     @Test(arguments: Host.allCases)
     func theGroundIsDeclaredAndNeverTintsTheGlass(host: Host) throws {
@@ -159,27 +160,22 @@ struct ComposerOneLookTests {
         #expect(bar.configuration.ground == ground, "\(host) declares \(bar.configuration.ground)")
         let field = try #require(bar.field.effect as? UIGlassEffect)
         #expect(field.tintColor == nil, "\(host): \(String(describing: field.tintColor))")
-        #expect(bar.debugLook == CommentsInputBar.debugOneLook(on: ground), "\(host): \(bar.debugLook)")
+        let look = stage.composer == nil ? CommentsInputBar.debugOneLook(on: ground) : CommentsInputBar.debugBlockLook(on: ground)
+        #expect(bar.debugLook == look, "\(host): \(bar.debugLook)")
         // The words' ink is the app's one contract, by that ground (#3136).
         let words = bar.placeholderLabel.attributedText
         let ink = words?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
         #expect(ink == PlaceholderInk.color(on: ground), "\(host): the placeholder's ink")
         guard ground == .media else { return }
-        let composer = try #require(stage.composer), row = composer.debugAccessoryRow
-        let others: [(UIVisualEffectView, String)] = [
-            (bar.leadingBubble, "the avatar"),
-            (row.rail, "the rail"), (row.viewCommentsGlass, "View comments"),
-        ]
-        for (view, what) in others {
-            let glass = try #require(view.effect as? UIGlassEffect, "\(what) has no glass")
-            #expect(glass.tintColor == nil, "\(what)'s glass is not the field's")
-        }
+        let rail = try #require(stage.composer).debugAccessoryRow.rail
+        let glass = try #require(rail.effect as? UIGlassEffect, "the rail has no glass")
+        #expect(glass.tintColor == nil, "the rail's glass is not the field's")
     }
 
     /// ⚠️ OVER MEDIA, THE DARK LOOK WHATEVER THE DEVICE'S THEME (#3008, the
     /// owner's iPhone in Light Mode: light bubbles between a dark photo and
     /// dark keys). The media page's whole composer — the row's glass, its
-    /// placeholder, the keys, the accessory row and its folded bubble —
+    /// placeholder, the keys, the reaction rail —
     /// resolves dark on a light device and on a dark one alike, and a theme
     /// switched while it is up changes nothing. The other hosts follow the
     /// device, both ways.
@@ -201,7 +197,7 @@ struct ComposerOneLookTests {
             guard let composer = stage.composer else { continue }
             let row = composer.debugAccessoryRow
             let parts: [(UIView, String)] = [
-                (row, "the accessory row"), (row.rail, "the rail and its folded bubble"), (row.viewCommentsGlass, "View comments"),
+                (row, "the accessory row"), (row.rail, "the rail"),
             ]
             for (part, what) in parts {
                 #expect(part.traitCollection.userInterfaceStyle == wanted, "\(tag): \(what) is \(part.traitCollection.userInterfaceStyle.rawValue)")
@@ -217,7 +213,7 @@ struct ComposerOneLookTests {
     /// - the bubbles, the field's ends and the emote button inside it never
     ///   move; as the text wraps the button stays on the last line;
     /// - the text and the placeholder stop before it.
-    @Test(arguments: Host.allCases)
+    @Test(arguments: Host.rows)
     func theRowHoldsStillFromRestToSeveralLines(host: Host) throws {
         let stage = Self.stage(host)
         defer { stage.tearDown() }
@@ -276,192 +272,7 @@ struct ComposerOneLookTests {
         #expect(resolve(true, nil, nil, nil) == "Sign up to comment")
     }
 
-    // MARK: - The fold rule
-
-    /// Folds on the draft's second line and stays folded for that draft —
-    /// deleting back to one line, even back and forth at the break, never
-    /// unfolds it — until the field is emptied (a send empties it).
-    @Test func theRowFoldsOnLineTwoAndStaysFoldedUntilEmpty() {
-        var fold = ComposerAccessoryFold()
-        #expect(fold.shape == .row)
-        fold.draftChanged(lines: 1)
-        #expect(fold.shape == .row, "one line folded the row")
-        fold.draftChanged(lines: 2)
-        #expect(fold.shape == .bubble, "the second line did not fold it")
-        var shapes: [ComposerAccessoryFold.Shape] = []
-        for lines in [1, 2, 1, 2, 1, 3, 1] {
-            fold.draftChanged(lines: lines)
-            shapes.append(fold.shape)
-        }
-        #expect(shapes.allSatisfy { $0 == .bubble }, "it blinked at the line break: \(shapes)")
-        fold.draftChanged(lines: 0)
-        #expect(fold.shape == .row && !fold.isFolded, "an emptied field kept it folded")
-        fold.draftChanged(lines: 1)
-        #expect(fold.shape == .row)
-        fold.draftChanged(lines: 4)
-        fold.reset()
-        #expect(fold.shape == .row && !fold.isFolded, "a send kept it folded")
-    }
-
-    /// A tap on the bubble brings the row back while the field holds one
-    /// line; a reaction, a tap elsewhere or a typed character folds it back
-    /// and the field grows back. No bubble, no peek.
-    @Test func theBubblePeeksUntilAReactionATapOrACharacter() {
-        var fold = ComposerAccessoryFold()
-        fold.tapBubble()
-        #expect(fold.shape == .row && !fold.holdsFieldOnOneLine, "a peek with nothing folded")
-        fold.draftChanged(lines: 3)
-        fold.tapBubble()
-        #expect(fold.shape == .row && fold.holdsFieldOnOneLine)
-        fold.foldBack()
-        #expect(fold.shape == .bubble && !fold.holdsFieldOnOneLine, "a reaction or a tap elsewhere left it out")
-        fold.tapBubble()
-        fold.draftChanged(lines: 3)
-        #expect(fold.shape == .bubble && !fold.holdsFieldOnOneLine, "a typed character left it out")
-        fold.tapBubble()
-        fold.draftChanged(lines: 0)
-        #expect(fold.shape == .row && !fold.isFolded && !fold.holdsFieldOnOneLine)
-    }
-
-    /// The fold drawn (the media page): from the second line the rail
-    /// shrinks into ONE bubble at the row's end — over the own bubble —
-    /// and "View comments" folds with it; deleting back to one line keeps
-    /// it; emptied, the row is back.
-    @Test func theRailFoldsIntoABubbleOverTheOwnBubble() throws {
-        let stage = Self.stage(.mediaPage)
-        defer { stage.tearDown() }
-        let composer = try #require(stage.composer)
-        let host = try #require(composer.debugHost)
-        let row = composer.debugAccessoryRow
-        let bar = stage.bar
-        let open = row.rail.frame
-        let side = CommentsInputBar.Metrics.controlSize
-
-        bar.draftText = "One line"
-        stage.layout()
-        #expect(composer.debugFold.shape == .row)
-        #expect(row.rail.frame == open)
-
-        bar.draftText = "One line\nand a second"
-        stage.layout()
-        #expect(composer.debugFold.shape == .bubble)
-        let bubble = row.convert(row.rail.frame, to: host)
-        let own = bar.convert(bar.debugOwnBubbleFrame, to: host)
-        #expect(abs(bubble.width - side) < 0.5 && abs(bubble.height - side) < 0.5, "not one bubble: \(bubble)")
-        #expect(abs(bubble.midX - own.midX) < 0.5 && bubble.maxY < own.minY, "the bubble is not over the own bubble: \(bubble) vs \(own)")
-        #expect(row.viewComments.alpha < 0.01 && !row.viewComments.isUserInteractionEnabled, "View comments stayed")
-        #expect(row.rail.face.alpha == 1 && row.rail.strip.alpha == 0 && !row.rail.bubbleButton.isHidden)
-
-        // The bubble stays put while the field grows, and a deletion back
-        // to one line keeps it folded.
-        bar.draftText = "One line\nand a second\nand a third"
-        stage.layout()
-        #expect(row.convert(row.rail.frame, to: host) == bubble, "the bubble moved with the lines")
-        bar.draftText = "One line"
-        stage.layout()
-        #expect(composer.debugFold.shape == .bubble, "a deletion to one line unfolded it")
-
-        bar.draftText = ""
-        stage.layout()
-        #expect(composer.debugFold.shape == .row && row.rail.frame == open && row.viewComments.alpha == 1)
-    }
-
-    /// A tap on the bubble: the rail back in its one-line place — the same
-    /// frame — and the field down to one line, its last line in view; a
-    /// reaction, a touch on the row or a typed character folds it back, the
-    /// field grown back.
-    @Test func aTapOnTheBubbleBringsTheRailBackOverAOneLineField() throws {
-        let stage = Self.stage(.textPage)
-        defer { stage.tearDown() }
-        let composer = try #require(stage.composer)
-        let row = composer.debugAccessoryRow
-        let bar = stage.bar
-        let open = row.rail.frame
-        let side = CommentsInputBar.Metrics.controlSize
-        var reactions = 0
-        composer.onReact = { _, _ in reactions += 1 }
-        let long = "So good, the light\nat the end is unreal\nand I watched it\ntwice"
-
-        func fold(_ draft: String) {
-            bar.draftText = draft
-            stage.layout()
-        }
-        fold(long)
-        let grown = bar.field.frame.height
-        try #require(composer.debugFold.shape == .bubble && grown > side + 20)
-
-        for way in ["reaction", "touch", "character"] {
-            composer.debugTapBubble()
-            stage.layout()
-            #expect(composer.debugFold.isPeeking, "\(way): no peek")
-            #expect(row.rail.frame == open, "\(way): the rail is not in its one-line place: \(row.rail.frame)")
-            #expect(bar.holdsOneLine && abs(bar.field.frame.height - side) < 0.5, "\(way): the field kept its lines")
-            let text = bar.textView
-            #expect(text.isScrollEnabled && text.contentOffset.y > 0, "\(way): the field does not show its last line")
-            #expect(text.layer.mask is HeldLineMask, "\(way): the line above the last shows in the held field")
-            #expect(bar.draftText == long, "\(way): the draft lost words")
-            switch way {
-            case "reaction": row.rail.strip.debugTap(0)
-            case "touch": composer.debugTouchInBar()
-            default: fold(long + "!")
-            }
-            stage.layout()
-            #expect(composer.debugFold.shape == .bubble, "\(way): it did not fold back")
-            #expect(!bar.holdsOneLine && bar.field.frame.height > side + 20, "\(way): the field did not grow back")
-            #expect(bar.textView.layer.mask == nil, "\(way): the held fade stayed on the grown field")
-        }
-        #expect(reactions == 1)
-    }
-
-    // MARK: - The row's touches (the owner on the device, 2026-12-13)
-
-    /// ⚠️ A TAP ON THE FOLDED BUBBLE CLOSED THE COMPOSER (the owner's
-    /// recording, the text page, a draft of four lines): a field of several
-    /// lines makes the bar claim its whole band — the room over the own
-    /// bubble, where the folded one stands, included — and the bar lay over the
-    /// row, so the bubble's touch went to the bar and rose to the host, which
-    /// closes. Every part of the row answers its own touch in every state, on
-    /// both hosts, and nothing the composer holds closes it.
-    @Test(arguments: [Host.mediaPage, .textPage])
-    func theRowsPartsKeepTheirTouchesInEveryState(host: Host) throws {
-        let stage = Self.stage(host)
-        defer { stage.tearDown() }
-        let composer = try #require(stage.composer)
-        let surface = try #require(composer.debugHost)
-        let row = composer.debugAccessoryRow
-        let bar = stage.bar
-        func centre(_ view: UIView) -> CGPoint {
-            let frame = view.convert(view.bounds, to: surface)
-            return CGPoint(x: frame.midX, y: frame.midY)
-        }
-        func expectTheRowAnswers(at point: CGPoint, _ what: String) {
-            let hit = composer.debugHitTest(point)
-            #expect(hit?.isDescendant(of: row) == true, "\(host): \(what) went to \(String(describing: hit))")
-        }
-
-        // One line: View comments and the rail.
-        bar.draftText = "So good"
-        stage.layout()
-        if host == .mediaPage { expectTheRowAnswers(at: centre(row.viewComments), "View comments") }
-        expectTheRowAnswers(at: centre(row.rail), "the rail")
-
-        // Folded over a long draft: the bubble — over the bar's band.
-        bar.draftText = "So good, the light\nat the end is unreal\nand I watched it\ntwice, three times"
-        stage.layout()
-        try #require(composer.debugFold.shape == .bubble)
-        let bubble = centre(row.rail.bubbleButton)
-        #expect(bar.point(inside: bar.convert(bubble, from: surface), with: nil),
-                "guard: the bar no longer claims the bubble's place, the case the owner filmed")
-        #expect(composer.debugHitTest(bubble) === row.rail.bubbleButton, "\(host): the bubble lost its touch")
-
-        // Peeking: the rail and View comments again, the field on one line.
-        composer.debugTapBubble()
-        stage.layout()
-        try #require(composer.debugFold.isPeeking)
-        if host == .mediaPage { expectTheRowAnswers(at: centre(row.viewComments), "View comments, peeking") }
-        expectTheRowAnswers(at: centre(row.rail), "the rail, peeking")
-        #expect(composer.isPresented)
-    }
+    // MARK: - The row's touches
 
     /// Only a touch on the host itself closes: one on the bar or the row
     /// that no control kept rises to the host and must not.
@@ -476,54 +287,21 @@ struct ComposerOneLookTests {
 
     // MARK: - True circles (the owner on the device, 2026-12-13)
 
-    /// Every one-item glass of the row is built as the folded ⚡ bubble the
-    /// owner approved: a glass effect view (`CapsuleGlassView`, capsule
-    /// corners) on a SQUARE frame, its control inside, interactive — never a
-    /// glass button configuration with an effect of its own (its background
-    /// kept a 5.95 pt corner) nor a clip (it shaved the glass and cut its
-    /// press: "un container dans un container"). View comments the same, a
-    /// capsule. On every host, both looks, over media and on pages.
-    @Test(arguments: Host.allCases, [UIUserInterfaceStyle.light, .dark])
-    func everyGlassItemIsBuiltAsTheApprovedBubble(host: Host, look: UIUserInterfaceStyle) throws {
+    /// The row's last bubble is a bar's item drawn at the row's size (#3160), and
+    /// nothing clips it (a clip shaved the glass and cut its press: "un container
+    /// dans un container"). Both looks.
+    @Test(arguments: Host.rows, [UIUserInterfaceStyle.light, .dark])
+    func theOwnBubbleIsAnItemOfTheRowsSize(host: Host, look: UIUserInterfaceStyle) {
         let stage = Self.stage(host)
         defer { stage.tearDown() }
         stage.window.overrideUserInterfaceStyle = look
         stage.layout()
         let bar = stage.bar
         let side = CommentsInputBar.Metrics.controlSize
-        func expectGlass(_ glass: UIVisualEffectView, square: Bool, _ what: String) {
-            let tag = "\(host) \(look.rawValue): \(what)"
-            #expect(glass is CapsuleGlassView, "\(tag) is not the bubble's capsule glass")
-            #expect((glass.effect as? UIGlassEffect)?.isInteractive == true, "\(tag) wears no interactive glass")
-            #expect(abs(glass.bounds.height - side) < 0.5, "\(tag): \(glass.bounds)")
-            if square { #expect(abs(glass.bounds.width - glass.bounds.height) < 0.5, "\(tag) is not square: \(glass.bounds)") }
-            #expect(!glass.clipsToBounds, "\(tag) is clipped: its press would be cut")
-        }
-        // A bar's item, drawn at the row's size (#3160).
-        func expectItem(_ what: String) {
-            let frame = bar.bubbleBar.frame
-            #expect(bar.debugTrailingItem != nil && bar.ownBubbleGlass.effect == nil, "\(host): \(what)")
-            #expect(abs(frame.width - side) < 0.5 && abs(frame.height - side) < 0.5, "\(host): \(what) \(frame)")
-            #expect(!bar.bubbleBar.clipsToBounds, "\(host): \(what) is clipped")
-        }
-        func expectControlInside(_ control: UIButton, _ glass: UIView, _ what: String) {
-            #expect(control.isDescendant(of: glass), "\(host): \(what) is not inside its glass")
-            #expect(control.configuration?.background.visualEffect == nil, "\(host): \(what) draws a glass of its own")
-            #expect(abs(control.bounds.width - glass.bounds.width) < 0.5 && abs(control.bounds.height - glass.bounds.height) < 0.5)
-        }
-        expectItem("the own bubble")
-        guard let composer = stage.composer else { return }
-        let row = composer.debugAccessoryRow
-        if host == .mediaPage {
-            expectGlass(row.viewCommentsGlass, square: false, "View comments")
-            expectControlInside(row.viewComments, row.viewCommentsGlass, "View comments")
-        }
-        #expect(row.rail is CapsuleGlassView)
-        bar.draftText = "So good, the light\nat the end is unreal\nand I watched it twice"
-        stage.layout()
-        try #require(composer.debugFold.shape == .bubble)
-        #expect(abs(row.rail.bounds.width - row.rail.bounds.height) < 0.5, "the folded bubble is not square")
-        expectItem("the own bubble under the folded one")
+        let frame = bar.bubbleBar.frame
+        #expect(bar.debugTrailingItem != nil && bar.ownBubbleGlass.effect == nil, "\(host)")
+        #expect(abs(frame.width - side) < 0.5 && abs(frame.height - side) < 0.5, "\(host): \(frame)")
+        #expect(!bar.bubbleBar.clipsToBounds, "\(host): it is clipped")
     }
 
     /// The press swells the glass past its bounds: nothing between a glass
@@ -548,7 +326,7 @@ struct ComposerOneLookTests {
         #expect(!bar.bubbleBar.clipsToBounds && !bar.leadingBubble.clipsToBounds)
         if let composer = stage.composer, let surface = composer.debugHost {
             let row = composer.debugAccessoryRow
-            glasses.append((row.viewCommentsGlass, surface, "View comments"))
+            glasses.append((row.rail, surface, "the rail"))
             glasses.append((bar, surface, "the bar"))
         }
         for (glass, top, what) in glasses {

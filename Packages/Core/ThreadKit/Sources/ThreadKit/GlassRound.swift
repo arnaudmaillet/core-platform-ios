@@ -99,8 +99,16 @@ extension CommentsInputBar {
         ownBubbleGlass.contentView.layoutIfNeeded()
         let shows = window != nil && wearsHoldFace
             && !field.isHidden && docking.shown.contains(.ownBubble)
+            // Back in the block, a microphone has no glass of its own.
+            && !(writesInBlock && voiceHoldReturning && !keepsTake)
         guard shows else {
-            if ownBubbleGlass.effect != nil { ownBubbleGlass.effect = nil }
+            guard ownBubbleGlass.effect != nil else { return }
+            guard discLeaves || (writesInBlock && voiceHoldReturning), !MotionPreference.reducesMotion else {
+                return ownBubbleGlass.effect = nil
+            }
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                self.ownBubbleGlass.effect = nil
+            }
             return
         }
         let tint: UIColor? = voiceHoldTrash ? .systemRed : (voiceHolding || keepsTake ? Palette.tint : nil)

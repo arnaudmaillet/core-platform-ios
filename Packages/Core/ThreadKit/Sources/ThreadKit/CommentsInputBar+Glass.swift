@@ -3,7 +3,8 @@ import UIKit
 
 /// ONE LOOK, EVERY HOST (#2913, the owner 2026-12-13): the conversation's.
 /// The field a glass capsule between two glass bubbles, the leading one and
-/// the own bubble (#3160) — in a conversation, in the comments sheet, on a post's screens and
+/// the own bubble (#3160), and while writing one block that holds all three
+/// (`CommentsInputBar+Block`) — in a conversation, in the comments sheet, on a post's screens and
 /// in the quick composer over a post (`QuickComposer`). #2783's second look
 /// (`Material.tray`: a plain field on a dark blurred tray) is gone: three
 /// screens read as three different inputs. Over a moving picture the quick
@@ -61,7 +62,7 @@ extension CommentsInputBar {
         guard window != nil else { return }
         if field.effect == nil { field.effect = fieldGlass() }
         // Docked in the bar's capsule, the field stands alone (#3170).
-        if docking.shown.contains(.leading), leadingBubble.effect == nil {
+        if docking.shown.contains(.leading), !writesInBlock, leadingBubble.effect == nil {
             let glass = UIGlassEffect(style: .regular)
             // INTERACTIVE, unlike the caption card's glass: this one is a
             // control, and the system's press response (the lensing dip
@@ -113,6 +114,14 @@ extension CommentsInputBar {
     static func debugOneLook(on ground: ComposerConfiguration.Ground) -> DebugLook {
         DebugLook(
             fieldIsInteractiveGlass: true, avatarIsGlass: true, fieldHasFill: false,
+            appearance: appearance(for: ground), keyboard: keyboardAppearance(for: ground), isUntinted: true
+        )
+    }
+
+    /// The same, written in: one glass, no bubble of its own beside it (#3160).
+    static func debugBlockLook(on ground: ComposerConfiguration.Ground) -> DebugLook {
+        DebugLook(
+            fieldIsInteractiveGlass: true, avatarIsGlass: false, fieldHasFill: false,
             appearance: appearance(for: ground), keyboard: keyboardAppearance(for: ground), isUntinted: true
         )
     }

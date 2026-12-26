@@ -126,8 +126,8 @@ final class TrailingBubbleBar: UIToolbar {
 #if DEBUG
 extension CommentsInputBar {
     var debugTrailingItem: UIBarButtonItem? { bubbleBar.items?.first }
-    var debugTrailingLabel: String? { bubbleBar.worn?.label }
-    var debugTrailingIsEnabled: Bool { bubbleBar.worn?.isEnabled == true }
-    func debugTapTrailing() { if debugTrailingIsEnabled { bubbleBar.onTap?() } }
+    var debugTrailingLabel: String? { trailingWorn?.label }
+    var debugTrailingIsEnabled: Bool { trailingWorn?.isEnabled == true }
+    func debugTapTrailing() { if debugTrailingIsEnabled { trailingBubbleTapped() } }
 }
 #endif

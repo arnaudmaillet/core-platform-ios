@@ -62,9 +62,9 @@ extension CommentsInputBar {
         guard resting != nil, label.superview == nil else { return }
         label.isAccessibilityElement = false
         label.alpha = 0
-        label.constrain(in: field.contentView) { parent in
+        label.constrain(in: field.contentView) { _ in
             label.leadingAnchor.constraint(equalTo: placeholderLabel.leadingAnchor)
-            label.centerYAnchor.constraint(equalTo: parent.centerYAnchor)
+            label.centerYAnchor.constraint(equalTo: placeholderLabel.centerYAnchor)
         }
     }
 
@@ -72,7 +72,7 @@ extension CommentsInputBar {
     /// (nil). In the caller's animation, which lays out.
     func dockField(height: CGFloat?) {
         docking.height = height
-        field.cornerConfiguration = .capsule(maximumRadius: max(Metrics.controlSize, height ?? 0) / 2)
+        field.cornerConfiguration = .capsule(maximumRadius: height.map { max(Metrics.controlSize, $0) / 2 } ?? fieldCornerRadius)
         let side: CGFloat = effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1
         let shift = height == nil ? 0 : docking.wordsShift * side
         docking.words.transform = CGAffineTransform(translationX: shift, y: 0)
@@ -89,7 +89,7 @@ extension CommentsInputBar {
         guard docking.hasOwnWords else { return }
         // All the composer's field holds: the draft, a take's strip. The emote
         // button comes and goes with the bubbles (`showSurroundings`).
-        let own = field.contentView.subviews.filter { $0 !== label && $0 !== emoteButton }
+        let own = field.contentView.subviews.filter { $0 !== label && $0 !== emoteButton && $0 !== leadingContent && $0 !== block.end }
         let leaving = resting ? own : [label], coming = resting ? [label] : own
         guard animated, !same else {
             for view in leaving { view.alpha = 0 }
@@ -125,6 +125,12 @@ extension CommentsInputBar {
             if !shows { glass.effect = nil }
         }
         bubbleBar.place(shown.contains(.ownBubble) ? .init(translationX: 0, y: lift) : small)
+        if writesInBlock {
+            for (view, shows) in [(leadingContent, shown.contains(.leading)), (block.end, shown.contains(.ownBubble))] {
+                view.alpha = shows ? 1 : 0
+                view.transform = shows ? .init(translationX: 0, y: lift) : small
+            }
+        }
         updateTrailingBubble()
         // Docked, a kept take has both bubbles and still no emote under it.
         emoteButton.alpha = shown == .all && !(docking.isDocked && keepsTake) ? 1 : 0
@@ -149,11 +155,15 @@ extension CommentsInputBar {
         if shown {
             place()
             for part in parts { part.alpha = 0 }
+            guard !writesInBlock else {
+                bringBack(parts)
+                return
+            }
             UIView.animate(withDuration: 0.25, delay: 0.08, options: [.beginFromCurrentState, .allowUserInteraction]) {
                 for part in parts { part.alpha = 1 }
             }
         } else {
-            UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState]) {
+            UIView.animate(withDuration: writesInBlock ? Self.toolsGo : 0.15, delay: 0, options: [.beginFromCurrentState]) {
                 for part in parts { part.alpha = 0 }
             } completion: { _ in
                 guard self.voiceOverlay != nil else { return }

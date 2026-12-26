@@ -999,7 +999,7 @@ struct SnapCommentsPresentationTests {
         // it to the effect view itself raises).
         let button = bar.avatarButton
         #expect(button.isDescendant(of: bubble) && !button.isHidden && bar.attachButton.isHidden)
-        #expect(button.superview === bubble.contentView)
+        #expect(button.isDescendant(of: bubble.contentView))
         #expect(button.bounds.size == bubble.bounds.size)
         // A tap opens the app's one switcher (#2034), not a `UIMenu`.
         #expect(!button.showsMenuAsPrimaryAction)

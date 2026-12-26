@@ -119,6 +119,11 @@ public struct ComposerConfiguration {
     /// the viewer's profiles. A conversation has one voice, and no avatar.
     let namesSpeaker: Bool
 
+    /// Whether the row opens into the block of two lines on the keys, and folds
+    /// back as they go (`CommentsInputBar+Block`): a conversation, the comments
+    /// sheet. The quick comment's composer opens it itself.
+    var opensOnKeys = false
+
     /// The row's first bubble (`CommentsInputBar+LeadingBubble`).
     enum LeadingBubble: Equatable {
         case avatar
@@ -148,7 +153,9 @@ public struct ComposerConfiguration {
     /// A conversation: its voice (a message, where its driver sends voice)
     /// and its attachments (`[library, camera]`, #3160), no avatar, no column.
     public static func conversation(voice: Voice, attachments: [ComposerAttachmentSource]) -> Self {
-        Self(voice: voice, attachments: attachments, column: .none, namesSpeaker: false)
+        var conversation = Self(voice: voice, attachments: attachments, column: .none, namesSpeaker: false)
+        conversation.opensOnKeys = true
+        return conversation
     }
 
     /// A post's comments on the post screens: the avatar, a voice comment
@@ -159,7 +166,11 @@ public struct ComposerConfiguration {
 
     /// A post's comments in the comments sheet (#2087): the avatar, the
     /// field and the own bubble — no column — and the same voice comment.
-    public static var commentsSheet: Self { Self(voice: .comment, attachments: [], column: .none) }
+    public static var commentsSheet: Self {
+        var sheet = Self(voice: .comment, attachments: [], column: .none)
+        sheet.opensOnKeys = true
+        return sheet
+    }
 
     /// Whether `other` lays the composer out the same: the same voice,
     /// emote and column, and the same attachment ENTRIES (ids, glyphs,

@@ -14,6 +14,8 @@ import UIKit
 //   the field keeps its width while the reader writes.
 // - The microphone: HOLD it to record, as the field; TAP it to record
 //   hands-free, already locked. The keys up or down (reverses #3014).
+// - While writing, it is in the field's glass (`ComposerBlockEnd`), with the
+//   same faces and the same two gestures.
 // - Never a microphone that records nothing: where the host has no voice, the
 //   bubble is the send, dimmed and off while the field is empty.
 //
@@ -78,10 +80,18 @@ extension CommentsInputBar {
         let worn = TrailingBubbleBar.Worn(
             face: face, label: face == .microphone ? configuration.voice.recordActionName : send
         )
-        bubbleBar.wear(
+        wearTrailing(
             showsTrailingBubble ? worn : nil, animated: animated && hasLaidOutOnce && !MotionPreference.reducesMotion
         )
     }
+
+    /// On the row's bubble, or in the block's glass: one shows, never both.
+    func wearTrailing(_ worn: TrailingBubbleBar.Worn?, animated: Bool) {
+        bubbleBar.wear(writesInBlock ? nil : worn, animated: animated && !writesInBlock)
+        block.end.wear(writesInBlock ? worn : nil, animated: animated)
+    }
+
+    var trailingWorn: TrailingBubbleBar.Worn? { writesInBlock ? block.end.worn : bubbleBar.worn }
 
     /// The bar on the bubble's place, under the hold's disc.
     func installBubbleBar() {

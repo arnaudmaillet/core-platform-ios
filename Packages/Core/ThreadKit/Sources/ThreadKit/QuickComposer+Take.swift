@@ -125,8 +125,8 @@ extension QuickComposer {
     }
 
     /// The accessory row round a field on the keys: away while a take is in it.
-    private func showAccessoryRow() {
-        let shown = bar.docking.surrounds && bar.voiceOverlay == nil
+    func showAccessoryRow() {
+        let shown = bar.docking.surrounds && wantsAccessoryRow
         guard shown != accessoryRow.isShown else { return }
         UIView.animate(
             withDuration: shown ? Self.surroundingsCome : Self.surroundingsGo, delay: 0,

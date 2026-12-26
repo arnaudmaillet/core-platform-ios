@@ -118,7 +118,6 @@ final class PostDetailTextPage {
     /// The media page's quick composer, the page's own instance.
     private(set) lazy var composer: QuickComposer = {
         let composer = QuickComposer()
-        composer.accessory = .rail
         // A page, not a moving picture: its keys follow its appearance.
         composer.standsOverMedia = false
         composer.send = { [weak self] text, _ in
@@ -165,8 +164,7 @@ final class PostDetailTextPage {
         // Hosted in the window, which the reader's style does not reach (#2879).
         composer.surface.overrideUserInterfaceStyle = host.feedPage?.presentedStyle ?? .unspecified
         composer.present(
-            for: postID.rawValue, commentCount: Int(host.postCommentCount ?? 0), in: window, from: field,
-            raisesKeys: raisesKeys
+            for: postID.rawValue, in: window, from: field, raisesKeys: raisesKeys
         )
     }
 

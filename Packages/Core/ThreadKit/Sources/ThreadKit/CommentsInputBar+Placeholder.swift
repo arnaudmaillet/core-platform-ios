@@ -24,10 +24,8 @@ extension CommentsInputBar {
         let inset = Self.placeholderInset(padding: textView.textContainer.lineFragmentPadding)
         placeholderLabel.constrain(in: field.contentView) { parent in
             placeholderLabel.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: inset)
-            placeholderLabel.centerYAnchor.constraint(equalTo: parent.centerYAnchor)
-            // "Comment as …" runs under it otherwise.
-            placeholderLabel.trailingAnchor.constraint(lessThanOrEqualTo: emoteButton.leadingAnchor)
         }
+        installFieldLayouts()
         renderPlaceholder()
     }
 

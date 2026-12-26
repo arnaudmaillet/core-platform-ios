@@ -12,15 +12,17 @@ import UIKit
 /// ```
 ///   ┌───────────────────────────────┐
 ///   │   post (untouched)            │  ← stays put, plays on; a tap here closes
-///   │(💬→ 12)(👏 👑 👍 😆 🤣 😮 →)  │  ← the accessory row, in glass (#2913)
-///   │(◉)[Add a comment…         ☺](🎙)│  ← the composer: the one look, every host
+///   │(👏 👑 👍 😆 🤣 😮 😍 🔥 →)     │  ← the accessory row, in glass (#2913)
+///   │╭ Add a comment…            ╮│  ← the composer: one block of two lines
+///   │╰ (◉)                  ☺  🎙 ╯│    (#3160), the one look of every host
 ///   │▓▓▓▓▓▓▓▓▓ keyboard ▓▓▓▓▓▓▓▓▓▓▓│  ← dark keys over media
 ///   └───────────────────────────────┘
 /// ```
 ///
-/// - **One look** (#2913, the owner 2026-12-13): the conversation's row —
-///   the avatar, the glass field with its emote button, the microphone or
-///   the send (#3160).
+/// - **One look** (#2913, the owner 2026-12-13): what every host writes in,
+///   one glass block of two lines, the words over the avatar, the emotes and
+///   the microphone or the send (#3160, `CommentsInputBar+Block`). A voice held
+///   in the bar keeps the bar's one line.
 ///   #2783's dark tray and plain field are gone; over a moving picture the
 ///   glass and the keys are dark, the glass UIKit's own as the bar's (#3170).
 /// - **No veil over the page** (#3040, the owner 2026-12-19: « retirer
@@ -28,11 +30,9 @@ import UIKit
 ///   the page — same colours, same brightness, the clip playing on, on
 ///   every host. #2913's 35–40 % dim is gone, and no lighter veil or
 ///   gradient stands in for it: the host covers the window transparent.
-/// - **The accessory slot** (`accessory`): "View comments" and the reaction
-///   rail, or the rail alone. A tap on the rail REACTS to the post (`onReact`,
-///   reverses #2783's insert), the keys staying up. From the draft's second
-///   line the row folds into one reaction bubble (`ComposerAccessoryFold`);
-///   a tap on it brings the rail back while the field drops to one line.
+/// - **The row over it**: the reaction rail. A tap REACTS to the post (`onReact`,
+///   reverses #2783's insert), the keys staying up. It stays while
+///   you write, on the field's top (the owner, 2026-12-26).
 ///
 /// - **One movement:** the bar stands on the window's keyboard guide, so it
 ///   rides up with the keys on their own curve.
@@ -58,9 +58,6 @@ public final class QuickComposer {
     public var isPresented: Bool { targetID != nil }
     /// Posts `text` to `targetID`; a throw keeps the composer open with it.
     public var send: ((_ text: String, _ targetID: String) async throws -> Void)?
-    /// "View comments (n)": the keys go, and the host opens the comments at
-    /// rest.
-    public var onViewComments: ((String) -> Void)?
     /// A tap on the rail: `emote` given to the post `targetID` as the
     /// page's reactions are (the media page's footer emotes, #2651).
     public var onReact: ((_ emote: Emote, _ targetID: String) -> Void)?
@@ -69,10 +66,6 @@ public final class QuickComposer {
     /// The view the composer stands in, over the window: where a voice
     /// recorder floats its mic and lock (`VoiceComposer.attach`).
     public var surface: UIView { host }
-    /// What stands in the accessory slot (#2913): "View comments" and the
-    /// rail by default; the rail alone where the comments are the page the
-    /// composer stands over (a text page, #2844).
-    public var accessory: Accessory = .viewCommentsAndRail
     /// Whether it stands over a moving picture (the media page): the whole
     /// composer wears the dark look there — the keys (#2913), the glass of
     /// the row and of its accessory row (#3008) — whatever the device's
@@ -85,10 +78,7 @@ public final class QuickComposer {
     let host = QuickComposerHost()
     /// The accessory row over the field (#2913).
     let accessoryRow = ComposerAccessoryRow()
-    /// The row folded into its bubble, or peeking (#2913).
-    private var fold = ComposerAccessoryFold()
     private var drafts: [String: String] = [:]
-    private var commentCount = 0
     private let observers = NotificationTokens()
     var isKeyboardUp = false
     /// Up without its keys, for a voice hold begun elsewhere (#2844): it goes
@@ -103,6 +93,12 @@ public final class QuickComposer {
     var restingCapsule: CGRect = .zero
     /// What the keys carry: the composer and its accessory row.
     let rider = QuickComposerRider()
+    /// Whether the row over the field has its place: always, written in or not
+    /// (the owner, 2026-12-26; it left at the first letter), but for a take,
+    /// whose lock stands there.
+    var wantsAccessoryRow: Bool { bar.voiceOverlay == nil }
+    /// The composer's margin on the screen's sides.
+    var margin: CGFloat { bar.writesInBlock ? ComposerBlock.margin : Spacing.lg }
     /// How far the keys have carried it, and how far over its ride the
     /// resting capsule stands.
     var keysPath = KeysPath()
@@ -144,16 +140,9 @@ public final class QuickComposer {
         // bubble (the owner on the device, 2026-12-06: "que le input prenne
         // toute la largeur restante").
         bar.railFace = .noSlot
-        // The fold follows the draft's lines (#2913).
         bar.onTextChange = { [weak self] _ in self?.draftChanged() }
         bar.onVoiceOverlayChange = { [weak self] _ in self?.takeChanged() }
-        accessoryRow.onViewComments = { [weak self] in self?.viewCommentsTapped() }
         accessoryRow.onReact = { [weak self] emote in self?.react(with: emote) }
-        accessoryRow.onBubbleTap = { [weak self] in self?.tapBubble() }
-        // A touch anywhere on the composer's row while the rail peeks folds
-        // it back (#2913) — the row's own work goes on.
-        host.onTouchInBar = { [weak self] in self?.touchedElsewhere() }
-        host.watchedBar = bar
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipedDown))
         swipe.direction = .down
         swipe.cancelsTouchesInView = false
@@ -191,7 +180,7 @@ public final class QuickComposer {
     }
 
     /// The rail's emotes for the next `present`: the host's order, most
-    /// given first — the first is the folded bubble's face.
+    /// given first.
     public func setEmotes(_ emotes: [Emote]) {
         accessoryRow.setEmotes(emotes)
     }
@@ -204,7 +193,7 @@ public final class QuickComposer {
     /// again for the same target on its way down, it turns round where it
     /// stands.
     public func present(
-        for id: String, commentCount: Int, in window: UIWindow, from source: UIView? = nil, raisesKeys: Bool = true
+        for id: String, in window: UIWindow, from source: UIView? = nil, raisesKeys: Bool = true
     ) {
         if isLeaving {
             if targetID == id { return turnRound() }
@@ -215,14 +204,14 @@ public final class QuickComposer {
         isUpForHold = !raisesKeys
         let source = source?.window === window ? source : nil
         heldField = raisesKeys ? nil : source
-        self.commentCount = commentCount
         host.frame = window.bounds
         host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         window.addSubview(host)
         if rider.superview == nil { rider.pin(to: host) }
         accessoryRow.translatesAutoresizingMaskIntoConstraints = false
-        accessoryRow.showsViewComments = accessory == .viewCommentsAndRail
-        accessoryRow.isHidden = accessory == .none
+        // A voice held in the bar keeps the bar's one line (#3160).
+        bar.writesInBlock = raisesKeys
+        accessoryRow.failure = nil
         bar.translatesAutoresizingMaskIntoConstraints = false
         // Over a moving picture (#2913, #3008): the ground the row's glass
         // is tinted for, from which the bar and the accessory row take the
@@ -230,23 +219,11 @@ public final class QuickComposer {
         bar.configuration.ground = standsOverMedia ? .media : .page
         accessoryRow.ground = bar.configuration.ground
         rider.addSubview(bar)
-        // ⚠️ THE ROW OVER THE BAR (the owner on the device, 2026-12-13: a
-        // tap on the folded bubble closed the composer). A field of several
-        // lines makes the bar claim its whole band, the room over the own
-        // bubble included (`CommentsInputBar.point(inside:)`): under it, the
-        // bubble lost its touch to the bar, whose touch rose to the host and
-        // closed. On top, the row answers for its capsules only.
+        // Over the bar, which claims its whole band once the field has grown.
         rider.addSubview(accessoryRow)
         activateConstraints(standsInTheBar: source != nil)
-        setViewCommentsTitle()
-        bar.holdsOneLine = false
         bar.draftText = drafts[id] ?? ""
         host.layoutIfNeeded()
-        // The draft's lines at the composer's width: a long draft comes back
-        // folded, in place.
-        fold.reset()
-        fold.draftChanged(lines: bar.fieldLineCount)
-        applyFold(animated: false)
         if raisesKeys, let source { takeOver(source) }
         rider.isHidden = heldField != nil
         // A take left in the field shows at once.
@@ -261,7 +238,7 @@ public final class QuickComposer {
         if QuickComposerProbe.isOn {
             probe.watch(self) { [weak self, weak window, weak source] in
                 guard let self, let window else { return }
-                present(for: id, commentCount: commentCount, in: window, from: source)
+                present(for: id, in: window, from: source)
             }
         }
         #endif
@@ -273,22 +250,19 @@ public final class QuickComposer {
     private func activateConstraints(standsInTheBar: Bool) {
         let guide = host.keyboardLayoutGuide
         guide.usesBottomSafeArea = false
-        let leading = bar.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: Spacing.lg)
-        let trailing = bar.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -Spacing.lg)
+        let leading = bar.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: margin)
+        let trailing = bar.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -margin)
         (barLeading, barTrailing) = (leading, trailing)
         var constraints = [
             leading,
             trailing,
             bar.bottomAnchor.constraint(equalTo: guide.topAnchor, constant: -Spacing.sm).withPriority(.defaultHigh),
-            // The accessory row: the composer's width, on the ONE-LINE row's
-            // top — so it never moves with the field's lines (it folds from
-            // the second), its end on the own bubble's.
+            // The accessory row: the composer's width, on the field's top,
+            // whatever its lines.
             accessoryRow.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
             accessoryRow.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
             accessoryRow.heightAnchor.constraint(equalToConstant: ComposerAccessoryRow.height),
-            accessoryRow.bottomAnchor.constraint(
-                equalTo: bar.bottomAnchor, constant: -(CommentsInputBar.Metrics.controlSize + ComposerAccessoryRow.gap)
-            ),
+            accessoryRow.bottomAnchor.constraint(equalTo: bar.field.topAnchor, constant: -ComposerAccessoryRow.gap),
         ]
         if !standsInTheBar {
             constraints.append(bar.bottomAnchor.constraint(lessThanOrEqualTo: host.safeAreaLayoutGuide.bottomAnchor))
@@ -363,86 +337,24 @@ public final class QuickComposer {
         bar.focusComposer()
     }
 
-    private func viewCommentsTapped() {
-        guard let id = targetID else { return }
-        dismiss()
-        onViewComments?(id)
-    }
-
     @objc private func swipedDown() { putAway() }
 
-    private func setViewCommentsTitle(failure: String? = nil) {
-        // A failure says so in the capsule's place, until the next try.
-        if let failure { return accessoryRow.setViewCommentsFailure(failure) }
-        accessoryRow.setViewComments(count: commentCount > 0 ? commentCount : nil)
-    }
-
-    // MARK: - The fold (#2913)
-
-    /// The draft changed — typed, deleted, sent, set: its lines decide the
-    /// fold, and a typed character ends a peek.
+    /// The draft changed — typed, deleted, sent, set.
     private func draftChanged() {
         guard isPresented else { return }
-        let was = fold
-        fold.draftChanged(lines: bar.fieldLineCount)
-        if fold != was { applyFold(animated: true) }
+        accessoryRow.failure = nil
     }
 
-    /// A tap on the bubble: the rail back to its one-line place, the field
-    /// down to one line, in one movement.
-    private func tapBubble() {
-        fold.tapBubble()
-        applyFold(animated: true)
-    }
-
-    /// A touch on the composer's row while the rail peeks: back into the
-    /// bubble, the field grown back.
-    private func touchedElsewhere() {
-        guard fold.isPeeking else { return }
-        fold.foldBack()
-        applyFold(animated: true)
-    }
-
-    /// A tap on the rail: the reaction, the keys staying up; a peeking rail
-    /// folds back.
+    /// A tap on the rail: the reaction, the keys staying up.
     private func react(with emote: Emote) {
         guard let id = targetID else { return }
         onReact?(emote, id)
-        guard fold.isPeeking else { return }
-        fold.foldBack()
-        applyFold(animated: true)
     }
-
-    /// The row and the field as the fold says: the rail shrinks into the
-    /// bubble (or grows out of it) on one spring, while the field holds one
-    /// line or grows back on its own growth spring, in the same turn.
-    private func applyFold(animated: Bool) {
-        let folded = fold.shape == .bubble
-        let change = {
-            self.accessoryRow.setFolded(folded)
-            self.accessoryRow.layoutIfNeeded()
-        }
-        if animated, host.window != nil, !MotionPreference.reducesMotion {
-            UIView.animate(
-                springDuration: Self.foldSpringDuration, bounce: Self.foldSpringBounce,
-                options: [.allowUserInteraction, .beginFromCurrentState], animations: change
-            )
-        } else {
-            UIView.performWithoutAnimation(change)
-        }
-        // The field's own growth spring, in the same turn.
-        bar.holdsOneLine = fold.holdsFieldOnOneLine
-    }
-
-    /// The fold's spring: the field's growth's length, a touch of bounce as
-    /// glass settles.
-    static let foldSpringDuration: TimeInterval = 0.4
-    static let foldSpringBounce: CGFloat = 0.12
 
     private func submit(_ text: String) {
         guard let id = targetID, let send else { return }
         bar.isSending = true
-        setViewCommentsTitle()
+        accessoryRow.failure = nil
         Task { [weak self] in
             do {
                 try await send(text, id)
@@ -458,7 +370,7 @@ public final class QuickComposer {
                 drafts[id] = text
                 guard targetID == id else { return }
                 bar.draftText = text
-                setViewCommentsTitle(failure: Self.failureText)
+                accessoryRow.failure = Self.failureText
             }
         }
     }
@@ -543,9 +455,6 @@ public final class QuickComposer {
         bar.removeFromSuperview()
         accessoryRow.removeFromSuperview()
         undress()
-        bar.holdsOneLine = false
-        fold.reset()
-        accessoryRow.setFolded(false)
         host.removeFromSuperview()
         targetID = nil
         onPresentedChange?(false)
@@ -554,12 +463,6 @@ public final class QuickComposer {
     #if DEBUG
     /// The draft kept for `id`. Tests.
     public func debugDraft(for id: String) -> String? { drafts[id] }
-    /// What "View comments" says. Tests.
-    public var debugViewCommentsTitle: String? { accessoryRow.viewCommentsTitle }
-    /// The count's badge, nil when it shows none. Tests.
-    public var debugCountBadge: String? { accessoryRow.viewCommentsCount.map { CountFormatter.compactString(for: $0) } }
-    /// Taps "View comments". Tests.
-    public func debugTapViewComments() { viewCommentsTapped() }
     /// A touch outside the bar. Tests.
     public func debugTouchOutside() { touchedOutside() }
     /// A touch at `point`, in the host's space. Tests.
@@ -581,24 +484,14 @@ public final class QuickComposer {
     public var debugIsKeyboardUp: Bool { isKeyboardUp }
     /// The accessory row (#2913). Tests.
     var debugAccessoryRow: ComposerAccessoryRow { accessoryRow }
-    /// The fold as it stands (#2913). Tests.
-    var debugFold: ComposerAccessoryFold { fold }
-    /// Taps the folded bubble (#2913). Tests.
-    func debugTapBubble() { tapBubble() }
-    /// A touch on the composer's row (#2913). Tests.
-    func debugTouchInBar() { touchedElsewhere() }
     #endif
 }
 
 /// The composer's host, over the whole window: its subviews take their
 /// touches; any other touch it takes itself and reports once, as it begins.
-/// A touch that lands in the composer's row is told too (`onTouchInBar`),
-/// and goes on to the row.
 final class QuickComposerHost: UIView {
     /// A touch outside the composer, where it landed.
     var onTouchOutside: ((CGPoint) -> Void)?
-    var onTouchInBar: (() -> Void)?
-    weak var watchedBar: UIView?
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.closes(touchedView: touches.first?.view, host: self) else { return }
@@ -611,12 +504,6 @@ final class QuickComposerHost: UIView {
     /// it is the composer's, and never closes it. Pure, for tests.
     static func closes(touchedView: UIView?, host: UIView) -> Bool {
         touchedView == nil || touchedView === host
-    }
-
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let hit = super.hitTest(point, with: event)
-        if event?.type == .touches, let hit, let bar = watchedBar, hit.isDescendant(of: bar) { onTouchInBar?() }
-        return hit
     }
 }
 

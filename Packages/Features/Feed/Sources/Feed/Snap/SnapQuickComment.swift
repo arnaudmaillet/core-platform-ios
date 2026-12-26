@@ -6,16 +6,14 @@ import MediaCore
 import ThreadKit
 import UIKit
 
-/// What the quick comment asks of its screen (#2760): the page's comments,
-/// the sheet at rest, a post's count, and a view controller to gate and
+/// What the quick comment asks of its screen (#2760): the sheet at rest,
+/// and a view controller to gate and
 /// toast from.
 @MainActor
 protocol SnapQuickCommentHost: UIViewController {
     var viewModel: FeedViewModel { get }
     /// The post's comments sheet; `composing`: the keyboard in it.
     func presentComments(for id: PostID, composing: Bool)
-    /// How many comments the post has, as the page knows.
-    func commentCount(for id: PostID) -> Int
     /// The reader's theme: a dark reader's composer is dark (#2879).
     var readerTheme: SnapReaderTheme { get }
     /// Where the composer's avatar draws the viewer's face from (#2913).
@@ -28,8 +26,8 @@ protocol SnapQuickCommentHost: UIViewController {
 /// The toolbar's field over a media page (#2760, #3090): a quick comment, no
 /// sheet — the shared composer (`QuickComposer`, ThreadKit) docked on the keys over the
 /// post, the clip playing on at full brightness (no veil, #3040). Reading is
-/// the sheet's, opened at rest from the stream or the danmaku (#2759), or
-/// from "View comments".
+/// the sheet's, opened at rest from the stream, the danmaku (#2759) or the
+/// bar's comments item.
 ///
 /// - **Guests** get the member gate before any keyboard.
 /// - **Send:** the comment joins the post's comments at once (the surface on
@@ -51,9 +49,6 @@ final class SnapQuickComment {
             guard let self else { return }
             try await host.viewModel.postComment(text, to: PostID(id))
             posted(on: PostID(id))
-        }
-        composer.onViewComments = { [weak self] id in
-            self?.host.presentComments(for: PostID(id), composing: false)
         }
         // The rail reacts (#2913, reverses #2783's insert): the page's own
         // reaction, the footer emotes' (`FeedViewModel.react`).
@@ -79,7 +74,7 @@ final class SnapQuickComment {
         // Hosted in the window, which the reader's style does not reach.
         composer.surface.overrideUserInterfaceStyle = host.readerTheme.presentedStyle
         composer.present(
-            for: id.rawValue, commentCount: host.commentCount(for: id), in: window, from: field, raisesKeys: raisesKeys
+            for: id.rawValue, in: window, from: field, raisesKeys: raisesKeys
         )
     }
 
@@ -96,8 +91,7 @@ final class SnapQuickComment {
     }
 
     /// The rail's emotes (#2783, #2913): the post's emotes, most counted
-    /// first, no ❤️ (the page's ♥ is the like). The first is the folded
-    /// bubble's face.
+    /// first, no ❤️ (the page's ♥ is the like).
     static func emotes(for id: PostID) -> [Emote] {
         let offered = SnapShortcutRailView.payload(for: id).filter { $0.id != heartID }
         return ordered(offered) { FakeEmoteCounts.count(for: $0, on: id) }
