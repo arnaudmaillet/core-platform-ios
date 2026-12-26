@@ -19,7 +19,7 @@ extension ReactionRailView {
             materialiseExpandGlass(after: 0)
             return
         }
-        let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+        let now = layer.convertTime(clock(), from: nil)
         unfurlCapsule(at: now + ReactionRailUnfurl.capsuleDelay)
         unfurlTail(now: now)
         popSlots(from: now + ReactionRailUnfurl.capsuleDelay)
@@ -83,7 +83,7 @@ extension ReactionRailView {
             }
         }
         guard layout.showsExpand, let last = delays.last else { return }
-        let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+        let now = layer.convertTime(clock(), from: nil)
         materialiseExpandGlass(after: begin + last - now)
     }
 

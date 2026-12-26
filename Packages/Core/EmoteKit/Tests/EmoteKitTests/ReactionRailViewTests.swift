@@ -160,6 +160,7 @@ struct ReactionRailViewTests {
         // The unfurl: the glass waits for the chevron's moment (a delayed
         // animation would show it at once), then materialises, its
         // configuration set in an animation block.
+        rail.clock = { 1000 }
         rail.playUnfurl(reducesMotion: false)
         #expect(!rail.expandWearsGlass, "the glass came before the chevron's moment")
         let moment = try #require(rail.pendingGlassChange, "no materialising at the chevron's moment")
