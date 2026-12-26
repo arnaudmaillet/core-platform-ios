@@ -60,6 +60,21 @@ public final class SoftBottomEdge {
         pocket.addInteraction(interaction)
     }
 
+    /// A pocket for a page with no bar of its own at its foot: a clear view
+    /// over the zone the edge covers. ⚠️ It holds content, a clear one-space
+    /// label, or UIKit draws no edge (`BottomEdgeBlurView`).
+    public static func clearPocket() -> UIView {
+        let pocket = UIView()
+        pocket.isUserInteractionEnabled = false
+        pocket.accessibilityElementsHidden = true
+        let element = UILabel()
+        element.text = " "
+        element.textColor = .clear
+        element.isAccessibilityElement = false
+        pocket.addSubview(element)
+        return pocket
+    }
+
     /// The list on screen changed (a pager's tab): the pocket stands over
     /// it. Before `wear`, nothing.
     public func follow(_ scrollView: UIScrollView) {

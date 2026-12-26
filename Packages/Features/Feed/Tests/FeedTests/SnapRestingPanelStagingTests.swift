@@ -493,6 +493,66 @@ struct SnapRestingPanelStagingTests {
         #expect(standIn.drawnCommentIDs == ["c0", "c1", "c2"])
     }
 
+    private func standIn(holding count: Int) -> RestingCommentsPlaceholderView {
+        let held = (0..<count).map { heldComment("c\($0)") }
+        return standIn(holding: held)
+    }
+
+    private func heldComment(_ id: String, replyTo parent: String? = nil) -> CommentEntry {
+        CommentEntry(
+            id: id, authorID: ProfileID("o"), authorName: "Olu", authorHandle: "olu", body: "Comment \(id)",
+            createdAt: Date(timeIntervalSince1970: 1_780_000_000), parentID: parent
+        )
+    }
+
+    private func standIn(holding held: [CommentEntry]) -> RestingCommentsPlaceholderView {
+        let view = RestingCommentsPlaceholderView(
+            model: counted("b", comments: Int64(held.count)),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), safeAreaTop: 59, heldComments: held,
+            textCard: .init(streamBottom: 86, edgeZone: 94)
+        )
+        view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        return view
+    }
+
+    /// ⚠️ THE FOOT'S BLUR COMES WITH THE PAGE (the owner's iPhone,
+    /// 2026-12-26): it is a scroll view's edge, and the stand-in had none, so
+    /// a pushed text page got its blur in one frame, once its panel was in.
+    /// The same soft edge, on a pocket over the toolbar's zone, from the
+    /// moment it is on a window, over comments that run on past the foot.
+    @Test func theStandInWearsThePagesSoftEdge() throws {
+        let standIn = standIn(holding: 20)
+        #expect(!standIn.debugEdge.isWorn, "an edge touched before a window")
+        let window = UIWindow(frame: standIn.frame)
+        defer { window.isHidden = true }
+        window.addSubview(standIn)
+        window.isHidden = false
+        window.layoutIfNeeded()
+
+        let edge = standIn.debugEdge
+        #expect(edge.isWorn && edge.isShown, "the stand-in wears no soft edge")
+        let pocket = try #require(edge.pocket), scroll = try #require(edge.scrollView)
+        #expect(pocket.frame == CGRect(x: 0, y: 844 - 94, width: 390, height: 94))
+        #expect(scroll.bottomEdgeEffect.style == .soft && !scroll.bottomEdgeEffect.isHidden)
+        #expect(scroll.frame == standIn.bounds && scroll.contentOffset == .zero)
+        #expect(scroll.contentSize.height > scroll.bounds.height, "nothing runs under the foot")
+        #expect(!scroll.scrollsToTop, "it would take the status bar's tap from the list")
+    }
+
+    /// The count left to read is the panel's: the rows drawn past the page's
+    /// end are not counted, the replies under a fold are.
+    @Test func theStandInCountsItsCommentsAsThePanel() {
+        let many = standIn(holding: 40)
+        many.layoutIfNeeded()
+        #expect(many.shownCommentCount > 1)
+        #expect(many.shownCommentCount < many.drawnCommentIDs.count, "rows past the end are counted")
+
+        let folded = standIn(holding: [heldComment("a")] + (0..<6).map { heldComment("r\($0)", replyTo: "a") })
+        folded.layoutIfNeeded()
+        #expect(folded.drawnCommentIDs.count < 7, "the premise: replies are under a fold")
+        #expect(folded.shownCommentCount == 7, "the folded replies are not counted")
+    }
+
     /// ⚠️ THE BAR IS THE PAGE'S FROM ITS SETTLE: a settled page standing in
     /// wears the sort and the bell its panel will, so the panel's lock
     /// hands the bar the very same items — nothing fades in at the swap.

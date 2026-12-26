@@ -180,20 +180,8 @@ final class PostDetailEngagedLayout {
     /// scroll edge stands over (`SoftBottomEdge`), sliding with the page,
     /// arriving or leaving. The toolbar names no list for its own edge, so
     /// a settled page wears one fade, its own.
-    ///
-    /// ⚠️ THE POCKET MUST HOLD CONTENT for UIKit to draw the edge
-    /// (`BottomEdgeBlurView`): a clear one-space label.
-    private(set) lazy var pagePocket: UIView = {
-        let pocket = UIView()
-        pocket.isUserInteractionEnabled = false
-        pocket.accessibilityElementsHidden = true
-        let element = UILabel()
-        element.text = " "
-        element.textColor = .clear
-        element.isAccessibilityElement = false
-        pocket.addSubview(element)
-        return pocket
-    }()
+    /// Its stand-in wears the same one (`RestingCommentsPlaceholderView`).
+    private(set) lazy var pagePocket: UIView = SoftBottomEdge.clearPocket()
     private var pagePocketHeight: NSLayoutConstraint?
 
     /// The page's pocket at its foot, as tall as the toolbar's zone; handed

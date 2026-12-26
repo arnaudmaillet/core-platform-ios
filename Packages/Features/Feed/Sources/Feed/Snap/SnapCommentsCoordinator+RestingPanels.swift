@@ -161,16 +161,14 @@ extension SnapCommentsCoordinator {
     }
 
     /// The toolbar's read item for a page standing in: the rule the panel's
-    /// stream follows (`TextPageToolbarRule.more`), on the comments the
-    /// stand-in shows — its rows, their threads' replies counted as Popular's
-    /// cut counts them, and a comment per bone, each the panel's to come —
-    /// and the count the panel will know.
+    /// stream follows (`TextPageToolbarRule.more`), on the comments the panel
+    /// will show of the stand-in's (`shownCommentCount`: counted another way,
+    /// 9 to read became 12 at the swap, on the owner's iPhone, 2026-12-26) and
+    /// a comment per bone, each the panel's to come; and the count the panel
+    /// will know.
     func standInToolbarState(for id: PostID) -> TextPageToolbarState? {
         guard let standIn = restingStaging.standIns[id], let model = host.modelsByID[id] else { return nil }
-        let drawn = standIn.placeholder.drawnCommentIDs
-        let shown = heldOpening(for: id, model: model).filter { entry in
-            drawn.contains(entry.id) || entry.parentID.map(drawn.contains) == true
-        }.count + standIn.placeholder.boneRowCount
+        let shown = standIn.placeholder.shownCommentCount + standIn.placeholder.boneRowCount
         let total = max(standInCommentCount(for: id, model: model) ?? 0, model.cardMetrics?.comments ?? 0)
         let more = TextPageToolbarRule.more(total: total, shown: shown, hasMore: Int64(shown) < total)
         var state = TextPageToolbarState.resting
@@ -187,6 +185,7 @@ extension SnapCommentsCoordinator {
     /// the first page held when the page opens on Recent; bones otherwise.
     func restingPlaceholder(for id: PostID, model: FeedItemDisplayModel) -> RestingCommentsPlaceholderView {
         let safeArea = host.view.safeAreaInsets
+        let indicator = host.view.window?.safeAreaInsets.bottom ?? 0
         let card = RestingCommentsPlaceholderView.TextCard(
             voice: VoicePosts.areDrawn ? model.voice : nil,
             embed: PostEmbeds.shown(model.embed),
@@ -194,8 +193,9 @@ extension SnapCommentsCoordinator {
             // actions as the panel's card.
             bind: host.captionCard(for: id).bind,
             streamBottom: PostDetailEngagedLayout.textPageStreamBottom(
-                bottomInset: safeArea.bottom, indicator: host.view.window?.safeAreaInsets.bottom ?? 0
+                bottomInset: safeArea.bottom, indicator: indicator
             ),
+            edgeZone: PostDetailEngagedLayout.textPageFloor(bottomInset: safeArea.bottom, indicator: indicator),
             // The card the panel draws once its post is in: its handle, its
             // date, and the count its Recent holds (the owner's device,
             // 2026-12-12: the swap changed them).
