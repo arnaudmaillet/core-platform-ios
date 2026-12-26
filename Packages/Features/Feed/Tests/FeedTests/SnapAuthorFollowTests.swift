@@ -194,6 +194,9 @@ struct SnapAuthorFollowTests {
         #expect(pill.window != nil, "the pill is not on screen: nothing to prove")
         #expect(pill.contextLine == .followsYou)
         let item = try Self.authorItem(feed)
+        // Time held for the layers: on a starved runner the fade was over
+        // before the test looked (#3172).
+        window.layer.speed = 0
 
         feed.followStore.resolve(for: ProfileID("prof-2"), refresh: true)
         await Self.settle { graph.pendingLookups == 1 }
