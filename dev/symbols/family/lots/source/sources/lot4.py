@@ -6,19 +6,26 @@ R = {'__file__': os.path.join(ICI, 'lot1.py')}
 exec(open(os.path.join(ICI, 'lot1.py')).read().split('\nif __name__')[0], R)
 f, P, st, fill, disque, cercle, masque, blanc, lisse, GAP, K = (R[k] for k in
     'f P st fill disque cercle masque blanc lisse GAP K'.split())
+import lettres
 bulged = R['bulged']; rect_fe = R['R']['rect_fe']
 def coupe(d, w=5): return st(d, w + 2*GAP, '#fff') + st(d, w)
 def barre(c, p, d='M13 12L51 52'): return c + coupe(d), p + coupe(d)
 ROND = cercle(32, 32, 21.5)
 def dans_cercle(signe): return ROND + signe, masque(disque(32, 32, 24, '#fff'), signe)
 
-# ---------- filtres : trois cercles qui se chevauchent ----------
-def filtres(r=11.5, e=9.8):
-    cs = [(32 + e*math.cos(math.radians(a)), 32 + e*math.sin(math.radians(a))) for a in (-90, 30, 150)]
-    c = ''.join(cercle(x, y, r) for x, y in cs)
-    p = ''.join(disque(x, y, r + 2.5) for x, y in cs) + ''.join(cercle(x, y, r + 2.5, '#fff', 3) for x, y in cs[1:]) \
-        + cercle(*cs[0], r + 2.5, '#fff', 3)
-    return c, p
+# ---------- filtres : trois cercles tournants, chacun passe sous le suivant ----------
+# 2026-12-24 (piste B) : avant, les recouvrements étaient plus étroits que le trait et le centre se bouchait
+def filtres(r=10.5, e=12, ro=0.8):
+    h = -e/4                                    # recentre le trio en hauteur dans le cadre
+    cs = [(32 + e*math.cos(math.radians(a)), 32 + e*math.sin(math.radians(a)) - h) for a in (-90, 30, 150)]
+    forme = lambda b: lisse.raster(b) > 0.5
+    cache = [forme(disque(x, y, r + 2.5 + GAP)) for x, y in cs]
+    c = p = False
+    for i, (x, y) in enumerate(cs):
+        libre = ~cache[(i + 1) % 3]
+        c = c | (forme(cercle(x, y, r)) & libre)
+        p = p | (forme(disque(x, y, r + 2.5)) & libre)
+    return lisse.trace(lisse.morpho(c, 0, ro)), lisse.trace(lisse.morpho(p, 0, ro))
 
 # ---------- éclair (flash, boost) ----------
 ECLAIR = 'M36.5 10.5L15.5 35.5H30.5L27.5 53.5L48.5 28.5H33.5Z'
@@ -32,19 +39,20 @@ def eclair_barre(): return barre(*_eclair(GRAND), d='M13 12L51 52')
 def eclair_auto():
     cc, pp = _eclair('translate(-5 3) translate(32 32) scale(0.88) translate(-32 -32)')
     zone = disque(45.5, 18.5, 10 + GAP, '#fff')
-    a = disque(45.5, 18.5, 10) + st('M41.3 24L45.5 12.8L49.7 24M42.8 20.3H48.2', 2.6, '#fff')
+    a = disque(45.5, 18.5, 10) + st(lettres.A(39.7, 11.6, 51.3, 25, 2.6), 2.6, '#fff')
     return cc + zone + a, pp + zone + a
 
 # ---------- retourner la caméra ----------
 CORPS = 'M17.5 19H22L25.5 13.5H38.5L42 19H46.5A7 7 0 0 1 53.5 26V43A7 7 0 0 1 46.5 50H17.5A7 7 0 0 1 10.5 43V26A7 7 0 0 1 17.5 19Z'
-def _fleches(cx=32, cy=34.5, r=8.5, w=4):
+# 2026-12-24 : arcs raccourcis et crochets tournés vers les côtés (ils touchaient le boîtier) ; écart d'au moins 3 partout
+def _fleches(cx=32, cy=33.5, r=8.8, a0=225, a1=350, recul=4.9, sortie=4.3):
     def arc(a0, a1):
         p0 = (cx + r*math.cos(math.radians(a0)), cy + r*math.sin(math.radians(a0)))
         p1 = (cx + r*math.cos(math.radians(a1)), cy + r*math.sin(math.radians(a1)))
         t = math.radians(a1); tg = (-math.sin(t), math.cos(t)); nr = (math.cos(t), math.sin(t))
-        h = (p1[0] - 4.5*tg[0] + 3.8*nr[0], p1[1] - 4.5*tg[1] + 3.8*nr[1])
+        h = (p1[0] - recul*tg[0] + sortie*nr[0], p1[1] - recul*tg[1] + sortie*nr[1])
         return 'M%sA%s %s 0 0 1 %sL%s' % (P(p0), f(r), f(r), P(p1), P(h))
-    return arc(200, 325) + arc(20, 145)
+    return arc(a0, a1) + arc(a0 - 180, a1 - 180)
 def retourner_camera():
     fl = _fleches()
     return st(CORPS) + st(fl, 4), masque(fill(CORPS, '#fff'), st(fl, 4))
@@ -97,10 +105,11 @@ def effacer_gauche():
 PISTES = {'filtres': filtres, 'eclair': eclair, 'eclair-barre': eclair_barre, 'eclair-auto': eclair_auto,
           'retourner-camera': retourner_camera, 'format': format_, 'grille': grille, 'grille-desactivee': grille_desactivee,
           'grain': grain, 'minuteur-3': minuteur_3, 'minuteur-10': minuteur_10, 'effacer-gauche': effacer_gauche}
-RO_PLEIN = {'filtres': 1.0, 'retourner-camera': 1.0, 'grille': 1.0, 'minuteur-3': 1.0, 'minuteur-10': 1.0, 'eclair-auto': 0.0}
+RO_PLEIN = {'retourner-camera': 1.0, 'grille': 1.0, 'minuteur-3': 1.0, 'minuteur-10': 1.0, 'eclair-auto': 0.0}
 
 def construire(nm):
     c, p = PISTES[nm]()
+    if nm == 'filtres': return c, p, lisse.bbox(p)       # déjà lissé et centré
     return R['R']['fin'](c, p, ro=RO_PLEIN.get(nm, R['R']['RO']))
 
 if __name__ == '__main__':
