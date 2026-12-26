@@ -175,7 +175,7 @@ public final class BottomEdgeBlurView: UIView {
             screen.flatMap { Self.reach(behind: view, margin: margin, in: $0) } == nil ? 1 : 0
         case .underOwnBar: 0
         }
-        followEdgeStrength(from: strength, to: target, alongside: coordinator) { [weak self] in
+        followEdgeStrength(of: edgeScrollView, from: strength, to: target, alongside: coordinator) { [weak self] in
             self?.strength = $0
         }
     }
