@@ -23,14 +23,38 @@ public struct PostGridPageStatus: Equatable, Sendable {
     public let symbolName: String?
     public let title: String
     public let subtitle: String?
-    /// A button under the words; pressing it calls the page's `onRefresh`.
+    /// A button under the words; pressing it does `action`.
     public let actionTitle: String?
+    public let action: PostGridStatusAction
 
-    public init(symbolName: String?, title: String, subtitle: String? = nil, actionTitle: String? = nil) {
+    public init(
+        symbolName: String?, title: String, subtitle: String? = nil, actionTitle: String? = nil,
+        action: PostGridStatusAction = .retry
+    ) {
         self.symbolName = symbolName
         self.title = title
         self.subtitle = subtitle
         self.actionTitle = actionTitle
+        self.action = action
+    }
+}
+
+/// What a status's button does.
+public enum PostGridStatusAction: Equatable, Sendable {
+    /// Try Again: the page goes back to loading and calls its `onRefresh`.
+    case retry
+    /// The host's own way out of a page with nothing in it (#3115).
+    case press(@MainActor @Sendable () -> Void)
+    /// The same, as a menu: its rows are asked for each time it opens.
+    case menu(@MainActor @Sendable () -> [UIMenuElement])
+
+    /// By kind: two buttons with the same words that do the same kind of
+    /// thing are one button to the page.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        switch (lhs, rhs) {
+        case (.retry, .retry), (.press, .press), (.menu, .menu): true
+        default: false
+        }
     }
 }
 

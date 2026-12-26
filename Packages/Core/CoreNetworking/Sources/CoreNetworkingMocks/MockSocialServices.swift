@@ -972,7 +972,7 @@ public final class MockSocialServices: @unchecked Sendable {
             .filter { $0.profileID == request.profileID }
             .map { (postID: $0.postID, kind: Self.kind(of: $0), createdAtMS: $0.createdAtMS) }
         let seeded = dataset.posts
-            .filter { $0.authorProfileID == request.profileID }
+            .filter { $0.authorProfileID == request.profileID && Self.listsSeeded(of: request.profileID) }
             .map { (postID: $0.postID, kind: Self.kind(forMediaURL: $0.media?.url), createdAtMS: $0.publishedAtMS) }
         // A taken-down post is its author's alone (#447, backend #688).
         let ownListing = readers.contains(request.profileID)

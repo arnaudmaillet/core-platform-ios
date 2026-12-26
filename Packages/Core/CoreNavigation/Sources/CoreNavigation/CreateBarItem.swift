@@ -40,7 +40,9 @@ public final class CreateBarItem {
     public private(set) var isSignIn = false
 
     private let rows: [UIAction]
+    private let openDestination: @MainActor (CreateDestination) -> Void
     private var unfinished: UnfinishedOffer?
+    private let unfinishedObservers = NSHashTable<UnfinishedObserver>.weakObjects()
     private let signInAction: UIAction
 
     /// - Parameters:
@@ -53,6 +55,7 @@ public final class CreateBarItem {
     ) {
         self.destinations = destinations
         rows = Self.actions(destinations, open: open)
+        openDestination = open
         let menu = UIMenu(children: rows)
         // No image on the action: a `UIAction`'s image is re-applied to its
         // item when it fires (R7).
@@ -129,6 +132,7 @@ public final class CreateBarItem {
     public func offer(_ post: UnfinishedOffer?) {
         unfinished = post
         if !isSignIn { item.menu = makeMenu() }
+        unfinishedObservers.allObjects.forEach { $0.onChange() }
     }
 
     static let unfinishedTitle = "Continue your post?"
@@ -166,6 +170,11 @@ public final class CreateBarItem {
         }
     }
 
+    fileprivate final class UnfinishedObserver {
+        let onChange: @MainActor () -> Void
+        init(onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    }
+
     static let createLabel = "Create"
     static let signInLabel = "Sign in"
     /// The "+" the tab wore, over the pink of its own bubble.
@@ -179,4 +188,36 @@ public final class CreateBarItem {
     /// listed with the inbox's ✎ in `dev/symbols/family/ROLES.md`. The next
     /// role pass leaves it so.
     static let signInSymbol = AppSymbol.login.shape(role: .control)
+}
+
+// MARK: - The same way in, from another screen (#3115)
+
+/// The "+" of the map's top bar, for a screen that offers it too: the empty
+/// profile's Create. One menu, whose rows open the same screens behind the
+/// same gate; no second list of ways to post.
+@MainActor
+public protocol CreateEntry: AnyObject {
+    /// The menu's rows as the "+" shows them now.
+    var createRows: [UIMenuElement] { get }
+    /// Opens one destination, as its row does.
+    func open(_ destination: CreateDestination)
+    /// Takes up the post left unfinished (#3106); nil with none.
+    var continueUnfinished: (@MainActor () -> Void)? { get }
+    /// Calls back when `continueUnfinished` comes or goes, for as long as
+    /// what is returned is kept.
+    func observeUnfinished(_ onChange: @escaping @MainActor () -> Void) -> AnyObject
+}
+
+extension CreateBarItem: CreateEntry {
+    public var createRows: [UIMenuElement] { makeMenu().children }
+
+    public func open(_ destination: CreateDestination) { openDestination(destination) }
+
+    public var continueUnfinished: (@MainActor () -> Void)? { unfinished?.resume }
+
+    public func observeUnfinished(_ onChange: @escaping @MainActor () -> Void) -> AnyObject {
+        let observer = UnfinishedObserver(onChange: onChange)
+        unfinishedObservers.add(observer)
+        return observer
+    }
 }

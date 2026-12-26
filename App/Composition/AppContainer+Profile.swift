@@ -214,7 +214,9 @@ extension AppContainer {
             viewerEvents: viewerEvents,
             // The gallery menus' notifications row (#2715).
             commentFollows: postCommentFollows,
-            makeOutgoingPosts: { [unowned self] in self.uploadFeature.makeOutgoingPostsCard() }
+            makeOutgoingPosts: { [unowned self] in self.uploadFeature.makeOutgoingPostsCard() },
+            // The map's "+", which the shell holds.
+            createEntry: { [unowned self] in self.routeResolver.navigator?.createEntry }
         ))
     }
 }

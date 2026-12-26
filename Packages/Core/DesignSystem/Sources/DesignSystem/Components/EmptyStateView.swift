@@ -128,6 +128,7 @@ public final class EmptyStateView: UIView {
         title: String,
         subtitle: String? = nil,
         actionTitle: String? = nil,
+        actionMenu: UIMenu? = nil,
         actionHandler: (() -> Void)? = nil
     ) {
         configure(
@@ -135,6 +136,7 @@ public final class EmptyStateView: UIView {
             title: title,
             subtitle: subtitle,
             actionTitle: actionTitle,
+            actionMenu: actionMenu,
             actionHandler: actionHandler
         )
     }
@@ -148,11 +150,15 @@ public final class EmptyStateView: UIView {
     }
 
     /// The image-taking form, for a caller whose glyph is not an SF Symbol.
+    ///
+    /// `actionMenu` makes the action a menu's button: a tap opens it, in
+    /// place of `actionHandler` (the profile's first post, #3115).
     public func configure(
         image: UIImage?,
         title: String,
         subtitle: String? = nil,
         actionTitle: String? = nil,
+        actionMenu: UIMenu? = nil,
         actionHandler: (() -> Void)? = nil
     ) {
         icon.image = image
@@ -167,10 +173,12 @@ public final class EmptyStateView: UIView {
         // block.
         subtitleLabel.isHidden = subtitle?.isEmpty ?? true
 
-        // The handler is what makes the button real. A title with nothing
-        // behind it would be an offer the view cannot keep.
+        // The handler, or the menu, is what makes the button real. A title
+        // with nothing behind it would be an offer the view cannot keep.
         self.actionHandler = actionHandler
-        let showsAction = actionTitle?.isEmpty == false && actionHandler != nil
+        actionButton.menu = actionMenu
+        actionButton.showsMenuAsPrimaryAction = actionMenu != nil
+        let showsAction = actionTitle?.isEmpty == false && (actionHandler != nil || actionMenu != nil)
         actionButton.isHidden = !showsAction
         actionButton.configuration?.title = showsAction ? actionTitle : nil
         setActionBusy(false)
@@ -181,6 +189,10 @@ public final class EmptyStateView: UIView {
     #if DEBUG
     /// The title shown — what a test reads.
     public var debugTitle: String? { titleLabel.isHidden ? nil : titleLabel.text }
+    /// The action as it shows, nil with none.
+    public var debugActionTitle: String? { actionButton.isHidden ? nil : actionButton.configuration?.title }
+    /// The menu a tap on the action opens, nil when it runs its handler.
+    public var debugActionMenu: UIMenu? { actionButton.showsMenuAsPrimaryAction ? actionButton.menu : nil }
     /// Taps the action, as a finger would.
     public func debugTapAction() { actionHandler?() }
     #endif

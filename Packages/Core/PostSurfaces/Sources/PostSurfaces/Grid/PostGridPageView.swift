@@ -1091,10 +1091,8 @@ final public class PostGridPageView: UIView {
         // insets, so an empty state hung inside one drifts down as chrome is
         // added above it. The page's own bounds do not move.
         //
-        // Not user-interactive, so a pull-to-refresh started on top of the
-        // message still reaches the scroll view underneath — the empty state is
-        // exactly where someone reaches to pull.
-        emptyState.isUserInteractionEnabled = false
+        // It takes no touch but its action's (`EmptyStateView.hitTest`), so a pull-to-refresh started on top of the
+        // message still reaches the scroll view underneath — the empty state is exactly where someone reaches to pull.
         emptyState.isHidden = true
         emptyState.pin(to: self)
     }
@@ -1193,6 +1191,7 @@ final public class PostGridPageView: UIView {
         let wasAtTop = collectionView.contentOffset.y <= top + 1
         leadHeight = height
         DiscoverListLayout.setLeadHeight(height, on: layout)
+        settleHostedStatus()
         // The first row's hairline under the shelf comes and goes with it.
         refreshRowSeparators()
         guard wasAtTop else { return }
@@ -1362,13 +1361,12 @@ final public class PostGridPageView: UIView {
         ])
     }
 
-    /// Puts the status where the first row would be: centred in the room
-    /// between the header and the chrome at the foot, riding the offset
-    /// (`HostedStatusPlacement`, the profile's rule).
+    /// Puts the status where the first row would be, under the lead (#3115): centred in the room down to the
+    /// chrome at the foot, riding the offset (`HostedStatusPlacement`, the profile's rule).
     private func positionHostedStatus() {
         guard let hostedTopInset, let hostedStatusCentre, !emptyState.isHidden else { return }
         let centre = HostedStatusPlacement.centreY(
-            visibleTop: hostedTopInset, visibleBottom: bounds.height - hostedBottomInset,
+            visibleTop: hostedTopInset + leadHeight, visibleBottom: bounds.height - hostedBottomInset,
             blockHeight: hostedStatusHeight
         )
         hostedStatusCentre.constant = centre - verticalOffset
@@ -1405,19 +1403,19 @@ final public class PostGridPageView: UIView {
     private var offeredTravel: CGFloat {
         guard let hostedTopInset, !emptyState.isHidden else { return minimumScrollTravel }
         let roomBottom = bounds.height - hostedBottomInset
-        return max(minimumScrollTravel, hostedTopInset + hostedStatusHeight - roomBottom)
+        return max(minimumScrollTravel, hostedTopInset + leadHeight + hostedStatusHeight - roomBottom)
     }
 
     /// Shows a status in place of the posts — a host's own words (a private
     /// profile, a tab's empty copy) as well as the page's.
     func showStatus(
         symbolName: String?, title: String, subtitle: String? = nil,
-        actionTitle: String? = nil, action: (() -> Void)? = nil
+        actionTitle: String? = nil, menu: UIMenu? = nil, action: (() -> Void)? = nil
     ) {
         statusRevision += 1
         emptyState.configure(
             symbolName: symbolName, title: title, subtitle: subtitle,
-            actionTitle: actionTitle, actionHandler: action
+            actionTitle: actionTitle, actionMenu: menu, actionHandler: action
         )
         emptyState.isHidden = false
         leaveGroups()
@@ -3137,6 +3135,7 @@ final public class PostGridPageView: UIView {
     var debugBonesVisible: Bool { showsSkeleton }
     /// The status block's frame while it shows, nil otherwise.
     var debugStatusFrame: CGRect? { emptyState.isHidden ? nil : emptyState.frame }
+    var debugStatus: EmptyStateView? { emptyState.isHidden ? nil : emptyState }
     /// The travel a hosted page offers now — see `offeredTravel`.
     var debugOfferedTravel: CGFloat { offeredTravel }
     #endif

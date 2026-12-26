@@ -63,6 +63,9 @@ final class ProfilePostOpening {
         // draws the live count, the caption its author just edited (#3109) and
         // what moderation imposes on the author's own post (#3112).
         gallery.grid.staking = host.staking
+        if host.tabs[host.galleryPager.activePageIndex] == .format(.activity) {
+            gallery.firstPost = { [weak host] in host?.galleryPager.firstPostStatus(for: .format(.media)) }
+        }
         gallery.loadViewIfNeeded()
         gallery.render(host.lastGallerySnapshot?.media ?? .loading)
         gallery.onOpen = { [weak self, weak gallery] post, stream, showingComments in

@@ -66,5 +66,14 @@ struct OutgoingPostsPlacementTests {
         window.layoutIfNeeded()
 
         #expect(card.isDescendant(of: page), "a first post goes out with nothing to say so")
+
+        // The page's words stand under the card, never over it (#3115): a
+        // card of several rows had them drawn across it.
+        page.setHostedInsets(top: 380, bottom: 90)
+        card.wanted = 200
+        window.layoutIfNeeded()
+        let words = try #require(page.debugStatusFrame)
+        let cardBottom = card.convert(card.bounds, to: page).maxY
+        #expect(words.minY >= cardBottom - 0.5, "the words start at \(words.minY), over the card's \(cardBottom)")
     }
 }
