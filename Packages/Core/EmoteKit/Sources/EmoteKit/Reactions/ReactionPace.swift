@@ -1,4 +1,5 @@
 import CoreGraphics
+import DesignSystem
 import Foundation
 
 /// THE ONE PACE OF THE REACTION PREVIEW (#3088, the owner 2026-12-22: « un
@@ -7,11 +8,10 @@ import Foundation
 /// backdrop — opening and closing, on one critically damped spring at the
 /// app's sheet pace.
 ///
-/// ⚠️ THE NUMBERS ARE `SheetPace`'S (DesignSystem, #3018, PR #3023): open
-/// 0.2 s, close 0.16 s, the page's interface over the first 30 % of an
-/// opening and the last 30 % of a close. That pull request has not landed;
-/// once it has, `open`, `close` and `interfaceSpan` read it, and nothing
-/// else here changes. Keep them in this one place.
+/// ⚠️ THE NUMBERS ARE A SURFACE'S (`MotionPace`, #3140), the sheets' own:
+/// open 0.2 s, close 0.16 s. What is the preview's alone is `interfaceSpan`:
+/// the page's interface over the first 30 % of an opening and the last 30 %
+/// of a close.
 ///
 /// - **One spring, no bounce**, its response set so it is 99 % of the way at
 ///   the leg's duration (`response(for:)`): off its mark at once, 84 % at
@@ -22,19 +22,16 @@ import Foundation
 ///   it, or a release carrying its speed, keeps every part in step.
 public enum ReactionPace {
     /// From the press to rest.
-    public static let open: TimeInterval = 0.2
+    public static let open: TimeInterval = MotionPace.duration(of: .surface, .arriving)
     /// From the release (or the tap) to home.
-    public static let close: TimeInterval = 0.16
+    public static let close: TimeInterval = MotionPace.duration(of: .surface, .leaving)
     /// The share of the way over which the page's interface fades.
     public static let interfaceSpan: CGFloat = 0.3
-
-    /// A critically damped spring is 99 % of the way at a phase of 6.64.
-    static let settledPhase: Double = 6.638
 
     /// The spring's response (Core Animation's perceptual duration) that
     /// brings it 99 % of the way in `duration`.
     public static func response(for duration: TimeInterval) -> TimeInterval {
-        duration * 2 * Double.pi / settledPhase
+        MotionPace.springDuration(settlingIn: duration)
     }
 
     public static var openResponse: TimeInterval { response(for: open) }

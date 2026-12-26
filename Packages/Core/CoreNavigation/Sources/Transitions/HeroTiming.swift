@@ -1,3 +1,4 @@
+import DesignSystem
 import LaunchArguments
 import UIKit
 
@@ -60,10 +61,13 @@ enum HeroTiming {
         var duration: TimeInterval { self == .open ? HeroTiming.duration : HeroTiming.closeDuration }
     }
 
-    /// The duration of a leg onto the page: Instagram's open, about 0.3 s.
+    /// The duration of a leg onto the page: Instagram's open, about 0.3 s. It
+    /// looks arrived at a flight's pace (`MotionPace`, 0.22 s): what is left of
+    /// `standardCurve` then moves under a few points.
     static let standardDuration: TimeInterval = 0.3
-    /// The duration of a leg onto its source, any bounce included (#3130).
-    static let standardCloseDuration: TimeInterval = 0.22
+    /// The duration of a leg onto its source, any bounce included (#3130):
+    /// a flight's pace (`MotionPace`, #3140).
+    static let standardCloseDuration: TimeInterval = MotionPace.duration(of: .flight, .leaving)
     /// The curve of a leg from rest, as cubic control points: a quick start
     /// off the mark and a long ease into place.
     static let standardCurve = (CGPoint(x: 0.2, y: 0.5), CGPoint(x: 0.2, y: 1))

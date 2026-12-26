@@ -62,12 +62,12 @@ public enum SheetPace {
     }
 
     /// How long `leg` takes, from its first moving frame to rest (≤ 12
-    /// frames at 60 fps open, ≤ 10 closed: the owner's targets).
+    /// frames at 60 fps open, ≤ 10 closed: the owner's targets): a surface's
+    /// pace (`MotionPace`, #3140).
     public static func duration(of leg: Leg) -> TimeInterval {
         switch leg {
-        case .open: 0.2
-        case .close: 0.16
-        case .detent: 0.2
+        case .open, .detent: MotionPace.duration(of: .surface, .arriving)
+        case .close: MotionPace.duration(of: .surface, .leaving)
         }
     }
 

@@ -67,8 +67,8 @@ public enum TabSwitchMotion {
         return UISpringTimingParameters(dampingRatio: 1, initialVelocity: CGVector(dx: initial, dy: 0))
     }
 
-    /// The settle's duration.
+    /// The settle's duration. Under Reduce Motion, a surface's (`MotionPace`).
     public static func settleDuration(reducesMotion: Bool) -> TimeInterval {
-        reducesMotion ? 0.2 : 0.38
+        reducesMotion ? MotionPace.duration(of: .surface, .arriving) : 0.38
     }
 }
