@@ -349,9 +349,14 @@ final class AppContainer {
         ]
         viewerTransitionsTask = Task {
             for await state in await viewer.transitions() {
-                for cache in scoped {
-                    await cache.viewerDidChange(state)
+                // At once, not one after the other: each waits for its actor,
+                // and the announcement for the slowest only (#2881).
+                await withTaskGroup(of: Void.self) { group in
+                    for cache in scoped { group.addTask { await cache.viewerDidChange(state) } }
                 }
+                // The device store wipes what is not the viewer's who is here
+                // (`LocalStore.removeAll(reason:)`), so it must know them.
+                settleStorageScope(for: await viewer.current())
                 events.publishViewerChange()
             }
         }
@@ -376,6 +381,21 @@ final class AppContainer {
         }
         observeStorageScope()
         restoreEntitiesFromDevice()
+    }
+
+    /// The scope at whoever `viewer` is, their profile included. The coordinator
+    /// (the account) and `observeStorageScope` (the profile) bring it there on
+    /// their own, each in its own time: nothing changes for the one that comes
+    /// second.
+    private func settleStorageScope(for viewer: ViewerState) {
+        switch viewer {
+        case .guest:
+            enterStorageScope(for: .unauthenticated)
+        case .member(let account, let profile):
+            enterStorageScope(for: .authenticated(account))
+            guard let profile else { return }
+            viewerStorageBinding.profileResolved(account: account.rawValue, profile: profile.rawValue)
+        }
     }
 
     /// Rebuilds the app's posts from the device store (#896) once per

@@ -788,6 +788,18 @@ public final class LocalStore: ManagedCache {
         }
     }
 
+    /// ⚠️ THE ANNOUNCEMENT OF A VIEWER CHANGE SPARES THE ARRIVING VIEWER'S OWN
+    /// ROWS (#2881). It comes once every per-viewer repository has reset, so a
+    /// screen may have read and stored for them already. Rows are only ever
+    /// one person's (`admitWrite` wipes the previous one's first): held by
+    /// whoever is here now, there is nothing of anyone else's to wipe. Anyone
+    /// else's, or nobody known here: the full wipe.
+    public func removeAll(reason: CacheEvictionReason) {
+        if reason == .viewerChanged, let current = viewer(),
+           let owner = state.withLock({ $0.owner }), owner.isSamePerson(as: current) { return }
+        removeAll()
+    }
+
     /// Moves the write-ahead log into the file and empties it (when the app
     /// goes to the background). Skipped, not waited for, while a read runs.
     public func flush() {

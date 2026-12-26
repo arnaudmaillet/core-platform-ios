@@ -36,6 +36,7 @@ final class LocalStoreBudgetTests {
         #expect(store.limits.bytes == CacheBytes.gigabyte / 2 / 9)
         #expect(coordinator.usage().usage(of: "localStore", medium: .disk)?.bytes == store.usage.bytes)
 
+        viewer.viewer = bob
         coordinator.trim(.viewerChanged)
         #expect(store.list("forYou") == nil, "nothing readable from the moment the signal lands")
         store.waitForPendingWrites()

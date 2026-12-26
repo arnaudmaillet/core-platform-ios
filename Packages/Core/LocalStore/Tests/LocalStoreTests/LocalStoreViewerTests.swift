@@ -113,6 +113,44 @@ final class LocalStoreViewerTests {
         #expect(store.usage.bytes == 0)
     }
 
+    /// #2881: the announcement of a change can come after the arriving viewer
+    /// has read. What was read for them is theirs, and stays.
+    @Test func aLateAnnouncementKeepsWhatTheArrivingViewerRead() throws {
+        let store = try storeWithAlicesFeed()
+        viewer.viewer = bob
+        #expect(try store.replaceList("forYou", with: page(["b1"], cursor: nil), as: bob))
+
+        store.removeAll(reason: .viewerChanged)
+        store.waitForPendingWrites()
+
+        #expect(ids(store.list("forYou")) == ["b1"])
+        #expect(try store.rowCount("entity") == 1, "nothing of Alice's is left")
+    }
+
+    /// The same announcement with the previous viewer's rows still there.
+    @Test(arguments: [bob, aliceSecondProfile, LocalStoreViewer.guest])
+    func theAnnouncementWipesAnyoneElsesRows(arriving: LocalStoreViewer) throws {
+        let store = try storeWithAlicesFeed()
+        viewer.viewer = arriving
+        store.removeAll(reason: .viewerChanged)
+        try expectWiped(store)
+    }
+
+    /// Nobody known yet owns nothing: fail-safe, the rows go.
+    @Test func theAnnouncementWipesWhenNobodyIsKnown() throws {
+        let store = try storeWithAlicesFeed()
+        viewer.viewer = nil
+        store.removeAll(reason: .viewerChanged)
+        try expectWiped(store)
+    }
+
+    /// Settings → Storage → Clear empties the store for the person here too.
+    @Test func aClearWipesTheViewersOwnRows() throws {
+        let store = try storeWithAlicesFeed()
+        store.removeAll(reason: .clear)
+        try expectWiped(store)
+    }
+
     @Test func aWriteAfterTheWipeIsKept() throws {
         let store = try storeWithAlicesFeed()
         store.removeAll()
