@@ -22,7 +22,7 @@ struct FileSizeGuardTests {
     /// `wc -l` counts them). A file's number may only go down.
     static let baseline: [String: Int] = [
         "Packages/Core/CoreNavigation/Sources/Transitions/ZoomAnimator.swift": 1633,
-        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1261,
+        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1260,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockEngagementServices.swift": 1114,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialDataset.swift": 1166,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialServices.swift": 1327,
