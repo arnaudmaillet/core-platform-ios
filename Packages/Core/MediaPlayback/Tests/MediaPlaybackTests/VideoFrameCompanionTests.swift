@@ -86,7 +86,11 @@ struct VideoFrameCompanionTests {
     @MainActor
     private final class Recorder: VideoFrameCompanion {
         weak var surface: VideoRenderView?
-        var wantsFramesAhead = true
+        var asks = true
+        /// As the blurred band asks (`LiveMediaBackdrop`): only of a surface
+        /// that has a frame since its last flush.
+        var needsAFrameFirst = false
+        var wantsFramesAhead: Bool { asks && (!needsAFrameFirst || surface?.hasFrame == true) }
         var prepared: [VideoFrameID: (buffer: CVPixelBuffer, at: CFTimeInterval)] = [:]
         var presented: [VideoFrameID] = []
         /// Presents whose frame was not what the surface was just given.
@@ -182,6 +186,44 @@ struct VideoFrameCompanionTests {
         #expect(recorder.mismatches.isEmpty, "\(recorder.mismatches.prefix(5))")
     }
 
+    /// ⚠️ A JUMP ON A PLAYING CLIP (#3193): paused, sought, started again as
+    /// the seek settles, which drops the surface's frame count. The frame it
+    /// lands on stands still for up to 150 ms; the band stayed on the old
+    /// scene all that time, told only of the frame after.
+    @Test func theFrameAJumpLandsOnReachesTheCompanion() async throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        window.isHidden = false
+        let controller = VideoPlaybackController(source: Passthrough(), poolSize: 1, capacity: 1)
+        let surface = VideoRenderView()
+        surface.frame = window.bounds
+        window.addSubview(surface)
+        let recorder = Recorder()
+        recorder.surface = surface
+        recorder.needsAFrameFirst = true
+        surface.frameCompanion = recorder
+        defer { controller.stop(surface) }
+        await controller.play(try await clip(), in: surface)
+        try await waitFor { recorder.presented.count >= 5 && controller.playhead(in: surface) != nil }
+        try #require(recorder.presented.count >= 5, "guard: the clip never played")
+
+        for fraction in [0.7, 0.2, 0.6] {
+            controller.setPaused(true, in: surface)
+            controller.seek(toFraction: fraction, in: surface, toleranceSeconds: 0)
+            var toldBefore: Int?
+            controller.whenSeeksSettle(in: surface) {
+                controller.setPaused(false, in: surface)
+                toldBefore = recorder.presented.count
+            }
+            try await waitFor { toldBefore != nil && surface.enqueuedFrameCount >= 5 }
+            // The count starts again at the resume: every frame in it was told.
+            let shown = surface.enqueuedFrameCount
+            let told = recorder.presented.count - (toldBefore ?? 0)
+            #expect(shown >= 5, "guard: the clip did not start again")
+            #expect(told == shown, "after the jump to \(fraction): \(shown) frames shown, \(told) told")
+        }
+        #expect(recorder.mismatches.isEmpty, "\(recorder.mismatches.prefix(5))")
+    }
+
     /// A companion that stops asking costs the surface nothing: frames go on
     /// being drawn, just in time, and none is prepared any more.
     @Test func aCompanionThatStopsAskingLeavesTheSurfacePlaying() async throws {
@@ -198,7 +240,7 @@ struct VideoFrameCompanionTests {
         await controller.play(try await clip(), in: surface)
         try await waitFor { recorder.presented.count >= 5 }
 
-        recorder.wantsFramesAhead = false
+        recorder.asks = false
         try await Task.sleep(for: .milliseconds(100))
         let presented = recorder.presented.count
         let prepared = recorder.prepareCount
