@@ -177,13 +177,17 @@ struct VoiceCommentRowTests {
     /// Voices alone ride the band as "🎙 12″" — each its own comment, even
     /// two of one length.
     @Test func voicesAloneRideTheBand() {
-        let entries = (0..<6).map { Self.entry("v\($0)", body: "", attachment: .voice(Self.voice)) }
+        let entries = (0..<CommentTickerBuilder.minTickerCount).map {
+            Self.entry("v\($0)", body: "", attachment: .voice(Self.voice))
+        }
         let band = CommentTickerBuilder().build(entries, postID: PostID("p"))
-        #expect(band.count == 6, "\(band.map(\.text))")
+        #expect(band.count == CommentTickerBuilder.minTickerCount, "\(band.map(\.text))")
         #expect(band.allSatisfy { $0.text == "🎙 12\u{2033}" })
         // Words dedupe as before.
-        let words = (0..<6).map { Self.entry("w\($0)", body: "GG", attachment: .voice(Self.voice)) }
-        #expect(CommentTickerBuilder().build(words, postID: PostID("p")).isEmpty, "six GGs are one reaction")
+        let words = (0..<CommentTickerBuilder.minTickerCount).map {
+            Self.entry("w\($0)", body: "GG", attachment: .voice(Self.voice))
+        }
+        #expect(CommentTickerBuilder().build(words, postID: PostID("p")).isEmpty, "the same words are one reaction")
     }
 
     /// The subtitle zone, with no band on screen: every comment in one line,

@@ -306,7 +306,7 @@ public final class MockCommentService: @unchecked Sendable {
 
     /// Deliberately the short end of the reaction bank: one grapheme, a bare
     /// emoji run, and a two-letter token. Three is under the band's gate of
-    /// six, which is what routes them to the zone.
+    /// twelve, which is what routes them to the zone.
     private static let reactionOnlySparseBank: [String] = ["W", "🔥🔥", "GG"]
 
     /// Micro-reaction bodies for the dense seed — the ticker is a reaction

@@ -31,6 +31,13 @@ struct CommentTickerBuilderTests {
         #expect(dense.count == CommentTickerBuilder.minTickerCount)
     }
 
+    /// Twelve (#3194): fewer would come back in under ~10 s at the band's
+    /// speed, and the page shows its comments one at a time instead.
+    @Test func theBandNeedsTwelveReactions() {
+        #expect(builder.build(shortEntries(11), postID: PostID("post-1")).isEmpty)
+        #expect(builder.build(shortEntries(12), postID: PostID("post-1")).count == 12)
+    }
+
     /// The author's initials ride into the model too (#1308): the bubble's
     /// disc has something to say when there is no picture.
     @Test func carriesTheAuthorsInitialsIntoTheModel() {
@@ -63,8 +70,8 @@ struct CommentTickerBuilderTests {
     }
 
     @Test func gateCountsOnlyQualifyingComments() {
-        // 5 short + 4 disqualified: the gate must see 5, not 9.
-        let entries = shortEntries(5) + [
+        // One short of the gate + 4 disqualified, which it must not count.
+        let entries = shortEntries(CommentTickerBuilder.minTickerCount - 1) + [
             entry("long", String(repeating: "x", count: CommentTickerBuilder.maxCharacterCount + 1)),
             entry("multiline", "two\nlines"),
             entry("dupe", "Nice one 0"),
@@ -74,7 +81,7 @@ struct CommentTickerBuilderTests {
     }
 
     @Test func filtersLongMultilineDuplicateAndBlankBodies() {
-        let entries = shortEntries(6) + [
+        let entries = shortEntries(CommentTickerBuilder.minTickerCount) + [
             entry("long", String(repeating: "x", count: 200)),
             entry("multiline", "first\nsecond"),
             entry("dupe-case", "NICE ONE 0"), // case-insensitive duplicate
@@ -82,7 +89,7 @@ struct CommentTickerBuilderTests {
         ]
         let queue = builder.build(entries, postID: PostID("post-1"))
         let ids = Set(queue.map(\.id))
-        #expect(queue.count == 6)
+        #expect(queue.count == CommentTickerBuilder.minTickerCount)
         #expect(ids.isDisjoint(with: ["long", "multiline", "dupe-case", "blank"]))
     }
 
@@ -90,14 +97,14 @@ struct CommentTickerBuilderTests {
         // Raw body exceeds the threshold only through padding; it qualifies
         // and the queue carries the trimmed text.
         let padded = "  " + String(repeating: "y", count: CommentTickerBuilder.maxCharacterCount) + "   "
-        let entries = shortEntries(5) + [entry("padded", padded)]
+        let entries = shortEntries(CommentTickerBuilder.minTickerCount - 1) + [entry("padded", padded)]
         let queue = builder.build(entries, postID: PostID("post-1"))
-        #expect(queue.count == 6)
+        #expect(queue.count == CommentTickerBuilder.minTickerCount)
         #expect(queue.first { $0.id == "padded" }?.text == String(repeating: "y", count: CommentTickerBuilder.maxCharacterCount))
     }
 
     @Test func emojiRelaxesTheWordCapButPlainPhrasesAreRejected() {
-        let entries = shortEntries(5) + [
+        let entries = shortEntries(CommentTickerBuilder.minTickerCount - 1) + [
             entry("emoji-run", "🔥🔥🔥"),
             entry("emoji-phrase", "so good 😭 fr fr"), // >3 words, emoji-borne → rides
             entry("vs16-emoji", "love this ❤️"), // text-default scalar forced emoji (U+FE0F)
