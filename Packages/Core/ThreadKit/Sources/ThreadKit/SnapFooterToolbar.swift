@@ -70,7 +70,7 @@ public enum SnapFooterToolbar {
     }
 
     public static func saveImage(saved: Bool) -> UIImage? {
-        SaveStar.image(saved: saved)
+        BarItems.glyph(SaveStar.image(saved: saved))
     }
 
     /// ⚠️ Drawn without an action — `PostComposer` takes no parent, so there
@@ -78,7 +78,7 @@ public enum SnapFooterToolbar {
     /// stock item with no target does nothing when tapped.
     public static func makeRepostItem() -> UIBarButtonItem {
         let item = UIBarButtonItem(
-            image: UIImage.symbol(named: PostActionSymbol.repost), style: .plain, target: nil, action: nil
+            image: BarItems.glyph(UIImage.symbol(named: PostActionSymbol.repost)), style: .plain, target: nil, action: nil
         )
         item.identifier = ID.repost
         item.accessibilityLabel = "Repost"

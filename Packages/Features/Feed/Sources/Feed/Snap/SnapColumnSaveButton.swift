@@ -30,7 +30,6 @@ final class SnapColumnSaveButton: UIButton {
         super.init(frame: frame)
         var face = UIButton.Configuration.plain()
         face.baseForegroundColor = .label
-        face.contentInsets = .zero
         configuration = face
         accessibilityIdentifier = SnapFooterToolbar.ID.save
         maximumContentSizeCategory = .large
@@ -51,7 +50,7 @@ final class SnapColumnSaveButton: UIButton {
     }
 
     private func applyFace() {
-        configuration?.image = SaveStar.image(saved: isSaved, overMedia: isOverMedia, Self.glyphConfiguration)
+        configuration?.setGlyphAlone(SaveStar.image(saved: isSaved, overMedia: isOverMedia, Self.glyphConfiguration))
         // "Save" and "Saved" are different offers, as on the toolbar's star.
         accessibilityLabel = isSaved ? "Saved" : "Save"
         largeContentTitle = accessibilityLabel

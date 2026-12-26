@@ -880,8 +880,8 @@ final class SnapRailBoostButton: StakeMenuButton {
         let stakedHeart = spentTotal > 0 && !showsReturn
         face.symbolContentTransition = stakedHeart ? nil : UISymbolContentTransition(.replace)
         if showsReturn {
-            face.image = UIImage.symbol(named: "core.chevron.down", configuration: SnapActionColumn.heartConfiguration)?
-                .withRenderingMode(.alwaysTemplate)
+            face.setGlyphAlone(AppSymbol.chevronDown.image(SnapActionColumn.heartConfiguration), insets: face.contentInsets)
+            face.image = face.image?.withRenderingMode(.alwaysTemplate)
         }
         configuration = face
         applyAccessibility()

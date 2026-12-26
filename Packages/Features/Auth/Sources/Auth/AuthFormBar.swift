@@ -15,7 +15,9 @@ enum AuthFormBar {
     static let closeIdentifier = "auth.form.close"
 
     static func makeHelpItem(identifier: String = helpIdentifier, action: @escaping () -> Void) -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: AppSymbol.help.image(role: .control), primaryAction: UIAction { _ in action() })
+        let item = UIBarButtonItem(
+            image: BarItems.glyph(AppSymbol.help.image(role: .control)), primaryAction: UIAction { _ in action() }
+        )
         item.identifier = identifier
         item.accessibilityIdentifier = identifier
         item.accessibilityLabel = "Help"
@@ -25,7 +27,9 @@ enum AuthFormBar {
     static func makeCloseItem(identifier: String = closeIdentifier, action: @escaping () -> Void) -> UIBarButtonItem {
         // The owner's ✕ (#2958), an image item: the system's `.close` draws
         // the SF Symbol.
-        let item = UIBarButtonItem(image: AppSymbol.closeMark.image(role: .control), primaryAction: UIAction { _ in action() })
+        let item = UIBarButtonItem(
+            image: BarItems.glyph(AppSymbol.closeMark.image(role: .control)), primaryAction: UIAction { _ in action() }
+        )
         item.identifier = identifier
         item.accessibilityIdentifier = identifier
         item.accessibilityLabel = "Close"

@@ -119,9 +119,9 @@ public final class PullRingGlyphView: UIView {
         let side = diameter
         disc.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         disc.center = CGPoint(x: bounds.midX, y: bounds.midY)
-        restingGlyph.frame = disc.bounds
+        restingGlyph.centreAlone(in: disc.bounds)
         armedContent.frame = disc.bounds
-        armedGlyph.frame = armedContent.bounds
+        armedGlyph.centreAlone(in: armedContent.bounds)
         // The flood: a circle from the glyph's centre, as wide as the disc —
         // or, flooding a region too, as wide as the REGION's flood, so the
         // two circles are one at every frame and the glyph inverts exactly

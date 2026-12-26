@@ -43,15 +43,24 @@ public enum BarItems {
     public static func icon(
         id: String, image: UIImage?, label: String, action: @escaping () -> Void
     ) -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: image, primaryAction: UIAction { _ in action() })
+        let item = UIBarButtonItem(image: glyph(image), primaryAction: UIAction { _ in action() })
         item.identifier = id
         item.accessibilityLabel = label
         return item
     }
 
+    /// A glyph as an icon item wears it: centred for the eye in the bar's
+    /// bubble (`OpticalCentre`, #3165). `icon(…)` applies it; a glyph set on
+    /// an item later (a toggle, a bell) goes through here too, or it would
+    /// jump.
+    public static func glyph(_ image: UIImage?) -> UIImage? { image?.standingAlone(drawnAt: symbolConfiguration) }
+
+    /// The size a bar draws a symbol item at, whatever the image's own.
+    public static let symbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body, scale: .large)
+
     /// An icon-only control opening `menu` (R1).
     public static func icon(id: String, image: UIImage?, label: String, menu: UIMenu) -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: image, menu: menu)
+        let item = UIBarButtonItem(image: glyph(image), menu: menu)
         item.identifier = id
         item.accessibilityLabel = label
         return item

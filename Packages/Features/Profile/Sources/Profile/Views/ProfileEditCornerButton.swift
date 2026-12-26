@@ -33,7 +33,7 @@ final class ProfileEditCornerButton: UIButton {
         super.didMoveToWindow()
         guard window != nil, configuration == nil else { return }
         var glass = UIButton.Configuration.glass()
-        glass.image = AppSymbol.edit.image(role: .control)
+        glass.setGlyphAlone(AppSymbol.edit.image(role: .control), insets: glass.contentInsets)
         glass.baseForegroundColor = .label
         glass.cornerStyle = .capsule
         configuration = glass

@@ -1293,12 +1293,12 @@ final class PinCardView: UIView {
     /// `chromeView`, above it), so where the two meet the badge simply covers
     /// the lock's corner.
     ///
-    /// The symbol's image is centred on its ink (measured off the rendered
-    /// card: `MapMarkerDressTests.theLocksPixelsAreCentredInTheSquare`), so
-    /// centring the view is centring the padlock.
+    /// The padlock, heavy at its foot, stands a little over the centre
+    /// (`OpticalCentre`; measured: `theLocksPixelsAreCentredInTheSquare`).
     private func layoutLockGlyph() {
         lockGlyph.bounds = CGRect(origin: .zero, size: lockGlyph.image?.size ?? .zero)
-        lockGlyph.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let move = OpticalCentre.offset(for: lockGlyph.image)
+        lockGlyph.center = CGPoint(x: bounds.midX + move.horizontal, y: bounds.midY + move.vertical)
     }
 
     /// The ring takes the card's shape.

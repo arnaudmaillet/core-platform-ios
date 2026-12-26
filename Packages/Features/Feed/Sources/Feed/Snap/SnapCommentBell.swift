@@ -35,7 +35,7 @@ final class SnapCommentBell {
         // The action carries no image: an action's image is re-applied to
         // its item when it fires (`BarItems.icon`'s note).
         let item = UIBarButtonItem(
-            title: nil, image: AppSymbol.bell.image(),
+            title: nil, image: BarItems.glyph(AppSymbol.bell.image()),
             primaryAction: UIAction { [weak self] _ in self?.toggle() }, menu: nil
         )
         item.identifier = Self.itemID
@@ -79,7 +79,7 @@ final class SnapCommentBell {
     /// replaced in place with a bounce, its glass kept.
     private func applyLook(animated: Bool) {
         let on = isOn
-        let image = PostCommentNotifications.symbol(isOn: on).image()
+        let image = BarItems.glyph(PostCommentNotifications.symbol(isOn: on).image())
         if animated, let image {
             item.setSymbolImage(image, contentTransition: .replace)
             item.addSymbolEffect(.bounce)

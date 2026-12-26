@@ -77,7 +77,7 @@ final class NotificationsBell {
     }
 
     /// The size a navigation bar draws a symbol item at.
-    static let barSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body, scale: .large)
+    static let barSymbolConfiguration = BarItems.symbolConfiguration
 
     /// The bell glyph for an unread state. When unread, a palette `core.bell.badge`
     /// (badge in the accent pink, as the tab bar's badges — #1197 — bell in
@@ -89,7 +89,7 @@ final class NotificationsBell {
     /// system red whatever `counter` said. So the badged bell is drawn into a
     /// bitmap, for `traits` (see `baked`).
     static func image(unread: Bool, traits: UITraitCollection) -> UIImage? {
-        guard unread else { return AppSymbol.bell.image() }
+        guard unread else { return BarItems.glyph(AppSymbol.bell.image()) }
         // The owner's bell (#2457). `core.bell.badge`'s first layer is the
         // BADGE, its second the bell, as the system's `bell.badge`.
         // ⚠️ AT THE BAR'S SIZE (#1191): a bitmap is not re-sized as a symbol

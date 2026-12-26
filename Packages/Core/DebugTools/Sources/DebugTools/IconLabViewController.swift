@@ -116,7 +116,7 @@ public final class IconLabViewController: UIViewController {
         let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
             self?.closePresentation()
         })
-        navigationItem.leftBarButtonItems = [close, UIBarButtonItem(image: symbol.image(), style: .plain, target: nil, action: nil)]
+        navigationItem.leftBarButtonItems = [close, UIBarButtonItem(image: BarItems.glyph(symbol.image()), style: .plain, target: nil, action: nil)]
         let menu = UIMenu(children: AppSymbol.allCases.map { glyph in
             UIAction(title: glyph.rawValue, image: glyph.image(), state: glyph == symbol ? .on : .off) { [weak self] _ in
                 self?.show(glyph, toast: true)
@@ -124,7 +124,7 @@ public final class IconLabViewController: UIViewController {
         })
         navigationItem.rightBarButtonItems = [
             UIBarButtonItem(title: "Menu", image: nil, primaryAction: nil, menu: menu),
-            UIBarButtonItem(image: symbol.image(), style: .plain, target: nil, action: nil),
+            UIBarButtonItem(image: BarItems.glyph(symbol.image()), style: .plain, target: nil, action: nil),
         ]
         let items = (0..<4).map { index in
             UITabBarItem(

@@ -1251,7 +1251,7 @@ struct CaptureFlowTests {
         #expect(!items.contains { $0.identifier == CaptureViewController.closeItemID }, "the close button left the toolbar")
         let close = try #require(camera.navigationItem.rightBarButtonItems?.first)
         #expect(close.identifier == CaptureViewController.closeItemID, "the header's trailing edge")
-        #expect(close.image == AppSymbol.closeMark.image(role: .overMedia))
+        #expect(close.image == BarItems.glyph(AppSymbol.closeMark.image(role: .overMedia)))
         #expect(close.tintColor == .systemRed, "the one red control on the screen")
         #expect(!close.sharesBackground, "a bubble of its own")
         #expect(camera.debugSelector.hosting == .platter, "the toolbar supplies the glass")

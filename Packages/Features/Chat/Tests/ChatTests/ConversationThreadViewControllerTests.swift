@@ -638,13 +638,13 @@ struct ConversationThreadViewControllerTests {
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: screen.view))
         let pin = screen.debugPinItem
         #expect(pin.accessibilityLabel == "Pin conversation")
-        #expect(pin.image == AppSymbol.bookmark.image())
+        #expect(pin.image == BarItems.glyph(AppSymbol.bookmark.image()))
 
         // Through the bar item's own action.
         pin.primaryAction?.performWithSender(nil, target: nil)
         #expect(driver.pinned == true)
         #expect(pin.accessibilityLabel == "Unpin conversation")
-        #expect(pin.image == AppSymbol.bookmarkFill.image())
+        #expect(pin.image == BarItems.glyph(AppSymbol.bookmarkFill.image()))
         #expect(screen.debugBarItems.first { $0.identifier == "conversation.pin" } === pin, "the pin left the top bar")
 
         bar.draftText = "On my way"

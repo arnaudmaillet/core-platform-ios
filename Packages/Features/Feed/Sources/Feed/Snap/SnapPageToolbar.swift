@@ -285,7 +285,7 @@ final class SnapPageToolbar: NSObject {
     private func dressJump(_ item: UIBarButtonItem, _ state: TextPageToolbarState) {
         if drawnArrow != state.arrow || item.image == nil {
             drawnArrow = state.arrow
-            item.image = (state.arrow == .down ? AppSymbol.chevronDown : AppSymbol.chevronUp).image()
+            item.image = BarItems.glyph((state.arrow == .down ? AppSymbol.chevronDown : AppSymbol.chevronUp).image())
         }
         item.accessibilityLabel = state.arrow == .down ? "Go to the end" : "Back to the top"
         if item.isEnabled != state.arrowEnabled { item.isEnabled = state.arrowEnabled }

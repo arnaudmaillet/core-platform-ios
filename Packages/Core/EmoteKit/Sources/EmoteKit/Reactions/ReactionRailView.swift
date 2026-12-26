@@ -159,9 +159,7 @@ public final class ReactionRailView: UIView {
     }
 
     /// The chevron's glyph: core.chevron.up, 15 pt semibold.
-    static let expandSymbol = UIImage.symbol(
-        named: "core.chevron.up", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-    )
+    static let expandSymbol = AppSymbol.chevronUp.image(AppSymbol.fixed(15, weight: .semibold))
 
     /// The chevron's face: the system's glass with the glyph — no ink of
     /// ours, the glass's own adaptive one — or, before its glass, plain and
@@ -171,18 +169,12 @@ public final class ReactionRailView: UIView {
     static func expandFace(glass: Bool, top: CGFloat? = nil) -> UIButton.Configuration {
         var face: UIButton.Configuration = glass ? .glass() : .plain()
         face.cornerStyle = .capsule
-        face.image = glass ? expandSymbol : nil
-        face.contentInsets = NSDirectionalEdgeInsets(
-            top: top ?? 0, leading: 0, bottom: top == nil ? 2 * expandGlyphLift : 0, trailing: 0
-        )
+        // Centred for the eye by the one table (`OpticalCentre`, #3165), which
+        // took over the rail's own lift of 0.75 pt (#3088).
+        face.setGlyphAlone(glass ? expandSymbol : nil)
+        if let top { face.contentInsets = NSDirectionalEdgeInsets(top: top, leading: 0, bottom: 0, trailing: 0) }
         return face
     }
-
-    /// How far the glyph is lifted from the circle's centre (#3088, measured
-    /// at 3×): centred by its box, the chevron's ink stood 0.7 pt under the
-    /// centre; lifted by as much, its ink stands on the circle's centre
-    /// (the owner asked for it centred, 2026-12-22).
-    static let expandGlyphLift: CGFloat = 0.75
 
     /// The glyph's lead under a pull: centred in the circle at rest; once
     /// stretched, held where it stood at rest, at the pill's top, so the

@@ -106,7 +106,7 @@ public final class PullToGoBackIndicator: UIView {
         let width = Self.height + (fullWidth - Self.height) * eased
         pill.bounds = CGRect(x: 0, y: 0, width: width, height: Self.height)
         pill.center = CGPoint(x: bounds.midX, y: bounds.midY)
-        chevron.frame = CGRect(x: 0, y: 0, width: Self.height, height: Self.height)
+        chevron.centreAlone(in: CGRect(x: 0, y: 0, width: Self.height, height: Self.height))
         label.frame = CGRect(x: Self.height - 4, y: 0, width: max(0, width - Self.height - 10), height: Self.height)
         // The fill is a bubble: a disc under the chevron from the first point,
         // growing toward the trailing end with a round front.

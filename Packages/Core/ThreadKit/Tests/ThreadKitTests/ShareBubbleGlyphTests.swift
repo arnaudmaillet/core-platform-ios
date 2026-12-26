@@ -64,7 +64,8 @@ struct ShareBubbleGlyphTests {
         #expect(move.horizontal < -1 && move.vertical > 1, "the plane is not moved down and left: \(move)")
     }
 
-    /// The way back's chevrons keep the slot's 15 pt and the bubble's centre.
+    /// The way back's chevrons keep the slot's 15 pt, their visual centre on
+    /// the bubble's (`OpticalCentre`, #3165): "⌃" stands a little high.
     @Test func theBubblesWayBackKeepsItsSizeAndCentre() throws {
         let bubble = SnapSoundBubbleButton()
         bubble.isHidden = false
@@ -76,7 +77,9 @@ struct ShareBubbleGlyphTests {
         let image = try #require(bubble.debugGlyph.image)
         let chevron = try #require(AppSymbol.chevronUp.image(AppSymbol.fixed(15, weight: .semibold)))
         #expect(image.size == chevron.size)
-        let centre = CGPoint(x: bubble.bounds.midX, y: bubble.bounds.midY)
+        let move = OpticalCentre.offset(for: image)
+        #expect(move.vertical < 0 && move.horizontal == 0, "the chevron is not lifted: \(move)")
+        let centre = CGPoint(x: bubble.bounds.midX, y: bubble.bounds.midY + move.vertical)
         #expect(hypot(bubble.debugGlyph.center.x - centre.x, bubble.debugGlyph.center.y - centre.y) < 0.01)
     }
 

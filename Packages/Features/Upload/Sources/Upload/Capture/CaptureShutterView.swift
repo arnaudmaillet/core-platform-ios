@@ -320,16 +320,16 @@ final class CaptureLockView: UIView {
     private(set) var progress: CGFloat = 0
 
     static let side: CGFloat = 48
+    private static let glyphSize = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
 
     init() {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         glass.cornerConfiguration = .capsule()
         glass.pin(to: self)
-        icon.image = AppSymbol.lockOpen.image(role: .overMedia)
+        icon.image = AppSymbol.lockOpen.image(role: .overMedia, Self.glyphSize)?.standingAlone()
         icon.tintColor = .white
         icon.contentMode = .center
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
         icon.pin(to: glass.contentView)
         widthAnchor.constraint(equalToConstant: Self.side).isActive = true
         heightAnchor.constraint(equalToConstant: Self.side).isActive = true
@@ -356,7 +356,7 @@ final class CaptureLockView: UIView {
     }
 
     func setLocked(_ locked: Bool) {
-        icon.image = (locked ? AppSymbol.lock : .lockOpen).image(role: .overMedia)
+        icon.image = (locked ? AppSymbol.lock : .lockOpen).image(role: .overMedia, Self.glyphSize)?.standingAlone()
         icon.tintColor = locked ? .systemYellow : .white
     }
 }

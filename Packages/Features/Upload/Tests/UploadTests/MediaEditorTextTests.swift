@@ -248,7 +248,7 @@ struct MediaEditorTextTests {
         choose(Mode.text, on: screen)
 
         let button = try #require(screen.editor.debugTrailingBarItems.first)
-        #expect(button.image == AppSymbol.closeMark.image(role: .control), "a new text opens on nothing")
+        #expect(button.image == BarItems.glyph(AppSymbol.closeMark.image(role: .control)), "a new text opens on nothing")
         #expect(button.accessibilityLabel == "Discard")
 
         let composer = try #require(screen.editor.overlayMode.debugComposer)
@@ -257,16 +257,16 @@ struct MediaEditorTextTests {
         // ⚠️ A NEW GLYPH IS A NEW ITEM under the slot's identifier (#1679,
         // R3): the bar morphs it, never an image swapped in place.
         let ticked = try #require(screen.editor.debugTrailingBarItems.first)
-        #expect(ticked.image == AppSymbol.check.image(role: .control), "words arrived and the glyph did not follow")
+        #expect(ticked.image == BarItems.glyph(AppSymbol.check.image(role: .control)), "words arrived and the glyph did not follow")
         #expect(ticked.accessibilityLabel == "Done")
         #expect(ticked !== button, "the glyph was swapped on the item the bar shows")
         #expect(ticked.identifier == button.identifier && button.identifier != nil)
-        #expect(button.image == AppSymbol.closeMark.image(role: .control), "the old item was restyled")
+        #expect(button.image == BarItems.glyph(AppSymbol.closeMark.image(role: .control)), "the old item was restyled")
 
         composer.debugType("")
 
         let crossed = try #require(screen.editor.debugTrailingBarItems.first)
-        #expect(crossed.image == AppSymbol.closeMark.image(role: .control), "the field was emptied and the glyph stayed a tick")
+        #expect(crossed.image == BarItems.glyph(AppSymbol.closeMark.image(role: .control)), "the field was emptied and the glyph stayed a tick")
         #expect(crossed.accessibilityLabel == "Discard")
     }
 
@@ -281,7 +281,7 @@ struct MediaEditorTextTests {
 
         choose(Mode.text, on: screen)
 
-        #expect(screen.editor.debugTrailingBarItems.first?.image == AppSymbol.check.image(role: .control),
+        #expect(screen.editor.debugTrailingBarItems.first?.image == BarItems.glyph(AppSymbol.check.image(role: .control)),
                 "the composer opened on \"Hello\" and offered to throw it away")
     }
 

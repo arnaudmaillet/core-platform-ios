@@ -123,21 +123,43 @@ struct SymbolContainerTests {
 
     // MARK: - A bar button item, a list row, a tab bar item
 
-    @Test func everyGlyphIsWholeInABarButtonItem() throws {
-        try hosting { window in
+    /// As the app sets it: centred for the eye (`BarItems.glyph`, #3165).
+    @Test(arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func everyGlyphIsWholeInABarButtonItem(_ category: UIContentSizeCategory) throws {
+        try hosting(category) { window in
             let bar = UINavigationBar(frame: CGRect(x: 0, y: 60, width: 402, height: 54))
             window.addSubview(bar)
             let item = UINavigationItem(title: "Title")
             bar.setItems([item], animated: false)
             var cut: [String] = []
             for symbol in AppSymbol.allCases {
-                item.rightBarButtonItem = UIBarButtonItem(image: symbol.image(), style: .plain, target: nil, action: nil)
+                item.rightBarButtonItem = UIBarButtonItem(image: BarItems.glyph(symbol.image()), style: .plain, target: nil, action: nil)
                 bar.layoutIfNeeded()
                 let glyph = try #require(glyphViews(in: bar).first, "\(symbol.rawValue): no image view in the bar")
                 let found = cuts(of: glyph, upTo: bar)
                 if !found.isEmpty { cut.append("\(symbol.rawValue): \(found)") }
             }
             #expect(cut.isEmpty, "a glyph in a bar button item is cut: \(cut)")
+        }
+    }
+
+    /// And in a round button, moved in its bubble, up to the app's text size
+    /// ceiling (past it, its 44 pt circle is smaller than the glyph).
+    @Test(arguments: [UIContentSizeCategory.large, TextSizeCeiling.maximum])
+    func everyGlyphIsWholeInARoundButton(_ category: UIContentSizeCategory) throws {
+        try hosting(category) { window in
+            var cut: [String] = []
+            for symbol in AppSymbol.allCases {
+                let button = AppIconButton(style: .bubble(.quiet), content: .symbol(symbol.rawValue))
+                button.frame = CGRect(x: 100, y: 300, width: 44, height: 44)
+                window.addSubview(button)
+                button.layoutIfNeeded()
+                let glyph = try #require(glyphViews(in: button).first, "\(symbol.rawValue): no image view in the button")
+                let found = cuts(of: glyph, upTo: button)
+                if !found.isEmpty { cut.append("\(symbol.rawValue): \(found)") }
+                button.removeFromSuperview()
+            }
+            #expect(cut.isEmpty, "a glyph in a round button is cut: \(cut)")
         }
     }
 

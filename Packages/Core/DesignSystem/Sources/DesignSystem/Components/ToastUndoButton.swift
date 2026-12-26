@@ -89,15 +89,18 @@ final class ToastBadge: UIView {
 
     let glyph: UIImageView
 
+    /// The size of the glyph in the disc, and of the close button's ✕.
+    static let glyphSize = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
+        .applying(UIImage.SymbolConfiguration(weight: .semibold))
+
     init(image: UIImage, fill: UIColor, ink: UIColor) {
-        glyph = UIImageView(image: image.withRenderingMode(.alwaysTemplate))
+        glyph = UIImageView(image: (image.appSymbol?.image(Self.glyphSize)?.standingAlone() ?? image).withRenderingMode(.alwaysTemplate))
         super.init(frame: .zero)
         backgroundColor = fill
         layer.cornerRadius = Self.side / 2
         layer.cornerCurve = .circular
         glyph.tintColor = ink
-        glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
-            .applying(UIImage.SymbolConfiguration(weight: .semibold))
+        glyph.preferredSymbolConfiguration = Self.glyphSize
         glyph.contentMode = .center
         glyph.constrain(in: self) { parent in
             glyph.centerXAnchor.constraint(equalTo: parent.centerXAnchor)
@@ -145,13 +148,11 @@ final class ToastCloseButton: UIButton {
     init() {
         super.init(frame: .zero)
         var configuration = UIButton.Configuration.filled()
-        configuration.image = AppSymbol.closeMark.image(role: .control)
-        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
-            .applying(UIImage.SymbolConfiguration(weight: .semibold))
+        configuration.preferredSymbolConfigurationForImage = ToastBadge.glyphSize
+        configuration.setGlyphAlone(AppSymbol.closeMark.image(role: .control))
         configuration.cornerStyle = .capsule
         configuration.baseBackgroundColor = ToastActionButton.ground
         configuration.baseForegroundColor = ToastActionButton.ink
-        configuration.contentInsets = .zero
         self.configuration = configuration
         accessibilityLabel = "Dismiss"
         NSLayoutConstraint.activate([

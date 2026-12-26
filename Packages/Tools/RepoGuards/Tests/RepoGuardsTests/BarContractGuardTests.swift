@@ -15,6 +15,8 @@ import Testing
 ///   the bar) is the old wide pattern (R5).
 /// - `SnapNavControls.make…` builds icon `UIButton`s for bars (R1).
 /// - `morphNavigationBar(` cross-dissolves a bar by hand (R3).
+/// - A glyph set on an item without `BarItems.glyph(…)` is not centred for
+///   the eye (R1, #3165).
 /// - A bar kept by `BarItemStore` (#2331) is handed its items only through
 ///   the store, which keeps what stays and skips an unchanged list.
 ///
@@ -75,6 +77,22 @@ struct BarContractGuardTests {
         // The factory's `container(…, ownBackground:)` is the one place it is
         // set — for a control that draws its own capsule (R6).
         try expectWithinDebt(#"hidesSharedBackground\s*=\s*true"#, debt: Self.ownGlassDebt, exempt: [Self.factory])
+    }
+
+    /// A glyph alone in a bar's bubble is centred for the eye (#3165): it goes
+    /// through `BarItems.icon` or `BarItems.glyph`. One set without them
+    /// stands half a point lower than its neighbours, and jumps when a
+    /// screen that does it right replaces it.
+    @Test func everyBarGlyphIsCentredThroughTheFactory() throws {
+        // Past what is fine as it is: no image, the factory's own argument, a
+        // system symbol, and the two bitmaps drawn on their image's centre.
+        let fine = #"(nil\b|image\b|(BarItems\.)?glyph\(|Self\.image\(|RedoGlyph\.|UIImage\.symbol\(named: "(?!core\.))"#
+        try expectWithinDebt(
+            #"UIBarButtonItem\((\s*title:[^,()]*,)?\s*image:(?!\s*"# + fine + #")(?!\))"#, debt: [:]
+        )
+        try expectWithinDebt(
+            #"[iI]tem\??\.image = (?!"# + fine + #")[^\n]*(AppSymbol|UIImage\.symbol|SaveStar)"#, debt: [:]
+        )
     }
 
     @Test func noNewIconButtonForABar() throws {

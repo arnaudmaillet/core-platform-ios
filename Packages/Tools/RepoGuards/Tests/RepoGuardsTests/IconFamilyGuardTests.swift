@@ -163,8 +163,11 @@ struct IconFamilyGuardTests {
         let awaiting = Set(try Self.awaitingPlaces())
         let cases = try Self.cases()
         // `AppSymbol` itself: its cases and its extensions (`AppSymbol+Lots`
-        // names every lot glyph for its VoiceOver label, #2954).
-        let files = try Self.sources().filter { $0.name != "AppSymbol.swift" && !$0.name.hasPrefix("AppSymbol+") }
+        // names every lot glyph for its VoiceOver label, #2954). Nor is a line
+        // of the table that centres them (`OpticalCentre`, #3165) a place.
+        let files = try Self.sources().filter {
+            !["AppSymbol.swift", "OpticalCentre.swift"].contains($0.name) && !$0.name.hasPrefix("AppSymbol+")
+        }
         let drawn = try Drawn(files.map(\.text))
         var unused: [String] = [], placed: [String] = []
         for entry in entries {

@@ -68,7 +68,7 @@ final class MapMarkerBadgeView: UIView {
             imageView.image = AppSymbol.lock.image(role: .mark, UIImage.SymbolConfiguration(pointSize: 9, weight: .bold))
             imageView.tintColor = .white
             imageView.contentMode = .center
-            imageView.frame = bounds
+            imageView.centreAlone(in: bounds)
         case nil:
             imageView.image = nil
             imageView.contentMode = .scaleAspectFit

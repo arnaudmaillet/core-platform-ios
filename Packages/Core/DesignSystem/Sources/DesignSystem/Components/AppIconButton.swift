@@ -105,6 +105,11 @@ open class AppIconButton: AppControl {
         scalesLargeContentImage = true
         addInteraction(UILargeContentViewerInteraction())
         refresh()
+        // The symbol follows the text size; the bubble's centring is in
+        // points, so it is worked out again.
+        if style != .glyph {
+            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (button: Self, _) in button.refresh() }
+        }
     }
 
     // MARK: - Layout
@@ -368,7 +373,13 @@ open class AppIconButton: AppControl {
         config.preferredSymbolConfigurationForImage = symbolPointSize.map {
             UIImage.SymbolConfiguration(pointSize: $0, weight: .medium, scale: .medium)
         } ?? UIImage.SymbolConfiguration(font: font, scale: style == .glyph ? .small : .medium)
-        config.image = UIImage.symbol(named: content.symbol)
+        // Alone in its bubble, the glyph is centred for the eye, at the size
+        // drawn; bare, or beside its count, it keeps its edge (#3165).
+        if style == .glyph {
+            config.image = UIImage.symbol(named: content.symbol)
+        } else {
+            config.setGlyphAlone(UIImage.symbol(named: content.symbol), insets: config.contentInsets, in: effectiveUserInterfaceLayoutDirection)
+        }
         // A symbol swapped for another is replaced — the one symbol motion
         // UIKit does here.
         config.symbolContentTransition = reducesMotion() || symbolSwap == .scaleAndFade ? nil : symbolTransition

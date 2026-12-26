@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 @testable import MediaCore
 @testable import MediaUI
@@ -144,7 +145,7 @@ struct ReactionRailViewTests {
         // The glass's face: the glyph its own image, no ink of ours.
         let face = ReactionRailView.expandFace(glass: true)
         #expect(face.image != nil && face.baseForegroundColor == nil && face.cornerStyle == .capsule)
-        #expect(face.contentInsets.bottom == 2 * ReactionRailView.expandGlyphLift, "the glyph is not lifted")
+        #expect(face.contentInsets.bottom > face.contentInsets.top, "the glyph is not lifted to the eye's centre")
         #expect(ReactionRailView.expandFace(glass: false).image == nil, "a glyph shows before its glass")
         // Centred in the circle at rest (the owner on the device: laid from
         // the top, it sat high); leading the pill from its top under a pull.

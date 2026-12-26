@@ -521,7 +521,7 @@ public final class IconSelectorBar: UIView {
             // the rule `GlassSegmentRow` already follows.
             let name = isSelected ? item.symbolName + ".fill" : item.symbolName
             let image = UIImage.symbol(named: name) ?? UIImage.symbol(named: item.symbolName)
-            button.configuration?.image = image
+            button.configuration?.setGlyphAlone(image)
             button.accessibilityTraits = isSelected ? [.button, .selected] : [.button]
             let note = restingNotes[index]
             button.alpha = note == nil ? 1 : Metrics.restingAlpha

@@ -24,6 +24,7 @@ A glyph added to the set is held to all of these with no extra line: the tests r
 - **Its recipe's drawing** (`SymbolSourceTests`): the glyph as the app draws it overlaps its preview (`<folder>/previews/<symbol>.png`) by 0.9 or more, both cropped to their ink.
 - **Its drawing and preview are here** (`SymbolSourceGuardTests`, RepoGuards): every symbolset has one preview, beside its drawing in `<folder>/source`, and every drawing is a symbolset.
 - **In the family's band** (`SymbolExtentGuardTests`, RepoGuards): its 4-unit side margins, and no reach past the cap line or the baseline far beyond the family's, unless listed with its reason.
+- **Centred for the eye when it is alone** (`OpticalCentreTests`, #3165): a glyph whose visual centre stands past `OpticalCentre.limit` off its outline's middle fails until it has a line in `OpticalCentre.leans` (a move, read by every shared container) or in `settled` (it stays put, and why). Look before choosing: `OpticalCentreSheetTests` draws both lists in a round button (`TEST_RUNNER_BOARD_DIR=<dir>`), kept in `family/previews/optical-centre-*.png`. The move never goes in the drawing: a symbol image is as tall as its ink, and its side margins are the set's.
 - **For the eye**: `SymbolContactSheetTests` writes a contact sheet (`TEST_RUNNER_BOARD_DIR=<dir> xcodebuild test …`), and the debug dashboard's Labs open the Icon lab: every glyph in the bars, a tab bar, a menu, a button with a title and a toast.
 
 ## Known limits

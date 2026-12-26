@@ -49,8 +49,7 @@ final class ShareActionChip: UIView {
         var configuration = UIButton.Configuration.filled()
         // Through the app's symbol lookup: an SF Symbol, or one of the app's
         // own (Repost's, #1710).
-        configuration.image = image
-        configuration.contentInsets = .zero
+        configuration.setGlyphAlone(image)
         configuration.cornerStyle = .capsule
         // `.withAlphaComponent(1)` on the neutral fill for the reason the whole
         // sheet documents: semantic colours resolve TRANSLUCENT inside an iOS
@@ -112,17 +111,17 @@ final class ShareActionChip: UIView {
     private func show(_ state: ShareActionProgress.State) {
         switch state {
         case .idle:
-            icon.configuration?.image = restingImage
+            icon.configuration?.setGlyphAlone(restingImage)
             button.accessibilityLabel = title
             button.accessibilityValue = nil
             ring.setFraction(nil)
         case .running(let fraction):
-            icon.configuration?.image = Self.glyph(AppSymbol.closeMark.rawValue)
+            icon.configuration?.setGlyphAlone(Self.glyph(AppSymbol.closeMark.rawValue))
             button.accessibilityLabel = "Cancel, \(title)"
             button.accessibilityValue = fraction.formatted(.percent.precision(.fractionLength(0)))
             ring.setFraction(fraction)
         case .done:
-            icon.configuration?.image = Self.glyph(AppSymbol.check.rawValue)
+            icon.configuration?.setGlyphAlone(Self.glyph(AppSymbol.check.rawValue))
             button.accessibilityLabel = "Saved, \(title)"
             button.accessibilityValue = nil
             ring.setFraction(nil)

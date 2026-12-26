@@ -341,7 +341,7 @@ final class MediaEditorViewController: UIViewController {
     /// identifier, set animated — the bar morphs the glyph (#1679, R3) —
     /// never an image swapped on the item it shows.
     private static func typingGlyph(hasWords: Bool) -> UIImage? {
-        (hasWords ? AppSymbol.check : .closeMark).image(role: .control)
+        BarItems.glyph((hasWords ? AppSymbol.check : .closeMark).image(role: .control))
     }
 
     /// Whether the composer holds any words right now — see
@@ -390,7 +390,7 @@ final class MediaEditorViewController: UIViewController {
     /// someone's phone.
     lazy var undoItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            image: AppSymbol.undo.image(role: .control),
+            image: BarItems.glyph(AppSymbol.undo.image(role: .control)),
             primaryAction: UIAction { [weak self] _ in self?.stepBack() }
         )
         item.accessibilityLabel = "Undo"

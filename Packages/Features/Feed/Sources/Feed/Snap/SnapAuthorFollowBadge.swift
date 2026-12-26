@@ -31,8 +31,7 @@ final class SnapAuthorFollowBadge: UIButton {
         face.baseBackgroundColor = Palette.primaryFill
         face.baseForegroundColor = Palette.onPrimary
         face.cornerStyle = .capsule
-        face.contentInsets = .zero
-        face.image = AppSymbol.plus.image(role: .control, AppSymbol.fixed(side / 2, weight: .bold))
+        face.setGlyphAlone(AppSymbol.plus.image(role: .control, AppSymbol.fixed(side / 2, weight: .bold)))
         configuration = face
         accessibilityIdentifier = "feed.snap.author-line.follow"
         addAction(UIAction { [weak self] _ in self?.onFollow?() }, for: .primaryActionTriggered)

@@ -18,40 +18,48 @@ import UIKit
 ///   bare ones out of the app.
 ///
 /// The size: the system draws its indicator at the body size, regular. The
-/// owner's chevron is as tall at 16 pt (the system's 17.33 pt image), and
-/// sits on the same centre, so nothing beside it moves.
+/// owner's chevron is as tall at 16 pt (the system's 17.33 pt image).
+@MainActor
 public enum BackIndicatorStyle {
     /// The indicator's size: as tall as the system's.
     public static let configuration = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
 
-    /// The owner's chevron sits 2 pt further in from its image's leading
-    /// edge than the system's does (the set's 4-unit side margin around a
-    /// narrower chevron). Its alignment rect moves by this much, in image
-    /// points, so the button lays its ink where it lays the system's (within
-    /// 0.5 pt, `BackIndicatorStyleTests`; the button scales the image, so an
-    /// image point moves the ink about 1.1 pt).
-    static let leadingShift: CGFloat = 1.8
-
-    /// The owner's chevron, pointing back in either layout direction.
-    public static var chevron: UIImage? {
+    /// The owner's chevron, pointing back in `direction` (the app's).
+    ///
+    /// Centred for the eye in its bubble (#3165), by the chevron's line of
+    /// the one table (`OpticalCentre`): 0.8 pt before the middle, so a back
+    /// button of UIKit's and one that is a plain item (the feed's) draw it in
+    /// the same place, and a push from one to the other moves nothing. It
+    /// stood where the system lays its own chevron until then, 2 pt before
+    /// the middle.
+    ///
+    /// ⚠️ THE BUTTON READS THE LEADING INSET ONLY (probed, iOS 27): it centres
+    /// the image down the bubble whatever the insets say, moves it across by
+    /// `left - right` in points, the same way in both directions, and draws
+    /// the symbol at its large scale.
+    public static func chevron(
+        in direction: UIUserInterfaceLayoutDirection = UIView.userInterfaceLayoutDirection(for: .unspecified)
+    ) -> UIImage? {
         guard let image = AppSymbol.chevronLeft.image(configuration) else { return nil }
+        let drawn = AppSymbol.chevronLeft.image(configuration.applying(UIImage.SymbolConfiguration(scale: .large)))
+        let move = OpticalCentre.offset(for: drawn).horizontal
         var insets = image.alignmentRectInsets
-        insets.left -= leadingShift
+        insets.left += direction == .rightToLeft ? -move : move
         return image.withAlignmentRectInsets(insets).imageFlippedForRightToLeftLayoutDirection()
     }
 
     /// Call once, before any view is built.
     public static func chevronAppWide() {
         let bar = UINavigationBar.appearance()
-        bar.backIndicatorImage = chevron
-        bar.backIndicatorTransitionMaskImage = chevron
+        bar.backIndicatorImage = chevron()
+        bar.backIndicatorTransitionMaskImage = chevron()
     }
 
     /// A new bar appearance with the owner's back chevron, to configure as a
     /// bare one would be.
     public static func barAppearance() -> UINavigationBarAppearance {
         let appearance = UINavigationBarAppearance()
-        appearance.setBackIndicatorImage(chevron, transitionMaskImage: chevron)
+        appearance.setBackIndicatorImage(chevron(), transitionMaskImage: chevron())
         return appearance
     }
 }

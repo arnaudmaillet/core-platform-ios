@@ -264,8 +264,8 @@ struct ConversationRowAttachmentsTests {
         #expect(screen.navigationItem.rightBarButtonItems?.count == 2, "a separator is left in the trailing run")
         let pin = try #require(items.firstIndex { $0.identifier == "conversation.pin" })
         let bell = try #require(items.firstIndex { $0.identifier == ConversationThreadViewController.bellID })
-        #expect(items[pin].image == AppSymbol.bookmark.image())
-        #expect(items[bell].image == AppSymbol.bell.image())
+        #expect(items[pin].image == BarItems.glyph(AppSymbol.bookmark.image()))
+        #expect(items[bell].image == BarItems.glyph(AppSymbol.bell.image()))
         #expect(items[pin].accessibilityLabel == "Pin conversation")
         #expect(items[bell].accessibilityLabel == "Notifications")
         #expect(screen.debugMuteItem === items[bell])
@@ -301,14 +301,14 @@ struct ConversationRowAttachmentsTests {
 
         pin.primaryAction?.performWithSender(nil, target: nil)
         #expect(driver.pinToggles == 1)
-        #expect(pin.image == AppSymbol.bookmarkFill.image())
+        #expect(pin.image == BarItems.glyph(AppSymbol.bookmarkFill.image()))
         #expect(pin.accessibilityLabel == "Unpin conversation")
 
         bell.primaryAction?.performWithSender(nil, target: nil)
         #expect(driver.mutes == [true])
         let after = try #require(screen.debugBarItems.first { $0.identifier == ConversationThreadViewController.bellID })
         #expect(after === bell, "a new item per state")
-        #expect(after.image == AppSymbol.bellSlash.image())
+        #expect(after.image == BarItems.glyph(AppSymbol.bellSlash.image()))
         #expect(after.accessibilityValue == "Muted")
     }
 

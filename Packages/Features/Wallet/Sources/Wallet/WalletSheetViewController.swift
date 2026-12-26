@@ -546,7 +546,7 @@ final class WalletSheetViewController: UIViewController {
         close.accessibilityIdentifier = Self.closeItemIdentifier
         // How it works (#1480), whenever it is wanted again.
         let help = UIBarButtonItem(
-            image: AppSymbol.help.image(role: .control),
+            image: BarItems.glyph(AppSymbol.help.image(role: .control)),
             primaryAction: UIAction { [weak self] _ in self?.openHowItWorks() }
         )
         help.accessibilityLabel = "How it works"
