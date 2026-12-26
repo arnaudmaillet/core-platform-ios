@@ -59,7 +59,7 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
 - It sits on the bubble's 45° point: where the outer ellipse's normal points up and to the right, (52.70, 17.14) in the drawing.
 - ⚠️ **Shipped: `set`**, the badge on the ring's centre line at that point, as the other tabs put theirs on their corner (and as `core.chats.badge` sat). Its clearance cuts the ring's top right; it stays 7.8 drawing units clear of the fold (the generator stops if it ever touches it).
   - At 17 pt the bubble still reads: the ring keeps its left, its bottom and the point, and the fold is whole.
-  - The badge stays **inside the plain bubble's box**, so the badged image is the plain one's size (`TabGlyphTests.theBubblesBadgeStaysInItsBox`). The plain glyph is drawn centred over its label in every state.
+  - The badge stays **inside the plain bubble's box**, so the badged image is the plain one's size (`TabGlyphTests.aTabsBadgeStaysInItsGlyphsBox`). The plain glyph is drawn centred over its label in every state.
   - The other placement, **`clear`**, pushes the badge out along the same normal until its gap only touches the outer edge. The ring stays whole, but the badged glyph grows to 102.9 × 86.8 units (31 × 29 pt at the bar's size, against 28 × 26). The plain bubble is drawn in that box on its leading edge, so in the bar it would sit about 1.5 pt left of its label, as the house does.
 - The clearance and its rounding are cut from the bubble alone, and the fold put back (or knocked out) after, so the rounding never reaches it.
 - Each placement is one argument away: `gen-message.swift … set` (the default) or `… clear`.

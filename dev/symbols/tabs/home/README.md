@@ -6,8 +6,8 @@ The owner's house, crossed by a road with a side street, replaces their folded m
 |---|---|---|
 | `core.home` | `.home` | 0: outline |
 | `core.home.fill` | `.homeFill` | 0: the house solid, the road and the street knocked out |
-| `core.home.badge` | `.homeBadge` | 0: outline; 1: the badge |
-| `core.home.badge.fill` | `.homeBadgeFill` | 0: filled; 1: the badge |
+| `core.home.badge` | `.homeBadge` | 0: outline, cut round the badge; 1: the badge |
+| `core.home.badge.fill` | `.homeBadgeFill` | 0: filled, cut round the badge; 1: the badge |
 
 The map's four symbolsets and `dev/symbols/tabs/map/` are gone. `TabGlyph` was their only reader.
 
@@ -43,11 +43,11 @@ The map's four symbolsets and `dev/symbols/tabs/map/` are gone. `TabGlyph` was t
 ## The badge
 - It has the set's final size and gap, as `core.chats.badge` has: r 11.6, gap 4.27 units.
 - Layer 1 is `hierarchical-1:secondary`, drawn in `TabGlyph.badgeTint`. The cut ends are round.
-- It sits on the 45° ray of the roof's right shoulder: the shoulder's arc, centre (45.5, 25.2), r 8 in the drawing.
-- ⚠️ **Shipped: `clear`**, pushed out along that ray until the gap only touches the wall's outer edge. The roof keeps its shoulder.
-  - The other placement, **`set`**, puts the badge on the shoulder's centre line, where the other tabs put theirs on their corner. At 17 pt it takes the whole shoulder: the roof's slope stops short, the house is open at the top right, and the road's right end stands loose. The roof no longer reads as a roof.
-  - The cost of `clear` is the same as the map's: the badged glyph is 95.4 units wide against the plain 77.4 (the map's grew 18.3). The plain house is drawn in that box, on its leading edge, so in the bar it sits about 2.5 pt left of its label's centre, as the map did.
-- Each placement is one argument away: `gen-home.swift … clear` (the default) or `… set`.
+- ⚠️ **Shipped: `corner`** (the owner, 2026-12-26, #3165): the badge stands in the top right corner of the plain house's box, as the bell's does, and its gap is cut into the roof's right shoulder. The badged glyph is the plain one's size (78.45 × 80.08 units), so **the house stays in the middle, badged or not**, in the bar as in a round button.
+- The two other placements, on the 45° ray of the shoulder (its arc: centre (45.5, 25.2), r 8 in the drawing):
+  - **`clear`** (shipped until then): pushed out along the ray until the gap only touches the wall's outer edge. The roof keeps its shoulder, but the badged glyph is 95.4 units wide against 77.4. The plain house is drawn in that box, so even with no badge it stood about 2.5 pt left of its label's centre. The owner on the contact sheet of #3165: the house must stay exactly in the middle, and the badge be cut into it.
+  - **`set`**: on the shoulder's centre line. It opens the wall further and leaves the road's right end loose, and the glyph still grows by 4 units.
+- Each placement is one argument away: `gen-home.swift … corner` (the default), `… set` or `… clear`.
 
 ## Previews (`previews/`)
 - `board.png`: the PR's board:
@@ -55,6 +55,7 @@ The map's four symbolsets and `dev/symbols/tabs/map/` are gone. `TabGlyph` was t
   - the two badge placements, large and at 17 pt, light and dark;
   - the bar row `[ Home · Messages · Profile ]` at 17 pt, light and dark, with Home selected and not, each tab's plain glyph drawn in its badge variant's box as `TabGlyph` draws it.
 - `core.home*.png`: the generator's own thumbnails.
+- `sim-*.jpg` were taken before 2026-12-26, with the badge out of the house's box.
 - `sim-bars.jpg`: the bar in the simulator (iPhone 18 Pro, iOS 27.2, mock app), member and guest, light and dark, Home selected and another tab selected (Messages for a member, Settings for a guest).
 - `sim-<member|guest>-<light|dark>-<home|other>.jpg`: the same eight captures, whole screen.
 
@@ -62,11 +63,11 @@ The map's four symbolsets and `dev/symbols/tabs/map/` are gone. `TabGlyph` was t
 ```bash
 cd source
 X=../../../../../Packages/Core/DesignSystem/Sources/DesignSystem/Resources/Symbols.xcassets
-../../../owner-trace/run.sh gen-home.swift ../../../template-head.svg $X ../previews clear
-# The board: the shipped catalogue plus the `set` badges as core.home.set.*, compiled as one bundle.
-rm -rf /tmp/home && mkdir -p /tmp/home/set && cp -R $X /tmp/home/Symbols.xcassets
-NAME=core.home.set ../../../owner-trace/run.sh gen-home.swift ../../../template-head.svg /tmp/home/set /tmp/home set
-cp -R /tmp/home/set/core.home.set.badge*.symbolset /tmp/home/Symbols.xcassets/
+../../../owner-trace/run.sh gen-home.swift ../../../template-head.svg $X ../previews corner
+# The board: the shipped catalogue plus the `clear` badges as core.home.clear.*, compiled as one bundle.
+rm -rf /tmp/home && mkdir -p /tmp/home/clear && cp -R $X /tmp/home/Symbols.xcassets
+NAME=core.home.clear ../../../owner-trace/run.sh gen-home.swift ../../../template-head.svg /tmp/home/clear /tmp/home clear
+cp -R /tmp/home/clear/core.home.clear.badge*.symbolset /tmp/home/Symbols.xcassets/
 ../../../owner-trace/compile.sh /tmp/home/Symbols.xcassets /tmp/home
 swift render-board.swift /tmp/home accueil-apercu.png ../previews/board.png
 swift ../../../owner-trace/size-check.swift /tmp/home core.home=house core.home.fill=house.fill
