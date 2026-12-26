@@ -123,14 +123,13 @@ extension SoundSheetViewController {
 
     /// Saves the sound, or unsaves it; the toolbar follows.
     private func toggleSaved() {
-        MemberGates.perform(.saveSound, from: self) { [weak self] in
+        MemberGates.toggle(.saveSound, from: self, isOn: { [savedSounds, sound] in savedSounds.isSaved(sound.id) }, flip: { [weak self] in
             guard let self else { return }
             let saved = savedSounds.toggle(sound.id)
             // The fill says it; the hand feels it, saving only (#803, #1881).
             Feedback.toggled(on: saved)
-            refreshToolbar()
             trace("saved \(sound.id): \(saved)")
-        }
+        }, then: { [weak self] in self?.refreshToolbar() })
     }
 
     /// The bookmark's glyph for the sound's state — what a test reads.

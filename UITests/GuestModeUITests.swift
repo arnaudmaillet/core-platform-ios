@@ -228,12 +228,12 @@ final class GuestModeUITests: XCTestCase {
     /// landed.
     func testAGuestsLikeLandsAfterSigningInFromTheSheet() {
         let app = launch(["-open-post", Self.publicPost])
-        let (like, before, prompt) = likeAsGuest(in: app)
+        let (like, prompt) = likeAsGuest(in: app)
 
         continueWithEmail("demo@example.com", code: "123456", in: app)
 
         XCTAssertTrue(prompt.waitForNonExistence(timeout: 15), "signing in did not close the sheet")
-        assertLikeLanded(like, before: before, in: app)
+        assertLikeLanded(like, in: app)
     }
 
     /// A new address signs up from the sheet — code, birthday, consent,
@@ -241,7 +241,7 @@ final class GuestModeUITests: XCTestCase {
     /// reading (#444).
     func testAGuestSignsUpByCodeAndTheirLikeLands() {
         let app = launch(["-open-post", Self.publicPost])
-        let (like, before, prompt) = likeAsGuest(in: app)
+        let (like, prompt) = likeAsGuest(in: app)
 
         continueWithEmail("new.guest@example.com", code: "123456", in: app)
         let birthday = app.buttons["Continue"]
@@ -263,7 +263,7 @@ final class GuestModeUITests: XCTestCase {
         XCTAssertTrue(offer.waitForExistence(timeout: Self.step), "the sign-up did not offer a passkey")
         offer.buttons["Not Now"].tap()
         XCTAssertTrue(offer.waitForNonExistence(timeout: Self.step), "Not Now did not put the offer away")
-        assertLikeLanded(like, before: before, in: app)
+        assertLikeLanded(like, in: app)
     }
 
     /// The post's comment field, in its toolbar (#3090), asks a guest to
@@ -283,20 +283,20 @@ final class GuestModeUITests: XCTestCase {
     }
 
     /// Opens the post's sign-up sheet by liking it as a guest: the like
-    /// button, its value before, and the sheet's bar. `-open-post` opens
+    /// button and the sheet's bar. `-open-post` opens
     /// the vertical feed (#1577, one post screen): its rail's heart.
-    private func likeAsGuest(in app: XCUIApplication) -> (XCUIElement, String?, XCUIElement) {
+    private func likeAsGuest(in app: XCUIApplication) -> (XCUIElement, XCUIElement) {
         let like = app.buttons["Like"]
         XCTAssertTrue(like.waitForExistence(timeout: 25), "the post never showed its like button")
         // The comments are readable; writing one is what needs an account.
         XCTAssertTrue(commentField(in: app).waitForExistence(timeout: Self.step), "the post's toolbar has no comment field")
-        let before = like.value as? String
+        XCTAssertFalse(like.isSelected, "a guest's heart is filled")
         like.tap()
         // The sheet's one title (#1969): never the welcome gift, nor an
         // amount of likes (#1146, the owner 2026-10-14).
         let prompt = signInSheet(in: app)
         XCTAssertTrue(prompt.waitForExistence(timeout: Self.step), "like did not ask the guest to sign up")
-        return (like, before, prompt)
+        return (like, prompt)
     }
 
     /// "Continue with email": the address, then the six digits (the step
@@ -316,10 +316,13 @@ final class GuestModeUITests: XCTestCase {
         codeField.typeText(code)
     }
 
-    /// The replayed like stakes one more point on the post, and the viewer is
-    /// still on it, pushed where they were: its rail and its back button.
-    private func assertLikeLanded(_ like: XCUIElement, before: String?, in app: XCUIApplication) {
-        let landed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before ?? ""), object: like)
+    /// The replayed like fills the heart — even when the account already
+    /// liked the post, as this simulator's may from an earlier run: a guest's
+    /// tap never takes a like back — and the viewer is still on the post,
+    /// pushed where they were: its heart and its back button. The count is
+    /// not asked: signing in reads the post again before the like is sent.
+    private func assertLikeLanded(_ like: XCUIElement, in app: XCUIApplication) {
+        let landed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: like)
         XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: Self.step), .completed, "the like did not land")
         XCTAssertTrue(like.exists, "signing in moved the viewer off the post")
         XCTAssertTrue(app.navigationBars.buttons["Back"].firstMatch.exists, "signing in reset the post's stack")

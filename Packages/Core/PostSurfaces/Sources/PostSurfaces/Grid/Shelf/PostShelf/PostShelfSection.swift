@@ -481,12 +481,10 @@ final public class PostShelfSection: UIView {
         cell.isBookmarked = bookmarks.isSaved(post.id.rawValue)
         cell.onBookmarkTapped = { [weak self, weak cell] in
             guard let self, let cell else { return }
-            MemberGates.perform(.save, from: cell) { [weak self, weak cell] in
-                guard let self else { return }
-                // The fill says it; the hand feels it, saving only (#803, #1881).
+            // The fill says it; the hand feels it, saving only (#803, #1881).
+            MemberGates.toggle(.save, from: cell, isOn: { [bookmarks] in bookmarks.isSaved(post.id.rawValue) }, flip: { [bookmarks] in
                 Feedback.toggled(on: bookmarks.toggle(post.id.rawValue))
-                cell?.isBookmarked = bookmarks.isSaved(post.id.rawValue)
-            }
+            }, then: { [bookmarks, weak cell] in cell?.isBookmarked = bookmarks.isSaved(post.id.rawValue) })
         }
         // Captured by POST, never by index path — the list's rule: the row
         // can have changed by the time the finger arrives. Share as the list's (#2441).

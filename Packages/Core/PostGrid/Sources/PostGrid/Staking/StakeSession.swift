@@ -160,9 +160,15 @@ public final class StakeSession {
         lands: @escaping @MainActor () -> Bool = { true }
     ) {
         if case .likes(let amount) = spend, amount <= 0 { return }
+        if togglesLike, case .likes = spend {
+            return MemberGates.toggle(.like, from: source, isOn: { [weak self] in (self?.total(on: post) ?? 0) > 0 }, flip: {
+                [weak self, weak source] in
+                guard let self, let source, lands() else { return }
+                toggleLike(on: post.rawValue, from: source)
+            })
+        }
         MemberGates.perform(.like, from: source) { [weak self, weak source] in
             guard let self, let source, lands() else { return }
-            if togglesLike, case .likes = spend { return toggleLike(on: post.rawValue, from: source) }
             land(spend, on: post.rawValue, from: source)
         }
     }
