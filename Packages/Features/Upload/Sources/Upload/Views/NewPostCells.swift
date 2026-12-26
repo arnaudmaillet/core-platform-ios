@@ -829,7 +829,7 @@ private final class CoverBadgeHost: UIView {
 /// instead of widening back into the band that fails. Only one phone width
 /// was measured.
 final class NewPostButtonCell: UICollectionViewListCell {
-    private let button = UIButton(configuration: .plain())
+    private let button = UIButton(configuration: .bare())
 
     /// The most of the row the button may take — see the type's note.
     static let widestShare: CGFloat = 0.8
@@ -837,7 +837,6 @@ final class NewPostButtonCell: UICollectionViewListCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         button.showsMenuAsPrimaryAction = true
-        button.configuration?.contentInsets = .zero
         // Centred in the screen, not tucked against the leading edge: it is the
         // one action belonging to the strip above it, so it sits under its
         // middle rather than beside its first tile.
@@ -853,11 +852,10 @@ final class NewPostButtonCell: UICollectionViewListCell {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func configure(title: String, symbolName: String, menu: UIMenu, isEnabled: Bool) {
-        var configuration = UIButton.Configuration.plain()
+        var configuration = UIButton.Configuration.bare()
         configuration.title = title
         configuration.image = UIImage.symbol(named: symbolName)
         configuration.imagePadding = Spacing.sm
-        configuration.contentInsets = .zero
         button.configuration = configuration
         button.menu = menu
         button.isEnabled = isEnabled

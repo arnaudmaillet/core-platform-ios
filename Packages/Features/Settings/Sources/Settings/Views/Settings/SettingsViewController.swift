@@ -404,9 +404,8 @@ private final class SettingsMenuButtonCell: UICollectionViewListCell {
 
     package func configure(title: String, enabled: Bool, onTap: @escaping (UIView) -> Void) {
         self.onTap = onTap
-        var configuration = UIButton.Configuration.plain()
+        var configuration = UIButton.Configuration.bare()
         configuration.title = title
-        configuration.contentInsets = .zero
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = UIFont.appFont(forTextStyle: .body)

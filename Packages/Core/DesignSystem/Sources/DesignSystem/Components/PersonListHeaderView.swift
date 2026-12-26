@@ -30,9 +30,7 @@ public final class PersonListHeaderView: UICollectionReusableView {
         super.init(frame: frame)
         pill.pinAsHeader(in: self)
 
-        var configuration = UIButton.Configuration.plain()
-        configuration.contentInsets = .zero
-        actionButton.configuration = configuration
+        actionButton.configuration = .bare()
         actionButton.isHidden = true
         actionButton.addAction(
             UIAction { [weak self] _ in self?.onAction?() }, for: .primaryActionTriggered
