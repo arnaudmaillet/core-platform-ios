@@ -59,6 +59,12 @@ struct PostMediaSenderTests {
             going.reversed().forEach { $0.letIn() }
         }
 
+        /// Lets in the last that came, alone: a file sent again under its key
+        /// has the same asset as the one still on its way.
+        func letInNewest() {
+            state.withLock { $0.held.popLast() }?.letIn()
+        }
+
         private func hold(_ ticket: MediaUploadTicket, _ size: Int64, _ progress: @escaping MediaUploadProgress) async {
             await withCheckedContinuation { continuation in
                 state.withLock { state in
@@ -403,8 +409,7 @@ struct PostMediaSenderTests {
         #expect(await settle(looks: 6_000) { depot.held.filter { $0.isVideo }.count == 2 })
         #expect(depot.held.allSatisfy { $0.isVideo }, "the still went out again")
         // The first process's is nobody's any more: only the newest lands.
-        let newest = try #require(depot.held.last?.asset)
-        depot.letIn { $0.asset == newest }
+        depot.letInNewest()
 
         #expect(await settle(looks: 6_000) { next.outbox.posts.isEmpty })
         #expect(requests("CreatePost") == 1)
