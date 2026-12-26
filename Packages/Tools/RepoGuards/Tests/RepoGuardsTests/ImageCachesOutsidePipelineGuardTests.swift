@@ -26,12 +26,15 @@ struct ImageCachesOutsidePipelineGuardTests {
         "ConversationViewModel.swift:localPreviews": "the pictures the viewer just sent, drawn until the upload lands",
         "CountryShopViewController.swift:flags": "emoji glyphs drawn for the shop's rows (a UI asset), freed with the screen",
         "SnapBarGround.swift:held": "the bar mirror's blurred pictures of the pages beside the one shown (#3012), cleared when the post changes, freed with the page",
+        "MediaAlbumPageView.swift:handedOver": "the pictures a pinch's grids were showing, handed to the album's own for one layout pass (#3163), emptied in the same call",
+        "MediaAlbumPageView+Zoom.swift:onScreen": "a local: the pictures on screen as a pinch starts, freed with its grids (#3163)",
         // Bounded UI assets, drawn once for the app's life.
         "TabGlyph.swift:faces": "the tab bar's glyph faces (#2118): three glyphs × selected × badged × the bake's style, contrast and scale — a dozen small images",
         "DebugMediaLibrary.swift:videoPosters": "DEBUG only: the fake photo library's posters",
         // Locals inside one function.
         "VideoFilmstrip.swift:byRequest": "a local: frames gathered for one filmstrip request",
         "MediaEditorEffectsMode.swift:pictures": "a local: the effect previews of one render pass",
+        "MediaGridZoomStage.swift:found": "a local: what a pinch's grid shows as the album's own takes over (#3163)",
         "HeroBannerFade.swift:sources": "a local: the source images of one fade bake",
         "SnapBarGround.swift:stills": "a local: the bar mirror's blurred pages of one `setPages` pass (#3012)",
         // Memos keyed weakly by the picture they were drawn from.

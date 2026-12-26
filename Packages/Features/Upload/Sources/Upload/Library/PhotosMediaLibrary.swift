@@ -228,11 +228,17 @@ final class PhotosMediaLibrary: MediaLibraryRecalling {
             items.append(
                 MediaLibraryItem(
                     id: asset.localIdentifier,
-                    kind: asset.mediaType == .video ? .video(duration: asset.duration) : .photo
+                    kind: asset.mediaType == .video ? .video(duration: asset.duration) : .photo,
+                    aspectRatio: aspectRatio(width: asset.pixelWidth, height: asset.pixelHeight)
                 )
             )
         }
         return ItemScan(items: items, assets: assets)
+    }
+
+    nonisolated private static func aspectRatio(width: Int, height: Int) -> CGFloat {
+        guard width > 0, height > 0 else { return 1 }
+        return CGFloat(width) / CGFloat(height)
     }
 
     // MARK: - Thumbnails

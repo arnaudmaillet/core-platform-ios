@@ -39,6 +39,15 @@ struct MediaLibraryItem: Identifiable, Equatable, Sendable {
 
     let id: String
     let kind: Kind
+    /// Its width over its height, upright: what the grid shows it whole with at
+    /// one photo per row (#3163). Square when nobody said.
+    let aspectRatio: CGFloat
+
+    init(id: String, kind: Kind, aspectRatio: CGFloat = 1) {
+        self.id = id
+        self.kind = kind
+        self.aspectRatio = aspectRatio
+    }
 
     var isVideo: Bool {
         if case .video = kind { return true }

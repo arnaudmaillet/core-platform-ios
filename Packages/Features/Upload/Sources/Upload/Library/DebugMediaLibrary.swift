@@ -76,7 +76,7 @@ final class DebugMediaLibrary: MediaLibraryRecalling {
             } else {
                 kind = .photo
             }
-            items.append(MediaLibraryItem(id: "debug-\(index)", kind: kind))
+            items.append(MediaLibraryItem(id: "debug-\(index)", kind: kind, aspectRatio: Self.aspectRatio(index)))
         }
         self.items = items
 
@@ -190,13 +190,13 @@ final class DebugMediaLibrary: MediaLibraryRecalling {
     func thumbnail(for item: MediaLibraryItem.ID, size: CGSize) async -> UIImage? {
         let index = Self.index(of: item)
         if items.first(where: { $0.id == item })?.isVideo == true {
-            if let cached = videoPosters[item] { return cached }
+            if let cached = videoPosters[item] { return Self.fitted(cached, to: size) }
             guard let file = await videoFile(for: item),
                   let frame = await VideoExporter().posterImage(for: file)
             else { return nil }
             let numbered = Self.numbered(index, over: frame, in: frame.size)
             videoPosters[item] = numbered
-            return numbered
+            return Self.fitted(numbered, to: size)
         }
 
         // A hue per index, spun by the golden angle so that neighbouring tiles
@@ -209,9 +209,18 @@ final class DebugMediaLibrary: MediaLibraryRecalling {
         // still yields a full-screen-scale picture; only the SHAPE is the
         // photograph's own.
         let longEdge = max(size.width, size.height, 1)
-        let rendered = Self.isPortrait(index)
-            ? CGSize(width: longEdge * 0.75, height: longEdge)
-            : CGSize(width: longEdge, height: longEdge * 0.75)
+        // Asked for one of the odd shapes, the whole width of a tall one has to
+        // be sharp too: `size` is filled, as Photos fills it.
+        let aspect = Self.aspectRatio(index)
+        let rendered: CGSize
+        if Self.oddShape(index) != nil {
+            let width = max(size.width, size.height * aspect, 1)
+            rendered = CGSize(width: width, height: width / aspect)
+        } else {
+            rendered = aspect < 1
+                ? CGSize(width: longEdge * aspect, height: longEdge)
+                : CGSize(width: longEdge, height: longEdge / aspect)
+        }
 
         return Self.numbered(index, over: nil, in: rendered, ground: fill)
     }
@@ -226,8 +235,39 @@ final class DebugMediaLibrary: MediaLibraryRecalling {
     /// wear the same proportions.
     private static func isPortrait(_ index: Int) -> Bool { index.isMultiple(of: 2) }
 
+    /// `-upload-fake-shapes`: a square, a panorama and a very tall screenshot
+    /// among the photos, for the grid that shows them whole (#3163). Photos
+    /// only: a clip's file and its tile share `isPortrait`.
+    private static func oddShape(_ index: Int) -> CGFloat? {
+        guard LaunchArgument.uploadFakeShapes.isPassed() else { return nil }
+        switch index % 12 {
+        case 1: return 1
+        case 4: return 4.2
+        case 6: return 9 / 40
+        default: return nil
+        }
+    }
+
+    private static func aspectRatio(_ index: Int) -> CGFloat {
+        oddShape(index) ?? (isPortrait(index) ? 3.0 / 4 : 4.0 / 3)
+    }
+
     private static func index(of item: MediaLibraryItem.ID) -> Int {
         Int(item.dropFirst("debug-".count)) ?? 0
+    }
+
+    /// The poster at about the size asked for, as Photos gives it: at the clip's
+    /// own size, a screen of them filled the picker's store of thumbnails.
+    private static func fitted(_ poster: UIImage, to size: CGSize) -> UIImage {
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.scale = UITraitCollection.current.displayScale
+        let own = CGSize(width: poster.size.width * poster.scale, height: poster.size.height * poster.scale)
+        let share = max(size.width * format.scale / own.width, size.height * format.scale / own.height)
+        guard share > 0, share < 1 else { return poster }
+        let fitted = CGSize(width: own.width * share / format.scale, height: own.height * share / format.scale)
+        return UIGraphicsImageRenderer(size: fitted, format: format).image { _ in
+            poster.draw(in: CGRect(origin: .zero, size: fitted))
+        }
     }
 
     /// The tile's number, over a picture or over a flat colour.

@@ -282,6 +282,8 @@ Holding the field and sliding ← cancels the recording (100 pt, or released pas
 | ↑ in | Grid scrolls | N | VO scroll | — |
 | ↓ in | Grid scrolls; at the top: band when full screen; **close** in the thread sheet, without the "Discard N items?" that Cancel asks | N | Cancel (asks first; VO escape = Cancel, `:367`) | — |
 
+**Two fingers change how many photos stand per row** (#3163): 5, 3 or 1, as in Photos (`Up/PickerGrid/`). The photo between the fingers stays there while the grid being left fades into the one being reached, lined up on it (`MediaGridZoomStage`, `MediaGridZoomModel`); the release lands on the level the pinch was heading for (`MediaGridLanding`). From the moment the pinch is recognised until the grid has settled, the grid's scroll, the swipe between albums and the album strip are off (`MediaPickerGridZoom.hold`); a swipe it interrupts lands on the album most in view, the only one that may take the fingers. VoiceOver: "Larger photos" and "Smaller photos" on every photo. Reduce Motion: nothing follows the fingers, the level cross-fades in at the release.
+
 **Editor** (pushed, `Up/MediaEditorViewController.swift`; canvas `Up/CarouselCollectionView.swift`, horizontal paging).
 
 | Slot | Today | Decided by | Equivalent | Flags |

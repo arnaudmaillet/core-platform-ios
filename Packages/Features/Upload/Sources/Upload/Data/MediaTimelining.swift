@@ -1867,7 +1867,7 @@ enum MediaTimelining {
 
     /// "0:07", "1:04", "12:30" — a stamp, not a sentence.
     ///
-    /// ⚠️ **WRITTEN HERE BECAUSE NOTHING REACHABLE DOES IT.** `MediaPickerGridCell`
+    /// ⚠️ **WRITTEN HERE BECAUSE NOTHING REACHABLE DOES IT.** `MediaPickerTileView`
     /// has a private copy and `SnapScrubPreviewView` has a better one, but that
     /// lives in `Feed` and a feature package may never import another. A
     /// `DateComponentsFormatter`'s shortest style is still "12 min".

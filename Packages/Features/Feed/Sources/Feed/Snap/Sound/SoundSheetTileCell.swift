@@ -88,7 +88,7 @@ final class SoundSheetTileCell: UICollectionViewCell {
     /// gutter (`SoundSheetViewController.gutter`, 8pt) — a radius much larger
     /// than the gap between tiles opens a light "rosette" where four corners
     /// meet, wider than the gap itself (the Upload picker's measured lesson,
-    /// `MediaPickerGridCell.Metrics.corner`).
+    /// `MediaPickerTileView.Metrics.corner`).
     static let cornerRadius: CGFloat = Spacing.md
 
     override init(frame: CGRect) {

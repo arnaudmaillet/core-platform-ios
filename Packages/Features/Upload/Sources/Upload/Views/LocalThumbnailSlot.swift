@@ -31,18 +31,27 @@ final class LocalThumbnailSlot {
         view.backgroundColor = ground
     }
 
-    /// A new item: its place empty on the ground. The same item again (a
-    /// reconfigure) keeps what it shows.
-    func begin(_ id: String) {
-        guard id != self.id else { return }
+    /// A new item: its place empty on the ground, or holding `standIn`, a
+    /// picture of it already on hand at another size (#3163). The same item
+    /// again (a reconfigure) keeps what it shows.
+    func begin(_ id: String, standIn: UIImage? = nil) {
+        guard id != self.id else {
+            if view.image == nil, let standIn { view.image = standIn }
+            return
+        }
         self.id = id
-        view.image = nil
+        view.image = standIn
         begunAt = CACurrentMediaTime()
     }
 
-    /// `image` decoded for `id`.
+    /// `image` decoded for `id`. Over a picture of the same item it is swapped
+    /// in, never dissolved: the two differ by their sharpness alone.
     func show(_ image: UIImage?, for id: String) {
         guard id == self.id, let image else { return }
+        guard view.image == nil else {
+            view.image = image
+            return
+        }
         let late = CACurrentMediaTime() - begunAt > Self.sameTurn
         guard late, view.window != nil, !UIAccessibility.isReduceMotionEnabled else {
             view.image = image
