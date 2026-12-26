@@ -56,10 +56,10 @@ for (i, n) in four.enumerated() {
 
 // MARK: 2. The badge's placements
 top -= 34
-text("2. The badge: `set` (on the shoulder's centre line) and `clear` (pushed out until its gap only touches the wall). Shipped: clear.",
+text("2. The badge: `corner` (in the house's own box, cut into the shoulder) and `clear` (pushed out until its gap only touches the wall). Shipped: corner.",
      NSPoint(x: 24, y: top), .darkGray, 12, weight: .medium)
 top -= 210
-for (j, (label, base)) in [("set", "core.home.set"), ("clear (shipped)", "core.home")].enumerated() {
+for (j, (label, base)) in [("clear", "core.home.clear"), ("corner (shipped)", "core.home")].enumerated() {
     let x0 = 24 + CGFloat(j) * 580
     text(label, NSPoint(x: x0, y: top + 186), .black, 12, weight: .semibold)
     for (k, n) in ["\(base).badge", "\(base).badge.fill"].enumerated() {
@@ -100,7 +100,7 @@ func face(_ glyph: String, selected: Bool, ink: NSColor) -> (NSImage, NSSize)? {
     guard let img = symbol(name, bar, ink: ink), let box = symbol(boxName, bar, ink: ink) else { return nil }
     return (img, box.size)
 }
-let tabs: [(String, String)] = [("Home", "core.home"), ("Messages", "core.message"), ("Profile", "sys:person.crop.circle")]
+let tabs: [(String, String)] = [("Home", "core.home"), ("Messages", "core.tab.message"), ("Profile", "sys:person.crop.circle")]
 for dark in [false, true] {
     for homeSelected in [true, false] {
         top -= 120

@@ -48,10 +48,8 @@ struct TabGlyphTests {
     }
 
     /// The owner's house (#2617) and speech bubble (#2643) stand as tall as
-    /// each other in the bar, outlined and filled. The badged states are left
-    /// out: the house's "clear" placement pushes its badge past the house's
-    /// box, so that image is taller by the badge, not the house.
-    @Test(arguments: [(false, false), (true, false)])
+    /// each other in the bar, outlined and filled, badged or not.
+    @Test(arguments: [(false, false), (true, false), (false, true), (true, true)])
     func theHouseIsAsTallAsTheMessagesGlyph(_ state: (Bool, Bool)) throws {
         let configuration = TabGlyph.symbolConfiguration
         let home = try #require(TabGlyph.home.symbol(selected: state.0, badged: state.1).image(configuration))
@@ -61,16 +59,18 @@ struct TabGlyphTests {
                 "the house is \(home.size.height) tall, Messages' glyph \(bubble.size.height)")
     }
 
-    /// The speech bubble's badge sits on its 45° point, inside the plain
-    /// bubble's box (the "set" placement, #2643): the badged image is the
-    /// plain one's size, so the glyph never moves as unread comes and goes.
-    @Test(arguments: [false, true])
-    func theBubblesBadgeStaysInItsBox(_ selected: Bool) throws {
+    /// A tab's badge is cut into its glyph, inside the plain glyph's box (the
+    /// bubble, #2643; the house, the owner, #3165): the badged image is the
+    /// plain one's size, so the glyph stands in the middle, badged or not.
+    /// Pushed out of that box, the house's badge held even the plain house
+    /// 2.5 pt left of its label.
+    @Test(arguments: TabGlyph.allCases, [false, true])
+    func aTabsBadgeStaysInItsGlyphsBox(_ glyph: TabGlyph, _ selected: Bool) throws {
         let configuration = TabGlyph.symbolConfiguration
-        let plain = try #require(TabGlyph.messages.symbol(selected: selected, badged: false).image(configuration))
-        let badged = try #require(TabGlyph.messages.symbol(selected: selected, badged: true).image(configuration))
+        let plain = try #require(glyph.symbol(selected: selected, badged: false).image(configuration))
+        let badged = try #require(glyph.symbol(selected: selected, badged: true).image(configuration))
         #expect(abs(plain.size.width - badged.size.width) <= 0.5 && abs(plain.size.height - badged.size.height) <= 0.5,
-                "plain \(plain.size), badged \(badged.size)")
+                "\(glyph): plain \(plain.size), badged \(badged.size)")
     }
 
     /// ⚠️ ONE BOX FOR BOTH STATES (the owner, 2026-10-15): the shell draws a

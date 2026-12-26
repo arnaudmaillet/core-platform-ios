@@ -2,12 +2,12 @@
 // crossed by a road with a side street, the Home tab's glyph. Nothing to
 // trace: the owner's two SVGs are vectors on a 64 grid, taken as they are
 // (as the magnifier's was, #2456). Read at run time from this folder.
-// usage: ../../../owner-trace/run.sh gen-home.swift <template-head.svg> <Symbols.xcassets> <previews dir> [badge: set|clear]
+// usage: ../../../owner-trace/run.sh gen-home.swift <template-head.svg> <Symbols.xcassets> <previews dir> [badge: corner|set|clear]
 //   env SCALE (template units per drawing unit), ROAD (road weight / wall weight),
 //   NAME (the symbols' base name, core.home; the board renders `set` as core.home.set)
 let args = CommandLine.arguments
 let headPath = args[1], outDir = args[2], previewDir = args[3]
-let badgeMode = args.count > 4 ? args[4] : "clear"
+let badgeMode = args.count > 4 ? args[4] : "corner"
 let env = ProcessInfo.processInfo.environment
 
 // MARK: - The owner's paths
@@ -102,16 +102,20 @@ print("scale \(fmt(scale)): wall \(fmt(sw)) drawing units (the owner's 5), road 
 
 // MARK: - The badge
 //
-// The set's final size and gap (core.chats.badge: r 11.6, gap 4.27 units),
+// The set's final size and gap (core.chats.badge: r 11.6, gap 4.27 units).
+// `corner` (the owner, 2026-12-26, #3165): in the top right corner of the
+// house's own box, as the bell's, cut into the shoulder: the badged glyph is
+// the plain one's size, so the house stays in the middle. The two others are
 // on the 45° ray of the roof's right shoulder (its arc: centre (45.5, 25.2),
-// r 8, in accueil-route-rue.svg). `set`: on the shoulder's centre line, as
-// the other tabs put theirs on their corner. `clear`: pushed out along the
-// same ray until the clearance only touches the wall's outer edge, so the
-// roof keeps its shoulder.
+// r 8, in accueil-route-rue.svg). `set`: on the shoulder's centre line.
+// `clear`: pushed out along the same ray until the clearance only touches the
+// wall's outer edge, so the roof keeps its shoulder and the box grows.
 let shoulder = CGPoint(x: 45.5, y: 25.2), shoulderR: CGFloat = 8
 let r: CGFloat = 11.6 / scale, gap: CGFloat = 32.0 / 3 * 0.4 / scale
 let along: CGFloat = badgeMode == "set" ? shoulderR : shoulderR + sw / 2 + gap + r
-let c = CGPoint(x: shoulder.x + along * sqrt(0.5), y: shoulder.y - along * sqrt(0.5))
+let c = badgeMode == "corner"
+    ? CGPoint(x: box.maxX - r, y: box.minY + r)
+    : CGPoint(x: shoulder.x + along * sqrt(0.5), y: shoulder.y - along * sqrt(0.5))
 /// Every convex corner rounded to `k` (an opening: shrunk, then grown).
 func rounded(_ a: CGPath, _ k: CGFloat) -> CGPath { offset(offset(a, -k), k) }
 /// Cuts the clearance, then rounds the cut's ends only near the badge.
