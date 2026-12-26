@@ -42,8 +42,9 @@ public struct CommentTickerBuilder: Sendable {
     public static let maxWordCount = 3
     /// The engagement gate: fewer qualifying comments than this returns an
     /// empty queue and the band stays hidden — three lanes fed by a sparse
-    /// loop read as a glitch, not a stream.
-    public static let minTickerCount = 6
+    /// loop read as a glitch, not a stream. Twelve (#3194): about 1.1
+    /// reactions enter per second, so none comes back before ~10 s.
+    public static let minTickerCount = 12
     /// One cycle of the band's tape (`ReactionTape.cycleSize`). It capped
     /// the whole queue until #2005, when the conveyor looped on it.
     public static let maxItems = 30

@@ -474,10 +474,14 @@ struct SnapCommentTickerViewTests {
         ticker.beginScrub()
         ticker.applyScrubTranslation(-60)
 
-        ticker.endScrub(releaseVelocity: -24) // near drift → immediate handover
-        // Give the render server a beat; steady flights run for many seconds,
-        // so the train must still be flowing afterwards.
-        try await Task.sleep(for: .seconds(1.0))
+        // Between the lanes' drifts: the rest of it decays in a third of a
+        // second, then the train is handed back. Counted in looks (#2392).
+        let speeds = SnapCommentTickerView.laneSpeeds
+        ticker.endScrub(releaseVelocity: -speeds.reduce(0, +) / CGFloat(speeds.count))
+        for _ in 0..<200 {
+            try await Task.sleep(for: .milliseconds(20))
+            if bubbleViews(ticker).contains(where: { $0.layer.animation(forKey: "flight") != nil }) { break }
+        }
 
         let labels = bubbleViews(ticker)
         #expect(!labels.isEmpty)

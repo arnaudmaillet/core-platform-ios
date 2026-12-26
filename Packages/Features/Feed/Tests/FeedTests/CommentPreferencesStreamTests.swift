@@ -21,7 +21,8 @@ struct CommentPreferencesStreamTests {
     /// Enough reaction-shaped comments to clear the band's gate, plus
     /// semantic ones that only the zone carries.
     private func entries() -> [CommentEntry] {
-        let reactions = ["GG 🔥🔥", "lol", "W", "🔥🔥🔥", "so good", "insane 😭", "yesss", "goat 🐐"]
+        let reactions = ["GG 🔥🔥", "lol", "W", "🔥🔥🔥", "so good", "insane 😭", "yesss", "goat 🐐",
+                         "clean", "wow", "no way 😂", "😭😭"]
             .enumerated().map { entry("r\($0.offset)", $0.element) }
         let semantic = (0..<4).map { entry("s\($0)", "This is a longer thought number \($0) worth reading.") }
         return reactions + semantic
@@ -39,7 +40,7 @@ struct CommentPreferencesStreamTests {
         let (viewModel, _) = model()
         let streams = viewModel.makeStreams(from: entries(), for: PostID("post-1"))
         #expect(!streams.reactions.isEmpty)
-        #expect(streams.commentCount == 12)
+        #expect(streams.commentCount == 16)
     }
 
     @Test func aBandSwitchedOffRendersNothingAndTheZoneCarriesMore() {
@@ -126,6 +127,15 @@ struct CommentPreferencesStreamTests {
         store.update { $0.bandSpeed = .fast }
         #expect(notices == 1)
         #expect(MediaCommentPreferencesStore(defaults: defaults).preferences.bandSpeed == .fast)
+    }
+
+    /// 55 / 65 pt/s at "Normal" (#3194): a reaction of ~90 pt crosses a
+    /// 440 pt screen in 8 to 10 s. The other two stay multipliers of it.
+    @Test func aReactionCrossesTheScreenInEightToTenSeconds() {
+        #expect(SnapCommentTickerView.baseLaneSpeeds == [55, 65])
+        for speed in SnapCommentTickerView.baseLaneSpeeds {
+            #expect((8...10).contains((440 + 90) / speed))
+        }
     }
 
     @Test func theBandReadsSpeedAndOpacityFromTheStore() {

@@ -55,9 +55,9 @@ final class SnapCommentTickerView: UIView {
     static let laneCount = CommentBandMetrics.laneCount
     /// Per-lane speeds (pt/s). Deliberately staggered and incommensurate so
     /// the lanes drift out of phase instead of moving as a block.
-    /// Calibrated low: the band is a micro-reaction dump and should glide
-    /// calmly under the media, not race across it.
-    static let baseLaneSpeeds: [CGFloat] = [22, 26]
+    /// A reaction crosses a 440 pt screen in 8 to 10 s (#3194, the owner
+    /// 2026-12-26); at 22 / 26, over 20 s, and a short clip hid most of them.
+    static let baseLaneSpeeds: [CGFloat] = [55, 65]
     /// The viewer's speed choice (Settings → App Preferences, #410), read
     /// when a stream starts — never mid-flight, where a changed speed would
     /// break the geometry the spawns are spaced by.
@@ -81,7 +81,7 @@ final class SnapCommentTickerView: UIView {
     /// up to three lanes; only the first `laneCount` entries are read.)
     static let laneEntryDelays: [TimeInterval] = [0, 1.2, 2.4]
     /// Minimum horizontal daylight between two bubbles in the same lane —
-    /// generous, so the slow glide reads sparse rather than congested.
+    /// generous, so the band reads sparse rather than congested.
     static let interItemGap: CGFloat = 16
     private static let laneSpacing = CommentBandMetrics.laneSpacing
 

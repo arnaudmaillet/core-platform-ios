@@ -59,8 +59,9 @@ struct SnapOneCommentSurfaceTests {
                                             isLoaded: loaded, everyCue: every, upNextID: upNext)
     }
 
-    private static let dense = (0..<10).map { entry("r\($0)", ["GG 🔥", "lol", "W", "🔥🔥", "so good", "clean",
-                                                               "no way 😂", "big mood", "😭😭", "again!!"][$0]) }
+    private static let dense = (0..<12).map { entry("r\($0)", ["GG 🔥", "lol", "W", "🔥🔥", "so good", "clean",
+                                                               "no way 😂", "big mood", "😭😭", "again!!",
+                                                               "wild", "👏👏"][$0]) }
     private static let sparse = [entry("s0", "This is the best light I have seen all year"), entry("s1", "Where is this?")]
     private static let reactionsOnly = [entry("x0", "W"), entry("x1", "🔥🔥")]
 
