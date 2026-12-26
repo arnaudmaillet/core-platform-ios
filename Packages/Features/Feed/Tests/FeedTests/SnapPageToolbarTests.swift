@@ -1,4 +1,5 @@
 import CoreModels
+import CoreNavigation
 import DesignSystem
 import MediaCore
 import MediaCoreFixtures
@@ -298,6 +299,38 @@ struct SnapPageToolbarTests {
         toolbar.debugHold(.ended(leading: 0))
         #expect(screen.held.map(\.0) == [.began, .moved(leading: 0, up: 12), .ended(leading: 0)])
         #expect(screen.held.allSatisfy { $0.1 == PostID("m") })
+    }
+
+    // MARK: - A guest
+
+    /// A guest reads "Sign up to comment", with no word of a voice; signing
+    /// in gives the member's words back, in the same item.
+    @Test func aGuestIsInvitedToSignUp() throws {
+        let screen = Screen()
+        let gate = MemberGate(isMember: false)
+        let shell = Shell(gate: gate)
+        shell.addChild(screen)
+        shell.view.addSubview(screen.view)
+        let toolbar = SnapPageToolbar(host: screen)
+        let write = try label(ID.write, in: toolbar.items(for: Self.media))
+        #expect(write.title == "Sign up to comment" && write.accessibilityLabel == "Sign up to comment")
+        #expect(write.accessibilityHint == nil)
+
+        gate.isMember = true
+        toolbar.viewerDidChange()
+
+        #expect(write.title == "Add a comment…" && write.accessibilityLabel == "Add a comment")
+        #expect(write.accessibilityHint == "Hold to record a voice comment.")
+        #expect(toolbar.items(for: Self.media).first?.customView === write)
+    }
+
+    private final class Shell: UIViewController, MemberGateProviding {
+        let memberGate: any MemberGating
+        init(gate: any MemberGating) {
+            memberGate = gate
+            super.init(nibName: nil, bundle: nil)
+        }
+        required init?(coder: NSCoder) { fatalError() }
     }
 
     // MARK: - VoiceOver

@@ -183,5 +183,11 @@ extension SnapFeedViewController: SnapPageToolbarHost {
 
     func pageToolbarRunChanged() { toolbarComposer.refreshRun() }
 
+    /// Another viewer is here: the author's pill and the field's words.
+    func viewerDidChange() {
+        authorBar.authorMarkBinding.viewerDidChange()
+        pageToolbar.viewerDidChange()
+    }
+
     func barGlassJoined() { chromeThemeLender.extendToNewGlass() }
 }

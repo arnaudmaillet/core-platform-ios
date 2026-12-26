@@ -1,4 +1,5 @@
 import CoreModels
+import CoreNavigation
 import DesignSystem
 import ThreadKit
 import UIKit
@@ -80,6 +81,9 @@ final class SnapPageToolbar: NSObject {
     }
 
     static let placeholder = "Add a comment…"
+    /// What a guest reads there instead (the owner, 2026-12-26): their tap
+    /// opens the sign-up sheet.
+    static let guestPlaceholder = "Sign up to comment"
 
     private unowned let host: any SnapPageToolbarHost
     private let store = BarItemStore()
@@ -111,11 +115,11 @@ final class SnapPageToolbar: NSObject {
         if arriving || !state.moreBusy { showsJump = page.isText && Self.showsJump(state) }
         showsRead = !page.isText || state.showsMore
         let available = page.id.map { !host.unavailablePostIDs.contains($0) } ?? true
-        let write = store.item(ID.write, make: makeWrite) { [host, fieldInk] item in
+        let write = store.item(ID.write, make: makeWrite) { [fieldInk] item in
             let field = item.customView as? StretchedBarLabel
             field?.isEnabled = available
             field?.ink = fieldInk
-            item.customView?.accessibilityHint = host.takesVoiceComments ? "Hold to record a voice comment." : nil
+            field.map(dressWords)
         }
         var run = [write]
         if showsJump {
@@ -188,11 +192,26 @@ final class SnapPageToolbar: NSObject {
             self?.write()
         }
         made.label.accessibilityIdentifier = ID.write
-        made.label.accessibilityLabel = "Add a comment"
-        made.label.onJoinedWindow = { [weak self] in self?.host.barGlassJoined() }
+        made.label.onJoinedWindow = { [weak self] in
+            self?.viewerDidChange()
+            self?.host.barGlassJoined()
+        }
         made.label.addGestureRecognizer(hold)
         return made.item
     }
+
+    /// The field's words, and VoiceOver's, for whoever reads the page.
+    private func dressWords(_ field: StretchedBarLabel) {
+        let isGuest = MemberGates.isGuest(host)
+        let title = isGuest ? Self.guestPlaceholder : Self.placeholder
+        if field.title != title { field.title = title }
+        field.accessibilityLabel = isGuest ? Self.guestPlaceholder : "Add a comment"
+        field.accessibilityHint = !isGuest && host.takesVoiceComments ? "Hold to record a voice comment." : nil
+    }
+
+    /// Someone signed in or out, or the bar is on screen and the shell's
+    /// member gate can be asked: the field's words, in place.
+    func viewerDidChange() { (field as? StretchedBarLabel).map(dressWords) }
 
     /// The bar's field, once made: what the composer grows out of.
     private var field: UIView? { hold.view }
