@@ -176,6 +176,36 @@ struct ViewerSessionTests {
         #expect(await transitions.next() == .member(bob, activeProfile: nil))
     }
 
+    /// The launch's sign-in (#2881): someone read the session as a guest,
+    /// the sign-in landed, and only then did anyone start watching. The
+    /// member was already here for the watcher: the first thing it hears is
+    /// the next change.
+    @Test func aChangeFromBeforeWatchingBeganIsNotATransition() async throws {
+        let auth = FakeAuthSession(.unauthenticated)
+        let session = makeSession(auth, directory())
+        #expect(await session.current() == .guest)
+        await auth.set(.authenticated(alice))
+
+        var transitions = await session.transitions().makeAsyncIterator()
+        #expect(try await session.activeProfileID() == aliceMain)
+
+        await auth.set(.authenticated(bob))
+        _ = await session.current()
+        #expect(await transitions.next() == .member(bob, activeProfile: nil))
+    }
+
+    /// Someone watching already does hear that same change.
+    @Test func aLateWatcherTakesNothingFromAnEarlierOne() async throws {
+        let auth = FakeAuthSession(.unauthenticated)
+        let session = makeSession(auth, directory())
+        var early = await session.transitions().makeAsyncIterator()
+        await auth.set(.authenticated(alice))
+
+        _ = await session.transitions()
+
+        #expect(await early.next() == .member(alice, activeProfile: nil))
+    }
+
     @Test func updatesStartWithTheCurrentState() async throws {
         let session = makeSession(FakeAuthSession(.authenticated(alice)), directory())
         var updates = await session.updates().makeAsyncIterator()

@@ -28,7 +28,8 @@ public protocol ViewerProviding: Sendable {
     func updates() async -> AsyncStream<ViewerState>
     /// Emits only when the viewer becomes someone else: another account, a
     /// sign-out, or a switch away from an already-resolved profile. Never the
-    /// initial state, never a first resolution. What `ViewerScoped` caches hear.
+    /// initial state, never a first resolution, never a change from before the
+    /// call. What `ViewerScoped` caches hear.
     func transitions() async -> AsyncStream<ViewerState>
     /// The active profile, resolved on first use and then cached until the
     /// viewer changes. Throws `ViewerError.requiresMember` for a guest.
@@ -99,7 +100,15 @@ public actor ViewerSession: ViewerProviding {
         return stream
     }
 
+    /// ⚠️ THE VIEWER IS READ BEFORE THE LISTENER IS KEPT (#2881). Under
+    /// `-mock-auto-login` someone reads the session as a guest before the
+    /// startup sign-in, and the app starts watching after it: the sign-in then
+    /// reached the new listener as a change of viewer, ~2 s into every launch,
+    /// and wiped what the screens had just read. Read first, that change is
+    /// told to whoever was already listening, and a session nobody had asked
+    /// yet does not take the first real change for its starting viewer.
     public func transitions() async -> AsyncStream<ViewerState> {
+        sync(with: await authSession.currentState())
         let (stream, continuation) = AsyncStream<ViewerState>.makeStream()
         let id = UUID()
         transitionContinuations[id] = continuation
