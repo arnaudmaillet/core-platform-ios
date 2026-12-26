@@ -708,7 +708,7 @@ struct SnapSideListTests {
     /// lay its train again.
     @Test func openingAndClosingTheListNeverRelaysTheBand() async throws {
         // Reactions for the band, sentences for the pill.
-        let bodies = (0..<10).map { "GG 🔥 \($0)" }
+        let bodies = (0..<CommentTickerBuilder.minTickerCount).map { "GG 🔥 \($0)" }
             + (0..<3).map { "This is a longer thought number \($0) worth reading." }
         let comments = bodies.enumerated().map { index, body in
             CommentEntry(

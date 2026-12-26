@@ -184,16 +184,17 @@ struct FeedViewModelStreamsTests {
     }
 
     @Test func activationLoadsBuildsAndCachesTheStreams() async {
-        let provider = FakeCommentsProvider(comments: shortEntries(8))
+        let gate = CommentTickerBuilder.minTickerCount
+        let provider = FakeCommentsProvider(comments: shortEntries(gate))
         let viewModel = FeedViewModel(repository: StubFeedProvider(), commentsProvider: provider,
         unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents()))
         let id = PostID("post-0042")
 
         let (emittedID, streams) = await awaitStreamsEmission(viewModel, activating: id)
         #expect(emittedID == id)
-        #expect(streams.reactions.count == 8)
+        #expect(streams.reactions.count == gate)
         #expect(streams.subtitles.isEmpty) // all short bodies — nothing semantic
-        #expect(streams.commentCount == 8) // raw total, before any surface filter
+        #expect(streams.commentCount == gate) // raw total, before any surface filter
         #expect(viewModel.commentStreams(for: id) == streams)
 
         // Re-activation re-emits the cached streams without another load.
@@ -206,14 +207,15 @@ struct FeedViewModelStreamsTests {
     /// band's queue and the zone's cues with no overlap.
     @Test func mixedCommentsPartitionIntoBothStreams() async {
         let semantic = (0..<3).map { entry("sem\($0)", "This is a longer thought number \($0) worth reading.") }
-        let provider = FakeCommentsProvider(comments: shortEntries(6) + semantic)
+        let gate = CommentTickerBuilder.minTickerCount
+        let provider = FakeCommentsProvider(comments: shortEntries(gate) + semantic)
         let viewModel = FeedViewModel(repository: StubFeedProvider(), commentsProvider: provider,
         unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents()))
 
         let (_, streams) = await awaitStreamsEmission(viewModel, activating: PostID("post-0042"))
-        #expect(streams.reactions.count == 6)
+        #expect(streams.reactions.count == gate)
         #expect(streams.subtitles.count == 3)
-        #expect(streams.commentCount == 9)
+        #expect(streams.commentCount == gate + 3)
         #expect(Set(streams.reactions.map(\.id)).isDisjoint(with: streams.subtitles.map(\.id)))
         #expect(provider.loads == 1)
     }

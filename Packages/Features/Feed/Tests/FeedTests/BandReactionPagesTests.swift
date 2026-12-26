@@ -26,6 +26,9 @@ private func reaction(_ id: String) -> CommentEntry {
     )
 }
 
+/// A page's comments: as many as the band asks for before it shows (#3194).
+private let perPage = CommentTickerBuilder.minTickerCount
+
 /// Three pages of short comments, chained by token; records every ask.
 private final class ThreePages: CommentsProviding, @unchecked Sendable {
     private let lock = NSLock()
@@ -39,9 +42,9 @@ private final class ThreePages: CommentsProviding, @unchecked Sendable {
     func loadCommentsPage(for postID: PostID, after pageToken: String?) async throws -> CommentPage {
         lock.withLock { asked.append(pageToken) }
         switch pageToken {
-        case nil: return CommentPage(entries: (0..<10).map { reaction("a\($0)") }, nextPageToken: "p2")
-        case "p2": return CommentPage(entries: (0..<10).map { reaction("b\($0)") }, nextPageToken: "p3")
-        default: return CommentPage(entries: (0..<10).map { reaction("c\($0)") }, nextPageToken: "p4")
+        case nil: return CommentPage(entries: (0..<perPage).map { reaction("a\($0)") }, nextPageToken: "p2")
+        case "p2": return CommentPage(entries: (0..<perPage).map { reaction("b\($0)") }, nextPageToken: "p3")
+        default: return CommentPage(entries: (0..<perPage).map { reaction("c\($0)") }, nextPageToken: "p4")
         }
     }
 
@@ -90,10 +93,10 @@ struct BandReactionPagesTests {
         let viewModel = FeedViewModel(repository: NoFeed(), commentsProvider: provider,
         unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents()), now: { clock.now })
         await activate(viewModel)
-        #expect(viewModel.commentStreams(for: id).reactions.count == 10)
+        #expect(viewModel.commentStreams(for: id).reactions.count == perPage)
 
         let streams = await ranLow(viewModel)
-        #expect(streams.reactions.map(\.id) == (0..<10).map { "a\($0)" } + (0..<10).map { "b\($0)" })
+        #expect(streams.reactions.map(\.id) == (0..<perPage).map { "a\($0)" } + (0..<perPage).map { "b\($0)" })
         #expect(provider.requests == [nil, "p2"])
     }
 
@@ -161,7 +164,7 @@ struct BandReactionPagesTests {
 }
 
 private final class FakeOnePage: CommentsProviding, @unchecked Sendable {
-    func loadComments(for postID: PostID) async throws -> [CommentEntry] { (0..<10).map { reaction("a\($0)") } }
+    func loadComments(for postID: PostID) async throws -> [CommentEntry] { (0..<perPage).map { reaction("a\($0)") } }
     func addComment(
         _ body: String, to postID: PostID, parentID: String?, commentID: String
     ) async throws -> CommentEntry {
