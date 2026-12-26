@@ -99,6 +99,9 @@ public final class ReactionRailView: UIView {
     var expandWearsGlass = false
     /// The glass's materialising, waiting for the chevron's moment.
     var pendingGlassChange: DispatchWorkItem?
+    /// The time the unfurl counts from. Tests stop it: on a slow machine the
+    /// chevron's moment was over before they looked.
+    var clock: () -> CFTimeInterval = CACurrentMediaTime
 
     /// The count's caption: 11 pt semibold, the author line's, scaled with
     /// the app's text size up to 14 pt (a capsule's fixed chrome).
