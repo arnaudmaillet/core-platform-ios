@@ -79,7 +79,10 @@ struct MapMarkerDressTests {
         let card = card(.media, dress: Self.badged)
         let shown = try #require(card.debugBadge.debugImage)
         #expect(shown.isSymbolImage)
-        #expect(card.debugBadge.debugImageFrame == card.debugBadge.bounds)
+        // Lifted by the padlock's line of the one table (`OpticalCentre`, #3165).
+        let frame = card.debugBadge.debugImageFrame, disc = card.debugBadge.bounds, move = OpticalCentre.offset(for: shown)
+        #expect(frame.size == disc.size && move.vertical < 0)
+        #expect(abs(frame.midX - disc.midX - move.horizontal) < 0.01 && abs(frame.midY - disc.midY - move.vertical) < 0.01)
     }
 
     /// On a TILE card (a media marker) the badge straddles the tile's own
@@ -233,13 +236,16 @@ struct MapMarkerDressTests {
             let card = card(face, dress: dress)
             card.layoutIfNeeded()
             let lock = card.debugLockGlyph.center
-            #expect(lock == CGPoint(x: card.bounds.midX, y: card.bounds.midY),
+            let move = OpticalCentre.offset(for: (card.debugLockGlyph as? UIImageView)?.image)
+            #expect(move.vertical < 0, "the padlock, heavy at its foot, is not lifted")
+            #expect(lock == CGPoint(x: card.bounds.midX + move.horizontal, y: card.bounds.midY + move.vertical),
                     "\(face) \(dress): lock at \(lock) in \(card.bounds)")
         }
     }
 
     /// Measured rather than trusted: the lock's DRAWN pixels are centred in
-    /// the card's content rect. Only the content view is rendered — the badge
+    /// the card's content rect, lifted by the padlock's line of the one table
+    /// (`OpticalCentre`, #3165). Only the content view is rendered — the badge
     /// is chrome, drawn above it (the next test).
     @Test func theLocksPixelsAreCentredInTheSquare() throws {
         let card = card(.media, dress: MapMarkerDress(isLocked: true))
@@ -273,8 +279,9 @@ struct MapMarkerDressTests {
         try #require(maxX >= minX, "no lock drawn")
         let centre = CGPoint(x: CGFloat(minX + maxX + 1) / 2 / scale, y: CGFloat(minY + maxY + 1) / 2 / scale)
         print("[lock] ink x \(minX)...\(maxX) y \(minY)...\(maxY) px @3x, centre \(centre) in \(content.bounds)")
-        #expect(abs(centre.x - content.bounds.midX) <= 0.5, "x \(centre.x)")
-        #expect(abs(centre.y - content.bounds.midY) <= 0.5, "y \(centre.y)")
+        let move = OpticalCentre.offset(for: (card.debugLockGlyph as? UIImageView)?.image)
+        #expect(abs(centre.x - content.bounds.midX - move.horizontal) <= 0.5, "x \(centre.x)")
+        #expect(abs(centre.y - content.bounds.midY - move.vertical) <= 0.5, "y \(centre.y)")
     }
 
     /// The lock is the FACE and the badge FURNITURE: the lock lives in the

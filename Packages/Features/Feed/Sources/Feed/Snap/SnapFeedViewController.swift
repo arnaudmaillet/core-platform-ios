@@ -696,7 +696,7 @@ final class SnapFeedViewController: UIViewController {
         // map-opened feed, not the Timeline tab root — and the stack/
         // presentation relationship is known only here, not at viewDidLoad.
         if isClosable, backItem == nil {
-            let back = UIImage.symbol(named: "core.chevron.left")?.imageFlippedForRightToLeftLayoutDirection()
+            let back = AppSymbol.back(in: view.effectiveUserInterfaceLayoutDirection).image()
             backItem = BarItems.icon(id: Self.backItemIdentifier, image: back, label: "Back") { [weak self] in self?.closeFeed() }
         }
         // Install through the same resolver the engagement uses, so

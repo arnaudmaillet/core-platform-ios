@@ -200,8 +200,7 @@ public final class IconActionBar: UIView {
         }
         buttons = items.enumerated().map { index, item in
             var configuration = UIButton.Configuration.plain()
-            configuration.contentInsets = .zero
-            configuration.image = UIImage.symbol(named: item.symbolName)
+            configuration.setGlyphAlone(UIImage.symbol(named: item.symbolName))
             let button = UIButton(configuration: configuration)
             button.accessibilityLabel = item.accessibilityLabel
             button.addAction(

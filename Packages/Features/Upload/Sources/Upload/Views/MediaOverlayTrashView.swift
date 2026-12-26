@@ -34,8 +34,7 @@ final class MediaOverlayTrashView: UIView {
         icon.tintColor = .white
         icon.contentMode = .center
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
-        icon.frame = bounds
-        icon.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        icon.centreAlone(in: bounds)
         addSubview(icon)
         isAccessibilityElement = false
     }

@@ -3,8 +3,7 @@ import UIKit
 @testable import DesignSystem
 
 /// The back button's chevron is the owner's (#2693): on a bar whose screen
-/// sets its own appearance, and in the system's place, so nothing beside it
-/// moves.
+/// sets its own appearance, and centred for the eye in its bubble (#3165).
 @MainActor
 struct BackIndicatorStyleTests {
     private func imageViews(in view: UIView) -> [UIImageView] {
@@ -13,12 +12,18 @@ struct BackIndicatorStyleTests {
 
     /// A stack of two screens in a window, the top one setting `appearance`
     /// as its own (or none): its bar, laid out.
-    private func pushed(appearance: UINavigationBarAppearance?, legacy: UIImage? = nil) -> (UIWindow, UINavigationBar) {
+    private func pushed(
+        appearance: UINavigationBarAppearance?, legacy: UIImage? = nil,
+        direction: UIUserInterfaceLayoutDirection = .leftToRight, back: UIBarButtonItem? = nil
+    ) -> (UIWindow, UINavigationBar) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         let nav = ChevronBackNavigationController(rootViewController: UIViewController())
         nav.navigationBar.backIndicatorImage = legacy
         nav.navigationBar.backIndicatorTransitionMaskImage = legacy
         nav.navigationBar.tintColor = .black
+        let semantic: UISemanticContentAttribute = direction == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        [window, nav.view, nav.navigationBar].forEach { $0?.semanticContentAttribute = semantic }
+        window.traitOverrides.layoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         window.rootViewController = nav
         window.makeKeyAndVisible()
         let top = UIViewController()
@@ -27,6 +32,7 @@ struct BackIndicatorStyleTests {
             top.navigationItem.standardAppearance = appearance
             top.navigationItem.scrollEdgeAppearance = appearance
         }
+        top.navigationItem.leftBarButtonItem = back
         nav.pushViewController(top, animated: false)
         nav.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
@@ -46,7 +52,7 @@ struct BackIndicatorStyleTests {
     }
 
     @Test func aBarWithNoAppearanceTakesTheDefault() {
-        let (window, bar) = pushed(appearance: nil, legacy: BackIndicatorStyle.chevron)
+        let (window, bar) = pushed(appearance: nil, legacy: BackIndicatorStyle.chevron())
         defer { window.isHidden = true }
         #expect(drawsOwnersChevron(bar))
     }
@@ -106,45 +112,53 @@ struct BackIndicatorStyleTests {
         return view.convert(local, to: nil)
     }
 
-    /// The board's overlay (`dev/symbols/family/previews`): the system's
-    /// chevron in red under the owner's, where the bar lays each, on a light
-    /// and a dark ground, written where the run asks.
-    private func writeOverlay(system: (UIImage, CGRect), owner: (UIImage, CGRect)) {
-        let area = system.1.union(owner.1).insetBy(dx: -12, dy: -8)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 8
-        let size = CGSize(width: area.width * 2, height: area.height)
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
-            for (index, ground, ink) in [(0, UIColor.white, UIColor.black), (1, UIColor.black, UIColor.white)] {
-                let dx = CGFloat(index) * area.width - area.minX, dy = -area.minY
-                ground.setFill()
-                context.fill(CGRect(x: CGFloat(index) * area.width, y: 0, width: area.width, height: area.height))
-                system.0.withTintColor(.systemRed.withAlphaComponent(0.7)).draw(in: system.1.offsetBy(dx: dx, dy: dy))
-                owner.0.withTintColor(ink.withAlphaComponent(0.7)).draw(in: owner.1.offsetBy(dx: dx, dy: dy))
-            }
-        }
-        // Only when a run asks for it: `TEST_RUNNER_BOARD_DIR=<dir> xcodebuild test …`.
-        guard let dir = ProcessInfo.processInfo.environment["BOARD_DIR"] else { return }
-        let url = URL(fileURLWithPath: dir).appendingPathComponent("part3-back-overlay.png")
-        try? image.pngData()?.write(to: url)
-        print("[back-indicator] overlay \(url.path)")
+    /// The bubble the bar draws round the back button.
+    private func bubble(of view: UIView) throws -> CGRect {
+        var up: UIView? = view
+        while let next = up, !String(describing: type(of: next)).contains("UIButtonBarButton") { up = next.superview }
+        let found = try #require(up, "no bubble round the chevron")
+        return found.convert(found.bounds, to: nil)
     }
 
-    @Test func theOwnersChevronSitsInTheSystemsPlace() throws {
+    /// Its middle on the bubble's for the eye: the outline 0.8 pt before it
+    /// (after it, right to left), and level with it.
+    @Test(arguments: [UIUserInterfaceLayoutDirection.leftToRight, .rightToLeft])
+    func theOwnersChevronIsCentredForTheEyeInItsBubble(_ direction: UIUserInterfaceLayoutDirection) throws {
+        let (window, bar) = pushed(appearance: nil, legacy: BackIndicatorStyle.chevron(in: direction), direction: direction)
+        defer { window.isHidden = true }
+        let ink = try inkBox(bar), bubble = try bubble(of: indicator(bar))
+        let lean = OpticalCentre.lean(of: direction == .rightToLeft ? .chevronRight : .chevronLeft)
+        // The button draws the 16 pt chevron at its large scale, about 20 pt.
+        let eye = CGPoint(x: ink.midX + lean.horizontal * 20, y: ink.midY + lean.vertical * 20)
+        print("[back-indicator] \(direction == .rightToLeft ? "rtl" : "ltr") ink \(ink) bubble \(bubble) eye \(eye)")
+        #expect(abs(eye.x - bubble.midX) <= 0.5, "across: the eye's middle at \(eye.x), the bubble's \(bubble.midX)")
+        #expect(abs(eye.y - bubble.midY) <= 0.5, "down: the eye's middle at \(eye.y), the bubble's \(bubble.midY)")
+        #expect((ink.midX < bubble.midX) == (direction == .leftToRight), "moved the wrong way: \(ink.midX) in \(bubble.midX)")
+    }
+
+    /// As tall as the system's, so the bar beside it is the system's.
+    @Test func theOwnersChevronIsAsTallAsTheSystems() throws {
         let (systemWindow, systemBar) = pushed(appearance: nil)
         let system = try inkBox(systemBar)
-        let systemView = try indicator(systemBar)
-        let systemShot = (drawn(systemView), systemView.convert(systemView.bounds, to: nil))
         systemWindow.isHidden = true
-        let (window, bar) = pushed(appearance: nil, legacy: BackIndicatorStyle.chevron)
+        let (window, bar) = pushed(appearance: nil, legacy: BackIndicatorStyle.chevron())
         let owner = try inkBox(bar)
-        let ownerView = try indicator(bar)
-        let ownerShot = (drawn(ownerView), ownerView.convert(ownerView.bounds, to: nil))
         window.isHidden = true
-        writeOverlay(system: systemShot, owner: ownerShot)
-        print("[back-indicator] system \(system) owner \(owner)")
         #expect(abs(owner.height - system.height) <= 0.5, "the owner's chevron is \(owner.height) tall, the system's \(system.height)")
-        #expect(abs(owner.midY - system.midY) <= 0.5, "the owner's chevron centres at \(owner.midY), the system's at \(system.midY)")
-        #expect(abs(owner.minX - system.minX) <= 0.5, "the owner's chevron starts at \(owner.minX), the system's at \(system.minX)")
+    }
+
+    /// A back button that is a plain item (the feed's, over media) draws the
+    /// chevron where UIKit's own does: a push from one to the other moves
+    /// nothing.
+    @Test func aPlainBackItemStandsWhereUIKitsDoes() throws {
+        let (window, bar) = pushed(appearance: nil, legacy: BackIndicatorStyle.chevron())
+        let own = try inkBox(bar), ownBubble = try bubble(of: indicator(bar))
+        window.isHidden = true
+        let (plainWindow, plainBar) = pushed(appearance: nil, legacy: nil, back: BarItems.icon(id: "back", image: AppSymbol.back(in: .leftToRight).image(), label: "Back") {})
+        defer { plainWindow.isHidden = true }
+        let plain = try inkBox(plainBar), plainBubble = try bubble(of: indicator(plainBar))
+        print("[back-indicator] own \(own) in \(ownBubble), plain \(plain) in \(plainBubble)")
+        #expect(abs((own.midX - ownBubble.midX) - (plain.midX - plainBubble.midX)) <= 0.5)
+        #expect(abs((own.midY - ownBubble.midY) - (plain.midY - plainBubble.midY)) <= 0.5)
     }
 }

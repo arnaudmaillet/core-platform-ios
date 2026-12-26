@@ -115,7 +115,7 @@ final class CaptureViewController: UIViewController {
     private let shutterRowBand = UIView()
     private lazy var undoButton: UIButton = {
         let button = UIButton(configuration: .glass())
-        button.configuration?.image = AppSymbol.backspace.image(role: .overMedia)
+        button.configuration?.setGlyphAlone(AppSymbol.backspace.image(role: .overMedia))
         button.accessibilityLabel = "Delete last clip"
         button.addAction(UIAction { [weak self] _ in self?.undoTapped() }, for: .primaryActionTriggered)
         return button
@@ -172,7 +172,7 @@ final class CaptureViewController: UIViewController {
         let shown = !isChromeHidden && notice == nil
         if shown, headerItems == nil {
             let flip = UIBarButtonItem(
-                image: AppSymbol.cameraFlip.image(role: .overMedia),
+                image: BarItems.glyph(AppSymbol.cameraFlip.image(role: .overMedia)),
                 primaryAction: UIAction { [weak self] _ in self?.flip() }
             )
             flip.identifier = Self.flipItemID
@@ -193,7 +193,7 @@ final class CaptureViewController: UIViewController {
     /// The flash item, wearing the current mode's glyph.
     private func makeFlashItem() -> UIBarButtonItem {
         let flash = UIBarButtonItem(
-            image: UIImage.symbol(named: settings.flash.symbolName),
+            image: BarItems.glyph(UIImage.symbol(named: settings.flash.symbolName)),
             primaryAction: UIAction { [weak self] _ in self?.cycleFlash() }
         )
         flash.identifier = Self.flashItemID
@@ -1432,7 +1432,7 @@ final class CaptureViewController: UIViewController {
             undo = .prominentGlass()
             undo.baseBackgroundColor = .systemRed
         }
-        undo.image = AppSymbol.backspace.image(role: .overMedia)
+        undo.setGlyphAlone(AppSymbol.backspace.image(role: .overMedia))
         undo.baseForegroundColor = .white
         undoButton.configuration = undo
         undoButton.accessibilityLabel = take.isArmedToUndo ? "Delete last clip — tap again to confirm" : "Delete last clip"
@@ -1496,7 +1496,7 @@ final class CaptureViewController: UIViewController {
             // away) — a system item takes the tint.
             let close = trailingStore.item(Self.closeItemID) {
                 let item = UIBarButtonItem(
-                    image: AppSymbol.closeMark.image(role: .overMedia),
+                    image: BarItems.glyph(AppSymbol.closeMark.image(role: .overMedia)),
                     primaryAction: UIAction { [weak self] _ in self?.closeTapped() }
                 )
                 item.accessibilityLabel = "Close camera"

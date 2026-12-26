@@ -25,9 +25,10 @@ public enum SaveStar {
     public static func image(
         saved: Bool, overMedia: Bool = false, _ configuration: UIImage.SymbolConfiguration? = nil
     ) -> UIImage? {
-        let image = UIImage.symbol(named: symbol(saved: saved || overMedia), configuration: configuration)
-        return saved
+        let star = saved || overMedia ? AppSymbol.saved : .save
+        let image = star.image(configuration)
+        return (saved
             ? image?.withTintColor(tint, renderingMode: .alwaysOriginal)
-            : image?.withRenderingMode(.alwaysTemplate)
+            : image?.withRenderingMode(.alwaysTemplate))?.carrying(star)
     }
 }

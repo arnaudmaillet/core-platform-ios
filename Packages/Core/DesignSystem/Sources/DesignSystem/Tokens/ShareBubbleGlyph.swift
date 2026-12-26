@@ -18,7 +18,7 @@ import UIKit
 ///
 /// ⚠️ CENTRED BY ITS INK'S CENTRE OF MASS, NOT ITS BOX. The plane carries its
 /// weight in its top-right point, so a plane whose box is centred reads high
-/// and to the right (1.1 pt each way at `pointSize`). `offset(pointSize:)`
+/// and to the right (1.1 pt each way at `pointSize`). `offset()`
 /// moves it back. Not in the symbol itself: a symbol image is as tall as its
 /// ink, so a lower glyph in the template only moves its baseline, never its
 /// place in a bubble; and the horizontal share is past the set's 4-unit side
@@ -38,17 +38,11 @@ public enum ShareBubbleGlyph {
         AppSymbol.send.image(role: role, configuration)
     }
 
-    /// How far the ink's centre of mass sits from the image's centre, per
-    /// point of size: right (+x) and up (−y) of it.
-    static let massOffsetPerPoint = UIOffset(horizontal: 0.058, vertical: -0.058)
-
     /// The move from a bubble's centre to the image's centre that puts the
     /// ink's centre of mass on the bubble's centre: down and to the left.
-    public static func offset(pointSize: CGFloat = ShareBubbleGlyph.pointSize) -> UIOffset {
-        UIOffset(
-            horizontal: -massOffsetPerPoint.horizontal * pointSize, vertical: -massOffsetPerPoint.vertical * pointSize
-        )
-    }
+    /// The one table's (`OpticalCentre`, #3165), which every glyph alone in a
+    /// container reads.
+    public static func offset() -> UIOffset { OpticalCentre.offset(for: image()) }
 
     /// `insets` for a button that centres `image` (`UIButton.Configuration`),
     /// grown on one side per axis so the image's centre stands `offset()` off

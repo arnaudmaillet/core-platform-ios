@@ -85,7 +85,7 @@ extension SoundSheetViewController {
     private func makeShareIcon() -> UIBarButtonItem {
         let share = UIBarButtonItem()
         share.primaryAction = UIAction { [weak self, weak share] _ in self?.share(from: share) }
-        share.image = AppSymbol.send.image(role: .control)
+        share.image = BarItems.glyph(AppSymbol.send.image(role: .control))
         share.accessibilityLabel = "Share sound"
         return share
     }
@@ -94,7 +94,7 @@ extension SoundSheetViewController {
         // ⚠️ AN ACTION WITHOUT AN IMAGE, the glyph on the ITEM: an action's
         // image is re-applied to its item when it fires (R7).
         let save = UIBarButtonItem(primaryAction: UIAction { [weak self] _ in self?.toggleSaved() })
-        save.image = SaveStar.image(saved: saved)
+        save.image = BarItems.glyph(SaveStar.image(saved: saved))
         return save
     }
 

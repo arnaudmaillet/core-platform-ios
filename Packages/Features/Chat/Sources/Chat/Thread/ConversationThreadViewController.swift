@@ -89,7 +89,7 @@ final class ConversationThreadViewController: UIViewController {
     /// re-applied to its item when it fires).
     private lazy var pinItem: UIBarButtonItem = {
         let item = UIBarButtonItem(
-            title: nil, image: AppSymbol.bookmark.image(),
+            title: nil, image: BarItems.glyph(AppSymbol.bookmark.image()),
             primaryAction: UIAction { [weak self] _ in self?.togglePin() }
         )
         item.identifier = "conversation.pin"
@@ -103,7 +103,7 @@ final class ConversationThreadViewController: UIViewController {
     }
 
     private func applyPinLook() {
-        pinItem.image = AppSymbol.bookmark.image(role: .control, isOn: isPinned == true)
+        pinItem.image = BarItems.glyph(AppSymbol.bookmark.image(role: .control, isOn: isPinned == true))
         pinItem.isEnabled = isPinned != nil
         pinItem.accessibilityLabel = isPinned == true ? "Unpin conversation" : "Pin conversation"
     }
@@ -116,7 +116,7 @@ final class ConversationThreadViewController: UIViewController {
     /// composer's end is its voice and send now.
     private let returnButton: UIButton = {
         var configuration = UIButton.Configuration.glass()
-        configuration.image = UIImage.symbol(named: "core.chevron.down", configuration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        configuration.setGlyphAlone(AppSymbol.chevronDown.image(AppSymbol.fixed(15, weight: .semibold)))
         configuration.baseForegroundColor = .label
         configuration.cornerStyle = .capsule
         let button = UIButton(configuration: configuration)
@@ -926,7 +926,7 @@ final class ConversationThreadViewController: UIViewController {
     private func makeMuteItem() -> UIBarButtonItem {
         let item = UIBarButtonItem(
             title: nil,
-            image: AppSymbol.bell.image(),
+            image: BarItems.glyph(AppSymbol.bell.image()),
             primaryAction: UIAction { [weak self] _ in
                 guard let self, let muted else { return }
                 setMuted(!muted, until: nil)
@@ -942,7 +942,7 @@ final class ConversationThreadViewController: UIViewController {
     /// The bell's glyph, spoken value and menu for the mute now. Animated:
     /// the symbol is replaced in place, its bubble kept (see `muteItem`).
     private func applyBellLook(muted: Bool, animated: Bool) {
-        let image = MuteMenu.symbol(muted: muted).image()
+        let image = BarItems.glyph(MuteMenu.symbol(muted: muted).image())
         if animated, let image {
             muteItem.setSymbolImage(image, contentTransition: .replace)
         } else {

@@ -213,8 +213,9 @@ public final class SnapSoundBubbleButton: UIButton {
         return UIImage.symbol(named: symbol, configuration: AppSymbol.fixed(15, weight: .semibold))
     }
 
-    /// How far the glyph stands off the record's centre: Share moved so its
-    /// ink's centre of mass is the bubble's (#2581), a chevron not at all.
+    /// How far the glyph's image stands off the record's centre, for its
+    /// visual centre to be the bubble's: the one table (`OpticalCentre`,
+    /// #3165), where Share (#2581) and the way back's chevrons each have a line.
     /// Kept while the record shows, so the fading glyph never slides.
     private var glyphMove = UIOffset.zero
     private var glyphCentre: CGPoint {
@@ -264,7 +265,7 @@ public final class SnapSoundBubbleButton: UIButton {
             }
         }
         glyphSymbol = symbol
-        if let symbol { glyphMove = symbol == CommentsInputBar.shareRailSymbol ? ShareBubbleGlyph.offset() : .zero }
+        if symbol != nil { glyphMove = OpticalCentre.offset(for: glyph.image) }
         let apply = {
             self.record.recordAlpha = symbol != nil ? 0 : 1
             self.glyph.alpha = symbol != nil ? 1 : 0

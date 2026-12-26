@@ -832,7 +832,8 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     public func image(_ configuration: UIImage.SymbolConfiguration? = nil) -> UIImage? {
         let image = UIImage(named: rawValue, in: .module, with: configuration)
         image?.accessibilityLabel = accessibilityLabel
-        return image
+        // Alone in a bubble, the glyph is centred for the eye (`OpticalCentre`).
+        return image?.carrying(self)
     }
 
     /// What VoiceOver reads for the glyph alone (a control says its own

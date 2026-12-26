@@ -42,7 +42,7 @@ final class MapLocateBarItem {
     func apply(_ permission: LocationPermission) {
         guard permission != self.permission else { return }
         self.permission = permission
-        item.image = Self.glyph(filled: permission == .allowed)
+        item.image = BarItems.glyph(Self.glyph(filled: permission == .allowed))
         if !isShowingLoader { applyWords() }
     }
 

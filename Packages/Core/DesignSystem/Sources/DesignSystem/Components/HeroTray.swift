@@ -73,14 +73,14 @@ public enum HeroTray {
 
     /// A circular flat bubble holding a single SF Symbol, in the same opaque
     /// grey as the quiet capsules beside it, with page ink.
+    @MainActor
     public static func bubble(systemImage: String) -> UIButton.Configuration {
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = fill
         config.baseForegroundColor = .label
         config.cornerStyle = .capsule
-        config.image = UIImage.symbol(named: systemImage)
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .body)
-        config.contentInsets = .zero
+        config.setGlyphAlone(UIImage.symbol(named: systemImage))
         return config
     }
 }

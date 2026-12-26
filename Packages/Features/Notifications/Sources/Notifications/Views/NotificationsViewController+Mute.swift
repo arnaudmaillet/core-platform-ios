@@ -118,7 +118,7 @@ extension NotificationsViewController {
         if let text = look.timeLeft {
             item = UIBarButtonItem(title: text, menu: menu)
         } else {
-            item = UIBarButtonItem(image: UIImage.symbol(named: "core.timer"), menu: menu)
+            item = UIBarButtonItem(image: BarItems.glyph(UIImage.symbol(named: "core.timer")), menu: menu)
         }
         item.identifier = Self.muteTimerIdentifier
         item.accessibilityLabel = "Mute duration"

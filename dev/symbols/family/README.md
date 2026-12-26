@@ -101,7 +101,7 @@ Beyond the root rows, a glyph swaps where it means the same: Security Checkup, A
 
 ## Part 3: the chevrons and the back button
 - **The chevrons** are sized like the others: right and left as tall as the system's `chevron.right` (70.46 units); up and down to the system's `chevron.up` image (41.2 units, the owner's chevron being wider than the system's at the same height). Every site that drew `chevron.right`, `.left`, `.up`, `.down`, `.forward` or `.backward` draws the owner's; `.forward` and `.backward` take right and left flipped for a right-to-left layout.
-- **The back button** (`BackIndicatorStyle`, DesignSystem): UIKit's button, with the owner's chevron as its indicator. A launch rule (`chevronAppWide()`) reaches every bar whose screen sets no appearance; a screen that sets its own makes it with `BackIndicatorStyle.barAppearance()`, since a bare `UINavigationBarAppearance()` brings the system's chevron back (`IconFamilyGuardTests` keeps bare ones out). Drawn at 16 pt regular, its alignment rect shifted 1.8 pt, its ink lands on the system's: same left edge, same height, centres 0.33 pt apart (`BackIndicatorStyleTests`). The swipe back, the long-press history and the glass are UIKit's.
+- **The back button** (`BackIndicatorStyle`, DesignSystem): UIKit's button, with the owner's chevron as its indicator. A launch rule (`chevronAppWide()`) reaches every bar whose screen sets no appearance; a screen that sets its own makes it with `BackIndicatorStyle.barAppearance()`, since a bare `UINavigationBarAppearance()` brings the system's chevron back (`IconFamilyGuardTests` keeps bare ones out). Drawn at 16 pt regular, it is as tall as the system's, and since #3165 it is centred for the eye in its bubble by the one table every glyph alone reads (`OpticalCentre`): its outline 1 pt before the middle, where the feed's own back item stands too (`BackIndicatorStyleTests`). It stood on the system's left edge until then, 2 pt before the middle. The swipe back, the long-press history and the glass are UIKit's.
 - **Not swapped:** the table rows' disclosure arrows (`accessoryType = .disclosureIndicator`, 38 sites). UIKit offers no shared place to change that image, and drawing an accessory per row is what the issue rules out, so they stay the system's. The pickers' `chevron.up.chevron.down` has no file in the folder and stays too.
 
 ## Part 6: the lots, every SF Symbol the app still drew (#2954)
@@ -435,7 +435,8 @@ Run without names, the recipe rebuilds the whole family: on 2026-12-15 all 432 s
 - `redrawn-2026-12-13.png` (#2894): the owner's three redrawn glyphs, compose, edit and the emote, `develop`'s then the new, outline and fill, at 17 and 28 pt, light and dark, beside the heart and the star.
 - `redrawn-2026-12-19.png` (#3034): the emote, `develop`'s then the owner's redraw, outline and fill, at 13, 17, 22 and 28 pt, light and dark, beside the gallery, the heart and the star.
 - `redrawn-2026-12-24.png` (#3165): the 36 redrawn glyphs, before and after, outline and fill, at 17 and 34 pt, light and dark.
-- `part3-back-overlay.png`: the back button's chevron as the bar lays it, the system's in red under the owner's, light and dark. `BackIndicatorStyleTests` writes it when run with `TEST_RUNNER_BOARD_DIR=<this folder>`.
+- `part3-back-overlay.png`: the back button's chevron as the bar laid it from #2693 to #3165, the system's in red under the owner's, light and dark.
+- `optical-centre-moved.png`, `optical-centre-settled.png` (#3165): the glyphs alone in a bubble that move to their visual centre, before and after, outline and fill, with the move in a bar; then the ones that lean and stay, with the reason. `OpticalCentreSheetTests` writes both when run with `TEST_RUNNER_BOARD_DIR=<this folder>`.
 
 ## Regenerate
 ```bash

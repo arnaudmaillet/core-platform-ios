@@ -95,7 +95,7 @@ public final class CreateBarItem {
         item.title = nil
         // ⚠️ Through `AppSymbol`: `UIImage(systemName:)` never finds the
         // app's own symbol, and the item would go blank.
-        item.image = signIn ? Self.signInSymbol.image() : Self.plusImage
+        item.image = BarItems.glyph(signIn ? Self.signInSymbol.image() : Self.plusImage)
         // Said outright: a bar item does not refresh everything one change
         // touches (the #547 family), and VoiceOver read a stale name.
         item.accessibilityLabel = signIn ? Self.signInLabel : Self.createLabel

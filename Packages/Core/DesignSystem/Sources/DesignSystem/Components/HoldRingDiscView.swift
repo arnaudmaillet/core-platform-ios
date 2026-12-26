@@ -162,10 +162,11 @@ public final class HoldRingDiscView: UIView {
         if showsPicture {
             // Inside the ring, as a disc.
             let inset = Metrics.ringInset + Metrics.ringWidth + 2
+            glyph.layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
             glyph.frame = face.bounds.insetBy(dx: inset, dy: inset)
             glyph.layer.cornerRadius = glyph.bounds.width / 2
         } else {
-            glyph.frame = face.bounds
+            glyph.centreAlone(in: face.bounds)
             glyph.layer.cornerRadius = 0
         }
         fill.frame = face.bounds

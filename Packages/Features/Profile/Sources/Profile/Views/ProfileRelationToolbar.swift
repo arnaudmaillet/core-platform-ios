@@ -225,7 +225,7 @@ final class ProfileRelationToolbar {
                 // it; the menu reads the scopes as it opens.
                 let symbol = ProfileRelationControl.bellSymbol(for: muteScopes)
                 if item.image == nil || shownBellSymbol != symbol {
-                    item.image = UIImage.symbol(named: symbol)
+                    item.image = BarItems.glyph(UIImage.symbol(named: symbol))
                     shownBellSymbol = symbol
                 }
                 item.accessibilityValue = ProfileRelationControl.bellAccessibilityValue(for: muteScopes)

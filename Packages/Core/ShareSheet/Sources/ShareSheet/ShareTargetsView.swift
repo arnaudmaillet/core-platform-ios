@@ -138,8 +138,7 @@ final class ShareTargetsView: UIView {
         // verified here exactly as it was on the action chips. The neutral
         // fill also sits correctly beside the opaque avatars it leads.
         var configuration = UIButton.Configuration.filled()
-        configuration.image = AppSymbol.search.image(AppSymbol.fixed(21))
-        configuration.contentInsets = .zero
+        configuration.setGlyphAlone(AppSymbol.search.image(AppSymbol.fixed(21)))
         configuration.cornerStyle = .capsule
         // Opaque for the reason the rest of this sheet documents: semantic
         // colours resolve translucent inside an iOS 26 sheet.
