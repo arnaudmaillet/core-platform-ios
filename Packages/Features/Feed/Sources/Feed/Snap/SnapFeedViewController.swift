@@ -497,13 +497,6 @@ final class SnapFeedViewController: UIViewController {
         // where the width is real, and wherever it moves (rotation). Idempotent:
         // an unchanged width writes nothing, so a settled page pays nothing.
         authorBar.applyBarPillWidths()
-        // A material arrives through `effect` and cannot be built without a
-        // window. This pass runs inside the present animator's own
-        // `layoutIfNeeded`, which is the first moment there is one — and still
-        // before the opening pose is applied.
-        if let frost = commentsCoordinator.loadingPageFrost, frost.effect == nil, view.window != nil {
-            frost.effect = UIBlurEffect(style: SnapCommentsLayout.frostStyle)
-        }
         if !didStartLoading, view.bounds.width > 0 {
             didStartLoading = true
             // The view model says nothing until a page lands: the loader is
@@ -1060,9 +1053,6 @@ final class SnapFeedViewController: UIViewController {
         // hero-staged panel, and the same answer: told the CURRENT insets.
         if let panel = commentsCoordinator.loadingPage {
             let top = SnapCommentsLayout.commentsTopInset(topInset: view.safeAreaInsets.top)
-            commentsCoordinator.loadingPageFrost?.frame = CGRect(
-                x: 0, y: 0, width: view.bounds.width, height: top
-            )
             (panel as? PostDetailViewController)?.setEngagedInsets(
                 top: top, bottomInset: view.safeAreaInsets.bottom
             )

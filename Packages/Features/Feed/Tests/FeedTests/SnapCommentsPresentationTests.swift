@@ -164,7 +164,7 @@ struct SnapCommentsPresentationTests {
     /// the tap is what removed the transition's main-thread stall (~115ms of
     /// construction and layout, measured, which is about seven frames the
     /// video is not shown on), but a panel installed early must not be
-    /// VISIBLE early — `installComments` unhides the header frost and a
+    /// VISIBLE early — `installComments` unhides the container, and a
     /// freshly installed panel has never been through the engagement's
     /// interpolator, so the dismissed pose has to be asserted explicitly.
     ///
@@ -192,12 +192,6 @@ struct SnapCommentsPresentationTests {
         #expect(container.alpha == 0)
         // Below UIKit's hit-testing floor, so the resting page keeps its taps.
         #expect(container.alpha < 0.01)
-        // The frost band came out of hiding with the install; the pose is
-        // what keeps it from being seen.
-        let frost = try #require(
-            firstDescendant(of: cell.contentView, ofType: ProgressiveFrostView.self)
-        )
-        #expect(frost.alpha == 0)
         // And the page's own chrome is fully present, as at rest.
         let chrome = try #require(Optional(cell.debugChrome))
         #expect(chrome.alpha == 1)
@@ -411,9 +405,8 @@ struct SnapCommentsPresentationTests {
     /// The container fades but never transforms: the shrink moved to the
     /// hosted stream so the footer's blur band — which lives inside this
     /// container — keeps its size and seat at the screen's edge. A band that
-    /// scales stops reading as chrome. The header band, a sibling, fades on
-    /// its own alpha for the same reason it never scaled.
-    @Test func theEngagementFadesAndLeavesTheBandsUnscaled() throws {
+    /// scales stops reading as chrome.
+    @Test func theEngagementFadesAndNeverScalesTheContainer() throws {
         let cell = SnapFeedCell(frame: Self.container)
         cell.applyChromeInsets(UIEdgeInsets(top: Self.topInset, left: 0, bottom: 34, right: 0))
         configurePost(cell)
@@ -421,9 +414,6 @@ struct SnapCommentsPresentationTests {
         let hosted = UIView()
         cell.installComments(hosted)
         let container = try #require(hosted.superview)
-        let frost = try #require(
-            firstDescendant(of: cell.contentView, ofType: ProgressiveFrostView.self)
-        )
 
         // Offstage: transparent, and NOT transformed.
         #expect(container.alpha == 0)
@@ -432,15 +422,11 @@ struct SnapCommentsPresentationTests {
         cell.setCommentsEngaged(true)
         #expect(container.alpha == 1)
         #expect(container.transform == .identity)
-        #expect(frost.alpha == 1)
-        #expect(frost.transform == .identity)
 
         // Disengaged: faded out, still untransformed, band gone with it.
         cell.setCommentsEngaged(false)
         #expect(container.alpha == 0)
         #expect(container.transform == .identity)
-        #expect(frost.alpha == 0)
-        #expect(frost.transform == .identity)
 
         // The SHRINK is the stream's, and it is a real interpolation.
         let detail = PostDetailViewController(
@@ -532,8 +518,8 @@ struct SnapCommentsPresentationTests {
     }
 
     /// FORMAT PARITY, still structural: a text page and a media page build
-    /// the IDENTICAL engaged shell — same chrome-zone boundary, same frost
-    /// band, same dead-end lock, same armed page-drive. With the caption
+    /// the IDENTICAL engaged shell — same chrome-zone boundary, no band
+    /// under it (#2916), same dead-end lock, same armed page-drive. With the caption
     /// living in the hosted stream, the cell itself carries NO per-format
     /// layout at all; the only difference left between the two pages is
     /// whether anything is visible behind the backdrop.
@@ -561,10 +547,10 @@ struct SnapCommentsPresentationTests {
             #expect(hosted.superview?.frame == cell.contentView.bounds)
             #expect(cell.engagedCommentsTopInset(safeAreaTop: Self.topInset)
                 == SnapCommentsLayout.commentsTopInset(topInset: Self.topInset))
-            let frost = try #require(
-                firstDescendant(of: cell.contentView, ofType: ProgressiveFrostView.self)
-            )
-            #expect(frost.frame.height == SnapCommentsLayout.commentsTopInset(topInset: Self.topInset))
+            // One even ground under the header (#2916): no band of the
+            // cell's on either format.
+            #expect(firstDescendant(of: cell.contentView, ofType: ProgressiveFrostView.self) == nil,
+                    "a frost band under the page's header")
             // The dead-end lock and the armed page-drive, both formats.
             #expect(SnapFeedCollectionView.claimsTouches(hosted))
             let pan = try #require(cell.gestureRecognizers?.compactMap { $0 as? UIPanGestureRecognizer }.first)
@@ -1658,8 +1644,8 @@ struct SnapCommentsPresentationTests {
     }
 
 
-    /// The cell is the theme's authority for everything it OWNS — the frost
-    /// band and the hosted comment panel both inherit from its content view
+    /// The cell is the theme's authority for everything it OWNS — its
+    /// chrome and the hosted comment panel both inherit from its content view
     /// rather than each pinning a style of their own.
     ///
     /// This is what makes the page internally consistent: the panel used to

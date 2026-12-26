@@ -18,7 +18,7 @@ protocol SnapCommentsEngagementHost: UIView {
 }
 
 /// The comments' engagement on the full-screen page, out of `SnapFeedCell`
-/// (#2521): the comments region and its install, the header's frost, the
+/// (#2521): the comments region and its install, the
 /// engagement's interpolatable state and its switch, the resting
 /// placeholder, and the card swipe's territory, begin gate and drive.
 ///
@@ -66,15 +66,12 @@ final class SnapCommentsEngagement {
     /// below the chrome (the action rail floats over it).
     let commentsContainer = SnapCommentsContainerView()
     private var commentsContainerConstraints: [NSLayoutConstraint] = []
-    /// The engaged header's frost: a dissolving blur band across the top
-    /// inset, so the nav chrome stays legible where comment rows glide
-    /// under it. A SIBLING of the comments container, not a child, so it
-    /// never rides the stream's transform.
-    let headerFrost = ProgressiveFrostView(
-        maskColors: SnapCommentsLayout.headerFrostMaskColors,
-        maskLocations: SnapCommentsLayout.headerFrostMaskLocations
-    )
-    private var headerFrostConstraints: [NSLayoutConstraint] = []
+    // ⚠️ NO BAND OF ITS OWN UNDER THE HEADER (#2916). A frost stood here, a
+    // blur under a 0.85 veil of `secondarySystemBackground` ramping down from
+    // the screen's top: on a dark page, lighter than the ground (41 at the top
+    // against 28), and it rode the page through every swipe. The page is one
+    // even ground, as under every untitled header (`prefersClearTopEdge`): the
+    // pills are glass, the status bar's blur is the window's.
 
     /// Installs the comments UI (a child controller's view, owned by the
     /// feed VC) into the region below the strip, settled and ready BEFORE
@@ -97,23 +94,6 @@ final class SnapCommentsEngagement {
             commentsContainer.bottomAnchor.constraint(equalTo: pageStage.bottomAnchor),
         ]
         NSLayoutConstraint.activate(commentsContainerConstraints)
-        // The header band spans EXACTLY its container — screen top to where
-        // the stream's content begins — and ramps across all of it: opaque
-        // at the screen's edge, fully clear at the container's inner edge.
-        // Nothing spills past the chrome the band exists to serve.
-        headerFrost.isHidden = false
-        // The veil, on the pages where the blur alone cannot be seen.
-        headerFrost.setVeilOpacity(SnapCommentsLayout.frostVeilOpacity(hasMedia: mediaURL != nil))
-        NSLayoutConstraint.deactivate(headerFrostConstraints)
-        headerFrostConstraints = [
-            headerFrost.topAnchor.constraint(equalTo: pageStage.topAnchor),
-            headerFrost.leadingAnchor.constraint(equalTo: pageStage.leadingAnchor),
-            headerFrost.trailingAnchor.constraint(equalTo: pageStage.trailingAnchor),
-            headerFrost.heightAnchor.constraint(
-                equalToConstant: SnapCommentsLayout.commentsTopInset(topInset: frozenInsets.top)
-            ),
-        ]
-        NSLayoutConstraint.activate(headerFrostConstraints)
         // NOTE: no caption card is installed here. The caption is the
         // hosted stream's FIRST ROW now, so it scrolls with the comments
         // instead of floating above them — which is what removed the
@@ -122,7 +102,7 @@ final class SnapCommentsEngagement {
         // NOTE: the media card is NOT z-lifted here. It stays at the back
         // of the stack for the whole engagement — the stream reads over it
         // through the backdrop, which is the entire point of this layout.
-        // (It used to be raised above the frost so the docked tile could
+        // (It used to be raised above the comments so the docked tile could
         // float over the comments; that lift is what made its invisible
         // full-bleed frame eat stream touches, and it is gone with the
         // tile.)
@@ -146,10 +126,6 @@ final class SnapCommentsEngagement {
     /// finger-driven pull-down and the animated engage/disengage share one
     /// definition of what the two ends look like.
     ///
-    /// (The blur bands and the bubble's glass are NOT here: a material
-    /// materializes through the `effect` property, which has no fractional
-    /// state. They switch at the ends and are hidden behind the fading
-    /// stream while the drag is in flight.)
     func setCommentsEngagementProgress(_ progress: CGFloat) {
         let t = min(max(0, progress), 1)
         commentsContainer.alpha = 1 - t
@@ -158,12 +134,6 @@ final class SnapCommentsEngagement {
         // inside this container and a band that scales stops sitting at the
         // screen's edge — it drifts inward and reads as part of the moving
         // layer instead of as fixed chrome.
-        // The header band is a SIBLING, so it never scaled; it fades on its
-        // own alpha to leave with everything else. (Alpha on an effect view
-        // cannot MATERIALIZE a blur, which is why the band still switches
-        // its `effect` at the ends — but fading an already-built one out is
-        // exactly what alpha is for.)
-        headerFrost.alpha = 1 - t
         // The page's own chrome returns as the stream leaves — the ticker
         // and caption fade back IN as the comments fade out, one crossfade
         // rather than two sequential ones.
@@ -195,11 +165,6 @@ final class SnapCommentsEngagement {
         commentsContainer.isHidden = true
         NSLayoutConstraint.deactivate(commentsContainerConstraints)
         commentsContainerConstraints = []
-        headerFrost.isHidden = true
-        headerFrost.alpha = 1
-        headerFrost.effect = nil
-        NSLayoutConstraint.deactivate(headerFrostConstraints)
-        headerFrostConstraints = []
     }
 
     /// Applies or reverses the comments-engaged layout. Call inside a
@@ -210,11 +175,11 @@ final class SnapCommentsEngagement {
     /// untouched by construction: nothing here re-hosts it, and after the
     /// dock's removal nothing here even moves its surfaces.
     /// A stand-in for the resting panel, shown at once (charter PR 5b): the
-    /// same container, the same frost, the same engaged chrome, so the page
+    /// same container, the same engaged chrome, so the page
     /// looks as it will once the real panel is mounted over it.
     func installRestingPlaceholder(_ placeholder: UIView) {
         installComments(placeholder)
-        // The engaged LOOK — container and frost up, backdrop dimmed, the
+        // The engaged LOOK — container up, backdrop dimmed, the
         // chrome's rail down — WITHOUT marking the cell engaged: the real
         // panel's mount goes through `installComments` (alpha 0) and then
         // `setCommentsEngaged(true)` to show it, and a cell already marked
@@ -222,9 +187,6 @@ final class SnapCommentsEngagement {
         // rail matters: with the look applied by hand the page flew in with
         // its reaction bubbles showing, which the real panel then hid.
         setCommentsEngagementProgress(0)
-        if window != nil, headerFrost.effect == nil {
-            headerFrost.effect = UIBlurEffect(style: SnapCommentsLayout.frostStyle)
-        }
     }
 
     /// The real panel has been mounted above it: the stand-in fades and goes.
@@ -253,15 +215,8 @@ final class SnapCommentsEngagement {
             // One interpolatable set (see `setCommentsEngagementProgress`),
             // so the boolean legs and any driven one can never diverge.
             setCommentsEngagementProgress(0)
-            // The band materializes on the same beat and the same supported
-            // path (the `effect` property — alpha on an effect view is not,
-            // which is also why the blur cannot ride the interactive drag).
-            if window != nil, headerFrost.effect == nil {
-                headerFrost.effect = UIBlurEffect(style: SnapCommentsLayout.frostStyle)
-            }
         } else {
             setCommentsEngagementProgress(1)
-            headerFrost.effect = nil
         }
     }
 

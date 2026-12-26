@@ -68,7 +68,7 @@ enum SnapReaderTheme: Equatable {
 /// THE PAGE'S THEME, and the only place it is decided.
 ///
 /// A snap page is one visual object made of surfaces that live in three
-/// different view trees — the cell (its frost band and the hosted comment
+/// different view trees — the cell (with the hosted comment
 /// panel), the navigation bar, and the toolbar. Nothing inherits across
 /// those boundaries, so before this existed each tree answered "am I light
 /// or dark?" on its own and they disagreed: in light mode a media page drew

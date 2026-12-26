@@ -463,9 +463,6 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
         // background of the engaged screen.
         mediaArea.install(mediaCard, in: pageStage)
 
-        // The header frost sits directly above the stream and below the
-        // chrome: media → backdrop → stream → frost → chrome.
-        // (Added after the container below.)
         // The comments region sits between the readability layer and the
         // chrome (whose rail floats over it). Constraints are minted at
         // install (they depend on the frozen insets). The comments stream:
@@ -482,12 +479,9 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
         // private API for something that was visually inert anyway — the
         // container is transparent, so a radius only clips content, and no
         // content reaches those corners.
-        commentsEngagement.headerFrost.isHidden = true
-        commentsEngagement.headerFrost.translatesAutoresizingMaskIntoConstraints = false
         commentsEngagement.commentsContainer.isHidden = true
         commentsEngagement.commentsContainer.translatesAutoresizingMaskIntoConstraints = false
         pageStage.addSubview(commentsEngagement.commentsContainer)
-        pageStage.addSubview(commentsEngagement.headerFrost)
 
         // ⚠️ ON THE STAGE (#1915): a grab moves the live page, its interface
         // included — the streams, the ticker, the wheel, the caption. Pinned to
@@ -509,7 +503,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
 
     // MARK: - Comments engagement
 
-    /// The comments' engagement: the install, the frost, the progress, the
+    /// The comments' engagement: the install, the progress, the
     /// placeholder and the card swipe (#2521). The coordinator, the zoom
     /// destination and the tests ask the page.
     private(set) lazy var commentsEngagement = SnapCommentsEngagement(host: self)
@@ -637,7 +631,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
         contentView.backgroundColor = hasMedia ? .black : .systemBackground
         applyMediaArea() // Media or not, the card's area (#2748).
         // …and the page's THEME, applied once at the root of everything the
-        // cell owns: the frost band, and the whole comment panel hosted
+        // cell owns and the whole comment panel hosted
         // inside it. Both inherit from here rather than deciding for
         // themselves, which is what keeps them from disagreeing (see
         // `SnapChromeTheme`). The screen's bars live outside this tree and

@@ -165,6 +165,35 @@ struct TextPageTests {
         withExtendedLifetime(feed) {}
     }
 
+    // MARK: - The ground under the header
+
+    /// ⚠️ ONE EVEN GROUND FROM THE TOP OF THE SCREEN DOWN (#2916): the page's
+    /// own frost drew a lighter band there in Dark Mode, 41 against the
+    /// ground's 28, which rode the page as it swiped. Nothing of the page's
+    /// stands under the header: no band of ours, and no list's system edge.
+    @Test func nothingIsDrawnUnderATextPagesHeader() throws {
+        let feed = makeFeed([text("a"), text("b")])
+        for (index, id) in ["a", "b"].enumerated() {
+            try settle(feed, on: index)
+            let page = try #require(try pager(of: feed).visibleCells.compactMap { $0 as? SnapFeedCell }
+                .first { $0.representedPostID == PostID(id) })
+            #expect(page.commentsEngagement.isShowingComments, "guard: page \(id) shows no panel")
+            let views = Self.tree(page)
+            #expect(!views.contains { $0 is ProgressiveFrostView }, "a frost band on page \(id)")
+            // The emote rail hides its edge as it joins a window, which this
+            // feed has none of; a text page does not show it.
+            let underHeader = views.compactMap { $0 as? UIScrollView }.filter { !($0 is SnapShortcutRailView) }
+                .filter { $0.bounds.height > 0 && $0.convert($0.bounds, to: page).minY < 100 }
+            #expect(underHeader.count >= 2, "guard: page \(id)'s pager and streams were not found")
+            for list in underHeader {
+                #expect(list.topEdgeEffect.isHidden, "\(type(of: list)) draws the system's edge on page \(id)")
+            }
+        }
+        withExtendedLifetime(feed) {}
+    }
+
+    private static func tree(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(tree) }
+
     // MARK: - The card
 
     /// ⚠️ ONE CARD WHEREVER A POST'S COMMENTS ARE LISTED (#3174): the panel of
