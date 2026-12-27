@@ -404,6 +404,25 @@ struct ProfileSelectorHandoverTests {
         }
     }
 
+    /// A tab root declares no page: its pager hands its end to the shell
+    /// mid-drag, when the active tab may still be a later one (#2843).
+    @Test func onlyAPushedProfileDeclaresThePage() async {
+        guard let root = await loadedScreen(accountRoot: true),
+              let pushed = await loadedScreen(source: .profile(ProfileID("prof-2"))) else { return }
+        let stack = UINavigationController(rootViewController: root)
+        root.selectTab(at: 1)
+        pushed.selectTab(at: 1)
+        #expect(stack.viewControllers == [root])
+        #expect(root.swipeTable(at: .zero)[.rightward] == .passThrough)
+        guard case .action(let action) = pushed.swipeTable(at: .zero)[.rightward] else {
+            Issue.record("a pushed profile's later tab declares no page")
+            return
+        }
+        #expect(action.kind == .page(.previous))
+        // The pager's own travel is that page, not content that keeps the drag.
+        #expect(!pushed.claimsSwipe(.rightward, at: CGPoint(x: 200, y: 400), in: pushed.view))
+    }
+
     /// A carousel with a photograph to its left keeps the drag past the edge
     /// strip; on its first photograph, the drag passes through and leaves
     /// (#691).
