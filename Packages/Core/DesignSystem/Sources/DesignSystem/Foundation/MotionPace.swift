@@ -37,7 +37,7 @@ import Foundation
 /// anything that follows a clock.
 ///
 /// A site runs on it through `animate(_:_:today:…)` (`MotionPace+Site`), while
-/// `-motion-pace` is there to compare.
+/// `-motion-pace-off` is there to compare.
 ///
 /// `MotionPaceGuardTests` refuses a new duration typed by hand anywhere else.
 public enum MotionPace {

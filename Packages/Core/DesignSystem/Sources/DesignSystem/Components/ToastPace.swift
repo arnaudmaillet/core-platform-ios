@@ -1,7 +1,7 @@
 import Foundation
 
 /// How much of its time each of a toast's motions takes on the app's pace
-/// (`MotionPace`, #3140): 1 with `-motion-pace` off.
+/// (`MotionPace`, #3140): 1 with `-motion-pace-off`.
 ///
 /// ⚠️ ONE SHARE FOR EVERY TIME OF A MOTION, delays included: an unfold is two
 /// springs, two fades and a wait, and the owner chose how they play together.
