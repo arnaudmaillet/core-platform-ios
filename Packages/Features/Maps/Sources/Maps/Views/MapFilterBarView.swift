@@ -473,12 +473,12 @@ final class MapFilterBarView: UIView {
             return UIMenu(
                 title: favorite.handle.map { "\(favorite.title)\n@\($0)" } ?? favorite.title,
                 children: [
-                    UIAction(title: "Profile", image: UIImage.symbol(named: "person.crop.circle")) { [weak self] _ in
+                    UIAction(title: "Profile", image: AppSymbol.profileCircle.image(role: .control)) { [weak self] _ in
                         self?.onOpenProfile?(favorite)
                     },
                     UIAction(
                         title: isFavorite ? "Remove from Favourites" : "Add to Favourites",
-                        image: UIImage.symbol(named: isFavorite ? "mappin.slash.circle" : "mappin.circle")
+                        image: (isFavorite ? AppSymbol.mappinCircleSlash : .mappinCircle).image(role: .control)
                     ) { [weak self] _ in
                         self?.onToggleFavorite?(.person(id))
                     },
@@ -493,10 +493,10 @@ final class MapFilterBarView: UIView {
         case .place(let url):
             guard let place = content.place(url) else { return nil }
             return UIMenu(title: place.name, children: [
-                UIAction(title: "Open Place", image: UIImage.symbol(named: "mappin.and.ellipse")) { [weak self] _ in
+                UIAction(title: "Open Place", image: AppSymbol.mappinGround.image(role: .control)) { [weak self] _ in
                     self?.onOpenPlace?(place)
                 },
-                UIAction(title: "Remove from Favourites", image: UIImage.symbol(named: "mappin.slash.circle")) { [weak self] _ in
+                UIAction(title: "Remove from Favourites", image: AppSymbol.mappinCircleSlash.image(role: .control)) { [weak self] _ in
                     self?.onToggleFavorite?(.place(place))
                 }
             ])
