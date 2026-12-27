@@ -452,12 +452,6 @@ extension WalletStakesViewController: UICollectionViewDelegate {
     }
 }
 
-// MARK: - How it is left (#1144)
-
-extension WalletStakesViewController: StackScreen {
-    var leaving: ScreenLeaving { .nativeBack }
-}
-
 /// The settled rows' ages ("staked · 2d") and the days' titles stay alive
 /// (#3028): the active rows are redrawn each second already; on the minute
 /// clock's tick the visible settled ones are, and the visible headers are

@@ -2,6 +2,7 @@ import CoreNavigation
 import CoreStorage
 import Foundation
 import Testing
+import Transitions
 import UIKit
 @testable import Wallet
 
@@ -27,6 +28,16 @@ struct WalletSwipesTests {
             .available(.native)
         }
         return NativePopGate.contentPopBegins(on: screen, at: CGPoint(x: 200, y: 400), context: context)
+    }
+
+    /// The sheet's stack takes the app's one back policy (the owner's decision
+    /// 3), once it is on screen.
+    @Test func theSheetsStackAdoptsTheBackPolicy() {
+        let root = WalletSheetViewController(wallet: wallet(), owner: { .unscoped })
+        let stack = root.wrappedInSheet()
+        stack.loadViewIfNeeded()
+        root.viewDidAppear(false)
+        #expect(stack.interactivePopGestureRecognizer?.delegate is NativePopGestureEnabler)
     }
 
     @Test func theSheetsRootGoesNowhereAndAPushedScreenGoesBack() {
