@@ -1,5 +1,7 @@
 # Icon inventory: SF Symbols and licensed glyphs still in the app
 
+> **Archived: the migration is done** (#2955 to #2959). Every glyph listed below is the owner's now, apart from `apple.logo` and Google's `g.circle`. `SystemSymbolGuardTests` (RepoGuards) keeps SF Symbols out. The rest of this page is the state of 2026-12-13.
+
 Read-only audit of `origin/develop` at `3f5540d58` (2026-12-13, “Selector lens (#2905)…”). Nothing was changed in the code.
 
 **What counts.** Every glyph the app draws that is not the owner’s own drawing:
