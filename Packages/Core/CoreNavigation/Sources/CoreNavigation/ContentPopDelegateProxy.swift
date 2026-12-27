@@ -2,6 +2,10 @@ import UIKit
 
 /// A screen that limits where UIKit's full-surface back swipe may begin —
 /// a tab strip that pages, a carousel that scrolls (#1324).
+///
+/// ⚠️ AN ADAPTER, FOR THE FULL-SCREEN POST ALONE (#2843): a screen that
+/// declares its swipes says the first in its table and the second as a claim
+/// (`SwipeDeclaring`, `SwipeContentClaiming`). No new adopter.
 @MainActor
 public protocol ContentPopGating: AnyObject {
     /// Whether the back swipe may begin from `point`, in `view`'s space.
