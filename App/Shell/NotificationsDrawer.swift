@@ -1,6 +1,7 @@
 import CoreModels
 import CoreNavigation
 import DesignSystem
+import Transitions
 import UIKit
 
 /// Notifications as a LEFT DRAWER behind the whole shell — the tab bar

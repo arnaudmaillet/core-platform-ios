@@ -53,11 +53,38 @@ public enum NativePopGate {
         begins(.fromLeadingEdge, content: .none, screen: screen, context: context)
     }
 
+    /// The table `screen` declares at `origin` (in its view) where it stands,
+    /// or an empty one.
+    @MainActor
+    public static func table(
+        of screen: UIViewController, at origin: CGPoint, place: SwipeContext.Place
+    ) -> SwipeTable {
+        (screen as? any SwipeDeclaring)?.swipeTable(at: origin).checked(at: place) ?? SwipeTable()
+    }
+
+    /// UIKit's full-surface pop asked of `screen`, its stack's top, for a
+    /// drag that began at `origin` (in its view): the screen's claims on the
+    /// drag (`SwipeContentClaiming`), its table, then the stack's back.
+    ///
+    /// `ContentPopGating` is the adapter of a screen that does not declare
+    /// its claims yet: the full-screen post, alone since #2843.
+    @MainActor
+    public static func contentPopBegins(
+        on screen: UIViewController, at origin: CGPoint, context: SwipeContext
+    ) -> Bool {
+        contentPopBegins(screen: table(of: screen, at: origin, place: context.place), context: context) {
+            if let claimer = screen as? any SwipeContentClaiming,
+               claimer.claimsSwipe(.rightward, at: origin, in: screen.view) {
+                return false
+            }
+            return (screen as? any ContentPopGating)?.allowsContentPop(beginningAt: origin, in: screen.view) ?? true
+        }
+    }
+
     /// UIKit's full-surface pop: a rightward drag from the interior, where
-    /// the screen's `ContentPopGating` (`contentAllows`, asked only when back
-    /// is UIKit's) stands for the content under the finger — a tab strip
-    /// that pages, a carousel that scrolls — until the screen declares its
-    /// claims (#2843). Then the screen's interior slot, then the stack's back.
+    /// `contentAllows` (asked only when back is UIKit's) stands for the
+    /// content under the finger: a carousel that scrolls. Then the screen's
+    /// interior slot, then the stack's back.
     ///
     /// ⚠️ ALWAYS THE INTERIOR SLOT, even from the leading strip: the gate is
     /// asked wherever the drag began, as before #2842. Read as F1 there, a
