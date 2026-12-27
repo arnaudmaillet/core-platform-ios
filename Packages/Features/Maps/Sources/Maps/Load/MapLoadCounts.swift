@@ -1,5 +1,6 @@
 #if DEBUG || LOAD_SUITE
 import Instrumentation
+import MediaCore
 import MediaPlayback
 import UIKit
 
@@ -30,6 +31,45 @@ extension MapboxCanvas {
             stack += view.subviews
         }
         return (views, gestures)
+    }
+}
+
+/// The decoded images something keeps alive (#3166), each counted once
+/// however many hold it: they are megabytes each, and nothing else in the
+/// census says so.
+struct MapHeldImages {
+    private var bytes: [ObjectIdentifier: Int] = [:]
+
+    var count: Int { bytes.count }
+    var kilobytes: Int { bytes.values.reduce(0, +) / 1_024 }
+
+    mutating func add(_ image: CGImage?) {
+        guard let image else { return }
+        bytes[ObjectIdentifier(image)] = image.bytesPerRow * image.height
+    }
+
+    mutating func add(_ art: AnimatedIconArt?) {
+        switch art {
+        case .sheet(let sheet): add(sheet.sheet.cgImage)
+        case .decomposed(let still): add(still.mark.cgImage)
+        case nil: break
+        }
+    }
+}
+
+extension MapboxMarkerStore {
+    /// The whole preview sheets the markers' cards wear.
+    var heldSheets: MapHeldImages {
+        order.reduce(into: MapHeldImages()) { $0.add(entry($1)?.view.card.wornPreview?.art) }
+    }
+
+    /// The covers and authors' faces the markers' cards wear.
+    var heldCovers: MapHeldImages {
+        order.reduce(into: MapHeldImages()) { held, id in
+            let card = entry(id)?.view.card
+            held.add(card?.wholeCover?.cgImage)
+            held.add(card?.textAvatar?.cgImage)
+        }
     }
 }
 

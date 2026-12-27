@@ -1,6 +1,7 @@
 import CoreModels
 import DesignSystem
 import MediaCore
+import MediaUI
 import PostGrid
 import UIKit
 import VoiceKitUI
@@ -54,7 +55,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
     /// Separate from the cover's load: a media pin loads its COVER and its
     /// PREVIEW, and one task handle for two loads cancels whichever started
     /// first.
-    private var previewTask: Task<Void, Never>?
+    var previewTask: Task<Void, Never>?
     /// Separate again, and for the same reason `previewTask` is: an icon pin
     /// loads its ICON and, underneath it, its AUTHOR — the floor the card
     /// falls back to when the artwork never arrives.
@@ -63,7 +64,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
     private var representedID: PostID?
     /// The pin this view is currently showing, so `isDressed` can ask what face
     /// it wears without the caller having to pass one back in.
-    private var representedPin: MapPin?
+    private(set) var representedPin: MapPin?
 
     /// Set by the store so the view can fetch its own thumbnail.
     var imagePipeline: ImagePipeline?
@@ -82,6 +83,27 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
 
     var onPictureChange: (() -> Void)?
 
+    // Its pictures whole, or a still of them (#3166, `MapMarkerView+Pictures`).
+    /// Told each time it holds a whole picture: one that landed, or that came
+    /// back after a still.
+    var onWholePicture: (() -> Void)?
+    /// How many covers it was given: what says its picture changed.
+    private(set) var coverVersion = 0
+    /// The still it kept last (`wearsStill`: whether it wears it).
+    var keptStill: CGImage?
+    /// The post whose whole pictures are on their way back.
+    var returningPost: PostID?
+    /// Loads a whole cover back: no bone, the still holds its place.
+    private(set) lazy var returningSlot = MediaSlot(size: .full, bone: nil)
+    private var isSwapping = false
+
+    /// Runs `swap`, which puts the same picture on in another size.
+    func swapPicture(_ swap: () -> Void) {
+        isSwapping = true
+        swap()
+        isSwapping = false
+    }
+
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
         backgroundColor = .clear
@@ -92,7 +114,12 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
         applyFace(.media)
         // No marker moves on the calm map (#2599, #2610).
         MapCalmMotion.still(card)
-        card.coverSlot.onChange = { [weak self] _ in self?.onPictureChange?() }
+        card.coverSlot.onChange = { [weak self] _ in
+            guard let self, !isSwapping else { return }
+            coverVersion += 1
+            onPictureChange?()
+            onWholePicture?()
+        }
     }
 
     @available(*, unavailable)
@@ -160,6 +187,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
         applyFace(PinCardView.Face.of(pin))
 
         iconTask?.cancel()
+        returningPost = nil
         // ⚠️ THE COVER FIRST, before the preview sheet: a sheet's frame zero is
         // handed to the cover as a parked frame, which outranks the wire's
         // thumbnail still loading — and only within the item begun here.

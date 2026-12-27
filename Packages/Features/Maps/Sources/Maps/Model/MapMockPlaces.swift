@@ -24,8 +24,9 @@ import Foundation
 /// files together, and when `GeoCluster` ships this catalog is deleted.
 ///
 /// The whole type is DEBUG-only so no production build can grow a code path
-/// that manufactures place identity the wire never asserted.
-#if DEBUG
+/// that manufactures place identity the wire never asserted. The load suite's
+/// Release build has it too (#3166): without it, no marker wears a sheet.
+#if DEBUG || LOAD_SUITE
 enum MapMockPlaces {
 
     /// The two nested places of the Paris scatter (see `ladder(for:)`).

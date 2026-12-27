@@ -45,6 +45,17 @@ struct AnimatedIconViewPauseTests {
         #expect(!view.isPaused, "a plain install plays")
     }
 
+    /// A hidden layer keeps its contents alive: with no art to show, the view
+    /// holds none (#3166).
+    @Test func aViewWithNoArtHoldsNoImage() {
+        let view = makeView()
+        func held(_ view: UIView) -> Bool { view.layer.contents != nil || view.subviews.contains(where: held) }
+        view.setArt(art(frames: 10, step: 0.1), paused: true)
+        #expect(held(view))
+        view.setArt(nil)
+        #expect(!held(view))
+    }
+
     /// ⚠️ #1676: this slept 200 ms on the wall clock with the policy forced
     /// process-wide, and once held frame 0 on CI — the loop had not run on
     /// screen. The clock is now moved by the test, with no await.

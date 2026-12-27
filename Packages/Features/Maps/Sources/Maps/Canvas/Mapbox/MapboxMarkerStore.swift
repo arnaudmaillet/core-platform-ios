@@ -31,6 +31,11 @@ protocol MapboxMarkerStoreHost: AnyObject {
 ///   One that lands later still is told by the view (`onPictureChange`,
 ///   #3149), so no loop runs while the map waits for it.
 /// - Every draw waits its turn in `MapMarkerRedrawQueue`: ≤ 3 per frame.
+///
+/// ## Whole pictures for the faces drawn
+/// A marker whose face is not drawn keeps a small still of its picture
+/// (#3166, `MapWholePictures`): the decoded images held follow the faces
+/// drawn, not the posts received.
 @MainActor
 final class MapboxMarkerStore {
     /// One marker on the map.
@@ -59,10 +64,11 @@ final class MapboxMarkerStore {
     /// What a marker's picture is made of, compared by identity: a change
     /// means a redraw.
     struct Fingerprint: Equatable {
-        let cover: ObjectIdentifier?
+        /// The view's count of the covers it was given (`coverVersion`): a
+        /// cover reduced to its still, or whole again, is the same picture.
+        let cover: Int?
         let avatar: ObjectIdentifier?
         let hasIcon: Bool
-        let hasPreview: Bool
         let isDressed: Bool
         let dress: MapMarkerDress
     }
@@ -75,10 +81,12 @@ final class MapboxMarkerStore {
     weak var host: (any MapboxMarkerStoreHost)?
     /// Where the markers are drawn: the packed faces (#2628), the only
     /// markers since #2676.
-    private let layer: MapFacesScene
+    let layer: MapFacesScene
     private let imagePipeline: ImagePipeline
     private let iconCatalog: (any AnimatedIconProviding)?
-    private let previewCatalog: AnimatedIconCatalog?
+    let previewCatalog: AnimatedIconCatalog?
+    /// Which markers hold their pictures whole (#3166).
+    var pictures = MapWholePictures()
     /// The markers, in the order they arrived.
     private(set) var order: [String] = []
     private var entries: [String: Entry] = [:]
@@ -98,6 +106,7 @@ final class MapboxMarkerStore {
         self.imagePipeline = imagePipeline
         self.iconCatalog = iconCatalog
         self.previewCatalog = previewCatalog
+        layer.onFacesLaid = { [weak self] in self?.facesLaid($0) }
     }
 
     // MARK: - Lookup
@@ -120,6 +129,7 @@ final class MapboxMarkerStore {
             idsByObject[ObjectIdentifier(marker)] = entry.id
             order.append(entry.id)
             (view as? any MapMarkerDressing)?.onPictureChange = { [weak self, id = entry.id] in self?.pictureChanged(id) }
+            (view as? MapMarkerView)?.onWholePicture = { [weak self, id = entry.id] in self?.wholePictureLanded(on: id) }
             configure(entry)
         }
         startTicking()
@@ -147,6 +157,7 @@ final class MapboxMarkerStore {
         }
         order.removeAll { gone.contains($0) }
         queue.remove(gone)
+        pictures.remove(gone)
         layer.remove(drawn)
     }
 
@@ -169,6 +180,8 @@ final class MapboxMarkerStore {
         [
             "markers.entries": entries.count, "markers.order": order.count, "markers.byObject": idsByObject.count,
             "markers.queued": queue.pending.count, "markers.link": ticker == nil ? 0 : 1,
+            "markers.sheets": heldSheets.count, "markers.sheetKB": heldSheets.kilobytes,
+            "markers.covers": heldCovers.count, "markers.coverKB": heldCovers.kilobytes,
         ]
     }
     #endif
@@ -220,10 +233,9 @@ final class MapboxMarkerStore {
     private static func fingerprint(of entry: Entry) -> Fingerprint {
         let card = entry.view.card
         return Fingerprint(
-            cover: card.imageView.image.map(ObjectIdentifier.init),
+            cover: (entry.view as? MapMarkerView)?.coverVersion,
             avatar: card.textAvatar.map(ObjectIdentifier.init),
             hasIcon: card.wornIcon != nil,
-            hasPreview: card.wornPreview != nil,
             isDressed: (entry.view as? any MapMarkerDressing)?.isDressed ?? true,
             dress: card.dress
         )

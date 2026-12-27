@@ -224,6 +224,10 @@ public final class AnimatedIconView: UIView {
         guard let art else {
             sheetView.isHidden = true
             markView.isHidden = true
+            // A hidden layer keeps its contents alive: a sheet is megabytes
+            // (#3166).
+            sheetView.layer.contents = nil
+            markView.layer.contents = nil
             return
         }
         switch art {

@@ -853,7 +853,7 @@ final class MapsViewController: UIViewController {
     /// under the finger.
     private func cachedPicture(for postID: PostID) -> UIImage? {
         if let annotation = displayed[Self.singleIdentity(postID)],
-           let image = canvas.markerCard(for: annotation)?.imageView.image {
+           let image = canvas.markerCard(for: annotation)?.wholeCover {
             return image
         }
         guard let url = pictureURL(of: postID) else { return nil }

@@ -12,7 +12,7 @@ Three levels. The first runs in CI; the other two are run by hand, when the map,
 
 `LiveCensus` (CoreNavigation / `Instrumentation`) is the one owner of the counts. An object that must not pile up registers a source; the tests, the journey's log and the debug dashboard ("Live objects") read the same numbers. It is compiled in Debug, and in Release with `LOAD_SUITE` only.
 
-- Maps: `MapHeldObjectsTests`, `MapStillFramesTests`, `MapFrameWorkTests`, `MapScreenReturnTests`, `MapLoadCachesTests`
+- Maps: `MapHeldObjectsTests`, `MapStillFramesTests`, `MapFrameWorkTests`, `MapScreenReturnTests`, `MapLoadCachesTests`, `MapWholePicturesTests`
 - Feed: `PlayersHeldOverManyOpensTests`
 
 They drive the real scene, model, marker store and renderer without a map view, on a clock they hold.
@@ -28,6 +28,10 @@ python3 -I dev/performance/map-endurance.py crowd-10000.log
 ```
 
 Run it at 100, 1000, 5000 and 10000. `Posts walked to draw a frame` and `Faces' own code a frame` must stay level from 1,000 up: the faces drawn are capped (300 faces, 600 dots).
+
+The images held follow the faces drawn too (#3166): `markers.sheets` and `markers.covers` stay under `faces.placed` plus the 12 spares of `MapWholePictures`, whatever the number of posts. The line gives the footprint at the end (`memory`) and its peak since the launch (`memoryPeak`), in MB: the peak differs from run to run, so take several.
+
+On an iPhone, use the Release build below: it carries the mock's preview sheets and places (`LOAD_SUITE`), without which no marker wears a sheet and the figures are too low.
 
 ## Level 3: the endurance journey
 

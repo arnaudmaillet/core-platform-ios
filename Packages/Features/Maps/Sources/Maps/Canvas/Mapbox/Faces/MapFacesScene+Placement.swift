@@ -136,6 +136,7 @@ extension MapFacesScene {
         }
         model.apply(layout, at: CACurrentMediaTime())
         requestPictures()
+        onFacesLaid?(Set(layout.entries.lazy.filter(\.tier.isFace).map(\.id)))
         refreshSheets()
         setNeedsFrame()
         host?.facesDidLayOut()

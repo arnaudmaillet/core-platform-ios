@@ -20,11 +20,24 @@ struct MapFacePicture: @unchecked Sendable {
         /// number.
         case swatch(hue: Double, label: String)
         /// A heard face's last frame, frozen as it stopped being heard
-        /// (#2950), drawn at the shape the face had then.
+        /// (#2950), drawn at the shape the face had then — or a cover
+        /// reduced while its face is not drawn (#3166).
         case still(CGImage, aspect: MapFaceAspect)
     }
 
     let content: Content
+
+    #if DEBUG || LOAD_SUITE
+    /// The decoded images it is drawn from (#3166). A still is encoded
+    /// (`MapMarkerStill`): it holds none.
+    var sources: [CGImage] {
+        switch content {
+        case .cover(let cover, let preview): [cover, preview].compactMap { $0 }
+        case .icon(let image), .avatar(let image): [image]
+        case .still, .name, .swatch: []
+        }
+    }
+    #endif
 
     /// The face's kind for the rim's rule (`MapFaceRim`); nil for a
     /// synthetic swatch, which keeps the rim.
@@ -70,6 +83,10 @@ struct MapFacePicture: @unchecked Sendable {
     /// has nothing else. Main thread: it reads the card's views.
     @MainActor
     static func read(card: PinCardView, isText: Bool, name: String) -> MapFacePicture {
+        // Reduced before its face was ever drawn (#3166).
+        if !isText, let still = card.keptStill {
+            return MapFacePicture(content: .still(still, aspect: MapFaceAspect.of(still)))
+        }
         let preview = card.wornPreview?.art.firstFrame()?.cgImage
         if !isText, let cover = card.imageView.image?.cgImage ?? preview {
             return MapFacePicture(content: .cover(cover, preview: preview))

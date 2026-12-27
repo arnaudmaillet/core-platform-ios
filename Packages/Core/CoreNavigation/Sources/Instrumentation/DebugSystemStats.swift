@@ -7,6 +7,15 @@ public enum DebugSystemStats {
     /// The memory iOS counts against the app (`phys_footprint`), in MB:
     /// what Xcode's gauge shows.
     public static func footprintMB() -> Double? {
+        vmInfo().map { Double($0.phys_footprint) / 1_048_576 }
+    }
+
+    /// The most that footprint has been since the launch, in MB (#3166).
+    public static func peakFootprintMB() -> Double? {
+        vmInfo().map { Double($0.ledger_phys_footprint_peak) / 1_048_576 }
+    }
+
+    private static func vmInfo() -> task_vm_info_data_t? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
@@ -14,8 +23,7 @@ public enum DebugSystemStats {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
             }
         }
-        guard result == KERN_SUCCESS else { return nil }
-        return Double(info.phys_footprint) / 1_048_576
+        return result == KERN_SUCCESS ? info : nil
     }
 
     /// The live threads' CPU, in percent of one core (100 = one core busy).
