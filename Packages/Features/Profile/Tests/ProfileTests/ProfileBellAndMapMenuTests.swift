@@ -101,17 +101,22 @@ struct ProfileBellAndMapMenuTests {
         nav.pushViewController(screen, animated: false)
         screen.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         screen.view.layoutIfNeeded()
-        let header = CGPoint(x: 200, y: 120)
-        #expect(screen.allowsContentPop(beginningAt: header, in: screen.view))
+        #expect(pops(screen, from: CGPoint(x: 200, y: 120)))
         #expect(nav.delegate == nil, "the profile installed a stack delegate")
-        // The later tabs' refusal is the policy's (`ProfileDismissalPolicyTests`):
-        // this screen asks it with its pager's live index.
+        // The later tabs' and a carousel's are `ProfileSelectorHandoverTests`'.
+    }
+
+    /// UIKit's full-surface pop, asked as the shell asks it.
+    private func pops(_ screen: UIViewController, from point: CGPoint) -> Bool {
+        let depth = screen.navigationController?.viewControllers.count ?? 0
+        let context = NativePopGate.context(isAtRoot: depth <= 1, rootPlace: .tabRoot) { .available(.native) }
+        return NativePopGate.contentPopBegins(on: screen, at: point, context: context)
     }
 
     @Test func aProfileAtTheRootNeverAsksForTheSwipe() {
         let (screen, _, _) = makeScreen(relationship: .me, own: true)
         _ = UINavigationController(rootViewController: screen)
-        #expect(!screen.allowsContentPop(beginningAt: CGPoint(x: 200, y: 120), in: screen.view))
+        #expect(!pops(screen, from: CGPoint(x: 200, y: 120)))
     }
 
     /// The own profile, the Profile tab's root, answers the shell's re-tap

@@ -36,7 +36,7 @@ let package = Package(
         .testTarget(
             name: "HeroPageTests",
             dependencies: [
-                "HeroPage", "DesignSystem", "PostGrid", "MediaCore", .product(name: "MediaUI", package: "MediaCore"),
+                "HeroPage", "CoreNavigation", "DesignSystem", "PostGrid", "MediaCore", .product(name: "MediaUI", package: "MediaCore"),
                 // Mock media (#2516): the offline fetchers the suites draw with.
                 .product(name: "MediaCoreFixtures", package: "MediaCore")
             ]
