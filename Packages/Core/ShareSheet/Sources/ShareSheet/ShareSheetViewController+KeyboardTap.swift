@@ -58,9 +58,4 @@ final class ShareKeyboardTap: NSObject, UIGestureRecognizerDelegate {
     ) -> Bool {
         true
     }
-
-    #if DEBUG
-    /// Whether the tap is listening. Tests.
-    var debugIsArmed: Bool { recognizer.view != nil }
-    #endif
 }

@@ -316,8 +316,6 @@ final class MediaEditorSoundtrackMode: MediaEditorMode {
 extension MediaEditorSoundtrackMode {
     /// Internal for tests: the song tools, built or not.
     var debugTools: MediaSoundtrackToolsView { tools }
-    /// Internal for tests: the notice a photograph gets.
-    var debugPhotoNotice: BandNoticeView { photoNotice }
     /// Internal for tests: whether a song's waveform has been read.
     func debugHasWaveform(for song: URL) -> Bool { waveforms[song] != nil }
 }

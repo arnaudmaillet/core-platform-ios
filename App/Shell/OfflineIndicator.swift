@@ -47,8 +47,4 @@ final class OfflineIndicator {
     private func follow() {
         toast.follow(isOnline: monitor.isOnline)
     }
-
-    #if DEBUG
-    var debugText: String? { toast.shown?.superview == nil ? nil : toast.shown?.message }
-    #endif
 }

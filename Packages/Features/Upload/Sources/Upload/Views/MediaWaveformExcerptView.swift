@@ -277,7 +277,4 @@ extension MediaWaveformExcerptView {
 
     /// Internal for tests: where the window is, in the view.
     var debugWindowFrame: CGRect { excerptFrame.frame }
-
-    /// Internal for tests: how many bars are drawn.
-    var debugHasBars: Bool { !(bars.path?.isEmpty ?? true) }
 }

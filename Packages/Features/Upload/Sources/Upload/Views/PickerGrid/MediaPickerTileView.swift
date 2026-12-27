@@ -237,7 +237,6 @@ final class MediaPickerTileView: UIView {
     #if DEBUG
     /// Internal for tests: where the circle and the duration stand, in the tile.
     var debugBadgeFrame: CGRect { badge.frame }
-    var debugDurationFrame: CGRect { duration.frame }
     var debugOrder: Int? { badge.debugOrder }
     var debugIsDimmed: Bool { content.alpha < 1 }
     #endif

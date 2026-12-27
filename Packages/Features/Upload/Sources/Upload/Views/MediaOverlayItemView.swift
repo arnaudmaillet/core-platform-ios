@@ -393,8 +393,6 @@ final class MediaOverlayItemView: UIView, UIGestureRecognizerDelegate {
     var debugPicture: UIImage? { picture.image }
     /// Internal for tests: the lettering shown while the rasteriser cannot draw.
     var debugLettering: NSAttributedString? { lettering.isHidden ? nil : lettering.attributedText }
-    /// Internal for tests: the scale the picture was last drawn at.
-    var debugDrawnScale: Double { drawnScale }
     /// Internal for tests: the item's recognisers, to read how they are wired.
     var debugTap: UITapGestureRecognizer { tap }
     /// Internal for tests: what the selection outline is DRAWN with — nil when

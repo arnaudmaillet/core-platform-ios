@@ -128,7 +128,6 @@ final class MediaPlaybackFlashView: UIView {
     #if DEBUG
     /// Internal for tests: every flash asked for, as the state it named.
     private(set) var debugFlashes: [Bool] = []
-    var debugGlyphName: String? { glyph.image.flatMap { $0.isSymbolImage ? $0.description : nil } }
     /// The glyph's image (the owner's ▶︎ / ❚❚, #2276) and the view drawing it.
     var debugGlyphImage: UIImage? { glyph.image }
     var debugGlyphView: UIImageView { glyph }

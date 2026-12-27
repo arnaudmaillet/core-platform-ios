@@ -123,7 +123,4 @@ final class MediaEditorFiltersMode: MediaEditorMode {
         host?.change(id) { $0.filter = filter }
         host?.editsDidChange(id, .look)
     }
-
-    /// Internal for tests: the row, whether or not the band holds it.
-    var debugRow: MediaFilterRowView { row }
 }

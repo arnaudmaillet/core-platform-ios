@@ -392,7 +392,6 @@ final class MediaGridZoomStage: UIView {
     /// Internal for tests: the tiles one level holds, by their place in the
     /// album.
     func debugTiles(at level: MediaGridLevel) -> [Int: MediaPickerTileView] { boards[level]?.tiles ?? [:] }
-    var debugIsHeld: Bool { hold != nil }
     #endif
 
     /// The link holds its target, so it is given one that doesn't hold the stage.

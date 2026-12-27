@@ -71,11 +71,6 @@ final class SearchFilterSheetViewController: UIViewController {
     private let openingSelection: [String: String]
     private let onPick: (_ groupID: String, _ segmentID: String) -> Void
 
-    /// What the sheet is showing, for tests. The groups are built by the screen
-    /// that presents this, at presentation time, so this is the only way to
-    /// check what a viewer is actually offered.
-    var groupsForTesting: [Group] { groups }
-
     private let stack = UIStackView()
     private var controls: [String: UISegmentedControl] = [:]
 
