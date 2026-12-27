@@ -377,7 +377,7 @@ private final class TrayCell: UICollectionViewCell {
         guard !isCarried else { return }
         // Put down: back to its own size, springing rather than snapping.
         UIView.animate(
-            withDuration: 0.3,
+            withDuration: MotionPace.duration(of: .element, .arriving, today: 0.3),
             delay: 0,
             usingSpringWithDamping: 0.7,
             initialSpringVelocity: 0.3,

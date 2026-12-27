@@ -888,7 +888,7 @@ final class CaptureViewController: UIViewController {
         settings.ratio = ratio
         let animate = !reducesMotion()
         UIView.animate(
-            withDuration: animate ? 0.45 : 0, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
+            withDuration: animate ? MotionPace.duration(of: .element, .arriving, today: 0.45) : 0, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
             options: [.beginFromCurrentState, .allowUserInteraction]
         ) {
             self.layoutWindow()
