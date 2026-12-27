@@ -118,9 +118,8 @@ final class CardSelectionMark: UIView {
         isShown = shown
         let change = { self.applyPlacement(); alongside() }
         guard animated else { return change() }
-        UIView.animate(
-            springDuration: 0.4, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState],
-            animations: change
+        MotionPace.animate(
+            .element, shown ? .arriving : .leaving, today: .spring(0.4, bounce: 0.1), animations: change
         )
     }
 

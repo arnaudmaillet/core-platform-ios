@@ -27,7 +27,7 @@ import Foundation
 ///
 /// THE WAYS IN STAY, and read their numbers here: a sheet (`SheetPace`,
 /// `adoptSheet()`), the hero (`HeroTiming`), the reaction preview
-/// (`ReactionPace`).
+/// (`ReactionPace`), what appears and goes (`AppearMotion`).
 ///
 /// ⚠️ NEVER UIKIT'S OWN ANIMATIONS: bars, keyboard, menus, push. None of them
 /// goes faster inside a shorter animation (filmed, #3140), and a window's
@@ -35,6 +35,9 @@ import Foundation
 /// beside one of them keeps ITS timing. Nor motion with a character of its
 /// own: the hearts, the emotes, the loader, the danmaku, the map's camera,
 /// anything that follows a clock.
+///
+/// A site runs on it through `animate(_:_:today:…)` (`MotionPace+Site`), while
+/// `-motion-pace` is there to compare.
 ///
 /// `MotionPaceGuardTests` refuses a new duration typed by hand anywhere else.
 public enum MotionPace {

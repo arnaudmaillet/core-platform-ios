@@ -23,11 +23,11 @@ import UIKit
 // (`relayVoiceHold`).
 extension QuickComposer {
     /// The field's way to a take's place, the mic's own spring; and back.
-    static let takeSpring: TimeInterval = 0.42
-    static let takeLeaves: TimeInterval = 0.25
+    static var takeSpring: TimeInterval { MotionPace.springDuration(of: .element, .arriving, today: 0.42) }
+    static var takeLeaves: TimeInterval { MotionPace.springDuration(of: .element, .leaving, today: 0.25) }
     /// When a kept take's field, on its way back, has left the place of the
-    /// item after it (filmed: 0.1 s).
-    static let takeClearsNeighbour: TimeInterval = 0.12
+    /// item after it (filmed: 0.1 s), sooner when it leaves sooner.
+    static var takeClearsNeighbour: TimeInterval { 0.12 * takeLeaves / 0.25 }
 
     /// Room for the mic or the bin beside the field, and the gap.
     private static var bubbleRoom: CGFloat { CommentsInputBar.Metrics.controlSize + Spacing.sm }

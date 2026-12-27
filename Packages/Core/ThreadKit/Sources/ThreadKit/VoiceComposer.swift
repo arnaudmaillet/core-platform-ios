@@ -276,7 +276,7 @@ public final class VoiceComposer {
             // It rises out of the bubble, small, and settles in its place.
             lock.alpha = 0
             lock.transform = CGAffineTransform(translationX: 0, y: 24).scaledBy(x: 0.6, y: 0.6)
-            UIView.animate(springDuration: 0.45, bounce: 0.3, options: [.allowUserInteraction, .beginFromCurrentState]) {
+            MotionPace.animate(.element, .arriving, today: .spring(0.45, bounce: 0.3)) {
                 self.lock.alpha = 1
                 self.lock.transform = .identity
             }
@@ -305,7 +305,7 @@ public final class VoiceComposer {
             lock.layer.removeAllAnimations()
             return finish()
         }
-        UIView.animate(withDuration: 0.28, delay: 0, options: [.beginFromCurrentState]) {
+        MotionPace.animate(.element, .leaving, today: .ease(0.28), options: [.beginFromCurrentState]) {
             self.lock.alpha = 0
             self.lock.transform = CGAffineTransform(translationX: 0, y: 24).scaledBy(x: 0.6, y: 0.6)
         } completion: { _ in

@@ -68,9 +68,8 @@ extension NotificationCell {
         case .none:
             place()
         case .spring:
-            UIView.animate(
-                springDuration: 0.4, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState],
-                animations: place
+            MotionPace.animate(
+                .element, isSelecting ? .arriving : .leaving, today: .spring(0.4, bounce: 0.1), animations: place
             )
         case .fade:
             UIView.transition(

@@ -152,9 +152,7 @@ final class ConversationThreadViewController: UIViewController {
             returnButton.alpha = 0
             returnButton.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
         }
-        UIView.animate(
-            springDuration: 0.35, bounce: shows ? 0.25 : 0, options: [.allowUserInteraction, .beginFromCurrentState]
-        ) {
+        MotionPace.animate(.element, shows ? .arriving : .leaving, today: .spring(0.35, bounce: shows ? 0.25 : 0)) {
             self.returnButton.alpha = shows ? 1 : 0
             self.returnButton.transform = size
         } completion: { _ in
@@ -1647,9 +1645,7 @@ final class ConversationThreadViewController: UIViewController {
             bar.isHidden = false
             bar.alpha = 0
         }
-        UIView.animate(
-            springDuration: 0.4, bounce: 0, options: [.beginFromCurrentState, .allowUserInteraction]
-        ) {
+        MotionPace.animate(.element, shows ? .arriving : .leaving, today: .spring(0.4)) {
             bar?.alpha = shows ? 1 : 0
             // The way back and the stream's clearance (laid out in
             // `viewDidLayoutSubviews`) in the same spring.

@@ -22,9 +22,13 @@ public enum AppearMotion {
 
     /// The bounce-in's starting scale, and the scale-out's end.
     public static let appearScale: CGFloat = 0.6
-    public static let appearDuration: TimeInterval = 0.42
+    /// An element's times (`MotionPace`, #3140): 0.42 s and 0.24 s with
+    /// `-motion-pace` off.
+    public static var appearDuration: TimeInterval {
+        MotionPace.springDuration(of: .element, .arriving, bounce: appearBounce, today: 0.42)
+    }
     public static let appearBounce: CGFloat = 0.32
-    public static let disappearDuration: TimeInterval = 0.24
+    public static var disappearDuration: TimeInterval { MotionPace.duration(of: .element, .leaving, today: 0.24) }
     /// The Reduce Motion fade, both ways.
     public static let fadeDuration: TimeInterval = 0.22
 

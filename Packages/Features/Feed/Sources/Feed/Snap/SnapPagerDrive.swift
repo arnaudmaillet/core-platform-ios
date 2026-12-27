@@ -427,10 +427,7 @@ final class SnapPagerDrive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { indicator?.removeFromSuperview() }
             return
         }
-        UIView.animate(
-            withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-            options: [.allowUserInteraction, .beginFromCurrentState]
-        ) {
+        MotionPace.animate(.surface, .arriving, today: .damped(0.4, ratio: 0.9), underReduceMotion: .plays) {
             self.host.pager.contentOffset.y = base
             indicator?.alpha = 0
         } completion: { _ in indicator?.removeFromSuperview() }

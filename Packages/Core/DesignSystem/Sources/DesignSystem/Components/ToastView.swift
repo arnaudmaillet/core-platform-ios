@@ -132,7 +132,7 @@ public final class ToastView: UIView {
         /// THE UNFOLD (#2285): the capsule widens from the circle round its
         /// mark on a spring. The map's bubble (#2203) takes 0.6 s; a toast is
         /// brief, so a touch quicker, with the same bounce.
-        static let unfoldDuration: TimeInterval = 0.5
+        static var unfoldDuration: TimeInterval { 0.5 * ToastPace.opening }
         static let unfoldBounce: CGFloat = 0.15
         /// THE POP (#2338): the circle starts at this share of its size, and
         /// the fold shrinks it back to it…
@@ -148,20 +148,20 @@ public final class ToastView: UIView {
         static let foldBounce: CGFloat = 0
         /// The words and the action fade in on the capsule's right as it
         /// opens (the map's: 0.3 s from 0.18 s, a touch quicker too).
-        static let contentInDelay: TimeInterval = 0.15
-        static let contentInDuration: TimeInterval = 0.25
+        static var contentInDelay: TimeInterval { 0.15 * ToastPace.opening }
+        static var contentInDuration: TimeInterval { 0.25 * ToastPace.opening }
         /// The mark comes in with the glass, at the start.
-        static let markInDuration: TimeInterval = 0.2
+        static var markInDuration: TimeInterval { 0.2 * ToastPace.opening }
         /// THE FOLD, the unfold backwards (the map's): the words and the
         /// action go first, while the capsule narrows back to its circle on
         /// a spring with no bounce, the glass dissolving; the mark goes last,
         /// once the capsule is nearly round it.
-        static let foldDuration: TimeInterval = 0.5
-        static let contentOutDuration: TimeInterval = 0.15
-        static let markOutDelay: TimeInterval = 0.15
-        static let markOutDuration: TimeInterval = 0.3
+        static var foldDuration: TimeInterval { 0.5 * ToastPace.closing }
+        static var contentOutDuration: TimeInterval { 0.15 * ToastPace.closing }
+        static var markOutDelay: TimeInterval { 0.15 * ToastPace.closing }
+        static var markOutDuration: TimeInterval { 0.3 * ToastPace.closing }
         /// A swipe's exit: the glass dissolving as the throw carries it off.
-        static let exitDuration: TimeInterval = 0.26
+        static var exitDuration: TimeInterval { MotionPace.duration(of: .element, .leaving, today: 0.26) }
         /// Resting shadow strength. Soft and low-contrast: the glass already
         /// separates itself; the shadow only grounds it.
         static let shadowOpacity: Float = 0.22
@@ -702,7 +702,7 @@ public final class ToastView: UIView {
         // springs on from its width on screen without swelling again.
         // Nothing is lost: the latest state always shows, at once.
         let now = CACurrentMediaTime()
-        let midChange = now - lastChange < Self.flowSettle
+        let midChange = now - lastChange < Self.flowSettle * ToastPace.changing
         lastChange = now
         flowLeaving.forEach { $0.removeFromSuperview() }
         flowLeaving = []
@@ -761,8 +761,8 @@ public final class ToastView: UIView {
             let peak = Self.flowBlurRadius * scale
             // Out first (0.18 s); in just after (0.3 s from 0.1 s) — at once,
             // a touch quicker, mid-change.
-            let inDelay: TimeInterval = midChange ? 0 : 0.1
-            let inDuration: TimeInterval = midChange ? 0.24 : 0.3
+            let inDelay: TimeInterval = midChange ? 0 : 0.1 * ToastPace.changing
+            let inDuration: TimeInterval = (midChange ? 0.24 : 0.3) * ToastPace.changing
             var markStands: (old: UIView?, new: UIView?) = (nil, nil)
             for piece in shown where blurAway(piece, peak: peak) {
                 motion.blurredOut.insert(piece.role)
@@ -793,7 +793,7 @@ public final class ToastView: UIView {
                 let leavingMovers = [oldMarkView, markStands.old].compactMap { $0 }
                 arrivingMovers.forEach { $0.transform = CGAffineTransform(translationX: markShift, y: 0) }
                 UIView.animate(
-                    springDuration: Self.flowDuration, bounce: 0.1,
+                    springDuration: Self.flowDuration * ToastPace.changing, bounce: 0.1,
                     options: [.allowUserInteraction, .beginFromCurrentState]
                 ) {
                     arrivingMovers.forEach { $0.transform = .identity }
@@ -803,7 +803,7 @@ public final class ToastView: UIView {
         }
         lastChangeMotion = motion
         let generation = flowGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.flowSettle) { [weak self, weak words] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.flowSettle * ToastPace.changing) { [weak self, weak words] in
             guard let self, flowGeneration == generation else { return }
             words?.settle()
         }
@@ -814,6 +814,7 @@ public final class ToastView: UIView {
     /// drawn: it fades instead.
     private func blurAway(_ piece: Leaving, peak: CGFloat) -> Bool {
         let view = piece.view
+        let time = 0.18 * ToastPace.changing
         let gone: @MainActor () -> Void = { [weak self, weak view] in
             view?.removeFromSuperview()
             self?.flowLeaving.removeAll { $0 === view }
@@ -821,16 +822,16 @@ public final class ToastView: UIView {
         let blurred: Bool
         if let words = view as? ToastWords {
             blurred = words.blur(
-                appearing: false, peak: peak, delay: 0, duration: 0.18, from: piece.opacity, completion: gone
+                appearing: false, peak: peak, delay: 0, duration: time, from: piece.opacity, completion: gone
             )
         } else {
             blurred = blurPiece(
-                view, role: piece.role, appearing: false, peak: peak, delay: 0, duration: 0.18,
+                view, role: piece.role, appearing: false, peak: peak, delay: 0, duration: time,
                 from: piece.opacity, completion: gone
             ) != nil
         }
         if !blurred {
-            UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseIn, .allowUserInteraction]) {
+            UIView.animate(withDuration: time, delay: 0, options: [.curveEaseIn, .allowUserInteraction]) {
                 view.alpha = 0
             } completion: { _ in gone() }
         }
@@ -915,6 +916,7 @@ public final class ToastView: UIView {
     /// the height it swells from, how deep, and the constraints it drives.
     private struct Swell {
         let start: CFTimeInterval
+        let pace = ToastPace.changing
         let from: CGFloat
         let to: CGFloat
         let height: CGFloat
@@ -968,7 +970,7 @@ public final class ToastView: UIView {
 
     fileprivate func swellTick() {
         guard let swell else { return }
-        let time = CACurrentMediaTime() - swell.start
+        let time = (CACurrentMediaTime() - swell.start) / swell.pace
         guard time < Self.flowSettle else {
             stopSwell()
             return
@@ -1091,15 +1093,8 @@ public final class ToastView: UIView {
             // (`swellTick` goes on from its new `restConstant`).
             if toast.hasArrived { toast.slide?.constant = toast.restConstant - toast.swellLift }
         }
-        let settle = { container.layoutIfNeeded() }
-        if animated, !MotionPreference.reducesMotion {
-            UIView.animate(
-                withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0,
-                options: [.allowUserInteraction, .beginFromCurrentState], animations: settle
-            )
-        } else {
-            settle()
-        }
+        guard animated else { return container.layoutIfNeeded() }
+        MotionPace.animate(.element, .arriving, today: .damped(0.35, ratio: 0.85)) { container.layoutIfNeeded() }
     }
 
     /// Carries `toasts` to where `container`'s layout now puts them through a
@@ -1721,12 +1716,13 @@ public final class ToastView: UIView {
                 leaveBySwipe()
             } else {
                 countdown?.release(.touch)
+                let left = restConstant - (slide?.constant ?? restConstant)
                 slide?.constant = restConstant
                 along?.constant = 0
                 NSLayoutConstraint.activate(marginConstraints)
-                UIView.animate(
-                    withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0,
-                    options: [.allowUserInteraction, .beginFromCurrentState]
+                MotionPace.animate(
+                    .element, .arriving, today: .damped(0.45, ratio: 0.75),
+                    velocity: MotionPace.velocity(velocity.y, over: left), underReduceMotion: .plays
                 ) {
                     container.layoutIfNeeded()
                 }

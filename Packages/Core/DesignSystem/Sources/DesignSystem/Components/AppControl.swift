@@ -73,8 +73,8 @@ open class AppControl: UIButton {
         /// The bounce-in's starting scale — the app's one appear motion
         /// (`AppearMotion`, #1151).
         public static let appearScale: CGFloat = AppearMotion.appearScale
-        public static let appearDuration: TimeInterval = AppearMotion.appearDuration
-        public static let disappearDuration: TimeInterval = AppearMotion.disappearDuration
+        public static var appearDuration: TimeInterval { AppearMotion.appearDuration }
+        public static var disappearDuration: TimeInterval { AppearMotion.disappearDuration }
         /// A fade: the state tint, the fallbacks.
         public static let fadeDuration: TimeInterval = 0.22
         /// The fluid resize's spring: the width following the content.

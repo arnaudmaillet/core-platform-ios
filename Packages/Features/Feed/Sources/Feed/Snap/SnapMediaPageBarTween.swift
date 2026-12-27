@@ -1,6 +1,12 @@
+import DesignSystem
 import UIKit
 
 extension SnapMediaPageBarView {
+    /// How long the strip takes to dim once nothing has woken it for a while;
+    /// a text page's bar (`PlayheadBarView`) and the comments' band
+    /// (`SnapBandRest`) rest as it does.
+    static var restFade: TimeInterval { MotionPace.duration(of: .element, .leaving, today: 0.45) }
+
     /// A value eased toward a target over a duration — driven by a display
     /// link because the bar is laid out by hand, 30 times a second by the
     /// playhead feed, and a `UIView` animation of its frames would be cut

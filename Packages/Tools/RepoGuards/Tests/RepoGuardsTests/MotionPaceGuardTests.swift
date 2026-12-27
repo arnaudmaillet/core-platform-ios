@@ -27,11 +27,13 @@ import Testing
 /// which, and why. So is what follows the keyboard: it keeps UIKit's duration,
 /// and the fallback for a missing one is not counted.
 ///
-/// ⚠️ WHAT IT CANNOT SEE: a duration handed on under another label, or built
-/// from numbers with no decimal point. It holds the habit, not a proof.
+/// ⚠️ WHAT IT CANNOT SEE: a duration handed on under another label (`today:`,
+/// a site's time without `-motion-pace`, goes with the flag), or built from
+/// numbers with no decimal point. It holds the habit, not a proof.
 struct MotionPaceGuardTests {
-    /// The contract, and the way in whose curve needs a number of its own.
-    static let contracts = ["Foundation/MotionPace.swift", "Transitions/HeroTiming.swift"]
+    /// The contract, and the ways in that need a number of their own: the
+    /// hero's curve, and a toast's share of the time it takes today.
+    static let contracts = ["Foundation/MotionPace.swift", "Transitions/HeroTiming.swift", "Components/ToastPace.swift"]
 
     /// Path fragment → why its motion is its own (the issue's "what stays out").
     static let ownMotion: [String: String] = [
@@ -75,11 +77,10 @@ struct MotionPaceGuardTests {
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/PullToGoBackIndicator.swift": 5,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SectionHeaderPillButton.swift": 1,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SectionTitleView.swift": 2,
-        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SelectorAccessory.swift": 2,
+        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SelectorAccessory.swift": 1,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SkeletonCrossfade.swift": 1,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/ToastBlur.swift": 1,
-        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/ToastOverlay.swift": 1,
-        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/ToastView.swift": 19,
+        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/ToastView.swift": 15,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/WalletBadgeButton.swift": 1,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Foundation/AppearMotion.swift": 3,
         "Packages/Core/EmoteKit/Sources/EmoteKit/Picker/EmoteKeyboard.swift": 3,
@@ -98,8 +99,6 @@ struct MotionPaceGuardTests {
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/MediaCarouselView.swift": 1,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/MediaPageIndicatorView.swift": 1,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostGridListRowCell+Hero.swift": 2,
-        "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostGridListRowCell+SelectMode.swift": 1,
-        "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostHistoryRowCell.swift": 1,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/BarItemContentTransition.swift": 2,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridFlightCard.swift": 1,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridPageView.swift": 2,
@@ -108,8 +107,7 @@ struct MotionPaceGuardTests {
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentRowView.swift": 3,
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar+Block.swift": 2,
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar+Docking.swift": 3,
-        "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar+VoiceOverlay.swift": 4,
-        "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar.swift": 6,
+        "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar.swift": 1,
         "Packages/Core/ThreadKit/Sources/ThreadKit/ContentMorphBar.swift": 1,
         "Packages/Core/ThreadKit/Sources/ThreadKit/GlassRound.swift": 2,
         "Packages/Core/ThreadKit/Sources/ThreadKit/QuickComposer+Accessory.swift": 1,
@@ -119,17 +117,16 @@ struct MotionPaceGuardTests {
         "Packages/Core/ThreadKit/Sources/ThreadKit/SoundRecordGlass.swift": 1,
         "Packages/Core/ThreadKit/Sources/ThreadKit/ThreadRowCell.swift": 1,
         "Packages/Core/ThreadKit/Sources/ThreadKit/ThreadRowEffect.swift": 4,
-        "Packages/Core/ThreadKit/Sources/ThreadKit/VoiceComposer.swift": 2,
-        "Packages/Core/ThreadKit/Sources/ThreadKit/VoiceComposerViews.swift": 3,
+        "Packages/Core/ThreadKit/Sources/ThreadKit/VoiceComposerViews.swift": 2,
         "Packages/Core/VoiceKit/Sources/VoiceKitUI/VoiceView.swift": 1,
         "Packages/Features/Chat/Sources/Chat/Thread/ConversationChannelVeilView.swift": 1,
-        "Packages/Features/Chat/Sources/Chat/Thread/ConversationThreadViewController.swift": 3,
+        "Packages/Features/Chat/Sources/Chat/Thread/ConversationThreadViewController.swift": 1,
         "Packages/Features/Chat/Sources/Chat/Views/ConversationCell.swift": 1,
         "Packages/Features/Feed/Sources/Feed/PostDetail/CommentStream+Toolbar.swift": 2,
         "Packages/Features/Feed/Sources/Feed/PostDetail/CommentStream.swift": 2,
         "Packages/Features/Feed/Sources/Feed/PostDetail/PostDetailViewController+StreamValues.swift": 1,
-        "Packages/Features/Feed/Sources/Feed/Snap/PlayheadBar.swift": 6,
-        "Packages/Features/Feed/Sources/Feed/Snap/SnapBandRest.swift": 2,
+        "Packages/Features/Feed/Sources/Feed/Snap/PlayheadBar.swift": 4,
+        "Packages/Features/Feed/Sources/Feed/Snap/SnapBandRest.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapBrowseStripView.swift": 2,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapChromeMediaStrip.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentEmptyStateView.swift": 1,
@@ -138,12 +135,11 @@ struct MotionPaceGuardTests {
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentsSheet.swift": 4,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapFeedViewController.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapMediaAttributionView.swift": 1,
-        "Packages/Features/Feed/Sources/Feed/Snap/SnapMediaPageBarView.swift": 7,
+        "Packages/Features/Feed/Sources/Feed/Snap/SnapMediaPageBarView.swift": 5,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapPageTiming.swift": 1,
-        "Packages/Features/Feed/Sources/Feed/Snap/SnapPagerDrive.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapScrubPreviewView.swift": 2,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapShortcutRailView.swift": 1,
-        "Packages/Features/Feed/Sources/Feed/Snap/SnapSideList.swift": 2,
+        "Packages/Features/Feed/Sources/Feed/Snap/SnapSideList.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapSoundSheetPresenter.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapWheelCapsule.swift": 2,
         "Packages/Features/Maps/Sources/Maps/Countries/CountryUnlockSheetViewController.swift": 1,
@@ -155,7 +151,7 @@ struct MotionPaceGuardTests {
         "Packages/Features/Maps/Sources/Maps/Views/MapRowNameView.swift": 2,
         "Packages/Features/Maps/Sources/Maps/Views/MapSeamTitleView.swift": 1,
         "Packages/Features/Maps/Sources/Maps/Views/PinCardView.swift": 1,
-        "Packages/Features/Notifications/Sources/Notifications/Views/NotificationCell+Select.swift": 2,
+        "Packages/Features/Notifications/Sources/Notifications/Views/NotificationCell+Select.swift": 1,
         "Packages/Features/Profile/Sources/Profile/Views/ProfileSwitcherMenuView.swift": 2,
         "Packages/Features/Settings/Sources/Settings/Views/Settings/AuthorizedAppsViewController.swift": 1,
         "Packages/Features/Settings/Sources/Settings/Views/Settings/RecentlyDeletedViewController.swift": 1,

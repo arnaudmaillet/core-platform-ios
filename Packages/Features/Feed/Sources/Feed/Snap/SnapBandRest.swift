@@ -22,7 +22,7 @@ final class SnapBandRest: NSObject, UIGestureRecognizerDelegate {
     /// How long it stays awake after the finger lifts: the strip's.
     static let wakeDuration = SnapMediaPageBarView.wakeDuration
     static let wakeFade: TimeInterval = 0.18
-    static let restFade: TimeInterval = 0.45
+    static var restFade: TimeInterval { SnapMediaPageBarView.restFade }
 
     private weak var band: UIView?
     private let touch = UILongPressGestureRecognizer()
