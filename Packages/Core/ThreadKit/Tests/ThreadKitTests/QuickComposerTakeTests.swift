@@ -276,6 +276,9 @@ struct QuickComposerTakeTests {
         #expect(!stage.field.isLent && !stage.read.isLent, "the bar has not its items back")
         #expect(stage.sent == ([.sent, .lockedAndSent].contains(ending) ? 1 : 0))
         #expect(stage.composer.host.superview == nil && stage.composer.source == nil)
+        // It fades beside the field's way home, and both end within a frame:
+        // either may be told first.
+        #expect(await Self.settle { stage.bar.debugHoldGlyph.isHidden }, "the hold's mic never goes")
 
         stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         stage.composer.debugKeys(up: true)
