@@ -70,9 +70,9 @@ struct SnapPageScrimTests {
         #expect(chrome.debugScrimView.isHidden)
     }
 
-    /// The comment surfaces sit above the caption and no longer get the
-    /// scrim (the owner's decision): shown or not, it stays where it is.
-    @Test func theCommentSurfacesDoNotMoveIt() {
+    /// A comment surface over the caption lifts the scrim with it (#2759), and
+    /// gives it back once it is gone.
+    @Test func theCommentSurfaceLiftsItAndGivesItBack() {
         let chrome = makeChrome()
         let before = scrimTop(chrome)
         chrome.updateCommentStreams(FeedViewModel.CommentStreams(
@@ -81,21 +81,24 @@ struct SnapPageScrimTests {
             commentCount: 7
         ))
         chrome.layoutIfNeeded()
-        #expect(scrimTop(chrome) == before)
+        let band = frame(of: chrome.debugCommentTicker, in: chrome)
+        #expect(abs(scrimTop(chrome) - (band.minY - SnapPageScrim.scrimLead)) < 0.5)
+        chrome.commentSurfaces.endVisit()
         chrome.updateCommentStreams(FeedViewModel.CommentStreams(reactions: [], subtitles: [], commentCount: 0))
         chrome.layoutIfNeeded()
         #expect(scrimTop(chrome) == before)
     }
 
-    /// ⚠️ A LONGER CAPTION NO LONGER MOVES IT (#2252): the caption takes one
-    /// seat, two lines tall, on every post — so its top, and the scrim led
-    /// from it, stand where they stood, whatever the words.
-    @Test func aLongerCaptionLeavesItWhereItIs() {
+    /// A caption of two lines starts it higher: the scrim is led from the
+    /// caption's top, whatever the words.
+    @Test func aLongerCaptionStartsItHigher() {
         let short = makeChrome(caption: "Pier.")
         let long = makeChrome(caption: String(repeating: "Golden hour at the pier, the light going amber. ", count: 4))
-        #expect(abs(scrimTop(long) - scrimTop(short)) < 0.5)
-        let caption = frame(of: long.debugCaptionLabel, in: long)
-        #expect(abs(scrimTop(long) - (caption.minY - SnapPageScrim.scrimLead)) < 0.5)
+        #expect(scrimTop(long) < scrimTop(short) - 10)
+        for chrome in [short, long] {
+            let caption = frame(of: chrome.debugCaptionLabel, in: chrome)
+            #expect(abs(scrimTop(chrome) - (caption.minY - SnapPageScrim.scrimLead)) < 0.5)
+        }
     }
 
     /// The flight's replica and the live page are two chromes configured

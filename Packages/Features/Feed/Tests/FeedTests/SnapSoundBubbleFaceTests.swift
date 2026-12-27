@@ -8,17 +8,10 @@ import UIKit
 @testable import PostSurfaces
 @testable import ThreadKit
 
-/// The pill footer (#671, the layout since #680): the author pill leads the
-/// toolbar; the column's lower bubble is the sound's.
-///
-/// ```
-///  NAV      [‹] ……………………………… [points]
-///  PAGE     … [♥]
-///             [◉ sound]      tap: mute · hold: the sound sheet · 🔇 badge
-///  TOOLBAR  [author pill] ……… [🔖 ⇄] [⋯]   ⋯: Share · Not interested · Report
-/// ```
+/// The sound's bubble in the page's column, and the composer's slot that
+/// wears its cover.
 @MainActor
-struct SnapPillFooterTests {
+struct SnapSoundBubbleFaceTests {
     private typealias Layout = SnapActionColumnLayoutTests
 
     private static func photo(_ id: String = "p1") -> FeedItemDisplayModel {
@@ -47,42 +40,11 @@ struct SnapPillFooterTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        controller.layout = .classic
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         controller.seedProjection([Self.photo()])
         controller.view.layoutIfNeeded()
         return controller
-    }
-
-    // MARK: - The bars
-
-    /// `[author pill] … [🔖 ⇄] [⋯]`, and no pill in the nav bar.
-    @Test func thePillLeadsTheToolbarAndLeavesTheNavBar() throws {
-        do {
-            let feed = feed()
-            let items = try #require(feed.toolbarItems)
-            #expect(items.count == 6, "the bar is [pill][flex][save][repost][fixed][⋯]: \(items.count)")
-            #expect(items.first?.customView is SnapAuthorIdentityView)
-            #expect(items[1].customView == nil, "a dynamic space after the pill")
-            let actions = items.dropFirst(2).prefix(2).compactMap(\.accessibilityLabel)
-            #expect(actions == ["Save", "Repost"], "the capsule is not [save, repost]: \(actions)")
-            #expect(items.last?.identifier == SnapFooterToolbar.ID.sound, "the sound does not end the bar (#1999)")
-            #expect(!items.contains { $0.customView is SnapMediaAttributionView }, "the audio capsule stayed")
-
-            let nav = feed.navigationItem.rightBarButtonItems ?? []
-            #expect(!nav.contains { $0.customView is SnapAuthorIdentityView }, "the pill is still in the nav bar")
-        }
-    }
-
-    /// The sound is the footer's last item (#1999, where Share was, #1728),
-    /// and the share sheet still holds Not interested and Report.
-    @Test func theSoundEndsTheFooter() {
-        do {
-            #expect(feed().toolbarItems?.last?.identifier == SnapFooterToolbar.ID.sound)
-            #expect(feed().shareSheetActions(for: PostID("p1")).map(\.title) == ["Not interested", "Report"])
-        }
     }
 
     // MARK: - The sound bubble's face
@@ -100,10 +62,9 @@ struct SnapPillFooterTests {
         }
     }
 
-    /// The bubble stands on the repost bubble's frame, which it replaces; a
-    /// tap opens the sheet, a hold mutes (#683), and the badge says when it is
-    /// muted.
-    @Test func theBubbleTakesTheRepostsPlace() {
+    /// A tap opens the sound sheet; a post with no audio keeps its bubble,
+    /// greyed and taking no tap.
+    @Test func aTapOnTheBubbleOpensTheSheet() {
         do {
             let chrome = Layout.chrome()
             let bubble = chrome.debugSoundBubble
@@ -118,9 +79,6 @@ struct SnapPillFooterTests {
 
             bubble.sendActions(for: .primaryActionTriggered)
             #expect(sheets == 1, "a tap did not open the sheet")
-            // No hold on the record since #1931 (no in-app mute): only the way
-            // back's, off while the record shows (#1929).
-            #expect(chrome.debugSoundHold?.isEnabled == false, "a hold still does something")
             #expect(bubble.accessibilityValue == nil, "the bubble still says a sound state")
 
             chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: false))
@@ -148,13 +106,13 @@ struct SnapPillFooterTests {
     /// bubble's frame.
     @Test func theRailSlotWearsTheCoverOnTheBubblesFrame() throws {
         do {
-            let media = Layout.mediaColumn()
+            let sound = Layout.mediaSound()
             let (controller, window) = Layout.engagedPanel()
             controller.setRailSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
             controller.view.layoutIfNeeded()
             let composer = try Layout.composerColumn(in: controller.view, space: window)
             #expect(composer.bar.debugRailSymbol == CommentsInputBar.soundRailSymbol)
-            #expect(Layout.same(composer.rail, media.sound), "rail \(composer.rail) vs bubble \(media.sound)")
+            #expect(Layout.same(composer.rail, sound), "rail \(composer.rail) vs bubble \(sound)")
 
             controller.setRailSoundFace(nil)
             #expect(composer.bar.debugRailSymbol == nil, "a post with no sound kept a rail face")

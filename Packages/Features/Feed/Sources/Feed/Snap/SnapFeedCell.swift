@@ -175,9 +175,7 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// The sound bubble's face (#671) — see `SnapChromeView.setSoundFace`.
     func setSoundFace(_ face: SnapSoundFace?) { chrome.setSoundFace(face) }
     /// The bubble as the post's Share (#1999) — see `SnapChromeView.setSlotSharesPost`.
-    func setSlotSharesPost(_ shares: Bool, holdArmsShare: Bool = false) {
-        chrome.setSlotSharesPost(shares, holdArmsShare: holdArmsShare)
-    }
+    func setSlotSharesPost(_ shares: Bool) { chrome.setSlotSharesPost(shares) }
     /// Turns the sound bubble's cover while the post plays (#671).
     func setSoundSpinning(_ spinning: Bool) { chrome.actionColumn.setSoundSpinning(spinning) }
     /// The sound bubble was tapped: the screen opens the sound sheet (#671).
@@ -768,11 +766,11 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
     /// ticker, subtitle, shortcut rail) rides the page with structurally
     /// accurate bounds. Same doctrine as the flight replica's captured
     /// insets — one chrome scaffold, one inset authority. The picture area
-    /// too (#2748): the screen passes its `pictureAreaStrip`; a bare cell, the page.
-    func applyChromeInsets(_ insets: UIEdgeInsets, pictureArea: SnapMediaArea.StripLine? = nil) {
+    /// too (#2748): the screen passes its `pictureAreaScale`; a bare cell, the page.
+    func applyChromeInsets(_ insets: UIEdgeInsets, pictureAreaScale: CGFloat? = nil) {
         frozenInsets = insets
         chrome.setFixedInsets(insets)
-        mediaArea.strip = pictureArea
+        mediaArea.scale = pictureAreaScale
         applyMediaArea()
     }
 

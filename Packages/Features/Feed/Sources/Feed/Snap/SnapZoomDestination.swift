@@ -32,8 +32,8 @@ protocol SnapZoomDestinationHost: UIViewController {
     var stakes: StakeSession? { get }
     var sideList: SnapSideListController? { get }
     var isKeyboardOnScreen: Bool { get }
-    /// The strip's line a media page's picture stops under (#2748, `SnapMediaArea`); nil: the whole page.
-    var pictureAreaStrip: SnapMediaArea.StripLine? { get }
+    /// The display scale of the strip a media page's picture stops under (#2748, `SnapMediaArea`); nil: the whole page.
+    var pictureAreaScale: CGFloat? { get }
     /// A page not known yet is a media post (#2651) unless its route said text.
     var arrivalHasMedia: Bool { get }
     /// `SnapVerticalDragRouter`'s owner of a downward drag beginning now.
@@ -48,16 +48,12 @@ protocol SnapZoomDestinationHost: UIViewController {
     var pagerScrollLock: SnapPagerScrollLock { get }
     /// Every page whose media carousel the content freeze holds (#1738).
     var carouselFreeze: CarouselFreezeLedger<SnapFeedCell> { get }
-    #if DEBUG
-    var authorIdentityView: SnapAuthorIdentityView { get }
-    #endif
     func soundFace(for model: FeedItemDisplayModel) -> SnapSoundFace?
     func slotSharesPost(_ model: FeedItemDisplayModel) -> Bool
     /// The page layout's column and footer (#2651), on the replica as on the page.
     func applyColumnLayout(to chrome: SnapChromeView, for model: FeedItemDisplayModel)
     func applyPendingComments(animated: Bool)
     func applyGrounds()
-    func installAuthorPillAfterLanding()
     func releaseChromeTheme(from nav: UINavigationController?)
 }
 
@@ -180,8 +176,8 @@ final class SnapZoomDestination {
     /// insets and strip line the page's cells take (`applyChromeInsets`); nil
     /// when the flag is off — the whole page, every flight as before.
     var pictureArea: CGRect? {
-        guard let strip = host.pictureAreaStrip, let view = host.view else { return nil }
-        return SnapMediaArea.unitRect(in: view.bounds.size, safeAreaBottom: view.safeAreaInsets.bottom, strip: strip)
+        guard let scale = host.pictureAreaScale, let view = host.view else { return nil }
+        return SnapMediaArea.unitRect(in: view.bounds.size, safeAreaBottom: view.safeAreaInsets.bottom, scale: scale)
     }
 
     /// A fresh inert replica of the active page's chrome for the flying card —
@@ -569,20 +565,9 @@ final class SnapZoomDestination {
                   + " | insets page=\(host.activeSnapCell?.debugChromeInsets ?? .zero) replica=\(replica.layoutMargins)")
         }
         #endif
-        #if DEBUG
-        if LaunchArgument.pillProbe.isPassed() {
-            host.authorIdentityView.debugProbe("landed")
-            for delay in [0.016, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    self?.host.authorIdentityView.debugProbe("landed+\(delay)")
-                }
-            }
-        }
-        #endif
         host.flight.flightChrome = nil
         host.flight.endHeroArrival()
         host.flight.isAwaitingZoomPresentation = false
-        host.installAuthorPillAfterLanding()
         // Back to the conservative reading for whatever presents next: this
         // controller outlives the flight that set it.
         host.flight.flightCarriesActivePlayer = true
@@ -685,7 +670,7 @@ final class SnapZoomDestination {
     func configureFlightChrome(_ chrome: SnapChromeView) {
         guard let model = flightModel else { return }
         // The page's column, so the replica flies the bubbles it lands on —
-        // the footer included, and no wheel on the default layout (#2651).
+        // the footer included, and no wheel on a media page (#2651).
         host.applyColumnLayout(to: chrome, for: model)
         chrome.configure(with: model)
         chrome.setPostLikeCount(host.viewModel.visibleLikeCount(for: model))
@@ -717,7 +702,7 @@ final class SnapZoomDestination {
         // appearing at the landing (#683).
         chrome.setSoundFace(host.soundFace(for: model))
         // …or the post's Share, a pushed text page's (#1999).
-        chrome.setSlotSharesPost(host.slotSharesPost(model), holdArmsShare: host.slotSharesPost(model))
+        chrome.setSlotSharesPost(host.slotSharesPost(model))
         // The replica's boost anchor wears the same face as the live one —
         // a boosted post must not flash back to the glyph mid-flight.
         chrome.setBoostTotal(host.stakes?.total(on: model.id) ?? 0)

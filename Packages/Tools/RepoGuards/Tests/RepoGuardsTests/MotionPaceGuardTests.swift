@@ -128,7 +128,6 @@ struct MotionPaceGuardTests {
         "Packages/Features/Feed/Sources/Feed/Snap/SnapBandRest.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapBrowseStripView.swift": 2,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapChromeMediaStrip.swift": 1,
-        "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentEmptyStateView.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentsCoordinator.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentsPreview.swift": 1,
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentsSheet.swift": 4,

@@ -30,8 +30,6 @@ public enum SnapFooterToolbar {
         public static let repost = "feed.snap.repost"
         public static let more = "feed.snap.more"
         public static let share = "feed.snap.share"
-        /// The post's sound, the footer's trailing item on a media page (#1999).
-        public static let sound = "feed.snap.sound"
     }
 
     /// The bar's items, left to right: the leading container under
@@ -46,12 +44,6 @@ public enum SnapFooterToolbar {
 
     /// The footer's trailing run alone, right-aligned: `actions`, then `more`
     /// behind a separator. For a footer with nothing to lead with (#1999).
-    /// The side of the footer's platters (measured on the iPhone 18 Pro
-    /// simulator, iOS 27.2: the save-and-repost platter and the author pill
-    /// stand 44 pt tall), which a custom item that draws its own glass
-    /// matches — the sound's record (#1999). At 36 pt it read a size smaller.
-    public static let bubbleSide: CGFloat = 44
-
     public static func trailingItems(actions: [UIBarButtonItem], more: UIBarButtonItem?) -> [UIBarButtonItem] {
         var items: [UIBarButtonItem] = [.flexibleSpace()]
         items.append(contentsOf: actions)

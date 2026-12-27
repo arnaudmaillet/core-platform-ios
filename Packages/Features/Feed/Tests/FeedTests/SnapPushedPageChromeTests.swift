@@ -1,72 +1,14 @@
 import CoreModels
-import CoreStorage
 import DesignSystem
-import MediaCore
-import MediaCoreFixtures
 import Testing
 import UIKit
 @testable import Feed
-@testable import PostSurfaces
 @testable import ThreadKit
 
-/// The full-screen reader as the map, profiles and conversations push it:
-/// the author pill in the toolbar, the danmaku over the stream, the bottom
-/// block a breath over the toolbar. (Until #2453 this suite set it against
-/// the For You root's layout, gone with the tab.)
+/// The full-screen reader as the map, profiles and conversations push it: the
+/// bottom block a breath over the toolbar.
 @MainActor
 struct SnapPushedPageChromeTests {
-    private func feed() -> SnapFeedViewController {
-        let controller = SnapFeedViewController(
-            viewModel: FeedViewModel(repository: EmptyFeedProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            bookmarks: PostBookmarkStore(scope: StorageScope()),
-            savedSounds: SavedSoundStore(scope: StorageScope()),
-            viewer: { nil }
-        )
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        controller.layout = .classic
-        controller.loadViewIfNeeded()
-        controller.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        controller.seedProjection([SnapActionColumnLayoutTests.mediaModel(mediaURL: URL(string: "mock://media/1"))])
-        controller.view.layoutIfNeeded()
-        return controller
-    }
-
-    // MARK: - The bars
-
-    /// The feed keeps its toolbar and the author pill there.
-    @Test func theToolbarCarriesTheAuthorPill() {
-        let pushed = feed()
-        pushed.setEngagedChrome(false, hasMedia: true, animated: false)
-        #expect(pushed.toolbarItems?.first?.customView is SnapAuthorIdentityView)
-        #expect(!(pushed.navigationItem.rightBarButtonItems ?? []).contains { $0.customView is SnapAuthorIdentityView })
-    }
-
-    // MARK: - The danmaku
-
-    private static func streams(reactions: Int) -> FeedViewModel.CommentStreams {
-        FeedViewModel.CommentStreams(
-            reactions: (0..<reactions).map { TickerCommentModel(id: "r\($0)", text: "fire \($0)") },
-            subtitles: [SubtitleCue(id: "s0", text: "A whole sentence worth reading.")],
-            commentCount: reactions + 1
-        )
-    }
-
-    private static func streamZone(of chrome: SnapChromeView) throws -> SnapSubtitleView {
-        try #require(chrome.subviews.lazy.compactMap { $0 as? SnapSubtitleView }.first)
-    }
-
-    /// The danmaku rides above the stream, and the stream stays shown.
-    @Test func theDanmakuRidesAboveTheStream() throws {
-        let chrome = SnapActionColumnLayoutTests.chrome()
-        chrome.configure(with: SnapActionColumnLayoutTests.mediaModel(mediaURL: URL(string: "mock://media/1")))
-        let stream = try Self.streamZone(of: chrome)
-        chrome.updateCommentStreams(Self.streams(reactions: 8))
-        chrome.layoutIfNeeded()
-        #expect(!stream.isHidden)
-        #expect(chrome.debugTickerFrame.maxY <= chrome.debugStreamFrame.minY)
-    }
-
     // MARK: - The bottom block (#1722)
 
     /// The bottom block stands a breath (6 pt, #1722) over the toolbar; strip
@@ -120,22 +62,5 @@ struct SnapPushedPageChromeTests {
         let cover = chrome.debugSoundBubble.convert(chrome.debugSoundBubble.bounds, to: chrome)
         let letters = chrome.debugCaptionFrame.maxY - SnapChromeGeometry.captionLetterDrop
         #expect(abs(cover.maxY - letters) < 0.5, "the column is off the caption's line")
-    }
-}
-
-private final class EmptyFeedProvider: FeedProviding, @unchecked Sendable {
-    func cachedFirstPage() async -> [FeedEntry]? { nil }
-    func loadFirstPage() async throws -> FeedPage {
-        FeedPage(entries: [], nextPageToken: nil, isCold: false)
-    }
-    func loadPage(afterToken token: String) async throws -> FeedPage {
-        FeedPage(entries: [], nextPageToken: nil, isCold: false)
-    }
-    func loadPost(_ id: PostID) async throws -> FeedEntry {
-        FeedEntry(
-            post: Post(id: id, authorID: ProfileID("p"), caption: "", attachments: [], publishedAt: Date(timeIntervalSince1970: 0)),
-            author: AuthorSummary(id: ProfileID("p"), handle: "ava", displayName: "Ava", avatarURL: nil),
-            likeCount: 0
-        )
     }
 }

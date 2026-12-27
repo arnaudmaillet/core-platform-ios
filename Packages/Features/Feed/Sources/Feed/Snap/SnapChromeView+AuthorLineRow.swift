@@ -2,9 +2,8 @@ import DesignSystem
 import ThreadKit
 import UIKit
 
-/// THE MEDIA PAGE'S BLOCK (#3157, the owner 2026-12-24; the default layout's
-/// since #3060): one row that is always there, at one place, and the caption
-/// over it.
+/// THE MEDIA PAGE'S BLOCK (#3157, the owner 2026-12-24): one row that is
+/// always there, at one place, and the caption over it.
 ///
 /// ```
 ///   (◦) so good                                  the comment stream
@@ -28,8 +27,8 @@ import UIKit
 ///   this page only). They move with their own page.
 /// - **The sound's cover ends the row**: its station stands on the face's
 ///   centre, and the cover on it bare (#3143, `bareSoundFrame`).
-/// - A media page under the default layout only: a text page and the classic
-///   layout keep their own constraints, set aside here and put back.
+/// - A media page only: a text page keeps the chrome's own constraints, set
+///   aside here and put back.
 @MainActor
 final class SnapMediaBlock {
     /// The row's foot, from the margins line.
@@ -88,7 +87,7 @@ final class SnapMediaBlock {
         // With no caption its box is empty, on its foot: the row is what the
         // comments stand over.
         chrome.commentSurfaces.faceOverCaption = chrome.captionLabel.isHidden
-            ? -drop : SnapChromeGeometry.captionRoomOverCapitals(tall: true) - gap
+            ? -drop : SnapChromeGeometry.captionRoomOverCapitals - gap
         chrome.commentSurfaces.placeBlockSeats()
     }
 
@@ -102,17 +101,13 @@ extension SnapChromeView {
     /// bare cover stands on its centre.
     static let rowSoundSide: CGFloat = 40
 
-    /// A media page under the default layout (`on`): the post's block
-    /// (`SnapMediaBlock`), the column's own ♥ ☆ ↗ hidden; off, the page's own
-    /// (a text page, the classic layout). The caption is composed again: with
-    /// its date or without, in its own line height.
+    /// A media page (`on`): the post's block (`SnapMediaBlock`), the column's
+    /// own ♥ ☆ ↗ hidden; off, a text page's own.
     func setActionsOnAuthorLine(_ on: Bool) {
         guard on != actionColumn.actionsOnAuthorLine else { return }
         actionColumn.actionsOnAuthorLine = on
-        applyCaptionVisibility()
         actionColumn.mediaBlock.apply(on, to: self)
         actionColumn.glassColumn.refresh(animated: false)
-        renderCaption()
         setNeedsLayout()
     }
 

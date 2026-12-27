@@ -451,25 +451,15 @@ struct BoostControlTests {
 
     // MARK: - The feed header's balance badge
 
-    /// With a wallet injected the trailing run is the badge alone at rest —
-    /// the author pill is the toolbar's (#671) — and it stays the badge alone
-    /// while a text post's thread holds the page. (A media post's comments
-    /// are a sheet, #2087: the page's bar wears no ✕ any more.)
-    @Test func feedTrailingRunEndsWithTheWalletBadgeWhenAWalletIsWired() throws {
+    /// A feed at a tab's root has no way back, a text post's thread open or
+    /// closed on it.
+    @Test func aTabRootHasNoWayBack() {
         let (feed, _) = Self.walletFeed()
-
-        let resting = feed.navigationItem.rightBarButtonItems ?? []
-        #expect(resting.count == 1)
-        #expect(resting.first?.customView is WalletBadgeButton)
-
-        feed.setEngagedChrome(true, hasMedia: false, animated: false)
-        let engaged = feed.navigationItem.rightBarButtonItems ?? []
-        #expect(engaged.count == 1)
-        #expect(engaged.first == resting.first)
-
-        feed.setEngagedChrome(false, hasMedia: false, animated: false)
-        #expect((feed.navigationItem.rightBarButtonItems ?? []).count == 1)
-        #expect((feed.navigationItem.leftBarButtonItems ?? []).isEmpty, "a tab root has no way back")
+        for engaged in [true, false] {
+            feed.setEngagedChrome(engaged, hasMedia: false, animated: false)
+            #expect(feed.debugBackItem == nil, "a tab root has no way back")
+        }
+        #expect((feed.navigationItem.leftBarButtonItems ?? []).isEmpty)
     }
 
     /// A pushed feed keeps its back arrow at the edge while a thread holds
@@ -491,8 +481,7 @@ struct BoostControlTests {
         #expect(feed.navigationItem.leftBarButtonItems?.first === arrow)
     }
 
-    /// No wallet → an empty trailing run at rest: the author pill is the
-    /// toolbar's.
+    /// No wallet → an empty trailing run at rest.
     @Test func feedTrailingRunIsEmptyWithoutAWallet() {
         let feed = SnapFeedViewController(
             viewModel: FeedViewModel(repository: InertFeedProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
@@ -501,20 +490,15 @@ struct BoostControlTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
         feed.loadViewIfNeeded()
         #expect((feed.navigationItem.rightBarButtonItems ?? []).isEmpty)
     }
 
-    /// The header badge renders the live balance and re-renders on a spend —
+    /// The badge renders the live balance and re-renders on a spend —
     /// the store's scoped change post, heard by the same screen that spent.
-    @Test func feedHeaderBadgeTracksTheBalance() throws {
+    @Test func theBadgeTracksTheBalance() {
         let (feed, wallet) = Self.walletFeed()
-        let badge = try #require(
-            (feed.navigationItem.rightBarButtonItems ?? [])
-                .compactMap { $0.customView as? WalletBadgeButton }.first
-        )
+        let badge = feed.walletBadge
         #expect(badge.renderedCount == wallet.balance.formattedCompact())
 
         wallet.boost(targetID: "post-x", amount: 10)
@@ -525,13 +509,14 @@ struct BoostControlTests {
 
     // MARK: - Helpers
 
-    /// A guest's post wears no balance (#1146), nor anyone's while the economy
-    /// is paused (#3096): the wallet still backs the rail's like, but the bar
-    /// has no badge.
-    @Test func aGuestsFeedHasNoBalanceBadge() {
-        let (feed, _) = Self.walletFeed(showsBalance: false)
+    /// No post wears a balance in its bars: not a guest's (#1146), not anyone's
+    /// while the economy is paused (#3096), and not a member's over a media
+    /// page, whose balance is the stake menu's first line (#2336).
+    @Test(arguments: [true, false])
+    func aFeedHasNoBalanceBadge(_ showsBalance: Bool) {
+        let (feed, _) = Self.walletFeed(showsBalance: showsBalance)
         let items = (feed.navigationItem.rightBarButtonItems ?? []) + (feed.navigationItem.leftBarButtonItems ?? [])
-        #expect(!items.contains { $0.customView is WalletBadgeButton }, "a guest's post shows the balance")
+        #expect(!items.contains { $0.customView is WalletBadgeButton }, "a post shows the balance")
     }
 
     private static func walletFeed(showsBalance: Bool = true) -> (SnapFeedViewController, WalletStore) {
@@ -548,8 +533,6 @@ struct BoostControlTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
         feed.loadViewIfNeeded()
         return (feed, wallet)
     }

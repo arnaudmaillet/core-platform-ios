@@ -20,8 +20,8 @@ struct SnapMediaAreaTests {
     /// `SnapToolbarZone.height`, over the home indicator's inset) and what
     /// the issue asks the PR to state: the area's height and how much of a
     /// 9:16 clip filling it is cropped, today (the whole screen) and with
-    /// the flag (the area), the strip on its own line (#2748's numbers; the
-    /// default layout's midway line is checked against the chrome itself).
+    /// the area, on 3x pixels (the strip's line is checked against the chrome
+    /// itself).
     struct Screen: Sendable, CustomTestStringConvertible {
         let name: String
         let size: CGSize
@@ -39,33 +39,32 @@ struct SnapMediaAreaTests {
         // A screen shorter than 9:16 once the bar is taken away: the clip
         // still fills, cropped at the top and bottom instead of the sides.
         Screen(name: "iPhone SE", size: CGSize(width: 375, height: 667), safeAreaBottom: 52,
-               areaHeight: 616, todayWidthCrop: 0.0005, areaWidthCrop: 0, areaHeightCrop: 0.0760),
+               areaHeight: 613, todayWidthCrop: 0.0005, areaWidthCrop: 0, areaHeightCrop: 0.0805),
         Screen(name: "iPhone 16e", size: CGSize(width: 390, height: 844), safeAreaBottom: 86,
-               areaHeight: 759, todayWidthCrop: 0.1785, areaWidthCrop: 0.0865, areaHeightCrop: 0),
+               areaHeight: 756, todayWidthCrop: 0.1785, areaWidthCrop: 0.0829, areaHeightCrop: 0),
         Screen(name: "iPhone 18 Pro", size: CGSize(width: 402, height: 874), safeAreaBottom: 86,
-               areaHeight: 789, todayWidthCrop: 0.1823, areaWidthCrop: 0.0942, areaHeightCrop: 0),
+               areaHeight: 786, todayWidthCrop: 0.1823, areaWidthCrop: 0.0908, areaHeightCrop: 0),
         Screen(name: "iPhone 17 Pro Max", size: CGSize(width: 440, height: 956), safeAreaBottom: 86,
-               areaHeight: 871, todayWidthCrop: 0.1818, areaWidthCrop: 0.1019, areaHeightCrop: 0),
+               areaHeight: 868, todayWidthCrop: 0.1818, areaWidthCrop: 0.0988, areaHeightCrop: 0),
     ]
 
     private static let clip = CGSize(width: 9, height: 16)
 
     // MARK: - The area
 
-    /// From the screen's top to the strip's BOTTOM edge — the safe-area line
-    /// today — and the 1 pt the picture runs under it, beneath the band.
+    /// From the screen's top to the strip's BOTTOM edge and the 1 pt the
+    /// picture runs under it, beneath the band.
     @Test(arguments: screens)
     func theAreaRunsFromTheTopToTheStripsLine(_ screen: Screen) {
-        let area = SnapMediaArea.rect(in: screen.size, safeAreaBottom: screen.safeAreaBottom, strip: .own)
+        let area = SnapMediaArea.rect(in: screen.size, safeAreaBottom: screen.safeAreaBottom, scale: 3)
         #expect(area == CGRect(x: 0, y: 0, width: screen.size.width, height: screen.areaHeight))
-        let unit = SnapMediaArea.unitRect(in: screen.size, safeAreaBottom: screen.safeAreaBottom, strip: .own)
+        let unit = SnapMediaArea.unitRect(in: screen.size, safeAreaBottom: screen.safeAreaBottom, scale: 3)
         #expect(unit.map { abs($0.height - screen.areaHeight / screen.size.height) < 0.000_1 } == true)
     }
 
     /// The strip draws ENTIRELY on the picture (the owner's device): the
     /// area runs past the strip's bottom as the chrome lays it out — midway
-    /// between the caption and the comment field on the default layout
-    /// (#3060), the screen's own line — and the solid band starts at the
+    /// between the caption and the comment field (#3060) — and the solid band starts at the
     /// strip's drawn bottom, over the overlap — so no row of the track is on
     /// the black, and the black starts under it. On every screen, the SE's
     /// (no home indicator under the toolbar's zone) included.
@@ -78,11 +77,11 @@ struct SnapMediaAreaTests {
         chrome.configure(with: Self.model("m", media: true, aspect: 9.0 / 16.0))
         feed.applyColumnLayout(to: chrome, for: Self.model("m", media: true, aspect: 9.0 / 16.0))
         chrome.layoutIfNeeded()
-        let line = try #require(feed.pictureAreaStrip)
-        #expect(line == .midway(scale: chrome.traitCollection.displayScale), "the default layout's line is \(line)")
+        let scale = try #require(feed.pictureAreaScale)
+        #expect(scale == chrome.traitCollection.displayScale)
         let strip = chrome.mediaPageBar.frame
-        let area = SnapMediaArea.rect(in: frame.size, safeAreaBottom: screen.safeAreaBottom, strip: line)
-        let inset = SnapMediaArea.stripBottomInset(safeAreaBottom: screen.safeAreaBottom, strip: line)
+        let area = SnapMediaArea.rect(in: frame.size, safeAreaBottom: screen.safeAreaBottom, scale: scale)
+        let inset = SnapMediaArea.stripBottomInset(safeAreaBottom: screen.safeAreaBottom, scale: scale)
         #expect(abs((frame.height - strip.maxY) - inset) < 0.001,
                 "the arithmetic's strip bottom is not the chrome's: \(strip)")
         #expect(area.maxY >= strip.maxY + 0.999, "the picture stops above the strip's bottom: \(area.maxY), \(strip)")
@@ -97,7 +96,7 @@ struct SnapMediaAreaTests {
     @Test(arguments: screens)
     func aNineBySixteenClipLosesAboutHalfAsMuch(_ screen: Screen) {
         let today = SnapMediaArea.cropShare(aspect: Self.clip, in: CGRect(origin: .zero, size: screen.size))
-        let area = SnapMediaArea.rect(in: screen.size, safeAreaBottom: screen.safeAreaBottom, strip: .own)
+        let area = SnapMediaArea.rect(in: screen.size, safeAreaBottom: screen.safeAreaBottom, scale: 3)
         let flagged = SnapMediaArea.cropShare(aspect: Self.clip, in: area)
         #expect(abs(today.width - screen.todayWidthCrop) < 0.000_1, "today \(today)")
         #expect(abs(flagged.width - screen.areaWidthCrop) < 0.000_1, "area \(flagged)")
@@ -111,7 +110,7 @@ struct SnapMediaAreaTests {
     /// it — never in the screen.
     @Test func everyKindIsFramedInTheArea() {
         let size = CGSize(width: 402, height: 874)
-        let area = SnapMediaArea.rect(in: size, safeAreaBottom: 86, strip: .midway(scale: 3))
+        let area = SnapMediaArea.rect(in: size, safeAreaBottom: 86, scale: 3)
         #expect(SnapMediaAspect.presentation(for: Self.clip) == .fill)
         let clip = SnapMediaArea.pictureRect(aspect: Self.clip, in: area)
         #expect(clip.contains(area) && abs(clip.height - area.height) < 0.001, "9:16 does not fill: \(clip)")
@@ -136,18 +135,15 @@ struct SnapMediaAreaTests {
     @Test func theCardStopsAtTheAreaOnlyOnAMediaPageWithTheFlag() {
         let insets = UIEdgeInsets(top: 103, left: 0, bottom: 86, right: 0)
         let frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        func card(media: Bool, flag: Bool, strip: SnapMediaArea.StripLine = .own) -> CGRect {
+        func card(media: Bool, flag: Bool) -> CGRect {
             let cell = SnapFeedCell(frame: frame)
-            cell.applyChromeInsets(insets, pictureArea: flag ? strip : nil)
+            cell.applyChromeInsets(insets, pictureAreaScale: flag ? 3 : nil)
             cell.configure(with: Self.model("m", media: media, aspect: 9.0 / 16.0),
                            pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), videoPlayback: nil)
             cell.layoutIfNeeded()
             return cell.mediaCard.frame
         }
-        #expect(card(media: true, flag: true) == CGRect(x: 0, y: 0, width: 402, height: 789))
-        let midway = SnapMediaArea.StripLine.midway(scale: 3)
-        let midwayArea = SnapMediaArea.rect(in: frame.size, safeAreaBottom: 86, strip: midway)
-        #expect(abs(card(media: true, flag: true, strip: midway).maxY - midwayArea.maxY) < 0.001)
+        #expect(card(media: true, flag: true) == CGRect(x: 0, y: 0, width: 402, height: 786))
         #expect(card(media: true, flag: false) == frame)
         #expect(card(media: false, flag: true) == frame)
     }
@@ -161,13 +157,13 @@ struct SnapMediaAreaTests {
         let pin = SnapMediaAreaPin()
         pin.install(card, in: stage)
         let bottom = try #require(stage.constraints.first { $0.firstItem === card && $0.firstAttribute == .bottom })
-        pin.strip = .own
+        pin.scale = 3
         pin.apply(safeAreaBottom: 86, hasMedia: true)
-        #expect(bottom.constant == -85 && pin.bottomInset == 85)
+        #expect(bottom.constant == -88 && pin.bottomInset == 88)
         bottom.constant += 30 // the sheet's spread
         pin.apply(safeAreaBottom: 34, hasMedia: true)
-        #expect(bottom.constant == -33 + 30 && pin.bottomInset == 33)
-        pin.strip = nil
+        #expect(bottom.constant == -36 + 30 && pin.bottomInset == 36)
+        pin.scale = nil
         pin.apply(safeAreaBottom: 34, hasMedia: true)
         #expect(bottom.constant == 30 && pin.bottomInset == 0)
     }
@@ -309,11 +305,11 @@ struct SnapMediaAreaTests {
 
         let on = feed([tall], flag: true)
         let framing = try #require(on.zoomPageFraming(sourcePicture: nil))
-        // The line the screen's cells take: the default layout's midway one.
-        let line = try #require(on.pictureAreaStrip)
-        #expect(line == .midway(scale: on.traitCollection.displayScale))
+        // The scale the screen's cells take.
+        let scale = try #require(on.pictureAreaScale)
+        #expect(scale == on.traitCollection.displayScale)
         let expected = try #require(SnapMediaArea.unitRect(
-            in: on.view.bounds.size, safeAreaBottom: on.view.safeAreaInsets.bottom, strip: line
+            in: on.view.bounds.size, safeAreaBottom: on.view.safeAreaInsets.bottom, scale: scale
         ))
         #expect(framing.fillsArea && framing.pictureArea == expected)
         let page = on.view.bounds.size

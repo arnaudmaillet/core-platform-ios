@@ -26,14 +26,13 @@ struct SnapOneCommentSurfaceTests {
         )
     }
 
-    /// A media page's chrome under #2651's layout, its one surface seated
-    /// over the author line as the screen seats it.
+    /// A media page's chrome (#2651), its one surface over the
+    /// caption.
     private static func chrome() -> SnapChromeView {
         let chrome = SnapChromeView(frame: frame)
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
-        chrome.actionColumn.setLayout(.authorOnTop)
+        chrome.actionColumn.standColumn(forMedia: true)
         chrome.configure(with: model())
-        chrome.commentSurfaces.setOnePerPage(true, over: chrome.captionLabel)
         chrome.setActionsOnAuthorLine(true)
         chrome.layoutIfNeeded()
         return chrome
@@ -90,7 +89,7 @@ struct SnapOneCommentSurfaceTests {
     }
 
     /// Never both, over dense, sparse, reaction-only and zero comments; and
-    /// on zero, nothing — no surface, no pill.
+    /// on zero, nothing.
     @Test func neverBothAndNothingOnZero() {
         for entries in [Self.dense, Self.sparse, Self.reactionsOnly, Self.dense + Self.sparse, []] {
             let chrome = Self.chrome()
@@ -99,7 +98,6 @@ struct SnapOneCommentSurfaceTests {
             #expect(!(shown.band && shown.stream), "both on \(entries.map(\.id))")
             if entries.isEmpty {
                 #expect(shown == (false, false) && chrome.commentSurfaces.shown == nil)
-                #expect(chrome.commentSurfaces.commentEmptyState.isHidden, "the \"No comments yet\" pill came back")
             }
         }
     }
@@ -148,19 +146,6 @@ struct SnapOneCommentSurfaceTests {
         #expect(seeded.commentSurfaces.shown == .band)
     }
 
-    /// Comments that landed before the layout told the page its mode show
-    /// as its one surface once it knows (the cell's order on a device).
-    @Test func streamsThatLandedFirstShowOnceTheModeIsSet() {
-        let chrome = SnapChromeView(frame: Self.frame)
-        chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
-        chrome.configure(with: Self.model())
-        chrome.updateCommentStreams(Self.streams(Self.sparse))
-        chrome.actionColumn.setLayout(.authorOnTop)
-        chrome.commentSurfaces.setOnePerPage(true, over: chrome.captionLabel)
-        #expect(chrome.commentSurfaces.shown == .stream)
-        #expect(Self.onShow(chrome) == (false, true))
-    }
-
     /// The viewer's own emote shows at once in the stream on show.
     @Test func theViewersEmoteCutsIntoTheStream() {
         let chrome = Self.chrome()
@@ -207,7 +192,7 @@ struct SnapOneCommentSurfaceTests {
     /// From the lowest `face` of `surface`, at the centre of its `lane`,
     /// to the capitals of the caption, in whole points.
     private static func gap(under surface: CGRect, lane: CGFloat, face: CGFloat, in chrome: SnapChromeView) -> CGFloat {
-        let capitals = chrome.captionLabel.frame.minY + SnapChromeGeometry.captionRoomOverCapitals(tall: true)
+        let capitals = chrome.captionLabel.frame.minY + SnapChromeGeometry.captionRoomOverCapitals
         return (capitals - (surface.maxY - (lane - face) / 2)).rounded()
     }
 

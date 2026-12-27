@@ -1371,8 +1371,7 @@ struct SnapMediaPageBarTests {
     /// 2026-11-11, reversing #2301's option c, where it stayed on the
     /// composer's line and looked glued to the strip): the share bubble or
     /// the sound cover, `captionAboveStrip` (16 pt) over the strip's top,
-    /// where the caption's letters end. The whole column rises by one lift —
-    /// the like pill keeps its height and its gap over the cover.
+    /// where the caption's letters end.
     @Test func theColumnStandsOnTheCaptionsLine() {
         let view = chrome(pages: 3)
         let strip = view.debugPageBarFrame
@@ -1385,10 +1384,6 @@ struct SnapMediaPageBarTests {
         let lift = SnapChromeGeometry.columnLineLift()
         #expect(abs(column.maxY - (composerLine - lift)) < 0.5)
         #expect(lift > SnapChromeGeometry.coverLineLift(), "the column rose less than the caption")
-        // The like pill rises with it: same height, same gap over the cover.
-        let like = view.debugFrame(of: view.debugBoostButton)
-        #expect(abs(like.height - SnapActionColumn.likePillHeight) < 0.5)
-        #expect(abs(column.minY - like.maxY - SnapActionColumn.gap) < 0.5)
     }
 
     /// ⚠️ A TEXT PAGE KEEPS #2252'S LINE (#2326, as #2301): no caption to
@@ -1622,33 +1617,6 @@ struct SnapMediaPageBarTests {
         let line = Self.barLine - SnapActionColumn.bottomBreath - SnapActionColumn.inputRestingGap
             - SnapChromeGeometry.coverLineLift()
         #expect(abs(photo.debugCaptionFrame.maxY - line) < 0.5, "the caption is off its seat")
-    }
-
-    /// ⚠️ NOTHING SHIFTS BETWEEN POSTS (#2252): a one-line caption, a
-    /// two-line one, a long one and none all make a block two lines tall on
-    /// the same line, so its top — where the author row, the stream and the
-    /// danmaku stand — is one line on every post, strip or not.
-    @Test func theCaptionBlockIsTheSameOnEveryPost() {
-        let captions: [String?] = [
-            "Golden hour.",
-            "Rebuilt the whole deploy pipeline over a slow rainy weekend at the pier.",
-            String(repeating: "A long caption about the harbour at dusk. ", count: 8),
-            nil,
-        ]
-        let reference = chrome(pages: 0, caption: captions[0]).debugCaptionFrame
-        let twoLines = SnapChromeGeometry.captionBlockHeight(scale: 3)
-        #expect(abs(reference.height - twoLines) < 0.5, "the block is \(reference.height) tall, not two lines")
-        let formats: [(pages: Int, clips: Set<Int>)] = [(0, []), (3, []), (1, [0])]
-        for caption in captions {
-            for (pages, clips) in formats {
-                let view = chrome(pages: pages, clipPages: clips, caption: caption)
-                #expect(abs(view.debugCaptionFrame.minY - reference.minY) < 0.5,
-                        "\(caption ?? "no caption"), \(pages) pages: the block's top moved")
-                #expect(abs(view.debugCaptionFrame.maxY - reference.maxY) < 0.5,
-                        "\(caption ?? "no caption"), \(pages) pages: the block's bottom moved")
-                #expect(!view.debugCaptionLabel.isHidden, "\(caption ?? "no caption"): no date shown")
-            }
-        }
     }
 
     // MARK: - The caption drives the strip (#2269)

@@ -2,7 +2,7 @@ import CoreModels
 import PostSurfaces
 import UIKit
 
-/// The screen's side of #2651's layout (the default): its bars handed over
+/// The screen's side of #2651's layout: its bars handed over
 /// again by their writers, and the comments' door from the field.
 extension SnapFeedViewController: SnapLayoutBarsHost {
     /// ⚠️ A PAGE NOT KNOWN YET IS A MEDIA POST (#2651): a cold open — from
@@ -61,10 +61,10 @@ extension SnapFeedViewController: SnapLayoutBarsHost {
     /// (#2145), the shared follow, Requested's withdrawal. A text page shows
     /// none.
     func bindAuthorLine(of chrome: SnapChromeView, to model: FeedItemDisplayModel) {
-        guard layout == .authorOnTop, model.mediaURL != nil else { return }
+        guard model.mediaURL != nil else { return }
         let line = chrome.actionColumn.authorLine
         line.setAuthor(model, pipeline: imagePipeline)
-        authorBar.authorMarkBinding.bind(line, to: model.authorID, offersFollow: true)
+        authorMarkBinding.bind(line, to: model.authorID, offersFollow: true)
         let author = model.authorID
         let handle = model.authorHandle
         let name = model.authorName

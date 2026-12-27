@@ -3,9 +3,9 @@
 > **Superseded at the bottom (#3060, 2026-12-21):** the footer's emote strip, its fold and `-snap-emote-strip-offset` are gone. The page's bottom is the comment row (#3056) and ♥ ☆ ↗ stand on the author line (#3044). The captures below record #2651's footer as it was.
 
 The owner validated this layout on the device on 2026-12-02, and it is the
-full-screen MEDIA post's page by default. The classic screen stays behind
-`-snap-layout-classic` (DEBUG, the dashboard's "Snap: classic layout").
-Text posts keep their classic page. `-snap-layout-v2` (#2407) is gone, and so
+full-screen MEDIA post's page by default. The classic screen and its flag,
+`-snap-layout-classic`, went with #2946.
+Text posts keep their own page. `-snap-layout-v2` (#2407) is gone, and so
 are the earlier variants of this layout (the danmaku footer, the raw
 "Add a comment…" footer, layout 2).
 
@@ -36,7 +36,7 @@ that far on every page, for the mid-collapse and collapsed shots.
 | `pro-column-zoom.jpg` | the column and the author line | (crop of `pro-rest-light`) |
 | `present-map-60fps-*.jpg` | a map present at 60 fps, from mid-flight to the landing: the footer is in the card throughout and does not move at the landing | `-select-tab 0 -maps-open-post post-new-01` |
 | `side-list-reveal-60fps-pro.jpg` | the side list springing open: at rest, then the card with the band and the footer already gone and the strip back to its 16 pt insets. The simulator's recorder drew the spring's first frames only in part, so those are left out; `SnapLayoutsTests.theFootFadesWithTheSideListsReveal` holds the mapping frame by frame | `-open-post post-0004 -snap-side-list-open` |
-| `pro-classic.jpg` | the classic screen under its flag | `-open-post post-0004 -snap-layout-classic` |
+| `pro-classic.jpg` | the classic screen, under its flag until #2946 | `-open-post post-0004 -snap-layout-classic` |
 
 ## Measured traps (kept in the code's comments)
 

@@ -6,27 +6,21 @@ import UIKit
 /// The screen's side of the page layout (#2651): what a page's chrome — a
 /// live cell's or the flight's replica — is told about it.
 extension SnapFeedViewController {
-    /// The strip's line this screen's media pages stop their picture under
-    /// (#2748, `SnapMediaArea`), the one its chromes draw: midway between the
-    /// post's block and the comment field where the layout has the page's footer
-    /// (#3060), its own seat otherwise. Nil when the picture is the whole page.
-    var pictureAreaStrip: SnapMediaArea.StripLine? {
-        guard mediaAboveBar else { return nil }
-        return layout.hasPageFooter ? .midway(scale: traitCollection.displayScale) : .own
-    }
+    /// The display scale this screen's media pages stand their strip on, and
+    /// stop their picture under it (#2748, `SnapMediaArea`): midway between the
+    /// post's block and the comment field (#3060). Nil when the picture is the
+    /// whole page.
+    var pictureAreaScale: CGFloat? { mediaAboveBar ? traitCollection.displayScale : nil }
 
-    /// The column and the footer for `model` under the screen's layout
-    /// (#2651): on a media page, the column's sound, the post's saved star
+    /// The column and the footer for `model` (#2651): on a media page, the column's sound, the post's saved star
     /// and its tap, the author line with ♥ ☆ ↗ (#3044). The comment row is the
     /// stack's toolbar (`SnapPageToolbar`, #3090).
-    /// Classic, the column is the classic one and nothing here shows.
+    /// A text page has its own column, and nothing here shows.
     func applyColumnLayout(to chrome: SnapChromeView, for model: FeedItemDisplayModel) {
-        chrome.actionColumn.setLayout(layout)
-        // One comment surface above the post's block, the footer below (#2759).
-        chrome.commentSurfaces.setOnePerPage(layout.hasPageFooter, over: chrome.captionLabel)
-        // …on a dark band (`SnapBarGround`), under the page strip: the
+        let footerShows = model.mediaURL != nil
+        chrome.actionColumn.standColumn(forMedia: footerShows)
+        // The footer on a dark band (`SnapBarGround`), under the page strip: the
         // picture's blurred mirror when the picture stops at the strip (#3012).
-        let footerShows = layout.hasPageFooter && model.mediaURL != nil
         SnapBarGround.apply(to: chrome, shows: footerShows, solid: mediaAboveBar)
         if chrome.shortcutRail.isFlightReplica, mediaAboveBar {
             // A flight's replica flies the page's mirror as it stands, a still

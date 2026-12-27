@@ -1,13 +1,13 @@
 import ThreadKit
 import UIKit
 
-/// Where the action column's bubbles stand on the default layout (#2651):
+/// Where the action column's bubbles stand on a media page (#2651):
 /// ◉ on the sound's station at the bottom, Share one `SnapActionColumn.gap`
 /// above it, ☆ right on Share's station with no gap — the glass column draws
 /// the two as ONE bubble — and the like pill one gap above.
 ///
 /// ```
-///   ╭♥╮   the like pill: the classic pill's height (`boostStation`'s)
+///   ╭♥╮   the like pill: a text page's pill's height (`boostStation`'s)
 ///   ╰─╯
 ///   ╭☆╮   save   ┐ one bubble
 ///   ╰↗╯   Share  ┘
@@ -26,7 +26,7 @@ final class SnapColumnPairStations {
     let like = UIView()
 
     /// Builds the three stations in `host`, over `sound`; the like pill keeps
-    /// `pill`'s height, so it follows the text size as the classic pill does.
+    /// `pill`'s height, so it follows the text size as that pill does.
     init(in host: UIView, sound: UIView, pill: UIView) {
         for station in [share, save, like] {
             station.isUserInteractionEnabled = false

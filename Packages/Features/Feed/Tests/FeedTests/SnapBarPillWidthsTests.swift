@@ -3,20 +3,16 @@ import CoreStorage
 import DesignSystem
 import MediaCore
 import MediaCoreFixtures
+import PostSurfaces
 import Testing
 import UIKit
 @testable import Feed
-@testable import PostSurfaces
 @testable import ThreadKit
 
-/// THE BAR PILLS HAVE FIXED WIDTHS, READ OFF THE BARS.
-///
-/// Asked 2026-09-30: the snap feed's author pill and audio capsule changed
-/// width on every page, because they hugged their text. `SnapBarPillWidths`
-/// is the arithmetic that replaced that — a function of the bars and the items
-/// beside the pills, never of a post — and these pin it on every phone width
-/// the app supports, down to the iPhone SE's 375pt, where a run one point too
-/// wide is folded whole into UIKit's `•••`.
+/// NOTHING IN THE FULL-SCREEN FEED'S BARS IS FOLDED AWAY, on every phone width
+/// the app supports, down to the iPhone SE's 375pt: a run one point too wide
+/// is folded whole into UIKit's `•••` (`SnapBarPillWidths`, on measured
+/// platters).
 @MainActor
 struct SnapBarPillWidthsTests {
     /// The comments' Popular | Recent selector as it draws (#2007).
@@ -25,11 +21,9 @@ struct SnapBarPillWidthsTests {
     nonisolated static let phoneWidths: [CGFloat] = [375, 393, 402, 440]
 
     /// The engaged bar (#2007): the leading bubble, the Popular | Recent
-    /// selector and the wallet — the author is in the toolbar (#671), and the
-    /// day pill takes what is left — fit every phone with the balance the
-    /// badge draws most often (a "250", 71pt on the iPhone 18 Pro). The widest
-    /// balance at the largest text size is checked on a real bar
-    /// (`noPillIsFoldedAwayOnAPhone`).
+    /// selector and the wallet — the day pill takes what is left — fit every phone with the balance the
+    /// badge draws most often (a "250", 71pt on the iPhone 18 Pro). A real bar
+    /// is `noItemIsFoldedAwayOnAPhone`'s.
     @Test(arguments: phoneWidths)
     func theEngagedRunWithTheTabsFitsEveryPhone(_ width: CGFloat) {
         let padding = SnapBarPillWidths.navItemPadding
@@ -44,96 +38,24 @@ struct SnapBarPillWidthsTests {
         }
     }
 
-    /// The toolbar: the author pill and the footer's stock items fit on every
-    /// phone, at the default text size and at XXXL, whose glyph items are
-    /// wider (#1679: measured 49 on the iPhone SE).
-    @Test(arguments: phoneWidths)
-    func theFooterRunFitsAtEveryTextSize(_ width: CGFloat) {
-        for icon in [SnapBarPillWidths.defaultToolbarIcon, 49, 52] as [CGFloat] {
-            let widths = SnapBarPillWidths.resolve(
-                toolbarWidth: width, toolbarIcon: icon
-            )
-            #expect(widths.toolbarAuthor + SnapBarPillWidths.toolbarReserve(icon: icon) <= width,
-                    "\(width)pt, icon \(icon): the footer run overflows")
-            #expect(widths.toolbarAuthor >= 80, "\(width)pt, icon \(icon): a pill of \(widths.toolbarAuthor) shows no name")
-        }
-        // A larger text size only ever takes room from the pill.
-        let base = SnapBarPillWidths.resolve(toolbarWidth: width)
-        let large = SnapBarPillWidths.resolve(
-            toolbarWidth: width, toolbarIcon: 49
-        )
-        #expect(large.toolbarAuthor < base.toolbarAuthor)
-    }
-
-    /// ⚠️ THE FOOTER AGAINST THE BAR AS MEASURED, NOT AGAINST ITSELF (#1679).
-    /// The test host draws no Liquid Glass platters — its stock items come
-    /// out narrower than a device's, so a fold the app shows never happens in
-    /// a window here (checked: at 375pt and XXXL every item was hosted). So the
-    /// gate is the run read off the app's own frames (`-dump-bars`, iPhone SE,
-    /// iOS 27), literal here and never derived from `toolbarReserve`: 27.5pt
-    /// margins, the pill's glass +10, 12.5pt gaps, ⋯'s 48, and the [☆ ⇄]
-    /// platter — 107 at the default size; at XXXL ☆ alone measured 59 (49 +
-    /// 10), so the two in one platter are 2 × 49 + 31.
-    @Test(arguments: phoneWidths)
-    func theFooterFitsTheRunTheAppDrew(_ width: CGFloat) {
-        let measured: [(icon: CGFloat, platter: CGFloat)] = [(38, 107), (49, 129)]
-        for (icon, platter) in measured {
-            let pill = SnapBarPillWidths.resolve(
-                toolbarWidth: width, toolbarIcon: icon
-            ).toolbarAuthor
-            let run = 27.5 + (pill + 10) + 12.5 + platter + 12.5 + 48 + 27.5
-            #expect(run <= width, "\(width)pt, \(icon)pt glyphs: the footer is \(run) — ⇄ folds into •••")
-            // A footer that wears ⋯ alone.
-            let textOnly = width - SnapBarPillWidths.toolbarReserve(icon: icon, platter: false)
-            #expect(27.5 + (textOnly + 10) + 12.5 + 48 + 27.5 <= width)
-            // A draft conversation's [pin] [⋯] (#2305) — a lone glyph's
-            // bubble is the glyph and 10 (☆ alone measured 59 at XXXL) — and
-            // two lone bubbles, the most such a footer held; with its bell,
-            // [pin · bell] is the platter above (#2344).
-            for lone in 1...2 {
-                let peer = width - SnapBarPillWidths.toolbarReserve(icon: icon, lone: lone)
-                let bubbles = CGFloat(lone) * (12.5 + icon + 10)
-                #expect(27.5 + (peer + 10) + bubbles + 12.5 + 48 + 27.5 <= width,
-                        "\(width)pt, \(icon)pt glyphs, \(lone) lone bubbles: the bell folds into •••")
-            }
-        }
-    }
-
-    /// Nothing pathological asks for a negative width.
-    @Test func anImpossibleBarStillGetsABubble() {
-        let widths = SnapBarPillWidths.resolve(toolbarWidth: 200)
-        #expect(widths.toolbarAuthor == SnapBarPillWidths.minimum)
-    }
-
     // MARK: - On a real bar
 
     /// ⚠️ THE FOLD, CHECKED WHERE IT HAPPENS. On every phone width, the feed
-    /// in a window with its busiest bars — the wallet badge, a text page's
-    /// thread with the Popular | Recent selector beside the back arrow (#2007),
-    /// a long name and a long sound, at the default and the largest text size
-    /// — hosts every item: the author pill, the badge and the selector in
-    /// the navigation bar, the attribution and ⋯ in the toolbar. A custom view
-    /// the bar swept into `•••` never reaches the window (its chain dead-ends
-    /// at its item wrapper), which is what this reads.
+    /// in a window with a text page's busiest bars — the Popular | Recent
+    /// selector beside the back arrow (#2007), the day, the toolbar's field
+    /// and its neighbours, at the default and the largest text size — hosts
+    /// every item. A custom view the bar swept into `•••` never reaches the
+    /// window (its chain dead-ends at its item wrapper), which is what this
+    /// reads.
     @Test(arguments: phoneWidths, [UIContentSizeCategory.large, .extraExtraExtraLarge])
-    func noPillIsFoldedAwayOnAPhone(_ width: CGFloat, _ size: UIContentSizeCategory) async throws {
-        let suite = "bar-pill-widths-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        // The widest balance the badge spells (`formattedCompact`): five
-        // characters.
-        let wallet = WalletStore(defaults: defaults, scope: StorageScope())
-        wallet.credit(88_800)
+    func noItemIsFoldedAwayOnAPhone(_ width: CGFloat, _ size: UIContentSizeCategory) async throws {
         let feed = SnapFeedViewController(
             viewModel: FeedViewModel(repository: InertPillFeedProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            wallet: wallet,
             bookmarks: PostBookmarkStore(scope: StorageScope()),
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 812))
@@ -145,45 +67,26 @@ struct SnapBarPillWidthsTests {
             try await Task.sleep(for: .milliseconds(10))
         }
 
-        let model = FeedItemDisplayModel(
-            id: PostID("p1"), authorID: ProfileID("prof-1"),
-            authorName: "Maximilian Alexander Featherstonehaugh",
-            metaText: "@maximilian.featherstonehaugh · 3w", avatarURL: nil,
-            caption: "c", mediaURL: nil, mediaKind: .image, thumbnailURL: nil,
-            audioText: "Original sound · @maximilian.featherstonehaugh"
-        )
-        feed.authorBar.showAuthor(model)
         feed.setCommentTabsAvailable(true)
         feed.setEngagedChrome(true, hasMedia: false, animated: false)
+        feed.commentsDayBar.setCommentsDay(Calendar.current.startOfDay(for: Date()))
         for _ in 0..<30 {
             nav.view.setNeedsLayout()
             nav.view.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(10))
         }
 
-        let right = feed.navigationItem.rightBarButtonItems ?? []
         let left = feed.navigationItem.leftBarButtonItems ?? []
-        let badge = try #require(right.compactMap { $0.customView as? WalletBadgeButton }.first)
         let sort = try #require(left.compactMap { $0.customView as? PagedTabBar }.first)
-        // The author pill leads the TOOLBAR (#671, the layout since #680).
-        let toolbar = feed.toolbarItems ?? []
-        let pill = try #require(toolbar.compactMap { $0.customView as? SnapAuthorIdentityView }.first)
-        // The post's sound ends the bar (#1999, where Share was): a
-        // container, so its view is the record itself.
-        let more = try #require(
-            toolbar.last { $0.identifier == SnapFooterToolbar.ID.sound }?.customView,
-            "\(width)pt \(size.rawValue): the sound item was folded away"
-        )
-
-        for (name, view) in [("author", pill), ("wallet", badge), ("tabs", sort),
-                             ("more", more)] as [(String, UIView)] {
-            #expect(view.window != nil, "\(width)pt \(size.rawValue): the \(name) item was folded away")
+        let day = try #require(feed.debugCommentsDayPill)
+        #expect(sort.window != nil, "\(width)pt \(size.rawValue): the tabs were folded away")
+        #expect(day.window != nil, "\(width)pt \(size.rawValue): the day was folded away")
+        let toolbar = (feed.toolbarItems ?? []).filter { $0.customView != nil }
+        #expect(toolbar.contains { $0.identifier == SnapPageToolbar.ID.write }, "the bar has no field")
+        for item in toolbar {
+            #expect(item.customView?.window != nil,
+                    "\(width)pt \(size.rawValue): \(item.identifier ?? "an item") was folded away")
         }
-        // The pill hugs its content under the toolbar's cap (#925): a name
-        // this long fills the cap, and the bar draws it at exactly that.
-        let cap = pill.widthCap
-        #expect(abs(pill.bounds.width - cap) < 1, "\(width)pt: the bar drew the pill \(pill.bounds.width), not its cap \(cap)")
-        #expect(cap >= 80, "\(width)pt: a pill of \(cap) shows no name at all")
     }
 }
 

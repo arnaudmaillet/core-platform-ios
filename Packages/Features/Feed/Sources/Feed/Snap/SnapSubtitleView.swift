@@ -279,7 +279,7 @@ final class SnapSubtitleView: UIView {
         // on a new picture), and a late fetch for an earlier one lands nowhere.
         let cue = cues[index]
         row.configure(
-            text: cue.text, face: .person(monogram: cue.monogram, url: cue.avatarURL), pipeline: imagePipeline,
+            text: cue.text, monogram: cue.monogram, avatarURL: cue.avatarURL, pipeline: imagePipeline,
             outline: OutlinedText.outline(increasedContrast: increasesContrast())
         )
 

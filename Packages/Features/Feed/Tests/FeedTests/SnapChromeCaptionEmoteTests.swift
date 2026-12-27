@@ -4,11 +4,10 @@ import UIKit
 @testable import Feed
 
 /// The fullscreen caption's emotes: marked before the two-line contract
-/// measures anything, and kept marked through every case.
+/// measures anything, and kept marked through its cut.
 @MainActor
 struct SnapChromeCaptionEmoteTests {
     private let width: CGFloat = 358
-    private let timestamp = "7 weeks"
 
     private func markedIDs(_ string: NSAttributedString) -> [String] {
         var ids: [String] = []
@@ -21,19 +20,18 @@ struct SnapChromeCaptionEmoteTests {
         return ids
     }
 
-    /// A one-line caption: codes replaced by their glyph, every emote marked,
-    /// timestamp untouched, alone on line two (#2252).
+    /// A one-line caption: codes replaced by their glyph, every emote marked.
     @Test func aShortCaptionMarksItsEmotes() {
-        let composed = SnapCaptionComposer.composedCaption("Trip 🔥 :lol:", timestamp: timestamp, width: width)
-        #expect(composed.string == "Trip 🔥 😆\n7\u{00A0}weeks")
+        let composed = SnapCaptionComposer.mediaPageCaption("Trip 🔥 :lol:", width: width)
+        #expect(composed.string == "Trip 🔥 😆")
         #expect(markedIDs(composed) == ["noto:1f525", "lol"])
     }
 
-    /// Case C cuts the MARKED string by graphemes: a code is never split into
+    /// The MARKED string is cut, by graphemes: a code is never split into
     /// letters, and the emotes it keeps stay marked.
     @Test func truncationNeverSplitsAnEmote() {
         let caption = ":lol: " + String(repeating: "a long caption about the harbour ", count: 6) + ":lmao: end"
-        let composed = SnapCaptionComposer.composedCaption(caption, timestamp: timestamp, width: width)
+        let composed = SnapCaptionComposer.mediaPageCaption(caption, width: width)
         #expect(composed.string.contains("…"))
         #expect(composed.string.hasPrefix("😆"))
         #expect(!composed.string.contains(":"))
@@ -43,8 +41,8 @@ struct SnapChromeCaptionEmoteTests {
 
     /// Plain captions are byte-for-byte what they were.
     @Test func aPlainCaptionCarriesNoMarks() {
-        let composed = SnapCaptionComposer.composedCaption("Golden hour.", timestamp: timestamp, width: width)
+        let composed = SnapCaptionComposer.mediaPageCaption("Golden hour.", width: width)
         #expect(markedIDs(composed).isEmpty)
-        #expect(composed.string == "Golden hour.\n7\u{00A0}weeks")
+        #expect(composed.string == "Golden hour.")
     }
 }

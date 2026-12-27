@@ -32,7 +32,7 @@ struct SnapAuthorFollowBadgeTests {
         window.isHidden = false
         let chrome = SnapChromeView(frame: window.bounds)
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
-        chrome.actionColumn.setLayout(.authorOnTop)
+        chrome.actionColumn.standColumn(forMedia: true)
         let model = model(name: name)
         chrome.configure(with: model)
         let line = chrome.actionColumn.authorLine

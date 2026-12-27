@@ -18,8 +18,6 @@ protocol SnapChromeActionColumnHost: UIView {
     var currentColumnLineLift: CGFloat { get }
     /// It stands over the author line (#3157).
     var captionLabel: SnapCaptionLabel { get }
-    /// The danmaku ends where the wheel stands, if it does (#3089).
-    var commentSurfaces: SnapChromeCommentSurfaces { get }
 }
 
 /// The page's action column, out of `SnapChromeView` (#2521): the like pill and
@@ -34,7 +32,7 @@ final class SnapChromeActionColumn {
 
     // MARK: The action column (#695)
     //
-    // ⚠️ ONE COLUMN FOR BOTH LAYOUTS. The like pill and the sound bubble are
+    // ⚠️ ONE COLUMN, AT REST AND ENGAGED. The like pill and the sound bubble are
     // the page's — and they stay on screen when the comments take the page,
     // where the composer used to draw a SECOND pill and slot on the same
     // frames and the two crossfaded (the owner, on a device: "it looks
@@ -80,8 +78,8 @@ final class SnapChromeActionColumn {
     /// the caption and the page strip — see `SnapActionColumn`. Media chrome,
     /// like the pill (`applySoundVisibility`).
     let soundBubble = SnapSoundBubbleButton()
-    /// The default layout's Share (#2651): ☆ over it in one bubble, the
-    /// slot's face (#1999) on its own station — the sound keeps the bottom.
+    /// A media page's Share (#2651): ☆ over it in one bubble, the slot's
+    /// face (#1999) on its own station — the sound keeps the bottom.
     let shareBubble = SnapSoundBubbleButton()
     /// The toolbar's ☆, in the column (#2651): ☆ over Share in one bubble.
     let saveBubble = SnapColumnSaveButton()
@@ -99,9 +97,8 @@ final class SnapChromeActionColumn {
         }
     }
 
-    /// A media page under the default layout (#3044, #3060,
-    /// `SnapChromeView.setActionsOnAuthorLine`): ♥ ☆ ↗ stand on the author
-    /// line, so the column keeps the sound alone, bare (#3143), at that
+    /// A media page (#3044, #3060, `SnapChromeView.setActionsOnAuthorLine`):
+    /// ♥ ☆ ↗ stand on the author line, so the column keeps the sound alone, bare (#3143), at that
     /// line's end (#3157).
     var actionsOnAuthorLine = false {
         didSet {
@@ -135,7 +132,7 @@ final class SnapChromeActionColumn {
         return CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side)
     }
 
-    /// The media page's block, where the default layout stands it (#3157).
+    /// The media page's block (#3157).
     let mediaBlock = SnapMediaBlock()
 
     private var likePillHidden: Bool { (likeInCard && !host.hasMedia) || (actionsOnAuthorLine && host.hasMedia) }
@@ -163,11 +160,6 @@ final class SnapChromeActionColumn {
     var onSoundReturnRequested: (() -> Void)?
     /// The bubble wears the post's Share (#1999) and was tapped.
     var onShareRequested: (() -> Void)?
-    /// Whether the way back's hold arms Share (#1999): a media page's.
-    private var holdArmsShare = false
-    /// The way back's hold (#1929): the disc rises with the cover, and once
-    /// full the sound sheet opens — the bubble's own tap action.
-    private(set) var soundHold: HoldToArmPresenter?
 
     init(host: any SnapChromeActionColumnHost) {
         self.host = host
@@ -212,20 +204,6 @@ final class SnapChromeActionColumn {
         soundBubble.onTap = { [weak self] in self.map { $0.bubbleTapped($0.soundBubble) } }
         shareBubble.onTap = { [weak self] in self.map { $0.bubbleTapped($0.shareBubble) } }
         saveBubble.onTap = { [weak self] in self?.onSaveRequested?() }
-        // No hold of its own since #1931 (no in-app mute): only the way back
-        // has one, arming the sheet (#1929).
-        let hold = HoldToArmPresenter(view: soundBubble) { [weak self] in
-            guard let self else { return .picture(nil) }
-            return soundBubble.sharesPost ? .symbol(CommentsInputBar.shareRailSymbol) : .picture(soundBubble.coverImage)
-        }
-        // The hold arms the slot's own action (#1929): the sheet, or Share
-        // on a media page's Share (#1999).
-        hold.onFire = { [weak self] in
-            guard let self else { return }
-            if soundBubble.sharesPost { onShareRequested?() } else { onSoundSheetRequested?() }
-        }
-        hold.isEnabled = false
-        soundHold = hold
     }
 
     /// A tap on a bubble wearing the sound's face, Share or the way back.
@@ -251,74 +229,46 @@ final class SnapChromeActionColumn {
         return nil
     }
 
-    /// Scrolled away from the comments' start (#1929): the sound bubble
-    /// offers the way back to the top, and its sheet moves to a hold — kept
-    /// for VoiceOver as a custom action.
-    /// On the default layout the way back is Share's bubble's (#2651): it
-    /// follows the slot's face, as it did on the sound's bubble (#1999). The
-    /// classic Share is the sound's bubble wearing it.
+    /// Scrolled away from the comments' start (#1929): the slot's bubble
+    /// offers the way back to the top. On a media page that is Share's bubble
+    /// (#2651), on a text page the sound's, wearing Share (#1999).
     func setSoundShowsReturn(_ shows: Bool, down: Bool = false, animated: Bool = true) {
         let bubble = hasOwnShareBubble ? shareBubble : soundBubble
         guard shows != bubble.showsReturn || down != bubble.returnPointsDown else { return }
         bubble.setShowsReturn(shows, down: down, animated: animated)
-        applySoundHold()
+        applyReturnActions()
     }
 
-    /// The way back's hold, and VoiceOver's road to the sheet, as the
-    /// bubble stands: only on the chevron, only for a sound the post plays.
-    private func applySoundHold() {
-        let returns = soundBubble.showsReturn
-        // Over Share (#1999) the hold arms Share on a media page — "a hold
-        // arms its own action" — and nothing on a text page.
-        let armsSheet = returns && !soundBubble.sharesPost && soundFace?.isAvailable == true
-        let armsShare = returns && soundBubble.sharesPost && holdArmsShare
-        soundHold?.isEnabled = armsSheet || armsShare
-        if armsSheet {
-            soundBubble.accessibilityCustomActions = [
-                UIAccessibilityCustomAction(name: "Sound") { [weak self] _ in
-                    self?.onSoundSheetRequested?()
-                    return true
-                },
-            ]
-        } else if returns, soundBubble.sharesPost {
-            // Share stays reachable with the chevron up: VoiceOver's road.
-            soundBubble.accessibilityCustomActions = [
+    /// Share stays reachable with the chevron up: VoiceOver's road, on the
+    /// bubble that shows it.
+    private func applyReturnActions() {
+        for bubble in [soundBubble, shareBubble] {
+            let replacesShare = bubble.showsReturn && bubble.sharesPost
+            bubble.accessibilityCustomActions = replacesShare ? [
                 UIAccessibilityCustomAction(name: "Share") { [weak self] _ in
                     self?.onShareRequested?()
                     return true
                 },
-            ]
-        } else {
-            soundBubble.accessibilityCustomActions = nil
+            ] : nil
         }
-        // Share's own bubble keeps its VoiceOver road with the chevron up.
-        shareBubble.accessibilityCustomActions = shareBubble.showsReturn ? [
-            UIAccessibilityCustomAction(name: "Share") { [weak self] _ in
-                self?.onShareRequested?()
-                return true
-            },
-        ] : nil
     }
 
     /// The bubble as the post's Share (#1999) on a pushed page: a text
-    /// page's column is Share alone on the sound's frame, a media page's
-    /// ends on Share where the sound was (the sound moves to the footer).
-    /// `holdArmsShare`: the way back's hold arms Share — a media page's.
-    func setSlotSharesPost(_ shares: Bool, holdArmsShare: Bool = false) {
+    /// page's column is Share alone on the sound's frame.
+    func setSlotSharesPost(_ shares: Bool) {
         slotSharesPost = shares
-        self.holdArmsShare = shares && holdArmsShare
         applySlot()
     }
 
     /// What the page asked of the slot (`setSlotSharesPost`).
     private var slotSharesPost = false
 
-    /// The slot's face as the layout stands: the sound's bubble wears Share
-    /// on the classic layout (#1999); on the default one Share has a bubble
-    /// of its own and the sound keeps its face (#2651).
+    /// The slot's face as the page stands: the sound's bubble wears Share
+    /// (#1999); on a media page Share has a bubble of its own and the sound
+    /// keeps its face (#2651).
     private func applySlot() {
         soundBubble.setSharesPost(slotSharesPost && !hasOwnShareBubble)
-        applySoundHold()
+        applyReturnActions()
         applySoundVisibility()
     }
 
@@ -340,7 +290,6 @@ final class SnapChromeActionColumn {
     func setSoundFace(_ face: SnapSoundFace?) {
         soundFace = face
         soundBubble.setFace(face, pipeline: host.imagePipeline)
-        applySoundHold()
         applySoundVisibility()
     }
 
@@ -350,36 +299,32 @@ final class SnapChromeActionColumn {
         soundBubble.setSpinning(spinning)
     }
 
-    // MARK: - The layouts (#2651)
+    // MARK: - The two columns (#2651)
 
-    /// The screen's layout (`setLayout`).
-    private var layoutRequested = SnapPageLayout.classic
-    /// The column as it stands: the screen's layout on a media page, the
-    /// classic like, sound and wheel on a text page always.
+    /// The column as it stands: a media page's, or a text page's.
     ///
     /// ```
-    ///   classic       ♥ ⟨emotes⟩ ↗       the sound's bubble wearing Share
-    ///   authorOnTop   (☆/↗) ◉            ☆ over Share, one bubble, then
-    ///                                    the sound; the like is the
-    ///                                    footer's ❤️ (#2651)
+    ///   text page    ♥ ⟨emotes⟩ ↗       the sound's bubble wearing Share
+    ///   media page   (☆/↗) ◉            ☆ over Share, one bubble, then
+    ///                                   the sound; the like is the
+    ///                                   footer's ❤️ (#2651)
     /// ```
-    private(set) var shownLayout = SnapPageLayout.classic
-    /// Share has a bubble of its own and the sound keeps its face: the
-    /// default layout, since ◉ left the toolbar for the column (#2651).
-    var hasOwnShareBubble: Bool { shownLayout == .authorOnTop }
-    /// The controls the classic page does not have, for the chrome's tap
-    /// arbitration: none on the classic page, so it declares exactly what it
-    /// did.
-    var layoutInteractionRoots: [UIView] {
-        switch shownLayout {
-        case .authorOnTop:
-            [saveBubble, shareBubble, authorLine]
-                + (SnapPageFooter.installed(in: host)?.interactionRoots ?? [])
-        case .classic: []
-        }
+    ///
+    /// ⚠️ SET WITH THE PAGE (`standColumn`), NOT READ OFF `host.hasMedia`: a
+    /// reused cell's host answers "media" before it knows its next post, and
+    /// the column keeps the page it last stood for until then.
+    private(set) var standsForMedia = false
+    /// Share has a bubble of its own and the sound keeps its face: a media
+    /// page, since ◉ left the toolbar for the column (#2651).
+    var hasOwnShareBubble: Bool { standsForMedia }
+    /// The controls a text page does not have, for the chrome's tap
+    /// arbitration.
+    var mediaInteractionRoots: [UIView] {
+        guard standsForMedia else { return [] }
+        return [saveBubble, shareBubble, authorLine] + (SnapPageFooter.installed(in: host)?.interactionRoots ?? [])
     }
 
-    /// The default layout's author line, over the page strip (#2651, #3157):
+    /// A media page's author line, over the page strip (#2651, #3157):
     /// a control of the page beside the column, built the first time it shows;
     /// the screen binds it to the page's author (`applyColumnLayout`), and
     /// `SnapMediaBlock` stands it.
@@ -418,31 +363,22 @@ final class SnapChromeActionColumn {
         off.isActive = false
         on.isActive = true
     }
-    /// The default layout's stations: ☆ on Share's, Share on the sound's
+    /// A media page's stations: ☆ on Share's, Share on the sound's
     /// (#2651).
     private lazy var pairStations = SnapColumnPairStations(in: host, sound: host.soundStation, pill: host.boostStation)
 
-    /// The screen's layout for this chrome (a spare chrome is built before it
-    /// knows): `configure` applies it to the page — a media page's column only.
-    func setLayout(_ layout: SnapPageLayout) {
-        guard layout != layoutRequested else { return }
-        layoutRequested = layout
-        applyLayout()
-    }
-
-    /// Stands the column for the layout and the page: the wheel in or out,
-    /// the slot's face, the layout's bubbles shown or hidden, and the stake
-    /// menu's balance line (#2651: the balance leaves the top bar for it).
-    private func applyLayout() {
-        let layout = host.hasMedia ? layoutRequested : .classic
-        boostButton.showsBalanceLine = layout.showsBalanceInStakeMenu
-        guard layout != shownLayout else { return }
-        shownLayout = layout
-        if layout == .authorOnTop { authorLine.isHidden = false } else { builtAuthorLine?.isHidden = true }
+    /// Stands the column for the page: the wheel in or out, the slot's face,
+    /// a media page's bubbles shown or hidden, and the stake menu's balance
+    /// line (#2651: the balance left the top bar for it).
+    func standColumn(forMedia media: Bool) {
+        boostButton.showsBalanceLine = media
+        guard media != standsForMedia else { return }
+        standsForMedia = media
+        if media { authorLine.isHidden = false } else { builtAuthorLine?.isHidden = true }
         // ⚠️ NOT INSTALLED, NOT HIDDEN (#2408): no wheel means no scroll
         // lock, no capsule glass in the column and no slot in the flight's
         // replica — a hidden wheel would keep all three.
-        installWheel(layout.showsEmoteWheel)
+        installWheel(!media)
         // The way back moves with the slot's face.
         soundBubble.setShowsReturn(false, animated: false)
         shareBubble.setShowsReturn(false, animated: false)
@@ -455,7 +391,6 @@ final class SnapChromeActionColumn {
     private func installWheel(_ installs: Bool) {
         let rail = host.shortcutRail
         guard installs != (rail.superview === railLayer) else { return }
-        host.commentSurfaces.setBandMeetsRail(installs)
         if installs {
             railLayer.addSubview(rail)
             rail.capsule.host = { [weak self] glass in self?.glassColumn.insertAccessory(glass) }
@@ -548,8 +483,8 @@ final class SnapChromeActionColumn {
         NSLayoutConstraint.activate(constraints)
     }
 
-    /// The glass column's items (#1872); share and save on the default
-    /// layout (#2651).
+    /// The glass column's items (#1872); share and save on a media page
+    /// (#2651).
     enum ColumnItem {
         static let like = "like"
         static let sound = "sound"
@@ -570,7 +505,7 @@ final class SnapChromeActionColumn {
             guard soundStandsBare else { return place }
             return SnapGlassColumn.Slot(id: place.id, frame: Self.bareSoundFrame(station: place.frame))
         }
-        if shownLayout == .authorOnTop {
+        if standsForMedia {
             // ♥, then ☆ over Share in ONE bubble (#2651): one shape, two slots.
             let stations = pairStations
             return [
@@ -647,8 +582,7 @@ final class SnapChromeActionColumn {
         // the post's live one (`setPostLikeCount`).
         postLikeCount = model.likeCount
         applyLikeBadge(animated: false)
-        // A media page wears the screen's column, a text page the classic.
-        applyLayout()
+        standColumn(forMedia: host.hasMedia)
         applySoundVisibility()
     }
 

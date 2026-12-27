@@ -11,18 +11,18 @@ import UIKit
 struct SnapGlassColumnTests {
     private static let face = SnapSoundFace(coverURL: nil, isAvailable: true)
 
-    private func mediaChrome() -> SnapChromeView {
+    private func textChrome() -> SnapChromeView {
         let chrome = SnapChromeView(frame: SnapActionColumnLayoutTests.screen)
         chrome.setFixedInsets(SnapActionColumnLayoutTests.insets)
-        chrome.configure(with: SnapActionColumnLayoutTests.mediaModel())
+        chrome.configure(with: SnapActionColumnLayoutTests.mediaModel(mediaURL: nil))
         chrome.setSoundFace(Self.face)
         chrome.layoutIfNeeded()
         return chrome
     }
 
-    /// The media layout: one bubble per station, top to bottom.
-    @Test func theMediaLayoutStandsEachStationInItsBubble() {
-        #expect(mediaChrome().debugColumnItems == [["like"], ["sound"]])
+    /// A text page: one bubble per station, top to bottom.
+    @Test func aTextPageStandsEachStationInItsBubble() {
+        #expect(textChrome().debugColumnItems == [["like"], ["sound"]])
     }
 
     /// Each item is hosted IN its bubble's glass — the only way a touch
@@ -80,6 +80,6 @@ struct SnapGlassColumnTests {
 
     /// The anchor is the sound: everything is born from it and folds into it.
     @Test func theSoundIsTheAnchor() {
-        #expect(mediaChrome().debugGlassColumn.anchorID == "sound")
+        #expect(textChrome().debugGlassColumn.anchorID == "sound")
     }
 }

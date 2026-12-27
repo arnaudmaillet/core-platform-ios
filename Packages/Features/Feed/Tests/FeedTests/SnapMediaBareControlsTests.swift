@@ -34,7 +34,7 @@ struct SnapMediaBareControlsTests {
         let chrome = SnapChromeView(frame: window.bounds)
         if let cover { chrome.actionColumn.bareCoverShape = { cover } }
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
-        chrome.actionColumn.setLayout(.authorOnTop)
+        chrome.actionColumn.standColumn(forMedia: true)
         let model = model(name: name)
         chrome.configure(with: model)
         chrome.actionColumn.authorLine.setAuthor(model, pipeline: nil)
@@ -62,7 +62,7 @@ struct SnapMediaBareControlsTests {
 
     /// No glass on the author line, on the caption or around the sound,
     /// whichever cover it wears; a page without the actions on its line (a
-    /// text page, the classic layout) keeps the column's.
+    /// text page) keeps the column's.
     @Test(arguments: [SoundRecordGlass.Bare.tile, .record])
     func thePostsOwnBlockWearsNoGlass(_ cover: SoundRecordGlass.Bare) {
         let (window, chrome) = Self.page(cover: cover)

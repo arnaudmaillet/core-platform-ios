@@ -73,8 +73,6 @@ struct TextPageTests {
                 scope: StorageScope(owner: .member(account: "acc-1", profile: "prof-1"))
             ), savedSounds: SavedSoundStore(scope: StorageScope()), viewer: { nil }
         )
-        // The classic media page: its toolbar shows what a text page drops.
-        controller.layout = .classic
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         controller.seedProjection(models)
@@ -108,11 +106,14 @@ struct TextPageTests {
     /// (#3020).
     private static let textPageItems = [SnapPageToolbar.ID.write]
 
+    /// A media page's: the read item is always up.
+    private static let mediaPageItems = [SnapPageToolbar.ID.write, SnapPageToolbar.ID.read]
+
     private func identifiers(_ feed: SnapFeedViewController) -> [String] {
         (feed.toolbarItems ?? []).compactMap(\.identifier)
     }
 
-    @Test func aTextPageWearsItsOwnToolbarAndNoBalanceAndAMediaPageKeepsItsBars() throws {
+    @Test func eachKindOfPageWearsItsToolbarAndNoBalance() throws {
         let feed = makeFeed([text("a"), media("b")])
         try settle(feed, on: 0)
         #expect(identifiers(feed) == Self.textPageItems, "a text page's toolbar: \(identifiers(feed))")
@@ -122,15 +123,15 @@ struct TextPageTests {
         #expect(feed.contentScrollView(for: .bottom) == nil, "the toolbar draws an edge of its own")
         #expect(feed.walletBadgeItem == nil, "a text page wears the balance")
         try settle(feed, on: 1)
-        #expect(feed.toolbarItems?.contains { $0.identifier == SnapFooterToolbar.ID.save } == true, "a media page lost its toolbar")
-        #expect(feed.walletBadgeItem != nil, "a media page lost its balance")
+        #expect(identifiers(feed) == Self.mediaPageItems, "a media page's toolbar: \(identifiers(feed))")
+        #expect(feed.walletBadgeItem == nil, "a media page wears the balance")
         withExtendedLifetime(feed) {}
     }
 
-    /// ⚠️ THE TOOLBAR CHANGES HANDS WITH THE AUTHOR (the owner's device,
+    /// ⚠️ THE TOOLBAR CHANGES HANDS WITH THE PICTURE (the owner's device,
     /// 2026-11-01): once the next page covers more than half the screen, on
-    /// the same scroll callback as the author's pill — not at the settle, a
-    /// beat later — and back again below half.
+    /// the same scroll callback — not at the settle, a beat later — and back
+    /// again below half.
     @Test func theToolbarChangesHandsAtHalfAPage() throws {
         let feed = makeFeed([text("a"), media("b")])
         try settle(feed, on: 0)
@@ -139,16 +140,15 @@ struct TextPageTests {
         for (fraction, onText) in [(0.4, true), (0.6, false), (0.45, true)] as [(CGFloat, Bool)] {
             collection.setContentOffset(CGPoint(x: 0, y: height * fraction), animated: false)
             feed.scrollViewDidScroll(collection)
-            #expect((identifiers(feed) == Self.textPageItems) == onText,
+            #expect(identifiers(feed) == (onText ? Self.textPageItems : Self.mediaPageItems),
                     "at \(fraction) of a page the toolbar is \(identifiers(feed))")
         }
         withExtendedLifetime(feed) {}
     }
 
-    /// The like is the card's: no pill floats over a text page,
-    /// and Repost is the share sheet's. A media page keeps its pill, and its
-    /// toolbar repost.
-    @Test func aTextPageFloatsNoLikePillAndItsSheetReposts() throws {
+    /// The like is the card's on a text page and the author line's on a media
+    /// one: no pill floats over either, and Repost is the share sheet's.
+    @Test func noPageFloatsALikePillAndItsSheetReposts() throws {
         let feed = makeFeed([text("a"), media("b")])
         try settle(feed, on: 0)
         let collection = try pager(of: feed)
@@ -160,8 +160,10 @@ struct TextPageTests {
         #expect(feed.shareSheetActions(for: PostID("a")).contains { $0.title == "Repost" }, "no repost in the sheet")
         try settle(feed, on: 1)
         collection.layoutIfNeeded()
-        #expect(try !page("b").debugChrome.debugBoostButton.isHidden, "a media page lost its pill")
-        #expect(!feed.shareSheetActions(for: PostID("b")).contains { $0.title == "Repost" })
+        let line = try page("b").debugChrome.actionColumn.authorLine
+        #expect(try page("b").debugChrome.debugBoostButton.isHidden, "a pill floats over the media page")
+        #expect(!line.isHidden && line.actions?.debugButton(.like) != nil, "a media page lost its like")
+        #expect(feed.shareSheetActions(for: PostID("b")).contains { $0.title == "Repost" }, "no repost in the sheet")
         withExtendedLifetime(feed) {}
     }
 

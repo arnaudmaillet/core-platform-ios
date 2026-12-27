@@ -29,8 +29,7 @@ import UIKit
 @MainActor
 enum SnapPageFooter {
     /// The footer on `chrome` (a live cell's or the flight's replica), made
-    /// the first time a media page shows there under the default layout;
-    /// hidden otherwise.
+    /// the first time a media page shows there; hidden on a text page.
     ///
     /// - Parameters:
     ///   - likeCount: the post's like count, the ♥'s.
@@ -176,7 +175,7 @@ final class SnapPageFooterView: UIView {
         }
     }
 
-    /// The default layout's media pages run the page strip across the screen,
+    /// Media pages run the page strip across the screen,
     /// `stripInset` from both screen edges; any other page gets its
     /// content-wide strip back.
     func setFullWidthStrip(_ full: Bool, in chrome: SnapChromeView) {

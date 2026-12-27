@@ -134,7 +134,7 @@ struct SnapCommentsPresentationTests {
             metaText: "@ana · 3m",
             avatarURL: nil,
             caption: "caption",
-            mediaURL: URL(string: "mock://media/4"),
+            mediaURL: nil,
             mediaKind: .image,
             thumbnailURL: nil,
             audioText: nil
@@ -305,7 +305,7 @@ struct SnapCommentsPresentationTests {
     /// chrome swallowed every drag over the engaged comments region and
     /// handed it to the pager.
     @Test func chromeCanvasIsHitTransparent() throws {
-        // A configured media chrome, so the rail is populated and visible
+        // A configured text page's chrome, so the rail is populated and visible
         // (it hides itself on an empty payload — a hidden rail can't anchor
         // the positive half of this test).
         let chrome = SnapChromeView(frame: Self.container)
@@ -316,7 +316,7 @@ struct SnapCommentsPresentationTests {
             metaText: "@ana · 3m",
             avatarURL: nil,
             caption: "caption",
-            mediaURL: URL(string: "mock://media/4"),
+            mediaURL: nil,
             mediaKind: .image,
             thumbnailURL: nil,
             audioText: nil
@@ -555,14 +555,15 @@ struct SnapCommentsPresentationTests {
             #expect(SnapFeedCollectionView.claimsTouches(hosted))
             let pan = try #require(cell.gestureRecognizers?.compactMap { $0 as? UIPanGestureRecognizer }.first)
             #expect(pan.isEnabled == true)
-            // The engaged layout owns the FULL width on both formats: the
-            // reactions rail (which used to hold a trailing column open) is
-            // faded out with the rest of the page chrome.
+            // The engaged layout owns the FULL width on both formats: a text
+            // page's reactions rail is faded out with the rest of the page
+            // chrome, and a media page has none.
             let chrome = try #require(
                 Optional(cell.debugChrome)
             )
             let rail = chrome.debugShortcutRail
-            #expect(rail.superview?.alpha == 0) // the wheel's layer carries the chrome's fade (#1872)
+            // The wheel's layer carries the chrome's fade (#1872).
+            #expect(chrome.hasMedia ? rail.superview == nil : rail.superview?.alpha == 0)
         }
     }
 
@@ -631,8 +632,6 @@ struct SnapCommentsPresentationTests {
         // is false for a stack root.
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
         feed.loadViewIfNeeded()
         feed.beginAppearanceTransition(true, animated: false)
         feed.endAppearanceTransition()
@@ -646,73 +645,16 @@ struct SnapCommentsPresentationTests {
         }
     }
 
-    /// The FOOTER IS STATE-INVARIANT: ⋯ holds the trailing corner in every
-    /// state. It used to swap to a red ✕ while a media post's comments were
-    /// open — which meant text and media engagements disagreed about what
-    /// that corner meant.
-    /// The trailing run is ONE item, so iOS 26 gives it ONE glass platter.
-    ///
-    /// It reads as an implementation detail and is not: adjacent bar items
-    /// share a platter, and a fixed space between them is the only thing that
-    /// makes two. Re-introducing a spacer here would silently put the second
-    /// bubble back. (Worth knowing before trying: platter COUNT is not what
-    /// the hero push is paying for — see `configureToolbarItems` — so do not
-    /// split this on the theory that merging it was the performance fix.)
-    @Test func theToolbarsTrailingRunIsTwoPlatters() {
-        let (_, feed) = Self.chromeHost()
-        let items = feed.toolbarItems ?? []
-        // [author pill][flexible space][🔖][⇄][fixed space][⋯] — save and
-        // repost stock items side by side, one platter (#1679)
-        //
-        // It was one platter holding all three for a while, to save a glass
-        // host on the hero flight's push. The arms were then measured and the
-        // saving was ~2 ms — inside the noise — so the grouping went back to
-        // being a design question. `SnapToolbarCompositionTests` owns the
-        // reason; this pins the shape.
-        #expect(items.count == 6)
-        #expect(items.dropFirst(2).prefix(2).map(\.accessibilityLabel) == ["Save", "Repost"])
-        #expect(items.last?.identifier == SnapFooterToolbar.ID.sound, "the sound does not end the bar (#1999)")
-    }
-
-    /// ⚠️ THE FOOTER'S CORNER KEEPS ITS ⋯ IN EVERY STATE — and the toolbar is
-    /// state-invariant again, which is where it started.
-    ///
-    /// The exit borrowed this corner for a while, on the reading that a bubble
-    /// changing glyph is cheaper than a run re-composing. What it actually cost
-    /// was the ⋯ itself for as long as the thread was open: Share, Report and
-    /// Not interested, gone exactly when a reader is deepest in the post. The
-    /// exit lives in the TRAILING NAV slot now (see
-    /// `theExitTakesTheTrailingSlotWhileTheThreadIsOpen`).
-    @Test func theFooterCornerKeepsItsMenuInEveryState() throws {
+    /// The toolbar is state-invariant: opening and closing the comments, over
+    /// a media post or on a text page, changes nothing in it.
+    @Test func theCommentsNeverChangeTheToolbar() {
         let (_, feed) = Self.chromeHost()
         let resting = feed.toolbarItems ?? []
         #expect(!resting.isEmpty)
-        // The corner is the post's sound now (#1999, where Share was).
-        func cornerID() -> String? {
-            feed.toolbarItems?.last?.identifier
+        for (engaged, hasMedia) in [(true, true), (true, false), (false, true)] {
+            feed.setEngagedChrome(engaged, hasMedia: hasMedia, animated: false)
+            #expect(feed.toolbarItems ?? [] == resting, "engaged \(engaged), media \(hasMedia)")
         }
-        #expect(cornerID() == SnapFooterToolbar.ID.sound)
-
-        feed.setEngagedChrome(true, hasMedia: true, animated: false)
-        #expect(cornerID() == SnapFooterToolbar.ID.sound)
-        #expect(feed.toolbarItems ?? [] == resting)
-
-        feed.setEngagedChrome(true, hasMedia: false, animated: false)
-        #expect(feed.toolbarItems ?? [] == resting)
-
-        feed.setEngagedChrome(false, hasMedia: true, animated: false)
-        #expect(feed.toolbarItems ?? [] == resting)
-    }
-
-    /// A TEXT page's corner never changes: its comments are its resting state,
-    /// so a ✕ would promise a media layout that does not exist.
-    @Test func aTextPagesCornerKeepsTheMenu() {
-        let (_, feed) = Self.chromeHost()
-        let resting = feed.toolbarItems ?? []
-
-        feed.setEngagedChrome(true, hasMedia: false, animated: false)
-
-        #expect(feed.toolbarItems ?? [] == resting)
     }
 
     /// ⚠️ THE SORT SITS BESIDE THE BACK ARROW: [‹ back] [⇅ sort], and
@@ -780,17 +722,13 @@ struct SnapCommentsPresentationTests {
         #expect((feed.navigationItem.leftBarButtonItems ?? []).count == resting.count)
     }
 
-    /// ⚠️ THE WHOLE BAR, ENGAGED ON A MEDIA POST: [✕] [⇅ sort] ———
-    /// [◎ balance] (#1192: the ✕ is the back arrow, morphed).
+    /// ⚠️ THE WHOLE BAR, ENGAGED: [‹ back] [⇅ sort] ———, and no balance, though
+    /// the screen has a wallet.
     ///
     /// Stated end to end in one place, because the arrangement is the product
-    /// decision and it has moved four times: the two groups say different kinds
-    /// of thing — what the screen is DOING on the left, what the post IS on the
-    /// right — and a rule that only pins one half cannot catch an item crossing
-    /// between them. The ✕ is at the right edge because with the thread open
-    /// the way back to the picture outranks whose post it is; a TEXT post keeps
-    /// its author there, having nothing to close.
-    @Test func theEngagedBarReadsBackSortThenBalanceExit() throws {
+    /// decision and it has moved four times, and a rule that only pins one
+    /// half cannot catch an item crossing between them.
+    @Test func theEngagedBarReadsBackThenSort() throws {
         let suite = "snap.chrome.order.test"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
@@ -805,8 +743,6 @@ struct SnapCommentsPresentationTests {
         )
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
         feed.loadViewIfNeeded()
         feed.beginAppearanceTransition(true, animated: false)
         feed.endAppearanceTransition()
@@ -821,12 +757,9 @@ struct SnapCommentsPresentationTests {
         #expect(leading[1].customView == nil) // the fixed space that keeps them two pills
         #expect(leading[2].customView is PagedTabBar)
 
-        // TRAILING: the balance alone.
+        // TRAILING: nothing, with no day under the header and no bell.
         let trailing = feed.navigationItem.rightBarButtonItems ?? []
-        #expect(trailing.count == 1, "the trailing run is [balance]: \(trailing.count)")
-        #expect(trailing.first?.customView is WalletBadgeButton)
-        // Nothing crossed between the groups.
-        #expect(trailing.contains { $0.customView is PagedTabBar } == false)
+        #expect(trailing.isEmpty, "the trailing run holds \(trailing.count) items")
     }
 
     /// The author pill goes COMPACT so both pills fit the trailing run.
@@ -1906,26 +1839,24 @@ struct SnapCommentsPresentationTests {
 
     // MARK: - Entry point
 
-    /// Every comments surface is an engagement entry point — the empty-state
-    /// pill, the subtitle zone, and the ticker band all fan into the one
+    /// Every comments surface is an engagement entry point — the subtitle zone
+    /// and the ticker band both fan into the one
     /// `onCommentsTapped` path, and each is a declared interaction root so
     /// play/pause arbitration yields to it.
     @Test func everyCommentsSurfaceIsATapEntryPoint() throws {
         let chrome = SnapChromeView(frame: Self.container)
-        let pill = try #require(chrome.subviews.compactMap { $0 as? SnapCommentEmptyStateView }.first)
         let subtitle = try #require(chrome.subviews.compactMap { $0 as? SnapSubtitleView }.first)
         let ticker = try #require(chrome.subviews.compactMap { $0 as? SnapCommentTickerView }.first)
-        for surface in [pill, subtitle, ticker] {
+        for surface in [subtitle, ticker] as [UIView] {
             #expect(surface.isUserInteractionEnabled)
             #expect(chrome.interactionRoots.contains(where: { $0 === surface }))
         }
 
         var fires = 0
         chrome.onCommentsTapped = { fires += 1 }
-        pill.onTap?()
         subtitle.onTap?()
         ticker.onTap?()
-        #expect(fires == 3)
+        #expect(fires == 2)
     }
 
     /// The interactive page-drive's rubber-band past the feed ends: maps

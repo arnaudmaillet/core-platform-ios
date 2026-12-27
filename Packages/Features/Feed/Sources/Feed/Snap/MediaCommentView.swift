@@ -27,8 +27,7 @@ struct MediaCommentRole {
         font: UIFont.scaledFont(forTextStyle: .caption1, weight: .semibold), lines: 1
     )
 
-    /// The comments stream's row, over the post's block, and "No comments
-    /// yet" in its place. At the text size of the moment: its host sets the
+    /// The comments stream's row, over the post's block. At the text size of the moment: its host sets the
     /// role again when it changes.
     static var stream: MediaCommentRole {
         MediaCommentRole(
@@ -44,9 +43,8 @@ struct MediaCommentRole {
 }
 
 /// A COMMENT OVER A MEDIA (#3151, the owner 2026-12-24): a small face and
-/// white letters, straight over the picture. The danmaku's bubbles, the
-/// comments stream and "No comments yet" are this one view; `MediaCommentRole`
-/// holds what differs.
+/// white letters, straight over the picture. The danmaku's bubbles and the
+/// comments stream are this one view; `MediaCommentRole` holds what differs.
 ///
 /// ```
 ///   stream    (◉)  Love the light in this one,      28 pt face, 13 pt
@@ -67,14 +65,6 @@ struct MediaCommentRole {
 ///   stay two engines, each on this view's one layer.
 /// - It takes no touch: its host does.
 final class MediaCommentView: UIView {
-    /// Who, or what, the comment comes from.
-    enum Face: Equatable {
-        /// An author: the initials, the picture over them.
-        case person(monogram: String, url: URL?)
-        /// No one: a glyph on the plate the initials stand on.
-        case glyph(AppSymbol)
-    }
-
     var role: MediaCommentRole {
         didSet { applyRole() }
     }
@@ -129,16 +119,11 @@ final class MediaCommentView: UIView {
 
     /// Sets the text, its outline and the face. A missing url or pipeline
     /// leaves the initials, never an empty disc.
-    func configure(text: String, face: Face, pipeline: ImagePipeline?, outline: OutlinedText.Outline) {
+    func configure(text: String, monogram: String, avatarURL: URL?, pipeline: ImagePipeline?, outline: OutlinedText.Outline) {
         label.outline = outline
         label.text = text
-        switch face {
-        case .person(let monogram, let url):
-            avatarView.setMonogram(monogram)
-            avatarView.setPicture(url, pipeline: pipeline)
-        case .glyph(let symbol):
-            avatarView.setPicture(image: Self.plate(with: symbol, side: role.faceSide))
-        }
+        avatarView.setMonogram(monogram)
+        avatarView.setPicture(avatarURL, pipeline: pipeline)
     }
 
     /// Back to the initials alone (the load cancelled), and no text: a
@@ -148,26 +133,10 @@ final class MediaCommentView: UIView {
         label.text = nil
     }
 
-    /// The text's opacity alone, for a comment that recedes and keeps its
-    /// face ("No comments yet").
-    var textLayer: CALayer { label.layer }
-
     /// The width that shows the text whole on one line.
     var fittingWidth: CGFloat {
         let text = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
         return role.width(forText: ceil(text.width))
-    }
-
-    /// `symbol` where an author's initials would be: their grey, their ink.
-    private static func plate(with symbol: AppSymbol, side: CGFloat) -> UIImage {
-        let glyph = symbol.image(role: .mark, AppSymbol.fixed(side * 0.45, weight: .semibold))?
-            .withTintColor(Surface.avatarInitials, renderingMode: .alwaysOriginal)
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
-            Surface.avatarInitialsGround.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            guard let glyph else { return }
-            glyph.draw(at: CGPoint(x: (side - glyph.size.width) / 2, y: (side - glyph.size.height) / 2))
-        }
     }
 
     #if DEBUG

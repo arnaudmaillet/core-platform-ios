@@ -354,9 +354,8 @@ struct SnapShortcutRailViewTests {
         #expect(Set(one.map(\.id)).count == SnapShortcutRailView.reactionPool().count)
     }
 
-    /// The chrome-level contract this feature is really about: the rail owns
-    /// the trailing column (ticker top → nav bar) and the subtitle zone's
-    /// slot stops short of it instead of running the full width.
+    /// The chrome-level contract this feature is really about: on a text page
+    /// the rail owns the trailing column, from the like pill to the nav bar.
     @Test func chromeReservesTheTrailingColumnForTheRail() throws {
         let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         chrome.configure(with: FeedItemDisplayModel(
@@ -366,7 +365,7 @@ struct SnapShortcutRailViewTests {
             metaText: "@ana · 3m",
             avatarURL: nil,
             caption: "caption",
-            mediaURL: URL(string: "mock://media/1"),
+            mediaURL: nil,
             mediaKind: .image,
             thumbnailURL: nil,
             audioText: nil
@@ -394,7 +393,7 @@ struct SnapShortcutRailViewTests {
         #expect(abs(rail.frame.maxY - (chrome.debugFrame(of: chrome.debugBoostButton).minY + ticker.frame.height)) < 0.5)
         // The subtitle zone stops short of the rail — the width reduction.
         #expect(subtitle.frame.maxX == rail.frame.minX - Spacing.md)
-        // A media post shows its wheel.
+        // A text post shows its wheel.
         #expect(rail.isHidden == false)
 
         // The fixed "+" anchor is the overlap zone's ONLY layer (the old
@@ -432,63 +431,12 @@ struct SnapShortcutRailViewTests {
             < #require(layers.firstIndex { rail.isDescendant(of: $0) }))
         #expect(rail.bottomReservedInset == ticker.frame.height)
 
-        // The band stops md short of the rail, like the stream, and its
-        // trailing end FADES rather than being cut round (2026-10-16): there
-        // is no glass beside it to nest in. Leading stays full-bleed.
-        #expect(abs(ticker.frame.maxX - (rail.frame.minX - Spacing.md)) < 0.01)
-        #expect(ticker.frame.minX == 0)
-        #expect(ticker.clipsToBounds)
-        #expect(ticker.layer.cornerRadius == 0)
-        #expect(ticker.layer.mask is CAGradientLayer)
-
         // Grid-aligned headroom: the chrome absorbs sub-step excess into
         // the rail's top constant so `contentInset.top` is a whole number
         // of detents — the invariant that makes settled top-exits pure
         // (tolerance: frames pixel-align to the 3x grid).
         let remainder = rail.contentInset.top.truncatingRemainder(dividingBy: SnapShortcutRailView.step)
         #expect(remainder < 0.34 || remainder > SnapShortcutRailView.step - 0.34)
-    }
-
-    /// STRUCTURAL SYMMETRY: the reactions rail and its "+" sit at the EXACT
-    /// same coordinates whether the post carries media or is text-only. The
-    /// caption floor reserves the two-line box on every format, so the
-    /// engagement corner never depends on the caption's (collapsed, on text)
-    /// height — and the "+" is lifted clear of the caption box, never sinking
-    /// into the input bar below it.
-    @Test func railAndComposeAreFormatAgnostic() throws {
-        func corner(mediaURL: URL?) throws -> (rail: CGRect, compose: CGRect, sound: CGRect) {
-            let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-            chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 34, right: 0))
-            chrome.configure(with: FeedItemDisplayModel(
-                id: PostID("post-1"), authorID: ProfileID("profile-1"),
-                authorName: "Ana", metaText: "@ana · 3m", avatarURL: nil,
-                caption: "A caption long enough to fill both of its lines beside the reserved floor.",
-                mediaURL: mediaURL, mediaKind: .image, thumbnailURL: nil, audioText: nil
-            ))
-            chrome.layoutIfNeeded()
-            let rail = chrome.debugShortcutRail
-            let compose = try #require((chrome.debugBoostButton as? SnapRailBoostButton))
-            // The sound's STATION: a page with no sound face stands no
-            // bubble there (#1872), and the pill clears the station either way.
-            return (rail.frame, chrome.debugFrame(of: compose), chrome.debugSoundStationFrame)
-        }
-        let media = try corner(mediaURL: URL(string: "mock://media/1"))
-        let text = try corner(mediaURL: nil)
-
-        // One unified anchor across formats, a media page's standing the
-        // column's lift higher at rest, on the caption's line (#2326): the
-        // same "+", the rail's bottom on it.
-        let lift = SnapChromeGeometry.columnLineLift()
-        #expect(SnapActionColumnLayoutTests.same(media.compose.offsetBy(dx: 0, dy: lift), text.compose))
-        #expect(media.rail.minX == text.rail.minX && media.rail.width == text.rail.width)
-        #expect(abs(text.rail.maxY - media.rail.maxY - lift) < 0.5)
-
-        // Collision guard: the pill's bottom stands one gap over the sound
-        // bubble's station (#680), on every format, so it never reaches the
-        // input bar docked below a text page.
-        for corner in [media, text] {
-            #expect(abs(corner.sound.minY - corner.compose.maxY - SnapActionColumn.gap) < 0.5)
-        }
     }
 
     @Test func topExitInterpolationIsPureOnTheDetentGrid() {

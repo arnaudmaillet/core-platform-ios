@@ -123,8 +123,8 @@ struct SnapMediaPageActionsTests {
     }
 
     /// A page without the footer in the same chrome (a text page, a spare
-    /// chrome reused): the actions leave the line, the sound takes the
-    /// band's square back and the caption its font's lines.
+    /// chrome reused): the actions leave the line and the sound takes the
+    /// band's square back.
     @Test func aPageWithoutTheFooterTakesTheActionsBack() {
         let (chrome, footer) = Self.page()
         chrome.setActionsOnAuthorLine(false)
@@ -134,9 +134,6 @@ struct SnapMediaPageActionsTests {
         #expect(chrome.actionColumn.authorLine.actions == nil)
         #expect(!chrome.actionColumn.actionsOnAuthorLine)
         #expect(abs(chrome.debugSoundStationFrame.width - SnapActionColumn.bubbleSize) < 0.5)
-        let font = UIFont.appFont(forTextStyle: SnapCaptionComposer.CaptionRegister.textStyle)
-        #expect(SnapCaptionComposer.CaptionRegister.lineHeight(tall: false) == font.lineHeight)
-        #expect(abs(chrome.debugCaptionFrame.height - 2 * font.lineHeight) < 1)
         // And back: the same group returns.
         chrome.setActionsOnAuthorLine(true)
         SnapPageFooter.apply(to: chrome, shows: true, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
@@ -230,7 +227,6 @@ struct SnapMediaPageActionsTests {
     /// the line's top, never into the band beyond its bottom edge.
     @Test func theTopCommentOpensTheComments() throws {
         let (chrome, _) = Self.page()
-        chrome.commentSurfaces.setOnePerPage(true, over: chrome.captionLabel)
         let reactions = ["okay this is gorgeous", "GG"].enumerated().map {
             TickerCommentModel(id: "c\($0.offset)", text: $0.element)
         }
@@ -291,7 +287,7 @@ struct SnapMediaPageActionsTests {
     ) -> (SnapChromeView, SnapPageFooterView) {
         let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: width, height: 852))
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
-        chrome.actionColumn.setLayout(.authorOnTop)
+        chrome.actionColumn.standColumn(forMedia: true)
         let model = model(name: name, comments: comments)
         chrome.configure(with: model)
         chrome.actionColumn.authorLine.setAuthor(model, pipeline: nil)

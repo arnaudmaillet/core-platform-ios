@@ -61,9 +61,6 @@ final class SnapFeedViewController: UIViewController {
     /// `PostBookmarkStore` for what a client-owned list can and cannot claim.
     /// The app's one pile outside tests (#2376).
     let bookmarks: PostBookmarkStore
-    /// The media page's layout (`SnapPageLayout`): #2651's by default, the
-    /// classic behind `-snap-layout-classic`. Set before the view loads (tests).
-    var layout = SnapPageLayout.fromFlags()
     /// #2748: a media page's picture stops at its strip (`SnapMediaArea`),
     /// the default since 2026-12-06. Set before the view loads (tests).
     var mediaAboveBar = true
@@ -259,10 +256,12 @@ final class SnapFeedViewController: UIViewController {
     private(set) lazy var toolbarComposer = SnapToolbarComposer(host: self)
     /// The page's toolbar items (`SnapPageToolbar`, #2844, #3090), which the composer hands over.
     private(set) lazy var pageToolbar = SnapPageToolbar(host: self)
-    /// The author pill: the pill itself, its landing install, the follow,
-    /// both bars' pill widths and the comments' day (`SnapAuthorBar`). Built
-    /// on first use; building it does nothing else.
-    private(set) lazy var authorBar = SnapAuthorBar(host: self)
+    /// The comments' day under the header (`SnapCommentsDayBar`). Built on
+    /// first use; building it does nothing else.
+    private(set) lazy var commentsDayBar = SnapCommentsDayBar(host: self)
+    /// Every view that shows an author — a media page's author line and a text
+    /// page's card (#2704) — bound to it in one place (#1972).
+    private(set) lazy var authorMarkBinding = AuthorMarkBinding(store: followStore)
     /// What the bars and the page's chrome wear for the settled page
     /// (`SnapSettledPageChrome`). Built on first use; building it does
     /// nothing else.
@@ -392,10 +391,9 @@ final class SnapFeedViewController: UIViewController {
         savedObservation = entities.observePosts { [weak self] change in
             self?.savedFactsChanged(change.contains)
         }
-        // Every pill showing an author — the page's rows and the bar's —
-        // through one binding (#1972).
+        // Every view showing an author, through one binding (#1972).
         followStore.onRelationChange = { [weak self] author in
-            self?.authorBar.authorMarkBinding.relationDidChange(for: author)
+            self?.authorMarkBinding.relationDidChange(for: author)
         }
         followStore.onEveryRelationChange = { [weak self] in
             self?.viewerDidChange()
@@ -490,13 +488,10 @@ final class SnapFeedViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         sideList?.relayout()
-        // The pills' widths are shares of the BARS' widths, and the bars are
-        // not guaranteed to have one when the items are first built (nor when
-        // a text page's resting engagement mounts from `willDisplay`) — a
-        // width computed against zero is no width at all. Re-applied here,
-        // where the width is real, and wherever it moves (rotation). Idempotent:
-        // an unchanged width writes nothing, so a settled page pays nothing.
-        authorBar.applyBarPillWidths()
+        // The day's width is what the bar's run leaves it, and a bar may have no
+        // width when the pill is first built. Idempotent: a settled page pays
+        // nothing.
+        commentsDayBar.applyWidth()
         if !didStartLoading, view.bounds.width > 0 {
             didStartLoading = true
             // The view model says nothing until a page lands: the loader is
@@ -685,11 +680,10 @@ final class SnapFeedViewController: UIViewController {
         // through UIKit as it pushes.
         if hasAppeared { retireTabBarOnReturn() }
         // A return may follow a follow made elsewhere — on the author's own
-        // profile, pushed from this pill. With the channel wired that change
-        // has already been HEARD (`SnapAuthorFollowStore.graphDidChange`); without one, ask
-        // again for the author on the pill. Either answer lands through the
-        // landing install.
-        if hasAppeared, followSubscription == nil, let author = authorIdentityView.shownAuthor?.authorID {
+        // profile, pushed from this page. With the channel wired that change
+        // has already been HEARD (`SnapAuthorFollowStore.graphDidChange`);
+        // without one, ask again for the author on show.
+        if hasAppeared, followSubscription == nil, let author = activeModel?.authorID {
             followStore.resolve(for: author, refresh: true)
         }
         // The back item exists only when there is somewhere to go back to — a
@@ -735,13 +729,6 @@ final class SnapFeedViewController: UIViewController {
         }
         isOnScreen = true
         refreshVisibility()
-        authorBar.authorPillAwaitsLandingInstall = true
-        #if DEBUG
-        if LaunchArgument.pillProbe.isPassed() {
-            authorIdentityView.debugProbe("willAppear")
-            DispatchQueue.main.async { [weak self] in self?.authorIdentityView.debugProbe("willAppear+turn") }
-        }
-        #endif
     }
 
     /// Reconciles VC-side engagement state with cell-side reality after
@@ -817,9 +804,6 @@ final class SnapFeedViewController: UIViewController {
            let tabBarController, !tabBarController.isTabBarHidden {
             tabBarController.hideTabBarNatively()
         }
-        #if DEBUG
-        if LaunchArgument.pillProbe.isPassed() { authorIdentityView.debugProbe("didAppear") }
-        #endif
         hasAppeared = true
         deviceAppearanceWatch.observeDeviceAppearance()
         // Again now that the toolbar's items are hosted: during a presentation
@@ -829,12 +813,6 @@ final class SnapFeedViewController: UIViewController {
         // containers are in the window and the walk-up reaches them.
         syncEngagementAfterAppearance()
         setNativePopSuppressed(true)
-        // A zoom flight lands in `zoomTransitionDidEnd`; this is every other
-        // path's landing (the guard inside waits for the flight).
-        authorBar.installAuthorPillAfterLanding()
-        // An author that arrived under the push swaps in now (#1791); one a
-        // flight is still holding waits for its landing.
-        authorBar.showPendingAuthor()
         if !flight.isAwaitingZoomPresentation { applyPendingComments(animated: true) }
         #if DEBUG
         debugHooks.runDebugAppearanceHooks()
@@ -1019,7 +997,7 @@ final class SnapFeedViewController: UIViewController {
         toolbarComposer.holdToolbarZone() // The bar's zone, held by the page (#2667).
         guard let collectionView else { return }
         for cell in collectionView.visibleCells {
-            (cell as? SnapFeedCell)?.applyChromeInsets(view.safeAreaInsets, pictureArea: pictureAreaStrip)
+            (cell as? SnapFeedCell)?.applyChromeInsets(view.safeAreaInsets, pictureAreaScale: pictureAreaScale)
         }
         // ⚠️ THE FLIGHT'S CHROME REPLICA TOO. It takes the insets once, when
         // the animator asks for it; the page's cells take every change. When
@@ -1181,7 +1159,7 @@ final class SnapFeedViewController: UIViewController {
                 // (nav bar bottom, toolbar top), not the cell's ambient safe area: a cell mid-page-
                 // transition re-derives ambient insets every frame, the geometry churn that
                 // destabilized the shortcut rail. Same frozen-inset doctrine as the flight replica.
-                cell.applyChromeInsets(self.view.safeAreaInsets, pictureArea: self.pictureAreaStrip)
+                cell.applyChromeInsets(self.view.safeAreaInsets, pictureAreaScale: self.pictureAreaScale)
                 // Pull side of the comments seam: a recycled cell for an
                 // already-visited post gets its streams back immediately;
                 // async arrivals ride `onCommentStreamsChange` instead.
@@ -1225,7 +1203,7 @@ final class SnapFeedViewController: UIViewController {
                 // The sound bubble (#671): its face, and its tap. No hold since
                 // #1931: the sound follows the device.
                 cell.setSoundFace(self.soundFace(for: model))
-                cell.setSlotSharesPost(self.slotSharesPost(model), holdArmsShare: self.slotSharesPost(model))
+                cell.setSlotSharesPost(self.slotSharesPost(model))
                 cell.onRequestSoundSheet = { [weak self] in self?.presentSoundSheet() }
                 // Its way back, while the comments are scrolled away (#1929).
                 cell.onRequestSoundReturn = { [weak self, weak cell] in
@@ -1276,7 +1254,7 @@ final class SnapFeedViewController: UIViewController {
     }
 
     /// The day pill on the bar, if any. Tests.
-    var debugCommentsDayPill: SnapBarDayPill? { authorBar.commentsDayItem?.customView as? SnapBarDayPill }
+    var debugCommentsDayPill: SnapBarDayPill? { commentsDayBar.commentsDayItem?.customView as? SnapBarDayPill }
     /// The trailing run as it stands. Tests.
     var debugTrailingItems: [UIBarButtonItem] { navigationItem.rightBarButtonItems ?? [] }
 
@@ -1292,10 +1270,8 @@ final class SnapFeedViewController: UIViewController {
     }
 
     #if DEBUG
-    /// The save glyph as drawn: its symbol and its spoken label.
-    var debugBookmarkGlyph: (symbol: String, label: String?) {
-        (toolbarComposer.drawnBookmarkSymbol, toolbarComposer.bookmarkItem.accessibilityLabel)
-    }
+    /// The save star as drawn.
+    var debugBookmarkSymbol: String { toolbarComposer.drawnBookmarkSymbol }
     #endif
 
     /// One item == one full screen; a plain vertical layout, paged by
@@ -1604,17 +1580,11 @@ final class SnapFeedViewController: UIViewController {
         // On screen now; a page already dequeued but not yet shown is told
         // at `willDisplay`, every later one at configure.
         snapCell(for: id)?.setPostUnavailable(true)
-        if activeModel?.id == id { toolbarComposer.applyToolbarPostActions(for: id) }
+        if let model = activeModel, model.id == id { toolbarComposer.refreshPage(for: model, animated: true) }
         soundPlayback.refreshAudibleSurface()
     }
 
     #if DEBUG
-    /// The toolbar's post actions, for a test: save, repost, the sound.
-    var debugToolbarPostActions: [UIBarButtonItem] {
-        let toolbar = toolbarComposer
-        return [toolbar.bookmarkItem, toolbar.repostToolbarItem, toolbar.footerSoundItem].compactMap { $0 }
-    }
-
     /// A like staked through the screen's stakes as a tap's spend lands —
     /// without the toast (from no screen), whose one undo slot is shared by
     /// the whole process.
@@ -1678,15 +1648,13 @@ final class SnapFeedViewController: UIViewController {
                   let model = modelsByID[orderedIDs[indexPath.item]],
                   let cell = collectionView.cellForItem(at: indexPath) as? SnapFeedCell else { continue }
             cell.setSoundFace(soundFace(for: model))
-            cell.setSlotSharesPost(slotSharesPost(model), holdArmsShare: slotSharesPost(model))
+            cell.setSlotSharesPost(slotSharesPost(model))
         }
-        if let model = activeModel { toolbarComposer.refreshFooterSound(for: model) }
         applyRailSlot(to: commentsContentVC)
         applyRailSlot(to: previewRestingVC)
     }
 
-    /// Whether the page's slot is Share (#1999) and its way back's hold arms
-    /// it (#1929): a media page's. A text page's Share is its card's
+    /// Whether the page's slot is Share (#1999): a media page's. A text page's Share is its card's
     /// (#2704): its composer keeps no slot.
     func slotSharesPost(_ model: FeedItemDisplayModel) -> Bool {
         !SnapSoundState.isText(model)
@@ -1860,14 +1828,10 @@ final class SnapFeedViewController: UIViewController {
         }
         // The sound changes hands in this same turn (#1791).
         SnapPageSignposts.measure(.sound) { soundPlayback.refreshAudibleSurface() }
-        // The pill changes owner with the picture (#1791): one rule — the
-        // page covering most of the screen — so the author and the clip
-        // change hands on the same frame, in either direction — and the
-        // toolbar's targets with them (#3090). Drawn first, so the author's
-        // swap re-installs into the bar it set.
+        // The toolbar's targets change owner with the picture (#1791, #3090): one
+        // rule — the page covering most of the screen.
         if let owner, orderedIDs.indices.contains(owner), let model = modelsByID[orderedIDs[owner]] {
             SnapPageSignposts.measure(.toolbar) { toolbarComposer.refreshPage(for: model, animated: true) }
-            SnapPageSignposts.measure(.authorBar) { authorBar.showAuthor(model) }
         }
     }
 
@@ -2659,7 +2623,6 @@ extension SnapFeedViewController: SnapSoundPlaybackHost {
 
     func drawSoundSpinning(_ playing: Bool) {
         activeSnapCell?.setSoundSpinning(playing)
-        toolbarComposer.footerSoundButton.setSpinning(playing)
         (commentsContentVC as? PostDetailViewController)?.setRailSoundSpinning(playing)
         (previewRestingVC as? PostDetailViewController)?.setRailSoundSpinning(playing)
     }
@@ -2712,14 +2675,13 @@ extension SnapFeedViewController: SnapZoomDestinationHost {}
 // MARK: - The toolbar's host (#2387)
 
 extension SnapFeedViewController: SnapToolbarComposerHost {
-    /// The toolbar's items as built (`SnapToolbarComposer`), read by the
-    /// comments' teardown.
-    var defaultToolbarItems: [UIBarButtonItem] { toolbarComposer.defaultToolbarItems }
+    /// Read by the comments' teardown.
+    var toolbarHasItems: Bool { toolbarComposer.hasItems }
 }
 
-// MARK: - The author bar's host (#2387)
+// MARK: - The comments' day's host (#2387)
 
-extension SnapFeedViewController: SnapAuthorBarHost {}
+extension SnapFeedViewController: SnapCommentsDayBarHost {}
 
 // MARK: - The settled page chrome's host (#2514)
 
@@ -2767,23 +2729,12 @@ extension SnapFeedViewController: SnapSoundSheetPresenterHost {}
 extension SnapFeedViewController: SnapFeedDebugHooksHost {}
 #endif
 
-/// The author pill, answered where the screen's other collaborators ask the
-/// screen for it — the toolbar, the comments, the hero destination
-/// (`SnapAuthorBar`).
+/// The comments' day, where the comments' coordinator asks the screen for it
+/// (`SnapCommentsDayBar`).
 extension SnapFeedViewController {
-    var authorIdentityView: SnapAuthorIdentityView { authorBar.authorIdentityView }
+    func observeCommentsDay(of detail: PostDetailViewController?) { commentsDayBar.observeCommentsDay(of: detail) }
 
-    func installAuthorPillAfterLanding() {
-        authorBar.installAuthorPillAfterLanding()
-    }
-
-    func observeCommentsDay(of detail: PostDetailViewController?) {
-        authorBar.observeCommentsDay(of: detail)
-    }
-
-    func syncCommentsDay() {
-        authorBar.syncCommentsDay()
-    }
+    func syncCommentsDay() { commentsDayBar.syncCommentsDay() }
 }
 
 /// The comments' state, read where the screen reads it — the bars, the page

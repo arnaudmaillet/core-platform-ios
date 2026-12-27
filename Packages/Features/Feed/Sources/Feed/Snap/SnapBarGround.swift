@@ -21,8 +21,8 @@ import UIKit
 /// `1 − (1 − scrim)(1 − band) = target`, with the scrim's own curve
 /// (`SnapPageScrim.scrimAlpha`), read where the scrim stands on this page
 /// (its top follows the caption). Above the strip nothing changes.
-/// The default layout's media pages only — the flight's replica included;
-/// the classic screen and text pages never show it.
+/// Media pages only — the flight's replica included; a text page never shows
+/// it.
 ///
 /// A BLURRED MIRROR OF THE PICTURE when the picture stops at the strip
 /// (#3012, the owner after Instagram; it reverses #2748's solid black): under

@@ -6,8 +6,7 @@ import UIKit
 @testable import ThreadKit
 
 /// Away from the comments' start, the sound offers the way back (#1929): the
-/// record cross-fades with `chevron.up`, a tap goes back to the top, and a
-/// hold arms the sound sheet — the bubble's own tap action.
+/// record cross-fades with `chevron.up`, and a tap goes back to the top.
 @MainActor
 struct SnapSoundReturnTests {
     private typealias Layout = SnapActionColumnLayoutTests
@@ -49,8 +48,8 @@ struct SnapSoundReturnTests {
     }
 
     /// The column: a tap goes back while the chevron shows, the sheet
-    /// otherwise; the hold arms the sheet only then, and VoiceOver keeps it.
-    @Test func theChromesTapGoesBackAndItsHoldArmsTheSheet() throws {
+    /// otherwise.
+    @Test func theChromesTapGoesBackWhileTheChevronShows() {
         let chrome = SnapChromeView()
         chrome.setSoundFace(Self.face)
         var sheets = 0
@@ -58,33 +57,18 @@ struct SnapSoundReturnTests {
         chrome.actionColumn.onSoundSheetRequested = { sheets += 1 }
         chrome.actionColumn.onSoundReturnRequested = { returns += 1 }
         let bubble = chrome.debugSoundBubble
-        let hold = try #require(chrome.debugSoundHold)
 
         bubble.sendActions(for: .primaryActionTriggered)
         #expect(sheets == 1)
-        #expect(!hold.isEnabled, "the record has a hold of its own again")
 
         chrome.setSoundShowsReturn(true, animated: false)
         bubble.sendActions(for: .primaryActionTriggered)
         #expect(returns == 1, "the chevron's tap did not go back")
         #expect(sheets == 1, "the chevron's tap opened the sheet")
-        #expect(hold.isEnabled, "the chevron's hold is off")
-        hold.onFire?()
-        #expect(sheets == 2, "the hold did not open the sheet")
-        let action = try #require(bubble.accessibilityCustomActions?.first)
-        #expect(action.name == "Sound")
-        _ = action.actionHandler?(action)
-        #expect(sheets == 3)
-        // The sound gone under the chevron: nothing left to arm.
-        chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: false))
-        #expect(!hold.isEnabled, "the hold arms a sheet for a post with no audio")
-        #expect(bubble.accessibilityCustomActions == nil)
-        chrome.setSoundFace(Self.face)
-        #expect(hold.isEnabled)
 
         chrome.setSoundShowsReturn(false, animated: false)
-        #expect(!hold.isEnabled)
-        #expect(bubble.accessibilityCustomActions == nil)
+        bubble.sendActions(for: .primaryActionTriggered)
+        #expect(sheets == 2 && returns == 1)
     }
 
     /// A reused page starts on its record.

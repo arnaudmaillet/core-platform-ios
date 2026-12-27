@@ -176,7 +176,7 @@ struct SnapSideListTests {
         )
     }
 
-    private func feed(sideList: Bool, layout: SnapPageLayout = .authorOnTop) -> SnapFeedViewController {
+    private func feed(sideList: Bool) -> SnapFeedViewController {
         let controller = SnapFeedViewController(
             viewModel: FeedViewModel(repository: SideListProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
@@ -186,7 +186,6 @@ struct SnapSideListTests {
             viewer: { nil }
         )
         controller.installsSideList = sideList
-        controller.layout = layout
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         controller.seedProjection([Self.photo("p1")])
@@ -220,13 +219,11 @@ struct SnapSideListTests {
         #expect(feed.zoomVerticalDismissalPermitted(at: middle, in: feed.view), "the first post lost its dismiss")
     }
 
-    /// The post share sheet's own chips (#1710, #1712): the ⋯ menu's Not
+    /// The post share sheet's own chips (#1710, #1712): Repost, Not
     /// interested and Report — Report only with somewhere to file.
     @Test func theShareSheetOffersNotInterestedAndReport() {
-        // A pushed media post offers no Repost on the classic screen: its
-        // toolbar carries it (#1728). (#2651's page moves it to this sheet.)
-        let feed = feed(sideList: false, layout: .classic)
-        #expect(feed.shareSheetActions(for: PostID("p1")).map(\.title) == ["Not interested", "Report"])
+        let feed = feed(sideList: false)
+        #expect(feed.shareSheetActions(for: PostID("p1")).map(\.title) == ["Repost", "Not interested", "Report"])
 
         let unfiled = SnapFeedViewController(
             viewModel: FeedViewModel(repository: SideListProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
@@ -235,7 +232,6 @@ struct SnapSideListTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
-        unfiled.layout = .classic
         #expect(unfiled.shareSheetActions(for: PostID("p1")).map(\.title) == ["Not interested"],
                 "Report offered with nowhere to file it")
     }
@@ -460,7 +456,7 @@ struct SnapSideListTests {
     /// A feed of `ids`, the side list installed, its "similar posts" `others`.
     private func openableFeed(
         _ ids: [String], others: [String], text: Set<String> = [], carousels: Set<String> = [],
-        router: (any Router)? = nil, comments: (any CommentsProviding)? = nil, layout: SnapPageLayout = .authorOnTop
+        router: (any Router)? = nil, comments: (any CommentsProviding)? = nil
     ) async throws -> SnapFeedViewController {
         let controller = SnapFeedViewController(
             // Its first page IS the feed: a seed alone is replaced by the
@@ -476,7 +472,6 @@ struct SnapSideListTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
-        controller.layout = layout
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         controller.view.layoutIfNeeded()
@@ -705,10 +700,13 @@ struct SnapSideListTests {
     /// recording): opening and closing the side list cut the post on show's
     /// reaction band, held it dark a beat and faded a new train in. The list
     /// only scales the pager; nothing about the band changes, so nothing may
-    /// lay its train again.
-    @Test func openingAndClosingTheListNeverRelaysTheBand() async throws {
-        // Reactions for the band, sentences for the pill.
-        let bodies = (0..<CommentTickerBuilder.minTickerCount).map { "GG 🔥 \($0)" }
+    /// lay its train again. The same for the stream, on a post whose comments
+    /// it plays.
+    @Test(arguments: [SnapChromeCommentSurfaces.Shown.band, .stream])
+    func openingAndClosingTheListNeverRelaysTheComments(_ surface: SnapChromeCommentSurfaces.Shown) async throws {
+        // Reactions for the band, a few sentences for the stream.
+        let reactions = (0..<CommentTickerBuilder.minTickerCount).map { "GG 🔥 \($0)" }
+        let bodies = (surface == .band ? reactions : [])
             + (0..<3).map { "This is a longer thought number \($0) worth reading." }
         let comments = bodies.enumerated().map { index, body in
             CommentEntry(
@@ -717,8 +715,7 @@ struct SnapSideListTests {
             )
         }
         let feed = try await openableFeed(
-            // The page's own band: the classic screen's (#2651's page has none).
-            ["p1", "p2", "p3"], others: ["m1", "m2"], comments: SideListComments(entries: comments), layout: .classic
+            ["p1", "p2", "p3"], others: ["m1", "m2"], comments: SideListComments(entries: comments)
         )
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         window.rootViewController = feed
@@ -735,8 +732,8 @@ struct SnapSideListTests {
         window.layoutIfNeeded()
         let band = try #require(feed.debugSettledSnapCell?.debugChrome.debugCommentTicker)
         let pill = try #require(feed.debugSettledSnapCell?.debugChrome.debugSubtitleView)
-        try #require(await settle { band.debugIsConveying && pill.debugIsCycling },
-                     "guard: the band conveys and the pill cycles before the list opens")
+        func plays() -> Bool { surface == .band ? band.debugIsConveying : pill.debugIsCycling }
+        try #require(await settle { plays() }, "guard: the \(surface) plays before the list opens")
         let laid = band.debugTrainsLaid
         let cycle = pill.debugGeneration
 
@@ -745,17 +742,17 @@ struct SnapSideListTests {
         try await Task.sleep(for: .milliseconds(100))
         window.layoutIfNeeded()
         #expect(feed.debugSettledSnapCell?.debugChrome.debugCommentTicker === band, "guard: the post on show kept its cell")
-        #expect(band.debugIsConveying, "opening the list stopped the band")
+        #expect(plays(), "opening the list stopped the \(surface)")
         #expect(band.debugTrainsLaid == laid, "opening the list laid the band's train again")
-        #expect(pill.debugIsCycling && pill.debugGeneration == cycle, "opening the list restarted the pill")
+        #expect(pill.debugGeneration == cycle, "opening the list restarted the stream")
 
         sideList.settle(open: false, animated: false)
         window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(100))
         window.layoutIfNeeded()
-        #expect(band.debugIsConveying, "closing the list stopped the band")
+        #expect(plays(), "closing the list stopped the \(surface)")
         #expect(band.debugTrainsLaid == laid, "closing the list laid the band's train again")
-        #expect(pill.debugIsCycling && pill.debugGeneration == cycle, "closing the list restarted the pill")
+        #expect(pill.debugGeneration == cycle, "closing the list restarted the stream")
     }
 
     /// ⚠️ DISMISSED, THE LIST CLOSES (#1580, the owner's recording): the
