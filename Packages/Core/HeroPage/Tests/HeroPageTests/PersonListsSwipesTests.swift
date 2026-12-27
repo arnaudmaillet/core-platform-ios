@@ -58,6 +58,27 @@ struct PersonListsSwipesTests {
         }
     }
 
+    /// → pages back past the first tab, with that tab's button as its way
+    /// without the gesture; ↓ refreshes the shown tab, as VoiceOver's
+    /// "Refresh" does (#2843, the owner's decision 8).
+    @Test func theTableDeclaresThePageAndTheRefresh() async throws {
+        let source = Source()
+        let lists = screen(source)
+        lists.loadViewIfNeeded()
+        #expect(lists.swipeTable(at: .zero) == SwipeTable([.downward: .action(.refresh)]))
+        lists.pager.setActivePage(1, animated: false)
+        #expect(lists.swipeTable(at: .zero)[.rightward]
+            == .action(SwipeAction(.page(.previous), equivalent: .control("Members"))))
+
+        lists.pager.setActivePage(0, animated: false)
+        for _ in 0..<200 where !source.reads.contains("members") { await Task.yield() }
+        let before = source.reads.filter { $0 == "members" }.count
+        let action = try #require(lists.view.accessibilityCustomActions?.first { $0.name == "Refresh" })
+        #expect(action.actionHandler?(action) == true)
+        for _ in 0..<200 where source.reads.filter({ $0 == "members" }).count == before { await Task.yield() }
+        #expect(source.reads.filter { $0 == "members" }.count == before + 1)
+    }
+
     @Test func aRootNeverGoesBack() {
         let lists = screen(Source())
         let stack = UINavigationController(rootViewController: lists)
