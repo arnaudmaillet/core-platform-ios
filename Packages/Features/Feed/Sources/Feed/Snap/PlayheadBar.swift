@@ -345,8 +345,8 @@ final class PlayheadBarView: UIView {
         wakeTimer?.invalidate()
         wakeTimer = nil
         isAwake = false
-        animate(\.awakeness, to: 0, duration: 0.45)
-        UIView.animate(withDuration: 0.45, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+        animate(\.awakeness, to: 0, duration: Strip.restFade)
+        UIView.animate(withDuration: Strip.restFade, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
             self.alpha = Strip.restingOpacity
             self.renderer.fill.backgroundColor = self.fillInk
         }

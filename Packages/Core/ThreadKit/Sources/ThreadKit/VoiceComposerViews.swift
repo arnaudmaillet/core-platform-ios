@@ -274,7 +274,7 @@ final class VoiceRecordingStrip: UIView {
         stackTrailing?.constant = trailingBefore
         layoutIfNeeded()
         stackTrailing?.constant = targetTrailing ?? 0
-        UIView.animate(springDuration: 0.4, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState]) {
+        MotionPace.animate(.element, .arriving, today: .spring(0.4, bounce: 0.1)) {
             for (part, shown) in target {
                 part.isHidden = !shown
                 part.alpha = shown ? 1 : 0

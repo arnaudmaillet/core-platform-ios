@@ -245,10 +245,7 @@ final class ToastOverlay {
         } else if distance > Self.farAway {
             ToastView.crossFade(moving, in: container)
         } else {
-            UIView.animate(
-                withDuration: 0.35, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
-                options: [.beginFromCurrentState, .allowUserInteraction]
-            ) {
+            MotionPace.animate(.element, .arriving, today: .damped(0.35, ratio: 1), underReduceMotion: .plays) {
                 self.container.layoutIfNeeded()
             }
         }

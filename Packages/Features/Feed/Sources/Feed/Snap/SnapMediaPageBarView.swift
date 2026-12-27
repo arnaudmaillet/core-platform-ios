@@ -471,8 +471,8 @@ final class SnapMediaPageBarView: UIView {
         guard !isBrowsing else { return }
         isAwake = false
         // The cursor shrinks back into the bar as the strip dims, together.
-        animate(\.awakeness, to: 0, duration: 0.45)
-        UIView.animate(withDuration: 0.45, delay: 0,
+        animate(\.awakeness, to: 0, duration: Self.restFade)
+        UIView.animate(withDuration: Self.restFade, delay: 0,
                        options: [.allowUserInteraction, .beginFromCurrentState]) {
             self.alpha = Self.restingOpacity
             self.renderer.fill.backgroundColor = self.fillInk

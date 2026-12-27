@@ -43,7 +43,9 @@ extension CommentsInputBar {
                 }
             }
             // The block folds to the take's line, or opens again.
-            if writesInBlock, updateFieldHeight(animated: animated) { setNeedsLayout() }
+            if writesInBlock, updateFieldHeight(animated: animated, forTake: showing ? .arriving : .leaving) {
+                setNeedsLayout()
+            }
             return
         }
         fieldMorph.play(in: field.contentView) {
@@ -64,7 +66,7 @@ extension CommentsInputBar {
             // The same strip, another bar (locked, paused): only its end moves.
             pinVoiceOverlay()
             if animated {
-                UIView.animate(springDuration: 0.45, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+                MotionPace.animate(.element, .arriving, today: .spring(0.45)) {
                     self.field.contentView.layoutIfNeeded()
                 }
             }
@@ -90,8 +92,8 @@ extension CommentsInputBar {
         // In: it fades in sliding a little from the end it comes from.
         overlay.alpha = 0
         overlay.transform = CGAffineTransform(translationX: Self.voiceOverlaySlide * layoutDirectionSign, y: 0)
-        UIView.animate(
-            springDuration: 0.4, bounce: 0.1, delay: writesInBlock ? Self.toolsGo : 0,
+        MotionPace.animate(
+            .element, .arriving, today: .spring(0.4, bounce: 0.1), delay: writesInBlock ? Self.toolsGo : 0,
             // Not from the current state in the block: just added, it is drawn at 1,
             // and showed at once over the tools (the owner's film, 2026-12-26).
             options: writesInBlock ? .allowUserInteraction : [.allowUserInteraction, .beginFromCurrentState]
@@ -99,6 +101,12 @@ extension CommentsInputBar {
             overlay.alpha = 1
             overlay.transform = .identity
         }
+    }
+
+    /// The field's growth: a typed line's, or the block folding for a take
+    /// (`way`) and opening again, with the take's strip and its disc (#3140).
+    static func growthDuration(forTake way: MotionPace.Way?) -> TimeInterval {
+        way.map { MotionPace.springDuration(of: .element, $0, today: growthSpringDuration) } ?? growthSpringDuration
     }
 
     /// How far a take's strip slides as it comes in or leaves.
@@ -134,7 +142,10 @@ extension CommentsInputBar {
             overlay.removeFromSuperview()
             return
         }
-        UIView.animate(withDuration: docking.isDocked || writesInBlock ? 0.1 : 0.22, delay: 0, options: [.beginFromCurrentState]) {
+        MotionPace.animate(
+            .element, .leaving, today: .ease(docking.isDocked || writesInBlock ? 0.1 : 0.22),
+            options: [.beginFromCurrentState]
+        ) {
             overlay.alpha = 0
             overlay.transform = CGAffineTransform(translationX: -Self.voiceOverlaySlide * self.layoutDirectionSign, y: 0)
         } completion: { _ in
@@ -164,9 +175,7 @@ extension CommentsInputBar {
         guard window != nil, !docking.isDocked, !MotionPreference.reducesMotion else { return swap() }
         guard configuration.leadingBubble != .none else {
             // The bubble comes, or goes, with the strip's own spring.
-            UIView.animate(
-                springDuration: 0.45, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]
-            ) {
+            MotionPace.animate(.element, showing ? .arriving : .leaving, today: .spring(0.45)) {
                 swap()
                 self.layoutIfNeeded()
             }

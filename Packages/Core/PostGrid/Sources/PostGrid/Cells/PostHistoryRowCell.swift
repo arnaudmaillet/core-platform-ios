@@ -203,15 +203,15 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
         accessibilityTraits = selected ? [.button, .selected] : .button
         guard state.isEditing != isSelecting else { return }
         isSelecting = state.isEditing
-        let animated = window != nil && !MotionPreference.reducesMotion
         // Laid out first, outside any animation: the circle is where it
         // belongs before it fades and grows in.
         UIView.performWithoutAnimation { contentView.layoutIfNeeded() }
         placeSelectionMark()
         applySelectionFades()
-        let place = { self.applySelectionPlacement() }
-        guard animated else { return place() }
-        UIView.animate(springDuration: 0.4, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState], animations: place)
+        guard window != nil else { return applySelectionPlacement() }
+        MotionPace.animate(.element, isSelecting ? .arriving : .leaving, today: .spring(0.4, bounce: 0.1)) {
+            self.applySelectionPlacement()
+        }
     }
 
     /// The circle — empty, or the brand's check (`RowSelectionMark`).

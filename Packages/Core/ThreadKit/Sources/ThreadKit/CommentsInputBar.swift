@@ -251,7 +251,7 @@ public final class CommentsInputBar: UIView {
         // ⚠️ A glass's capsule takes its radius when it is drawn: unflushed, the
         // disc grew from the corners of its resting size, a rounded square.
         if pressed || writesInBlock, window != nil { CATransaction.flush() }
-        layOutVoiceHold(spring: 0.42, bounce: 0.3)
+        layOutVoiceHold(.arriving, .spring(0.42, bounce: 0.3))
     }
 
     /// The finger slides toward cancel: the bubble follows it, and wears
@@ -265,14 +265,14 @@ public final class CommentsInputBar: UIView {
             voiceHoldTrash = trash
             applyVoiceHoldFace()
         }
-        layOutVoiceHold(spring: nil)
+        layOutVoiceHold(.arriving, nil)
     }
 
     /// The voice's level, 0…1: the held bubble breathes with it.
     func setVoiceHoldLevel(_ level: Float) {
         guard voiceHolding, !MotionPreference.reducesMotion else { return }
         voiceHoldSwell = 1 + CGFloat(min(1, level * 2)) * 0.12
-        layOutVoiceHold(spring: 0.15, bounce: 0)
+        layOutVoiceHold(.arriving, .spring(0.15))
     }
 
     /// The hold is over — locked, sent, cancelled: the bubble springs back
@@ -288,7 +288,7 @@ public final class CommentsInputBar: UIView {
         // of a take now locked. In the bar (#3170) no microphone waits: it goes.
         voiceHoldReturning = keepsTake || !docking.isDocked
         if voiceHoldReturning { applyVoiceHoldFace() } else { carryHoldGlyphAway() }
-        layOutVoiceHold(spring: 0.42, bounce: 0.15) { [weak self] in self?.landVoiceHold() }
+        layOutVoiceHold(.leaving, .spring(0.42, bounce: 0.15)) { [weak self] in self?.landVoiceHold() }
     }
 
     /// In the block, no take kept: the disc goes WHERE THE FINGER LEFT IT, and the
@@ -303,7 +303,7 @@ public final class CommentsInputBar: UIView {
         discLeaves = true
         carryHoldGlyphAway()
         wearRestingFace()
-        layOutVoiceHold(spring: 0.22) { [weak self] in
+        layOutVoiceHold(.leaving, .spring(0.22)) { [weak self] in
             guard let self, !voiceHolding else { return }
             (discLeaves, voiceHoldTrash, voiceHoldShift) = (false, false, 0)
             sizeRowAction(restingDiscSide)
@@ -362,17 +362,15 @@ public final class CommentsInputBar: UIView {
     /// The bubble's size and place for the hold as it stands, grown about
     /// its own centre, slid toward cancel.
     private func layOutVoiceHold(
-        spring duration: TimeInterval?, bounce: CGFloat = 0, landed: (() -> Void)? = nil
+        _ way: MotionPace.Way, _ today: MotionPace.Timing?, landed: (() -> Void)? = nil
     ) {
         sizeRowAction(voiceHolding ? Self.voiceHoldSide * voiceHoldSwell : restingDiscSide)
-        guard let duration, window != nil, !MotionPreference.reducesMotion else {
+        guard let today, window != nil, !MotionPreference.reducesMotion else {
             setNeedsLayout()
             landed?()
             return
         }
-        UIView.animate(
-            springDuration: duration, bounce: bounce, options: [.allowUserInteraction, .beginFromCurrentState]
-        ) {
+        MotionPace.animate(.element, way, today: today) {
             self.layoutIfNeeded()
         } completion: { _ in
             landed?()
@@ -2249,7 +2247,7 @@ public final class CommentsInputBar: UIView {
     /// field is placed. Returns whether the height moved without an
     /// animation, for `layoutSubviews` to apply it in the same pass.
     @discardableResult
-    func updateFieldHeight(animated: Bool = false) -> Bool {
+    func updateFieldHeight(animated: Bool = false, forTake way: MotionPace.Way? = nil) -> Bool {
         let textWidth = field.bounds.width - textTrailingRoom
         guard textWidth > 0 else { return false }
         // The text size may have moved the line's height.
@@ -2281,7 +2279,7 @@ public final class CommentsInputBar: UIView {
         }
         #endif
         UIView.animate(
-            springDuration: Self.growthSpringDuration, bounce: 0, initialSpringVelocity: 0,
+            springDuration: Self.growthDuration(forTake: way), bounce: 0, initialSpringVelocity: 0,
             delay: 0, options: [.allowUserInteraction]
         ) {
             self.fieldHeight.constant = target

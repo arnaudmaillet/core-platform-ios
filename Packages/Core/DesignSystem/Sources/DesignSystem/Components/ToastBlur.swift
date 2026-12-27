@@ -92,7 +92,7 @@ enum ToastBlur {
     /// vibrant ink and the picture's are not quite one — and the picture
     /// goes.
     static func handOver(from stand: UIImageView, to piece: UIView) {
-        UIView.animate(withDuration: 0.08, delay: 0, options: [.allowUserInteraction]) {
+        UIView.animate(withDuration: 0.08 * ToastPace.changing, delay: 0, options: [.allowUserInteraction]) {
             piece.alpha = 1
             stand.alpha = 0
         } completion: { _ in

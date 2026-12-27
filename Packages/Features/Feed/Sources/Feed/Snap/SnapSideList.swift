@@ -359,7 +359,7 @@ final class SnapSideListController: NSObject, SwipePanel {
 
     func panelDragDidEnd(velocityX: CGFloat) {
         isDragging = false
-        settle(open: geometry.settlesOpen(progress: progress, velocityX: velocityX))
+        settle(open: geometry.settlesOpen(progress: progress, velocityX: velocityX), velocityX: velocityX)
     }
 
     func panelDragDidCancel() {
@@ -367,8 +367,9 @@ final class SnapSideListController: NSObject, SwipePanel {
         settle(open: startProgress >= 1)
     }
 
-    /// Springs to open or closed, then gives the pager back.
-    func settle(open: Bool, animated: Bool = true) {
+    /// Springs to open or closed, at the finger's speed on the app's pace
+    /// (`MotionPace`), then gives the pager back.
+    func settle(open: Bool, velocityX: CGFloat = 0, animated: Bool = true) {
         isSettling = true
         let finish = { [weak self] in
             guard let self else { return }
@@ -390,9 +391,11 @@ final class SnapSideListController: NSObject, SwipePanel {
         if listView.frame == .zero {
             UIView.performWithoutAnimation { apply(progress) }
         }
-        UIView.animate(
-            withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-            options: [.allowUserInteraction, .beginFromCurrentState]
+        // The panel follows the finger: leftward opens it.
+        let left = (progress - (open ? 1 : 0)) * geometry.travel
+        MotionPace.animate(
+            .surface, open ? .arriving : .leaving, today: .damped(0.42, ratio: 0.9),
+            velocity: MotionPace.velocity(velocityX, over: left), underReduceMotion: .plays
         ) {
             self.apply(open ? 1 : 0)
         } completion: { _ in finish() }

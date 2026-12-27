@@ -267,7 +267,7 @@ public final class SelectorAccessoryHost: UIView {
         }
         view?.alpha = 0
         view?.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
-        UIView.animate(springDuration: 0.35, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState]) {
+        MotionPace.animate(.element, view == nil ? .leaving : .arriving, today: .spring(0.35, bounce: 0.1)) {
             swap()
         } completion: { _ in
             done()
@@ -426,6 +426,7 @@ public final class SelectorAccessoryHost: UIView {
                       options: options)
         }
         container.transform = presented.concatenating(delta)
+        // On UIKit's own timing (#3140): it catches up with the tab bar's.
         UIView.animate(
             withDuration: 0.32, delay: 0,
             usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
