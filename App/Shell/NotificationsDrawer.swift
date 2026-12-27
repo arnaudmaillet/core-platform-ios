@@ -68,8 +68,6 @@ final class NotificationsDrawer {
         container.onMainShareChange = { [weak self] share in self?.onMainShareChange?(share) }
     }
 
-    var isOpen: Bool { container.isOpen }
-
     private func installPopGestureIfNeeded() {
         guard popGestureEnabler == nil,
               let stack = container.drawerViewController as? UINavigationController else { return }

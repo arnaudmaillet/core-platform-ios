@@ -181,11 +181,6 @@ enum CaptureOption: Int, CaseIterable, Sendable {
         case .grid: "Grid"
         }
     }
-
-    /// ⚠️ **GRID OPENS NOTHING.** It is a toggle: a band holding one switch
-    /// would be a band for its own sake. Choosing it flips the grid and puts
-    /// the selector back to neutral.
-    var opensBand: Bool { self != .grid }
 }
 
 /// Everything the author chose on the camera that travels with a capture.

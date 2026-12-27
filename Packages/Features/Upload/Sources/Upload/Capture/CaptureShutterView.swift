@@ -316,7 +316,6 @@ final class CaptureShutterView: UIView {
 final class CaptureLockView: UIView {
     private let glass = UIVisualEffectView(effect: nil)
     private let icon = UIImageView()
-    private let track = UIView()
     private(set) var progress: CGFloat = 0
 
     static let side: CGFloat = 48

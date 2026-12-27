@@ -258,16 +258,6 @@ public final class ProfileRelationshipsViewModel {
         RelationshipDirection.allCases.map(segmentTitle)
     }
 
-    /// The same segments without their counts, for when the counted titles do
-    /// not fit the navigation bar.
-    ///
-    /// Offered as an alternative rather than decided here: whether "12.4K
-    /// Followers" fits is a question about a control's width on a particular
-    /// device, which is the view's to answer, not the view model's.
-    public var bareSegmentTitles: [String] {
-        RelationshipDirection.allCases.map(Self.noun)
-    }
-
     /// "1.2K Followers", or the bare noun when there is no count to show.
     ///
     /// A count the backend never answered degrades to "Followers" rather than

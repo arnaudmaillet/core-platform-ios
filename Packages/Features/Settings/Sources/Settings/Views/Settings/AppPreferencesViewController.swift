@@ -204,10 +204,6 @@ package final class AppPreferencesViewController: UIViewController {
 
     package static let lowPowerModeNote = "Low Power Mode is on, so this is set for you. Your own choice comes back when Low Power Mode ends, or when Save Battery in Low Power Mode is off in Settings → App and Device."
 
-    package static func appearanceTitle(_ appearance: AppearancePreference) -> String {
-        appearance.title
-    }
-
     package static func autoplayTitle(_ autoplay: MediaPlaybackPreferences.Autoplay) -> String {
         switch autoplay {
         case .always: "Always"

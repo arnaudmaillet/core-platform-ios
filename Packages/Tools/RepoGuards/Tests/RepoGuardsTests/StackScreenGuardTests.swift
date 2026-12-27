@@ -74,7 +74,6 @@ struct StackScreenGuardTests {
         // Neither.
         "StatusBarAnswerer": "nobody's child: it answers for the status bar's ink alone (#3154)",
         "HeroPageViewController": "a base class: its subclasses state theirs",
-        "PendingScreenViewController": "shown nowhere",
     ]
 
     /// A view controller class declaration: its name, then its superclass.

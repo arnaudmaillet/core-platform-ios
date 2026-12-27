@@ -32,7 +32,6 @@ struct ScreenGroundGuardTests {
         "LeavingScreenSafetyNet": "an invisible child of the screen it locks (#3042): it draws nothing",
         "StatusBarAnswerer": "nobody's child, it answers for the status bar's ink alone (#3154): it draws nothing",
         "HeroPageViewController": "a base class: its subclasses state theirs",
-        "PendingScreenViewController": "shown nowhere",
         // A sheet, a menu or a preview: the presentation gives it the sheet
         // ground, one step above the page (`Surface.sheet`).
         "WalletSheetViewController": "a sheet",

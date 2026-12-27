@@ -408,16 +408,6 @@ final class MediaEditorViewController: UIViewController {
         return item
     }()
 
-    private func resetTimeline() {
-        guard let id = currentItemID else { return }
-        change(id) { $0.timeline = .whole }
-        timelineTrack.configure(duration: trackSeconds, timeline: .whole)
-        timelineTrack.select(nil, notify: false)
-        refreshHistoryItems()
-        refreshTrackActions()
-        refreshPreview()
-    }
-
     /// Lights the two arrows from what the page's history actually holds.
     ///
     /// ⚠️ **NOT WHILE A CUT'S TRANSITION — OR A PIECE'S FILTER — IS BEING
@@ -688,12 +678,6 @@ final class MediaEditorViewController: UIViewController {
     /// changing, a page settling, the screen going.
     var modes: [any MediaEditorMode] {
         [effectsMode, filtersMode, segmentFilterMode, overlayMode, soundtrackMode]
-    }
-
-    /// The mode whose tools the band is holding, if any.
-    private var showingMode: (any MediaEditorMode)? {
-        guard let content = band.content else { return nil }
-        return modes.first { $0.tenant === content }
     }
 
     /// The mode behind the category the bar has chosen — nil for Trim and Crop,
