@@ -76,31 +76,4 @@ struct SnapCommentZoneLayoutTests {
         chrome.layoutIfNeeded()
         #expect(abs(subtitle.frame.maxY - seated) < 0.5)
     }
-
-    /// The band keeps its frame through all of it. It is the corner's height
-    /// authority — the "+" pins to its top and bottom edges and the rail's
-    /// width derives from it — so collapsing it to close the gap would have
-    /// taken the whole trailing column with it.
-    @Test func theBandKeepsItsFrameSoTheCornerHoldsStill() throws {
-        let chrome = Self.chrome()
-        let ticker = try Self.part(chrome, SnapCommentTickerView.self)
-        let compose = try Self.part(chrome, SnapRailBoostButton.self)
-        let rail = try Self.part(chrome, SnapShortcutRailView.self)
-
-        chrome.updateCommentStreams(FeedViewModel.CommentStreams(
-            reactions: Self.reactions(8), subtitles: Self.cues(2), commentCount: 10
-        ))
-        chrome.layoutIfNeeded()
-        let withBand = (ticker.frame, compose.frame, rail.frame)
-
-        chrome.updateCommentStreams(FeedViewModel.CommentStreams(
-            reactions: [], subtitles: Self.cues(2), commentCount: 2
-        ))
-        chrome.layoutIfNeeded()
-
-        #expect(ticker.frame == withBand.0)
-        #expect(compose.frame == withBand.1)
-        #expect(rail.frame == withBand.2)
-        #expect(compose.frame.height > 0)
-    }
 }

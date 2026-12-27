@@ -8,8 +8,7 @@ import ThreadKit
 import UIKit
 
 /// What the full-screen feed's navigation bar asks of its screen (#2514): the
-/// back item, the open comments' panel and its tabs, the author pill and the
-/// toolbar that wears it, the wallet's badge, its sheet and its render, and
+/// back item, the open comments' panel, its tabs and its day, the wallet's badge, its sheet and its render, and
 /// the boost anchors a wallet change redraws.
 ///
 /// A view controller: the bar is its navigation item's, and its trailing run
@@ -19,9 +18,7 @@ protocol SnapNavigationBarComposerHost: UIViewController {
     var backItem: UIBarButtonItem? { get }
     var commentsContentVC: UIViewController? { get }
     var commentTabs: CommentTabsSelector { get }
-    var authorBar: SnapAuthorBar { get }
-    var authorIdentityView: SnapAuthorIdentityView { get }
-    var toolbarComposer: SnapToolbarComposer { get }
+    var commentsDayBar: SnapCommentsDayBar { get }
     var walletBadge: WalletBadgeButton { get }
     var makeWalletSheet: (@MainActor () -> UIViewController)? { get }
     /// #2651's bars: no balance in the top bar over a media page.
@@ -63,8 +60,7 @@ final class SnapNavigationBarComposer {
         self.showsBalance = showsBalance
     }
 
-    /// The nav bar's two trailing items, held so comment mode can add the
-    /// sort selector beside the author pill and take it away again.
+    /// The comments' sort, held so comment mode can add it and take it away.
     private var sortItem = UIBarButtonItem()
     /// The balance's item, made once when the bar shows a balance.
     private var badgeItem: UIBarButtonItem?
@@ -72,7 +68,7 @@ final class SnapNavigationBarComposer {
     /// whose balance is the stake menu's first line (#2336), nor on a text
     /// page (#2704, the owner 2026-12-04), whose card stakes the like.
     var walletBadgeItem: UIBarButtonItem? {
-        host.layoutBars.wearsLayout || !host.arrivalHasMedia ? nil : badgeItem
+        host.layoutBars.standOverMedia || !host.arrivalHasMedia ? nil : badgeItem
     }
     /// The wallet's changes, heard for this controller's lifetime.
     private var walletObservation: StoreObservation?
@@ -81,13 +77,8 @@ final class SnapNavigationBarComposer {
     /// once — they are one state, and splitting them across call sites is
     /// how a half-engaged bar happens.
     ///
-    ///   resting          NAV [‹ back] … [🪙 solde] [author pill]
-    ///   comments (media) NAV [✕]      … [🪙 solde] [Popular | Recent] [author pill]
-    ///   comments (text)  NAV [‹ back] … [🪙 solde] [Popular | Recent] [author pill]
-    ///   TOOLBAR          [♫ attribution] … [🔖 ⬆︎] [⋯]   — in every state
-    ///
-    /// (The wallet badge appears only when a wallet is injected; a
-    /// nil-wallet feed keeps the historical runs without it.)
+    ///   resting          NAV [‹ back] … [2/5]
+    ///   comments (text)  NAV [‹ back] [Popular | Recent] … [day] [bell]
     ///
     /// `hasMedia` no longer changes the bar: it picked the leading slot for
     /// the first comments space's ✕, gone with it (#2087) — a media post's
@@ -99,16 +90,14 @@ final class SnapNavigationBarComposer {
     func setEngagedChrome(_ engaged: Bool, hasMedia: Bool, animated: Bool) {
         engagedChromeOnBar = engaged
         engagedChromeHasMedia = hasMedia
-        // The bar pills' widths for the bars as they stand
-        // (`applyBarPillWidths`), in this same turn, under the bar's own item
-        // animation.
-        host.authorBar.applyBarPillWidths()
+        // The day's width for the bar as it stands, in this same turn, under
+        // the bar's own item animation.
+        host.commentsDayBar.applyWidth()
 
         // ⚠️ READ RIGHT TO LEFT: `rightBarButtonItems[0]` is the one nearest
-        // the screen edge. The author pill is the toolbar's (#671), so this
-        // run holds the ✕ while a media post's thread is open — the way back
-        // to the picture — and the balance. A TEXT post's comments ARE the
-        // page: there is nothing to close.
+        // the screen edge. This run holds the balance, the bell and
+        // the day. A TEXT post's comments ARE the page: there is nothing to
+        // close.
         //
         // SET, don't ASSIGN (`applyTrailingNavItems`): the animated setter is
         // the one that hands the change to the bar's own item animator. The
@@ -130,19 +119,16 @@ final class SnapNavigationBarComposer {
         // The fixed spaces keep the pills apart: iOS 26 groups ADJACENT bar
         // items into one shared glass platter.
         let bell = engagedChromeHasMedia ? nil : host.commentBellItem
-        for item in [bell, walletBadgeItem, host.authorBar.commentsDayItem].compactMap({ $0 }) {
+        for item in [bell, walletBadgeItem, host.commentsDayBar.commentsDayItem].compactMap({ $0 }) {
             items += items.isEmpty ? [item] : [.fixedSpace(Spacing.sm), item]
         }
         return items
     }
 
-    /// The resting run's items: the author pill alone (no wallet), or the
-    /// pill with the badge to its left, spacer-separated so iOS 26 never
-    /// fuses them into one platter.
+    /// The resting run's items, spacer-separated so iOS 26 never fuses them
+    /// into one platter: over a gallery, its "2/5" at the edge (#2784), then
+    /// the points where the bar shows them (`walletBadgeItem`).
     private func restingTrailingItems() -> [UIBarButtonItem] {
-        // The pill is the toolbar's (#671): the nav bar holds the points alone
-        // — nothing under #2651's layouts, whose balance is the stake menu's.
-        // Over a gallery, its "2/5" at the edge (#2784).
         var items: [UIBarButtonItem] = []
         for item in [host.layoutBars.galleryCounterItem, walletBadgeItem].compactMap({ $0 }) {
             items += items.isEmpty ? [item] : [restingSpacer, item]
@@ -236,8 +222,8 @@ final class SnapNavigationBarComposer {
         guard available != isCommentSortAvailable else { return }
         isCommentSortAvailable = available
         guard engagedChromeOnBar else { return }
-        // The widths first: the sort's word is decided before it is handed over.
-        host.authorBar.applyBarPillWidths()
+        // The day's width first: the sort takes its room from it.
+        host.commentsDayBar.applyWidth()
         applyLeadingNavItem(engaged: true, hasMedia: engagedChromeHasMedia, animated: animated)
     }
 
@@ -274,16 +260,8 @@ final class SnapNavigationBarComposer {
         host.navigationItem.scrollEdgeAppearance = appearance
         host.navigationItem.compactAppearance = appearance
 
-        // The author identity rides the toolbar's leading item (#671), not
-        // the centered titleView: a pill per author, in an item under the
-        // author's identifier, so a new author is UIKit's item replacement
-        // (`showAuthor`, #1791). The feed's chrome stays identical on every
-        // entry path (menu push and pin flight), so nothing else may install
-        // items, here or from outside.
-        host.authorBar.wireAuthorIdentityView(host.authorIdentityView)
-        // The handle until the graph has answered for an author.
-        host.authorIdentityView.setContextLine(.handle)
-        host.toolbarComposer.authorItem = host.toolbarComposer.makeAuthorItem()
+        // The feed's chrome stays identical on every entry path (menu push and
+        // pin flight), so nothing else may install items, here or from outside.
         sortItem = BarItems.container(id: "feed.snap.commentTabs", view: host.commentTabs.tabBar)
         if wallet != nil {
             // Tappable exactly when a sheet is wired: the badge opens the
@@ -309,11 +287,10 @@ final class SnapNavigationBarComposer {
                 let fresh = BarItems.container(id: BarItems.SharedID.walletBalance, view: self.host.walletBadge)
                 self.badgeItem = fresh
                 items[index] = fresh
-                // The badge is the run's PRIORITY member: when it grows,
-                // the author's width shrinks by the same points — before the
-                // run is handed over, or it overflows into a `•••` on narrow
-                // bars. One of the few things that moves the pill's width.
-                self.host.authorBar.applyBarPillWidths()
+                // The badge is the run's PRIORITY member: when it grows, the
+                // day's width shrinks by the same points — before the run is
+                // handed over, or it overflows into a `•••` on narrow bars.
+                self.host.commentsDayBar.applyWidth()
                 self.host.setOwnTrailingBarItems(items, animated: false)
             }
             host.refreshWalletBadge()
@@ -325,9 +302,6 @@ final class SnapNavigationBarComposer {
                 self?.host.refreshWalletBadge()
             }
         }
-        // Both pills' widths BEFORE their items are handed over: the bar reads
-        // a custom view's size at hand-over (memory `bar-item-wrapper-drift`).
-        host.authorBar.applyBarPillWidths()
         host.setOwnTrailingBarItems(restingTrailingItems(), animated: false)
 
         // Keep `title` (it feeds pushed screens' back labels) but suppress its

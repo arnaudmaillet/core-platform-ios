@@ -7,7 +7,7 @@ import UIKit
 /// first (a guest's sign-in prompt), the store's optimistic change, the
 /// haptic, and a refusal put back and said from the screen `source` is on.
 /// One implementation for a list row's Follow (`PostAuthorMarks`) and the
-/// full-screen page's (`SnapAuthorBar`).
+/// full-screen page's (`SnapAuthorFollowBadge`).
 extension SnapAuthorFollowStore {
     /// Follow, or Follow back.
     public func follow(_ author: ProfileID, handle: String?, name: String?, from source: UIResponder) {

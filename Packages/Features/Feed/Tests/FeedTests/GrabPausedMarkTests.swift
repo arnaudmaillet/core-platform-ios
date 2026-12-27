@@ -62,7 +62,7 @@ struct GrabPausedMarkTests {
             pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             videoPlayback: pool
         )
-        cell.applyChromeInsets(insets, pictureArea: mediaAboveBar ? SnapMediaArea.StripLine.own : nil)
+        cell.applyChromeInsets(insets, pictureAreaScale: mediaAboveBar ? 3 : nil)
         cell.layoutIfNeeded()
         if extraPages > 0 { cell.debugHostRenderViewOnCurrentPage() }
         let tile = VideoRenderView()
@@ -115,7 +115,7 @@ struct GrabPausedMarkTests {
         // Where the page maps its picture onto the card: the card's own
         // picture area — the whole card when the picture is the page.
         let area = mediaAboveBar
-            ? SnapMediaArea.rect(in: page.size, safeAreaBottom: insets.bottom, strip: .own)
+            ? SnapMediaArea.rect(in: page.size, safeAreaBottom: insets.bottom, scale: 3)
             : page
         let expected = CGPoint(x: card.midX, y: card.minY + area.midY / page.height * card.height)
         let shown = centre(of: mark, in: cell.contentView)

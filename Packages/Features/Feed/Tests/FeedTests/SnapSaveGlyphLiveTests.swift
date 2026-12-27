@@ -64,17 +64,15 @@ struct SnapSaveGlyphLiveTests {
     @Test func theVerticalPageGlyphFollowsASaveMadeElsewhere() {
         let screen = Self.openScreen()
         Self.settleBars(on: "p1", in: screen)
-        #expect(screen.feed.debugBookmarkGlyph.symbol == AppSymbol.save.rawValue, "precondition: not saved")
+        #expect(screen.feed.debugBookmarkSymbol == AppSymbol.save.rawValue, "precondition: not saved")
 
         // Another surface saves it — a card's save, a grid behind a sheet —
         // through the app's one pile, while the page is on screen.
         screen.pile.toggle("p1")
-        #expect(screen.feed.debugBookmarkGlyph.symbol == AppSymbol.saved.rawValue, "the glyph fills at once")
-        #expect(screen.feed.debugBookmarkGlyph.label == "Saved")
+        #expect(screen.feed.debugBookmarkSymbol == AppSymbol.saved.rawValue, "the glyph fills at once")
 
         screen.pile.toggle("p1")
-        #expect(screen.feed.debugBookmarkGlyph.symbol == AppSymbol.save.rawValue, "and empties on an unsave")
-        #expect(screen.feed.debugBookmarkGlyph.label == "Save")
+        #expect(screen.feed.debugBookmarkSymbol == AppSymbol.save.rawValue, "and empties on an unsave")
     }
 
     /// Paged on: the glyph is the page's, and the page it left can no longer
@@ -86,16 +84,16 @@ struct SnapSaveGlyphLiveTests {
         Self.settleBars(on: "p2", in: screen)
 
         screen.pile.toggle("p1")
-        #expect(screen.feed.debugBookmarkGlyph.symbol == AppSymbol.save.rawValue, "p1's save is not p2's glyph")
+        #expect(screen.feed.debugBookmarkSymbol == AppSymbol.save.rawValue, "p1's save is not p2's glyph")
 
         screen.pile.toggle("p2")
-        #expect(screen.feed.debugBookmarkGlyph.symbol == AppSymbol.saved.rawValue, "p2's is")
+        #expect(screen.feed.debugBookmarkSymbol == AppSymbol.saved.rawValue, "p2's is")
 
         // Back on p1, which was saved while off screen: drawn as it is now.
         Self.settleBars(on: "p1", in: screen)
-        #expect(screen.feed.debugBookmarkGlyph.symbol == AppSymbol.saved.rawValue)
+        #expect(screen.feed.debugBookmarkSymbol == AppSymbol.saved.rawValue)
         screen.pile.toggle("p2")
-        #expect(screen.feed.debugBookmarkGlyph.symbol == AppSymbol.saved.rawValue, "p2's unsave is not p1's glyph")
+        #expect(screen.feed.debugBookmarkSymbol == AppSymbol.saved.rawValue, "p2's unsave is not p1's glyph")
     }
 
     /// The observation is the page's own: it does not keep the page alive,

@@ -2,11 +2,10 @@ import CoreModels
 import PostSurfaces
 import UIKit
 
-/// What #2651's bars ask of their screen: the layout, the page they wear,
+/// What #2651's bars ask of their screen: the page they wear,
 /// the composers that write the bars, and the comments' two doors.
 @MainActor
 protocol SnapLayoutBarsHost: SnapQuickCommentHost {
-    var layout: SnapPageLayout { get }
     /// The page the screen shows or is about to.
     var arrivalModel: FeedItemDisplayModel? { get }
     /// The navigation bar's runs as the bars stand, handed over again
@@ -18,7 +17,7 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
     var canAnimateBarItems: Bool { get }
 }
 
-/// #2651's bars, for a MEDIA page under the default layout. It writes no
+/// #2651's bars, for a MEDIA page. It writes no
 /// bar: the composers ask it, and stay the bars' only writers.
 ///
 /// ```
@@ -26,7 +25,7 @@ protocol SnapLayoutBarsHost: SnapQuickCommentHost {
 ///   BOTTOM  [ Add a comment… ][💬→ 27], the page's toolbar on every kind of
 ///           page (`SnapPageToolbar`, #3090); ♥ ☆ ↗ are the author line's,
 ///           ◉ the column's, alone
-///   text page: the classic top bar
+///   text page: the comments' sort, the bell and the day in the top bar
 /// ```
 ///
 /// ⚠️ THE COMMENT ROW IS THE STACK'S TOOLBAR AGAIN (#3090, the owner
@@ -45,16 +44,13 @@ final class SnapLayoutBars {
     private var settledModel: FeedItemDisplayModel?
     private var pageModel: FeedItemDisplayModel? { settledModel ?? host.arrivalModel }
 
-    /// The bars wear #2651's layout: the default one, over a media page — or
-    /// a page not known yet, which is one (`arrivalHasMedia`): the bars are
-    /// the layout's from the first frame, never swapped in mid-transition.
-    var wearsLayout: Bool {
-        host.layout.hasPageFooter && (pageModel.map { $0.mediaURL != nil } ?? true)
-    }
+    /// The bars stand over a media page — or a page not known yet, which is
+    /// one (`arrivalHasMedia`): theirs from the first frame, never swapped in
+    /// mid-transition.
+    var standOverMedia: Bool { pageModel.map { $0.mediaURL != nil } ?? true }
 
     /// The settled page (`SnapSettledPageChrome.updateBarChrome`).
     func settle(on model: FeedItemDisplayModel) {
-        guard host.layout.hasPageFooter else { return }
         settledModel = model
     }
 
@@ -99,7 +95,7 @@ final class SnapLayoutBars {
     /// the first page crossed (filmed, 2026-12-08). The post knows its pages
     /// from the start: "1/n" until the strip says where the viewer is.
     var galleryCounterItem: UIBarButtonItem? {
-        guard wearsLayout else { return nil }
+        guard standOverMedia else { return nil }
         let pages = pageModel?.mediaPages.count ?? 0
         guard let position = galleryPosition ?? (pages >= 2 ? (0, pages) : nil) else { return nil }
         pageCounter.set(page: position.page, of: position.count, on: pageModel?.id)
@@ -108,10 +104,7 @@ final class SnapLayoutBars {
 
     /// After the toolbar's post actions: the top bar (no balance over a media
     /// page).
-    func settleBars() {
-        guard host.layout.hasPageFooter else { return }
-        refreshNavigationRuns()
-    }
+    func settleBars() { refreshNavigationRuns() }
 
     /// The top bar's runs as they stand, with the bar's own transition: a
     /// counter coming, going or on a new post (a new item) moves with it;

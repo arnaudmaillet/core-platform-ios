@@ -4,10 +4,10 @@ import FeedInterface
 import Foundation
 import MediaCore
 import MediaCoreFixtures
+import PostSurfaces
 import Testing
 import UIKit
 @testable import Feed
-@testable import PostSurfaces
 
 /// Hydrates every id as a photo post by its own author ("author-<id>").
 private final class AuthoredPhotos: FeedProviding, @unchecked Sendable {
@@ -32,11 +32,12 @@ private final class AuthoredPhotos: FeedProviding, @unchecked Sendable {
     }
 }
 
-/// THE PILL CHANGES OWNER WITH THE PICTURE (#1791): one rule — the page that
-/// covers most of the screen (`playbackOwner`) — so the author and the clip
-/// change hands on the same frame, crossing half a page in either direction.
+/// THE TOOLBAR CHANGES OWNER WITH THE PICTURE (#1791, #3090): one rule — the
+/// page that covers most of the screen (`playbackOwner`) — so what the bar
+/// acts on and the clip change hands on the same frame, crossing half a page
+/// in either direction.
 @MainActor
-struct SnapAuthorPillHandOffTests {
+struct SnapViewportHandOffTests {
     private func makeFeed() async throws -> SnapFeedViewController {
         let provider = FixedPostsFeedProvider(
             base: AuthoredPhotos(), ids: ["a", "b", "c"].map { PostID($0) }, isCompleteSet: true
@@ -48,8 +49,6 @@ struct SnapAuthorPillHandOffTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { nil }
         )
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        controller.layout = .classic
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         // The first layout with a width is what starts the load.
@@ -61,11 +60,6 @@ struct SnapAuthorPillHandOffTests {
         return controller
     }
 
-    private func shownAuthor(_ feed: SnapFeedViewController) -> String? {
-        let pill = feed.toolbarItems?.lazy.compactMap { $0.customView as? SnapAuthorIdentityView }.first
-        return pill?.shownAuthor?.authorID.rawValue
-    }
-
     /// Drags to `pages` (fractional) the way a finger does: the scroll
     /// callback, no settle.
     private func drag(_ feed: SnapFeedViewController, to pages: CGFloat) throws {
@@ -74,15 +68,15 @@ struct SnapAuthorPillHandOffTests {
         feed.scrollViewDidScroll(collection)
     }
 
-    @Test func thePillAndThePictureChangeOwnerAtTheSameOffset() async throws {
+    @Test func theToolbarAndThePictureChangeOwnerAtTheSameOffset() async throws {
         let feed = try await makeFeed()
-        try #require(await settle { shownAuthor(feed) == "author-a" }, "the first author never showed")
+        try #require(await settle { feed.pageToolbar.page?.id == PostID("a") }, "the bar never took the first page")
 
         for (pages, owner) in [(0.45, 0), (0.55, 1), (0.95, 1), (1.6, 2), (1.4, 1), (0.48, 0)] as [(CGFloat, Int)] {
             try drag(feed, to: pages)
             #expect(feed.playbackOwner == owner, "the picture at \(pages) pages")
-            #expect(shownAuthor(feed) == ["author-a", "author-b", "author-c"][owner],
-                    "the pill and the picture disagree at \(pages) pages")
+            #expect(feed.pageToolbar.page?.id == ["a", "b", "c"].map { PostID($0) }[owner],
+                    "the bar and the picture disagree at \(pages) pages")
         }
     }
 

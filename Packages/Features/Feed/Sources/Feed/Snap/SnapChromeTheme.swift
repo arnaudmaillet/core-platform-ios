@@ -12,7 +12,7 @@ import UIKit
 /// bars (their light ↔ dark cross-dissolve at each settle). The rest of the
 /// app keeps the device's appearance: the bars are handed back as before.
 ///
-/// Read when the screen is made, like `SnapPageLayout`.
+/// Read when the screen is made.
 enum SnapReaderTheme: Equatable {
     /// Each page decides (`SnapChromeTheme`): a media page dark, a text page
     /// the device's.

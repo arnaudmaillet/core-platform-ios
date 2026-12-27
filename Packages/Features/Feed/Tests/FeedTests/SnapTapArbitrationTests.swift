@@ -42,7 +42,7 @@ struct SnapTapArbitrationTests {
         // The chrome's real declaration: touches on the shortcut wheel (or
         // its fixed "+" anchor — rail territory, present in BOTH engagement
         // states) use the wheel, and taps on any comments surface
-        // (empty-state pill, subtitle zone, ticker band) open the
+        // (subtitle zone, ticker band) open the
         // engagement, and the sound bubble under the like pill is a control
         // of its own (#671) — none of them toggles playback. Each surface is
         // hidden unless its content gate admits it, and hidden views
@@ -51,12 +51,11 @@ struct SnapTapArbitrationTests {
         // …and the caption (#1720): a tap on it opens the comments.
         let chrome = SnapChromeView()
         // …and the wheel's capsule (#1872), which takes the wheel's touches.
-        #expect(chrome.interactionRoots.count == 8)
+        #expect(chrome.interactionRoots.count == 7)
         #expect(chrome.interactionRoots.contains(where: { $0 is SnapWheelGlassView }))
         #expect(chrome.interactionRoots.contains(where: { $0 is SnapShortcutRailView }))
         #expect(chrome.interactionRoots.contains(where: { $0 is SnapRailBoostButton }))
         #expect(chrome.interactionRoots.contains(where: { $0 is SnapSoundBubbleButton }))
-        #expect(chrome.interactionRoots.contains(where: { $0 is SnapCommentEmptyStateView }))
         #expect(chrome.interactionRoots.contains(where: { $0 is SnapSubtitleView }))
         #expect(chrome.interactionRoots.contains(where: { $0 is SnapCommentTickerView }))
     }

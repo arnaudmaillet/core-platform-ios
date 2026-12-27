@@ -34,13 +34,13 @@ enum SnapChromeGeometry {
 
     /// ⚠️ THE PAGE STRIP MIDWAY (#3056, the owner 2026-12-21; the default
     /// since #3060): where the strip's centre stands below the margins line
-    /// on a media page under the default layout, halfway between the line
+    /// on a media page, halfway between the line
     /// everything over it used to end on (`captionLettersAboveMargins`, the
     /// caption's letters until #3157 put the author's row there) and the
     /// toolbar's glass, the comment field's top (#3090: the field is the
     /// bar's). ONE SOURCE: the chrome
     /// centres its strip with it (`SnapChromeView.centrePageBar`) and the
-    /// picture area stops under it (`SnapMediaArea.StripLine.midway`), so the
+    /// picture area stops under it (`SnapMediaArea`), so the
     /// strip always draws on the picture.
     ///
     /// The same on every screen, at every text size and with any caption: no
@@ -75,9 +75,9 @@ enum SnapChromeGeometry {
 
     /// Over the capitals of the caption's first line, in its box: each line
     /// is `lineHeight` tall and keeps `captionLetterDrop` under its letters.
-    static func captionRoomOverCapitals(tall: Bool) -> CGFloat {
+    static var captionRoomOverCapitals: CGFloat {
         let font = UIFont.appFont(forTextStyle: SnapCaptionComposer.CaptionRegister.textStyle)
-        return SnapCaptionComposer.CaptionRegister.lineHeight(tall: tall) - captionLetterDrop - font.capHeight
+        return SnapCaptionComposer.CaptionRegister.lineHeight - captionLetterDrop - font.capHeight
     }
 
     /// ⚠️ ONE SEAT FOR EVERY MEDIA POST, RAISED (#2301): how far the
@@ -133,13 +133,6 @@ enum SnapChromeGeometry {
     static var captionLetterDrop: CGFloat {
         let font = UIFont.appFont(forTextStyle: SnapCaptionComposer.CaptionRegister.textStyle)
         return max(font.lineHeight - font.ascender, 0)
-    }
-
-    /// Two caption lines, rounded up to `scale`'s pixels. Font-derived: it
-    /// follows Dynamic Type.
-    static func captionBlockHeight(scale: CGFloat) -> CGFloat {
-        let twoLines: CGFloat = 2 * SnapCaptionComposer.CaptionRegister.lineHeight(tall: false)
-        return (twoLines * scale).rounded(.up) / scale
     }
 
     /// The caption's locked box height: `SnapActionColumn.captionFloorHeight`

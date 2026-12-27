@@ -3,15 +3,15 @@ import Testing
 import UIKit
 @testable import Feed
 
-/// A COMMENT OVER A MEDIA (#3151): the danmaku, the stream and "No comments
-/// yet" are one view, and a small table is all that sets them apart.
+/// A COMMENT OVER A MEDIA (#3151): the danmaku and the stream are one view,
+/// and a small table is all that sets them apart.
 @MainActor
 struct MediaCommentViewTests {
     private static func view(_ role: MediaCommentRole, _ text: String, size: CGSize) -> MediaCommentView {
         let view = MediaCommentView(role: role)
         view.frame = CGRect(origin: .zero, size: size)
         view.configure(
-            text: text, face: .person(monogram: "AM", url: nil), pipeline: nil,
+            text: text, monogram: "AM", avatarURL: nil, pipeline: nil,
             outline: OutlinedText.outline(increasedContrast: false)
         )
         view.layoutIfNeeded()
@@ -60,16 +60,11 @@ struct MediaCommentViewTests {
         #expect(label.layer.needsDisplay(), "Increase Contrast kept the old picture")
     }
 
-    /// The glyph stands on the initials' plate, in a face's place and size.
-    @Test func aGlyphTakesTheFacesPlace() {
-        let view = MediaCommentView(role: .stream)
-        view.configure(
-            text: "No comments yet", face: .glyph(.comment), pipeline: nil,
-            outline: OutlinedText.outline(increasedContrast: false)
-        )
-        #expect(view.avatarView.picture.image?.size == CGSize(width: 28, height: 28))
-        let width = view.fittingWidth
-        #expect(width > view.role.textX + 60, "the words are not measured: \(width)")
+    /// The view's own width holds its face and its words; recycled, it is
+    /// empty.
+    @Test func theWordsAreMeasuredAndARecycledViewIsEmpty() {
+        let view = Self.view(.stream, "This is the best light", size: CGSize(width: 240, height: 44))
+        #expect(view.fittingWidth > view.role.textX + 60, "the words are not measured: \(view.fittingWidth)")
         view.prepareForReuse()
         #expect(view.avatarView.picture.image == nil && view.debugLabel.text == nil)
     }

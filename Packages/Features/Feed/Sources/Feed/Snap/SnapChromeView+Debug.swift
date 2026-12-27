@@ -18,9 +18,6 @@ extension SnapChromeView {
 
     /// The band's and the stream's frames in this chrome's space.
     var debugBandFrame: CGRect { commentTicker.frame }
-    var debugBandTrailingEnd: (cornerRadius: CGFloat, fadeLocations: [NSNumber]?) {
-        commentTicker.debugTrailingEnd
-    }
     var debugStreamFrame: CGRect { subtitleView.frame }
     var debugRailFrame: CGRect { shortcutRail.frame }
     /// The wheel, which rides the column's layer (#1872).
@@ -39,7 +36,6 @@ extension SnapChromeView {
     /// holds them still across the media and comments layouts.
     var debugBoostButton: UIButton { boostButton }
     var debugSoundBubble: SnapSoundBubbleButton { soundBubble }
-    var debugSoundHold: HoldToArmPresenter? { actionColumn.soundHold }
     /// The glass column's items, shape by shape, as the column stands them
     /// now (#1872).
     var debugColumnItems: [[String]] { actionColumn.columnSlots().map { $0.map(\.id) } }

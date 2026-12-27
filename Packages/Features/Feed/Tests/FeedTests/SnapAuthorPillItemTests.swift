@@ -1,5 +1,4 @@
 import CoreModels
-import CoreStorage
 import DesignSystem
 import MediaCore
 import MediaCoreFixtures
@@ -10,30 +9,11 @@ import UIKit
 @testable import PostSurfaces
 @testable import ThreadKit
 
-/// A NEW AUTHOR IS A NEW ITEM, UNDER THE AUTHOR'S IDENTIFIER (#1791).
-///
-/// The owner prefers UIKit's own item replacement to the hand-made blur
-/// (#627's, deleted): a new author is a fresh pill in a fresh item whose
-/// identifier is the author's, so iOS 26/27 transitions it. The same author
-/// keeps the pill and the item; a relation mark never re-mints it.
+/// THE PERSON PILL OF A BAR, alone (`SnapAuthorIdentityView`: a
+/// conversation's header, the text post composer): the face, the name and
+/// one line under it, at a width its bar caps.
 @MainActor
 struct SnapAuthorPillItemTests {
-    private static func feed() -> (nav: UINavigationController, feed: SnapFeedViewController) {
-        let feed = SnapFeedViewController(
-            viewModel: FeedViewModel(repository: PillFeedProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            bookmarks: PostBookmarkStore(scope: StorageScope()),
-            savedSounds: SavedSoundStore(scope: StorageScope()),
-            viewer: { nil }
-        )
-        let nav = UINavigationController(rootViewController: UIViewController())
-        nav.pushViewController(feed, animated: false)
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
-        feed.loadViewIfNeeded()
-        return (nav, feed)
-    }
-
     private static func model(
         id: String, author: String, authorID: String, meta: String
     ) -> FeedItemDisplayModel {
@@ -45,10 +25,6 @@ struct SnapAuthorPillItemTests {
         )
     }
 
-    private static func authorItem(_ feed: SnapFeedViewController) -> UIBarButtonItem? {
-        feed.toolbarItems?.first { $0.customView is SnapAuthorIdentityView }
-    }
-
     private static func labels(in view: UIView) -> [String] {
         view.subviews.flatMap { subview -> [String] in
             var found = labels(in: subview)
@@ -57,63 +33,24 @@ struct SnapAuthorPillItemTests {
         }
     }
 
-    @Test func aNewAuthorIsANewItemUnderTheirIdentifier() throws {
-        let (_, feed) = Self.feed()
-        feed.authorBar.showAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"))
-        let first = try #require(Self.authorItem(feed))
-        let firstPill = try #require(first.customView as? SnapAuthorIdentityView)
-
-        feed.authorBar.showAuthor(Self.model(id: "p2", author: "Grace Hopper", authorID: "prof-2", meta: "@grace · 1d"))
-        let second = try #require(Self.authorItem(feed))
-        let secondPill = try #require(second.customView as? SnapAuthorIdentityView)
-
-        #expect(second !== first, "one item for two authors: UIKit has nothing to transition")
-        #expect(secondPill !== firstPill)
-        #expect(second.identifier == SnapToolbarComposer.authorItemIdentifier(for: ProfileID("prof-2")))
-        #expect(second.identifier != first.identifier)
-        #expect(Self.labels(in: secondPill).contains("Grace Hopper"))
-        #expect(Self.labels(in: firstPill).contains("Ada Lovelace"), "the leaving pill still shows who it was")
-        // Exactly one author item in the run, however many authors went by.
-        let pills = (feed.toolbarItems ?? []).filter { $0.customView is SnapAuthorIdentityView }
-        #expect(pills.count == 1)
-
-        // The same author again: no new item, no transition.
-        feed.authorBar.showAuthor(Self.model(id: "p3", author: "Grace Hopper", authorID: "prof-2", meta: "@grace · 5m"))
-        #expect(Self.authorItem(feed) === second)
-    }
-
-    /// A fresh pill is the same pill to the bar: wired, at the width the bar
-    /// leaves it, and its taps reach the screen.
-    @Test func aFreshPillIsWiredLikeTheFirst() throws {
-        let (_, feed) = Self.feed()
-        feed.authorBar.showAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada"))
-        let first = try #require(Self.authorItem(feed)?.customView as? SnapAuthorIdentityView)
-        feed.authorBar.showAuthor(Self.model(id: "p2", author: "Grace Hopper", authorID: "prof-2", meta: "@grace"))
-        let fresh = try #require(Self.authorItem(feed)?.customView as? SnapAuthorIdentityView)
-
-        #expect(fresh.onAuthorTapped != nil)
-        #expect(first.onAuthorTapped != nil)
-        #expect(fresh.widthCap == first.widthCap)
+    private static func pill(_ model: FeedItemDisplayModel) -> SnapAuthorIdentityView {
+        let pill = SnapAuthorIdentityView()
+        pill.setAuthor(model, pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), animated: false)
+        return pill
     }
 
     /// ⚠️ NO DATE ON THE PILL (asked 2026-10-01): its second line is the
     /// author's handle alone — the post's age is the post's, not the
-    /// author's. So paging between two posts by one person changes nothing on
-    /// it: same item, same words.
-    @Test func thePillShowsTheHandleWithoutThePostsAge() throws {
-        let (_, feed) = Self.feed()
-        feed.authorBar.showAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"))
-        let first = try #require(Self.authorItem(feed))
-        let pill = try #require(first.customView)
+    /// author's. So two posts by one person say the same words on it.
+    @Test func thePillShowsTheHandleWithoutThePostsAge() {
+        let pill = Self.pill(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"))
         #expect(Self.labels(in: pill).contains("@ada"))
         #expect(!Self.labels(in: pill).contains { $0.contains("2h") || $0.contains("·") },
-                "the pill still dates the post: \(Self.labels(in: pill))")
+                "the pill dates the post: \(Self.labels(in: pill))")
 
-        feed.authorBar.showAuthor(Self.model(id: "p2", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 3d"))
-        let second = try #require(Self.authorItem(feed))
-
-        #expect(second === first)
-        let after = Self.labels(in: try #require(second.customView))
+        pill.setAuthor(Self.model(id: "p2", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 3d"),
+                       pipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), animated: false)
+        let after = Self.labels(in: pill)
         #expect(after.contains("@ada") && after.contains("Ada Lovelace"))
         #expect(!after.contains { $0.contains("3d") || $0.contains("·") }, "the pill dates the post: \(after)")
     }
@@ -127,37 +64,24 @@ struct SnapAuthorPillItemTests {
         #expect(Self.model(id: "d", author: "Ana", authorID: "a", meta: "").handleText == "")
     }
 
-    /// ⚠️ THE PILL TAKES ITS OWN WIDTH, CAPPED BY THE TOOLBAR (#925). Every
-    /// author's pill (a fresh one per author, #1791) keeps what the host
-    /// configured — its taps still route — and it is as wide as its face and
-    /// its two lines: a short name gets a short pill, and a long one stops at
-    /// the room the toolbar's trailing run leaves
-    /// (`SnapBarPillWidths.toolbarAuthor`), truncating inside it.
-    @Test func thePillHugsItsAuthorUnderTheToolbarsCap() throws {
-        let (nav, feed) = Self.feed()
-        // A real width to share out, as the screen's first layout pass has.
-        nav.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        nav.view.layoutIfNeeded()
-        let cap = SnapBarPillWidths.resolve(
-            toolbarWidth: 402
-        ).toolbarAuthor
-        func fitted(_ pill: SnapAuthorIdentityView) -> CGFloat {
-            pill.setNeedsLayout()
-            pill.layoutIfNeeded()
-            return pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
-        }
-
+    /// ⚠️ THE PILL TAKES ITS OWN WIDTH, CAPPED BY ITS BAR (#925): as wide as
+    /// its face and its two lines. A short name gets a short pill, and a long
+    /// one stops at the room the bar leaves it (`setWidthBudget`), truncating
+    /// inside it.
+    @Test func thePillHugsItsAuthorUnderItsBarsCap() throws {
+        let cap: CGFloat = 180
         var widths: [String: CGFloat] = [:]
         for (id, name, meta) in [
             ("prof-1", "Al", "@al · 2h"),
             ("prof-2", "Grace Hopper With A Very Long Name Indeed", "@grace.hopper.the.admiral · 1d"),
             ("prof-3", "Ada Byron", "@ada · 3w"),
         ] {
-            feed.authorBar.showAuthor(Self.model(id: "p-\(id)", author: name, authorID: id, meta: meta))
-            let pill = try #require(Self.authorItem(feed)?.customView as? SnapAuthorIdentityView)
-            #expect(abs(pill.widthCap - cap) < 0.5, "\(id)'s cap is \(pill.widthCap), the toolbar leaves \(cap)")
-            #expect(pill.onAuthorTapped != nil)
-            widths[id] = fitted(pill)
+            let pill = Self.pill(Self.model(id: "p-\(id)", author: name, authorID: id, meta: meta))
+            pill.setWidthBudget(cap)
+            #expect(abs(pill.widthCap - cap) < 0.5, "\(id)'s cap is \(pill.widthCap), the bar leaves \(cap)")
+            pill.setNeedsLayout()
+            pill.layoutIfNeeded()
+            widths[id] = pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
         }
         let short = try #require(widths["prof-1"])
         let long = try #require(widths["prof-2"])
@@ -216,60 +140,6 @@ struct SnapAuthorPillItemTests {
         return nil
     }
 
-    private static func shownLabels(in view: UIView) -> [UILabel] {
-        view.subviews.flatMap { sub -> [UILabel] in
-            if let label = sub as? UILabel { return label.isHidden ? [] : [label] }
-            // The face's own initials are not the pill's lines.
-            return sub.isHidden || sub is MonogramAvatarView ? [] : shownLabels(in: sub)
-        }
-    }
-
-    /// The pill is the toolbar's (#671): with a media post's thread open the
-    /// ✕ takes the nav bar's slot, and the pill stays where it is — a new
-    /// author is still its own item there.
-    @Test func anAuthorChangeWithTheThreadOpenIsDrawnInTheToolbar() throws {
-        let (_, feed) = Self.feed()
-        feed.authorBar.showAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"))
-        let before = try #require(Self.authorItem(feed))
-        feed.setEngagedChrome(true, hasMedia: true, animated: false)
-        #expect(!(feed.navigationItem.rightBarButtonItems ?? []).contains { $0.customView is SnapAuthorIdentityView })
-
-        feed.authorBar.showAuthor(Self.model(id: "p2", author: "Grace Hopper", authorID: "prof-2", meta: "@grace · 1d"))
-        let open = try #require(Self.authorItem(feed))
-        #expect(open !== before)
-        #expect(open.identifier == SnapToolbarComposer.authorItemIdentifier(for: ProfileID("prof-2")))
-        #expect(Self.labels(in: try #require(open.customView)).contains("Grace Hopper"))
-    }
-
-    /// The landing install: once the screen has appeared, the item that rode
-    /// the presentation in is replaced by a fresh one showing the same author
-    /// — what re-installing the item (the comments round trip) did on a device
-    /// where the first one was drawn as a square.
-    @Test func theItemIsReinstalledOnceTheScreenHasLanded() async throws {
-        let (nav, feed) = Self.feed()
-        feed.authorBar.showAuthor(Self.model(id: "p1", author: "Ada Lovelace", authorID: "prof-1", meta: "@ada · 2h"))
-        let rode = try #require(Self.authorItem(feed))
-
-        // Showing the window is the appearance: willAppear arms the install,
-        // didAppear (no flight) spends it.
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.rootViewController = nav
-        window.isHidden = false
-        defer { window.isHidden = true }
-        // The install is one turn after the landing, out of its completion.
-        for _ in 0..<100 where Self.authorItem(feed) === rode {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-
-        let landed = try #require(Self.authorItem(feed))
-        #expect(landed !== rode)
-        // Same pill, under its author's identifier now; not animated, so the
-        // swap is one item to the bar, unseen.
-        #expect(landed.customView === rode.customView)
-        #expect(landed.identifier == SnapToolbarComposer.authorItemIdentifier(for: ProfileID("prof-1")))
-        #expect(Self.labels(in: try #require(landed.customView)).contains("Ada Lovelace"))
-    }
-
     /// The bars' one identity look (`BarIdentityStyle`, the owner
     /// 2026-10-15): the name at a bar item's title size over the handle.
     @Test func thePillWearsTheBarsIdentityStyle() {
@@ -307,20 +177,6 @@ struct SnapAuthorPillItemTests {
         let mask = try #require(disc.layer.mask as? CAShapeLayer)
         #expect(mask.path == UIBezierPath(ovalIn: disc.bounds).cgPath)
         #expect(disc.debugMonogramText == "UQ")
-    }
-}
-
-/// No pages, ever: the tests drive the pill directly.
-private final class PillFeedProvider: FeedProviding, @unchecked Sendable {
-    func cachedFirstPage() async -> [FeedEntry]? { nil }
-    func loadFirstPage() async throws -> FeedPage {
-        FeedPage(entries: [], nextPageToken: nil, isCold: false)
-    }
-    func loadPage(afterToken token: String) async throws -> FeedPage {
-        FeedPage(entries: [], nextPageToken: nil, isCold: false)
-    }
-    func loadPost(_ id: PostID) async throws -> FeedEntry {
-        throw URLError(.fileDoesNotExist)
     }
 }
 

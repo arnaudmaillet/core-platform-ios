@@ -60,8 +60,6 @@ enum SnapPageSignposts {
         case sound
         /// The toolbar redrawn for the page (`refreshTextPage`).
         case toolbar
-        /// The top bar's author pill (`showAuthor`).
-        case authorBar
         /// The settle's activation, whole (`apply`): everything below.
         case activation
         /// The page left resigning.
@@ -94,7 +92,6 @@ enum SnapPageSignposts {
             case .backdrop: "bar backdrop"
             case .sound: "sound"
             case .toolbar: "toolbar"
-            case .authorBar: "author bar"
             case .activation: "activation"
             case .resign: "resign"
             case .autoplay: "autoplay"

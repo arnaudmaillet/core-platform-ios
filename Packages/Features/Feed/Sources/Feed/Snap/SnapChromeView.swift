@@ -54,12 +54,11 @@ final class SnapChromeView: UIView {
     /// the next captions at (#1504).
     var captionEmotePixelSide: Int { captionLabel.emotePixelSide }
 
-    /// The band, the subtitle zone and the empty state (#2521): built with the
-    /// chrome, laid out by it.
+    /// The band and the comment stream (#2521): built with the chrome, laid
+    /// out by it.
     private(set) lazy var commentSurfaces = SnapChromeCommentSurfaces(host: self)
     var commentTicker: SnapCommentTickerView { commentSurfaces.commentTicker }
     var subtitleView: SnapSubtitleView { commentSurfaces.subtitleView }
-    private var commentEmptyState: SnapCommentEmptyStateView { commentSurfaces.commentEmptyState }
     /// Which page of a COLLECTION the media is showing. Hidden for every post
     /// that has one piece of media, which is most of them.
     /// The page strip, at the bottom of the column and the full width of it.
@@ -141,10 +140,6 @@ final class SnapChromeView: UIView {
     /// on every format. (Two seats until #2252 — xl over a page strip, the
     /// cover's line without one, the owner 2026-10-16, #1716, #1726.)
     private var captionOnCoverLine: NSLayoutConstraint?
-    /// The classic media page's two-line floor (#2252): the label is never
-    /// shorter than two caption lines, whatever it holds. Off on a text page,
-    /// and where the author's row carries the date (#3157, `SnapMediaBlock`).
-    private(set) var captionBlockFloor: NSLayoutConstraint?
     /// Top margins beyond this are transition churn (safe-area insets
     /// re-propagating into a cell mid-flight), not a settled state — a real
     /// settled top (status bar + transparent nav bar) stays well under it
@@ -155,13 +150,12 @@ final class SnapChromeView: UIView {
     /// consumed by the cell's tap arbitration: the shortcut rail and its
     /// "+" anchor (rail territory in both engagement states — the pager's
     /// swipe veto already treats it so), plus every comments surface (the
-    /// empty-state pill, the subtitle zone, the ticker band — the
-    /// engagement's entry points; hidden views receive no touches, so each
-    /// claims taps only while shown).
+    /// stream, the ticker band — the engagement's entry points; hidden
+    /// views receive no touches, so each claims taps only while shown).
     var interactionRoots: [UIView] {
         // The wheel's capsule (#1872): the wheel lets its touches through to it.
-        [shortcutRail, shortcutRail.capsule.glass, boostButton, commentEmptyState, subtitleView, commentTicker,
-         soundBubble, captionLabel] + actionColumn.layoutInteractionRoots + standingRoots
+        [shortcutRail, shortcutRail.capsule.glass, boostButton, subtitleView, commentTicker,
+         soundBubble, captionLabel] + actionColumn.mediaInteractionRoots + standingRoots
     }
 
     @objc private func captionTapped() {
@@ -171,8 +165,8 @@ final class SnapChromeView: UIView {
     /// A tap on the caption — for tests.
     func debugTapCaption() { captionTapped() }
 
-    /// A comments surface was tapped (empty-state pill, subtitle zone, or
-    /// ticker band — one fan-in, one path) — the cell forwards this as a
+    /// A comments surface was tapped (the stream or the ticker band — one
+    /// fan-in, one path) — the cell forwards this as a
     /// comments-engagement request with its post identity attached.
     var onCommentsTapped: (() -> Void)?
     /// The band has shown most of its reactions (#2005).
@@ -191,13 +185,9 @@ final class SnapChromeView: UIView {
 
     private var representedID: PostID?
 
-    /// THE STREAM UNDER THE BAND (the owner, 2026-10-16; the experiment
-    /// `-snap-stream-under-band` of #1244, kept): the streaming comments
-    /// (`subtitleView`) sit on the caption, one md above its floor, and the
-    /// danmaku band rides one md above them, to the screen's edge, or short
-    /// of the rail where it shows (#3089). The engagement corner (the like pill,
-    /// the rail, the sound bubble) hangs off `bandSeat` — the slot one md
-    /// above the caption floor, the band's height — not off the band.
+    /// The engagement corner (the like pill, the rail, the sound bubble) hangs
+    /// off this — the slot one md above the caption floor, the band's height —
+    /// not off the band, which follows the caption.
     private let bandSeat = UILayoutGuide()
 
     override init(frame: CGRect) {
@@ -227,10 +217,7 @@ final class SnapChromeView: UIView {
         // the same beat.
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitDisplayScale.self]) { (self: SnapChromeView, _) in
             self.captionFloorHeightConstraint?.constant = SnapChromeGeometry.captionFloorHeight
-            // The two-line block and the strip's place follow the font too
-            // (#2252): two lines at every size, the line still centred under
-            // the letters.
-            self.captionBlockFloor?.constant = self.captionBlockHeight
+            // The strip's place follows the font too (#2252).
             self.applyPageBarPlacement()
             self.renderCaption()
         }
@@ -324,20 +311,13 @@ final class SnapChromeView: UIView {
         // caption's bottom on the sound cover's line — the column's bottom —
         // whatever the post: a single photo, a carousel, a clip. The strip
         // lies in the gap below (`pageBarCenterOffset`) and reserves nothing.
-        // The classic layout's: the default one's caption stands over the
-        // author's row (#3157, `SnapMediaBlock`).
+        // On a laid-out media page the caption stands over the author's row
+        // instead (#3157, `SnapMediaBlock`).
         let captionOnCover = captionLabel.bottomAnchor.constraint(
             equalTo: layoutMarginsGuide.bottomAnchor, constant: -SnapActionColumn.inputRestingGap
         )
         captionOnCoverLine = captionOnCover
         captionOnCover.isActive = true
-        // ⚠️ AND ALWAYS TWO LINES TALL there (#2252): the composition puts
-        // the date on line two whatever the caption (`composedCaption`), and
-        // this floor holds the box when there is nothing to compose, so the
-        // stream and the danmaku over it never move between posts.
-        // A floor, not an equality: the label's own height for two lines is
-        // pixel-rounded, and a box a hair shorter would drop its second line.
-        captionBlockFloor = captionLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: captionBlockHeight)
 
         // The caption FLOOR: a zero-content region co-located with the
         // caption label (same bottom, same horizontal margins) but with a
@@ -370,15 +350,8 @@ final class SnapChromeView: UIView {
         // flight replica's geometry identical whether or not comments exist.
         // (Constrained after the caption — its bottom hangs off the caption's
         // top.)
-        // The band's trailing edge is the "+" square's OUTER threshold, not
-        // the screen's: bubbles spawn just past it and the band clips there,
-        // so every comment is born hidden under the frosted square and
-        // slides out of its seam — the square reads as the stream's source.
-        // (Leading stays full-bleed; exits keep using the screen's edge.)
-        // The half-point tuck: band and glass edges pixel-round
-        // independently, and a coincident clip line can land 1/3pt proud
-        // of the glass — tucking the band's trailing strictly inside the
-        // square kills the sliver at every pixel alignment.
+        // Edge to edge (#3089): bubbles spawn just past the screen's trailing
+        // edge and leave past the other.
         // HEIGHT AUTHORITY: the band's intrinsic height (type metrics,
         // fixed at init) is the master for the whole corner — the "+"
         // anchor's edges pin to it, the rail's width and reserved strip
@@ -392,6 +365,7 @@ final class SnapChromeView: UIView {
         commentTicker.setContentCompressionResistancePriority(.required, for: .vertical)
         commentTicker.constrain(in: self) { parent in
             commentTicker.leadingAnchor.constraint(equalTo: leadingAnchor)
+            commentTicker.trailingAnchor.constraint(equalTo: trailingAnchor)
         }
         // The band's seat: md, not sm — the band and the caption are separate
         // CONTAINERS in the bottom stack, and inter-container seams breathe
@@ -503,9 +477,7 @@ final class SnapChromeView: UIView {
             // a text page's station keeps the same frame.
             boostStationBottomConstraint(margins: parent.layoutMarginsGuide)
         }
-        // The subtitle zone extends the same one-directional chain one link
-        // up (caption ← band ← subtitles): nothing constrains back onto it,
-        // so cue presence/absence can never move the stack below. The slot
+        // The stream's slot
         // spans from the caption's leading edge to the shortcut rail — the
         // zone no longer runs the full width; the trailing column is the
         // rail's. The view left-aligns its row inside the slot, so the
@@ -516,31 +488,10 @@ final class SnapChromeView: UIView {
             subtitleView.leadingAnchor.constraint(equalTo: parent.layoutMarginsGuide.leadingAnchor, constant: Spacing.lg)
             subtitleView.trailingAnchor.constraint(equalTo: railSeat.leadingAnchor, constant: -Spacing.md)
         }
-        // The zone holds the band's seat, one md above the caption floor —
-        // the slot the empty state occupies too, so every comment
-        // surface starts at one position. The band stands on the zone, md
-        // above it; its trailing end follows the rail (`setBandMeetsRail`).
-        // On the caption, two lines tall on the classic layout (#2252).
-        // The seats themselves, and the scrim's top, are the surfaces' (#2759).
+        // Over the post's block, the one surface a page shows; the seats
+        // themselves, and the scrim's top, are the surfaces' (#2759).
         commentSurfaces.installSeats(caption: captionLabel, scrim: scrimView)
-        commentSurfaces.installBandEnds(railSeat: railSeat, in: self)
 
-        // The comments empty state sits in the BAND's slot (bottom on the
-        // caption's top, leading on the caption's text axis — where a
-        // zero-comment page's blank zone actually is), not the subtitle
-        // zone's: with no comments there is no band, and the row hugging
-        // the caption reads as the comment container's own placeholder
-        // rather than a stray cue. Another overlay on the one-directional
-        // chain: it constrains onto the caption, nothing constrains onto
-        // it, so its presence can never move the stack.
-        commentEmptyState.constrain(in: self) { parent in
-            commentEmptyState.leadingAnchor.constraint(equalTo: parent.layoutMarginsGuide.leadingAnchor, constant: Spacing.lg)
-            commentEmptyState.trailingAnchor.constraint(lessThanOrEqualTo: parent.layoutMarginsGuide.trailingAnchor, constant: -Spacing.lg)
-        }
-        // md: it stands in the band's seat, so it keeps the band's harmonized
-        // seam against the caption.
-        commentEmptyState.bottomAnchor.constraint(equalTo: captionLabel.topAnchor, constant: -Spacing.md).isActive = true
-        commentEmptyState.onTap = { [weak self] in self?.onCommentsTapped?() }
         subtitleView.onTap = { [weak self] in self?.onCommentsTapped?() }
         commentTicker.onTap = { [weak self] in self?.onCommentsTapped?() }
         commentTicker.onRunningLow = { [weak self] in self?.onReactionsRunningLow?() }
@@ -640,9 +591,7 @@ final class SnapChromeView: UIView {
     func setSoundShowsReturn(_ shows: Bool, down: Bool = false, animated: Bool = true) {
         actionColumn.setSoundShowsReturn(shows, down: down, animated: animated)
     }
-    func setSlotSharesPost(_ shares: Bool, holdArmsShare: Bool = false) {
-        actionColumn.setSlotSharesPost(shares, holdArmsShare: holdArmsShare)
-    }
+    func setSlotSharesPost(_ shares: Bool) { actionColumn.setSlotSharesPost(shares) }
 
     private func railBottomConstraint() -> NSLayoutConstraint {
         let constraint = railSeat.bottomAnchor.constraint(equalTo: bandSeat.bottomAnchor)
@@ -728,7 +677,7 @@ final class SnapChromeView: UIView {
         if shortcutRail.center != centre { shortcutRail.center = centre }
         shortcutRail.bottomReservedInset = bandSeat.layoutFrame.height
 
-        // The caption's two-line/timestamp composition is width-dependent —
+        // The caption's cut to two lines is width-dependent —
         // re-resolve it once the label has a (new) real width. Guarded on the
         // width so the re-render (which invalidates layout) converges in one
         // extra pass instead of looping.
@@ -831,14 +780,6 @@ final class SnapChromeView: UIView {
         if changed { setNeedsLayout() }
     }
 
-    /// The caption block's height on a classic media page (#2252): two
-    /// lines, rounded up to this screen's pixels, as the label takes for
-    /// them, so the floor never stretches a real two-line block.
-    var captionBlockHeight: CGFloat {
-        let scale: CGFloat = traitCollection.displayScale > 0 ? traitCollection.displayScale : 3
-        return SnapChromeGeometry.captionBlockHeight(scale: scale)
-    }
-
     /// Tracks the settled top margin into the rail's cell-relative top.
     /// Mid-flight safe-area churn (which can push the margin far past any
     /// real nav-bar clearance) is rejected, so the rail's frame — and with
@@ -865,17 +806,11 @@ final class SnapChromeView: UIView {
         representedID = model.id
 
         // Text-only posts drop the MEDIA comment surfaces — the danmaku
-        // ticker, the subtitle zone, the empty-state floor, the scrim over
-        // the (absent) media — since those overlay a full-bleed image the
+        // ticker, the stream, the scrim over the (absent) media — since those overlay a full-bleed image the
         // page doesn't have. The reactions RAIL is still format-agnostic
         // chrome (seeded on every post type below); the "+" that rides it
         // is not — see its assignment.
         hasMedia = model.mediaURL != nil
-        // ⚠️ THE CAPTION'S GEOMETRY AT CONFIGURE, never at a page count
-        // (#1724: the flight replica of a single picture never gets one, and
-        // the caption jumped at the landing): the two-line floor (#2252) is
-        // `applyCaptionVisibility`'s, below.
-        captionBlockFloor?.constant = captionBlockHeight
         // Each page's declared shape, for the scrub card (#1724).
         mediaStrip.pageAspects = model.mediaPages.enumerated().map { index, page in
             CGFloat(index == 0 ? (model.headAspectRatio ?? page.aspectRatio) : page.aspectRatio)
@@ -888,25 +823,15 @@ final class SnapChromeView: UIView {
         }
         actionColumn.applyColumnStyle()
         scrimView.isHidden = !hasMedia
-        // Set the timestamp before the caption so the caption's didSet
-        // composes with both already in hand.
-        timestampText = hasMedia ? model.timestampText : nil
-        // A classic media post with no caption still draws its date, alone on
-        // line two (#2252): the caption is then empty, not absent.
-        caption = hasMedia ? (model.caption ?? "") : nil
+        caption = hasMedia ? model.caption : nil
         applyCaptionVisibility()
         actionColumn.configure(with: model)
         if !hasMedia {
             commentTicker.setComments([])
             subtitleView.setCues([])
-            commentEmptyState.setVisible(false)
         }
-        // The band's space, from what the card already knows (charter P9):
-        // a count above zero reserves it, an unknown count reserves it too
-        // (a collapse on "none" is rarer than a jump on "some"), zero does
-        // not. The bubbles fade into it when the streams land.
-        let knownComments = model.cardMetrics?.comments
-        commentTicker.setReservesBand(hasMedia && (knownComments ?? 1) > 0 && !commentSurfaces.onePerPage)
+        // The band's room comes with its comments (`SnapChromeCommentSurfaces`).
+        commentTicker.setReservesBand(false)
         // The reactions rail is seeded for EVERY post — the shared action
         // column. Static chrome, so it loads here (not via
         // `updateCommentStreams`) and the flight replica shows it too; the
@@ -935,27 +860,17 @@ final class SnapChromeView: UIView {
         didSet { renderCaption() }
     }
 
-    /// The post's age ("7 weeks"), composed onto the classic layout's
-    /// caption (see `composedCaption`; the default one's is the author line's,
-    /// #3157). Kept raw so Dynamic Type and width changes can re-resolve it.
-    private var timestampText: String? {
-        didSet { renderCaption() }
-    }
-
     /// The label width the current caption rendering was composed for. The
-    /// two-line + timestamp layout is WIDTH-dependent (line counts and the
+    /// two-line cut is WIDTH-dependent (line counts and the
     /// truncation point both move with it), so `layoutSubviews` re-renders
     /// whenever the label's width changes — rotation, iPad, or the flight
     /// replica's first real layout — and skips when it hasn't.
     private var lastRenderedCaptionWidth: CGFloat = 0
 
     /// Hidden with nothing to draw: on a text page, and on a media page with
-    /// no caption — unless its date stands on line two (the classic layout,
-    /// #2252), which the two-line floor then holds.
-    func applyCaptionVisibility() {
-        let date = actionColumn.actionsOnAuthorLine ? "" : timestampText ?? ""
-        captionLabel.isHidden = caption == nil || (caption?.isEmpty == true && date.isEmpty)
-        captionBlockFloor?.isActive = hasMedia && !actionColumn.actionsOnAuthorLine
+    /// no caption.
+    private func applyCaptionVisibility() {
+        captionLabel.isHidden = caption?.isEmpty ?? true
     }
 
     /// Whether the represented post carries media. Text-only posts show an
@@ -968,11 +883,7 @@ final class SnapChromeView: UIView {
     func renderCaption() {
         lastRenderedCaptionWidth = captionLabel.bounds.width
         let width = captionLabel.bounds.width
-        captionLabel.attributedText = caption.map {
-            actionColumn.actionsOnAuthorLine
-                ? SnapCaptionComposer.mediaPageCaption($0, width: width)
-                : SnapCaptionComposer.composedCaption($0, timestamp: timestampText, width: width)
-        }
+        captionLabel.attributedText = caption.map { SnapCaptionComposer.mediaPageCaption($0, width: width) }
     }
 
     /// See `SnapChromeCommentSurfaces.updateCommentStreams` (live cells only).
@@ -1021,7 +932,7 @@ final class SnapChromeView: UIView {
         // The column fades as one glass (#1872): its bubbles' glass would
         // stay behind the buttons' faded faces. The author's row stands where
         // the card and the filmstrip come up (#3157).
-        [captionLabel, commentTicker, subtitleView, commentEmptyState, shortcutRail, glassColumn]
+        [captionLabel, commentTicker, subtitleView, shortcutRail, glassColumn]
             + (actionColumn.actionsOnAuthorLine ? [actionColumn.authorLine] : [])
     }
 
@@ -1056,33 +967,17 @@ final class SnapChromeView: UIView {
     /// hidden), 1 = fully resting (all of them back). The interactive
     /// pull-down dismissal drives this continuously, so the ticker and the
     /// caption return under the finger instead of appearing at the end.
-    /// The last progress seen, kept ONLY to spot the return to rest — the
-    /// empty state's reading beat restarts on it. It used to double as the
-    /// alpha the pill settled at; that coupling is gone with the container
-    /// fade, but the EDGE it detected is still needed.
-    private var lastEngagedProgress: CGFloat = 1
-
     func setCommentsEngagedProgress(_ progress: CGFloat) {
-        // ONE LAYER, not seven — and under Core Animation that is one
-        // animation object instead of seven.
+        // ONE LAYER, not one per surface — and under Core Animation that is
+        // one animation object.
         //
         // Every view this chrome owns fades together on the same curve: the
-        // scrim, the caption, the band, the subtitle zone, the empty-state
-        // floor, the rail and its "+". Fading each was seven properties
-        // describing one intention. Equivalent by construction, not by luck —
+        // scrim, the caption, the band, the stream, the rail and its "+". Equivalent by construction, not by luck —
         // this view holds nothing that stays visible while engaged, so a
         // container fade cannot catch a member by mistake. Hit-testing agrees:
         // below 0.01 UIKit skips the whole chrome, where before it skipped
         // each surface, and the engaged state wants exactly that.
         let resolved = min(max(0, progress), 1)
-        // Landing back ON 1 from anywhere below it is the RETURN to the
-        // resting page — the one seam both dismissal paths share. The empty
-        // state reads its words out again from full strength, because closing
-        // the comments is the moment a viewer has most recently asked about
-        // them. Guarded on the TRANSITION, so a pull that springs back part
-        // way without ever reaching 1 re-arms nothing.
-        let returnedToRest = resolved >= 1 && lastEngagedProgress < 1
-        lastEngagedProgress = resolved
         alpha = resolved
         // The wheel fades with the chrome.
         railLayer.alpha = resolved
@@ -1091,7 +986,6 @@ final class SnapChromeView: UIView {
         actionColumn.engagementColumnShare = 1 - resolved
         actionColumn.applyColumnGlide()
         shortcutRail.capsule.layout()
-        if returnedToRest { commentEmptyState.restartLabelDwell() }
     }
 
     // MARK: - The action column (#695)
@@ -1130,7 +1024,6 @@ final class SnapChromeView: UIView {
         // post's chrome invisible.
         alpha = 1
         railLayer.alpha = 1
-        lastEngagedProgress = 1
         // The column back on its resting seat (#2326).
         actionColumn.engagementColumnShare = 0
         actionColumn.sheetColumnShare = 0
@@ -1145,13 +1038,6 @@ final class SnapChromeView: UIView {
         commentSurfaces.reset()
         actionColumn.reset()
         subtitleView.reset()
-        // Both, and in this order: `setActive(false)` clears the visibility
-        // seam the scaffold arrived with (the cell's streaming flag is not
-        // guaranteed to have been lowered), so the NEXT zero-comment post
-        // starts its label's reading dwell when it is actually looked at
-        // rather than the instant its stream lands.
-        commentEmptyState.setActive(false)
-        commentEmptyState.setVisible(false)
         shortcutRail.reset()
     }
 

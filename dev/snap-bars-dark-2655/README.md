@@ -37,6 +37,9 @@ glass container, right after the override. With it the trace reads
 
 ## Evidence
 
+The `*-classic-*` captures show the classic layout, which went with #2946, its
+flag `-snap-layout-classic` with it.
+
 | File | Path | Arguments |
 |---|---|---|
 | `before-map-classic-top.jpg` | map → post, classic: light `[🔔]` and an empty light platter for ~16 frames, then ‹ and 248 morph in from light | `-select-tab 0 -maps-open-post post-new-01 -snap-layout-classic` |

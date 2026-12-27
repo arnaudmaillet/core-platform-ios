@@ -6,9 +6,9 @@ import UIKit
 @testable import PostSurfaces
 @testable import ThreadKit
 
-/// The like pill (#669, the layout since #680): the lower bubble sits on the
-/// composer's field line and the like button is a vertical pill above it —
-/// in both layouts, on the same window frames.
+/// A text page's like pill (#669, the layout since #680): the lower bubble
+/// sits on the composer's field line and the like button is a vertical pill
+/// above it — the page's and the composer's on the same window frames.
 @MainActor
 struct SnapLikePillLayoutTests {
     private typealias Layout = SnapActionColumnLayoutTests
@@ -18,11 +18,11 @@ struct SnapLikePillLayoutTests {
             && abs(a.width - b.width) < 0.01 && abs(a.height - b.height) < 0.01
     }
 
-    private static func model(likes: Int64 = 1_203, media: Bool = true) -> FeedItemDisplayModel {
+    private static func model(likes: Int64 = 1_203) -> FeedItemDisplayModel {
         FeedItemDisplayModel(
             id: PostID("post-1"), authorID: ProfileID("profile-1"), authorName: "Ana",
             metaText: "@ana", avatarURL: nil, caption: "A caption",
-            mediaURL: media ? URL(string: "mock://media/1") : nil, mediaKind: .image,
+            mediaURL: nil, mediaKind: .image,
             thumbnailURL: nil, audioText: nil, likeCount: likes
         )
     }
@@ -35,47 +35,31 @@ struct SnapLikePillLayoutTests {
         return chrome
     }
 
-    /// Engaged (#2326: where the composer meets it), the sound bubble's
-    /// bottom is `glassGap` above the toolbar's glass; the like pill runs
+    /// The sound bubble's bottom is `glassGap` above the toolbar's glass, the
+    /// same width on the same edge as the like pill above it, which runs
     /// from the band's top down to `gap` above it, taller than wide.
     @Test func theSoundSitsOnTheFieldLineAndTheLikeIsAPill() {
-        let column = Layout.mediaColumn()
+        let column = Layout.textColumn()
         #expect(abs(column.sound.maxY - (Layout.toolbarGlassTop - SnapActionColumn.glassGap - SnapActionColumn.bottomBreath)) < 0.5,
                 "the sound ends at \(column.sound.maxY), not glassGap above the glass at \(Layout.toolbarGlassTop)")
         #expect(abs(column.like.maxY - (column.sound.minY - SnapActionColumn.gap)) < 0.5)
-        #expect(column.like.width == column.sound.width)
+        #expect(column.like.width == column.sound.width && column.like.maxX == column.sound.maxX)
         #expect(column.like.height > column.like.width)
         #expect(abs(column.like.height - SnapActionColumn.likePillHeight) < 0.5)
     }
 
-    /// The comments layout's stake pill and rail slot stand on the media
-    /// layout's frames — the crossfade contract.
+    /// The composer's stake pill and rail slot stand on the page's frames.
     @Test func theComposerStandsOnThePillExactly() throws {
-        let media = Layout.mediaColumn()
+        let page = Layout.textColumn()
         let (controller, window) = Layout.engagedPanel()
         let composer = try Layout.composerColumn(in: controller.view, space: window)
         let stake = try #require(composer.stake)
         // Equal to the float: the pill's height is a sum of font-derived terms
         // the two sides add in a different order.
-        #expect(Self.same(stake, media.like), "stake \(stake) vs pill \(media.like)")
-        #expect(Self.same(composer.rail, media.sound), "rail \(composer.rail) vs sound \(media.sound)")
+        #expect(Self.same(stake, page.like), "stake \(stake) vs pill \(page.like)")
+        #expect(Self.same(composer.rail, page.sound), "rail \(composer.rail) vs sound \(page.sound)")
         // The rail slot is level with the input row.
         #expect(abs(composer.rail.maxY - composer.field.maxY) < 0.5)
-    }
-
-    /// A text page has no sound bubble on the page; the pill keeps its
-    /// media-page size — and, the comments open, its frame: at rest a media
-    /// page's column stands its lift higher, on the caption's line (#2326).
-    @Test func thePillIsTheSameSizeOnATextPage() {
-        let media = Self.chrome(Self.model())
-        let text = Self.chrome(Self.model(media: false))
-        let pill = media.debugFrame(of: media.debugBoostButton)
-        let textPill = text.debugFrame(of: text.debugBoostButton)
-        #expect(pill.size == textPill.size)
-        #expect(abs(textPill.minY - pill.minY - media.debugColumnLineLift) < 0.5, "the media pill is not its lift higher")
-        media.setCommentsEngaged(true)
-        text.setCommentsEngaged(true)
-        #expect(Layout.same(media.debugFrame(of: media.debugBoostButton), text.debugFrame(of: text.debugBoostButton)))
     }
 
     /// ⚠️ EVEN GAPS (#680): top → heart, heart → count, count → bottom —
@@ -107,7 +91,7 @@ struct SnapLikePillLayoutTests {
     }
 
     /// ⚠️ THE LIKE PILL IS ALWAYS THERE (#1713, the owner): no post hides
-    /// its likes — the heart and its count show on every page.
+    /// its likes — the heart and its count show on every text page.
     @Test func theLikePillIsAlwaysThere() {
         let chrome = Self.chrome(Self.model())
         #expect(!chrome.debugBoostButton.isHidden, "a post lost its like button")

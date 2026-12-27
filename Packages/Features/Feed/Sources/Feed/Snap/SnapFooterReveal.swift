@@ -36,8 +36,8 @@ enum SnapFooterReveal {
         return t * t * (3 - 2 * t)
     }
 
-    /// The foot at the list's `progress`, on `chrome`'s page (the default layout's
-    /// media pages only: no footer, nothing to do).
+    /// The foot at the list's `progress`, on `chrome`'s page (a
+    /// media page only: no footer, nothing to do).
     static func apply(_ progress: CGFloat, to chrome: SnapChromeView) {
         guard let footer = SnapPageFooter.installed(in: chrome), !footer.isHidden else { return }
         let from = footer.revealProgress

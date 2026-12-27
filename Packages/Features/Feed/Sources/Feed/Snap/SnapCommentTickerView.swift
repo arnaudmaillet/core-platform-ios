@@ -216,27 +216,6 @@ final class SnapCommentTickerView: UIView {
     /// store; a test hands its own.
     var appearanceStore: MediaCommentPreferencesStore = .standard
 
-    /// The band's trailing end DISSOLVES (the owner, 2026-10-15): a
-    /// progressive fade of the content over `trailingFadeLength`, where the
-    /// band stops short of the emote rail. Off (#3089), the band runs to the
-    /// screen's edge and is cut there, square, as it is on the left.
-    var fadesTrailingEdge = false {
-        didSet {
-            guard fadesTrailingEdge != oldValue else { return }
-            layer.mask = fadesTrailingEdge ? trailingFade : nil
-            setNeedsLayout()
-        }
-    }
-    /// How far in from the trailing edge the content starts to fade.
-    static let trailingFadeLength: CGFloat = 40
-    private lazy var trailingFade: CAGradientLayer = {
-        let fade = CAGradientLayer()
-        fade.startPoint = CGPoint(x: 0, y: 0.5)
-        fade.endPoint = CGPoint(x: 1, y: 0.5)
-        fade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-        return fade
-    }()
-
     override init(frame: CGRect) {
         bubbleHeight = Self.laneBubbleHeight
         super.init(frame: frame)
@@ -394,23 +373,10 @@ final class SnapCommentTickerView: UIView {
     /// Whether the band conveys now.
     var debugIsConveying: Bool { mode == .conveying }
 
-    /// The band's trailing end: its corner radius, and the fade mask's
-    /// stops (nil without one).
-    var debugTrailingEnd: (cornerRadius: CGFloat, fadeLocations: [NSNumber]?) {
-        (layer.cornerRadius, (layer.mask as? CAGradientLayer)?.locations)
-    }
     #endif
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if fadesTrailingEdge {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            trailingFade.frame = bounds
-            let start = bounds.width > 0 ? max(0, 1 - Self.trailingFadeLength / bounds.width) : 0
-            trailingFade.locations = [0, NSNumber(value: Double(start)), 1]
-            CATransaction.commit()
-        }
         // Activation can precede first layout (configure → willBecomeActive
         // before the cell is sized); spawning needs a real width. A width
         // that changes mid-stream needs nothing: every spawn reads the band's
@@ -595,7 +561,7 @@ final class SnapCommentTickerView: UIView {
     ) -> Bubble {
         let view = dequeueBubble()
         view.configure(
-            text: item.text, face: .person(monogram: item.monogram, url: item.avatarURL), pipeline: imagePipeline,
+            text: item.text, monogram: item.monogram, avatarURL: item.avatarURL, pipeline: imagePipeline,
             outline: textOutline
         )
         view.alpha = Self.bubbleOpacity

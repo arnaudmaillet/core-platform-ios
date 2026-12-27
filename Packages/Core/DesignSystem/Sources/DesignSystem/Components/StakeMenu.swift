@@ -5,7 +5,7 @@ import UIKit
 /// same spend can never offer different things.
 ///
 /// No entry on the post pages' ♥ since #3076 (their long press is free);
-/// the lists' like chips, the "…" menus and the classic pill still raise it.
+/// the lists' like chips, the "…" menus and the column's pill still raise it.
 ///
 /// Built from plain numbers rather than from the wallet: DesignSystem sits
 /// below the store, and the hosts that own one (Feed, Profile) push its

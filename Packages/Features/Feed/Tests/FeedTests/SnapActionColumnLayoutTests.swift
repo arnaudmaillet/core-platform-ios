@@ -59,25 +59,30 @@ struct SnapActionColumnLayoutTests {
         return chrome
     }
 
-    /// The media layout's two bubbles, in screen coordinates: the like pill
-    /// and the sound bubble (laid out on its station, shown or not).
+    /// A text page's two bubbles, in screen coordinates: the like pill and the
+    /// sound bubble.
     ///
     /// Read in the chrome's space: the buttons are the glass column's items
-    /// (#1872), each in its bubble's glass. Every media post wears a sound
-    /// face (greyed when it has none), which stands the sound in the column.
+    /// (#1872), each in its bubble's glass.
+    static func textColumn(insets: UIEdgeInsets = insets) -> (like: CGRect, sound: CGRect) {
+        let chrome = chrome(insets: insets, mediaURL: nil)
+        chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
+        chrome.layoutIfNeeded()
+        return (chrome.debugFrame(of: chrome.debugBoostButton), chrome.debugFrame(of: chrome.debugSoundBubble))
+    }
+
+    /// A media page's sound bubble, in screen coordinates, the comments open.
     ///
-    /// ⚠️ ENGAGED BY DEFAULT (#2326): at rest a media page's column stands on
-    /// the caption's line, `columnLineLift` higher; it glides down to the
+    /// ⚠️ ENGAGED (#2326): at rest a media page's column stands on the
+    /// caption's line, `columnLineLift` higher; it glides down to the
     /// composer's line as the comments open, and THAT is where the composer's
-    /// stake and rail meet it. `engaged: false` reads it at rest.
-    static func mediaColumn(insets: UIEdgeInsets = insets, engaged: Bool = true) -> (like: CGRect, sound: CGRect) {
+    /// rail meets it.
+    static func mediaSound(insets: UIEdgeInsets = insets) -> CGRect {
         let chrome = chrome(insets: insets)
         chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
         chrome.layoutIfNeeded()
-        if engaged { chrome.setCommentsEngaged(true) }
-        let like = chrome.debugBoostButton
-        let sound = chrome.debugSoundBubble
-        return (like.convert(like.bounds, to: chrome), sound.convert(sound.bounds, to: chrome))
+        chrome.setCommentsEngaged(true)
+        return chrome.debugFrame(of: chrome.debugSoundBubble)
     }
 
     /// Equal to the float: the pill's height is a sum of font-derived terms
@@ -249,21 +254,16 @@ struct SnapActionColumnLayoutTests {
 
     // MARK: - The media layout
 
-    /// The sound bubble stands one md under the like pill, the pill's width,
-    /// and the caption and the page strip stop md short of it.
-    @Test func theSoundBubbleStandsUnderTheLikePillBesideTheCaption() {
+    /// The sound bubble stands beside the caption, which stops md short of it.
+    @Test func theSoundBubbleStandsBesideTheCaption() {
         let chrome = Self.chrome()
         chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
         chrome.layoutIfNeeded()
-        let like = chrome.debugFrame(of: chrome.debugBoostButton)
         let sound = chrome.debugFrame(of: chrome.debugSoundBubble)
 
         #expect(chrome.debugSoundBubble.isHidden == false)
         #expect(chrome.debugSoundBubble.accessibilityLabel == "Sound")
         #expect(abs(sound.width - SnapActionColumn.bubbleSize) < 0.5)
-        #expect(sound.width == like.width)
-        #expect(sound.maxX == like.maxX)
-        #expect(abs(sound.minY - (like.maxY + SnapActionColumn.gap)) < 0.5)
         #expect(chrome.debugCaptionFrame.maxX <= sound.minX - Spacing.md + 0.5)
         // The strip runs on under the cover to the column's edge (#2291).
         #expect(abs(chrome.debugPageBarFrame.maxX - sound.maxX) < 0.5)
@@ -341,16 +341,17 @@ struct SnapActionColumnLayoutTests {
     /// bubble's, in screen coordinates. The field rests on the toolbar below
     /// them, level with the slot, and the composer's own bubble (#2308)
     /// stands between the field and the slot, on their line.
-    @Test func theComposerBubblesStandExactlyOnTheMediaLayoutsBubbles() throws {
-        let media = Self.mediaColumn()
+    @Test func theComposerBubblesStandExactlyOnThePagesBubbles() throws {
+        let page = Self.textColumn()
         let (controller, window) = Self.engagedPanel()
         controller.setRailSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
         controller.view.layoutIfNeeded()
         let composer = try Self.composerColumn(in: controller.view, space: window)
 
         let stake = try #require(composer.stake)
-        #expect(Self.same(stake, media.like), "stake \(stake) vs like \(media.like)")
-        #expect(Self.same(composer.rail, media.sound), "rail \(composer.rail) vs sound \(media.sound)")
+        #expect(Self.same(stake, page.like), "stake \(stake) vs like \(page.like)")
+        #expect(Self.same(composer.rail, page.sound), "rail \(composer.rail) vs sound \(page.sound)")
+        #expect(Self.same(composer.rail, Self.mediaSound()), "rail \(composer.rail) is off a media page's sound")
         #expect(composer.bar.debugRailSymbol == CommentsInputBar.soundRailSymbol)
         let bubble = composer.bar.debugRowActionButton.convert(composer.bar.debugRowActionButton.bounds, to: window)
         #expect(!composer.bar.debugShowsSend)
@@ -748,11 +749,11 @@ struct SnapActionColumnLayoutTests {
     }
 
     /// ⚠️ THE CONTRACT, KEYBOARD UP. On the engaged panel the column's
-    /// bubbles stand on the media layout's like pill and sound bubble with a
+    /// bubbles stand on the page's like pill and sound bubble with a
     /// keyboard up exactly as at rest — equal frames, in window coordinates —
     /// while the row rides `sm` above the keyboard at full width.
-    @Test func theColumnHoldsTheMediaLayoutsBubblesWithTheKeyboardUp() throws {
-        let media = Self.mediaColumn()
+    @Test func theColumnHoldsThePagesBubblesWithTheKeyboardUp() throws {
+        let page = Self.textColumn()
         let (controller, window) = Self.engagedPanel()
         controller.setRailSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
         controller.view.layoutIfNeeded()
@@ -765,8 +766,8 @@ struct SnapActionColumnLayoutTests {
         keyboard.constant = Self.screen.height - 336
         controller.view.layoutIfNeeded()
         let up = try Self.composerColumn(in: controller.view, space: window)
-        #expect(Self.same(up.stake, media.like), "stake \(String(describing: up.stake)) vs like \(media.like)")
-        #expect(Self.same(up.rail, media.sound), "rail \(up.rail) vs sound \(media.sound)")
+        #expect(Self.same(up.stake, page.like), "stake \(String(describing: up.stake)) vs like \(page.like)")
+        #expect(Self.same(up.rail, page.sound), "rail \(up.rail) vs sound \(page.sound)")
         #expect(up.stake == rest.stake && up.rail == rest.rail)
         #expect(abs(up.field.maxY - (Self.screen.height - 336 - Spacing.sm)) < 0.5)
         // The risen row takes the column's width: the own bubble (#2308)
@@ -798,7 +799,7 @@ struct SnapActionColumnLayoutTests {
         #expect(!controller.debugTrailingItems.contains { $0.identifier?.hasPrefix("snap.comments.day.") == true })
 
         let today = Calendar.current.startOfDay(for: Date())
-        controller.authorBar.setCommentsDay(today)
+        controller.commentsDayBar.setCommentsDay(today)
         let first = try #require(controller.debugTrailingItems.last, "no day in the bar")
         #expect(first.identifier?.hasPrefix("snap.comments.day.") == true)
         // With no wallet and the ✕ at the leading edge since #1192, the day
@@ -811,11 +812,11 @@ struct SnapActionColumnLayoutTests {
         #expect(budget < 390)
 
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
-        controller.authorBar.setCommentsDay(yesterday)
+        controller.commentsDayBar.setCommentsDay(yesterday)
         let second = try #require(controller.debugTrailingItems.last)
         #expect(second !== first && second.identifier != first.identifier, "the day was retitled in place: no morph")
 
-        controller.authorBar.setCommentsDay(nil)
+        controller.commentsDayBar.setCommentsDay(nil)
         #expect(!controller.debugTrailingItems.contains { $0.identifier?.hasPrefix("snap.comments.day.") == true })
     }
 

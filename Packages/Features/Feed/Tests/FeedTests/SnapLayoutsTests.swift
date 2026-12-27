@@ -2,7 +2,6 @@ import CoreModels
 import CoreStorage
 import DesignSystem
 import EmoteKit
-import LaunchArguments
 import MediaCore
 import MediaCoreFixtures
 import PostGrid
@@ -13,9 +12,7 @@ import UIKit
 @testable import PostSurfaces
 @testable import ThreadKit
 
-/// **#2651's layout of the full-screen media page, the default** (the owner
-/// validated it on the device, 2026-12-02); the classic screen stays behind
-/// `-snap-layout-classic`.
+/// **The layout of the full-screen media page (#2651).**
 ///
 /// ```
 ///   TOP     [‹] alone
@@ -26,9 +23,7 @@ import UIKit
 ///
 /// No balance in the bars, no emote wheel,
 /// one comment surface above the author line (#2759), no like pill (the ❤️
-/// is the like). A text page,
-/// and the classic layout, keep everything as it was (the other suites hold
-/// them).
+/// is the like). A text page has its own column (the other suites hold it).
 @MainActor
 struct SnapLayoutsTests {
     static let frame = CGRect(x: 0, y: 0, width: 390, height: 844)
@@ -45,7 +40,7 @@ struct SnapLayoutsTests {
     /// `wholePage`: the picture under the bar, as before #2748 made the
     /// picture area the default (`SnapMediaArea`).
     private static func screen(
-        _ layout: SnapPageLayout? = nil, onScreen: Bool = false, wholePage: Bool = false
+        onScreen: Bool = false, wholePage: Bool = false
     ) -> Screen {
         let graph = LayoutsFollowGraph()
         let feed = SnapFeedViewController(
@@ -59,7 +54,6 @@ struct SnapLayoutsTests {
             savedSounds: SavedSoundStore(scope: StorageScope()),
             viewer: { ProfileID("me") }
         )
-        if let layout { feed.layout = layout }
         if wholePage { feed.mediaAboveBar = false }
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
@@ -120,14 +114,13 @@ struct SnapLayoutsTests {
         (feed.toolbarItems ?? []).compactMap(\.identifier)
     }
 
-    private static func chrome(_ layout: SnapPageLayout, media: Bool = true) -> SnapChromeView {
+    private static func chrome(media: Bool = true) -> SnapChromeView {
         let chrome = SnapChromeView(frame: frame)
         chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
-        chrome.actionColumn.setLayout(layout)
-        chrome.commentSurfaces.setOnePerPage(layout.hasPageFooter, over: nil)
+        chrome.actionColumn.standColumn(forMedia: media)
         chrome.configure(with: model(media: media))
         chrome.setSoundFace(SnapSoundFace(coverURL: nil, isAvailable: true))
-        chrome.setSlotSharesPost(media, holdArmsShare: media)
+        chrome.setSlotSharesPost(media)
         chrome.layoutIfNeeded()
         return chrome
     }
@@ -136,49 +129,10 @@ struct SnapLayoutsTests {
     private static func page(
         _ feed: SnapFeedViewController, _ model: FeedItemDisplayModel = model()
     ) throws -> (SnapChromeView, SnapPageFooterView) {
-        let chrome = Self.chrome(feed.layout, media: model.mediaURL != nil)
+        let chrome = Self.chrome(media: model.mediaURL != nil)
         feed.applyColumnLayout(to: chrome, for: model)
         chrome.layoutIfNeeded()
         return (chrome, try #require(SnapPageFooter.installed(in: chrome)))
-    }
-
-    // MARK: - The default and the classic switch
-
-    /// The layout is the default: no flag asks for it, the classic one is
-    /// the dashboard's only switch, and v2 and the earlier variants are gone.
-    @Test func theLayoutIsTheDefaultAndClassicIsTheOnlySwitch() {
-        let arguments = DebugFlags.all.map(\.argument)
-        #expect(arguments.contains("-snap-layout-classic"))
-        #expect(DebugFlags.all.first { $0.argument == "-snap-layout-classic" }?.title == "Snap: classic layout")
-        for gone in ["-snap-layout-v2", "-snap-layout-1", "-snap-layout-1-emotes"] {
-            #expect(!arguments.contains(gone), "\(gone) is still a flag")
-        }
-        #expect(!DebugFlags.isOn("-snap-layout-classic", arguments: [], defaults: Self.emptyDefaults()))
-        #expect(DebugFlags.isOn("-snap-layout-classic", arguments: ["app", "-snap-layout-classic"],
-                                defaults: Self.emptyDefaults()))
-        #expect(Self.screen().feed.layout == SnapPageLayout.fromFlags())
-        #expect(SnapPageLayout.authorOnTop.hasPageFooter && !SnapPageLayout.classic.hasPageFooter)
-    }
-
-    /// The classic switch gives the screen before #2651: the pill in the
-    /// toolbar, the wheel and the like pill in the column, no footer.
-    @Test func theClassicSwitchGivesTheClassicScreen() throws {
-        let feed = Self.screen(.classic).feed
-        Self.settle(feed, on: [Self.model()])
-        #expect((feed.toolbarItems ?? []).first?.customView is SnapAuthorIdentityView)
-        #expect(!feed.layoutBars.wearsLayout)
-        let chrome = Self.chrome(.classic)
-        feed.applyColumnLayout(to: chrome, for: Self.model())
-        #expect(SnapPageFooter.installed(in: chrome) == nil, "the classic page got the footer")
-        #expect(chrome.debugWheelInstalled)
-        #expect(!chrome.boostButton.isHidden, "the classic page lost its like pill")
-    }
-
-    private static func emptyDefaults() -> UserDefaults {
-        let name = "SnapLayoutsTests.\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: name) ?? .standard
-        store.removePersistentDomain(forName: name)
-        return store
     }
 
     // MARK: - The column
@@ -193,20 +147,19 @@ struct SnapLayoutsTests {
         #expect(chrome.boostButton.isHidden, "the like pill stayed in the column")
         #expect(chrome.actionColumn.saveBubble.isHidden && chrome.actionColumn.shareBubble.isHidden)
         #expect(!chrome.debugWheelInstalled, "the emote wheel is still in the column")
-        let roots = chrome.actionColumn.layoutInteractionRoots
+        let roots = chrome.actionColumn.mediaInteractionRoots
         for view in [chrome.actionColumn.authorLine, footer.actionGroup] as [UIView] {
             #expect(roots.contains(view), "the cell's play/pause takes \(type(of: view))'s taps")
         }
     }
 
-    /// Classic, and a text page under any layout: the column as it was.
-    @Test func theClassicColumnAndATextPagesKeepTheWheel() {
-        let classic = Self.chrome(.classic)
-        #expect(classic.debugWheelInstalled)
-        #expect(classic.actionColumn.shownLayout == .classic)
-        #expect(classic.actionColumn.layoutInteractionRoots.isEmpty)
-        let text = Self.chrome(.authorOnTop, media: false)
-        #expect(text.actionColumn.shownLayout == .classic, "a text page took the layout")
+    /// A text page keeps its own column: the wheel, and none of a media
+    /// page's controls.
+    @Test func aTextPageKeepsTheWheel() {
+        let text = Self.chrome(media: false)
+        #expect(text.debugWheelInstalled)
+        #expect(!text.actionColumn.standsForMedia, "a text page took a media page's column")
+        #expect(text.actionColumn.mediaInteractionRoots.isEmpty)
         #expect(text.actionColumn.saveBubble.isHidden)
     }
 
@@ -355,8 +308,7 @@ struct SnapLayoutsTests {
     }
 
     /// One comment surface above the post's block (#2759, #3157): the band for
-    /// these reactions, seated on the caption; the classic page keeps its band
-    /// (#2339).
+    /// these reactions, seated on the caption.
     @Test func oneCommentSurfaceSitsAboveTheCaption() throws {
         let feed = Self.screen().feed
         let (chrome, footer) = try Self.page(feed, Self.model(comments: 12))
@@ -367,15 +319,12 @@ struct SnapLayoutsTests {
         let block = chrome.captionLabel.isHidden ? chrome.actionColumn.authorLine.frame : chrome.captionLabel.frame
         #expect((0...12).contains(block.minY - chrome.debugCommentTicker.frame.maxY), "the band is not on the block")
         #expect(footer.subviews.isEmpty, "the footer draws something under the toolbar")
-        let classic = Self.chrome(.classic)
-        classic.updateCommentStreams(Self.streams(["so good", "GG"]))
-        #expect(classic.debugCommentTicker.reservesBand, "classic lost its band")
     }
 
     /// The band over a picture that runs under the bar (`wholePage`): from
     /// the strip's top to the bottom, over the scrim, every row composing to
     /// `target`, or to the scrim alone where it is darker, under a caption that
-    /// stands higher (#3157); a text page and the classic page have none. The picture
+    /// stands higher (#3157); a text page has none. The picture
     /// area's solid band, the default since #2748, is `SnapMediaAreaTests`'.
     @Test func mediaPagesSitTheFooterOnAnEvenDarkBand() throws {
         let feed = Self.screen(wholePage: true).feed
@@ -398,15 +347,11 @@ struct SnapLayoutsTests {
         #expect(zip(composites, scrims).allSatisfy { abs($0 - max(SnapBarGround.target, $1)) < 0.001 }, "uneven: \(composites)")
         feed.applyColumnLayout(to: media, for: Self.model(media: false))
         #expect(band.isHidden, "a text page kept the band")
-        let classicFeed = Self.screen(.classic).feed
-        let classic = Self.chrome(.classic)
-        classicFeed.applyColumnLayout(to: classic, for: Self.model())
-        #expect(ground(classic) == nil, "classic got the band")
     }
 
     /// The page strip runs across the screen on these pages, 16 pt from each
-    /// edge as Instagram's (#3012); the classic page and a text page keep it
-    /// inside the content's insets.
+    /// edge as Instagram's (#3012); a text page keeps it inside the content's
+    /// insets.
     @Test func thePageStripStandsSixteenPointsFromEachEdge() throws {
         let feed = Self.screen().feed
         let (chrome, footer) = try Self.page(feed)
@@ -417,8 +362,6 @@ struct SnapLayoutsTests {
         feed.applyColumnLayout(to: chrome, for: Self.model(media: false))
         chrome.layoutIfNeeded()
         #expect(!footer.hasFullWidthStrip, "a text page kept the edge-to-edge strip")
-        let classic = Self.chrome(.classic)
-        #expect(abs(classic.mediaPageBar.frame.minX - classic.captionLabel.frame.minX) < 0.5)
     }
 
     // MARK: - The side list's reveal
@@ -534,7 +477,7 @@ struct SnapLayoutsTests {
     func theAuthorLineOffersFollow(_ relation: FollowRelation) throws {
         let feed = Self.screen().feed
         feed.followStore.setRelation(relation, for: ProfileID("tessa"))
-        let chrome = Self.chrome(.authorOnTop)
+        let chrome = Self.chrome()
         chrome.setActionsOnAuthorLine(true)
         feed.bindAuthorLine(of: chrome, to: Self.model())
         chrome.layoutIfNeeded()
@@ -547,7 +490,7 @@ struct SnapLayoutsTests {
         let caption = chrome.captionLabel.convert(chrome.captionLabel.bounds, to: chrome)
         #expect(caption.maxY <= lineFrame.minY + 0.5, "the caption is not above the line: \(caption) \(lineFrame)")
         #expect(line.avatarView.bounds.width == SnapAuthorLineView.Metrics.faceSide)
-        #expect(chrome.actionColumn.layoutInteractionRoots.contains(line), "the line takes no taps")
+        #expect(chrome.actionColumn.mediaInteractionRoots.contains(line), "the line takes no taps")
         #expect(!line.subviews.contains { $0 is SnapAuthorIdentityView }, "the line wears a pill")
     }
 
@@ -556,7 +499,7 @@ struct SnapLayoutsTests {
     @Test func aRequestedAuthorsLineSaysRequestedAndShowsNoFollow() {
         let feed = Self.screen().feed
         feed.followStore.setRelation(.requested, for: ProfileID("tessa"))
-        let chrome = Self.chrome(.authorOnTop)
+        let chrome = Self.chrome()
         feed.bindAuthorLine(of: chrome, to: Self.model())
         chrome.layoutIfNeeded()
         let line = chrome.actionColumn.authorLine
@@ -569,7 +512,7 @@ struct SnapLayoutsTests {
     @Test func aFollowedAuthorsLineKeepsTheFaceAndTheName() throws {
         let feed = Self.screen().feed
         feed.followStore.setRelation(.notFollowing, for: ProfileID("tessa"))
-        let chrome = Self.chrome(.authorOnTop)
+        let chrome = Self.chrome()
         feed.bindAuthorLine(of: chrome, to: Self.model())
         let line = chrome.actionColumn.authorLine
         #expect(line.face.showsBadge)
@@ -582,29 +525,24 @@ struct SnapLayoutsTests {
         #expect(!line.face.showsBadge, "a Follow on the viewer's own post")
     }
 
-    /// Classic and a text page: no author line.
-    @Test func onlyTheLayoutsMediaPageHasTheAuthorLine() {
-        let feed = Self.screen(.classic).feed
-        let chrome = Self.chrome(.classic)
-        feed.bindAuthorLine(of: chrome, to: Self.model())
-        #expect(!chrome.actionColumn.layoutInteractionRoots.contains { $0 is SnapAuthorLineView })
-        let text = Self.chrome(.authorOnTop, media: false)
-        #expect(!text.actionColumn.layoutInteractionRoots.contains { $0 is SnapAuthorLineView })
-        let page = Self.chrome(.authorOnTop)
+    /// A text page has no author line, and a page reused for one puts its
+    /// line away.
+    @Test func onlyAMediaPageHasTheAuthorLine() {
+        let text = Self.chrome(media: false)
+        #expect(!text.actionColumn.mediaInteractionRoots.contains { $0 is SnapAuthorLineView })
+        let page = Self.chrome()
         let line = page.actionColumn.authorLine
-        page.actionColumn.setLayout(.classic)
-        #expect(line.isHidden, "the line stayed for the classic layout")
+        #expect(!line.isHidden && page.actionColumn.mediaInteractionRoots.contains(line))
+        page.actionColumn.standColumn(forMedia: false)
+        #expect(line.isHidden, "the line stayed for a text page")
     }
 
-    /// Repost leaves the footer for the share sheet, and Unfollow joins it.
+    /// No bar carries Repost: it is the share sheet's, and Unfollow joins it.
     @Test func theShareSheetHoldsRepostAndUnfollow() {
         let feed = Self.screen().feed
         feed.seedProjection([Self.model()])
         feed.followStore.setRelation(.following, for: ProfileID("tessa"))
         #expect(feed.shareSheetActions(for: PostID("p1")).map(\.title) == ["Repost", "Unfollow", "Not interested", "Report"])
-        let classic = Self.screen(.classic).feed
-        classic.seedProjection([Self.model()])
-        #expect(!classic.shareSheetActions(for: PostID("p1")).map(\.title).contains("Repost"), "the classic footer keeps ⇄")
     }
 
     // MARK: - The gallery's counter: a post morphs, a page does not (#2878)
@@ -623,7 +561,7 @@ struct SnapLayoutsTests {
         #expect(counter.text == "1/3")
 
         // A page turned in the carousel: the strip tells it.
-        let page = Self.chrome(feed.layout)
+        let page = Self.chrome()
         page.setMediaPageCount(3, current: 0)
         feed.layoutBars.followGallery(of: page.mediaStrip)
         let runs = feed.layoutBars.debugNavigationRuns.count

@@ -24,7 +24,7 @@ How code is cut into pieces. **More files, each small and with one job, beat one
 
 ## Splitting a large controller: collaborators with a host
 
-A view controller that has grown to thousands of lines is split into **collaborators**, one per responsibility. The Snap feed's split (#2387) set the pattern: `SnapPagerDrive`, `SnapSoundPlayback`, `SnapCommentsCoordinator`, `SnapZoomDestination`, `SnapToolbarComposer`, `SnapAuthorBar`.
+A view controller that has grown to thousands of lines is split into **collaborators**, one per responsibility. The Snap feed's split (#2387) set the pattern: `SnapPagerDrive`, `SnapSoundPlayback`, `SnapCommentsCoordinator`, `SnapZoomDestination`, `SnapToolbarComposer`, `SnapCommentsDayBar`.
 
 - **Each collaborator owns one responsibility** and the state that goes with it. A piece of state has one writer: `SnapToolbarComposer` is the only code that sets `toolbarItems`.
 - **It sees its controller through a narrow protocol**, `<Collaborator>Host`, which lists only what it reads or calls. It never sees the whole controller.

@@ -37,10 +37,6 @@ public enum DebugFlags {
              detail: "A text post's top bar gets a bell that follows its new comments, every post menu a "
                 + "\"Turn on / off notifications\" row, and commenting turns the bell on (#2715)",
              appliesAtLaunch: true),
-        Flag(argument: "-snap-layout-classic", title: "Snap: classic layout",
-             detail: "A media post's full-screen page as it was before #2651: the like pill and the emote wheel in "
-                 + "the column, the danmaku on the page, the author and actions in the toolbar",
-             appliesAtLaunch: false),
         Flag(argument: "-snap-dark-reader", title: "Snap: dark reader",
              detail: "The full-screen reader is dark on every post: a text post on a dark ground, the bars dark "
                 + "throughout, the sheets and the composer opened from it dark too (#2879)",

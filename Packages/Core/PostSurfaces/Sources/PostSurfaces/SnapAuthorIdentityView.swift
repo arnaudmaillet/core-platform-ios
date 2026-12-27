@@ -29,16 +29,6 @@ import LaunchArguments
 /// never the pill's blur.
 final public class SnapAuthorIdentityView: UIView {
 
-    /// Told when the pill joins a window — the moment UIKit has hosted the
-    /// bottom bar's items, and so the moment their glass container exists
-    /// to be themed (#1325).
-    public var onDidMoveToWindow: (() -> Void)?
-
-    override public func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil { onDidMoveToWindow?() }
-    }
-
     /// Matches the bar's standard control height.
     private static let height: CGFloat = 40
     /// Long display names truncate here rather than crowding the back item.
@@ -150,11 +140,8 @@ final public class SnapAuthorIdentityView: UIView {
             guard let self else { return }
             BarItemRemeasure.run(self, duration: duration)
         }
-        transition.didSettle = { [weak self] in self?.onContentSettled?() }
         return transition
     }()
-    /// Once a content change has fully landed.
-    public var onContentSettled: (() -> Void)?
 
     /// Whose face the avatar task is loading — compared on arrival so a fast
     /// page-past cannot land a picture on the wrong pill.
@@ -164,20 +151,13 @@ final public class SnapAuthorIdentityView: UIView {
     private var renderedModel: FeedItemDisplayModel?
 
     /// - Parameters:
-    ///   - arrives: a pill standing for a new author (#1791) — under the
-    ///     table's `.change`, its animated avatar plays once on screen.
-    ///     Otherwise the pill's FIRST avatar rests, and one that replaces it
-    ///     plays.
     ///   - motionScreen: the screen its avatar's rule is read for
     ///     (`AvatarMotionPolicy`): the media pages' author pill, or a host's
     ///     own (a conversation's header).
-    public init(arrives: Bool = false, motionScreen: AvatarMotionScreen = .authorPill) {
+    public init(motionScreen: AvatarMotionScreen = .authorPill) {
         super.init(frame: .zero)
-        // The post screen's author: an animated avatar plays once when
-        // paging brings the next author in — a fresh pill per author (#1791)
-        // — and the first one opened rests (#1358).
+        // The first animated avatar rests, one that replaces it plays (#1358).
         traitOverrides.avatarMotionScreen = motionScreen
-        pill.avatar.standsForChange = arrives
         // The bar is transparent over arbitrary media; shadows keep the
         // identity legible without a background (`setOverMedia`).
         pill.setOverMedia(true)
@@ -488,73 +468,6 @@ extension SnapAuthorIdentityView {
     var debugHandleFont: UIFont { pill.debugHandleFont }
     /// The name's label: no mark since #3041.
     public var debugNameLabel: FriendsNameLabel { pill.debugNameLabel }
-
-    /// `-pill-probe`: what the pill's disc actually is at this instant — its
-    /// frame in the window, its corner and mask, every transformed ancestor up
-    /// to the bar, and any OTHER view in the window drawing the same initials.
-    public func debugProbe(_ tag: String) {
-        guard let window else { print("[pill-probe] \(tag) pill=\(ObjectIdentifier(self)) NO WINDOW"); return }
-        let disc = pill.avatar.monogram
-        let frame = disc.convert(disc.bounds, to: window)
-        let presentation = disc.layer.presentation()
-        let maskPath = (disc.layer.mask as? CAShapeLayer)?.path?.boundingBox
-        let pres = presentation.map {
-            String(format: "%.1fx%.1f r=%.1f", $0.bounds.width, $0.bounds.height, $0.cornerRadius)
-        } ?? "nil"
-        let mask = maskPath.map { String(format: "%.1fx%.1f", $0.width, $0.height) } ?? "NONE"
-        var line = String(format: "[pill-probe] %@ pill=%.1fx%.1f disc@win=(%.1f,%.1f %.1fx%.1f) r=%.1f",
-                          tag, bounds.width, bounds.height, frame.minX, frame.minY, frame.width, frame.height,
-                          disc.layer.cornerRadius)
-        line += " pres=\(pres) mask=\(mask) curve=\(disc.layer.cornerCurve.rawValue)"
-            + " clips=\(disc.layer.masksToBounds) bg=\(disc.layer.backgroundColor.map { String(format: "%.2f", $0.alpha) } ?? "nil")"
-            + " sublayers=\((disc.layer.sublayers ?? []).map { "\(type(of: $0))" })"
-        var chain: [String] = []
-        var view: UIView? = self
-        while let current = view, !(current is UIWindow) {
-            let t = current.layer.presentation()?.transform ?? current.layer.transform
-            var entry = "\(type(of: current))[\(Int(current.bounds.width))x\(Int(current.bounds.height))"
-            if !CATransform3DIsIdentity(t) { entry += String(format: " s=%.3f", t.m11) }
-            if current.alpha < 1 { entry += String(format: " a=%.2f", current.alpha) }
-            if current.layer.cornerRadius > 0 { entry += String(format: " r=%.1f", current.layer.cornerRadius) }
-            if current.layer.mask != nil { entry += " MASK" }
-            chain.append(entry + "]")
-            if current is UINavigationBar { break }
-            view = current.superview
-        }
-        line += " chain=" + chain.joined(separator: " < ")
-        // Copies: any other label in the window reading the same initials,
-        // and any portal/snapshot in the bar band.
-        let initials = disc.debugMonogramText
-        var copies: [String] = []
-        func scan(_ root: UIView) {
-            for sub in root.subviews {
-                if let label = sub as? UILabel, label.text == initials, label.superview !== disc {
-                    let f = label.convert(label.bounds, to: window)
-                    copies.append(String(format: "label(%.1f,%.1f %.1fx%.1f)", f.minX, f.minY, f.width, f.height))
-                }
-                let name = String(describing: type(of: sub))
-                // Anything painting a background over the disc: the plate's
-                // square has to be drawn by SOMETHING.
-                let over = sub.convert(sub.bounds, to: window)
-                if sub !== disc, over.intersects(frame.insetBy(dx: 4, dy: 4)), over.width < 80,
-                   let bg = sub.layer.backgroundColor, bg.alpha > 0 {
-                    copies.append(String(format: "BG %@(%.1f,%.1f %.1fx%.1f r=%.1f %@%@)", name, over.minX, over.minY,
-                                         over.width, over.height, sub.layer.cornerRadius,
-                                         sub.layer.cornerCurve.rawValue, sub.layer.mask == nil ? "" : " MASK"))
-                }
-                if name.contains("Portal") || name.contains("Snapshot") || name.contains("Replica") {
-                    let f = sub.convert(sub.bounds, to: window)
-                    if f.minY < 140 {
-                        copies.append(String(format: "%@(%.1f,%.1f %.1fx%.1f)", name, f.minX, f.minY, f.width, f.height))
-                    }
-                }
-                scan(sub)
-            }
-        }
-        scan(window)
-        line += " copies=\(copies)"
-        print(line)
-    }
 }
 #endif
 

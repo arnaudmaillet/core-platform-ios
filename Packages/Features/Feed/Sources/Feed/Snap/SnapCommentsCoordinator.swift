@@ -41,7 +41,8 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
     var makeRestingCommentsPanelContent: ((PostID) -> UIViewController)? { get }
     var makeWalletSheet: (@MainActor () -> UIViewController)? { get }
     var walletBadgeItem: UIBarButtonItem? { get }
-    var defaultToolbarItems: [UIBarButtonItem] { get }
+    /// The bottom toolbar has items (`SnapToolbarComposer.hasItems`).
+    var toolbarHasItems: Bool { get }
     /// Whether the bar wears the engagement's chrome.
     var engagedChromeOnBar: Bool { get set }
     var commentTabs: CommentTabsSelector { get }
@@ -828,7 +829,7 @@ final class SnapCommentsCoordinator {
         // cleanup). Identity-compare first: after a normal dismiss the
         // swap already landed, and re-setting identical items would only
         // churn the bar's layout.
-        if !host.defaultToolbarItems.isEmpty {
+        if host.toolbarHasItems {
             host.setEngagedChrome(false, hasMedia: true, animated: false)
         }
     }

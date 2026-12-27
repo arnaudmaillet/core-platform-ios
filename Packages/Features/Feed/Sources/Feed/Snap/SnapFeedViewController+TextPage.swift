@@ -127,7 +127,7 @@ extension SnapFeedViewController {
     private func bindCaptionCardAuthor(_ card: PostGridListRowCell, to id: PostID) {
         let model = modelsByID[id]
         guard let author = model?.authorID else { return }
-        authorBar.authorMarkBinding.bind(card, to: author, offersFollow: true)
+        authorMarkBinding.bind(card, to: author, offersFollow: true)
         card.onAuthorFollowTapped = { [weak self, weak card] in
             guard let self, let card else { return }
             followStore.follow(author, handle: model?.authorHandle, name: model?.authorName, from: card)
@@ -186,7 +186,7 @@ extension SnapFeedViewController: SnapPageToolbarHost {
 
     /// Another viewer is here: the author's pill and the field's words.
     func viewerDidChange() {
-        authorBar.authorMarkBinding.viewerDidChange()
+        authorMarkBinding.viewerDidChange()
         pageToolbar.viewerDidChange()
     }
 

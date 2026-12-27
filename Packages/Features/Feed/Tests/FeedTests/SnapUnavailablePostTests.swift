@@ -5,6 +5,7 @@ import CoreNavigation
 import CoreNetworking
 import CoreNetworkingMocks
 import CoreStorage
+import DesignSystem
 import Foundation
 import MediaCore
 import MediaCoreFixtures
@@ -17,7 +18,7 @@ import UIKit
 /// A snap page whose post turns unavailable (#447: taken down, deleted,
 /// withheld) — learnt when its comments panel revalidates and hears
 /// not-found — reads "This post isn't available" with nothing to act on:
-/// no like (boost), no sound, no reactions, no save, repost or ⋯ (#1409).
+/// no like (boost), no sound, no reactions, and a toolbar that is off (#1409).
 /// The panel already loses its composer (#1404); the page draws its own
 /// column above it, which stayed live.
 @MainActor
@@ -205,6 +206,11 @@ struct SnapUnavailablePostTests {
 
     // MARK: - Acceptance
 
+    /// The page's toolbar: its field and its read item.
+    private func toolbarControls(_ feed: SnapFeedViewController) -> [StretchedBarLabel] {
+        (feed.toolbarItems ?? []).compactMap { $0.customView as? StretchedBarLabel }
+    }
+
     /// AC1: the page whose post turns unavailable has no enabled like,
     /// boost or sound action — in place, on the page in front.
     @Test func aPageWhosePostTurnsUnavailableHasNoEnabledLikeBoostOrSound() async throws {
@@ -215,14 +221,14 @@ struct SnapUnavailablePostTests {
         try settle(feed, on: 0)
         let page = try cell(feed, at: 0)
         try #require(!postActions(on: page).isEmpty, "the premise: the page shows its like and its rail")
-        try #require(feed.debugToolbarPostActions.count == 3 && feed.debugToolbarPostActions.allSatisfy { $0.isEnabled })
+        try #require(toolbarControls(feed).count == 2 && toolbarControls(feed).allSatisfy { $0.isEnabled })
 
         mountPanel(feed, for: PostID("a"), panels: panels)
         #expect(await eventually { feed.unavailablePostIDs.contains(PostID("a")) })
 
         #expect(page.debugShowsUnavailableBlock, "the page does not say the post is unavailable")
         #expect(postActions(on: page).isEmpty, "still on the page: \(postActions(on: page))")
-        #expect(feed.debugToolbarPostActions.allSatisfy { !$0.isEnabled }, "save, repost or ⋯ still live")
+        #expect(toolbarControls(feed).allSatisfy { !$0.isEnabled }, "the field or the read item still live")
         // A like tapped now spends nothing.
         let before = wallet.balance
         feed.debugTapBoost(on: PostID("a"), spend: .likes(1))
@@ -254,7 +260,7 @@ struct SnapUnavailablePostTests {
             let other = try cell(feed, showing: id)
             #expect(!other.debugShowsUnavailableBlock, "page \(index) caught it")
             #expect(!postActions(on: other).isEmpty, "page \(index) lost its actions")
-            #expect(feed.debugToolbarPostActions.allSatisfy { $0.isEnabled }, "page \(index)'s toolbar is off")
+            #expect(toolbarControls(feed).allSatisfy { $0.isEnabled }, "page \(index)'s toolbar is off")
         }
         try settle(feed, on: 0)
         #expect(feed.activePostID == PostID("b"), "paging back found it")

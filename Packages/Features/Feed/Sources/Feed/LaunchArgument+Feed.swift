@@ -34,8 +34,6 @@ extension LaunchArgument {
     /// `-paging-hold-log` (#2855): the hold past the last loaded post — each
     /// ask, each page landed or failed, each move on — timed.
     static let pagingHoldLog = LaunchArgument("-paging-hold-log")
-    static let pillNoLandingInstall = LaunchArgument("-pill-no-landing-install")
-    static let pillProbe = LaunchArgument("-pill-probe")
     /// `-quick-composer-open [hold]` (#2913, #3090): the active page's quick
     /// composer up, as the toolbar's field opens it — tapped, or held for a
     /// voice comment (`hold`).

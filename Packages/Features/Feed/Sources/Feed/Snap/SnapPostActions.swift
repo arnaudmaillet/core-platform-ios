@@ -26,9 +26,6 @@ protocol SnapPostActionsHost: UIViewController {
     var unavailablePostIDs: Set<PostID> { get }
     /// The relation the badge and the page's Follow read (#2409's Unfollow).
     var followStore: SnapAuthorFollowStore { get }
-    /// The screen's layout: the default one's Follow never undoes itself,
-    /// and its footer has no repost (#2651).
-    var layout: SnapPageLayout { get }
     /// The post's new comments' state (#2715): its store, shared with the
     /// text page's bell.
     var commentBell: SnapCommentBell { get }
@@ -148,12 +145,9 @@ final class SnapPostActions {
     /// may read (#1409), Report only with somewhere to file it. Both leave
     /// the sheet first.
     func shareSheetActions(for id: PostID) -> [ShareSheetAction] {
-        // Repost on a text page, which has no toolbar (#2704), and on the
-        // default layout's media page, whose footer is the page's (#2651);
-        // the classic toolbar carries it (#1728).
+        // No bar carries Repost (#2651, #2704): it is this sheet's.
         var actions: [ShareSheetAction] = []
-        let layoutDropsRepost = host.layout == .authorOnTop && host.modelsByID[id]?.mediaURL != nil
-        if host.toolbarComposer.textPageID == id || layoutDropsRepost {
+        if host.toolbarComposer.textPageID == id || host.modelsByID[id]?.mediaURL != nil {
             actions.append(ShareSheetAction(title: "Repost", symbol: PostActionSymbol.repost, dismissesSheet: false) {
                 [weak self] in self?.repostRequested()
             })
@@ -205,11 +199,10 @@ final class SnapPostActions {
         }
     }
 
-    /// Unfollow, for a media post whose author the viewer follows, under the
-    /// default layout (#2651): the shared
-    /// store's, optimistic, a refusal put back and said.
+    /// Unfollow, for a media post whose author the viewer follows (#2651): the
+    /// shared store's, optimistic, a refusal put back and said.
     private func unfollowAction(for id: PostID) -> ShareSheetAction? {
-        guard host.layout.offersUnfollowInShareSheet, let model = host.modelsByID[id], model.mediaURL != nil,
+        guard let model = host.modelsByID[id], model.mediaURL != nil,
               host.followStore.relation(for: model.authorID)?.isFollowing == true else { return nil }
         let author = model.authorID
         let handle = model.authorHandle

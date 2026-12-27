@@ -9,12 +9,10 @@ import UIKit
 @testable import Feed
 @testable import PostSurfaces
 
-/// THE PILL'S RELATION IS INFORMATION, NEVER A CONTROL (#2419, the owner
-/// 2026-11-13): the line under the name says who the author is to the
-/// viewer — "👥 Friends", "Follows you" or "@handle" (#3041, #3035's rule) —
-/// and the pill offers no follow. Every change of line is drawn IN PLACE,
-/// its cross-fade and nothing else (#925): the item and its identifier
-/// never change, and the pill is never blurred for it.
+/// THE RELATION IS THE LINE UNDER THE AUTHOR'S NAME (#3035): "👥 Friends",
+/// "Follows you" or "@handle", on a media page's author line bound by the
+/// screen (`SnapFeedViewController.bindAuthorLine`). Every change of line is
+/// drawn IN PLACE, its cross-fade and nothing else (#925).
 ///
 /// The graph is GATED (`SnapAuthorFollowStoreTests`' shape): every lookup and
 /// follow waits until the test answers it, and every wait is a bounded run of
@@ -46,8 +44,6 @@ struct SnapAuthorFollowTests {
         )
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
         feed.loadViewIfNeeded()
         return feed
     }
@@ -57,29 +53,34 @@ struct SnapAuthorFollowTests {
             id: PostID(id), authorID: ProfileID(authorID),
             authorName: "Name \(authorID)", metaText: "@\(authorID) · 2h", avatarURL: nil,
             caption: "c", mediaURL: URL(string: "mock://media/1"),
-            mediaKind: .image, thumbnailURL: nil, audioText: nil
+            mediaKind: .image, thumbnailURL: nil, audioText: nil, authorHandle: authorID
         )
     }
 
-    /// The author pill's item — the toolbar's leading one since #671/#680.
-    private static func authorItem(_ feed: SnapFeedViewController) throws -> UIBarButtonItem {
-        try #require(feed.toolbarItems?.first { $0.customView is SnapAuthorIdentityView })
+    /// A media page's chrome, its author line bound by the screen itself.
+    private static func page(
+        _ feed: SnapFeedViewController, authorID: String
+    ) -> (chrome: SnapChromeView, line: SnapAuthorLineView) {
+        let chrome = SnapChromeView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        chrome.actionColumn.standColumn(forMedia: true)
+        let model = model(authorID: authorID)
+        chrome.configure(with: model)
+        feed.bindAuthorLine(of: chrome, to: model)
+        return (chrome, chrome.actionColumn.authorLine)
     }
 
-    private static func pill(_ feed: SnapFeedViewController) throws -> SnapAuthorIdentityView {
-        try #require(try authorItem(feed).customView as? SnapAuthorIdentityView)
+    private static func shownLines(_ line: SnapAuthorLineView) -> [String?] {
+        [line.nameLabel.name, line.contextLine.drawnText]
     }
 
-    /// An unknown relation says the handle (#3041), under the slot's one
-    /// identifier; the name wears no mark.
-    @Test func anAuthorWhoseRelationIsUnknownShowsTheHandle() throws {
+    /// An unknown relation says the handle (#3041); the name wears no mark.
+    @Test func anAuthorWhoseRelationIsUnknownShowsTheHandle() {
         let feed = Self.feed()
-        feed.authorBar.showAuthor(Self.model(authorID: "prof-1"))
+        let (_, line) = Self.page(feed, authorID: "prof-1")
 
-        #expect(try Self.pill(feed).contextLine == .handle)
-        #expect(try Self.pill(feed).debugShownLines == ["Name prof-1", "@prof-1"])
-        #expect(try !Self.pill(feed).debugNameLabel.debugShowsGlyph)
-        #expect(try Self.authorItem(feed).identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
+        #expect(line.contextLine.line == .handle)
+        #expect(Self.shownLines(line) == ["Name prof-1", "@prof-1"])
+        #expect(!line.nameLabel.debugShowsGlyph)
     }
 
     /// Each relation draws its line (#3041, #3035's rule); the name wears no
@@ -94,106 +95,73 @@ struct SnapAuthorFollowTests {
         (.requested, .requested, "Requested"),
     ])
     func eachRelationDrawsItsOwnLine(
-        _ relation: FollowRelation, _ line: AuthorContextLine, _ words: String
-    ) throws {
+        _ relation: FollowRelation, _ expected: AuthorContextLine, _ words: String
+    ) {
         let feed = Self.feed()
         feed.followStore.setRelation(relation, for: ProfileID("prof-2"))
-        feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
+        let (_, line) = Self.page(feed, authorID: "prof-2")
 
-        #expect(try Self.pill(feed).contextLine == line)
-        #expect(try Self.pill(feed).debugShownLines == ["Name prof-2", words])
-        #expect(try !Self.pill(feed).debugNameLabel.debugShowsGlyph, "the name wears a mark")
-        #expect(try Self.authorItem(feed).identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
+        #expect(line.contextLine.line == expected)
+        #expect(Self.shownLines(line) == ["Name prof-2", words])
+        #expect(!line.nameLabel.debugShowsGlyph, "the name wears a mark")
     }
 
     /// A friend's line carries the owner's two people before "Friends"
     /// (#3041), the line's own glyph, not a mark after the name.
-    @Test func aFriendsLineCarriesTheOwnersGlyph() throws {
+    @Test func aFriendsLineCarriesTheOwnersGlyph() {
         let feed = Self.feed()
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
-        feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        let pill = try Self.pill(feed)
-        #expect(pill.debugContextLine.debugShowsGlyph, "a friend's line lost its two people")
-        #expect(!pill.debugNameLabel.debugShowsGlyph)
+        let (_, line) = Self.page(feed, authorID: "prof-2")
+        #expect(line.contextLine.debugShowsGlyph, "a friend's line lost its two people")
+        #expect(!line.nameLabel.debugShowsGlyph)
     }
 
-    /// The answer arriving for the author ON the pill re-draws its mark — in
-    /// the same item, so the glass does not morph.
-    @Test func theGraphsAnswerDrawsTheMarkInPlace() async throws {
+    /// A page asks for its author's unknown relation, once, and the answer
+    /// re-draws its line.
+    @Test func theGraphsAnswerDrawsTheMarkInPlace() async {
         let graph = GatedFollowGraph()
         let feed = Self.feed(graph: graph)
-        feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        let before = try Self.authorItem(feed)
+        let (chrome, line) = Self.page(feed, authorID: "prof-2")
 
-        feed.followStore.resolve(for: ProfileID("prof-2"))
         await Self.settle { graph.pendingLookups == 1 }
         #expect(graph.lookups == [ProfileID("prof-2")])
         graph.answerLookup(.mutual)
-        await Self.settle { (try? Self.pill(feed).contextLine) == .friends }
+        await Self.settle { line.contextLine.line == .friends }
 
-        let after = try Self.authorItem(feed)
-        #expect(after === before, "a new item for a line: iOS 26 morphs the glass between them")
-        #expect(after.identifier == SnapToolbarComposer.authorItemIdentifier(for: nil))
-        #expect(try Self.pill(feed).contextLine == .friends)
+        #expect(line.contextLine.line == .friends)
+        #expect(chrome.actionColumn.authorLine === line)
     }
 
-    /// Paging re-evaluates: the mark belongs to the author, not to the pill.
-    @Test func pagingToAnotherAuthorReEvaluatesTheMark() throws {
+    /// A page reused for another author re-evaluates: the mark belongs to the
+    /// author, not to the line.
+    @Test func pagingToAnotherAuthorReEvaluatesTheMark() {
         let feed = Self.feed()
         feed.followStore.setRelation(.notFollowing, for: ProfileID("prof-2"))
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-1"))
 
-        feed.authorBar.showAuthor(Self.model(id: "p1", authorID: "prof-2"))
-        #expect(try Self.pill(feed).contextLine == .handle)
-        feed.authorBar.showAuthor(Self.model(id: "p2", authorID: "prof-1"))
-        #expect(try Self.pill(feed).contextLine == .friends)
-        feed.authorBar.showAuthor(Self.model(id: "p3", authorID: "prof-2"))
-        #expect(try Self.pill(feed).contextLine == .handle)
-    }
-
-    /// A feed on screen in a window, wearing `relation`'s mark for "prof-2"
-    /// once the first author's own swap has landed.
-    private static func onScreenFeed(
-        graph: GatedFollowGraph, relation: FollowRelation
-    ) async throws -> (SnapFeedViewController, SnapAuthorIdentityView, UIWindow) {
-        let feed = SnapFeedViewController(
-            viewModel: FeedViewModel(repository: FollowFeedProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            socialGraph: graph, followRelations: graph,
-            bookmarks: PostBookmarkStore(scope: StorageScope()),
-            savedSounds: SavedSoundStore(scope: StorageScope()),
-            viewer: { nil }
-        )
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
-        let nav = UINavigationController(rootViewController: UIViewController())
-        nav.pushViewController(feed, animated: false)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.rootViewController = nav
-        window.isHidden = false
-        window.layoutIfNeeded()
-        feed.followStore.setRelation(relation, for: ProfileID("prof-2"))
-        feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        let pill = try Self.pill(feed)
-        // The landing install re-mints the item under the author's identifier
-        // (#1791): what a test then holds is the item the screen keeps.
-        let landed = SnapToolbarComposer.authorItemIdentifier(for: ProfileID("prof-2"))
-        for _ in 0..<300 where pill.isRedrawingWholePill || (try? Self.authorItem(feed))?.identifier != landed {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        return (feed, pill, window)
+        let (chrome, line) = Self.page(feed, authorID: "prof-2")
+        #expect(line.contextLine.line == .handle)
+        feed.bindAuthorLine(of: chrome, to: Self.model(id: "p2", authorID: "prof-1"))
+        #expect(line.contextLine.line == .friends)
+        feed.bindAuthorLine(of: chrome, to: Self.model(id: "p3", authorID: "prof-2"))
+        #expect(line.contextLine.line == .handle)
     }
 
     /// ⚠️ THE LINE IS ITS OWN CROSS-FADE (#925, #2419, #3041): a follower
-    /// turning into a friend on screen fades "Follows you" into "👥 Friends",
-    /// in the same item, the pill never blurred; and the reverse fades back.
-    @Test func aLineChangingOnScreenCrossFades() async throws {
+    /// turning into a friend on screen fades "Follows you" into "👥 Friends";
+    /// and the reverse fades back.
+    @Test func aLineChangingOnScreenCrossFades() async {
         let graph = GatedFollowGraph()
-        let (feed, pill, window) = try await Self.onScreenFeed(graph: graph, relation: .followedBy)
+        let feed = Self.feed(graph: graph)
+        feed.followStore.setRelation(.followedBy, for: ProfileID("prof-2"))
+        let (chrome, line) = Self.page(feed, authorID: "prof-2")
+        let window = UIWindow(frame: chrome.bounds)
+        window.isHidden = false
         defer { window.isHidden = true }
-        #expect(pill.window != nil, "the pill is not on screen: nothing to prove")
-        #expect(pill.contextLine == .followsYou)
-        let item = try Self.authorItem(feed)
+        window.addSubview(chrome)
+        chrome.layoutIfNeeded()
+        #expect(line.contextLine.window != nil, "the line is not on screen: nothing to prove")
+        #expect(line.contextLine.line == .followsYou)
         // Time held for the layers: on a starved runner the fade was over
         // before the test looked (#3172).
         window.layer.speed = 0
@@ -201,19 +169,16 @@ struct SnapAuthorFollowTests {
         feed.followStore.resolve(for: ProfileID("prof-2"), refresh: true)
         await Self.settle { graph.pendingLookups == 1 }
         graph.answerLookup(.mutual)
-        await Self.settle { pill.contextLine == .friends }
-        #expect(pill.debugContextLine.line == .friends, "the line did not change")
-        #expect(pill.debugContextLine.debugIsCrossFading, "the friendship cut in")
-        #expect(!pill.isRedrawingWholePill, "the line's change blurred the whole pill")
-        #expect(try Self.authorItem(feed) === item)
+        await Self.settle { line.contextLine.line == .friends }
+        #expect(line.contextLine.line == .friends, "the line did not change")
+        #expect(line.contextLine.debugIsCrossFading, "the friendship cut in")
 
         feed.followStore.setRelation(.followedBy, for: ProfileID("prof-2"))
-        #expect(pill.contextLine == .followsYou)
-        #expect(pill.debugContextLine.debugIsCrossFading, "the line left without its fade")
-        #expect(!pill.isRedrawingWholePill)
+        #expect(line.contextLine.line == .followsYou)
+        #expect(line.contextLine.debugIsCrossFading, "the line left without its fade")
     }
 
-    /// PASSIVE (#2419): the line takes no touch and no Follow is offered to
+    /// PASSIVE (#2419): in the app's person pill the line takes no touch and no Follow is offered to
     /// VoiceOver; the pill is ONE element (#1277) saying the name, then
     /// "friend", "follows you" or the handle (#3041,
     /// `AuthorContextLine.spoken`).
@@ -245,40 +210,40 @@ struct SnapAuthorFollowTests {
 
     /// A follow back accepted ELSEWHERE — on the author's own profile —
     /// says "Friends", and an unfollow elsewhere "Follows you" again: the
-    /// pill and the profile's button never disagree.
-    @Test func aFollowOrUnfollowMadeElsewhereReachesThePill() async throws {
+    /// page and the profile's button never disagree.
+    @Test func aFollowOrUnfollowMadeElsewhereReachesThePage() async {
         let events = FollowGraphEvents()
         let feed = Self.feed(events: events)
         feed.followStore.setRelation(.followedBy, for: ProfileID("prof-2"))
-        feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        #expect(try Self.pill(feed).contextLine == .followsYou)
+        let (_, line) = Self.page(feed, authorID: "prof-2")
+        #expect(line.contextLine.line == .followsYou)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: true))
-        await Self.settle { (try? Self.pill(feed).contextLine) == .friends }
-        #expect(try Self.pill(feed).contextLine == .friends)
+        await Self.settle { line.contextLine.line == .friends }
+        #expect(line.contextLine.line == .friends)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: false))
-        await Self.settle { (try? Self.pill(feed).contextLine) == .followsYou }
-        #expect(try Self.pill(feed).contextLine == .followsYou)
+        await Self.settle { line.contextLine.line == .followsYou }
+        #expect(line.contextLine.line == .followsYou)
     }
 
     /// A friend unfollowed elsewhere still follows the viewer: "Follows
     /// you", and following again from anywhere makes a friend again.
-    @Test func aFriendUnfollowedElsewhereStillFollowsTheViewer() async throws {
+    @Test func aFriendUnfollowedElsewhereStillFollowsTheViewer() async {
         let events = FollowGraphEvents()
         let feed = Self.feed(events: events)
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
-        feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
-        #expect(try Self.pill(feed).contextLine == .friends)
+        let (_, line) = Self.page(feed, authorID: "prof-2")
+        #expect(line.contextLine.line == .friends)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: false))
-        await Self.settle { (try? Self.pill(feed).contextLine) == .followsYou }
-        #expect(try Self.pill(feed).contextLine == .followsYou)
+        await Self.settle { line.contextLine.line == .followsYou }
+        #expect(line.contextLine.line == .followsYou)
         #expect(feed.followStore.relation(for: ProfileID("prof-2")) == .followedBy)
 
         events.publish(FollowChange(profileID: ProfileID("prof-2"), isFollowing: true))
-        await Self.settle { (try? Self.pill(feed).contextLine) == .friends }
-        #expect(try Self.pill(feed).contextLine == .friends)
+        await Self.settle { line.contextLine.line == .friends }
+        #expect(line.contextLine.line == .friends)
     }
 
     /// An unfollow does not make the viewer themself, or someone they block,
@@ -302,37 +267,18 @@ struct SnapAuthorFollowTests {
     }
 
     /// Nothing to follow THROUGH, no relation drawn: the handle.
-    @Test func withoutAFollowSeamTheLineIsTheHandle() throws {
+    @Test func withoutAFollowSeamTheLineIsTheHandle() {
         let feed = Self.feed(graph: nil)
         feed.followStore.setRelation(.mutual, for: ProfileID("prof-2"))
-        feed.authorBar.showAuthor(Self.model(authorID: "prof-2"))
+        let (_, line) = Self.page(feed, authorID: "prof-2")
 
-        #expect(try Self.pill(feed).contextLine == .handle)
+        #expect(line.contextLine.line == .handle)
     }
 }
 
-/// THE ATTRIBUTION IS ONE ITEM FOR THE SLOT — the author pill's contract, in
-/// the toolbar.
-///
-/// It was a fresh item per thing it drew (#295), under a per-content
-/// identifier, so iOS 26 morphed the capsule's glass on every page. Now the
-/// item, its identifier and its view stay, and the content blurs across.
+/// The attribution's identity: what it draws, never which post it came from.
 @MainActor
 struct SnapAttributionItemTests {
-    private static func feed() -> SnapFeedViewController {
-        let feed = SnapFeedViewController(
-            viewModel: FeedViewModel(repository: FollowFeedProvider(), unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
-            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            bookmarks: PostBookmarkStore(scope: StorageScope()),
-            savedSounds: SavedSoundStore(scope: StorageScope()),
-            viewer: { nil }
-        )
-        // The classic screen: these hold its bars (#2651 made the new layout the default).
-        feed.layout = .classic
-        feed.loadViewIfNeeded()
-        return feed
-    }
-
     private static func model(id: String, author: String) -> FeedItemDisplayModel {
         FeedItemDisplayModel(
             id: PostID(id), authorID: ProfileID(author),
@@ -340,14 +286,6 @@ struct SnapAttributionItemTests {
             caption: "c", mediaURL: URL(string: "mock://media/1"),
             mediaKind: .video, thumbnailURL: nil, audioText: nil
         )
-    }
-
-    private static func labels(in view: UIView) -> [String] {
-        view.subviews.flatMap { subview -> [String] in
-            var found = labels(in: subview)
-            if let label = subview as? UILabel, let text = label.text, !text.isEmpty { found.append(text) }
-            return found
-        }
     }
 
     /// The key is what is DRAWN: the name, the line, whether it opens, the cover.

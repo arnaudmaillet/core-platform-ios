@@ -21,7 +21,7 @@ struct TickerBubbleAvatarTests {
         _ view: MediaCommentView, _ text: String, monogram: String, url: URL? = nil, pipeline: ImagePipeline? = nil
     ) {
         view.configure(
-            text: text, face: .person(monogram: monogram, url: url), pipeline: pipeline,
+            text: text, monogram: monogram, avatarURL: url, pipeline: pipeline,
             outline: OutlinedText.outline(increasedContrast: false)
         )
     }

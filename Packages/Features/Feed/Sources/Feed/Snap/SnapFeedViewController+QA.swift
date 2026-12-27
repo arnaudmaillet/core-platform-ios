@@ -60,32 +60,6 @@ extension SnapFeedViewController {
         print("BARDUMP:CHAIN navLeading: " + chainDescription(from: navigationItem.leftBarButtonItem?.customView))
     }
 
-    /// `-pill-probe`: the WRAPPER'S width against the pill's fixed one, a
-    /// moment after each content swap has landed (the bar's own pass has run
-    /// by then).
-    ///
-    /// ⚠️ This used to be a guard, not a probe: a kept bar item hosts its view
-    /// in a UIKit wrapper whose width was measured DRIFTING from the view's
-    /// (memory `bar-item-wrapper-drift`: +9pt per round trip, cumulative, until
-    /// the bar folded a group into `•••`), and while the pills hugged their
-    /// text every swap was a new width to drift from, so a >1pt disagreement
-    /// re-minted the item. The pills' widths no longer move with a post
-    /// (`applyBarPillWidths`), which leaves the wrapper nothing to drift from;
-    /// the probe stays so a `DRIFT` line would say so if it ever came back.
-    func debugProbeBarItemWidth(_ pill: UIView, slot: String) {
-        guard LaunchArgument.pillProbe.isPassed() else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak pill] in
-            guard let pill, pill.window != nil else { return }
-            // The author pill hugs its content (#925): its own fitted width.
-            let fixed = (pill as? SnapMediaAttributionView)?.fixedWidth
-                ?? pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
-            let drawn = pill.bounds.width
-            let wrapper = pill.superview?.bounds.width ?? -1
-            let drifted = abs(drawn - fixed) > 1 || abs(wrapper - drawn) > 1
-            print(String(format: "[pill-probe] width %@ fixed=%.1f view=%.1f wrapper=%.1f%@",
-                         slot, fixed, drawn, wrapper, drifted ? " DRIFT" : ""))
-        }
-    }
 }
 
 // MARK: - Pager drives

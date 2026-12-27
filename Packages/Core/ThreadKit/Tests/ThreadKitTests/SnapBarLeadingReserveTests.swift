@@ -20,7 +20,8 @@ struct SnapBarLeadingReserveTests {
             let gap: CGFloat = glyphs == 0 ? 0 : W.platterGap
             #expect(pillEnd + gap + W.slack <= platterStart + 0.5,
                     "\(bar) pt, \(glyphs) glyphs: the pill reaches \(pillEnd), the platter starts at \(platterStart)")
-            #expect(pill > W.minimum, "\(bar) pt leaves the pill nothing")
+            // The pill's face alone is 36 pt.
+            #expect(pill > 36, "\(bar) pt leaves the pill nothing")
         }
     }
 

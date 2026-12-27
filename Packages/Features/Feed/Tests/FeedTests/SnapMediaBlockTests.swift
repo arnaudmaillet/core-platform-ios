@@ -96,8 +96,7 @@ struct SnapMediaBlockTests {
             let chrome = SnapChromeView(frame: window.bounds)
             window.addSubview(chrome)
             chrome.setFixedInsets(UIEdgeInsets(top: 103, left: 0, bottom: 83, right: 0))
-            chrome.actionColumn.setLayout(.authorOnTop)
-            chrome.commentSurfaces.setOnePerPage(true, over: chrome.captionLabel)
+            chrome.actionColumn.standColumn(forMedia: true)
             let model = model(caption: caption, name: name, handle: handle)
             chrome.configure(with: model)
             chrome.setActionsOnAuthorLine(true)
@@ -137,7 +136,7 @@ struct SnapMediaBlockTests {
                 #expect(size != .large || abs(page.strip.minY - page.face.maxY - 20) < 0.01, "\(page.face) over \(page.strip)")
                 // What the picture's card stops under, whatever the caption.
                 let picture = SnapMediaArea.bottomInset(
-                    safeAreaBottom: 83, strip: .midway(scale: page.chrome.traitCollection.displayScale)
+                    safeAreaBottom: 83, scale: page.chrome.traitCollection.displayScale
                 )
                 #expect(abs(page.chrome.bounds.maxY - picture - 1 - page.strip.maxY) < 0.01, "the picture left the strip")
             }
@@ -370,18 +369,17 @@ struct SnapMediaBlockTests {
         }
     }
 
-    // MARK: - Both layouts in one chrome
+    // MARK: - Reused
 
-    /// A chrome reused by the classic layout gets its caption, its date and
-    /// its sound's place back, and the block returns after it.
-    @Test func theClassicLayoutGetsItsOwnBack() {
+    /// A chrome reused by a page with no actions on its author line keeps the
+    /// caption off the sound's place, and the block returns after it.
+    @Test func theBlockReturnsAfterAPageWithoutTheActions() {
         Self.page(Cases.one) { page in
             let chrome = page.chrome, row = page.face, caption = page.caption
             chrome.setActionsOnAuthorLine(false)
             chrome.layoutIfNeeded()
-            #expect(chrome.captionLabel.attributedText?.string == "Golden hour.\n5\u{00A0}hours\u{00A0}ago")
+            #expect(chrome.captionLabel.attributedText?.string == "Golden hour.")
             #expect(page.caption.maxX <= chrome.debugSoundStationFrame.minX - 11.5)
-            #expect(chrome.captionBlockFloor?.isActive == true)
             chrome.setActionsOnAuthorLine(true)
             for _ in 0..<2 { chrome.setNeedsLayout(); chrome.layoutIfNeeded() }
             #expect(page.face == row && page.caption == caption)
