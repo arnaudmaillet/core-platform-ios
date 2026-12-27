@@ -50,6 +50,21 @@ struct ProfileRelationshipsBackSwipeTests {
         }
     }
 
+    /// The table: → pages past the first tab, and ↓ refreshes, as VoiceOver's
+    /// "Refresh" does (#2843, the owner's decision 8).
+    @Test func theTableDeclaresThePageAndTheRefresh() {
+        let titles = ["Followers", "Following", "Friends"]
+        let first = ProfileRelationshipsViewController.swipeTable(tab: 0, titles: titles, searching: false)
+        #expect(first == SwipeTable([.downward: .action(.refresh)]))
+        let later = ProfileRelationshipsViewController.swipeTable(tab: 2, titles: titles, searching: true)
+        #expect(later[.rightward] == .action(SwipeAction(.page(.previous), equivalent: .control("Following"))))
+        let typing = ProfileRelationshipsViewController.swipeTable(tab: 0, titles: titles, searching: true)
+        #expect(typing[.rightward] == .block(reason: "a query is being typed"))
+        let screen = makeScreen()
+        screen.loadViewIfNeeded()
+        #expect(screen.view.accessibilityCustomActions?.contains { $0.name == "Refresh" } == true)
+    }
+
     /// While the search field holds the bar, a drag across a half-typed query
     /// leaves the screen from the edge only, on every tab (#1300).
     @Test func searchingHoldsTheFullSwipe() {

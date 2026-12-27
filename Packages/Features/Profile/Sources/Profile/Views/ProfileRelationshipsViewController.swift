@@ -149,6 +149,7 @@ final class ProfileRelationshipsViewController: UIViewController {
 
         viewModel.viewDidLoad()
         applySearchAvailability()
+        installSwipeEquivalents { [weak self] kind in self?.performSwipeAction(kind) ?? false }
     }
 
     // MARK: - Pager
@@ -350,14 +351,14 @@ final class ProfileRelationshipsViewController: UIViewController {
         // ⚠️ NOTHING OF OURS OUTLIVES THIS SCREEN'S TURN ON TOP: a suspended pan
         // is stack-wide state, and carrying one into a pushed screen's
         // dismissal is how a gesture that should pop one level pops two.
-        setStackGesturesEnabled(true)
+        stackSwipePause.end()
         guard isMovingFromParent else { return }
         navigationController?.setToolbarHidden(true, animated: animated)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        subordinatePagerToBackSwipes()
+        backSwipeOrder.apply(to: pager.horizontalPan, in: navigationController)
         #if DEBUG
         // ARMED ONCE — see `hasArmedDebugHooks`.
         defer { hasArmedDebugHooks = true }
@@ -496,55 +497,11 @@ final class ProfileRelationshipsViewController: UIViewController {
 
     /// ⚠️ THE STRIP WINS THE TOUCH IT IS UNDER — see `SelectorTouchProbe`.
     private lazy var selectorTouchProbe = SelectorTouchProbe { [weak self] isTouching in
-        self?.setStackGesturesEnabled(!isTouching)
+        guard let self else { return }
+        stackSwipePause.set(isTouching: isTouching, on: self)
     }
-
-    /// Suspends every pan on the navigation controller's own container view for
-    /// the length of a touch on the strip.
-    ///
-    /// ⚠️ **THE STACK HAS TWO BACK-SWIPE RECOGNISERS AND
-    /// `interactivePopGestureRecognizer` VENDS ONLY ONE** — audited on the
-    /// search results screen, where gating the vended one looked right and left
-    /// the screen anyway. Every pan on the container is suspended, each
-    /// restored to the value it had rather than to `true`, and only while this
-    /// screen is the top one.
-    private func setStackGesturesEnabled(_ isEnabled: Bool) {
-        if isEnabled {
-            for (recogniser, wasEnabled) in suspendedPans { recogniser.isEnabled = wasEnabled }
-            suspendedPans = []
-            return
-        }
-        guard navigationController?.topViewController === self,
-              suspendedPans.isEmpty,
-              let host = navigationController?.view
-        else { return }
-        let pans = (host.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
-        suspendedPans = pans.map { ($0, $0.isEnabled) }
-        for recogniser in pans { recogniser.isEnabled = false }
-    }
-
-    private var suspendedPans: [(UIGestureRecognizer, Bool)] = []
-
-    /// Whether the pager's pan waits on the stack's back swipes yet.
-    private var didSubordinatePagerToPop = false
-
-    /// ⚠️ THE PAGER WAITS FOR THE BACK SWIPE (#1300), as a pushed profile's
-    /// gallery does (#1324). Left simultaneous, a rightward drag on Followers
-    /// began the pager's pan — which on the first page can only bounce — and
-    /// the screen stayed: only the 28pt edge strip, which the pager yields,
-    /// went back. The full-surface swipe declines on Following and Friends
-    /// (`allowsContentPop`), and the pager pages there. Deferred to the first
-    /// appearance: the navigation controller is not set at `viewDidLoad`.
-    private func subordinatePagerToBackSwipes() {
-        guard !didSubordinatePagerToPop, let navigationController else { return }
-        didSubordinatePagerToPop = true
-        if let pop = navigationController.interactivePopGestureRecognizer {
-            pager.horizontalPan.require(toFail: pop)
-        }
-        if #available(iOS 26.0, *), let content = navigationController.interactiveContentPopGestureRecognizer {
-            pager.horizontalPan.require(toFail: content)
-        }
-    }
+    private let stackSwipePause = StackSwipePause()
+    private let backSwipeOrder = PagerBackSwipeOrder()
 
     /// A failed row mutation. A toast, not an alert: the row has already
     /// rolled back to its previous state, so there is nothing for the user to
@@ -558,21 +515,37 @@ final class ProfileRelationshipsViewController: UIViewController {
 
 }
 
-// MARK: - The native back swipe (#1300)
+// MARK: - Its swipes (#2843, design doc 0018)
 
-/// A pushed paged screen pops with the system's full-surface swipe on its
-/// FIRST tab only (`PagedScreenDismissalPolicy`): nothing lies to the left of
-/// Followers, while on Following and Friends a rightward drag pages back. The
-/// edge strip pops on every tab — that is the other recogniser's, ungated.
-/// Not while the search field holds the bar: a drag across a half-typed query
-/// leaves the screen only from the edge, as it always has (#1300).
-extension ProfileRelationshipsViewController: ContentPopGating {
-    func allowsContentPop(beginningAt point: CGPoint, in view: UIView) -> Bool {
-        guard let navigationController, !isSearching else { return false }
-        return PagedScreenDismissalPolicy.allowsFullWidthDismissal(
-            activeIndex: pager.activeIndex,
-            isPushed: navigationController.viewControllers.first !== self
-        )
+/// Pushed: → goes back from anywhere on Followers, and pages back on
+/// Following and Friends, whose edge strip alone goes back (#1300). At the
+/// top, ↓ refreshes the list on screen, with VoiceOver's "Refresh" (the
+/// owner's decision 8).
+extension ProfileRelationshipsViewController: SwipeDeclaring {
+    func swipeTable(at origin: CGPoint) -> SwipeTable {
+        Self.swipeTable(tab: pager.activeIndex, titles: viewModel.segmentTitles, searching: isSearching)
+    }
+
+    /// The table on a tab, with search on or off. Pure, for tests.
+    ///
+    /// Not while the search field holds the bar: a drag across a half-typed
+    /// query leaves the screen only from the edge, as it always has (#1300).
+    static func swipeTable(tab: Int, titles: [String], searching: Bool) -> SwipeTable {
+        var table = SwipeTable([
+            .rightward: .previousTab(before: tab, titles: titles),
+            .downward: .action(.refresh),
+        ])
+        if searching, table[.rightward] == .passThrough {
+            table[.rightward] = .block(reason: "a query is being typed")
+        }
+        return table
+    }
+
+    /// A declared action, without its swipe: the shown list's pull.
+    func performSwipeAction(_ kind: SwipeAction.Kind) -> Bool {
+        guard kind == .refresh, let page = pages[safe: pager.activeIndex]?.viewIfLoaded,
+              let control = AppRefreshControl.first(in: page) else { return false }
+        return control.refreshOnRequest()
     }
 }
 
