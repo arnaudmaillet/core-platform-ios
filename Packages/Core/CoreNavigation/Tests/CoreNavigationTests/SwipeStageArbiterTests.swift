@@ -39,6 +39,23 @@ struct SwipeStageArbiterTests {
         func swipePushDidEnd(committed: Bool) { ends.append(committed) }
     }
 
+    /// A screen that declares its table (#2843), and whether its content keeps
+    /// a leftward drag.
+    @MainActor
+    private final class DeclaringHost: SwipeStageHosting, SwipeDeclaring, SwipeContentClaiming {
+        var table = SwipeTable()
+        var claims = false
+        var asked = 0
+        func swipeTable(at origin: CGPoint) -> SwipeTable { table }
+        func claimsSwipe(_ slot: SwipeSlot, at point: CGPoint, in space: UIView) -> Bool { claims }
+        func swipeStage(for direction: SwipeDirection, at origin: CGPoint) -> SwipeStage? {
+            asked += 1
+            return .push { UIViewController() }
+        }
+        var swipeNavigationController: UINavigationController? { nil }
+        func swipePushDidEnd(committed: Bool) {}
+    }
+
     @MainActor
     private final class Panel: SwipePanel {
         var events: [String] = []
@@ -46,6 +63,34 @@ struct SwipeStageArbiterTests {
         func panelDragDidChange(translationX: CGFloat) { events.append("change \(Int(translationX))") }
         func panelDragDidEnd(velocityX: CGFloat) { events.append("end \(Int(velocityX))") }
         func panelDragDidCancel() { events.append("cancel") }
+    }
+
+    // MARK: - The table
+
+    /// A host with a table is asked for its stage only where the table names
+    /// one, and never where its content keeps the drag. One without is asked
+    /// as before.
+    @Test func aDeclaredTableDecidesBeforeTheStage() {
+        let view = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let left = CGPoint(x: -500, y: 0), right = CGPoint(x: 500, y: 0)
+        let middle = CGPoint(x: 200, y: 400), edge = CGPoint(x: 398, y: 400)
+
+        let declaring = DeclaringHost()
+        let arbiter = SwipeStageArbiter(host: declaring)
+        arbiter.install(in: view)
+        #expect(arbiter.debugStage(origin: middle, velocity: left) == nil && declaring.asked == 0, "an empty table")
+        declaring.table[.leftward] = .action(SwipeAction(.push, equivalent: .control("Ava")))
+        #expect(arbiter.debugStage(origin: middle, velocity: left) != nil)
+        #expect(arbiter.debugStage(origin: edge, velocity: left) != nil, "the edge passes through to the interior")
+        #expect(arbiter.debugStage(origin: middle, velocity: right) == nil, "the other way is not declared")
+        declaring.claims = true
+        #expect(arbiter.debugStage(origin: middle, velocity: left) == nil, "its content keeps it")
+
+        let plain = Host()
+        plain.stage = .push { UIViewController() }
+        let before = SwipeStageArbiter(host: plain)
+        before.install(in: view)
+        #expect(before.debugStage(origin: middle, velocity: right) != nil)
     }
 
     // MARK: - The push

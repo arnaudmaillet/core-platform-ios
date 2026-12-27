@@ -68,7 +68,7 @@ final class ConversationThreadViewController: UIViewController {
     /// where the driver sends voice, the library and the camera under its "+" (#3160), no column. The rest of the row
     /// and the hold are every host's. The pin and the bell are the footer's, the way back to the newest message floats
     /// over the composer (`returnButton`).
-    private let composeBar = CommentsInputBar()
+    let composeBar = CommentsInputBar()
     /// The leftward swipe's push of the peer's profile (#1525).
     private(set) var swipeArbiter: SwipeStageArbiter?
 
@@ -238,7 +238,7 @@ final class ConversationThreadViewController: UIViewController {
     /// Delivered messages whose pending row already played the delivery
     /// while the swap waited for its rise: they land plainly (#725).
     private var deliveredEarly: Set<String> = []
-    private var peer = ConversationThreadPerson(id: nil, name: "", avatarURL: nil)
+    private(set) var peer = ConversationThreadPerson(id: nil, name: "", avatarURL: nil)
     /// The conversation is a group (#2214): the header is its identity, and each row is signed by its sender among `members`. Nil for a DM.
     var group: ConversationThreadGroup?
     /// A channel's viewer who doesn't post (#2215): the bar in the composer's place. Built the first time one is needed.
@@ -2371,45 +2371,6 @@ extension ConversationThreadViewController {
     /// The long-press menu's heading for a message: its full date. Tests.
     func debugMenuHeading(for id: String) -> String? { dataSource.indexPath(for: .message(id)).flatMap { menu(at: $0)?.title } }
     #endif
-}
-
-// MARK: - The swipe chain (#1525)
-
-extension ConversationThreadViewController: SwipeStageHosting {
-    /// ⚠️ A LEFTWARD SWIPE PUSHES THE PEER'S PROFILE (#1525, the owner
-    /// 2026-10-21), following the finger — anywhere on the thread but where a
-    /// view owns horizontal drags or text selection: the composer (its text
-    /// view, its emote strip) and any horizontal strip in the stream. One
-    /// peer only: a group has no push stage.
-    func swipeStage(for direction: SwipeDirection, at origin: CGPoint) -> SwipeStage? {
-        guard direction == .leftward, !Self.ownsHorizontalDrag(at: origin, in: view, composer: composeBar),
-              let profile = driver.peerProfileDestination() else { return nil }
-        return .push { profile }
-    }
-
-    var swipeNavigationController: UINavigationController? { navigationController }
-
-    func swipePushDidEnd(committed: Bool) {}
-
-    /// Whether the touch at `point` lands on something that keeps its own horizontal drag: the composer, a text
-    /// view (selection), a scroll view that scrolls sideways, or a voice message — its waveform scrubs and its play
-    /// button takes the tap, before the screen's swipe (the owner's device check, 2026-11-06).
-    static func ownsHorizontalDrag(at point: CGPoint, in view: UIView, composer: UIView) -> Bool {
-        guard let hit = view.hitTest(point, with: nil) else { return false }
-        for current in sequence(first: hit, next: { $0.superview }) {
-            if current === composer || current is UITextView { return true }
-            if let voice = current as? ThreadVoiceView, voice.keepsDrag(at: current.convert(point, from: view)) { return true }
-            if let scroll = current as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 { return true }
-            if current === view { break }
-        }
-        return false
-    }
-}
-
-// MARK: - How it is left (#1144)
-
-extension ConversationThreadViewController: StackScreen {
-    var leaving: ScreenLeaving { .nativeBack }
 }
 
 // MARK: - Voice messages (#2104)
