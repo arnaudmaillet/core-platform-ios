@@ -110,7 +110,7 @@ final class ConversationCell: UITableViewCell {
             return
         }
         UIView.transition(
-            with: pinnedBackground, duration: 0.25,
+            with: pinnedBackground, duration: MotionPace.duration(of: .element, .arriving, today: 0.25),
             options: [.transitionCrossDissolve, .allowUserInteraction]
         ) { self.pinnedBackground.backgroundColor = tint }
     }

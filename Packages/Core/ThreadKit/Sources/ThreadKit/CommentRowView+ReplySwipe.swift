@@ -323,7 +323,9 @@ final class CommentReplySwipe: NSObject, UIGestureRecognizerDelegate {
                 withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState], animations: home
             )
         } else {
-            UIView.animate(springDuration: 0.4, bounce: 0.3, options: [.beginFromCurrentState], animations: home)
+            MotionPace.animate(
+                .element, .arriving, today: .spring(0.4, bounce: 0.3), options: [.beginFromCurrentState], animations: home
+            )
         }
     }
 

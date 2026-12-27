@@ -411,7 +411,8 @@ public final class SectionTitleView: UIView {
         }
         let delay = max(0, Metrics.minimumPressShow - (CACurrentMediaTime() - pressBegan))
         UIView.animate(
-            withDuration: 0.35, delay: delay, usingSpringWithDamping: 0.75, initialSpringVelocity: 0,
+            withDuration: MotionPace.duration(of: .element, .arriving, today: 0.35), delay: delay,
+            usingSpringWithDamping: 0.75, initialSpringVelocity: 0,
             options: [.beginFromCurrentState, .allowUserInteraction]
         ) {
             self.posePress()

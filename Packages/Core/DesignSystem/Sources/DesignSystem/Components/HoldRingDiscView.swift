@@ -63,11 +63,16 @@ public final class HoldRingDiscView: UIView {
         /// of whatever it is anchored to rather than appearing beside it.
         public static let rise: CGFloat = 14
         /// The arrival spring.
-        public static let appearDuration: TimeInterval = 0.42
+        public static var appearDuration: TimeInterval {
+            MotionPace.springDuration(of: .element, .arriving, bounce: appearBounce, today: 0.42)
+        }
         public static let appearBounce: CGFloat = 0.32
         /// The "ready" pop: how much it swells, and the spring back.
         public static let armedSwell: CGFloat = 1.12
-        public static let armedDuration: TimeInterval = 0.36
+        public static var armedDuration: TimeInterval {
+            MotionPace.springDuration(of: .element, .arriving, bounce: armedBounce, today: 0.36)
+        }
+        public static let armedBounce: CGFloat = 0.45
         /// A retreat has to be quicker than an arrival: the finger has
         /// already said no, and the disc must not linger over the bar.
         public static let retractDuration: TimeInterval = 0.2
@@ -279,7 +284,7 @@ public final class HoldRingDiscView: UIView {
         } completion: { _ in
             guard !self.isDismissing else { return }
             UIView.animate(
-                springDuration: Metrics.armedDuration, bounce: 0.45,
+                springDuration: Metrics.armedDuration, bounce: Metrics.armedBounce,
                 initialSpringVelocity: 0, delay: 0, options: [.beginFromCurrentState]
             ) {
                 self.glassScale = 1

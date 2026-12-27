@@ -73,7 +73,7 @@ extension NotificationCell {
             )
         case .fade:
             UIView.transition(
-                with: contentView, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction],
+                with: contentView, duration: MotionPace.duration(of: .element, .arriving, today: 0.25), options: [.transitionCrossDissolve, .allowUserInteraction],
                 animations: place
             )
         }

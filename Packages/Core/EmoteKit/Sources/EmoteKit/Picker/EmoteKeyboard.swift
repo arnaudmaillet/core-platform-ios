@@ -334,7 +334,7 @@ public final class EmoteKeyboard: NSObject {
     }
 
     /// How long the strip's resize — and its tiles coming and going — takes.
-    static let suggestionSpring: TimeInterval = 0.38
+    static var suggestionSpring: TimeInterval { MotionPace.duration(of: .element, .arriving, today: 0.38) }
 
     /// Bumped by every show and hide, so a hide's completion does not take
     /// away a strip shown again in the meantime.
