@@ -9,7 +9,6 @@ extension LaunchArgument {
     static let searchLayoutAudit = LaunchArgument("-search-layout-audit")
     static let searchLayoutTrace = LaunchArgument("-search-layout-trace")
     static let searchNavTrace = LaunchArgument("-search-nav-trace")
-    static let searchNoGestureGate = LaunchArgument("-search-no-gesture-gate")
     static let searchQuery = LaunchArgument("-search-query")
     static let searchRefineCycle = LaunchArgument("-search-refine-cycle")
     static let searchResultsTab = LaunchArgument("-search-results-tab")

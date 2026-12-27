@@ -654,26 +654,11 @@ final class SearchResultsViewController: UIViewController {
     #endif
 
     private lazy var selectorTouchProbe = SelectorTouchProbe { [weak self] isTouching in
-        guard let self, !Self.gestureGateIsOff else { return }
+        guard let self else { return }
         #if DEBUG
         self.auditGestures(isTouching ? "selector touch" : "after release")
         #endif
         self.setPageScrollEnabled(!isTouching)
-    }
-
-    /// `-search-no-gesture-gate`: leave the stack's recognisers alone.
-    ///
-    /// ⚠️ AN A/B SWITCH, BECAUSE THE FAILING GESTURE CANNOT BE INJECTED. A real
-    /// finger is the only thing that drives
-    /// `_UIParallaxTransitionPanGestureRecognizer` here, so whether this gate
-    /// is behind a two-level pop cannot be settled from this machine. One run
-    /// with the flag and one without settles it in a minute on a device.
-    private static var gestureGateIsOff: Bool {
-        #if DEBUG
-        LaunchArgument.searchNoGestureGate.isPassed()
-        #else
-        false
-        #endif
     }
 
     /// Stops the FINGER driving anything under the pager while the selector is
