@@ -89,6 +89,7 @@ B never imports A.
 - **A screen asks the router to go somewhere**: `router.route(to:)`. Only the router and the stack coordinators push, present or pop.
 - **A route lands on the surface it was fired from.** `RouteResolver` resolves the active stack through the presented chain (`MainTabCoordinator.activeNavigationController`), so a route from a presented sheet or feed pushes on that surface, not under it on the covered tab.
 - **Every pushed screen states how it is left**: it is a `StackScreen` (`StackScreenGuardTests`). It closes through `closeScreen()` or `closePresentation()`, never a raw `popViewController(` or `dismiss(animated:` (`StackCloseGuardTests`).
+- **A screen declares its swipes** in one table (`SwipeDeclaring`), and what its content keeps (`SwipeContentClaiming`); it makes no pan of its own ([ADR 0018](decisions/0018-one-swipe-table-and-resolver.md), `ScreenPanGuardTests`). What each screen does today is in [GESTURES.md](GESTURES.md).
 - **Every screen states what it stands on**: it is a `GroundedScreen`, `.content` or `.media` (`ScreenGroundGuardTests`). The stack or the window that brings it on applies it (`ScreenGroundRule`); no screen sets its interface level itself (#2901).
 - **A screen closes the way it opened**: a native push gets a native pop, and a custom opening gets its custom close ([ADR 0006](decisions/0006-screens-close-the-way-they-open.md)).
 - **Native chrome belongs to UIKit**: the navigation bar, the tab bar, the toolbars and system sheets are shown, hidden and animated by UIKit's own API, never by hand ([ADR 0005](decisions/0005-native-chrome-belongs-to-uikit.md)).
@@ -107,7 +108,7 @@ Each guard in `Packages/Tools/RepoGuards` holds one rule across the whole reposi
 | Sizes and injection | `FileSizeGuardTests`, `SharedInstanceGuardTests` |
 | Layers and composition | `LayeringGuardTests`, `CompositionRootGuardTests`, `BuilderDependenciesGuardTests`, `TargetParityGuardTests`, `MockBackendGuardTests`, `DebugToolsGuardTests` |
 | State | `ViewerStoreGuardTests`, `ViewerScopedGuardTests`, `NotificationNameGuardTests`, `LaunchArgumentReadGuardTests` |
-| Navigation | `StackScreenGuardTests`, `ScreenGroundGuardTests`, `StackCloseGuardTests`, `ScreenCoveringGuardTests`, `SheetPaceGuardTests`, `AppWindowGuardTests`, `PersonOpeningGuardTests`, `TextPostOpeningGuardTests` |
+| Navigation | `StackScreenGuardTests`, `ScreenGroundGuardTests`, `StackCloseGuardTests`, `ScreenPanGuardTests`, `ScreenCoveringGuardTests`, `SheetPaceGuardTests`, `AppWindowGuardTests`, `PersonOpeningGuardTests`, `TextPostOpeningGuardTests` |
 | Shared components | `HandMadeAvatarGuardTests`, `HandMadeBannerGuardTests`, `CardContractGuardTests`, `BarContractGuardTests`, `HeroPageArithmeticGuardTests`, `TitledHeaderTopEdgeGuardTests`, `BottomEdgeGuardTests`, `ToastGuardTests`, `SharedHelperGuardTests`, `PersonListContractGuardTests`, `TimeTextGuardTests` |
 | Images and media | `BareImageLoadGuardTests`, `DirectPipelineReadGuardTests`, `HandWrittenImageLoadGuardTests`, `ImageCachesOutsidePipelineGuardTests`, `UnsizedImageDecodesGuardTests`, `MediaGroundScanGuardTests`, `AudiblePlayerGuardTests`, `PlaybackActivityGuardTests` |
 | Loading states | `StockSpinnerGuardTests`, `LoaderTimerGuardTests`, `LoadingTextGuardTests`, `SkeletonCrossfadeGuardTests`, `SkeletonGroundScanGuardTests` |
