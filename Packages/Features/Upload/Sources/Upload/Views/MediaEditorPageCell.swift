@@ -1,4 +1,5 @@
 // `VideoRenderView` — the surface the settled page's clip plays in.
+import DesignSystem
 import MediaPlayback
 import UIKit
 
@@ -155,7 +156,7 @@ final class MediaEditorPageCell: UICollectionViewCell {
             return
         }
         UIView.transition(
-            with: picture, duration: 0.25,
+            with: picture, duration: MotionPace.duration(of: .element, .arriving, today: 0.25),
             options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]
         ) {
             self.picture.contentMode = mode
@@ -187,7 +188,7 @@ final class MediaEditorPageCell: UICollectionViewCell {
             contentView.layoutIfNeeded()
             return
         }
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut]) {
+        UIView.animate(withDuration: MotionPace.duration(of: .element, .arriving, today: 0.25), delay: 0, options: [.curveEaseOut]) {
             self.contentView.layoutIfNeeded()
         }
     }

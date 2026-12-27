@@ -244,7 +244,7 @@ final class BandChoiceRowView<Choice: Equatable>: UIView {
             return
         }
         UIView.animate(
-            withDuration: 0.3, delay: 0, options: [.allowUserInteraction, .curveEaseOut],
+            withDuration: MotionPace.duration(of: .element, .arriving, today: 0.3), delay: 0, options: [.allowUserInteraction, .curveEaseOut],
             animations: changes
         ) { _ in landed() }
     }

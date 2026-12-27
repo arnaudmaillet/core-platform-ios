@@ -191,7 +191,7 @@ final class CaptureShutterView: UIView {
             return
         }
         UIView.animate(
-            withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.72, initialSpringVelocity: 0,
+            withDuration: MotionPace.duration(of: .element, .arriving, today: 0.42), delay: 0, usingSpringWithDamping: 0.72, initialSpringVelocity: 0,
             options: [.beginFromCurrentState, .allowUserInteraction], animations: apply
         )
     }

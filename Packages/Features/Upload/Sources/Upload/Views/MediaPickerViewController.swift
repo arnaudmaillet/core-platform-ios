@@ -829,7 +829,7 @@ private extension MediaPickerViewController {
         trayBottom.constant = wantsTray ? 0 : SelectedMediaTrayView.height
         let settleLayout = { self.view.layoutIfNeeded() }
         if animated {
-            UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState]) {
+            UIView.animate(withDuration: MotionPace.duration(of: .element, .arriving, today: 0.25), delay: 0, options: [.beginFromCurrentState]) {
                 settleLayout()
             }
         } else {

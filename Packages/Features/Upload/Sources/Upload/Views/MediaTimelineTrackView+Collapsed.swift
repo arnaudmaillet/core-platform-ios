@@ -110,7 +110,7 @@ extension MediaTimelineTrackView {
             return true
         }
         UIView.animate(
-            withDuration: 0.35, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
+            withDuration: MotionPace.duration(of: .element, .arriving, today: 0.35), delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
             options: [.allowUserInteraction], animations: changes
         ) { _ in landed() }
         return true

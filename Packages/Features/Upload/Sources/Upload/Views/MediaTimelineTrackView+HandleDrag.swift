@@ -205,7 +205,7 @@ extension MediaTimelineTrackView {
         // option the start is the value the chip was just given.
         setNeedsLayout()
         UIView.animate(
-            withDuration: 0.34, delay: 0,
+            withDuration: MotionPace.duration(of: .element, .arriving, today: 0.34), delay: 0,
             usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
             options: [.allowUserInteraction]
         ) { [self] in
