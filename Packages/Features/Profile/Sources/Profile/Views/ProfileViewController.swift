@@ -82,7 +82,7 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
     let channels: ProfileChannelsViewModel?
     /// The new channel's sheet, for the own tab's "Create a Channel" (#2232).
     let makeChannelCreation: (@MainActor () -> UIViewController?)?
-    private var didSubordinatePagerToPop = false
+    private let backSwipeOrder = PagerBackSwipeOrder()
     #if DEBUG
     /// The launch-argument hooks (`ProfileDebugHooks`, #2522), armed once
     /// from `viewDidAppear`.
@@ -564,19 +564,10 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
         // drags are unaffected: the edge recognizer fails immediately for
         // touches that don't start in its edge zone. Deferred to first
         // appearance — the navigation controller isn't set at viewDidLoad.
-        if !didSubordinatePagerToPop, let pop = navigationController?.interactivePopGestureRecognizer {
-            didSubordinatePagerToPop = true
-            galleryPager.horizontalPan.require(toFail: pop)
-            // ⚠️ AND THE FULL-SURFACE ONE (#1324): it is this screen's back
-            // swipe now, in place of the slide the pager used to wait for. Left
-            // simultaneous, a drag on the first tab paged the gallery instead of
-            // popping (traced: the swipe began, the pager took the drag). The
-            // swipe declines on the later tabs (`allowsContentPop`), and the
-            // pager pages there.
-            if #available(iOS 26.0, *), let content = navigationController?.interactiveContentPopGestureRecognizer {
-                galleryPager.horizontalPan.require(toFail: content)
-            }
-        }
+        // ⚠️ AND THE FULL-SURFACE ONE (#1324): it is this screen's back swipe,
+        // in place of the slide the pager used to wait for. It declines on the
+        // later tabs (`swipeTable`), and the pager pages there.
+        backSwipeOrder.apply(to: galleryPager.horizontalPan, in: navigationController)
         #if DEBUG
         debugHooks.armOnce()
         #endif
@@ -1032,27 +1023,6 @@ extension ProfileViewController: TabReselectScrolling {
     /// merely the active tab's first row.
     func scrollToTopForTabReselect() {
         galleryPager.scrollActivePageToHeaderTop()
-    }
-}
-
-// MARK: - The native back swipe (#1324)
-
-/// ⚠️ A PROFILE IS A PLAIN PUSH, SO IT POPS WITH THE SYSTEM'S SWIPE. It used to
-/// carry a custom slide only because UIKit vetoed its own full-surface swipe
-/// under a stack delegate; the shell now lifts that veto (`ContentPopDelegateProxy`),
-/// and this screen keeps only its own limits on where the swipe may begin:
-/// the whole surface on the first tab, never a drag a carousel takes.
-extension ProfileViewController: ContentPopGating {
-    func allowsContentPop(beginningAt point: CGPoint, in view: UIView) -> Bool {
-        guard let nav = navigationController,
-              ProfileDismissalPolicy.allowsFullWidthDismissal(
-                  activeIndex: galleryPager.activePageIndex,
-                  isPushed: nav.viewControllers.first !== self
-              )
-        else { return false }
-        return ProfileDismissalPolicy.dragMayDismiss(originX: point.x) {
-            MediaCarouselTouchRouting.dragPassesThroughCarousel(at: point, in: view, towardsPageDelta: -1)
-        }
     }
 }
 
