@@ -28,7 +28,7 @@ import Testing
 /// and the fallback for a missing one is not counted.
 ///
 /// ⚠️ WHAT IT CANNOT SEE: a duration handed on under another label (`today:`,
-/// a site's time without `-motion-pace`, goes with the flag), or built from
+/// a site's time with `-motion-pace-off`, goes with the flag), or built from
 /// numbers with no decimal point. It holds the habit, not a proof.
 struct MotionPaceGuardTests {
     /// The contract, and the ways in that need a number of their own: the

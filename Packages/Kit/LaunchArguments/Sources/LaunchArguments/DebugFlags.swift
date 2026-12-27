@@ -57,9 +57,9 @@ public enum DebugFlags {
              detail: "Every sheet the app sets up is back on UIKit's spring, instead of opening in 0.2 s and "
                 + "closing in 0.16 s on one curve (#3018)",
              appliesAtLaunch: false),
-        Flag(argument: "-motion-pace", title: "Motion: one pace by role",
-             detail: "What comes and goes takes 0.2 s in and 0.16 s out, on the curve or the bounce it has: toasts, "
-                + "the voice take, select mode, floating controls, the feed's side list (#3140). Never UIKit's own",
+        Flag(argument: "-motion-pace-off", title: "Motion: each its old time",
+             detail: "Toasts, the voice take, select mode, floating controls and the feed's side list are back on "
+                + "their own times, instead of 0.2 s in and 0.16 s out for all (#3140)",
              appliesAtLaunch: false),
         Flag(argument: "-snap-sharp-settle-off", title: "Snap: UIKit's page landing",
              detail: "The full-screen reader's media pages are back on UIKit's paging spring, instead of the "

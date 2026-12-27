@@ -1,21 +1,21 @@
 import LaunchArguments
 import UIKit
 
-/// A SITE ON THE CONTRACT (#3140, step 2), behind `-motion-pace` while the
-/// owner compares the two on the device:
+/// A SITE ON THE CONTRACT (#3140, step 2), the default since the owner's yes
+/// on the device (2026-12-27); `-motion-pace-off` gives each its old time back:
 ///
 ///     MotionPace.animate(.element, .arriving, today: .spring(0.45, bounce: 0.3)) {
 ///         lock.alpha = 1
 ///     }
 ///
-/// Flag off, the animation is exactly the one it was: `today`. Flag on, it
-/// takes its role's time and keeps its shape. When the flag goes, so does
-/// every `today:`.
+/// It takes its role's time and keeps its shape. With the flag, the animation
+/// is exactly the one it was: `today`. When the flag goes, so does every
+/// `today:`.
 extension MotionPace {
     /// The launch argument (or the debug dashboard's switch), read as each
     /// animation starts, in Debug and Release.
-    public static let flag = "-motion-pace"
-    public static var isOn: Bool { DebugFlags.isOn("-motion-pace") }
+    public static let flag = "-motion-pace-off"
+    public static var isOn: Bool { !DebugFlags.isOn("-motion-pace-off") }
 
     /// How an animation is timed.
     public enum Timing: Equatable, Sendable {
@@ -38,7 +38,7 @@ extension MotionPace {
     }
 
     /// The timing of `role` that way: `today`'s curve or bounce over the
-    /// role's time, never slower than `today`; `today` itself with the flag
+    /// role's time, never slower than `today`; `today` itself with the pace
     /// off. A damped spring keeps its damping, so its bounce.
     public static func timing(of role: Role, _ way: Way, today: Timing, isOn: Bool = isOn) -> Timing {
         guard isOn else { return today }
@@ -72,11 +72,11 @@ extension MotionPace {
     /// Runs `animations` as `role` moves that way.
     ///
     /// - Parameters:
-    ///   - today: how it is timed with the flag off.
+    ///   - today: how it is timed with the pace off.
     ///   - options: what nearly every site asks for: touches go through, and an
     ///     interrupted motion goes on from where it is drawn.
-    ///   - velocity: what a finger let go at (`velocity(_:over:)`): with the
-    ///     flag on the spring takes it. Off, it starts from rest, as today.
+    ///   - velocity: what a finger let go at (`velocity(_:over:)`): the
+    ///     spring takes it. With the pace off it starts from rest, as before.
     ///   - reduced: what Reduce Motion makes of it.
     @MainActor
     public static func animate(

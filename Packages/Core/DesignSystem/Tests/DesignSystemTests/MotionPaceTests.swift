@@ -41,7 +41,7 @@ struct MotionPaceTests {
         #expect(lastAway >= time * 0.6, "at rest too early, at \(lastAway) s")
     }
 
-    // MARK: A site on the contract (`-motion-pace`, step 2)
+    // MARK: A site on the contract (`-motion-pace-off`, step 2)
 
     @Test(arguments: [
         MotionPace.Timing.ease(0.28), .spring(0.45, bounce: 0.3), .spring(0.4), .damped(0.42, ratio: 0.9),
