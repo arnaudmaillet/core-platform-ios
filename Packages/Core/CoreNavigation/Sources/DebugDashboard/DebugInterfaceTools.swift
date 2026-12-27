@@ -8,15 +8,15 @@ import UIKit
 // MARK: - The app's windows
 
 @MainActor
-enum DebugWindows {
+public enum DebugWindows {
     /// The app's own windows: every visible window but the dashboard's.
-    static var app: [UIWindow] {
+    public static var app: [UIWindow] {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
             .filter { !$0.isHidden && !($0 is DebugOverlayWindow) }
     }
 
-    static var main: UIWindow? { app.first(where: \.isKeyWindow) ?? app.first }
+    public static var main: UIWindow? { app.first(where: \.isKeyWindow) ?? app.first }
 }
 
 // MARK: - Bug report
@@ -531,7 +531,7 @@ public extension DebugDashboard {
     private static var rightToLeft = false
 
     private static func interfaceSections() -> [DebugSection] {
-        let tools = ["view-inspector", "touches", "layout-bounds"].compactMap(DebugTools.tool)
+        let tools = ["view-inspector", "touches", "swipe-overlay", "layout-bounds"].compactMap(DebugTools.tool)
         return [
             DebugSection(title: "Tools", footer: "Costly: on only while you need them; off at the next launch.",
                          rows: tools.map { .toggle(.tool($0)) }),

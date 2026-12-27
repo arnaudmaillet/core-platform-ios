@@ -32,6 +32,7 @@ public enum DebugDashboardTools {
             isOn: { NetworkLog.shared.isOn },
             apply: { NetworkLog.shared.isOn = $0 }
         ))
+        SwipeOverlay.registerTool()
         return [
             DebugDashboard.Entry(title: "Network", symbol: "arrow.up.arrow.down") { networkList() },
             DebugDashboard.Entry(title: "Caches and Resets", symbol: "internaldrive") {

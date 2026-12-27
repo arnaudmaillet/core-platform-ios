@@ -53,7 +53,10 @@ let package = Package(
         // tests: the haptics playground's.
         .testTarget(
             name: "DebugToolsTests",
-            dependencies: ["DebugTools", "DesignSystem", "CoreNavigation"],
+            dependencies: [
+                "DebugTools", "DesignSystem", "CoreNavigation",
+                .product(name: "DebugDashboard", package: "CoreNavigation")
+            ],
             swiftSettings: [
                 .defaultIsolation(MainActor.self),
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
