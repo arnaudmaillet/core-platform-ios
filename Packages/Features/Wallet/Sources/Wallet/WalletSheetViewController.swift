@@ -293,6 +293,9 @@ final class WalletSheetViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Here, not in `wrappedInSheet`: the policy loads the stack's view,
+        // and the sheet reads its detent before that.
+        navigationController?.adoptBackPolicy(rootPlace: .presented)
         // How it works shows by itself once per account (#1480), the first
         // time the Wallet has landed.
         guard WalletHowItWorks.shouldShow(for: owner()) else { return }

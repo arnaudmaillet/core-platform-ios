@@ -548,12 +548,6 @@ extension WalletHistoryViewController {
     }
 }
 
-// MARK: - How it is left (#1144)
-
-extension WalletHistoryViewController: StackScreen {
-    var leaving: ScreenLeaving { .nativeBack }
-}
-
 /// The rows' ages and the days' titles stay alive (#3028): on the minute
 /// clock's tick the visible rows are drawn again and the visible headers
 /// named again — "now" turns into "1m", "Today" into "Yesterday" at midnight.
