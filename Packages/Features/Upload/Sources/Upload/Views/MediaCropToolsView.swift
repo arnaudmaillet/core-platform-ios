@@ -305,18 +305,11 @@ final class MediaCropToolsView: UIView {
             // no plate, so a chosen chip is a tint and an unchosen one is a
             // hairline, exactly as `IconSelectorBar`'s lens is a tinted view
             // rather than a second glass.
-            chosen = isChosen
             backgroundColor = isChosen ? .label : UIColor.label.withAlphaComponent(0.12)
             caption.textColor = isChosen ? .systemBackground : .label
             accessibilityTraits = isChosen ? [.button, .selected] : .button
         }
 
-        /// ⚠️ **A FLAG, NOT THE INK.** This read `caption.textColor == .black`,
-        /// which was true only while the chosen colour happened to be literal
-        /// black; the moment the ink became semantic it answered false for every
-        /// chip and the suite would have gone quiet rather than red.
-        private var chosen = false
-        var debugIsChosen: Bool { chosen }
         var debugInk: UIColor { caption.textColor }
         var debugGround: UIColor { backgroundColor ?? .systemBackground }
     }
@@ -325,10 +318,6 @@ final class MediaCropToolsView: UIView {
 extension MediaCropToolsView {
     /// Internal for tests: the dial itself, to drive a turn without a finger.
     var debugDial: StraightenDialView { dial }
-    /// Internal for tests: which shape is showing as chosen.
-    var debugChosenRatio: CropRatio? {
-        chips.first { $0.value.debugIsChosen }?.key
-    }
     /// Internal for tests: the path a tap on a shape takes.
     func debugPick(_ ratio: CropRatio) { pick(ratio) }
     /// Internal for tests: every ink in the band with the ground it actually sits

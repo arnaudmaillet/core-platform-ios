@@ -306,17 +306,6 @@ final class NewMessageViewController: UIViewController {
         searchController.searchBar.text = text
         viewModel.queryChanged(text)
     }
-    /// The sections on show, in order. Tests.
-    var debugSectionKinds: [NewMessageViewModel.SectionKind] {
-        sectionKinds.compactMap { section -> NewMessageViewModel.SectionKind? in
-            guard case .content(let kind) = section else { return nil }
-            return kind
-        }
-    }
-    /// Whether the skeleton closes the list. Tests.
-    var debugShowsSkeleton: Bool { sectionKinds.contains(.loading) }
-    /// The status message's title on show, nil when hidden. Tests.
-    var debugStatusShown: Bool { !statusView.isHidden }
     #endif
 }
 

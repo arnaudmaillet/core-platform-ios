@@ -599,10 +599,6 @@ final class MediaEffectsToolsView: UIView {
     func debugPillFrame(_ key: LookAdjustments.Key) -> CGRect? {
         dialPills[key].map { $0.convert($0.bounds, to: scroller) }
     }
-    /// Internal for tests: the width the row shows, inside its insets.
-    var debugRowWindow: CGFloat {
-        scroller.bounds.width - scroller.contentInset.left - scroller.contentInset.right
-    }
 }
 
 /// One pill: a symbol or a small picture and a word side by side — or, once

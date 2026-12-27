@@ -254,8 +254,6 @@ final class MediaPreviewPlayer: MediaVideoPreviewing {
     }
 
     #if DEBUG
-    /// Internal for tests: how many players this screen's pool is holding.
-    var debugActivePlayerCount: Int { controller.activePlayerCount }
     /// Internal for tests: how long the item the controller is running lasts.
     func debugItemSeconds(in surface: VideoRenderView) -> Double? {
         controller.playhead(in: surface)?.seconds

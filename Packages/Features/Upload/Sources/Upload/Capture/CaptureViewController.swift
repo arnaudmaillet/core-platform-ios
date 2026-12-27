@@ -1968,7 +1968,6 @@ final class CaptureViewController: UIViewController {
     func debugEndHold() { holdEnded() }
     func debugTapLibrary() { openLibrary() }
     func debugTapClose() { closeTapped() }
-    var debugTimeText: String? { timeLabel.text }
     /// The accessibility labels the selector's buttons carry, in order.
     var debugSelectorLabels: [String] {
         func buttons(in view: UIView) -> [UIButton] {

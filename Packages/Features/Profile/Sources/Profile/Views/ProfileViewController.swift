@@ -657,9 +657,6 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
     func applyNavigationState(animated: Bool = false) { navigationBarComposer.applyNavigationState(animated: animated) }
 
     #if DEBUG
-    /// The scroll's own path: the header placed for `travelled`, the
-    /// threshold decided from it.
-    func debugApplyHeaderOffset(_ travelled: CGFloat) { applyHeaderOffsetNow(travelled) }
     /// Stands in for the scroll: past the threshold, or back (#2475).
     func debugSetPastThreshold(_ past: Bool) { navigationBarComposer.debugSetPastThreshold(past) }
     var debugBarWrites: [Bool] { navigationBarComposer.debugBarWrites }

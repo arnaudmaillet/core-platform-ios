@@ -2587,12 +2587,6 @@ extension ConversationThreadViewController {
         voicePlayer.onChange = nil
         voiceShownID = nil
     }
-
-    #if DEBUG
-    func debugToggleVoice(_ id: String) { toggleVoice(id) }
-    func debugVoiceState(_ id: String) -> ThreadVoiceView.State? { messagesByID[id].flatMap(voiceState(for:)) }
-    func debugVoiceEnded() { voicePlayerChanged() }
-    #endif
 }
 
 // MARK: - Recording (#2102)

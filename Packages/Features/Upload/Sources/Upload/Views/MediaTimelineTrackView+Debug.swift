@@ -141,9 +141,7 @@ extension MediaTimelineTrackView {
     static var debugSeamGap: CGFloat { Metrics.seamGap }
     static var debugFilmCorner: CGFloat { Metrics.filmCorner }
     static var debugCapCorner: CGFloat { Metrics.capCorner }
-    static var debugCapShadowBlur: CGFloat { Metrics.capShadowBlur }
     static var debugFilletTuck: CGFloat { Metrics.filletTuck }
-    static var debugBar: CGFloat { Metrics.bar }
     static var debugStampInset: CGFloat { Metrics.stampInset }
     static var debugStrip: CGFloat { Metrics.strip }
     /// Internal for tests: where the film row starts, in the track's coordinates.
@@ -270,7 +268,6 @@ extension MediaTimelineTrackView {
     /// Internal for tests: a second finger scrolling the list.
     func debugScrollTheList(toOffset x: CGFloat) { shotList.contentOffset.x = x }
     static var debugShotMinimum: CGFloat { Metrics.shotMinimum }
-    static var debugEdgeZone: CGFloat { Metrics.edgeZone }
     /// Internal for tests: what is animating on each chip and inside it.
     var debugShotAnimations: [[String]] { shots.map(\.debugAnimations) }
     var debugShotPictureAnimations: [[String]] { shots.map(\.debugPictureAnimations) }

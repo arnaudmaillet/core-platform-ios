@@ -208,8 +208,4 @@ final class MediaEditorPageCell: UICollectionViewCell {
     /// Internal for tests: the size of what is actually on the page — the only
     /// thing that can tell a rendered crop from the picture it was cut from.
     var debugPictureSize: CGSize { picture.image?.size ?? .zero }
-    /// Internal for tests: whether this page is showing a video surface at all.
-    var debugIsShowingVideo: Bool { !surface.isHidden }
-    /// Internal for tests: how the video is laid, which must track the picture.
-    var debugVideoGravityIsFit: Bool { surface.videoGravity == .resizeAspect }
 }

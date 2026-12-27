@@ -105,6 +105,5 @@ final class CaptureSoundStartViewController: UIViewController {
 
     #if DEBUG
     var debugExcerpt: MediaWaveformExcerptView { excerpt }
-    var debugTime: String? { time.text }
     #endif
 }

@@ -146,9 +146,6 @@ final class SearchPeoplePage: UIViewController {
         collectionView.collectionViewLayout.invalidateLayout()
     }
 
-    /// Whether the list currently ends on the paging spinner.
-    var isPagingForTesting: Bool { isPaging }
-
     private func configureStatusViews() {
         for subview in [spinner, statusView] {
             subview.translatesAutoresizingMaskIntoConstraints = false

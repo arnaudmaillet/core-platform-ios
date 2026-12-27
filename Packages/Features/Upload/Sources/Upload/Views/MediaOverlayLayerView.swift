@@ -91,7 +91,6 @@ final class MediaOverlayLayerView: UIView {
     private(set) var items: [MediaOverlayItemView] = []
     private(set) var selectedID: String?
     let trash = MediaOverlayTrashView()
-    private var trashIsInUse = false
 
     /// The overlay under the fingers: its id, the placement the fingers have
     /// actually made — before any snap — and how many of its recognisers are
@@ -238,7 +237,6 @@ final class MediaOverlayLayerView: UIView {
         switch phase {
         case .began:
             select(item.id)
-            trashIsInUse = true
             trash.setShowing(true)
             fallthrough
         case .changed:
@@ -247,7 +245,6 @@ final class MediaOverlayLayerView: UIView {
             trash.setArmed(trash.covers(location))
         case .ended:
             let drop = trash.covers(location)
-            trashIsInUse = false
             trash.setShowing(false)
             let settled = handsOff(item)
             // ⚠️ **THE BIN DOES NOT WAIT FOR THE OTHER FINGERS.** A drop is the
@@ -436,8 +433,6 @@ final class MediaOverlayLayerView: UIView {
         onEvent?(.placed(item.overlay))
     }
 
-    /// Internal for tests: whether the bin is showing for a drag.
-    var debugTrashIsInUse: Bool { trashIsInUse }
     /// Internal for tests: how many times the engine has been ticked for a
     /// snap. Counted where the tick is fired, so the two cannot drift.
     var debugTicks: Int { ticks }
