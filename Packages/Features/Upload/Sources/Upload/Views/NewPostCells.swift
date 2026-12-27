@@ -509,9 +509,6 @@ final class NewPostMediaCell: UICollectionViewListCell {
         sheet.startAnimating()
     }
 
-    /// Whether `id`'s tile already has its frames.
-    func hasSheet(for id: String) -> Bool { sheets[id]?.animationImages?.isEmpty == false }
-
     /// Lays the video surface over the tile standing for `id` and hands it back,
     /// or nil when no tile stands for it.
     ///

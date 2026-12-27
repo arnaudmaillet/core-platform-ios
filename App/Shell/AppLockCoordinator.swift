@@ -37,8 +37,6 @@ final class AppLockCoordinator {
         self.now = now
     }
 
-    var isLocked: Bool { lockWindow != nil }
-
     func sceneDidConnect() {
         if AppLockPreference.shouldLock(isOn: AppLockPreference.isOn, backgroundedAt: nil, now: now(), delay: AppLockPreference.delay) {
             showLock()

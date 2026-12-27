@@ -17,17 +17,12 @@ public struct DeletedPost: Equatable, Sendable {
         self.deletedAt = deletedAt
     }
 
-    /// When the restore option ends; nil when the deletion date is unknown.
-    public var restorableUntil: Date? {
-        deletedAt.map { $0.addingTimeInterval(TimeInterval(Self.restoreWindowDays) * 86_400) }
-    }
-
     /// Whole days left to restore it, never below zero: 30 on the day of
     /// the deletion, one fewer at each local midnight, 0 ("Last day") on the
     /// thirtieth day after it.
     ///
     /// Counted in CALENDAR days, in the zone's own rules, from the deletion's
-    /// day — not from `restorableUntil`. The window is 30 × 24 h, so a change
+    /// day — not from the window's last instant. The window is 30 × 24 h, so a change
     /// of clocks inside it moves its last instant by an hour: read as a day,
     /// it fell on the day before (a post deleted at 00:30 read "29 days
     /// left" at once), and pinning the count to one UTC offset instead made

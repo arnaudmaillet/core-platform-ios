@@ -292,29 +292,6 @@ final class SearchViewController: UIViewController {
         if isMovingFromParent { departure.screenWillDisappear(self, by: transitionCoordinator) }
     }
 
-    /// The view holding the bottom chrome — the bar, its platters, and the
-    /// search capsule.
-    ///
-    /// ⚠️ **Not `tabBarController.tabBar`.** On iOS 26 the tab-hosted search
-    /// field is a SIBLING of the bar, not a child of it: the hierarchy is
-    /// `_UITabBarContainerView` → { `UITabBar`, `_UITabHostedSearchContainer`,
-    /// a loose platter }. Fading the bar was tried first and moved nothing on
-    /// screen, because the capsule was never inside it. The container is the
-    /// nearest view that holds all three.
-    ///
-    /// Reached by relationship rather than by class name, and guarded: if a
-    /// future layout ever makes the bar a direct child of the controller's own
-    /// view, fading that would fade the whole screen, so the bar itself is the
-    /// fallback.
-    private var tabBarChrome: UIView? {
-        guard let tabBar = tabBarController?.tabBar else { return nil }
-        guard let container = tabBar.superview, container !== tabBarController?.view else {
-            return tabBar
-        }
-        return container
-    }
-
-
     #if DEBUG
     /// `-search-layout-audit`: names every view sitting in the bottom band at
     /// push time. The search capsule is drawn by iOS somewhere in the tab bar's
