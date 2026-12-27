@@ -4,9 +4,9 @@ import UIKit
 /// `StackScreen`.
 public enum ScreenLeaving: Sendable, Equatable {
     /// UIKit's way back: the back button, the edge swipe, and the
-    /// full-surface swipe where the screen lets it begin (`ContentPopGating`
-    /// in CoreNavigation: the regions it keeps, a pager or a carousel with a
-    /// page to its left, #691).
+    /// full-surface swipe where the screen lets it begin (its swipe table and
+    /// its claims, `SwipeDeclaring` in CoreNavigation: a pager or a carousel
+    /// with a page to its left, #691).
     case nativeBack
     /// Its own gesture: a hero zoom or grab, or a full-width slide, driven by
     /// its transition owner (`ZoomTransitionDestination`). No native back
