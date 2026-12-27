@@ -43,6 +43,26 @@ struct PlaceSwipesTests {
         for x in [4, 29, 200, 390] as [CGFloat] { #expect(pops(place, from: x), "from \(x)") }
     }
 
+    /// The refresh is declared, and VoiceOver's "Refresh" does it without the
+    /// pull (#2843, the owner's decision 8).
+    @Test func theTableDeclaresTheRefresh() async throws {
+        var loads = 0
+        let place = screen { loads += 1; return [] }
+        place.loadViewIfNeeded()
+        #expect(place.swipeTable(at: .zero) == SwipeTable([.downward: .action(.refresh)]))
+        for _ in 0..<200 where loads == 0 { await Task.yield() }
+        let first = loads
+        let action = try #require(place.view.accessibilityCustomActions?.first { $0.name == "Refresh" })
+        var answered = false
+        for _ in 0..<200 where !answered {
+            answered = action.actionHandler?(action) ?? false
+            await Task.yield()
+        }
+        #expect(answered)
+        for _ in 0..<200 where loads == first { await Task.yield() }
+        #expect(loads > first, "the place is asked again")
+    }
+
     @Test func aRootNeverGoesBack() {
         let place = screen()
         let stack = UINavigationController(rootViewController: place)
