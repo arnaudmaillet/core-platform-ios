@@ -7,7 +7,7 @@ import Testing
 /// went. Flat, every object goes; the base's other keys are never touched.
 struct MapboxThreeDLevelTests {
     @Test func tiltedTheBuildingsComeWithTheLandmarksAndTheTreesButNoFacades() {
-        let style = MapboxBaseStyle.launch(arguments: ["app"])
+        let style = MapboxBaseStyle()
         #expect(style.tiltObjects(shown: true) == [
             "show3dObjects": .bool(true),
             "show3dTrees": .bool(true),
@@ -17,13 +17,7 @@ struct MapboxThreeDLevelTests {
     }
 
     @Test func flatEveryObjectGoes() {
-        #expect(MapboxBaseStyle.launch(arguments: ["app"]).tiltObjects(shown: false) == ["show3dObjects": .bool(false)])
-    }
-
-    /// The old flag is ignored: the level is no longer a launch's choice.
-    @Test func theOldFlagChangesNothing() {
-        let flagged = MapboxBaseStyle.launch(arguments: ["app", "-mapbox-3d", "plain"])
-        #expect(flagged == MapboxBaseStyle.launch(arguments: ["app"]))
+        #expect(MapboxBaseStyle().tiltObjects(shown: false) == ["show3dObjects": .bool(false)])
     }
 
     /// The 3D keys never reach the theme, the light or the labels: a switch
@@ -31,8 +25,8 @@ struct MapboxThreeDLevelTests {
     @Test func theObjectsTouchNoOtherKey() {
         let keys = Set(MapboxBaseStyle.objects(shown: true).keys)
         #expect(keys == ["show3dObjects", "show3dTrees", "show3dLandmarks", "show3dFacades"])
-        let configuration = MapboxBaseStyle(theme: .monochrome).configuration(dark: true)
-        #expect(configuration["theme"] == .string("monochrome"))
+        let configuration = MapboxBaseStyle().configuration(dark: true)
+        #expect(configuration["theme"] == .string("faded"))
         #expect(configuration["lightPreset"] == .string("day"))
         #expect(configuration["showRoadLabels"] == .bool(false))
     }
