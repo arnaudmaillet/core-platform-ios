@@ -1,6 +1,6 @@
 # core.message: the Messages glyph (#2643)
 
-The owner's speech bubble, one round bubble with a soft point centred under it and one rounded "fold" stroke inside, is the Messages glyph: the tab, Profile's Message button, and every glyph that means messages or a conversation. It replaces Phosphor's two bubbles (`core.chats`, `chats-teardrop`, #1191).
+The owner's speech bubble, one round bubble with a soft point centred under it and one rounded "fold" stroke inside, is the Messages glyph: the tab, Profile's Message button, and every glyph that means messages or a conversation. It replaces the two bubbles of before (`core.chats`, `chats-teardrop`, #1191).
 
 The owner checked the first drawing (three dots) on a device ("c'est bien"), then revised it on 2026-12-02: the dots became the fold, the tail a softer point, and (a second edit) the outline's point solid ink. The ring's weight and the badge placement they accepted are kept. **The comment glyph is not concerned**: a post's comments keep `core.comment` (`PostActionSymbol.comments`).
 
@@ -15,7 +15,7 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
 
 **Two weights (the owner, 2026-12-07, #2777).** The main tab bar keeps 7.5 beside the house (2026-12-03, #2693), so `TabGlyph.messages` draws `core.tab.message` in its four states. Everywhere else, `core.message` takes the set's 6.4, as the glyphs beside it: at 7.5 it read heavier than its neighbours. The badged faces are the tab bar's only.
 
-`core.chats`'s four symbolsets, its `AppSymbol` cases and `dev/symbols/tabs/chats/` are gone. Phosphor's licence stayed in `dev/symbols/PHOSPHOR-LICENSE` for the glyphs still drawn from it; the heart was the last, and the licence left with it (#2894).
+`core.chats`'s four symbolsets, its `AppSymbol` cases and `dev/symbols/tabs/chats/` are gone.
 
 ## Where it is drawn
 - **The Messages tab**: `TabGlyph.messages`, in its four states, `core.tab.message` at 7.5. The unread badge behaves as before.
