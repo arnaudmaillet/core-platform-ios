@@ -1,3 +1,4 @@
+import CoreNavigation
 import DesignSystem
 import MediaUI
 import UIKit
@@ -201,7 +202,7 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
     open override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         isShownOnScreen = false
-        setStackGesturesEnabled(true)
+        stackSwipePause.end()
         // ⚠️ NOT THE BANNER (#1399): it is muted, and stopping it here took
         // the loop off the card for the whole dismissal — the page slid away
         // on an empty banner. It plays on while the screen leaves, and stops
@@ -723,29 +724,10 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
 
     /// ⚠️ THE STRIP WINS THE TOUCH IT IS UNDER — see `SelectorTouchProbe`.
     private lazy var selectorTouchProbe = SelectorTouchProbe { [weak self] isTouching in
-        self?.setStackGesturesEnabled(!isTouching)
+        guard let self else { return }
+        stackSwipePause.set(isTouching: isTouching, on: self)
     }
-
-    /// ⚠️ THE STACK HAS TWO BACK-SWIPE RECOGNISERS AND
-    /// `interactivePopGestureRecognizer` VENDS ONLY ONE. Every pan on the
-    /// container is suspended for the length of a touch, restored to the
-    /// value it had, and only while this screen is on top.
-    private func setStackGesturesEnabled(_ isEnabled: Bool) {
-        if isEnabled {
-            for (recogniser, wasEnabled) in suspendedPans { recogniser.isEnabled = wasEnabled }
-            suspendedPans = []
-            return
-        }
-        guard navigationController?.topViewController === self,
-              suspendedPans.isEmpty,
-              let host = navigationController?.view
-        else { return }
-        let pans = (host.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
-        suspendedPans = pans.map { ($0, $0.isEnabled) }
-        for recogniser in pans { recogniser.isEnabled = false }
-    }
-
-    private var suspendedPans: [(UIGestureRecognizer, Bool)] = []
+    private let stackSwipePause = StackSwipePause()
 }
 
 /// What `headerHeight` was last measured for. Outside the generic

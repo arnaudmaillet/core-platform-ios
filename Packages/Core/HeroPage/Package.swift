@@ -24,8 +24,8 @@ let package = Package(
         .package(path: "../MediaCore"),
         .package(path: "../MediaPlayback"),
         .package(path: "../EmoteKit"),
-        // The lists behind the counters (#2237): the full-surface back
-        // swipe's gate (`ContentPopGating`), as the profile's lists wear it.
+        // The lists behind the counters (#2237): their swipe table (#2843),
+        // as the profile's lists declare it.
         .package(path: "../CoreNavigation")
     ],
     targets: [

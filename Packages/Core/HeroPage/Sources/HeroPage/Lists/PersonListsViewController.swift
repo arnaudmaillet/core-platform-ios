@@ -82,6 +82,7 @@ public final class PersonListsViewController: UIViewController {
         pager.onSettled = { [weak self] index in self?.pages[safe: index]?.feed.start() }
         tabBar.select(pager.activeIndex)
         configureToolbar()
+        installSwipeEquivalents { [weak self] kind in self?.performSwipeAction(kind) ?? false }
     }
 
     public override func viewWillAppear(_ animated: Bool) {
@@ -92,12 +93,12 @@ public final class PersonListsViewController: UIViewController {
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        subordinatePagerToBackSwipes()
+        backSwipeOrder.apply(to: pager.horizontalPan, in: navigationController)
     }
 
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        setStackGesturesEnabled(true)
+        stackSwipePause.end()
         guard isMovingFromParent else { return }
         navigationController?.setToolbarHidden(true, animated: animated)
     }
@@ -138,40 +139,11 @@ public final class PersonListsViewController: UIViewController {
 
     /// ⚠️ THE STRIP WINS THE TOUCH IT IS UNDER — see `SelectorTouchProbe`.
     private lazy var selectorTouchProbe = SelectorTouchProbe { [weak self] isTouching in
-        self?.setStackGesturesEnabled(!isTouching)
+        guard let self else { return }
+        stackSwipePause.set(isTouching: isTouching, on: self)
     }
-
-    /// Every pan on the stack's container, suspended for the length of a
-    /// touch on the strip and restored to what it was — the stack has two
-    /// back-swipe recognisers and vends one.
-    private func setStackGesturesEnabled(_ isEnabled: Bool) {
-        if isEnabled {
-            for (recogniser, wasEnabled) in suspendedPans { recogniser.isEnabled = wasEnabled }
-            suspendedPans = []
-            return
-        }
-        guard navigationController?.topViewController === self, suspendedPans.isEmpty,
-              let host = navigationController?.view else { return }
-        let pans = (host.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
-        suspendedPans = pans.map { ($0, $0.isEnabled) }
-        for recogniser in pans { recogniser.isEnabled = false }
-    }
-
-    private var suspendedPans: [(UIGestureRecognizer, Bool)] = []
-    private var didSubordinatePagerToPop = false
-
-    /// ⚠️ THE PAGER WAITS FOR THE BACK SWIPE (#1300): the full-surface one
-    /// declines past the first tab (`allowsContentPop`), and the pager pages.
-    private func subordinatePagerToBackSwipes() {
-        guard !didSubordinatePagerToPop, let navigationController else { return }
-        didSubordinatePagerToPop = true
-        if let pop = navigationController.interactivePopGestureRecognizer {
-            pager.horizontalPan.require(toFail: pop)
-        }
-        if let content = navigationController.interactiveContentPopGestureRecognizer {
-            pager.horizontalPan.require(toFail: content)
-        }
-    }
+    private let stackSwipePause = StackSwipePause()
+    private let backSwipeOrder = PagerBackSwipeOrder()
 
     #if DEBUG
     /// The strip's tabs, in order. Tests.
@@ -183,14 +155,22 @@ public final class PersonListsViewController: UIViewController {
     #endif
 }
 
-// MARK: - The native back swipe (#1300)
+// MARK: - Its swipes (#2843, design doc 0018)
 
-extension PersonListsViewController: ContentPopGating {
-    public func allowsContentPop(beginningAt point: CGPoint, in view: UIView) -> Bool {
-        guard let navigationController else { return false }
-        return PagedScreenDismissalPolicy.allowsFullWidthDismissal(
-            activeIndex: pager.activeIndex, isPushed: navigationController.viewControllers.first !== self
-        )
+/// Pushed: → goes back from anywhere on the first tab and pages back on the
+/// others, whose edge strip alone goes back (#1300). At the top, ↓ refreshes
+/// the tab on screen, with VoiceOver's "Refresh" (the owner's decision 8).
+extension PersonListsViewController: SwipeDeclaring {
+    public func swipeTable(at origin: CGPoint) -> SwipeTable {
+        SwipeTable([
+            .rightward: .previousTab(before: pager.activeIndex, titles: tabs.map(\.title)),
+            .downward: .action(.refresh),
+        ])
+    }
+
+    /// A declared action, without its swipe.
+    func performSwipeAction(_ kind: SwipeAction.Kind) -> Bool {
+        kind == .refresh && pages[safe: pager.activeIndex]?.refreshOnRequest() == true
     }
 }
 

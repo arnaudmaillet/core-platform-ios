@@ -53,6 +53,19 @@ final class PersonListPageViewController: UIViewController {
         feed.start()
     }
 
+    /// A refresh asked for without the pull: VoiceOver's "Refresh" (#2843).
+    /// False when one is under way, or before the list is made.
+    ///
+    /// ⚠️ NOT `refreshControl.refreshOnRequest()`: this list hears its pull
+    /// through `.valueChanged`, not `onRefresh`, and that call would turn the
+    /// loader with nobody to load.
+    func refreshOnRequest() -> Bool {
+        guard isViewLoaded, !refreshControl.isRefreshing else { return false }
+        refreshControl.beginRefreshing()
+        feed.reload()
+        return true
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         // The skeleton runs to the foot, and how many rows that takes is
