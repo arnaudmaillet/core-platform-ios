@@ -103,25 +103,27 @@ public final class SwipeStageArbiter: NSObject, UIGestureRecognizerDelegate {
     // MARK: - Gesture
 
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === pan, let view, let host, active == nil, !pushDriver.isPushing else { return false }
-        let velocity = pan.velocity(in: view)
-        guard abs(velocity.x) > abs(velocity.y), velocity.x != 0 else { return false }
-        let origin = CGPoint(
-            x: pan.location(in: view).x - pan.translation(in: view).x,
-            y: pan.location(in: view).y - pan.translation(in: view).y
-        )
+        guard gestureRecognizer === pan, let view, active == nil, !pushDriver.isPushing else { return false }
+        let translation = pan.translation(in: view)
+        let location = pan.location(in: view)
+        let origin = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
+        pending = stage(origin: origin, velocity: pan.velocity(in: view))
+        return pending != nil
+    }
+
+    /// The stage that takes a drag begun at `origin` at `velocity`, in the
+    /// arbiter's view.
+    private func stage(origin: CGPoint, velocity: CGPoint) -> SwipeStage? {
+        guard let view, let host, abs(velocity.x) > abs(velocity.y), velocity.x != 0,
+              let slot = SwipeSlot.classify(
+                  origin: origin, velocity: velocity, bounds: view.bounds,
+                  layoutDirection: view.effectiveUserInterfaceLayoutDirection
+              ) else { return nil }
         // ⚠️ CONTENT THAT OWNS ITS DRAG FIRST (decision 0018, level 2): a
         // comment's or a message's reply swipe (#3043) claims a leftward drag
         // from the interior, and the screen's stages never see it.
-        if let slot = SwipeSlot.classify(
-            origin: origin, velocity: velocity, bounds: view.bounds,
-            layoutDirection: view.effectiveUserInterfaceLayoutDirection
-        ), SwipeContent.isClaimed(at: origin, slot: slot, in: view) {
-            return false
-        }
-        let direction = Self.direction(ofVelocityX: velocity.x, in: view)
-        pending = host.swipeStage(for: direction, at: origin)
-        return pending != nil
+        if SwipeContent.isClaimed(at: origin, slot: slot, in: view) { return nil }
+        return host.swipeStage(for: Self.direction(ofVelocityX: velocity.x, in: view), at: origin)
     }
 
     /// Alongside everything else until a stage begins: the stages decline
@@ -225,6 +227,11 @@ public final class SwipeStageArbiter: NSObject, UIGestureRecognizerDelegate {
     #if DEBUG
     /// Picks `stage` as `gestureRecognizerShouldBegin` would. Tests.
     func debugPick(_ stage: SwipeStage?) { pending = stage }
+    /// The stage a drag from `origin` at `velocity` would begin: the gate's
+    /// own answer, without a finger. Tests, the screens' included.
+    public func debugStage(origin: CGPoint, velocity: CGPoint) -> SwipeStage? {
+        stage(origin: origin, velocity: velocity)
+    }
     var debugIsActive: Bool { active != nil }
     var debugPushDriver: InteractivePushDriver { pushDriver }
     #endif
