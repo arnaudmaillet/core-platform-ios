@@ -574,6 +574,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
             self?.openTile(at: index, in: self?.activityPage)
         }
         wireRails()
+        installSwipeEquivalents { [weak self] kind in self?.performSwipeAction(kind) ?? false }
         // The comment chip opens the post, not the thread — deliberately, for
         // now. Landing ON the comments needs the pushed feed itself
         // (`openComments(for:revealingFrom:)`), and this screen never holds
@@ -1619,11 +1620,4 @@ extension PlaceProfileViewController {
 /// any yet.
 enum PlaceProfileTab: Equatable {
     case posts
-}
-
-// MARK: - How it is left (#1144)
-
-extension PlaceProfileViewController: StackScreen {
-    /// UIKit's back button and swipe: the page has no gesture of its own.
-    var leaving: ScreenLeaving { .nativeBack }
 }
