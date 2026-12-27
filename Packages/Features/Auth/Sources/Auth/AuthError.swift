@@ -42,15 +42,6 @@ public enum AuthError: Error, Equatable, Sendable {
     /// no account any more.
     case passkeyRejected
 
-    static func loginFailure(_ error: ConnectError) -> AuthError {
-        switch error.code {
-        case .unauthenticated, .permissionDenied:
-            .invalidCredentials
-        default:
-            .transport(message: error.message ?? "code \(error.code)", failure: NetworkFailure(error))
-        }
-    }
-
     static func secondStepFailure(_ error: ConnectError) -> AuthError {
         let message = error.message ?? ""
         if message.contains("AUT-5021") { return .secondStepExpired }

@@ -1,5 +1,7 @@
 import CoreImage
 import CoreModels
+import DesignSystem
+import ShareSheet
 import Testing
 import UIKit
 @testable import Profile
@@ -42,7 +44,7 @@ struct ProfileQRCodeTests {
     @Test func generatedCodeDecodesBackToTheProfileLink() throws {
         let url = ProfileShareLink.url(handle: "ada")
 
-        let image = try #require(ProfileQRCode.makeImage(for: url, side: 240, scale: 2))
+        let image = try #require(QRCodeImage.makeImage(for: url, side: 240, scale: 2))
 
         #expect(decodeQR(in: image) == url.absoluteString)
         #expect(image.size == CGSize(width: 240, height: 240))
@@ -53,7 +55,7 @@ struct ProfileQRCodeTests {
     @Test func encodesNonASCIIHandles() throws {
         let url = ProfileShareLink.url(handle: "ünïcode")
 
-        let image = try #require(ProfileQRCode.makeImage(for: url, side: 240, scale: 2))
+        let image = try #require(QRCodeImage.makeImage(for: url, side: 240, scale: 2))
 
         #expect(decodeQR(in: image) == url.absoluteString)
     }
@@ -61,30 +63,30 @@ struct ProfileQRCodeTests {
     @Test func refusesDegenerateSizes() {
         let url = ProfileShareLink.url(handle: "ada")
 
-        #expect(ProfileQRCode.makeImage(for: url, side: 0, scale: 3) == nil)
-        #expect(ProfileQRCode.makeImage(for: url, side: 240, scale: 0) == nil)
+        #expect(QRCodeImage.makeImage(for: url, side: 0, scale: 3) == nil)
+        #expect(QRCodeImage.makeImage(for: url, side: 240, scale: 0) == nil)
     }
 }
 
 @MainActor
 struct ProfileShareCardTests {
     /// The reason error correction is pinned to level H. If someone lowers it,
-    /// or widens `ProfileQRCardView.avatarFraction`, this is what fails.
+    /// or widens `ShareQRCardView.avatarFraction`, this is what fails.
     @Test func codeStillDecodesWithTheAvatarPunchedThroughIt() throws {
         let card = sampleCard()
-        let view = ProfileQRCardView(imagePipeline: nil)
+        let view = ShareQRCardView(imagePipeline: nil)
         view.configure(with: card)
 
-        let rendered = ProfileShareCard.render(view, width: 320, scale: 2)
+        let rendered = ShareCardImage.render(view, width: 320, scale: 2)
 
         #expect(decodeQR(in: rendered) == card.url.absoluteString)
     }
 
     @Test func rendersACardImageSizedToItsContent() {
-        let view = ProfileQRCardView(imagePipeline: nil)
+        let view = ShareQRCardView(imagePipeline: nil)
         view.configure(with: sampleCard())
 
-        let rendered = ProfileShareCard.render(view, width: 320, scale: 1)
+        let rendered = ShareCardImage.render(view, width: 320, scale: 1)
 
         #expect(rendered.size.width == 320)
         // The card is a square code plus an identity block, so it is always
@@ -98,10 +100,10 @@ struct ProfileShareCardTests {
     /// tinted the card with whatever was behind it; rendered into the opaque
     /// context used here, a translucent background composites toward black.
     @Test func renderedCardIsOpaqueAndLight() throws {
-        let view = ProfileQRCardView(imagePipeline: nil)
+        let view = ShareQRCardView(imagePipeline: nil)
         view.configure(with: sampleCard())
 
-        let rendered = ProfileShareCard.render(view, width: 320, scale: 1)
+        let rendered = ShareCardImage.render(view, width: 320, scale: 1)
         let cgImage = try #require(rendered.cgImage)
 
         var pixel: [UInt8] = [0, 0, 0, 0]
