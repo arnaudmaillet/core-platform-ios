@@ -1558,9 +1558,3 @@ final class ShopProfileItemCardView: ShopCardView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
-
-// MARK: - How it is left (#1144)
-
-extension ShopStorefrontViewController: StackScreen {
-    public var leaving: ScreenLeaving { .nativeBack }
-}
