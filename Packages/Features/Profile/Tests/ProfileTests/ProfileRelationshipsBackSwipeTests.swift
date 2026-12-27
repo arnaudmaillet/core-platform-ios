@@ -36,19 +36,42 @@ struct ProfileRelationshipsBackSwipeTests {
         let stack = UINavigationController(rootViewController: UIViewController())
         stack.pushViewController(screen, animated: false)
         screen.loadViewIfNeeded()
-        let gate: any ContentPopGating = screen
 
         #expect(screen.pager.activeIndex == 0, "precondition: Followers is the first tab")
-        #expect(gate.allowsContentPop(beginningAt: CGPoint(x: 200, y: 400), in: screen.view))
-        #expect(gate.allowsContentPop(beginningAt: CGPoint(x: 4, y: 400), in: screen.view))
+        #expect(pops(screen, from: 200))
+        #expect(pops(screen, from: 4))
 
         for tab in 1..<3 {
             screen.pager.setActivePage(tab, animated: false)
-            #expect(!gate.allowsContentPop(beginningAt: CGPoint(x: 200, y: 400), in: screen.view),
+            #expect(!pops(screen, from: 200),
                     "tab \(tab) went back instead of paging")
-            #expect(!gate.allowsContentPop(beginningAt: CGPoint(x: 4, y: 400), in: screen.view),
+            #expect(!pops(screen, from: 4),
                     "tab \(tab): the edge is the edge recogniser's, not this one's")
         }
+    }
+
+    /// While the search field holds the bar, a drag across a half-typed query
+    /// leaves the screen from the edge only, on every tab (#1300).
+    @Test func searchingHoldsTheFullSwipe() {
+        let screen = makeScreen()
+        let stack = UINavigationController(rootViewController: UIViewController())
+        stack.pushViewController(screen, animated: false)
+        screen.loadViewIfNeeded()
+        screen.willPresentSearchController(screen.searchController)
+        #expect(!pops(screen, from: 200))
+        screen.pager.setActivePage(1, animated: false)
+        #expect(!pops(screen, from: 200))
+        screen.pager.setActivePage(0, animated: false)
+        screen.willDismissSearchController(screen.searchController)
+        #expect(pops(screen, from: 200), "the search closed")
+    }
+
+    /// Whether UIKit's full-surface pop begins from `x`, asked as the shell
+    /// asks it: the screen's claims, its table, the stack's back.
+    private func pops(_ screen: UIViewController, from x: CGFloat) -> Bool {
+        let depth = screen.navigationController?.viewControllers.count ?? 0
+        let context = NativePopGate.context(isAtRoot: depth <= 1, rootPlace: .tabRoot) { .available(.native) }
+        return NativePopGate.contentPopBegins(on: screen, at: CGPoint(x: x, y: 400), context: context)
     }
 
     /// A stack's root has nothing to go back to.
@@ -56,8 +79,7 @@ struct ProfileRelationshipsBackSwipeTests {
         let screen = makeScreen()
         _ = UINavigationController(rootViewController: screen)
         screen.loadViewIfNeeded()
-        let gate: any ContentPopGating = screen
-        #expect(!gate.allowsContentPop(beginningAt: CGPoint(x: 200, y: 400), in: screen.view))
+        #expect(!pops(screen, from: 200))
     }
 }
 

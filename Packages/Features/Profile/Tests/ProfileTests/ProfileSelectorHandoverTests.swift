@@ -1,4 +1,5 @@
 import CoreModels
+import CoreNavigation
 import CoreStorage
 import DesignSystem
 import MediaCore
@@ -385,5 +386,47 @@ struct ProfileSelectorHandoverTests {
                 activeIndex: screen.debugActivePageIndex, isPushed: true
             ), "page \(index) dismissed full-width")
         }
+    }
+
+    /// The same, asked as the shell asks UIKit's full-surface swipe
+    /// (`NativePopGate`): anywhere on Posts; on a later tab nowhere, its
+    /// leading strip being the edge recogniser's alone.
+    @Test func thePushedSwipeFollowsTheTab() async {
+        guard let screen = await loadedScreen(source: .profile(ProfileID("prof-2"))) else { return }
+        let stack = UINavigationController(rootViewController: UIViewController())
+        stack.pushViewController(screen, animated: false)
+        for x in [4, 28, 29, 200, 390] as [CGFloat] { #expect(pops(screen, from: x), "Posts, from \(x)") }
+        for index in [1, 2] {
+            screen.selectTab(at: index)
+            for x in [4, 28, 29, 200, 390] as [CGFloat] {
+                #expect(!pops(screen, from: x), "page \(index), from \(x)")
+            }
+        }
+    }
+
+    /// A carousel with a photograph to its left keeps the drag past the edge
+    /// strip; on its first photograph, the drag passes through and leaves
+    /// (#691).
+    @Test func aCarouselKeepsThePushedSwipe() async {
+        guard let screen = await loadedScreen(source: .profile(ProfileID("prof-2"))) else { return }
+        let stack = UINavigationController(rootViewController: UIViewController())
+        stack.pushViewController(screen, animated: false)
+        let carousel = MediaCarouselView(style: .page, frame: CGRect(x: 0, y: 300, width: 402, height: 240))
+        carousel.configure(
+            with: (0..<4).map { GalleryPost.MediaPage(thumbnailURL: URL(string: "mock://t/\($0)")) },
+            imagePipeline: ImagePipeline(fetcher: SilentFetcher())
+        )
+        screen.view.addSubview(carousel)
+        carousel.layoutIfNeeded()
+        #expect(pops(screen, from: 200), "on its first photograph")
+        #expect(carousel.setPage(2, animated: false))
+        #expect(!pops(screen, from: 200) && !pops(screen, from: 29), "a photograph to its left")
+        #expect(pops(screen, from: 28) && pops(screen, from: 4), "the edge strip is back's")
+    }
+
+    private func pops(_ screen: UIViewController, from x: CGFloat) -> Bool {
+        let depth = screen.navigationController?.viewControllers.count ?? 0
+        let context = NativePopGate.context(isAtRoot: depth <= 1, rootPlace: .tabRoot) { .available(.native) }
+        return NativePopGate.contentPopBegins(on: screen, at: CGPoint(x: x, y: 400), context: context)
     }
 }

@@ -57,7 +57,8 @@ let package = Package(
         .testTarget(
             name: "WalletTests",
             dependencies: [
-                "Wallet", "WalletInterface", "AuthInterface", "CoreContracts", "CoreModels", "CoreNetworking",
+                "Wallet", "WalletInterface", "AuthInterface", "CoreContracts", "CoreModels", "CoreNavigation",
+                .product(name: "Transitions", package: "CoreNavigation"), "CoreNetworking",
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking"), "CoreStorage",
                 .product(name: "SwiftProtobuf", package: "swift-protobuf")
             ]
