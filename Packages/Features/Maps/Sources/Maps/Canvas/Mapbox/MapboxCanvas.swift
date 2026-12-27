@@ -8,7 +8,7 @@ import UIKit
 /// and Release, since #2675): a Mapbox `MapView` behind `MapCanvas`, drawing
 /// the model the owner approved in #2610.
 ///
-/// - **The base** (`MapboxBaseStyle`): Standard, faded (or monochrome), no
+/// - **The base** (`MapboxBaseStyle`): Standard, faded, no
 ///   POI, transit or 3D, road labels for the owner to judge, the globe at
 ///   world zoom, `lightPreset` following light and dark mode.
 /// - **Markers** (`MapboxMarkerStore`): the packed faces in Metal
@@ -159,7 +159,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)?,
         previewCatalog: AnimatedIconCatalog?,
-        style: MapboxBaseStyle = .launch()
+        style: MapboxBaseStyle = MapboxBaseStyle()
     ) {
         self.style = style
         // ⚠️ BEFORE ANY MAPBOX OBJECT: the SDK starts its events service with

@@ -8,7 +8,7 @@ import Testing
 /// of the chrome.
 struct MapCalmBaseTests {
     @Test func theDietTakesMapboxsRoadAndPlaceLabelsAway() {
-        let configs = MapboxBaseStyle.launch(arguments: ["app"]).configuration(dark: false)
+        let configs = MapboxBaseStyle().configuration(dark: false)
         #expect(configs["showRoadLabels"] == .bool(false))
         #expect(configs["showPlaceLabels"] == .bool(false))
         // The rest of today's base stays.
@@ -20,7 +20,7 @@ struct MapCalmBaseTests {
     /// The night preset lights the map in blue: the diet's dark palette is
     /// lit by the day, so its greys stay grey.
     @Test func theDietIsLitByTheDayInDarkModeToo() {
-        let style = MapboxBaseStyle.launch(arguments: ["app"])
+        let style = MapboxBaseStyle()
         #expect(style.configuration(dark: true)["lightPreset"] == .string("day"))
         #expect(style.configuration(dark: true)["colorLand"] != style.configuration(dark: false)["colorLand"])
     }

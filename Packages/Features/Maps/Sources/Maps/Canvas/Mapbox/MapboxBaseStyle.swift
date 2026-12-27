@@ -1,11 +1,9 @@
 import Foundation
-import LaunchArguments
 
 /// What the Mapbox engine's base map looks like (#2612, epic #2607): Mapbox's
 /// Standard style, plainer — a muted base (#2582).
 ///
-/// - **Theme:** `faded` by default; `monochrome` with `-mapbox-theme
-///   monochrome`. The owner chooses between the two.
+/// - **Theme:** `faded`.
 /// - **Off:** points of interest, transit, and 3D objects (buildings,
 ///   landmarks, trees). The map is about the posts on it. As the zoom tilts
 ///   the map (#2668), the buildings come up while it is tilted
@@ -19,11 +17,9 @@ import LaunchArguments
 /// the adapter.
 struct MapboxBaseStyle: Equatable, Sendable {
     enum Theme: String, CaseIterable, Sendable {
-        /// Standard's own colours: the debug style picker's (#2932), or
-        /// `-mapbox-theme default`.
+        /// Standard's own colours: the debug style picker's (#2932).
         case `default`
         case faded
-        case monochrome
     }
 
     /// One of the Standard style's configuration values.
@@ -44,18 +40,11 @@ struct MapboxBaseStyle: Equatable, Sendable {
 
     var theme: Theme = .faded
 
-    /// The base this launch asked for. Pure over `arguments`, for tests.
-    static func launch(arguments: [String] = ProcessInfo.processInfo.arguments) -> MapboxBaseStyle {
-        MapboxBaseStyle(
-            theme: LaunchArgument.mapboxTheme.value(in: arguments).flatMap(Theme.init(rawValue:)) ?? .faded
-        )
-    }
-
     /// The light the map is lit by, light or dark.
     static func lightPreset(dark: Bool) -> String { dark ? "night" : "day" }
 
     /// The 3D objects while the map is tilted (#2668): the buildings, in the
-    /// theme's colours — faded or monochrome, lit by the day or the night
+    /// theme's colours, lit by the day or the night
     /// like the rest of the base — with the landmarks' artist-made models
     /// and the trees (the owner's pick on the device, 2026-12-06, #2747:
     /// "landmarks par défaut"). The facades stay off: only a few cities'

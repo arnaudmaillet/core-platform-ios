@@ -37,23 +37,13 @@ struct MapTokenTests {
 
 struct MapboxBaseStyleTests {
     @Test func theDefaultBaseIsFadedWithNoPOITransitOr3D() {
-        let style = MapboxBaseStyle.launch(arguments: ["app"])
+        let style = MapboxBaseStyle()
         #expect(style == MapboxBaseStyle(theme: .faded))
         let configs = style.configuration(dark: false)
         #expect(configs["theme"] == .string("faded"))
         #expect(configs["showPointOfInterestLabels"] == .bool(false))
         #expect(configs["showTransitLabels"] == .bool(false))
         #expect(configs["show3dObjects"] == .bool(false))
-    }
-
-    @Test func theOwnersComparisonArgumentTakesMonochrome() {
-        let style = MapboxBaseStyle.launch(arguments: ["app", "-mapbox-theme", "monochrome"])
-        #expect(style.theme == .monochrome)
-        #expect(style.configuration(dark: false)["theme"] == .string("monochrome"))
-    }
-
-    @Test func anUnknownThemeKeepsFaded() {
-        #expect(MapboxBaseStyle.launch(arguments: ["app", "-mapbox-theme", "neon"]).theme == .faded)
     }
 
     /// The diet is lit by the day in dark mode too (#2921): the night
