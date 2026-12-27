@@ -13,6 +13,7 @@ import MediaPlayback
 import PostSurfaces
 import PostGrid
 import MediaCore
+import MapsInterface
 import SettingsInterface
 import UIKit
 import VoiceKit
@@ -767,6 +768,17 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
         #endif
     }
 
+    /// The launch's own routes (`applyLaunchArguments`, a tapped notification)
+    /// run right after `setRoot`: looked at once they have. Any other first
+    /// screen than the map is ready as it is.
+    private func whenFirstScreenIsDrawn(_ ready: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            let first = self?.mainTabCoordinator?.activeNavigationController?.topViewController
+            guard let map = first as? any MapLaunchDrawing else { return ready() }
+            map.whenMapIsDrawn(ready)
+        }
+    }
+
     private func setRoot(_ viewController: UIViewController) {
         ScreenGroundRule.current.dress(viewController) // a window's root stands on its ground (#2901)
         guard window.rootViewController != nil, !(window.rootViewController is LaunchViewController) else {
@@ -780,10 +792,13 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
                 window.rootViewController = viewController
                 window.layoutIfNeeded()
             }
-            // The launch screen fades out over the shell (#1812), as soon as
-            // the shell is in: the app opens on the map since #2453.
+            // The launch screen fades out over the shell (#1812) once the map
+            // the app opens on is drawn (#3196).
             if let launch, viewController === mainTabCoordinator?.rootViewController {
-                LaunchCurtain.lift(launch.view, over: window, owner: launch)
+                launch.handsOver()
+                LaunchCurtain.lift(launch.view, over: window, owner: launch) { [weak self] ready in
+                    self?.whenFirstScreenIsDrawn(ready)
+                }
             }
             return
         }
@@ -851,6 +866,12 @@ final class LaunchViewController: UIViewController {
             loader.topAnchor.constraint(equalTo: logo.bottomAnchor, constant: 32)
         }
         loaderGate.begin()
+    }
+
+    /// The shell is in: a loader not up yet never comes, for what is left of
+    /// the wait (`LaunchCurtain.longestHold`).
+    func handsOver() {
+        if !loaderGate.isShowing { loaderGate.cancel() }
     }
 }
 

@@ -63,15 +63,16 @@ extension MapsViewController {
         guard let reopened = mvp.visits?.reopen() else { return }
         let opening = applyOpening(Self.debugAway(reopened, isLaunch: mvp.visitIsLaunch))
         let touched = ((canvas as? MapboxCanvas)?.fingerWatch.touches ?? 0) != mvp.openingTouches
+        guard !touched, !isGuestLocked else { return }
+        if opening.opensOnOwnArea, locator?.currentPlace == nil { awaitOwnArea() }
         // ⚠️ NO MOVE TO WHERE THE MAP ALREADY IS: an app move holds the
         // faces' layout, and one held before any face was laid kept the map
         // empty (seen on the simulator).
-        guard !touched, !isGuestLocked,
-              let region = opening.region(here: locator?.currentPlace, neighbourhood: Self.defaultRegion.span),
+        guard let region = opening.region(here: locator?.currentPlace, neighbourhood: Self.defaultRegion.span),
               MapVisitOpening.moves(from: canvas.region, to: region)
         else { return }
-        canvas.setRegion(region, animated: true)
-        if opening.opensOnOwnArea, locator?.currentPlace == nil { awaitOwnArea() }
+        // Not seen yet: placed there, no move (#3196).
+        canvas.setRegion(region, animated: !launchArrival.isWaiting)
     }
 
     /// `opening` holds for the visit: the posts the pick keeps out.
@@ -111,7 +112,9 @@ extension MapsViewController {
                 guard let self, !Task.isCancelled,
                       ((canvas as? MapboxCanvas)?.fingerWatch.touches ?? 0) == touches else { return }
                 guard let place = locator?.currentPlace else { continue }
-                canvas.setRegion(MapRegion(center: place, span: Self.defaultRegion.span), animated: true)
+                canvas.setRegion(
+                    MapRegion(center: place, span: Self.defaultRegion.span), animated: !launchArrival.isWaiting
+                )
                 return
             }
         }

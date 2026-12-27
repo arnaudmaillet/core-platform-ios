@@ -44,6 +44,8 @@ final class MapsViewController: UIViewController {
     var mutedPeople = MapMutedPeople()
     /// The map MVP's pieces (#2920): one holder.
     let mvp = MapMVPState()
+    /// The map coming in at a launch (#3196).
+    let launchArrival = MapLaunchArrival()
     /// The favourites (#2703): people and places in one list, the builder's
     /// one store, shared with a profile's menu and a place page so they
     /// cannot disagree about who is one. Internal for the extensions.
@@ -446,6 +448,7 @@ final class MapsViewController: UIViewController {
         // The visit's opening (#2938): where the map was left, or the
         // viewer's own area after a long absence.
         canvas.setRegion(openLaunchVisit(), animated: false)
+        launchArrival.cover(canvas)
         // The pins of the last viewports, on the first frame (#893): offline,
         // the map is not empty; online, the first query revalidates them in
         // place. Not under the locked guest veil, which shows no pins.
@@ -614,6 +617,7 @@ final class MapsViewController: UIViewController {
         // (#2769) — sound out, player back to the pool.
         isHeardSuspended = true
         refreshHeardFace()
+        launchArrival.leave()
     }
 
     override func viewDidDisappear(_ animated: Bool) {

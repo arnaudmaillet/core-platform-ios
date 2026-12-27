@@ -41,6 +41,34 @@ struct LaunchCurtainTests {
         #expect(await settle { curtain.superview == nil }, "the curtain stayed in the window after its fade")
     }
 
+    /// Told when the first screen is drawn (#3196), it stays whole until then.
+    @Test func theCurtainStaysUntilTheFirstScreenIsDrawn() async {
+        let (window, _) = shell()
+        defer { window.isHidden = true }
+        let curtain = UIView()
+        var drawn: (@MainActor () -> Void)?
+
+        LaunchCurtain.lift(curtain, over: window, owner: NSObject(), longest: 60) { drawn = $0 }
+
+        #expect(curtain.superview === window)
+        #expect(curtain.alpha == 1, "it faded before the first screen was drawn")
+        drawn?()
+        #expect(curtain.alpha == 0, "the fade did not start once drawn")
+        #expect(await settle { curtain.superview == nil })
+    }
+
+    /// A first screen that never says so holds it no longer than `longest`.
+    @Test func theCurtainLeavesAFirstScreenThatIsNeverDrawn() async {
+        let (window, _) = shell()
+        defer { window.isHidden = true }
+        let curtain = UIView()
+
+        LaunchCurtain.lift(curtain, over: window, owner: NSObject(), longest: 0.05) { _ in }
+
+        #expect(curtain.alpha == 1)
+        #expect(await settle { curtain.superview == nil }, "the curtain never left")
+    }
+
     /// What drives the curtain's loader lives until the fade is over.
     @Test func theOwnerLivesUntilTheFadeIsOver() async {
         let (window, _) = shell()

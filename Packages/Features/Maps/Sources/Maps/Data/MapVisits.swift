@@ -18,6 +18,9 @@ final class MapVisits: @unchecked Sendable {
     static let baseKey = "maps.visits"
     /// The visits kept: this one and the remembered ones before it.
     static let kept = MapVisitOpening.rememberedVisits + 1
+    /// Under the account's key: the profile key its last visit was kept
+    /// under (`beginLocked`).
+    static let lastKeyBase = "maps.visits.last-key"
     /// The most posts one visit keeps as heard: past them, the most
     /// recently heard stay.
     static let heardCapacity = 200
@@ -79,12 +82,26 @@ final class MapVisits: @unchecked Sendable {
 
     private func beginLocked(at now: Date) -> MapVisitOpening {
         var all = loadedVisits()
-        let opening = Self.opening(after: all, at: now)
+        let opening = Self.opening(after: accountsLastVisits() ?? all, at: now)
         let time = now.timeIntervalSince1970
         all.append(Visit(startedAt: time, lastSeenAt: time))
         store(Array(all.suffix(Self.kept)))
         began = (key, now)
+        if case .member(_, _?) = scope.owner { defaults.set(key, forKey: scope.accountKey(Self.lastKeyBase)) }
         return opening
+    }
+
+    /// ⚠️ AT A LAUNCH THE ACCOUNT IS KNOWN BEFORE ITS PROFILE: read as an
+    /// empty list, the map opened on the default region, then moved to where
+    /// the viewer had left it (#3196). Until the profile is known the opening
+    /// is read from the visits of the profile the account last used here, even
+    /// with visits under the account's own key: those are of launches whose
+    /// profile never came. Nil: no such profile.
+    private func accountsLastVisits() -> [Visit]? {
+        guard case .member(_, nil) = scope.owner,
+              let last = defaults.string(forKey: scope.accountKey(Self.lastKeyBase)),
+              let data = defaults.data(forKey: last) else { return nil }
+        return try? JSONDecoder().decode([Visit].self, from: data)
     }
 
     /// How long the map has been away from the viewer at `now`: since the
