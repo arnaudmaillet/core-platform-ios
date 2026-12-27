@@ -121,9 +121,43 @@ public final class SwipeStageArbiter: NSObject, UIGestureRecognizerDelegate {
               ) else { return nil }
         // ⚠️ CONTENT THAT OWNS ITS DRAG FIRST (decision 0018, level 2): a
         // comment's or a message's reply swipe (#3043) claims a leftward drag
-        // from the interior, and the screen's stages never see it.
-        if SwipeContent.isClaimed(at: origin, slot: slot, in: view) { return nil }
+        // from the interior, and the screen's stages never see it. So does the
+        // screen's own claim: a strip, the composer.
+        let isClaimed = SwipeContent.isClaimed(
+            at: origin, slot: slot, in: view, claimer: host as? any SwipeContentClaiming
+        )
+        if let screen = host as? any SwipeDeclaring {
+            guard tableNamesAStage(of: screen, at: origin, slot: slot, isClaimed: isClaimed) else { return nil }
+        } else if isClaimed {
+            return nil
+        }
         return host.swipeStage(for: Self.direction(ofVelocityX: velocity.x, in: view), at: origin)
+    }
+
+    /// Whether `screen`'s table gives a drag in `slot` to one of its stages: a
+    /// push, or a panel (#2843). A host that declares no table yet (the
+    /// full-screen post) is asked for its stage alone.
+    ///
+    /// Traced only where it is the arbiter's to say: back is the pops' gate's.
+    private func tableNamesAStage(
+        of screen: any SwipeDeclaring, at origin: CGPoint, slot: SwipeSlot, isClaimed: Bool
+    ) -> Bool {
+        let depth = host?.swipeNavigationController?.viewControllers.count ?? 0
+        let context = NativePopGate.context(isAtRoot: depth <= 1, rootPlace: .tabRoot) { .available(.native) }
+        let resolution = SwipeResolver.resolve(
+            slot, content: isClaimed ? .owns : .none,
+            screen: screen.swipeTable(at: origin).checked(at: context.place), context: context
+        )
+        switch resolution.winner {
+        case .action(.push), .action(.openPanel), .action(.closePanel):
+            SwipeTrace.log("stages", slot: slot, resolution: resolution)
+            return true
+        case .content:
+            SwipeTrace.log("stages", slot: slot, resolution: resolution)
+            return false
+        default:
+            return false
+        }
     }
 
     /// Alongside everything else until a stage begins: the stages decline

@@ -90,6 +90,17 @@ struct ConversationThreadSwipesTests {
         #expect(!pushes(screen, from: CGPoint(x: 200, y: 300), CGVector(dx: -300, dy: -800)), "vertical scrolls")
     }
 
+    /// The table says it, with the pill as the way there without the gesture.
+    @Test func theTableDeclaresThePush() {
+        let (screen, driver, window) = makeScreen(peer: nil)
+        defer { window.isHidden = true }
+        #expect(screen.swipeTable(at: .zero) == SwipeTable())
+        driver.resolve(ProfileID("them"))
+        let table = screen.swipeTable(at: .zero)
+        #expect(table == SwipeTable([.leftward: .action(SwipeAction(.push, equivalent: .control("Ava")))]))
+        #expect(table.violations(at: .pushed).isEmpty)
+    }
+
     @Test func withNoPeerThereIsNothingToPush() {
         let (screen, driver, window) = makeScreen(peer: nil)
         defer { window.isHidden = true }
