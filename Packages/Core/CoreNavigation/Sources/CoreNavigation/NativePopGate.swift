@@ -50,7 +50,7 @@ public enum NativePopGate {
     /// UIKit's edge pop: the leading edge's fixed rule F1 names back, and
     /// UIKit carries it. The screen's table is not read there (F1).
     public static func edgePopBegins(screen: SwipeTable, context: SwipeContext) -> Bool {
-        begins(.fromLeadingEdge, content: .none, screen: screen, context: context)
+        begins("edge pop", .fromLeadingEdge, content: .none, screen: screen, context: context)
     }
 
     /// The table `screen` declares at `origin` (in its view) where it stands,
@@ -94,14 +94,14 @@ public enum NativePopGate {
         screen: SwipeTable, context: SwipeContext, contentAllows: () -> Bool
     ) -> Bool {
         guard context.back == .available(.native) else { return false }
-        return begins(.rightward, content: contentAllows() ? .none : .scrolls, screen: screen, context: context)
+        return begins("full-surface pop", .rightward, content: contentAllows() ? .none : .scrolls, screen: screen, context: context)
     }
 
     private static func begins(
-        _ slot: SwipeSlot, content: SwipeContent, screen: SwipeTable, context: SwipeContext
+        _ gate: String, _ slot: SwipeSlot, content: SwipeContent, screen: SwipeTable, context: SwipeContext
     ) -> Bool {
         let resolution = SwipeResolver.resolve(slot, content: content, screen: screen, context: context)
-        SwipeTrace.log("native pop", slot: slot, resolution: resolution)
+        SwipeTrace.log(gate, slot: slot, resolution: resolution)
         return resolution.winner == .action(.back) && context.back == .available(.native)
     }
 }

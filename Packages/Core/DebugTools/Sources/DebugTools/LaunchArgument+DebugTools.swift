@@ -27,6 +27,7 @@ extension LaunchArgument {
     static let presentationBudgetTrap = LaunchArgument("-presentation-budget-trap")
     static let statusBarBlurAudit = LaunchArgument("-status-bar-blur-audit")
     static let statusBarBlurAuditDeep = LaunchArgument("-status-bar-blur-audit-deep")
+    static let swipeOverlay = LaunchArgument("-swipe-overlay")
     static let topFadeLab = LaunchArgument("-top-fade-lab")
     static let topFadeLabDark = LaunchArgument("-top-fade-lab-dark")
 }
