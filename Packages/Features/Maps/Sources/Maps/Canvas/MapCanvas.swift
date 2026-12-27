@@ -107,6 +107,9 @@ protocol MapCanvas: AnyObject {
     /// The map's screen is back on top and every transition is over: the
     /// engine settles anything a transition left behind.
     func hostDidAppear()
+    /// `drawn` runs once, when the map has drawn its first whole frame
+    /// (#3196).
+    func whenDrawn(_ drawn: @escaping @MainActor () -> Void)
     /// The viewer changed what the map shows (a filter, #2863): a layout the
     /// engine held through the app's camera moves is laid again.
     func releaseHeldLayout()
@@ -119,6 +122,9 @@ extension MapCanvas {
 
     /// Nothing held by default.
     func releaseHeldLayout() {}
+
+    /// Drawn at once by default.
+    func whenDrawn(_ drawn: @escaping @MainActor () -> Void) { drawn() }
 
     /// Whether `marker` is still on the map — not merely somewhere a
     /// coordinate says it might be.

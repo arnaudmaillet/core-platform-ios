@@ -71,6 +71,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// layout.
     var pendingCamera: (@MainActor () -> Void)?
     var isStyleLoaded = false
+    /// The wait for the first whole frame (`whenDrawn`).
+    var firstFrame: [AnyCancelable] = []
+    /// A build without a token: no tile ever comes (`MapboxTokenlessStyle`).
+    let isTokenless: Bool
     /// The elements VoiceOver reads for the layers (#2614).
     lazy var accessibility = MapboxAccessibility(canvas: self)
     /// The markers hidden while their twin flies (`setMarkerHidden`), by id:
@@ -167,6 +171,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         let tokenless = MapboxTokenlessStyle.json(
             for: Bundle.main.object(forInfoDictionaryKey: "MBXAccessToken") as? String
         )
+        isTokenless = tokenless != nil
         #if DEBUG
         // The look the debug style picker starts on (#2932): the shipped one
         // unless it is on.

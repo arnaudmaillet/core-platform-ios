@@ -92,6 +92,62 @@ struct MapVisitsTests {
     }
 }
 
+/// A launch knows the account before its profile (#3196).
+struct MapVisitsAtLaunchTests {
+    let defaults = UserDefaults(suiteName: "MapVisitsAtLaunchTests-\(UUID().uuidString)")!
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    let lyon = MapRegion(
+        center: CLLocationCoordinate2D(latitude: 45.76, longitude: 4.83),
+        span: MapSpan(latitudeDelta: 0.5, longitudeDelta: 0.5)
+    )
+
+    private func leave(_ region: MapRegion, account: String, profile: String) {
+        let scope = StorageScope(owner: .member(account: account, profile: profile))
+        let visits = MapVisits(defaults: defaults, scope: scope)
+        _ = visits.begin(at: start)
+        visits.left(region: region, at: start.addingTimeInterval(60))
+    }
+
+    /// The map opens at once where the account's profile left it, and the
+    /// profile coming in changes nothing of it.
+    @Test func theMapOpensWhereItWasLeftBeforeTheProfileIsKnown() {
+        leave(lyon, account: "acc", profile: "pro")
+        let scope = StorageScope(owner: .member(account: "acc", profile: nil))
+        let visits = MapVisits(defaults: defaults, scope: scope)
+        #expect(visits.begin(at: start.addingTimeInterval(hour)).leftRegion == lyon)
+        scope.owner = .member(account: "acc", profile: "pro")
+        #expect(visits.reopen()?.leftRegion == lyon)
+        // One visit, the profile's: what it leaves is the next launch's.
+        visits.left(region: nil, at: start.addingTimeInterval(hour + 60))
+        #expect(visits.away(at: start.addingTimeInterval(hour + 90)) == 30)
+    }
+
+    /// An older launch whose profile never came left a visit under the
+    /// account's key: the profile's own is the later one (seen on the
+    /// simulator).
+    @Test func anOldLaunchWithoutAProfileIsNotWhereItOpens() {
+        let scope = StorageScope(owner: .member(account: "acc", profile: nil))
+        let old = MapVisits(defaults: defaults, scope: scope)
+        _ = old.begin(at: start.addingTimeInterval(-hour))
+        old.left(region: nil, at: start.addingTimeInterval(-hour))
+        leave(lyon, account: "acc", profile: "pro")
+        let visits = MapVisits(defaults: defaults, scope: scope)
+        #expect(visits.begin(at: start.addingTimeInterval(hour)).leftRegion == lyon)
+    }
+
+    /// Another account never opens there, nor does a profile that is known
+    /// and has no visit of its own.
+    @Test func nobodyElseOpensThere() {
+        leave(lyon, account: "acc", profile: "pro")
+        for owner: StorageScope.Owner in [
+            .member(account: "other", profile: nil), .member(account: "acc", profile: "new"), .guest, .unscoped,
+        ] {
+            let visits = MapVisits(defaults: defaults, scope: StorageScope(owner: owner))
+            #expect(visits.begin(at: start.addingTimeInterval(hour)).leftRegion == nil, "\(owner)")
+        }
+    }
+}
+
 /// The opening's rules (`MapVisitOpening`), pure.
 struct MapVisitOpeningRulesTests {
     private func opening(away: TimeInterval? = hour, left: MapRegion? = nil) -> MapVisitOpening {

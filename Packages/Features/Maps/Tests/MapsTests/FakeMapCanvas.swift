@@ -24,6 +24,15 @@ final class FakeMapCanvas: MapMarkerHearing {
     private(set) var markers: [any MapMarker] = []
     var hidden: Set<ObjectIdentifier> = []
     private(set) var selected: [any MapMarker] = []
+    /// Set: the first whole frame waits for `draw()`; else it is there at once.
+    var drawsLater = false
+    private var onDrawn: (@MainActor () -> Void)?
+
+    func whenDrawn(_ drawn: @escaping @MainActor () -> Void) {
+        if drawsLater { onDrawn = drawn } else { drawn() }
+    }
+
+    func draw() { onDrawn?() }
 
     func point(for coordinate: CLLocationCoordinate2D) -> CGPoint {
         let point = MapPoint(coordinate)
