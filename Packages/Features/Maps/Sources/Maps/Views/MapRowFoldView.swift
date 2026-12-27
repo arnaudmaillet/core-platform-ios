@@ -373,7 +373,7 @@ final class MapRowFoldView: UIView, UIScrollViewDelegate {
             return
         }
         var configuration = UIButton.Configuration.glass()
-        configuration.image = UIImage.symbol(named: "xmark")
+        configuration.image = AppSymbol.closeMark.image(role: .control)
         configuration.cornerStyle = .capsule
         button.configuration = configuration
         button.isUserInteractionEnabled = true

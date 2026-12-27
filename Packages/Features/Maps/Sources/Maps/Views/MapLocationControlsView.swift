@@ -58,7 +58,9 @@ final class MapLocationControlsView: UIView {
             card.configuration?.subtitle = permission == .denied
                 ? "Location is off. Turn it on in Settings to open the country you're in."
                 : "Allow location to open the country you're in."
-            card.configuration?.image = UIImage.symbol(named: permission == .denied ? "location.slash" : "location.fill", configuration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold))
+            card.configuration?.image = (permission == .denied ? AppSymbol.locationSlash : .location).image(
+                role: .mark, UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+            )
             card.accessibilityHint = permission == .denied ? "Opens Settings" : nil
         }
         isHidden = face == .none

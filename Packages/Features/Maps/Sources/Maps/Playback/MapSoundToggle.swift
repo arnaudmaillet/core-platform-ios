@@ -1,4 +1,5 @@
 import CoreStorage
+import DesignSystem
 import UIKit
 
 /// The speaker on the heard post (#2929, sound by choice): a tap mutes or
@@ -129,6 +130,6 @@ final class MapSoundToggleView: UIView {
 
     /// The glyph's symbol for `muted` (`MapSpeakerGlyphs` draws it).
     static func symbol(muted: Bool) -> String {
-        muted ? "speaker.slash.fill" : "speaker.wave.2.fill"
+        (muted ? AppSymbol.speakerSlash : .speaker).name(role: .overMedia)
     }
 }

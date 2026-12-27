@@ -97,29 +97,29 @@ extension MapsViewController {
         let post = annotation.pin.postID
         let author = mvp.postAuthors?.author(of: post)
         var corrections: [UIMenuElement] = [
-            UIAction(title: "Hide this post", image: UIImage.symbol(named: "eye.slash")) { [weak self] _ in
+            UIAction(title: "Hide this post", image: AppSymbol.eyeSlash.image(role: .control)) { [weak self] _ in
                 self?.correct(post, in: .hidden, confirmation: "Post hidden")
             },
-            UIAction(title: "Show less like this", image: UIImage.symbol(named: "hand.thumbsdown")) { [weak self] _ in
+            UIAction(title: "Show less like this", image: AppSymbol.thumbsDown.image(role: .control)) { [weak self] _ in
                 self?.correct(post, in: .showLess, confirmation: "You'll see fewer posts like this")
             }
         ]
         if let author {
             corrections.append(UIAction(
-                title: "Fewer from \(author.firstName)", image: UIImage.symbol(named: "person.crop.circle.badge.minus")
+                title: "Fewer from \(author.firstName)", image: AppSymbol.unfollow.image(role: .control)
             ) { [weak self] _ in
                 self?.seeFewer(from: author)
             })
         }
         var safety: [UIMenuElement] = [
-            UIAction(title: "Report", image: UIImage.symbol(named: "flag"), attributes: .destructive) {
+            UIAction(title: "Report", image: AppSymbol.reportFlag.image(role: .control), attributes: .destructive) {
                 [weak self, weak anchor] _ in
                 self?.reportFacePost(post, anchor: anchor)
             }
         ]
         if let author, mvp.blocking != nil {
             safety.append(UIAction(
-                title: "Block \(author.firstName)", image: UIImage.symbol(named: "hand.raised"), attributes: .destructive
+                title: "Block \(author.firstName)", image: AppSymbol.handRaised.image(role: .control), attributes: .destructive
             ) { [weak self, weak anchor] _ in
                 self?.confirmBlock(author, anchor: anchor)
             })
@@ -146,7 +146,7 @@ extension MapsViewController {
         guard let corrections = mvp.corrections else { return }
         corrections.set(post.rawValue, in: list, true)
         reconcileMarkers()
-        Feedback.undoable(confirmation, symbol: "eye.slash", from: self, id: "map.correction", commit: {}, undo: {
+        Feedback.undoable(confirmation, symbol: AppSymbol.eyeSlash.name(role: .mark), from: self, id: "map.correction", commit: {}, undo: {
             [weak self] in
             corrections.set(post.rawValue, in: list, false)
             self?.reconcileMarkers()
@@ -160,7 +160,7 @@ extension MapsViewController {
         corrections.set(id, in: .fewerFrom, true)
         reconcileMarkers()
         Feedback.undoable(
-            "Fewer posts from \(author.firstName)", symbol: "person.crop.circle.badge.minus", from: self,
+            "Fewer posts from \(author.firstName)", symbol: AppSymbol.unfollow.name(role: .mark), from: self,
             id: "map.correction", commit: {}, undo: { [weak self] in
                 corrections.set(id, in: .fewerFrom, false)
                 self?.reconcileMarkers()
@@ -177,7 +177,7 @@ extension MapsViewController {
             Task {
                 do {
                     try await reporting.report(.post(post), reason: reason, surface: "ios.map")
-                    pending.succeed("Report sent", symbol: "flag.fill")
+                    pending.succeed("Report sent", symbol: AppSymbol.reportFlag.name(role: .mark))
                 } catch {
                     pending.fail("Couldn't send this report")
                 }

@@ -38,6 +38,6 @@ struct MapSoundToggleTests {
         #expect(view.button.accessibilityLabel == "Turn Sound On" && view.button.accessibilityValue == "Muted")
         view.setMuted(false)
         #expect(view.button.accessibilityLabel == "Turn Sound Off" && view.button.accessibilityValue == nil)
-        #expect(MapSoundToggleView.symbol(muted: true) == "speaker.slash.fill")
+        #expect(MapSoundToggleView.symbol(muted: true) == "core.speaker.slash.fill")
     }
 }

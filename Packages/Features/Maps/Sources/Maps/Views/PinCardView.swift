@@ -63,7 +63,7 @@ final class PinCardView: UIView {
     /// face is loading, or for an author who has none: an account glyph, so the
     /// stand-in is the same KIND of thing as what replaces it rather than a
     /// different statement about the post.
-    static let textSymbolName = "person.crop.circle.fill"
+    static let textSymbolName = AppSymbol.profileCircle.name(role: .mark)
     /// ⚠️ RENDERED LARGE AND SCALED TO FILL, because the fallback stands in
     /// for a PICTURE.
     ///

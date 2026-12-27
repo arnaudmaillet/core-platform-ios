@@ -2,14 +2,15 @@ import CoreLocation
 import DesignSystem
 import UIKit
 
-/// The map's location arrow in the top bar (#3162): `[bell] [arrow] …`, a
+/// The map's location button in the top bar (#3162): `[bell] [locate] …`, a
 /// guest's alone at the leading edge. It takes the map to where the person is
 /// (`MapLocateFlight`).
 ///
 /// One native item in a bubble of its own, the same instance for as long as
-/// the map lives (#1679, #2331): filled once location is allowed, in outline
-/// until then, the kit's loader in the arrow's place while the first position
-/// is on its way.
+/// the map lives (#1679, #2331). Its glyph is always the outline, allowed or
+/// not (the owner, 2026-12-27, #2958): only its words follow the permission.
+/// The kit's loader takes the glyph's place while the first position is on its
+/// way.
 @MainActor
 final class MapLocateBarItem {
     static let identifier = "map.locate"
@@ -30,7 +31,7 @@ final class MapLocateBarItem {
     init(onTap: @escaping () -> Void) {
         self.onTap = onTap
         let relay = Relay()
-        item = BarItems.icon(id: Self.identifier, image: Self.glyph(filled: false), label: "") { relay.fire?() }
+        item = BarItems.icon(id: Self.identifier, image: AppSymbol.location.image(role: .control), label: "") { relay.fire?() }
         item.accessibilityIdentifier = Self.identifier
         // Two circles beside the bell, never one pill (#3093).
         item.sharesBackground = false
@@ -42,7 +43,6 @@ final class MapLocateBarItem {
     func apply(_ permission: LocationPermission) {
         guard permission != self.permission else { return }
         self.permission = permission
-        item.image = BarItems.glyph(Self.glyph(filled: permission == .allowed))
         if !isShowingLoader { applyWords() }
     }
 
@@ -56,7 +56,7 @@ final class MapLocateBarItem {
     var isWaiting: Bool { gate.isArmed || gate.isShowing }
 
     /// Waiting for the first position: past the loader's grace, the loader in
-    /// the arrow's place. Past `LoadingTiming.takingLonger` the wait ends and
+    /// the glyph's place. Past `LoadingTiming.takingLonger` the wait ends and
     /// `onGiveUp` says so.
     func setWaiting(_ waiting: Bool, onGiveUp: (@MainActor () -> Void)? = nil) {
         waitGeneration += 1
@@ -80,10 +80,6 @@ final class MapLocateBarItem {
     private func tapped() {
         guard !isWaiting else { return }
         onTap()
-    }
-
-    private static func glyph(filled: Bool) -> UIImage? {
-        UIImage.symbol(named: filled ? "location.fill" : "location")
     }
 
     /// The item is made before `self` may be captured.

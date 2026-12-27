@@ -443,10 +443,10 @@ final class MapRowCell: UICollectionViewCell {
     /// A place's glyph, the stand-in for a cover no place carries yet: a
     /// country's globe, a city's buildings.
     static func glyph(for place: MapFavoritePlace) -> String {
-        guard let url = URL(string: place.url), let link = PlaceLink(url: url) else { return "mappin.and.ellipse" }
+        guard let url = URL(string: place.url), let link = PlaceLink(url: url) else { return AppSymbol.mappinGround.name(role: .mark) }
         switch link {
-        case .country: return "globe.europe.africa.fill"
-        case .city: return "building.2.fill"
+        case .country: return AppSymbol.globe.name(role: .mark)
+        case .city: return AppSymbol.city.name(role: .mark)
         }
     }
 
