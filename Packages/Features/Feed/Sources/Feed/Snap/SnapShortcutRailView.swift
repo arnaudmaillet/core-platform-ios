@@ -741,7 +741,7 @@ final class SnapRailBoostButton: StakeMenuButton {
     /// have I already put on this post") moved to the long-press menu
     /// (`StakeMenu`'s `showsStake`). Owned by the host via `setSpentTotal` —
     /// the button never reads a wallet.
-    private var spentTotal = 0
+    private(set) var spentTotal = 0
     /// The post's like count as the badge beside it shows it (the viewer's
     /// stake included), for VoiceOver — nil when the author hides it (#397).
     private var likeCount: Int64?
@@ -765,6 +765,7 @@ final class SnapRailBoostButton: StakeMenuButton {
                 guard let self else { return }
                 // The chevron's tap scrolls the wheel back (#1872), it stakes nothing.
                 if showsReturn { return onReturn?() ?? () }
+                playLikeIcon()
                 onBoost?(.likes(WalletStore.Policy.defaultStakeAmount))
             },
             for: .primaryActionTriggered
@@ -847,6 +848,7 @@ final class SnapRailBoostButton: StakeMenuButton {
     func setSpentTotal(_ total: Int) {
         guard total != spentTotal else { return }
         spentTotal = total
+        likeIcon?.show(isOn: total > 0)
         applyFace()
     }
 
@@ -877,8 +879,9 @@ final class SnapRailBoostButton: StakeMenuButton {
         // a palette alike: white for a quarter of a second, then pink). The
         // staked heart swaps in, pink; the outline keeps the replace, in the
         // chevron's ink.
-        let stakedHeart = spentTotal > 0 && !showsReturn
-        face.symbolContentTransition = stakedHeart ? nil : UISymbolContentTransition(.replace)
+        // Nor under the heart's own passage (#3179): cut short, it showed it.
+        let swapsAtOnce = !showsReturn && (spentTotal > 0 || likeIcon?.isMoving == true)
+        face.symbolContentTransition = swapsAtOnce ? nil : UISymbolContentTransition(.replace)
         if showsReturn {
             face.setGlyphAlone(AppSymbol.chevronDown.image(SnapActionColumn.heartConfiguration), insets: face.contentInsets)
             face.image = face.image?.withRenderingMode(.alwaysTemplate)
@@ -893,7 +896,8 @@ final class SnapRailBoostButton: StakeMenuButton {
     }
 
     /// Over the media page's video the heart fills at rest (#2777).
-    var isOverMedia = false { didSet { if isOverMedia != oldValue { applyFace() } } }
+    var isOverMedia = false { didSet { if isOverMedia != oldValue { applyFace(); likeIcon?.role = likeRole } } }
+    var likeIcon: AnimatedButtonIcon?
 
     private static func makeConfiguration(
         glass: Bool, spentTotal: Int, likeCount: Int64?, overMedia: Bool

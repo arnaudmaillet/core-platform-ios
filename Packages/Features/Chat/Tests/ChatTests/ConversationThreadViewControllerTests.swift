@@ -644,7 +644,8 @@ struct ConversationThreadViewControllerTests {
         pin.primaryAction?.performWithSender(nil, target: nil)
         #expect(driver.pinned == true)
         #expect(pin.accessibilityLabel == "Unpin conversation")
-        #expect(pin.image == BarItems.glyph(AppSymbol.bookmarkFill.image()))
+        // Its own animation is filling it (`ConversationPinItemTests`).
+        #expect(pin.image != BarItems.glyph(AppSymbol.bookmark.image()))
         #expect(screen.debugBarItems.first { $0.identifier == "conversation.pin" } === pin, "the pin left the top bar")
 
         bar.draftText = "On my way"

@@ -16,7 +16,7 @@ let package = Package(
         .target(
             name: "DesignSystem",
             dependencies: ["LaunchArguments"],
-            resources: [.copy("Resources/Sounds"), .process("Resources/Symbols.xcassets")]
+            resources: [.copy("Resources/Sounds"), .copy("Resources/IconMotions"), .process("Resources/Symbols.xcassets")]
         ),
         .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"])
     ]

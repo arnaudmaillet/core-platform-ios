@@ -229,7 +229,16 @@ public final class UnderlineTabRow: UIControl {
         setNeedsLayout()
     }
 
+    /// Tab `index`'s icon plays its animation (#3179): a tap on it, or a swipe
+    /// of the pages let go toward it (`HeroPageSelector`). Never a selection
+    /// made in code.
+    public func playIcon(at index: Int) {
+        guard views.indices.contains(index) else { return }
+        views[index].playIcon()
+    }
+
     private func tapped(_ index: Int) {
+        playIcon(at: index)
         guard index != selectedIndex else { return onReselect?(index) ?? () }
         // The row flies to the tab now; the pages' progress, sliding there
         // behind it, is not followed until they land (the owner,
@@ -435,6 +444,8 @@ public final class UnderlineTabRow: UIControl {
     func debugTitleShare(at index: Int) -> CGFloat { views[index].share }
     /// A tab's glyph: its image and whether it is the fill.
     func debugGlyph(at index: Int) -> (image: UIImage?, isFill: Bool)? { views[index].debugGlyph }
+    /// The tab whose icon moves.
+    public var debugMovingIcon: Int? { views.firstIndex { $0.animatedGlyph?.isMoving == true } }
     func debugTitleWidth(at index: Int) -> CGFloat { views[index].titleWidth }
     func debugScroll(to offset: CGFloat) { scroller.contentOffset.x = offset }
     func debugTap(_ index: Int) { tapped(index) }
@@ -492,14 +503,33 @@ private final class Tab: UIControl {
 
     private var hasGlyph: Bool { item.symbol != nil }
 
+    private static var glyphConfiguration: UIImage.SymbolConfiguration { AppSymbol.textStyle(.subheadline, scale: .large) }
+    /// The glyph as it moves (#3179), made by the first tap or swipe onto it.
+    private(set) var animatedGlyph: AnimatedGlyphIcon?
+
+    /// Both faces alike, so the outline fading into the fill is one icon.
+    func playIcon() {
+        if animatedGlyph == nil, let symbol = AnimatedIcon.Symbol(tab: item.symbol) {
+            animatedGlyph = AnimatedGlyphIcon(
+                symbol, on: fill, outline: outline, configuration: { Self.glyphConfiguration },
+                rest: { [weak self] in self?.showStillGlyphs() }
+            )
+        }
+        animatedGlyph?.tapped()
+    }
+
+    private func showStillGlyphs() {
+        outline.image = item.image(selected: false, Self.glyphConfiguration)
+        fill.image = item.image(selected: true, Self.glyphConfiguration)
+    }
+
     /// The glyphs and the title's width at the text size now.
     func refreshMeasures() {
         let font = UIFont.scaledFont(forTextStyle: .subheadline, weight: .semibold)
         label.font = font
         titleWidth = ceil((item.title as NSString).size(withAttributes: [.font: font]).width)
-        let configuration = AppSymbol.textStyle(.subheadline, scale: .large)
-        outline.image = item.image(selected: false, configuration)
-        fill.image = item.image(selected: true, configuration)
+        animatedGlyph?.stop()
+        showStillGlyphs()
         let sizes = [outline.image?.size, fill.image?.size].compactMap { $0 }
         glyphSize = CGSize(width: ceil(sizes.map(\.width).max() ?? 0), height: ceil(sizes.map(\.height).max() ?? 0))
         applyShare()

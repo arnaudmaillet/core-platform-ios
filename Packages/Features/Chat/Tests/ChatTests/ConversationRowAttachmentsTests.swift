@@ -301,7 +301,8 @@ struct ConversationRowAttachmentsTests {
 
         pin.primaryAction?.performWithSender(nil, target: nil)
         #expect(driver.pinToggles == 1)
-        #expect(pin.image == BarItems.glyph(AppSymbol.bookmarkFill.image()))
+        // Its own animation is filling it (`ConversationPinItemTests`).
+        #expect(pin.image != BarItems.glyph(AppSymbol.bookmark.image()))
         #expect(pin.accessibilityLabel == "Unpin conversation")
 
         bell.primaryAction?.performWithSender(nil, target: nil)

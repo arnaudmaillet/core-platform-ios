@@ -436,7 +436,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// like is a door even before the post has a number.
     var likesKeepsGlyph = false
     /// The post the row is bound to.
-    private var boundPostID: PostID?
+    var boundPostID: PostID?
     /// Whether the actions animate a change: off from `configure` until the
     /// next turn of the run loop, so the host's first answers for a newly
     /// bound post (its stake, its saved state, set right after `configure`)
@@ -454,7 +454,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     let shareAction = PostCardAction.make(symbol: ActionSymbol.share, label: "Share")
     /// Saved, the star is the full-screen post's gold — the reference, the
     /// owner's call (#1182, #1188): one gold in both appearances.
-    let bookmarkAction = PostCardAction.make(symbol: ActionSymbol.save, label: "Save", selectedTint: SaveStar.tint)
+    let bookmarkAction = PostCardAction.make(symbol: ActionSymbol.save, label: "Save", selectedTint: SaveStar.tint, motion: .star)
 
     /// The preview wears ONE piece of furniture, the page indicator: what the
     /// viewer can press about a post lives in the closing row under the
@@ -1006,13 +1006,13 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         authorBand.setContextLine(.handle, animated: false)
         authorMenuActions = nil
         onMediaTapped = nil
-        onCommentsTapped = nil
+        resetComments()
         // Both capture the POST they were built for, like the two above: a
         // recycled row would otherwise save someone else's post.
         onRepostTapped = nil
         onBookmarkTapped = nil
         onShareTapped = nil
-        isBookmarked = false
+        resetBookmark()
         // The stake captures its post too, and the viewer's stake on the
         // previous post must not tint the next one's heart.
         onStake = nil

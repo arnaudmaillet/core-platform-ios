@@ -876,7 +876,7 @@ public final class PagedTabBar: UIControl {
     /// The segment strip. A subclass only so it can say when it has finished
     /// positioning its arranged subviews — see `SegmentRow`.
     private let row = SegmentRow()
-    private var segments: [PagedTabBarSegment] = []
+    private(set) var segments: [PagedTabBarSegment] = []
     private var progress: CGFloat = 0
     private var laidOutSize: CGSize = .zero
     /// The grab. A zero-duration long press, not a pan — see `handlePillGrab`.
@@ -1653,7 +1653,7 @@ public final class PagedTabBar: UIControl {
     /// exercised from a test.
     public func debugSimulateTap(at index: Int) {
         guard segments.indices.contains(index) else { return }
-        selectSegment(index, fromTap: true)
+        segmentTapped(index)
     }
 
     public func select(_ index: Int) {
@@ -1670,7 +1670,7 @@ public final class PagedTabBar: UIControl {
     /// choice onto a second bar, so a `select` to the current segment happens on
     /// ordinary tab changes — announcing those as re-selections would scroll the
     /// list to the top every time the viewer merely changed tabs.
-    private func selectSegment(_ index: Int, fromTap: Bool) {
+    func selectSegment(_ index: Int, fromTap: Bool) {
         #if DEBUG
         if fromTap { debugTapsReceived += 1 }
         #endif
@@ -1947,15 +1947,15 @@ public final class PagedTabBar: UIControl {
         }
     }
 
-    /// `.instant`: the release lands on the segment under the pill — the
-    /// native control's rule, no throw by velocity (which sent the pill a tab
-    /// past the finger) — and selects it, so the host shows its page directly.
+    /// `.instant`: the release selects the segment under the pill, with no throw
+    /// by velocity (the native control's rule): the host shows its page directly.
     private func landPillUnderFinger() {
         let landing = min(max(Int(progress.rounded()), 0), max(0, segments.count - 1))
         progress = CGFloat(landing)
         applyProgress()
         guard landing != selectedIndex else { return }
         selectedIndex = landing
+        playIcon(at: landing)
         sendActions(for: .valueChanged)
     }
 
@@ -2218,7 +2218,7 @@ public final class PagedTabBar: UIControl {
                 diskFloor: style.capsuleHeight
             )
             segment.addAction(
-                UIAction { [weak self] _ in self?.selectSegment(index, fromTap: true) },
+                UIAction { [weak self] _ in self?.segmentTapped(index) },
                 // `.primaryActionTriggered` now that the segment is a real
                 // `UIButton` — UIButton synthesizes it, where the bare
                 // `UIControl` this used to be never fired it at all.

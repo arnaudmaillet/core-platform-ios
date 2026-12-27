@@ -120,7 +120,12 @@ final class TextPostComposerViewController: UIViewController {
     private var walletObservation: StoreObservation?
     /// The saved pile: the app's one (`shared`) outside tests.
     let bookmarks: PostBookmarkStore
-    private lazy var bookmarkItem = SnapFooterToolbar.makeSaveItem { [weak self] in self?.toggleBookmark() }
+    private lazy var bookmarkItem: UIBarButtonItem = SnapFooterToolbar.makeSaveItem { [weak self] in
+        self?.saveIcon.tapped()
+        self?.toggleBookmark()
+    }
+    /// The star's passage when tapped (#3179).
+    private lazy var saveIcon = makeSaveIcon(on: bookmarkItem)
     /// The footer's repost and ⋯, and the leading run's space, kept from the
     /// draft's bars into the published post's (#2331): a new instance under
     /// the same identifier is redrawn by the bar — blurred out and back —
@@ -908,7 +913,7 @@ final class TextPostComposerViewController: UIViewController {
         let saved = bookmarks.isSaved(id.rawValue)
         drawnBookmarkSymbol = SnapToolbarComposer.bookmarkSymbol(saved: saved)
         bookmarkItem.accessibilityLabel = saved ? "Saved" : "Save"
-        bookmarkItem.image = SnapFooterToolbar.saveImage(saved: saved)
+        if !saveIcon.show(isOn: saved, of: id) { bookmarkItem.image = SnapFooterToolbar.saveImage(saved: saved) }
         drawPublishedCardSave()
     }
 
@@ -937,6 +942,8 @@ final class TextPostComposerViewController: UIViewController {
     var debugBookmarkGlyph: (symbol: String, label: String?) {
         (drawnBookmarkSymbol, bookmarkItem.accessibilityLabel)
     }
+
+    var debugSaveIconMoves: Bool { saveIcon.isMoving }
 
     private var didRunDebugHooks = false
 

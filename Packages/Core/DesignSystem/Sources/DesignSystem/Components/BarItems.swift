@@ -477,6 +477,8 @@ public final class StretchedBarLabel: UIView {
     private let glyph = UIImageView()
     private let content = UIStackView()
     private let action: () -> Void
+    /// Its glyph's animation on a tap (`animate(_:)`, #3179).
+    private var animatedGlyph: AnimatedGlyphIcon?
     private var loader: AppLoaderView?
 
     /// At work (`BarItems.stretched(busy:)`): the loader in the glyph's
@@ -504,14 +506,51 @@ public final class StretchedBarLabel: UIView {
 
     /// The leading glyph, nil without one.
     public var image: UIImage? {
-        get { glyph.image }
+        get { still }
         set {
-            guard newValue !== glyph.image else { return }
+            guard newValue !== still else { return }
+            still = newValue
+            animatedGlyph?.stop()
             glyph.image = newValue
             glyph.isHidden = newValue == nil || isBusy
             invalidateIntrinsicContentSize()
         }
     }
+
+    /// The glyph at rest: what `glyph` shows unless it is moving.
+    private var still: UIImage?
+
+    /// The glyph plays `symbol`'s animation when it is tapped (#3179). Its
+    /// loader wins: it stops where the glyph would be, at once.
+    public func animate(_ symbol: AnimatedIcon.Symbol) {
+        let configuration = glyph.preferredSymbolConfiguration ?? .unspecified
+        animatedGlyph = AnimatedGlyphIcon(symbol, on: glyph, configuration: { configuration }, rest: { [weak self] in
+            guard let self else { return }
+            glyph.image = still
+        })
+    }
+
+    /// An on/off glyph whose other state is a NEW item under the same
+    /// identifier, which the bar blurs in over the old one (`BarItemStore`,
+    /// #3179). When the viewer tapped `previous`, the new glyph plays the
+    /// passage from the state it leaves, once the bar has it.
+    public func animate(_ symbol: AnimatedIcon.Symbol, isOn: Bool, onInk: UIColor, inPlaceOf previous: StretchedBarLabel?) {
+        let configuration = glyph.preferredSymbolConfiguration ?? .unspecified
+        animatedGlyph = AnimatedGlyphIcon(symbol, on: glyph, onInk: onInk, configuration: { configuration }, rest: { [weak self] in
+            guard let self else { return }
+            glyph.image = still
+        })
+        let answersTap = previous?.animatedGlyph?.answersTap == true
+        animatedGlyph?.show(isOn: answersTap ? !isOn : isOn)
+        guard answersTap else { return }
+        onHosted = { [weak self] in
+            self?.animatedGlyph?.tapped()
+            self?.animatedGlyph?.show(isOn: isOn)
+        }
+    }
+
+    /// Once, when the bar puts it in a window.
+    private var onHosted: (() -> Void)?
 
     /// The word's and the glyph's colour: white on a `.prominent` bubble.
     public var ink: UIColor {
@@ -720,6 +759,7 @@ public final class StretchedBarLabel: UIView {
         // Under a `maximumWidth`, the word gives way, not the margins.
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        still = image
         glyph.image = image
         glyph.isHidden = image == nil
         glyph.tintColor = ink
@@ -747,6 +787,7 @@ public final class StretchedBarLabel: UIView {
 
     /// The loader in the glyph's place while busy, the glyph back after.
     private func applyBusy() {
+        if isBusy { animatedGlyph?.stop() }
         if isBusy, loader == nil {
             let loader = AppLoaderView(size: .medium)
             loader.hidesWhenStopped = false
@@ -778,7 +819,11 @@ public final class StretchedBarLabel: UIView {
 
     override public func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { onJoinedWindow?() }
+        if window != nil {
+            onJoinedWindow?()
+            onHosted?()
+            onHosted = nil
+        }
         guard let loader else { return }
         window != nil ? loader.startAnimating() : loader.stopAnimating()
     }
@@ -805,18 +850,25 @@ public final class StretchedBarLabel: UIView {
 
     @objc private func tapped() {
         guard isEnabled, !isBusy else { return }
+        act()
+    }
+
+    private func act() {
+        animatedGlyph?.tapped()
         action()
     }
 
     override public func accessibilityActivate() -> Bool {
         guard isEnabled, !isBusy else { return false }
-        action()
+        act()
         return true
     }
 
     #if DEBUG
     /// The tap's own path, for tests.
     public func debugTap() { tapped() }
+    /// Whether the glyph is moving, for tests.
+    public var debugGlyphMoves: Bool { animatedGlyph?.isMoving == true }
     /// Whether the loader turns, for tests.
     public var debugIsLoading: Bool { loader?.isAnimating ?? false }
     /// Where the word stands in it, for tests.

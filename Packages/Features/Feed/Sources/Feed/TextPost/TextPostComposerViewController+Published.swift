@@ -4,6 +4,7 @@ import CoreStorage
 import DesignSystem
 import PostGrid
 import PostSurfaces
+import ThreadKit
 import UIKit
 
 // The published post's card (#3174): the page is that post's now, so its
@@ -40,6 +41,17 @@ extension TextPostComposerViewController {
         guard let id = publishedEntry?.post.id else { return }
         let saved = bookmarks.isSaved(id.rawValue)
         for stream in panel.streams { stream.captionCardOnScreen?.isBookmarked = saved }
+    }
+
+    func makeSaveIcon(on item: UIBarButtonItem) -> AnimatedBarIcon {
+        AnimatedBarIcon(
+            .star, on: item, onInk: SaveStar.tint,
+            traits: { [weak self] in self?.navigationController?.toolbar.traitCollection ?? .current },
+            rest: { [weak self, weak item] in
+                guard let self, let id = publishedEntry?.post.id else { return }
+                item?.image = SnapFooterToolbar.saveImage(saved: bookmarks.isSaved(id.rawValue))
+            }
+        )
     }
 
     private func sharePublishedPost() {

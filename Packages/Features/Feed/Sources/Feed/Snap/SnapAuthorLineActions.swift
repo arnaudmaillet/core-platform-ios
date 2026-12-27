@@ -86,6 +86,16 @@ final class SnapAuthorLineActions: UIView {
     private var counts: [Action: Int] = [:]
     private var isLiked = false
     private var isSaved = false
+    /// ♥ and ☆ play their passage when tapped (#3179): each made by its first tap.
+    private(set) var icons: [Action: AnimatedButtonIcon] = [:]
+    /// The post the actions are of: another one never sees the last's motion.
+    var subject: PostID? {
+        didSet {
+            guard subject != oldValue else { return }
+            icons[.like]?.show(isOn: isLiked, of: subject)
+            icons[.save]?.show(isOn: isSaved, of: subject)
+        }
+    }
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
     /// ♥ is the viewer's one like, given and taken back by its tap (#3084):
     /// VoiceOver reads it as a toggle, and its tap plays no tick of its own —
@@ -140,13 +150,15 @@ final class SnapAuthorLineActions: UIView {
     func setLiked(_ liked: Bool) {
         guard liked != isLiked else { return }
         isLiked = liked
-        applyGlyph(.like, animated: true)
+        let moves = icons[.like]?.show(isOn: liked, of: subject) == true
+        applyGlyph(.like, animated: !moves)
     }
 
     func setSaved(_ saved: Bool) {
         guard saved != isSaved else { return }
         isSaved = saved
-        applyGlyph(.save, animated: true)
+        let moves = icons[.save]?.show(isOn: saved, of: subject) == true
+        applyGlyph(.save, animated: !moves)
     }
 
     /// `action`'s count, compact (12, 340, 1.2K), none at 0 or nil.
@@ -231,6 +243,25 @@ final class SnapAuthorLineActions: UIView {
         updateAccessibility()
     }
 
+    /// The viewer's tap. The icons are controls: outline at rest, whatever is
+    /// behind.
+    private func playIcon(of action: Action) {
+        let (symbol, colour, isOn): (AnimatedIcon.Symbol, UIColor, Bool)
+        switch action {
+        case .like: (symbol, colour, isOn) = (.heart, LikesSymbol.tint, isLiked)
+        case .save: (symbol, colour, isOn) = (.star, SaveStar.tint, isSaved)
+        default: return
+        }
+        guard let button = buttons[action] else { return }
+        let icon = icons[action] ?? AnimatedButtonIcon(
+            symbol, role: .control, on: button, configuration: Self.glyphConfiguration, restInk: .white, onInk: colour
+        )
+        icons[action] = icon
+        // What it shows now, still: the tap starts from there.
+        icon.show(isOn: isOn, of: subject)
+        icon.tapped()
+    }
+
     static func image(
         for action: Action, liked: Bool, saved: Bool, _ configuration: UIImage.SymbolConfiguration = glyphConfiguration
     ) -> UIImage? {
@@ -243,6 +274,7 @@ final class SnapAuthorLineActions: UIView {
 
     private func tapped(_ action: Action) {
         if !(action == .like && likeReadsAsToggle) { Haptics.play(.tick) }
+        playIcon(of: action)
         onAction?(action)
     }
 

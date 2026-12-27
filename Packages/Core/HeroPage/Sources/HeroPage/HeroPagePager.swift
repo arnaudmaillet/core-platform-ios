@@ -46,6 +46,12 @@ open class HeroPagePager<Tab: Equatable>: UIView {
     /// Fired when a swipe settles on a page (not for programmatic paging) —
     /// the selector mirrors it.
     public var onPageSettled: ((Tab) -> Void)?
+    /// Fired once when a finger lets the pages go toward another one than the
+    /// page in front, before they get there: its index. A swipe let go back
+    /// toward the page in front says nothing.
+    public var onSwipeCommitted: ((Int) -> Void)?
+    /// The page a swipe still settling was last let go toward.
+    private var committedPage: Int?
 
     /// The page in front changed which scroll view the chrome should follow.
     ///
@@ -780,6 +786,16 @@ extension HeroPagePager {
         }
     }
 
+    /// The finger is up: `target` is where the paging will bring the pages.
+    fileprivate func pagerWillEndDragging(_ scrollView: UIScrollView, target: CGFloat) {
+        guard scrollView === self.scrollView, bounds.width > 0 else { return }
+        let page = Int((target / bounds.width).rounded()).clamped(to: 0...max(0, pages.count - 1))
+        // Caught and let go again toward the same page: said already.
+        guard page != activeIndex, page != committedPage else { return committedPage = page == activeIndex ? nil : page }
+        committedPage = page
+        onSwipeCommitted?(page)
+    }
+
     /// A release that does not throw the pages far enough to decelerate never
     /// reaches `didEndDecelerating`, so it settles from here instead.
     fileprivate func pagerDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -811,6 +827,7 @@ extension HeroPagePager {
 
     /// A finger swipe settled on a page: adopt it and tell the selector.
     private func settle() {
+        committedPage = nil
         guard bounds.width > 0 else { return }
         let landed = Int((scrollView.contentOffset.x / bounds.width).rounded())
             .clamped(to: 0...(pages.count - 1))
@@ -828,12 +845,14 @@ private final class PagerScrollDelegate: NSObject, UIScrollViewDelegate {
     /// Overscroll past either end as a pull (`HeroPagePager.endPullTarget`).
     let endPull = PagerEndPullTracker()
     private var scroll: ((UIScrollView) -> Void)?
+    private var willEndDragging: ((UIScrollView, CGFloat) -> Void)?
     private var endDragging: ((UIScrollView, Bool) -> Void)?
     private var endDecelerating: ((UIScrollView) -> Void)?
     private var endAnimation: ((UIScrollView) -> Void)?
 
     func setOwner<Tab: Equatable>(_ pager: HeroPagePager<Tab>) {
         scroll = { [weak pager] in pager?.pagerDidScroll($0) }
+        willEndDragging = { [weak pager] in pager?.pagerWillEndDragging($0, target: $1) }
         endDragging = { [weak pager] in pager?.pagerDidEndDragging($0, willDecelerate: $1) }
         endDecelerating = { [weak pager] in pager?.pagerDidEndDecelerating($0) }
         endAnimation = { [weak pager] in pager?.pagerDidEndScrollingAnimation($0) }
@@ -847,6 +866,7 @@ private final class PagerScrollDelegate: NSObject, UIScrollViewDelegate {
         _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>
     ) {
         endPull.scrollViewWillEndDragging(scrollView, targetContentOffset: targetContentOffset)
+        willEndDragging?(scrollView, targetContentOffset.pointee.x)
     }
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         endPull.scrollViewDidEndDragging(scrollView)

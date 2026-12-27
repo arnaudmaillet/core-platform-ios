@@ -142,5 +142,13 @@ if name != "core.message" {
         layer(cut(silhouette(ringFace(ring: ring)), ring / 2).subtracting(fold), primaryClass, ink),
         layer(circle(c, r), badgeClass, red),
     ])
+    // For the animated tab (#3179): what the unread badge takes off the
+    // filled bubble, its clearance and the rounding of the cut's ends, which
+    // stays put while the bubble moves under it.
+    if let dir = env["GRID"] {
+        let worn = cut(silhouette(ringFace(ring: ring)), ring / 2).subtracting(fold)
+        let taken = filled.subtracting(worn).union(circle(c, r + gap))
+        w.writeGrid("\(name).badge.cut", [layer(taken, primaryClass, ink), layer(circle(c, r), badgeClass, red)], to: dir)
+    }
 }
 print("badge \(badgeMode): centre (\(fmt(c.x)), \(fmt(c.y))), clearance r \(fmt(r + gap)) drawing units, \(fmt(foldClear)) clear of the fold")

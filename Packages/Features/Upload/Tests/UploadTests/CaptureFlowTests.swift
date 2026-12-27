@@ -645,6 +645,20 @@ struct CaptureFlowTests {
         #expect(screen.camera.debugLensChips.debugTitles == ["0.5", "1", "2×", "3"])
     }
 
+    /// The flip's arrows turn when its own button is tapped (#3179), not on a
+    /// double tap on the picture; the item is kept.
+    @Test func theFlipPlaysItsAnimationOnItsOwnTap() async throws {
+        let screen = try await open()
+        let flip = try #require(screen.camera.debugFlipItem)
+        screen.camera.debugFlip()
+        #expect(flip.animatedIcon?.isMoving == false, "a double tap moved the button")
+        try await settle { screen.source.position == .front }
+        flip.primaryAction?.performWithSender(flip, target: nil)
+        #expect(flip.animatedIcon?.isMoving == true)
+        try await settle { screen.source.position == .back }
+        #expect(screen.source.position == .back && screen.camera.debugFlipItem === flip)
+    }
+
     /// Flip turns to the other camera — and not while a clip records.
     @Test func flipTurnsToTheOtherCameraButNeverMidClip() async throws {
         let screen = try await open()

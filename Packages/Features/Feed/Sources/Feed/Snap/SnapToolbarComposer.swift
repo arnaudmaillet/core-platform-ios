@@ -72,10 +72,21 @@ final class SnapToolbarComposer {
     private weak var toolbarHost: UINavigationController?
     /// The save star — a stock bar item (`SnapFooterToolbar`, #1679); a
     /// property because its image follows the active page's saved state.
-    private(set) lazy var bookmarkItem = SnapFooterToolbar.makeSaveItem { [weak self] in
+    private(set) lazy var bookmarkItem: UIBarButtonItem = SnapFooterToolbar.makeSaveItem { [weak self] in
         guard let self, let model = self.host.activeModel else { return }
+        saveIcon.tapped()
         self.toggleBookmark(for: model.id)
     }
+
+    /// The star's passage when tapped (#3179).
+    private lazy var saveIcon = AnimatedBarIcon(
+        .star, on: bookmarkItem, onInk: SaveStar.tint,
+        traits: { [weak self] in self?.host.navigationController?.toolbar.traitCollection ?? .current },
+        rest: { [weak self] in
+            guard let self, let id = bookmarkGlyphPostID else { return }
+            bookmarkItem.image = SnapFooterToolbar.saveImage(saved: host.bookmarks.isSaved(id.rawValue))
+        }
+    )
 
     /// The one living toolbar's items (keep-and-stack): built once. The
     /// author pill's content changes inside its item (`showAuthor`), at a fixed
@@ -217,7 +228,7 @@ final class SnapToolbarComposer {
         // The label follows the state, like the glyph: "Save" and "Saved" are
         // different offers, and a reader who cannot see the fill has only this.
         bookmarkItem.accessibilityLabel = saved ? "Saved" : "Save"
-        bookmarkItem.image = SnapFooterToolbar.saveImage(saved: saved)
+        if !saveIcon.show(isOn: saved, of: id) { bookmarkItem.image = SnapFooterToolbar.saveImage(saved: saved) }
         host.snapCell(for: id)?.chrome.actionColumn.setSaved(saved)
     }
 

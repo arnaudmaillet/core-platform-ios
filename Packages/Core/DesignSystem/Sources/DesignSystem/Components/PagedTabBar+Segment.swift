@@ -27,6 +27,8 @@ final class PagedTabBarSegment: UIButton {
     private let titleClip = UIView()
     private var titleClipWidth: NSLayoutConstraint?
     private var glyphBoxSize: [NSLayoutConstraint] = []
+    /// The glyph as it moves (#3179), made by the first tap or swipe onto it.
+    private(set) var animatedGlyph: AnimatedGlyphIcon?
     /// Breathing room added around the measured title; see `Style.segmentPadding`.
     private let titlePadding: CGFloat
     /// How hard this segment insists on its measured width; see where the
@@ -320,14 +322,35 @@ final class PagedTabBarSegment: UIButton {
 
     /// The glyph's faces at the titles' size now, and the box they sit in.
     private func refreshGlyphs() {
-        guard let symbol else { return }
-        let configuration = Self.glyphConfiguration(textStyle, maximumPointSize)
-        outlineGlyph.image = SelectorTab(title: title, symbol: symbol).image(selected: false, configuration)
-        fillGlyph.image = SelectorTab(title: title, symbol: symbol).image(selected: true, configuration)
+        guard symbol != nil else { return }
+        animatedGlyph?.stop()
+        showStillGlyphs()
         let size = glyphSize(textStyle, maximumPointSize)
         glyphBoxSize.first?.constant = size.width
         glyphBoxSize.last?.constant = size.height
         setSelectionStrength(strength)
+    }
+
+    private func showStillGlyphs() {
+        let configuration = Self.glyphConfiguration(textStyle, maximumPointSize)
+        outlineGlyph.image = SelectorTab(title: title, symbol: symbol).image(selected: false, configuration)
+        fillGlyph.image = SelectorTab(title: title, symbol: symbol).image(selected: true, configuration)
+    }
+
+    /// Plays the glyph's own animation (#3179), both faces alike. ⚠️ THE
+    /// BAR'S LENS HOLDS A COPY OF THE TITLES: it is drawn again at every
+    /// image, laid out first, so the two never show different icons.
+    func playIcon() {
+        if animatedGlyph == nil, let animation = AnimatedIcon.Symbol(tab: symbol) {
+            animatedGlyph = AnimatedGlyphIcon(animation, on: fillGlyph, outline: outlineGlyph, configuration: { [weak self] in
+                self.map { Self.glyphConfiguration($0.textStyle, $0.maximumPointSize) } ?? .unspecified
+            }, rest: { [weak self] in self?.showStillGlyphs() })
+            animatedGlyph?.onImage = { [weak self] in
+                self?.glyphBox.layoutIfNeeded()
+                self?.onAppearanceChange?()
+            }
+        }
+        animatedGlyph?.tapped()
     }
 
     private static func glyphConfiguration(_ textStyle: UIFont.TextStyle, _ maximumPointSize: CGFloat) -> UIImage.SymbolConfiguration {

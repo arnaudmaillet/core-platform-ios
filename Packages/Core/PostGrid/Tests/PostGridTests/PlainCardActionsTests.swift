@@ -301,11 +301,11 @@ struct PlainCardActionsTests {
 
     // MARK: - Motion (#934)
 
-    /// On screen, a stake REPLACES the glyph (UIKit's symbol transition) and
-    /// fades the state tint; a new count ROLLS. The answers that come with
-    /// binding a post land without motion. Reduce Motion takes the fades
-    /// (`AppButtonTests`).
-    @Test func aStakeAndANewCountAnimateOnScreenOnly() async throws {
+    /// On screen, a new count ROLLS. A like that no tap gave changes the glyph
+    /// still: the heart has its own animation, which only a tap plays (#3179,
+    /// `CardIconMotionTests`). The answers that come with binding a post land
+    /// without motion. Reduce Motion takes the fades (`AppButtonTests`).
+    @Test func aNewCountRollsOnScreenAndALikeNoTapGaveIsStill() async throws {
         let cell = row()
         let likes = try #require(actions(in: cell).last)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
@@ -322,8 +322,8 @@ struct PlainCardActionsTests {
         // A turn of the run loop later, a change is news.
         try await Task.sleep(for: .milliseconds(20))
         cell.setViewerStake(0)
-        #expect(likes.events.contains(.symbolReplace))
-        #expect(likes.events.contains(.stateTint))
+        #expect(glyph(of: likes) == AppSymbol.like.rawValue && !likes.isSelected)
+        #expect(likes.events.isEmpty, "the heart moved without a tap")
         cell.showLikeCount(161)
         #expect(likes.events.contains(.countRoll(up: true)))
     }

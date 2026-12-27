@@ -257,6 +257,7 @@ final class SnapPageToolbar: NSObject {
             self?.read()
         }
         made.label.accessibilityIdentifier = ID.read
+        made.label.animate(.openComments)
         made.label.onJoinedWindow = { [weak self] in self?.host.barGlassJoined() }
         return made.item
     }

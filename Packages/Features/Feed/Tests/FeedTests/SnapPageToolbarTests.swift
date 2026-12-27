@@ -77,6 +77,26 @@ struct SnapPageToolbarTests {
         #expect(toolbar.items(for: Self.text).elementsEqual(onText, by: ===))
     }
 
+    /// The comments item plays its own animation when it is tapped (#3179), on
+    /// a text page and on a media page; the text page's loader ends it.
+    @Test func theCommentsItemMovesOnATapUntilItsLoaderShows() throws {
+        let screen = Screen(), window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 200))
+        let toolbar = SnapPageToolbar(host: screen)
+        let read = try label(ID.read, in: toolbar.items(for: Self.text))
+        read.frame = CGRect(x: 0, y: 0, width: 80, height: 44)
+        window.addSubview(read)
+        window.isHidden = false
+        #expect(!read.debugGlyphMoves)
+        read.debugTap()
+        #expect(read.debugGlyphMoves)
+        screen.state = TextPageToolbarState(arrow: .down, arrowEnabled: false, moreCount: 30, moreEnabled: true, moreBusy: true)
+        _ = toolbar.items(for: Self.text)
+        #expect(!read.debugGlyphMoves && read.isBusy)
+        _ = toolbar.items(for: Self.media)
+        read.debugTap()
+        #expect(read.debugGlyphMoves && screen.sheets == [PostID("m")])
+    }
+
     /// Each item tells the screen the moment a bar has hosted it: its glass
     /// exists from there, and takes the look already lent (#3129).
     @Test func anItemTellsTheScreenWhenItsGlassExists() throws {

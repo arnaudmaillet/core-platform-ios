@@ -71,6 +71,7 @@ enum SnapPageFooter {
     ) {
         let pill = chrome.boostButton
         let column = chrome.actionColumn
+        group.subject = model.id
         group.onAction = { [weak pill, weak column] action in
             switch action {
             case .like: pill?.sendActions(for: .primaryActionTriggered)

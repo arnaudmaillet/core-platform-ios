@@ -117,7 +117,27 @@ extension PostGridListRowCell {
     /// heart pops — the rail's confirmation, on a card.
     public func playStakeConfirmation(amount: Int) {
         stakeReceipt.spend(amount)
+        popLike()
+    }
+
+    /// The heart's pop, unless its own animation answers the tap (#3179).
+    func popLike() {
+        guard !likesAction.iconAnswersTap else { return }
         StakeReceipt.pop(likesAction.imageView ?? likesAction)
+    }
+
+    /// The comments open over this very card (the text page's composer, the
+    /// comments sheet's field): 💬 stays on screen and plays its animation
+    /// (#3179). In a list the tap opens the post, and the icon leaves. A
+    /// recycled row forgets it.
+    public func animatesCommentsIcon(_ animates: Bool) {
+        commentsAction.animate(animates ? .comment : nil)
+    }
+
+    /// The previous post's comments, and their icon's answer.
+    func resetComments() {
+        onCommentsTapped = nil
+        animatesCommentsIcon(false)
     }
 
     /// An undo's receipt: "−N" sinking, in grey — an undo is not a payout.
@@ -189,6 +209,7 @@ extension PostGridListRowCell {
     func applyStakeWiring() {
         let stakes = onStake != nil
         likesKeepsGlyph = stakes
+        likesAction.animate(stakes ? .heart : nil)
         if !stakes, onLikeHold != nil { onLikeHold = nil }
         // A counter until the host stakes through it: with no stake the
         // touch is the card's, and opens the post.
@@ -226,6 +247,7 @@ extension PostGridListRowCell {
             count: Self.drawnCount(baseReactionCount)
         )
         let animates = animated && actionsAnimate && likesAction.window != nil && !likesAction.isHidden
+        likesAction.iconSubject = boundPostID
         likesAction.setContent(content, animated: animates)
         likesAction.setSelected(staked, animated: animates)
         likesAction.isHidden = baseReactionCount == nil && !likesKeepsGlyph
@@ -248,8 +270,15 @@ extension PostGridListRowCell {
     }
 
 
+    /// The previous post's star, and its motion.
+    func resetBookmark() {
+        isBookmarked = false
+        bookmarkAction.stopIcon()
+    }
+
     func applyBookmarkGlyph() {
         let animates = actionsAnimate && bookmarkAction.window != nil && !bookmarkAction.isHidden
+        bookmarkAction.iconSubject = boundPostID
         bookmarkAction.setContent(.symbol(isBookmarked ? ActionSymbol.saved : ActionSymbol.save), animated: animates)
         bookmarkAction.setSelected(isBookmarked, animated: animates)
         bookmarkAction.accessibilityLabel = isBookmarked ? "Saved" : "Save"

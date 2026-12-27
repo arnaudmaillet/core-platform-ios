@@ -472,6 +472,40 @@ func svgData(_ path: CGPath) -> String {
     return out
 }
 
+/// `path`'s contours as polygons, every curve cut finely enough that no edge
+/// strays `tolerance` drawing units from it (#3179).
+func polygons(_ path: CGPath, tolerance: CGFloat = 0.004) -> [[CGPoint]] {
+    var out: [[CGPoint]] = [], last = CGPoint.zero
+    func add(_ p: CGPoint) {
+        if let end = out[out.count - 1].last, hypot(end.x - p.x, end.y - p.y) < 0.002 { return }
+        out[out.count - 1].append(p)
+    }
+    func cubic(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint) {
+        // Cut in n, a cubic strays from its chords by at most 0.75 · bend / n².
+        let bend = max(hypot(a.x - 2 * b.x + c.x, a.y - 2 * b.y + c.y), hypot(b.x - 2 * c.x + d.x, b.y - 2 * c.y + d.y))
+        let n = max(1, Int((0.75 * bend / tolerance).squareRoot().rounded(.up)))
+        for k in 1...n {
+            let t = CGFloat(k) / CGFloat(n), u = 1 - t
+            let (wa, wb, wc, wd) = (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t)
+            add(CGPoint(x: wa * a.x + wb * b.x + wc * c.x + wd * d.x, y: wa * a.y + wb * b.y + wc * c.y + wd * d.y))
+        }
+    }
+    splitAtExtremes(path).applyWithBlock { el in
+        let e = el.pointee
+        switch e.type {
+        case .moveToPoint: out.append([e.points[0]]); last = e.points[0]
+        case .addLineToPoint: add(e.points[0]); last = e.points[0]
+        case .addCurveToPoint: cubic(last, e.points[0], e.points[1], e.points[2]); last = e.points[2]
+        default: break
+        }
+    }
+    return out.compactMap { loop in
+        var loop = loop
+        if let a = loop.first, let b = loop.last, loop.count > 1, hypot(a.x - b.x, a.y - b.y) < 0.002 { loop.removeLast() }
+        return loop.count > 2 ? loop : nil
+    }
+}
+
 struct Layer { let path: CGPath; let cls: String; let preview: CGColor }
 let primaryClass = "monochrome-0 multicolor-0:tintColor hierarchical-0:primary SFSymbolsPreview000000"
 let badgeClass = "monochrome-1 multicolor-1:systemRedColor hierarchical-1:secondary SFSymbolsPreviewFF3B30"
@@ -511,6 +545,9 @@ struct TemplateWriter {
     }
 
     func write(_ name: String, _ layers: [Layer]) {
+        // `GRID=<dir>`: the same faces on the owner's own 64 grid, for their
+        // animation generators (`dev/symbols/animated`, #3179).
+        if let dir = ProcessInfo.processInfo.environment["GRID"] { writeGrid(name, layers, to: dir) }
         let t = placement
         let placed = layers.map { Layer(path: transformed($0.path, t), cls: $0.cls, preview: $0.preview) }
         let minX = min(0, placed.map { $0.path.boundingBoxOfPath.minX }.min()!)
@@ -580,6 +617,17 @@ struct TemplateWriter {
         let ext = shifted.map { $0.path.boundingBoxOfPath }.reduce(CGRect.null) { $0.union($1) }
         print("wrote \(name): \(fmt(width)) × \(fmt(ext.height)) units, top \(fmt(ext.minY)) bottom \(fmt(ext.maxY))")
         thumbnail(name, shifted)
+    }
+
+    /// The faces as polygons in the drawing's own units, with the scale the
+    /// template gives them: `<dir>/<name>.json` (`GRID`, #3179).
+    func writeGrid(_ name: String, _ layers: [Layer], to dir: String) {
+        let faces = layers.map { layer in
+            polygons(layer.path).map { $0.map { [Double(fmt($0.x))!, Double(fmt($0.y))!] } }
+        }
+        let grid: [String: Any] = ["name": name, "scale": Double(scale), "layers": faces]
+        try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try! JSONSerialization.data(withJSONObject: grid).write(to: URL(fileURLWithPath: "\(dir)/\(name).json"))
     }
 
     func thumbnail(_ name: String, _ layers: [Layer]) {

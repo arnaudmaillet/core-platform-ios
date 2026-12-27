@@ -67,7 +67,25 @@ final class ProfileTabCoordinator: TabCoordinator {
     private static let guestSettingsFaces = TabFaces.app(outline: .settings, fill: .settingsFill)
     /// Whether the tab is a guest's Settings — so an avatar reset cannot put
     /// the person glyph back over the gear.
-    private var showsGuestSettings = false
+    private var showsGuestSettings = false {
+        didSet { if !showsGuestSettings { gear.stop() } }
+    }
+    /// The gear as it turns (#3179).
+    private lazy var gear: AnimatedTabIcon = .guestSettings(draw: { [weak self] in
+        guard let self, showsGuestSettings, let still = Self.guestSettingsFaces?.fill,
+              let face = gear.face(badged: false, inBox: still, traits: .current) else { return }
+        tab.setSelectedFace(face)
+    }, rest: { [weak self] in
+        guard let self, showsGuestSettings else { return }
+        tab.setSelectedFace(Self.guestSettingsFaces?.fill)
+    })
+
+    /// A guest's Settings was tapped or swiped to: its gear turns, or stops
+    /// when another tab was.
+    func playGuestSettings(isSelected: Bool) {
+        guard showsGuestSettings else { return }
+        if isSelected { gear.tapped() } else { gear.stop() }
+    }
 
     init(
         container: AppContainer,

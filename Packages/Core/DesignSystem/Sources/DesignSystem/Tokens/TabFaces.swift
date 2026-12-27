@@ -58,6 +58,13 @@ public extension UITab {
     @MainActor
     func setFaces(outline: UIImage?, fill: UIImage?) {
         image = outline
+        setSelectedFace(fill)
+    }
+
+    /// The selected face alone (a tab's own animation, #3179): the bar is
+    /// handed nothing else to draw again.
+    @MainActor
+    func setSelectedFace(_ fill: UIImage?) {
         guard responds(to: NSSelectorFromString("setSelectedImage:")) else { return }
         setValue(fill, forKey: "selectedImage")
     }

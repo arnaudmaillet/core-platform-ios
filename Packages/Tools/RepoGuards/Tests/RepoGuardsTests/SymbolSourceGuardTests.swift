@@ -26,6 +26,7 @@ struct SymbolSourceGuardTests {
 
     /// Folders with a `source/` that writes no symbolset of their own.
     static let foldersWithoutSymbols: [String: String] = [
+        "animated": "the owner's animations, drawn by DesignSystem itself (#3179): made from the other folders' outlines",
         "family": "the icon family's shared recipe; each glyph's drawings and previews are in its own folder",
         "tabs/square-play": "superseded by tabs/play-squircle (#2070) under the same names, kept for #1191's history",
     ]

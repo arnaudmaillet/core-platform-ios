@@ -26,19 +26,20 @@ extension SoundSheetViewController {
     /// The toolbar here and on a pushed section, for the sound's state: each
     /// screen keeps its own items, and only what changed is handed over.
     func refreshToolbar() {
-        let run = toolbarRun(in: sheetBarStore)
+        let run = toolbarRun(in: sheetBarStore, over: toolbarItems)
         useItem = run.first { $0.identifier == ToolbarID.use }
         useControl = useItem?.customView as? StretchedBarLabel
         bookmarkItem = run.first { $0.identifier == ToolbarID.save }
         sheetBarStore.apply(toolbar: run, to: self, animated: viewIfLoaded?.window != nil)
         guard let section = pushedGallery else { return }
         sectionBarStore.apply(
-            toolbar: toolbarRun(in: sectionBarStore), to: section, animated: section.viewIfLoaded?.window != nil
+            toolbar: toolbarRun(in: sectionBarStore, over: section.toolbarItems), to: section,
+            animated: section.viewIfLoaded?.window != nil
         )
     }
 
-    /// ⚠️ SAVED OR NOT IS A NEW ITEM, UNDER THE SAME IDENTIFIER (the owner,
-    /// 2026-12-25: "il faut passer par le morphing natif iOS"). Changed in
+    /// ⚠️ BESIDE ITS WORD, SAVED OR NOT IS A NEW ITEM, UNDER THE SAME IDENTIFIER
+    /// (the owner, 2026-12-25: "il faut passer par le morphing natif iOS"). Changed in
     /// place, the star and the word swap in one frame. A new instance makes the
     /// bar blur the old content into the new one, both ways, and take a tap in
     /// the middle of it; its bubble does not move. Filmed on iOS 27, and
@@ -47,12 +48,20 @@ extension SoundSheetViewController {
     /// - `setSymbolImage(_:contentTransition: .replace)`: the star is filled in
     ///   the bar's ink and turns gold on its last frame, and a word has no such
     ///   transition.
-    private func toolbarRun(in store: BarItemStore) -> [UIBarButtonItem] {
+    ///
+    /// Tapped, that new item's star plays its own passage (#3179) from the state
+    /// it leaves. The star alone keeps its item: it fills or empties in place,
+    /// and a tap in the middle of it turns it round.
+    private func toolbarRun(in store: BarItemStore, over shown: [UIBarButtonItem]?) -> [UIBarButtonItem] {
         let saved = savedSounds.isSaved(sound.id)
         let wide = onUseSound == nil
         let share = store.item(ToolbarID.share, variant: wide) { wide ? makeWideShare() : makeShareIcon() }
-        let save = store.item(ToolbarID.save, variant: [wide, saved]) {
-            wide ? makeWideSave(saved: saved, beside: share) : makeSaveIcon(saved: saved)
+        let save = store.item(ToolbarID.save, variant: wide ? [wide, saved] : [wide]) {
+            let before = shown?.first { $0.identifier == ToolbarID.save }?.customView as? StretchedBarLabel
+            return wide ? makeWideSave(saved: saved, after: before, beside: share) : makeSaveIcon(saved: saved)
+        } update: { item in
+            guard let star = item.animatedIcon, !star.show(isOn: saved) else { return }
+            item.image = BarItems.glyph(SaveStar.image(saved: saved))
         }
         // The label follows the state, like the feed's: "Save" and "Saved"
         // are different offers to a reader who cannot see the fill.
@@ -93,9 +102,25 @@ extension SoundSheetViewController {
     private func makeSaveIcon(saved: Bool) -> UIBarButtonItem {
         // ⚠️ AN ACTION WITHOUT AN IMAGE, the glyph on the ITEM: an action's
         // image is re-applied to its item when it fires (R7).
-        let save = UIBarButtonItem(primaryAction: UIAction { [weak self] _ in self?.toggleSaved() })
+        let save = UIBarButtonItem()
+        save.primaryAction = UIAction { [weak self, weak save] _ in
+            save?.animatedIcon?.tapped()
+            self?.toggleSaved()
+        }
         save.image = BarItems.glyph(SaveStar.image(saved: saved))
+        save.animatedIcon = AnimatedBarIcon(
+            .star, on: save, onInk: SaveStar.tint, traits: barTraits,
+            rest: { [weak self, weak save] in
+                guard let self else { return }
+                save?.image = BarItems.glyph(SaveStar.image(saved: savedSounds.isSaved(sound.id)))
+            }
+        )
         return save
+    }
+
+    /// Where the bar's appearance is read.
+    private var barTraits: () -> UITraitCollection {
+        { [weak self] in self?.navigationController?.toolbar.traitCollection ?? .current }
     }
 
     private func makeWideShare() -> UIBarButtonItem {
@@ -110,11 +135,12 @@ extension SoundSheetViewController {
     }
 
     /// Half the bar, `share` the other half (#3164).
-    private func makeWideSave(saved: Bool, beside share: UIBarButtonItem) -> UIBarButtonItem {
+    private func makeWideSave(saved: Bool, after before: StretchedBarLabel?, beside share: UIBarButtonItem) -> UIBarButtonItem {
         let save = BarItems.stretched(
             id: ToolbarID.save, title: saved ? "Saved" : "Save", image: SaveStar.image(saved: saved),
             maximumTextSize: Self.wideWordsMaximumTextSize
         ) { [weak self] in self?.toggleSaved() }
+        save.label.animate(.star, isOn: saved, onInk: SaveStar.tint, inPlaceOf: before)
         if let share = share.customView as? StretchedBarLabel { save.label.sharesWidth(with: share) }
         return save.item
     }

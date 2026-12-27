@@ -154,6 +154,24 @@ struct MapLocateBarItemTests {
         #expect(taps == 1)
     }
 
+    /// A tap plays the arrow's own animation on the same item (#3179), an
+    /// outline whatever the permission; the loader ends it.
+    @Test func aTapPlaysTheArrowAndTheLoaderEndsIt() {
+        var taps = 0
+        let arrow = MapLocateBarItem { taps += 1 }
+        let item = arrow.item
+        arrow.apply(.allowed)
+        #expect(!arrow.debugArrowMoves)
+        arrow.debugTap()
+        #expect(arrow.debugArrowMoves && taps == 1 && arrow.item === item)
+        #expect(item.image?.renderingMode == .alwaysTemplate, "the bar's own ink")
+        arrow.apply(.denied)
+        #expect(arrow.debugArrowMoves, "a permission changes the words alone")
+        arrow.setWaiting(true)
+        arrow.debugElapseGrace()
+        #expect(!arrow.debugArrowMoves && item.customView != nil)
+    }
+
     /// No position past `takingLonger`: the wait ends and the person is told,
     /// once. A position in time tells nothing.
     @Test func aPositionThatNeverComesEndsTheWaitAndSaysSo() {
