@@ -678,8 +678,8 @@ public final class CommentRowView: UIView {
         sendingSpinner.layer.removeAllAnimations()
         sendingSpinner.transform = Self.spinnerScale.scaledBy(x: 0.01, y: 0.01)
         sendingSpinner.alpha = 0
-        UIView.animate(withDuration: 0.5, delay: 0.08, usingSpringWithDamping: 0.5,
-                       initialSpringVelocity: 0.8, options: [.allowUserInteraction]) {
+        UIView.animate(withDuration: MotionPace.duration(of: .element, .arriving, today: 0.5), delay: 0.08,
+                       usingSpringWithDamping: 0.5, initialSpringVelocity: 0.8, options: [.allowUserInteraction]) {
             self.sendingSpinner.transform = Self.spinnerScale
             self.sendingSpinner.alpha = 1
         } completion: { _ in
@@ -763,8 +763,8 @@ public final class CommentRowView: UIView {
     /// The loader's way out, then the time's way in: one after the other, so
     /// the whole delivery takes their sum — what a host holding the delivered
     /// row's swap waits for (`ConversationThreadViewController`).
-    public static let loaderOutDuration: TimeInterval = 0.25
-    public static let timeInDuration: TimeInterval = 0.5
+    public static var loaderOutDuration: TimeInterval { MotionPace.duration(of: .element, .leaving, today: 0.25) }
+    public static var timeInDuration: TimeInterval { MotionPace.duration(of: .element, .arriving, today: 0.5) }
     public static var deliveryRevealDuration: TimeInterval { loaderOutDuration + timeInDuration }
 
     /// Bumped by every delivery played and every recycling, so a loader's

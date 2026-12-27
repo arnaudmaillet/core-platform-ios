@@ -851,7 +851,7 @@ final class SnapCommentsSheetSession: NSObject, UISheetPresentationControllerDel
                 preview.transform = CGAffineTransform(scaleX: Self.popFrom, y: Self.popFrom)
             }
             UIView.animate(
-                withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.62, initialSpringVelocity: 0,
+                withDuration: MotionPace.duration(of: .element, .arriving, today: 0.45), delay: 0, usingSpringWithDamping: 0.62, initialSpringVelocity: 0,
                 options: [.beginFromCurrentState, .allowUserInteraction]
             ) {
                 preview.alpha = 1

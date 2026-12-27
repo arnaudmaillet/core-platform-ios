@@ -159,7 +159,7 @@ extension CommentsInputBar {
                 bringBack(parts)
                 return
             }
-            UIView.animate(withDuration: 0.25, delay: 0.08, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            UIView.animate(withDuration: MotionPace.duration(of: .element, .arriving, today: 0.25), delay: 0.08, options: [.beginFromCurrentState, .allowUserInteraction]) {
                 for part in parts { part.alpha = 1 }
             }
         } else {

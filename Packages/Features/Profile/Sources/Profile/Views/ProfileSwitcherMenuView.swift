@@ -116,7 +116,10 @@ package final class ProfileSwitcherMenuController: UIViewController, ProfileSwit
     package override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         panel.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
-        UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0) {
+        UIView.animate(
+            withDuration: MotionPace.duration(of: .surface, .arriving, today: 0.28), delay: 0,
+            usingSpringWithDamping: 0.86, initialSpringVelocity: 0
+        ) {
             self.panel.alpha = 1
             self.panel.transform = .identity
         }
@@ -203,7 +206,7 @@ package final class ProfileSwitcherMenuController: UIViewController, ProfileSwit
     package func close(picking item: ProfileSwitcherItem?) {
         guard !isClosing else { return }
         isClosing = true
-        UIView.animate(withDuration: 0.18, animations: {
+        UIView.animate(withDuration: MotionPace.duration(of: .surface, .leaving, today: 0.18), animations: {
             self.panel.alpha = 0
             self.panel.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
         }, completion: { _ in

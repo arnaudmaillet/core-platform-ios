@@ -78,7 +78,9 @@ open class AppControl: UIButton {
         /// A fade: the state tint, the fallbacks.
         public static let fadeDuration: TimeInterval = 0.22
         /// The fluid resize's spring: the width following the content.
-        public static let resizeDuration: TimeInterval = 0.45
+        public static var resizeDuration: TimeInterval {
+            MotionPace.springDuration(of: .element, .arriving, bounce: resizeBounce, today: 0.45)
+        }
         public static let resizeBounce: CGFloat = 0.18
         /// The failure shake: how far, how long.
         public static let shakeAmplitude: CGFloat = 8

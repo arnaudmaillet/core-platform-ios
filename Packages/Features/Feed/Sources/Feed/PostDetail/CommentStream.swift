@@ -977,7 +977,7 @@ final class CommentStream: NSObject {
         stagedReveals.removeAll()
         for (order, target) in staged.enumerated() {
             UIView.animate(
-                withDuration: 0.5,
+                withDuration: MotionPace.duration(of: .element, .arriving, today: 0.5),
                 delay: PostDetailViewController.revealLead + PostDetailViewController.revealStagger * Double(min(order, PostDetailViewController.revealStaggerCap)),
                 usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
                 options: [.allowUserInteraction]

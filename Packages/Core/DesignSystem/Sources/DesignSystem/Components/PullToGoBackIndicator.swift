@@ -150,8 +150,8 @@ public final class PullToGoBackIndicator: UIView {
             // The pop: up from small, a spring with some give.
             pill.alpha = 0
             pill.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
-            UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 0,
-                           options: [.allowUserInteraction]) {
+            UIView.animate(withDuration: MotionPace.duration(of: .element, .arriving, today: 0.45), delay: 0,
+                           usingSpringWithDamping: 0.55, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
                 self.pill.alpha = 1
                 self.pill.transform = .identity
             }
@@ -174,8 +174,8 @@ public final class PullToGoBackIndicator: UIView {
             self.chevron.transform = armed ? CGAffineTransform(rotationAngle: turn) : .identity
         }
         guard animated else { return apply() }
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0,
-                       options: [.beginFromCurrentState, .allowUserInteraction], animations: apply)
+        UIView.animate(withDuration: MotionPace.duration(of: .element, .arriving, today: 0.3), delay: 0,
+                       usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: apply)
         if armed { jiggle() }
     }
 

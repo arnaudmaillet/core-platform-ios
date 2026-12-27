@@ -28,7 +28,7 @@ import UIKit
 /// alone, and calling twice while the fade runs restarts it from where it is.
 public extension UIView {
     /// The settled duration of a skeleton's exit.
-    static let skeletonFadeDuration: TimeInterval = 0.25
+    static var skeletonFadeDuration: TimeInterval { MotionPace.duration(of: .element, .arriving, today: 0.25) }
 
     /// Fades this view (the skeleton) out; hides it afterwards, or removes
     /// it from its superview when `removing`.

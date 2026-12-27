@@ -123,7 +123,7 @@ public final class PressFeedback {
         ///
         /// ⚠️ **STATED HERE, NOT IMPORTED: UPLOAD DEPENDS ON DESIGNSYSTEM, NOT
         /// THE OTHER WAY ROUND.** `BandPopTests` holds the two equal.
-        public static let releaseResponse: TimeInterval = 0.28
+        public static var releaseResponse: TimeInterval { MotionPace.duration(of: .element, .arriving, today: 0.28) }
         /// How far past rest the spring back travels, as a fraction of the
         /// element's size — the overshoot a band element lands with.
         ///

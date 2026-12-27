@@ -96,7 +96,7 @@ public enum PlayPauseGlyph {
     /// The leaving glyph: eased in.
     public static let leaveDuration: TimeInterval = 0.16
     /// The arriving one: a spring, after a beat.
-    public static let arriveDuration: TimeInterval = 0.42
+    public static var arriveDuration: TimeInterval { MotionPace.duration(of: .element, .arriving, today: 0.42) }
     public static let arriveDelay: TimeInterval = 0.06
     public static let arriveDamping: CGFloat = 0.55
     /// Reduce Motion's cross-fade: the old glyph dissolves into the new one

@@ -241,7 +241,7 @@ final class SnapSoundSheetPresenter {
     /// Brings `id` to the screen — a tile of the sound sheet.
     private func showPost(_ id: PostID) {
         guard let index = host.orderedIDs.firstIndex(of: id), index != host.lifecycle.activeIndex else { return }
-        UIView.transition(with: host.collectionView, duration: 0.25, options: .transitionCrossDissolve) {
+        UIView.transition(with: host.collectionView, duration: MotionPace.duration(of: .surface, .arriving, today: 0.25), options: .transitionCrossDissolve) {
             self.host.collectionView.scrollToItem(at: IndexPath(item: index, section: 0), at: .top, animated: false)
         }
         host.updateActiveItem()

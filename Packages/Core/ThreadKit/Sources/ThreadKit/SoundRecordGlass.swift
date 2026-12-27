@@ -138,7 +138,9 @@ public final class SoundRecordGlass: UIView {
     /// The press: the glass and the record grow together, and settle back.
     func setPressed(_ pressed: Bool) {
         UIView.animate(
-            withDuration: pressed ? 0.18 : 0.35, delay: 0,
+            withDuration: pressed
+                ? MotionPace.duration(of: .feedback, .arriving, today: 0.18) : MotionPace.duration(of: .element, .arriving, today: 0.35),
+            delay: 0,
             usingSpringWithDamping: pressed ? 1 : 0.6, initialSpringVelocity: 0,
             options: [.allowUserInteraction, .beginFromCurrentState]
         ) {

@@ -1540,7 +1540,7 @@ final public class PostGridPageView: UIView {
             positionPagingFooter()
         }
         footerInset = paging ? Self.footerHeight : 0
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState]) {
+        UIView.animate(withDuration: MotionPace.duration(of: .element, .arriving, today: 0.25), delay: 0, options: [.beginFromCurrentState]) {
             self.applyBottomInset()
             self.pagingSpinner.alpha = paging ? 1 : 0
         } completion: { _ in
@@ -3445,7 +3445,7 @@ final public class PostGridPageView: UIView {
         // the grid is coldest and the fetch has the most latency to hide.
         if dissolving {
             UIView.transition(
-                with: collectionView, duration: 0.35,
+                with: collectionView, duration: MotionPace.duration(of: .element, .arriving, today: 0.35),
                 options: [.transitionCrossDissolve, .allowUserInteraction, .curveEaseInOut],
                 animations: { self.collectionView.reloadData() }
             )

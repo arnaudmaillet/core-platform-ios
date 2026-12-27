@@ -443,7 +443,7 @@ final class SnapShortcutRailView: UIScrollView {
     private static func bounceOut(_ tile: UIView, delay: TimeInterval) {
         animating {
             UIView.animateKeyframes(
-                withDuration: 0.26, delay: delay, options: [.beginFromCurrentState, .allowUserInteraction]
+                withDuration: MotionPace.duration(of: .element, .leaving, today: 0.26), delay: delay, options: [.beginFromCurrentState, .allowUserInteraction]
             ) {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.3) {
                     tile.transform = CGAffineTransform(scaleX: 1.12, y: 1.12)
