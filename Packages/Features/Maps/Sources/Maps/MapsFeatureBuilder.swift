@@ -302,7 +302,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         #if DEBUG
         favorites.resetIfAsked()
         #endif
-        #if DEBUG
+        #if DEBUG || LOAD_SUITE
         // ⚠️ ONE DECORATION, TWO STAND-INS, and both are the same shape of
         // absence: `RadarPin` carries neither a place (`BACKEND_GAPS` §18) nor
         // an author (`dev/issues/BACKEND_MAP_PIN_AUTHOR.md`), so mock mode

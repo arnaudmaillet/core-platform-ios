@@ -94,6 +94,19 @@ final class AnimatedIconCatalogCacheTests {
         #expect(icons.cached("wave") != nil, "icons stayed")
     }
 
+    /// An icon the cache let go while something wears it is asked for again:
+    /// the same image, never a second copy (#3166).
+    @Test func artStillWornIsNeverDecodedTwice() async throws {
+        let catalog = AnimatedIconCatalog(bundle: try makeBundle(), manifest: "icons", registry: nil)
+        let worn = try await catalog.art(for: "wave")
+        catalog.cache.removeAll()
+        #expect(catalog.residentCount == 0)
+        let again = try #require(catalog.cached("wave"))
+        #expect(again.image === worn.image)
+        #expect(again == worn, "its frames and its pace too")
+        #expect(catalog.residentCount == 1, "asked for, it is in the cache again")
+    }
+
     /// A logout keeps icons: they are public art, the same for any viewer.
     @Test func aLogoutKeepsIcons() async throws {
         let coordinator = CacheCoordinator(

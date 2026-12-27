@@ -74,6 +74,7 @@ struct MediaGroundScanGuardTests {
     static let bareSlots: [String: String] = [
         "HeroBannerView.swift": "paints Surface.mediaGround (HeroBannerGroundTests)",
         "PinCardView.swift": "a text marker's face bone, on the card's black",
+        "MapMarkerView.swift": "brings a whole cover back behind its still (#3166): no bone, it paints nothing",
         "SnapMediaCardView.swift": "full screen: no bone, the centred loader on black (#1764)",
         // The wrappers themselves.
         "CoverSlot.swift": "the cover's slot",

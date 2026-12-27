@@ -100,6 +100,7 @@ final class MapLoadRun {
             placementP95: worst(\.placementP95), drawn: drawn, walked: 0, frames: 0, blurred: 0,
             stillClipFPS: stillFPS[.clip] ?? -1, stillQuietFPS: stillFPS[.quiet] ?? -1,
             stillCalmFPS: stillFPS[.calm] ?? -1, memory: DebugSystemStats.footprintMB() ?? 0,
+            memoryPeak: DebugSystemStats.peakFootprintMB() ?? 0,
             thermal: ProcessInfo.processInfo.thermalState.rawValue,
             lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, opened: opened, stuck: stuck,
             counts: LiveCensus.counts()

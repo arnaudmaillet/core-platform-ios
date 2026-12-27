@@ -29,6 +29,7 @@ MEASURES = [
     ("stillQuietFPS", "Frames drawn, still, no moving picture", "fps", False, 0),
     ("stillCalmFPS", "Frames drawn, still, untouched for 30 s", "fps", False, 0),
     ("memory", "Memory", "MB", False, 0),
+    ("memoryPeak", "Memory, peak since the launch", "MB", False, 0),
     ("thermal", "Thermal level (0 nominal, 3 critical)", "", False, 0),
 ]
 

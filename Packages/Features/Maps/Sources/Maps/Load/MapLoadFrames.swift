@@ -73,6 +73,8 @@ struct MapLoadLine: Codable, Equatable {
     var stillCalmFPS: Double
     /// The memory iOS counts against the app, in MB.
     var memory: Double
+    /// The most it has been since the launch, in MB (#3166).
+    var memoryPeak: Double
     /// iOS's thermal level: 0 nominal, 1 fair, 2 serious, 3 critical.
     var thermal: Int
     var lowPower: Bool

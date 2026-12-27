@@ -194,6 +194,9 @@ final class MapFacesScene {
     /// Told after every frame's faces are placed: what follows a face on the
     /// screen moves then, and only then (the speaker's target, #3128).
     var onFrame: (() -> Void)?
+    /// Told the posts drawn as faces after every layout (#3166): the markers
+    /// that hold their pictures whole.
+    var onFacesLaid: ((Set<String>) -> Void)?
     /// The heard face laid neutral while the map is free
     /// (`MapFacesScene+FreeNav`).
     var freeNavNeutral = false
@@ -613,6 +616,13 @@ extension MapFacesScene {
         requestBadge(id)
     }
 
+    /// `id`'s marker keeps only `still` of its cover (#3166): the picture its
+    /// cell is drawn from, if it is asked for again. The one drawn stays.
+    func keepStill(_ still: CGImage, of id: String) {
+        guard let picture = pictures[id], case .cover = picture.content else { return }
+        pictures[id] = MapFacePicture(content: .still(still, aspect: picture.aspect))
+    }
+
     /// `id` shows the picture under `key`, at the shape its cell is drawn
     /// at (#2785); the one it showed is let go. A new shape is a new
     /// footprint for the placement, and a new crop for its sheet.
@@ -721,7 +731,12 @@ extension MapFacesScene {
     /// kept beside them, the loops running. A view come back to counts what
     /// it counted before.
     var heldCounts: [String: Int] {
-        [
+        let images = pictures.values.reduce(into: MapHeldImages()) { held, picture in
+            picture.sources.forEach { held.add($0) }
+        }
+        return [
+            "faces.placed": model.records.values.count { $0.tier?.isFace == true },
+            "faces.images": images.count, "faces.imageKB": images.kilobytes,
             "faces.records": model.records.count, "faces.moving": model.active.count,
             "faces.pictures": pictures.count + pictureVersions.count, "faces.shapes": shapes.count,
             "faces.keys": shownKeys.count + wantedKeys.count + owners.count + keyAspects.count,

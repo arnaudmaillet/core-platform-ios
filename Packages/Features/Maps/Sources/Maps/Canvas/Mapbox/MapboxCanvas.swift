@@ -386,8 +386,12 @@ final class MapboxCanvas: NSObject, MapCanvas {
     }
 
     /// The card the marker's bitmap is drawn from — what a transition flies.
+    /// A marker whose face is not drawn (a close onto a post of the reader's)
+    /// has its pictures brought back (#3166).
     func markerCard(for marker: any MapMarker) -> PinCardView? {
-        store.entry(for: marker)?.view.card
+        guard let entry = store.entry(for: marker) else { return nil }
+        store.bringBackPictures(entry.id)
+        return entry.view.card
     }
 
     /// A tap, as the layer's would be.

@@ -249,6 +249,14 @@ public enum AnimatedIconArt: Sendable, Equatable {
         }
     }
 
+    /// The one decoded image it plays from.
+    var image: UIImage {
+        switch self {
+        case .decomposed(let still): still.mark
+        case .sheet(let sheet): sheet.sheet
+        }
+    }
+
     public var byteCost: Int {
         switch self {
         case .decomposed(let still): still.byteCost

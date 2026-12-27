@@ -49,6 +49,11 @@ public final class AnimatedIconCatalog: NSObject, AnimatedIconProviding {
     public let ids: [String]
     /// Resident art, in the UI assets class.
     let cache: MemoryCache<String, AnimatedIconArt>
+    /// The decoded images still held by whoever wears them, by id, once the
+    /// cache has let them go (#3166): asked for again, an icon is that same
+    /// image, never a second copy of it. A preview sheet is 5 MB, and a map of
+    /// many posts asks for more of them than the budget holds.
+    private let worn = NSMapTable<NSString, UIImage>.strongToWeakObjects()
     private var inflight: [String: Task<AnimatedIconArt, Error>] = [:]
     /// Ids ever resolved to the cheap path: `residentDecomposed` asks the
     /// cache which of them are still there.
@@ -103,7 +108,16 @@ public final class AnimatedIconCatalog: NSObject, AnimatedIconProviding {
     public var isEmpty: Bool { entries.isEmpty }
 
     public func cached(_ id: String) -> AnimatedIconArt? {
-        cache.value(for: id)
+        if let hit = cache.value(for: id) { return hit }
+        guard let image = worn.object(forKey: id as NSString), let entry = entries[id] else { return nil }
+        let art = Self.art(entry, image: image)
+        keep(art, for: id)
+        return art
+    }
+
+    private func keep(_ art: AnimatedIconArt, for id: String) {
+        cache.insert(art, for: id, cost: art.byteCost)
+        if art.isDecomposed { decomposedIDs.insert(id) }
     }
 
     /// Resolves an id, coalescing concurrent callers.
@@ -122,8 +136,8 @@ public final class AnimatedIconCatalog: NSObject, AnimatedIconProviding {
         defer { inflight[id] = nil }
 
         let art = try await task.value
-        cache.insert(art, for: id, cost: art.byteCost)
-        if art.isDecomposed { decomposedIDs.insert(id) }
+        worn.setObject(art.image, forKey: id as NSString)
+        keep(art, for: id)
         return art
     }
 
@@ -167,7 +181,11 @@ public final class AnimatedIconCatalog: NSObject, AnimatedIconProviding {
     ) async throws -> AnimatedIconArt {
         try await withCheckedThrowingContinuation { continuation in
             decodeQueue.async {
-                continuation.resume(with: Result { try decode(entry, from: bundle) })
+                // ⚠️ A pool per decode (#3166): the queue drains its own only
+                // once it is idle, and a run of sheets kept every one it had
+                // decoded until then, 10 MB each, long after its last wearer.
+                let art = autoreleasepool { Result { try decode(entry, from: bundle) } }
+                continuation.resume(with: art)
             }
         }
     }
@@ -190,8 +208,11 @@ public final class AnimatedIconCatalog: NSObject, AnimatedIconProviding {
               let encoded = UIImage(data: data)
         else { throw URLError(.cannotDecodeContentData) }
         // Decoded now, on this queue (see `decodeQueue`).
-        let image = encoded.preparingForDisplay() ?? encoded
+        return art(entry, image: encoded.preparingForDisplay() ?? encoded)
+    }
 
+    /// `entry`'s art over its decoded `image`.
+    private nonisolated static func art(_ entry: Entry, image: UIImage) -> AnimatedIconArt {
         let step = CFTimeInterval(entry.stepMS ?? Double(entry.frameMS)) / 1000
         if entry.kind == "still", let scale = entry.scale,
            let rotation = entry.rotation, let opacity = entry.opacity {
