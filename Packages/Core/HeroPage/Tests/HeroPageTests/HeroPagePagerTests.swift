@@ -54,6 +54,56 @@ struct HeroPagePagerTests {
         #expect(pages[0].verticalOffset == 160, "a docked arrival sat above its first row")
     }
 
+    /// A swipe is told as the finger leaves, once, only toward another page
+    /// (#3179): not while it is held, nor let go back, nor by code.
+    @Test func aSwipeIsToldOnceWhenItIsLetGo() {
+        let (pager, _) = makePager()
+        var told: [Int] = []
+        pager.onSwipeCommitted = { told.append($0) }
+        func letGo(toward page: Int) {
+            var target = CGPoint(x: CGFloat(page) * 400, y: 0)
+            let scroller = pager.debugScrollView
+            scroller.delegate?.scrollViewWillEndDragging?(scroller, withVelocity: .zero, targetContentOffset: &target)
+        }
+        pager.scrub(to: 0.7)
+        #expect(told.isEmpty, "the finger is still down")
+        letGo(toward: 0)
+        #expect(told.isEmpty, "let go back where it started")
+        letGo(toward: 1)
+        letGo(toward: 1)
+        #expect(told == [1], "caught and let go again toward the same page")
+        pager.scrub(to: 1)
+        pager.debugScrollView.delegate?.scrollViewDidEndDecelerating?(pager.debugScrollView)
+        #expect(pager.debugActiveTab == .saved && told == [1])
+        letGo(toward: 0)
+        #expect(told == [1, 0])
+        pager.setActivePage(.liked, animated: false)
+        #expect(told == [1, 0], "a page chosen in code")
+    }
+
+    /// The selector's look on show plays, the other stays still (#3179).
+    @Test func aSwipesTabIconMovesInTheLookOnShow() throws {
+        let (pager, _) = makePager()
+        let selector = HeroPageSelector(bar: PagedTabBar(titles: ["Posts", "Saved", "Liked"]), placement: .header)
+        selector.setTabs([
+            SelectorTab(title: "Posts", symbol: .postsGrid), SelectorTab(title: "Saved", symbol: .save),
+            SelectorTab(title: "Liked", symbol: .like),
+        ])
+        selector.bind(to: pager) { _ in }
+        let row = try #require(selector.headerRow)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        for view in [row, selector.bar] as [UIView] {
+            view.frame = CGRect(x: 0, y: 100, width: 400, height: 48)
+            window.addSubview(view)
+        }
+        window.isHidden = false
+        window.layoutIfNeeded()
+        selector.select(2)
+        #expect(row.debugMovingIcon == nil && selector.bar.debugMovingIcon == nil, "a selection made in code")
+        pager.onSwipeCommitted?(1)
+        #expect(row.debugMovingIcon == 1 && selector.bar.debugMovingIcon == nil)
+    }
+
     /// The bar's blur (#2268): the pager spans the bar, so its own edge
     /// effect is the one drawn there — clear by default, UIKit's soft edge
     /// once the screen says its bar is titled, clear again after.

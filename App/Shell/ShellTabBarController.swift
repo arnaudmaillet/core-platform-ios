@@ -31,6 +31,9 @@ final class ShellTabBarController: UITabBarController, StakeShopOpening, MemberG
     /// The swipe to the tab beside under way (#2821), one at a time
     /// (`ShellTabBarController+TabSwitch`).
     var tabSwitchUnderWay: TabSwitchTransition?
+    /// That swipe is let go on the tab beside: told as it is selected, never
+    /// for one let go before (#3179).
+    var onTabSwiped: ((UITab) -> Void)?
 
     override func viewDidLoad() {
         super.viewDidLoad()

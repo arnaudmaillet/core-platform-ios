@@ -34,16 +34,24 @@ final class ShareActionChip: UIView {
     private let icon: UIButton
     private let label = UILabel()
     private let button = UIButton(type: .system)
+    /// The glyph's animation on a tap (#3179), for a chip whose action leaves
+    /// the sheet up. Made by the first tap.
+    private lazy var animatedIcon = motion.map {
+        AnimatedButtonIcon($0, role: .control, on: icon, configuration: Self.glyphConfiguration, restInk: .label)
+    }
+    private let motion: AnimatedIcon.Symbol?
     /// Made when an action first has a progress to show.
     private lazy var ring = ShareActionRing(around: icon)
 
     /// - Parameter progress: how far the action is, for one that takes a while:
     ///   the chip draws a ring and becomes its stop button (#3111).
+    /// - Parameter motion: the glyph's animation when it is tapped (#3179).
     init(
         title: String, symbol: String, prominent: Bool, progress: ShareActionProgress? = nil,
-        action: @escaping () -> Void
+        motion: AnimatedIcon.Symbol? = nil, action: @escaping () -> Void
     ) {
         self.title = title
+        self.motion = motion
         let image = Self.glyph(symbol)
 
         var configuration = UIButton.Configuration.filled()
@@ -80,7 +88,10 @@ final class ShareActionChip: UIView {
         column.isUserInteractionEnabled = false
 
         button.accessibilityLabel = title
-        button.addAction(UIAction { _ in action() }, for: .primaryActionTriggered)
+        button.addAction(UIAction { [weak self] _ in
+            self?.animatedIcon?.tapped()
+            action()
+        }, for: .primaryActionTriggered)
         // A press dips the whole chip, glyph and caption together.
         button.configurationUpdateHandler = { [weak column] button in
             column?.alpha = button.isHighlighted ? 0.55 : 1
@@ -99,9 +110,11 @@ final class ShareActionChip: UIView {
         }
     }
 
+    private static let glyphConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
+
     /// Through the app's symbol lookup, as every chip's glyph.
     private static func glyph(_ symbol: String) -> UIImage? {
-        UIImage.symbol(named: symbol, configuration: UIImage.SymbolConfiguration(pointSize: 22, weight: .regular))
+        UIImage.symbol(named: symbol, configuration: glyphConfiguration)
     }
 
     /// Idle: its own glyph. Running: a ring that fills round a ✕. Done: a tick.
@@ -133,6 +146,7 @@ final class ShareActionChip: UIView {
     var debugCaption: String? { label.text }
     var debugSpokenLabel: String? { button.accessibilityLabel }
     var debugRingFraction: CGFloat? { ring.fraction }
+    var debugIconMoves: Bool { animatedIcon?.isMoving == true }
     func debugTap() { button.sendActions(for: .primaryActionTriggered) }
     #endif
 

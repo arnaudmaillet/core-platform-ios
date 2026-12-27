@@ -495,7 +495,10 @@ final class PostGlyphButton: UIButton {
 /// cut, the state tint fades — each a cross-fade under Reduce Motion.
 @MainActor
 public enum PostCardAction {
-    public static func make(symbol: String, label: String, selectedTint: UIColor? = nil) -> AppIconButton {
+    /// - Parameter motion: the symbol's animation on a tap (#3179).
+    public static func make(
+        symbol: String, label: String, selectedTint: UIColor? = nil, motion: AnimatedIcon.Symbol? = nil
+    ) -> AppIconButton {
         let button = AppIconButton(style: .glyph, content: .symbol(symbol), dims: false)
         button.inkColor = PostCardPillView.ink
         button.selectedTint = selectedTint
@@ -503,6 +506,7 @@ public enum PostCardAction {
         button.washesOnPress = true
         button.holdFreezesScrolling = true
         button.accessibilityLabel = label
+        button.animate(motion)
         // A count never truncates: a clipped count is a wrong count.
         button.setContentCompressionResistancePriority(.init(999), for: .horizontal)
         button.setContentHuggingPriority(.required, for: .horizontal)

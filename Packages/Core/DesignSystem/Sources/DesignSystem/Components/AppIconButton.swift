@@ -68,7 +68,14 @@ open class AppIconButton: AppControl {
     public var drawsLikesHeart = false { didSet { refresh() } }
     /// The gradient heart, while it is shown.
     public private(set) var likesHeart: LikesHeartView?
-    /// A tap also bounces the symbol (a like). Off by default.
+    /// The symbol's own animation (#3179), made by the first tap: `animate(_:)`.
+    var animatedIcon: AnimatedButtonIcon?
+    var tapMotion: (symbol: AnimatedIcon.Symbol, role: SymbolRole)?
+    /// What the button's state is of (a post): another one never sees the
+    /// animation of the last. Set it before the state.
+    public var iconSubject: AnyHashable?
+    /// A tap also bounces the symbol (a like). Off by default. Not where the
+    /// symbol's animation answers the tap: one motion per tap.
     public var bouncesSymbolOnTap = false
     /// Draws the symbol at this point size, medium weight, instead of the
     /// style's text-matched one — a card's actions stand level with its lone
@@ -157,6 +164,9 @@ open class AppIconButton: AppControl {
         if old.count != content.count {
             // A symbol changing with it is replaced by the same refresh.
             rollCount(from: old.count ?? 0, to: content.count ?? 0, reduced: reduced)
+        } else if hasOwnMotion {
+            showStill { self.refresh() }
+            resize()
         } else {
             replaceSymbol(reduced: reduced)
         }
@@ -230,11 +240,13 @@ open class AppIconButton: AppControl {
     /// Selected (liked, saved, followed): the ground and the symbol's tint
     /// cross-fade.
     public func setSelected(_ selected: Bool, animated: Bool) {
+        let plays = animatedIcon?.show(isOn: selected, of: iconSubject) == true
         guard selected != isSelected else { return }
-        guard animated, window != nil else {
+        guard animated || plays, window != nil else {
             isSelected = selected
             return
         }
+        if hasOwnMotion { return showStill { self.isSelected = selected } }
         record(.stateTint)
         UIView.transition(with: self, duration: Metrics.fadeDuration, options: [.transitionCrossDissolve, .allowUserInteraction]) {
             self.isSelected = selected
@@ -246,7 +258,8 @@ open class AppIconButton: AppControl {
     // MARK: - Motion
 
     override open func didTap() {
-        if bouncesSymbolOnTap { playSymbolEffect() }
+        playIcon()
+        if bouncesSymbolOnTap, animatedIcon?.answersTap != true { playSymbolEffect() }
     }
 
     /// The symbol's own effect on an action (a like): a bounce (a flash of
@@ -301,6 +314,7 @@ open class AppIconButton: AppControl {
     override open func refresh() {
         configuration = configuration(for: content)
         refreshLikesHeart()
+        refreshAnimatedIcon()
         refreshGrounds()
         refreshAccessibility()
     }
@@ -382,7 +396,11 @@ open class AppIconButton: AppControl {
         }
         // A symbol swapped for another is replaced — the one symbol motion
         // UIKit does here.
-        config.symbolContentTransition = reducesMotion() || symbolSwap == .scaleAndFade ? nil : symbolTransition
+        // None for an icon with its own animation (#3179): a second tap that
+        // cut it short uncovered the system's, still running, and a state from
+        // elsewhere is shown still.
+        config.symbolContentTransition =
+            reducesMotion() || symbolSwap == .scaleAndFade || hasOwnMotion ? nil : symbolTransition
         if let text = content.text {
             config.attributedTitle = AttributedString(text, attributes: AttributeContainer([.font: font]))
         }

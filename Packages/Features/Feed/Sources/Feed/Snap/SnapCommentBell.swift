@@ -44,6 +44,13 @@ final class SnapCommentBell {
         return item
     }()
 
+    /// The bell's passage when tapped (#3179).
+    private lazy var icon = AnimatedBarIcon(
+        .bell, on: item, onInk: Palette.tint,
+        traits: { [weak self] in self?.screen?.navigationController?.navigationBar.traitCollection ?? .current },
+        rest: { [weak self] in self?.applyLook(animated: false) }
+    )
+
     static let itemID = "snap.commentBell"
 
     /// The bell for `postID`'s page, dressed for its state; nil without a
@@ -65,7 +72,12 @@ final class SnapCommentBell {
 
     private func toggle() {
         guard let store, let postID else { return }
-        PostCommentNotifications.set(!isOn, postID: postID.rawValue, in: store, from: screen)
+        let wanted = !isOn
+        // The store writes in a task: the passage starts at the touch, and
+        // the store's news finds it under way, or takes it back (a refusal).
+        icon.tapped()
+        icon.show(isOn: wanted, of: postID)
+        PostCommentNotifications.set(wanted, postID: postID.rawValue, in: store, from: screen)
     }
 
     private func observeStore() {
@@ -80,7 +92,9 @@ final class SnapCommentBell {
     private func applyLook(animated: Bool) {
         let on = isOn
         let image = BarItems.glyph(PostCommentNotifications.symbol(isOn: on).image())
-        if animated, let image {
+        if icon.show(isOn: on, of: postID) {
+            // The passage draws it, image by image; it rests on `image`.
+        } else if animated, let image {
             item.setSymbolImage(image, contentTransition: .replace)
             item.addSymbolEffect(.bounce)
         } else {

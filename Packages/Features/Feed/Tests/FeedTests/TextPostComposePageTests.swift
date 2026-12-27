@@ -538,6 +538,32 @@ struct TextPostComposePageTests {
         #expect(page.composer.debugBookmarkGlyph.label == "Save")
     }
 
+    /// The card's star and the bar's say one saved fact (#3179): the one
+    /// tapped moves, the other changes still.
+    @Test func onlyTheStarTappedMoves() async throws {
+        let page = try await openPage(bookmarks: PostBookmarkStore(scope: StorageScope()))
+        try await publish(page)
+        let card = try #require(page.panel.streams.compactMap(\.captionCardOnScreen).first)
+        @MainActor func star() throws -> AppIconButton {
+            try #require(Self.all(AppIconButton.self, in: card).first {
+                [AppSymbol.save.rawValue, AppSymbol.saved.rawValue].contains($0.content.symbol)
+            })
+        }
+        let bar = try #require(page.composer.toolbarItems?.first { $0.identifier == "feed.snap.save" })
+        let id = try #require(page.composer.debugPublishedPostID)
+
+        try #require(bar.primaryAction).performWithSender(bar, target: nil)
+        #expect(page.composer.debugSaveIconMoves && card.isBookmarked)
+        #expect(try !star().debugIconMoves && !star().debugHasIcon, "the card's star moved with the bar's")
+        // A finger's next tap comes in a later turn of the run loop.
+        for _ in 0 ..< 50 { await Task.yield() }
+
+        try star().sendActions(for: .primaryActionTriggered)
+        #expect(try star().debugIconMoves && !card.isBookmarked)
+        #expect(!page.composer.debugSaveIconMoves, "the bar's star went on, or moved with the card's")
+        #expect(page.composer.bookmarks.isSaved(id.rawValue) == false && bar.accessibilityLabel == "Save")
+    }
+
     /// The observation is the page's own: it does not keep the page alive,
     /// and it goes with it (`EntityObservation` cancels on release).
     @Test func theTextPostPageObservationEndsWithThePage() throws {

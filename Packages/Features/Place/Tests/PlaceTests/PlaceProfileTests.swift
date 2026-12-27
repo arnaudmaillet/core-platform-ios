@@ -449,6 +449,27 @@ struct PlaceProfileTests {
         #expect(bare.debugHeaderBottom - bare.debugIdentityFrame.maxY < Spacing.xl * 3)
     }
 
+    /// The QR plays its own animation when it is tapped (#3179); the page
+    /// stays under its sheet.
+    @Test func aTapPlaysTheQR() throws {
+        let profile = PlaceProfileViewController(
+            postIDs: [], placeName: "Paris",
+            identity: PlaceIdentity(flag: nil, subtitle: "France", shareURL: URL(string: "https://example.com/p")),
+            imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()), videoPlayback: nil, loadPosts: { [] },
+            presence: SectionPresenceStore(scope: StorageScope()), bookmarks: PostBookmarkStore(scope: StorageScope()),
+            withheldPosts: UnavailablePosts(viewerEvents: ViewerEvents()), openPost: { _, _, _ in }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = profile
+        window.isHidden = false
+        window.layoutIfNeeded()
+        defer { window.isHidden = true }
+        let qr = try #require(profile.debugQRButton)
+        #expect(!qr.debugIconMoves)
+        qr.sendActions(for: .primaryActionTriggered)
+        #expect(qr.debugIconMoves)
+    }
+
     /// The button toggles the place in the map's favourites (#2703), says
     /// which state it is in, and confirms each change with a toast.
     @Test func thePinTogglesTheDock() throws {

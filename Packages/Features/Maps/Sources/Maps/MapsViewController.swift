@@ -275,7 +275,10 @@ final class MapsViewController: UIViewController {
     /// nothing is open (guest mode §3.1).
     let locationControls = MapLocationControlsView()
     /// The location arrow the shell puts in the top bar (#3162).
-    lazy var locateItem = MapLocateBarItem { [weak self] in self?.locateTapped() }
+    lazy var locateItem = MapLocateBarItem(
+        traits: { [weak self] in self?.navigationController?.navigationBar.traitCollection ?? .current },
+        onTap: { [weak self] in self?.locateTapped() }
+    )
     /// What a tap on it does: where the map goes, and what it waits for.
     lazy var locateFlight = makeLocateFlight()
 

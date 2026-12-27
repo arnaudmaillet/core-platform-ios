@@ -845,6 +845,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         if shareURL != nil {
             qrButton.accessibilityIdentifier = "place.qrCode"
             qrButton.accessibilityLabel = "QR code"
+            qrButton.animate(.qrcode)
             qrButton.addAction(UIAction { [weak self] _ in self?.presentQRCode() }, for: .primaryActionTriggered)
             actions.append(.bubble(qrButton))
         }
@@ -865,8 +866,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         MemberGates.perform(.followPlace, from: self) { [weak self] in
             guard let self, let dockPin = self.dockPin else { return }
             let docked = dockPin.toggle()
-            // A control in the content changes at once, its toast beside it
-            // (`Feedback`, #1447) — one id, so a quick re-tap replaces it.
+            // At once, its toast beside it (`Feedback`, #1447): one id, so a quick re-tap replaces it.
             self.renderDockState(docked, animated: true)
             self.confirmDock(self, docked)
         }

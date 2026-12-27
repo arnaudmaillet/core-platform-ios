@@ -137,10 +137,11 @@ struct SoundSheetToolbarTests {
     }
 
     /// Saved: the gold star and "Saved", on the sheet and on the section
-    /// pushed from it; then back. The bar morphs a NEW item under the same
-    /// identifier, and nothing else of the run changes hands.
+    /// pushed from it; then back. Beside its word the bar morphs a NEW item under
+    /// the same identifier; the star alone keeps its item (#3179). Nothing else
+    /// of the run changes hands.
     @Test(arguments: [false, true])
-    func savingMorphsTheSaveItemAloneOnBothScreens(reusable: Bool) async throws {
+    func savingChangesTheSaveItemAloneOnBothScreens(reusable: Bool) async throws {
         let controller = sheet(tiles: 23, reusable: reusable)
         try await hosting(controller) { navigation in
             controller.reveal.set(0)
@@ -160,7 +161,7 @@ struct SoundSheetToolbarTests {
                     let now = screen.toolbarItems ?? []
                     #expect(now.map(\.identifier) == old.map(\.identifier))
                     for (new, old) in zip(now, old) {
-                        #expect((new === old) == (new.identifier != "soundSheet.save"), "\(new.identifier ?? "space")")
+                        #expect((new === old) == (reusable || new.identifier != "soundSheet.save"), "\(new.identifier ?? "space")")
                     }
                     let item = try save(screen)
                     let label = item.customView as? StretchedBarLabel
@@ -172,6 +173,47 @@ struct SoundSheetToolbarTests {
                     if let label { #expect(label.title == (saved ? "Saved" : "Save")) }
                 }
             }
+        }
+    }
+
+    /// The star alone fills in place when it is tapped (#3179): its item is
+    /// kept, ten taps end on the right state, and the bar of the section pushed
+    /// over the sheet changes still. Share has no animation (the owner,
+    /// 2026-12-27).
+    @Test func theStarAlonePlaysItsAnimationAndShareStaysStill() async throws {
+        let controller = sheet(tiles: 23, reusable: true)
+        try await hosting(controller) { _ in
+            controller.reveal.set(0)
+            controller.showSection(.popular)
+            @MainActor func item(_ id: String, _ screen: UIViewController) throws -> UIBarButtonItem {
+                try #require(screen.toolbarItems?.first { $0.identifier == id })
+            }
+            let section = try #require(controller.pushedGallery)
+            let star = try item("soundSheet.save", controller), other = try item("soundSheet.save", section)
+            star.primaryAction?.performWithSender(star, target: nil)
+            #expect(controller.savedSounds.isSaved("clip-01") && star.animatedIcon?.isMoving == true)
+            #expect(star.accessibilityLabel == "Sound saved")
+            #expect(other.animatedIcon?.isMoving == false && other.image?.renderingMode == .alwaysOriginal)
+            for _ in 0 ..< 9 { star.primaryAction?.performWithSender(star, target: nil) }
+            #expect(!controller.savedSounds.isSaved("clip-01"))
+            #expect(try item("soundSheet.save", controller) === star)
+            let share = try item("soundSheet.share", controller)
+            #expect(share.animatedIcon == nil)
+        }
+    }
+
+    /// Beside its word the star plays on the item that takes the tapped one's
+    /// place; one saved from elsewhere arrives still.
+    @Test func theWideStarPlaysOnTheItemThatFollows() async throws {
+        let controller = sheet()
+        try await hosting(controller) { navigation in
+            controller.debugToggleSaved()
+            navigation.view.layoutIfNeeded()
+            #expect(try !wide(controller).save.debugGlyphMoves, "nobody tapped")
+            try wide(controller).save.debugTap()
+            navigation.view.layoutIfNeeded()
+            let (save, share) = try wide(controller)
+            #expect(save.title == "Save" && save.debugGlyphMoves && !share.debugGlyphMoves)
         }
     }
 

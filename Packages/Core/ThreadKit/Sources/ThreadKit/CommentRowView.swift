@@ -95,7 +95,9 @@ public final class CommentRowView: UIView {
     /// the engaged layout already stops at the reactions rail's boundary
     /// (`setEngagedInsets(trailing:)`), so the counter can never sit
     /// under the rail.
-    private let likeButton = UIButton(configuration: .bare())
+    let likeButton = UIButton(configuration: .bare())
+    /// The ♥ as it moves (#3179), and what it last showed (`CommentRowView+Like`).
+    var heart = CommentHeart()
 
     /// Avatar tapped — push the author's profile.
     public var onAvatarTap: (() -> Void)?
@@ -286,6 +288,7 @@ public final class CommentRowView: UIView {
         showAttachment(nil, body: "", authorName: "", commentID: "")
         onAvatarTap = nil
         onLikeTap = nil
+        heart.reset()
         onReply = nil
         onRetry = nil
         resetReplySwipe()
@@ -507,24 +510,6 @@ public final class CommentRowView: UIView {
 
     @objc private func avatarTapped() { onAvatarTap?() }
     @objc private func rowTapped() { onRetry?() }
-
-    /// Renders the like control's state: the Points heart, the button's own filled glyph in its colour,
-    /// when liked (#1128; no overlay since #1186); the quiet outline otherwise. The counter shows only a
-    /// real number (zero renders bare — no lying "0"). One per viewer (#3084): read as a toggle.
-    public func setLiked(_ liked: Bool, count: Int, readsAsToggle: Bool = false) {
-        var config = likeButton.configuration
-        config?.image = LikesSymbol.likeImage(staked: liked, UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
-        config?.baseForegroundColor = .secondaryLabel
-        if count > 0 {
-            var title = AttributedString(CountFormatter.compactString(for: count))
-            title.font = UIFont.appFont(forTextStyle: .caption1)
-            config?.attributedTitle = title
-        } else {
-            config?.attributedTitle = nil
-        }
-        likeButton.configuration = config
-        if readsAsToggle { likeButton.accessibilityTraits = liked ? [.button, .selected] : .button }
-    }
 
     /// ⚠️ THE BODY'S WIDTH, TOLD TO IT (#2042). A multi-line label with no
     /// `preferredMaxLayoutWidth` reports a one-line intrinsic height, and Auto
@@ -923,7 +908,7 @@ public final class CommentRowView: UIView {
         // off its anchor.
         likeButton.configuration?.imagePlacement = .trailing
         likeButton.accessibilityLabel = "Like comment"
-        likeButton.addAction(UIAction { [weak self] _ in self?.onLikeTap?() }, for: .primaryActionTriggered)
+        likeButton.addAction(UIAction { [weak self] _ in self?.likeTapped() }, for: .primaryActionTriggered)
         setLiked(false, count: 0)
 
         // [Name · Time][———— stretch ————][♥ count]: the header label is

@@ -171,13 +171,7 @@ final class CaptureViewController: UIViewController {
         applyTrailingHeader(animated: animated)
         let shown = !isChromeHidden && notice == nil
         if shown, headerItems == nil {
-            let flip = UIBarButtonItem(
-                image: BarItems.glyph(AppSymbol.cameraFlip.image(role: .overMedia)),
-                primaryAction: UIAction { [weak self] _ in self?.flip() }
-            )
-            flip.identifier = Self.flipItemID
-            flip.accessibilityLabel = "Switch camera"
-            flip.sharesBackground = false
+            let flip = makeFlipItem()
             let flash = makeFlashItem()
             flashSymbol = settings.flash.symbolName
             headerItems = (flip, flash)
@@ -1758,8 +1752,8 @@ final class CaptureViewController: UIViewController {
     /// turning: the transition draws the view without its corner mask. The
     /// pictures' host is turned instead — a quarter away, then a quarter back
     /// in with the other camera — and its own mask turns with it.
-    private func flip() {
-        guard !isRecording, !isBusy else { return }
+    func flip() {
+        guard canFlip else { return }
         Haptics.play(.tick)
         if !reducesMotion() { turnThePictures() }
         Task { [weak self] in

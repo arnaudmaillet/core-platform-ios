@@ -536,7 +536,7 @@ public final class ShareSheetViewController: UIViewController {
             ShareActionChip(
                 title: "Share", symbol: AppSymbol.send.name(role: .primary), prominent: true
             ) { [weak self] in self?.handOffToSystemShare() },
-            ShareActionChip(title: "Copy Link", symbol: "core.link", prominent: false) { [weak self] in
+            ShareActionChip(title: "Copy Link", symbol: "core.link", prominent: false, motion: .link) { [weak self] in
                 self?.copyLink()
             }
         ] + configuration.extraActions.map { extra in

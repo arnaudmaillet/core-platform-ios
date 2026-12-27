@@ -72,41 +72,11 @@ final class ConversationThreadViewController: UIViewController {
     /// The leftward swipe's push of the peer's profile (#1525).
     private(set) var swipeArbiter: SwipeStageArbiter?
 
-    /// The conversation's pin as the driver last reported it — nil while
-    /// there is nothing to pin (a draft).
-    private var isPinned: Bool?
-
-    private func renderPinned(_ pinned: Bool?) {
-        isPinned = pinned
-        applyPinLook()
-    }
-
-    /// The conversation's pin: a bar item of its own, left of the bell and
-    /// apart from it (the owner, 2026-11-07) — on the FOOTER since #2305,
-    /// `[peer pill] … [pin] [bell] [⋯]`, each its own bubble. Disabled until
-    /// the driver reports one: a draft has nothing to pin. The action
-    /// carries no image (`BarItems.icon`'s note: an action's image is
-    /// re-applied to its item when it fires).
-    private lazy var pinItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(
-            title: nil, image: BarItems.glyph(AppSymbol.bookmark.image()),
-            primaryAction: UIAction { [weak self] _ in self?.togglePin() }
-        )
-        item.identifier = "conversation.pin"
-        item.tintColor = .label
-        return item
-    }()
-
-    private func togglePin() {
-        guard isPinned != nil else { return }
-        driver.togglePinned()
-    }
-
-    private func applyPinLook() {
-        pinItem.image = BarItems.glyph(AppSymbol.bookmark.image(role: .control, isOn: isPinned == true))
-        pinItem.isEnabled = isPinned != nil
-        pinItem.accessibilityLabel = isPinned == true ? "Unpin conversation" : "Pin conversation"
-    }
+    /// The conversation's pin, beside the bell (#2344).
+    private lazy var pin = ConversationPinItem(
+        traits: { [weak self] in self?.navigationController?.navigationBar.traitCollection ?? .current },
+        onTap: { [weak self] in self?.driver.togglePinned() }
+    )
 
     /// Scrolled away from the newest message, the way back shows (#1929).
     private var scrollAway = ScrollAwayPolicy()
@@ -178,13 +148,13 @@ final class ConversationThreadViewController: UIViewController {
     var debugShowsReturn: Bool { scrollAway.showsReturn }
     var debugRailFace: CommentsInputBar.RailFace { composeBar.railFace }
     var debugComposeBar: CommentsInputBar { composeBar }
-    var debugPinItem: UIBarButtonItem { pinItem }
+    var debugPinItem: UIBarButtonItem { pin.item }
     var debugShowsReturnButton: Bool { !returnButton.isHidden }
     var debugReturnButtonAlpha: CGFloat { returnButton.alpha }
     /// A tap on the way back.
     func debugTapReturn() { returnButton.sendActions(for: .primaryActionTriggered) }
     /// A tap on the bar's pin, through its own action.
-    func debugTapPin() { togglePin() }
+    func debugTapPin() { pin.tapped() }
     /// The stream moved to `offset` — by the reader, or not — as a scroll
     /// callback reports it.
     func debugScroll(to offset: CGFloat, userScroll: Bool) {
@@ -699,7 +669,6 @@ final class ConversationThreadViewController: UIViewController {
         // No column: a conversation has nothing to like, and no slot.
         composeBar.configuration = composerConfiguration()
         installVoiceComposer()
-        renderPinned(isPinned)
         returnButton.addAction(UIAction { [weak self] _ in self?.scrollToBottom(animated: true) }, for: .primaryActionTriggered)
         composeBar.onVoiceOverlayChange = { [weak self] records in
             guard let self, records != composerRecords else { return }
@@ -815,7 +784,7 @@ final class ConversationThreadViewController: UIViewController {
     /// alone.
     private func barItems() -> [UIBarButtonItem] {
         guard mode == .full else { return [] }
-        return (muted != nil ? [muteItem] : []) + [pinItem]
+        return (muted != nil ? [muteItem] : []) + [pin.item]
     }
 
     /// The run again — the bell come or gone. Rebuilt and handed to the bar,
@@ -1090,7 +1059,7 @@ final class ConversationThreadViewController: UIViewController {
         driver.onViewerChange = { [weak self] person in self?.adoptViewer(person) }
         driver.onReplyStateChange = { [weak self] draft in self?.renderReply(draft) }
         driver.onActionNotice = { [weak self] title, message in self?.presentNotice(title, message) }
-        driver.onPinnedChange = { [weak self] pinned in self?.renderPinned(pinned) }
+        driver.onPinnedChange = { [weak self] pinned in self?.pin.render(pinned) }
         driver.onMutedChange = { [weak self] muted in self?.renderMuted(muted) }
         driver.onLoadingOlderChange = { [weak self] loading in self?.setLoadingOlder(loading) }
     }

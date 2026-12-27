@@ -30,6 +30,7 @@ extension ShellTabBarController: TabSwitching {
             host: view, tabBar: tabBar, current: stack.view, neighbour: neighbour.viewController,
             commit: { [weak self] in
                 guard let self, tabs.contains(neighbour) else { return }
+                onTabSwiped?(neighbour)
                 selectedTab = neighbour
                 // As a tap on the bar: the shell reconciles the bar and its
                 // overlays in `didSelect`, which a programmatic selection skips.

@@ -110,6 +110,7 @@ extension SnapFeedViewController {
             guard let self, let panel = commentsPanel(for: id) else { return }
             if isTextPage(id) { panel.textPage.openComposer() } else { panel.composeBar.focusComposer() }
         }
+        card.animatesCommentsIcon(true)
         card.authorMenuActions = { [weak self] in self?.captionCardMenuActions(for: id) ?? [] }
         bindCaptionCardAuthor(card, to: id)
         card.showStanding(viewModel.standing(of: id), of: id)

@@ -10,7 +10,7 @@ import UIKit
 /// the map lives (#1679, #2331). Its glyph is always the outline, allowed or
 /// not (the owner, 2026-12-27, #2958): only its words follow the permission.
 /// The kit's loader takes the glyph's place while the first position is on its
-/// way.
+/// way. A tap plays the arrow's own animation (#3179); the loader ends it.
 @MainActor
 final class MapLocateBarItem {
     static let identifier = "map.locate"
@@ -27,8 +27,12 @@ final class MapLocateBarItem {
     /// Bumped by every wait, so an old wait's give-up cannot end a newer one.
     private var waitGeneration = 0
     private var onTap: () -> Void
+    private lazy var animated = AnimatedBarIcon(.location, on: item, traits: traits) { [weak self] in self?.showArrow() }
+    /// Where the bar's appearance and the screen's scale are read.
+    private let traits: () -> UITraitCollection
 
-    init(onTap: @escaping () -> Void) {
+    init(traits: @escaping () -> UITraitCollection = { .current }, onTap: @escaping () -> Void) {
+        self.traits = traits
         self.onTap = onTap
         let relay = Relay()
         item = BarItems.icon(id: Self.identifier, image: AppSymbol.location.image(role: .control), label: "") { relay.fire?() }
@@ -72,6 +76,7 @@ final class MapLocateBarItem {
 
     private func show(loader: Bool) {
         isShowingLoader = loader
+        if loader { animated.stop() }
         BarItems.setBusy(loader, on: item, label: Self.waitingLabel)
         // The permission may have changed meanwhile.
         if !loader { applyWords() }
@@ -79,8 +84,12 @@ final class MapLocateBarItem {
 
     private func tapped() {
         guard !isWaiting else { return }
+        animated.tapped()
         onTap()
     }
+
+    /// The arrow at rest.
+    private func showArrow() { item.image = BarItems.glyph(AppSymbol.location.image(role: .control)) }
 
     /// The item is made before `self` may be captured.
     @MainActor private final class Relay { var fire: (() -> Void)? }
@@ -90,5 +99,7 @@ final class MapLocateBarItem {
     func debugElapseGrace() { gate.debugElapseGrace() }
     /// Internal for tests: a tap.
     func debugTap() { tapped() }
+    /// Internal for tests: whether the arrow is moving.
+    var debugArrowMoves: Bool { animated.isMoving }
     #endif
 }

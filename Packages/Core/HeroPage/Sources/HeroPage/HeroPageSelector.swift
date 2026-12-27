@@ -116,11 +116,19 @@ public final class HeroPageSelector {
             bar?.setProgress(progress)
             headerRow?.setProgress(progress)
         }
+        // The page a swipe is let go toward: its tab's icon moves as the
+        // finger leaves, once (#3179).
+        pager.onSwipeCommitted = { [weak self] index in self?.playIcon(at: index) }
         // The release hands over a velocity and the pager commits — including
         // the `onPageSettled` the page kind adopts its tab from, so a drag ends
         // exactly where a swipe does.
         bar.onScrub = { [weak pager] progress in pager?.scrub(to: progress) }
         bar.onScrubEnd = { [weak pager] velocity in pager?.settleAfterScrub(velocityInPages: velocity) }
+    }
+
+    /// The icon of tab `index` plays, in the one of the two looks on show.
+    private func playIcon(at index: Int) {
+        if let headerRow, !isInBar { headerRow.playIcon(at: index) } else { bar.playIcon(at: index) }
     }
 
     /// Puts the strip on `index`, unless it is already there.

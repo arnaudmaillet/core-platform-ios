@@ -199,7 +199,9 @@ final class MainTabCoordinator: NSObject, Coordinator {
 
     /// Tabs paired with their `AppTab`, in bar order — the lookup `selectTab`
     /// resolves against. Every bar button is in here.
-    private var orderedTabs: [(AppTab, any TabCoordinator)] = []
+    var orderedTabs: [(AppTab, any TabCoordinator)] = []
+    /// The tabs' own animations (#3179).
+    lazy var tabIcons: [TabGlyph: AnimatedTabIcon] = makeTabIcons()
     /// One per tab stack: keeps the native edge-swipe pop working under the
     /// feed's custom transition delegates (see `NativePopGestureEnabler`).
     private var popGestureEnablers: [NativePopGestureEnabler] = []
@@ -333,6 +335,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
         }
         // The gate every write asks before it runs, found up the chain.
         tabBarController.memberGate = container.memberGate
+        tabBarController.onTabSwiped = { [weak self] tab in self?.playTabIcon(of: tab) }
         // The badged bell and tabs are bitmaps baked for the window's traits
         // (#1178, #1501): a light/dark switch — iOS's or the app's own —
         // bakes them again, and so does a contrast setting.
@@ -504,7 +507,7 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
     /// holds a selection it no longer has.
     /// The traits the bars' baked glyphs are drawn for — the tab icons and
     /// the badged bell: the window's, the app's appearance (#1501).
-    private var barTraits: UITraitCollection {
+    var barTraits: UITraitCollection {
         tabBarController.view.window?.traitCollection ?? tabBarController.view.traitCollection
     }
 
@@ -549,7 +552,7 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
             // Baked for the bar's traits (#1501): the app's appearance.
             let traits = barTraits
             let outline = glyphTab.glyph.image(selected: false, badged: glyphTab.hasUnread, traits: traits)
-            let fill = glyphTab.glyph.image(selected: true, badged: glyphTab.hasUnread, traits: traits)
+            let fill = movingFace(of: glyphTab) ?? glyphTab.glyph.image(selected: true, badged: glyphTab.hasUnread, traits: traits)
             // The same faces (a template between the dark bar and the light):
             // nothing to send, and the bar redraws an item it is handed (#2116).
             if tab.image !== outline || tab.selectedFace !== fill {
@@ -598,6 +601,7 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
             tappedSelectedTab: tab === tabBarController.selectedTab,
             stack: tabBarController.selectedViewController as? UINavigationController
         )?.scrollToTopForTabReselect()
+        playTabIcon(of: tab)
         return true
     }
 
