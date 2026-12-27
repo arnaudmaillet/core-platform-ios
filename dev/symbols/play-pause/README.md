@@ -84,4 +84,3 @@ The pictures used are the mock clips `clip-120.jpg` (bright) and `clip-137.jpg` 
 ## Not done here
 - **Simulator screenshots of every site and slowed recordings of each swap** (#2276's acceptance). This change was built without a simulator.
 - **The device check of every swap**, the owner's.
-- `GlassPlayMark` (DEBUG prototype, `-glass-play-mark`) keeps its own triangle, with `play.fill`'s proportions.
