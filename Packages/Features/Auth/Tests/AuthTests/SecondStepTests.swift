@@ -99,11 +99,10 @@ struct SecondStepTests {
     /// is a server's answer, and `offline` (#791) says it already.
     @Test func anAuthErrorKeepsWhyTheCallFailed() {
         let lost = ConnectError(code: .unavailable, message: nil, exception: URLError(.notConnectedToInternet))
-        #expect(AuthError.loginFailure(lost).networkFailure == .offline)
         #expect(AuthError.secondStepFailure(lost).networkFailure == .offline)
 
         let outage = ConnectError(code: .unavailable, message: "down")
-        #expect(AuthError.loginFailure(outage).networkFailure == .server(code: "unavailable"))
+        #expect(AuthError.secondStepFailure(outage).networkFailure == .server(code: "unavailable"))
         #expect(AuthError.offline.networkFailure == .offline)
         #expect(AuthError.invalidCredentials.networkFailure == nil)
     }

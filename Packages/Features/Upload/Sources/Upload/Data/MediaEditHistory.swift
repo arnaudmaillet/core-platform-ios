@@ -88,18 +88,6 @@ struct MediaEditHistory<State: Equatable>: Equatable {
         future[id] = changed(future[id])
     }
 
-    /// Lets a page's history go — the editor closing, or the page leaving the
-    /// selection.
-    mutating func forget(_ id: String) {
-        past[id] = nil
-        future[id] = nil
-    }
-
-    mutating func forgetEverything() {
-        past = [:]
-        future = [:]
-    }
-
     /// Internal for tests: how deep each side stands.
     func debugDepths(_ id: String) -> (back: Int, forward: Int) {
         ((past[id] ?? []).count, (future[id] ?? []).count)

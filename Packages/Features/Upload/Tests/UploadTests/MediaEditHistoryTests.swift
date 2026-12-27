@@ -83,18 +83,4 @@ struct MediaEditHistoryTests {
         #expect(past.undo("two", from: "z") == nil)
         #expect(past.canUndo("one"), "and page one kept its own")
     }
-
-    @Test func aPageCanBeLetGoOfAndTheEditorCanLetGoOfEverything() {
-        var past = history()
-        past.record("a", changingTo: "b", for: "one")
-        past.record("a", changingTo: "b", for: "two")
-        _ = past.undo("two", from: "b")
-
-        past.forget("two")
-        #expect(!past.canUndo("two") && !past.canRedo("two"))
-        #expect(past.canUndo("one"), "guard: only the page asked for")
-
-        past.forgetEverything()
-        #expect(!past.canUndo("one"))
-    }
 }

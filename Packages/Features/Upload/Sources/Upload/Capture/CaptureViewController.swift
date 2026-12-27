@@ -1548,10 +1548,8 @@ final class CaptureViewController: UIViewController {
     /// disponible, sinon sa largeur intrinsèque"). It used to take everything
     /// the leading strip left. It is held at min(its own width, what the close
     /// button leaves), never under one bubble, and a flexible space takes the
-    /// slack (`EditorSelectorLayout.leadingCapped`), in the room the bar
-    /// leaves once its margins, platters and group gap are charged
-    /// (`ToolbarGeometry`, read through `BottomBarShare` — the gap only while
-    /// the flexible space holds nothing).
+    /// slack, in the room the bar leaves once its margins and platter are
+    /// charged (`shareTheBar`).
     ///
     /// ⚠️ **FRESH ITEMS ON EVERY HAND-OVER, UNDER STABLE IDENTIFIERS**
     /// (`bar-item-wrapper-drift`): UIKit keeps the wrapper it builds around a
