@@ -2,7 +2,6 @@ import CoreModels
 import PostGrid
 import PostSurfaces
 import Testing
-import TestSupport
 import Transitions
 import TransitionsTestKit
 import UIKit
@@ -35,7 +34,7 @@ struct HeroConformanceChatTests {
     /// It takes that timing to see it, hence intermittent. Once the answer
     /// waits for the poster, this rule joins the others above.
     @Test func aPlayingBubblesPosterMayStillFade() async throws {
-        try await withPlayingBubble { adopter in
+        try await withPlayingBubble(fades: true) { adopter in
             let report = await HeroConformance.check(.nothingFadesAfterTheCard, of: adopter)
             withKnownIssue("the poster's fade outlives the card", isIntermittent: true) {
                 #expect(report.violations.isEmpty, "\(report.violations)")
@@ -44,7 +43,9 @@ struct HeroConformanceChatTests {
     }
 
     /// The middle one of three video bubbles, on screen and playing.
-    private func withPlayingBubble(_ body: (HeroAdopterFixture) async throws -> Void) async throws {
+    private func withPlayingBubble(
+        fades: Bool = false, _ body: (HeroAdopterFixture) async throws -> Void
+    ) async throws {
         let rig = ConversationBubbleAutoplayTests()
         let recorder = rig.heldReader(["post-v0", "post-v1", "post-v2"])
         let (screen, window) = rig.screen(ConversationBubbleAutoplayTests.threeVideos(), reader: recorder.reader())
@@ -63,7 +64,7 @@ struct HeroConformanceChatTests {
             screen.endAppearanceTransition()
             recorder.heroes = []
             bubble.debugTap()
-            Self.playLanding(of: bubble, on: stage)
+            Self.playLanding(of: bubble, on: stage, fades: fades)
             guard let origin = recorder.heroes.first?.origin else { fatalError("the tap opened no hero") }
             return ExternalHeroZoomSource(origin: origin)
         })
@@ -97,19 +98,24 @@ struct HeroConformanceChatTests {
 
     // MARK: - Fixtures
 
-    /// The bubble's own surface follows the stage: frames keep coming while
-    /// the landing is on show, as a playing clip's do (a surface whose last
-    /// frame is old is not ready), and none does before.
-    private static func playLanding(of bubble: ThreadSharedPostView, on stage: HeroStage) {
-        Task { @MainActor [weak stage, weak bubble] in
-            await settle(looks: .max) {
-                guard let stage, let bubble else { return true }
-                if let own = bubble.loadedVideoRenderView {
-                    own.drawnFirstFrameOverride = stage.landingIsShown
-                    if stage.landingIsShown { own.frameDidEnqueue() }
-                }
-                return false
-            }
+    /// The bubble's own surface follows the stage, each time the hold asks: a
+    /// frame on screen when the landing is shown, none before.
+    ///
+    /// ⚠️ NO CLOCK. A playing surface is ready while its last frame is under
+    /// 83 ms old and its fade is over, and the hold gives up after 0.75 s. A
+    /// loop feeding frames beside the test lost both races on a slow runner
+    /// (PR 3211): the picture was there and the test had stopped sending it.
+    /// So the frame comes with the question, never grows old, and is up whole,
+    /// unless its fades are what the check is about.
+    private static func playLanding(of bubble: ThreadSharedPostView, on stage: HeroStage, fades: Bool) {
+        stage.onLandingAsked = { [weak bubble] isShown in
+            guard let own = bubble?.loadedVideoRenderView else { return }
+            own.drawnFirstFrameOverride = isShown
+            guard isShown else { return }
+            if fades { own.frameDidEnqueue() } else { UIView.performWithoutAnimation { own.frameDidEnqueue() } }
+            own.lastFrameHostTime = .infinity
+            // The answer reads what is presented, not what is set.
+            CATransaction.flush()
         }
     }
 

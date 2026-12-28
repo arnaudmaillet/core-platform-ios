@@ -26,6 +26,10 @@ public final class HeroStage {
     }
     /// For a landing that has to be told.
     public var onLandingShown: ((Bool) -> Void)?
+    /// For a landing whose answer reads a clock (a clip's last frame): run as
+    /// the hold asks, so the answer is about what is on screen now, however
+    /// long the machine took to get here.
+    public var onLandingAsked: ((Bool) -> Void)?
     /// What the presenting screen owns, open or not (a map's canvas).
     public var ownedByScreen: [AnyObject] = []
     /// What only the open screen keeps alive: gone when the pop ends the
@@ -68,6 +72,10 @@ public final class HeroStage {
 
     /// Puts the adopter in: its source, watched, and the twin where it stands.
     func adopt(_ source: any ZoomTransitionSource) {
+        log.onAsked = { [weak self] in
+            guard let self else { return }
+            onLandingAsked?(landingIsShown)
+        }
         session = [HeroSourceWatch(source, log: log)]
         twin.frame = source.zoomHeroFrame(in: presenter.view)
         presenter.view.addSubview(twin)
@@ -262,6 +270,8 @@ final class HeroStagePage: UIViewController, ZoomTransitionDestination {
 final class HeroSourceLog {
     private(set) var isHidden = false
     var onHidden: ((Bool) -> Void)?
+    /// The hold is about to ask whether the landing is ready.
+    var onAsked: (() -> Void)?
     /// The card in the air: gone from the window when the landing is over.
     weak var card: UIView?
     /// The adopter's own source, to see it live through the hold.
@@ -313,6 +323,7 @@ final class HeroSourceWatch: ZoomTransitionSource {
     func zoomSourceDidAbandonDismissal() { source.zoomSourceDidAbandonDismissal() }
     func zoomAdoptLiveMediaView(_ view: UIView) { source.zoomAdoptLiveMediaView(view) }
     var zoomLandingMediaIsReady: Bool {
+        if log.hasLanded { log.onAsked?() }
         let isReady = source.zoomLandingMediaIsReady
         log.answered(isReady)
         return isReady
