@@ -130,6 +130,34 @@ struct PullRefreshFromTopTests {
         #expect(control.debugPullBeganAtTop)
     }
 
+    /// Relationships and the person lists (#2843): the titled blur's
+    /// clearance stands at its full depth over an empty list, and shrinks to
+    /// what the first row lacks once it is laid out. That is the first row's
+    /// rest, not a piece folding away: a pull from there is from the top.
+    @Test func theTitledClearanceIsNotAPieceFoldingAway() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let list = UIScrollView(frame: window.bounds)
+        window.addSubview(list)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let control = AppRefreshControl()
+        list.refreshControl = control
+        list.installTopFadeClearance()
+        let empty = list.topFadeClearance
+        try #require(empty > PullRefreshRule.topTolerance)
+        list.contentOffset.y = -list.adjustedContentInset.top
+
+        let row = UILabel(frame: CGRect(x: 0, y: 12, width: 390, height: 40))
+        row.text = "First row"
+        list.addSubview(row)
+        list.contentSize = CGSize(width: 390, height: 2000)
+        list.layoutIfNeeded()
+        try #require(list.topFadeClearance < empty - PullRefreshRule.topTolerance)
+        list.contentOffset.y = -list.adjustedContentInset.top
+        control.debugFollow(list, isTracking: true)
+        #expect(control.debugPullBeganAtTop, "no pull on a titled list ever counted as from the top")
+    }
+
     @Test func theProfileIndicatorWearsTheSameRule() {
         let indicator = HeroPullToRefreshView()
         indicator.minimumShown = 0

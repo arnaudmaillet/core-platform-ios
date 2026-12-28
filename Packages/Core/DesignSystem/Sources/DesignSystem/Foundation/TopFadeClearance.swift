@@ -226,6 +226,9 @@ final class TopFadeClearanceKeeper: NSObject {
         // difference — the first row still in the fade.
         let wasAtRest = abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top) < 0.5
         isWriting = true
+        // Said before it is written: a refresh control reads the list's
+        // offset, and this value, inside the write.
+        applied = wanted
         UIView.performWithoutAnimation {
             scrollView.contentInset.top = base + wanted
             if wasAtRest, !scrollView.isTracking, !scrollView.isDecelerating {
@@ -233,7 +236,6 @@ final class TopFadeClearanceKeeper: NSObject {
             }
         }
         isWriting = false
-        applied = wanted
         writtenTop = scrollView.contentInset.top
     }
 
