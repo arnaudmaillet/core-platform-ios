@@ -25,7 +25,7 @@ What each layer tests, and where. What runs locally and what runs in CI is in [`
 ## Stand-ins and helpers
 
 - **Stand-ins come through the protocols** the code depends on ([Components § Interfaces](COMPONENTS.md#interfaces)). Mocking a concrete type is a sign that the seam is missing.
-- **Shared test helpers live in `Packages/Tools/TestSupport`**: `settle(looks:isolation:until:)` waits for main-actor work to settle instead of sleeping.
+- **Shared test helpers live in `Packages/Tools/TestSupport`**: `settle(looks:isolation:until:)` waits for main-actor work to settle instead of sleeping; `TypedInput` types in a form's input as a finger would.
 - **Fixtures** for the mock backend live in `CoreNetworkingMocks`. A test that needs its own data builds it in the test, not in a shared global.
 - **No shared mutable global between tests.** A fake keyboard, a clock or a singleton left set by one suite turns another suite red only when CI is slow. Reset what you set, or inject it.
 
