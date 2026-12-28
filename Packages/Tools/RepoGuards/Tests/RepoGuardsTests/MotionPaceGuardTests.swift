@@ -65,7 +65,6 @@ struct MotionPaceGuardTests {
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/AppControl.swift": 3,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/BadgedFaceView.swift": 1,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/FriendsNameLabel.swift": 1,
-        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/HeroBannerFade.swift": 1,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/HoldRingDiscView.swift": 5,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/IconSelectorBar.swift": 1,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/LikesHeartView.swift": 1,

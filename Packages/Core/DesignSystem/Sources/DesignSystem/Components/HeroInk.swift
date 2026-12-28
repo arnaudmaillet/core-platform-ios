@@ -1,33 +1,11 @@
-import LaunchArguments
 import UIKit
 
-/// The ink of type that stands ON a picture-led header's photograph — a
-/// profile's name and handle on its band or poster (and, on a poster, its
-/// counters, bio and link), a place's name and counters.
+/// The ink of type that stands ON a photograph — white over a dark one, black
+/// over a light one, the same in both appearances: no page colour survives an
+/// arbitrary picture. Whoever draws the type says which (`Tone`).
 ///
-/// ⚠️ **TYPE ON A PHOTOGRAPH WEARS THE PICTURE'S INK, NOT THE PAGE'S.** Both
-/// headers used to keep `.label` over the raw picture: black type over the
-/// dark clothes, hair and shadow nearly every portrait carries at the height
-/// of a name read faint in light mode, and white type over a bright table or
-/// sky in dark mode. No page colour survives an arbitrary photograph.
-///
-/// ⚠️ **THE PICTURE PICKS THE INK — white on a dark picture, black on a
-/// light one — the same in both appearances.** There is no scrim under the
-/// type: #327's black gradient read as a veil and went (30 September 2026),
-/// and white type alone over a light picture measured 2.34:1 (a place's
-/// banner). What stands under the type is `HeroBannerFade`'s progressive
-/// blur, which evens the ground out — which is what makes ONE ink per
-/// block right: `tone(forGround:current:)` reads the blurred picture behind
-/// each block and keeps whichever ink's worst pixel clears more. Over an
-/// even ground the better of black and white never falls below 4.58:1 (the
-/// crossover, a ground of luminance 0.18).
-///
-/// ⚠️ OVER AN UNEVEN GROUND NO INK HOLDS. Where the blur leaves both light
-/// and dark behind one block — a place's name over a light face and dark
-/// hair, measured luminance 0.03 to 0.46 — the better ink's worst pixel is
-/// ~2.3:1. That is the one thing a picked ink cannot fix without a layer
-/// that changes the picture's tone, which the design refused (30 September
-/// 2026); the audits print it rather than hide it.
+/// A hero header's banner needs none: its picture melts into the page
+/// (`PageFade`) and the type on it wears the page's own ink.
 public enum HeroInk {
     /// Which ink a block of type on a picture wears.
     public enum Tone: Equatable, Sendable {
@@ -47,92 +25,6 @@ public enum HeroInk {
         /// sRGB 0.45); only opaque inks keep every ground at or above 4.58:1.
         public var secondary: UIColor { primary }
     }
-
-    /// The ink until the picture has been read: most banners are
-    /// photographs darker at the foot than a white page.
-    public static let defaultTone = Tone.light
-
-    /// The contrast WCAG asks of body text.
-    public static let legible: CGFloat = 4.5
-    /// How much better the other ink must do before a block that is not
-    /// legible in its own switches — so a mid picture, whose two inks score
-    /// alike, does not flip each time the banner is re-read.
-    public static let switchMargin: CGFloat = 0.25
-
-    /// The ink for a block standing on `ground` — the blurred picture's
-    /// pixels behind it, sRGB 0…1 — given the ink it wears now.
-    ///
-    /// Scored by the WORST pixel of each tone's weaker ink (`secondary`). A
-    /// block that is legible in its current ink keeps it; one that is not
-    /// takes the other only when that does clearly better.
-    ///
-    /// ⚠️ WHEN NEITHER INK IS LEGIBLE EVERYWHERE, THE TYPICAL PIXEL DECIDES.
-    /// Since the blur starts just above the identity (30 September 2026),
-    /// the type near the container's top stands on a nearly sharp picture —
-    /// dark hair beside a white shirt — where both inks' worst pixels sit
-    /// around 1.5:1 and the worst-pixel score is noise: a poster's counters
-    /// kept white over a mostly white ground (1.51:1 at the MEDIAN). There the
-    /// ink that reads over most of the ground (its median contrast) wins.
-    ///
-    /// ⚠️ SCALAR ALL THE WAY. It mapped every pixel through three small
-    /// arrays per ink — a name's ground is ~10k pixels, so ~60k allocations
-    /// a block, three blocks on a poster; in a debug build that was tens of
-    /// milliseconds a read, and the headers read again every two points of a
-    /// pull-down (fixed: a stretch no longer moves the type on the ground).
-    /// Each pixel's luminance is now taken once and both inks scored on it.
-    public static func tone(forGround ground: [SIMD3<Float>], current: Tone?) -> Tone {
-        guard !ground.isEmpty else { return current ?? defaultTone }
-        let backs = ground.map { luminance(red: CGFloat($0.x), green: CGFloat($0.y), blue: CGFloat($0.z)) }
-        func contrasts(_ tone: Tone) -> [CGFloat] {
-            var ink = (r: CGFloat(0), g: CGFloat(0), b: CGFloat(0), a: CGFloat(0))
-            tone.secondary.getRed(&ink.r, green: &ink.g, blue: &ink.b, alpha: &ink.a)
-            guard ink.a < 1 else {
-                let front = luminance(red: ink.r, green: ink.g, blue: ink.b)
-                return backs.map { contrast(front, $0) }.sorted()
-            }
-            var ratios = [CGFloat](repeating: 0, count: ground.count)
-            for index in ground.indices {
-                let pixel = ground[index]
-                let front = luminance(
-                    red: ink.r * ink.a + CGFloat(pixel.x) * (1 - ink.a),
-                    green: ink.g * ink.a + CGFloat(pixel.y) * (1 - ink.a),
-                    blue: ink.b * ink.a + CGFloat(pixel.z) * (1 - ink.a)
-                )
-                ratios[index] = contrast(front, backs[index])
-            }
-            return ratios.sorted()
-        }
-        let light = contrasts(.light)
-        let dark = contrasts(.dark)
-        func score(_ sorted: [CGFloat], worst: Bool) -> CGFloat {
-            worst ? sorted[0] : sorted[sorted.count / 2]
-        }
-        // Worst pixels while either ink clears everywhere; medians otherwise.
-        let byWorst = max(light[0], dark[0]) >= legible
-        let lightScore = score(light, worst: byWorst)
-        let darkScore = score(dark, worst: byWorst)
-        let better: Tone = lightScore >= darkScore ? .light : .dark
-        guard let current else { return better }
-        let mine = current == .light ? lightScore : darkScore
-        let theirs = current == .light ? darkScore : lightScore
-        if byWorst, mine >= legible { return current }
-        return theirs > mine + switchMargin ? (current == .light ? .dark : .light) : current
-    }
-
-    #if DEBUG
-    /// `-hero-blur-trace`: the ground's luminance spread and each ink's worst
-    /// contrast over it, for a block called `name`.
-    public static func debugTraceGround(_ ground: [SIMD3<Float>], name: String, picked: Tone) {
-        guard LaunchArgument.heroBlurTrace.isPassed(), !ground.isEmpty else { return }
-        let lums = ground.map { luminance([CGFloat($0.x), CGFloat($0.y), CGFloat($0.z)]) }.sorted()
-        func at(_ p: Double) -> CGFloat { lums[min(lums.count - 1, Int(Double(lums.count - 1) * p))] }
-        let white = contrast(1, lums.last!), black = contrast(0, lums.first!)
-        print(String(
-            format: "HERO-INK %@ ground L p0 %.3f p10 %.3f p50 %.3f p90 %.3f p100 %.3f | white worst %.2f black worst %.2f -> %@",
-            name, at(0), at(0.1), at(0.5), at(0.9), at(1), white, black, picked == .light ? "white" : "black"
-        ))
-    }
-    #endif
 
     /// WCAG relative luminance of an sRGB colour.
     public static func luminance(_ rgb: [CGFloat]) -> CGFloat {
@@ -186,9 +78,9 @@ public enum HeroInk {
     /// ⚠️ RASTERIZED WHILE IT CASTS. A text shadow has no `shadowPath` to
     /// give: its shape is the glyphs' alpha, which the render server draws
     /// OFFSCREEN for every frame the label is composited — and a scroll
-    /// moves the label on every frame. Up to nine of them stand on a
-    /// poster, five on a place, each a render pass of its own per frame on
-    /// top of the banner (`HeroScrollFrameProbe` counts them). Rasterized,
+    /// moves the label on every frame. Each is a
+    /// render pass of its own per frame (`HeroScrollFrameProbe` counts
+    /// them). Rasterized,
     /// the label and its shadow are drawn offscreen once and moved as a
     /// bitmap until the text or its ink changes — at the screen's own
     /// scale, kept in step with the label's traits so it is never drawn

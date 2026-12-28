@@ -50,7 +50,7 @@ struct HandMadeBannerGuardTests {
                 let path = url.path
                 guard url.pathExtension == "swift", !path.contains("/.build/"), !path.contains("/Tests/"),
                       // The picture's own definition.
-                      url.lastPathComponent != "HeroBannerFade.swift"
+                      url.lastPathComponent != "HeroBannerPictureView.swift"
                 else { continue }
                 let text = (try? RepoSources.text(of: url)) ?? ""
                 if Self.buildsBanner(text) { found.insert(url.lastPathComponent) }
