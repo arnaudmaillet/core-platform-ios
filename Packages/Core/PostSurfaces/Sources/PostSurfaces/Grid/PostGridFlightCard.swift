@@ -399,10 +399,8 @@ final public class PostGridFlightCard: UIView {
     /// It exists because a grid tile is a doorway into a PAGING feed, so the two
     /// ends of a flight are routinely not the same picture — page five posts on
     /// and dismiss and the card opens on a cover the viewer last saw five posts
-    /// ago, cut in at full screen. `GridZoomSource` re-points its anchor to
-    /// close that gap; `ExternalHeroZoomSource` deliberately cannot, and even the
-    /// re-pointing one falls back to the departure tile whenever the landed post
-    /// cannot be flown to.
+    /// ago, cut in at full screen. `ExternalHeroZoomSource` always lands on the
+    /// departure tile, so nothing else closes that gap.
     ///
     /// `nil` means there is no second operand: the channel goes inert and the
     /// card renders exactly as it did before this existed, byte for byte,
@@ -420,7 +418,7 @@ final public class PostGridFlightCard: UIView {
     /// the page's moving picture rather than on the tile's cover, because the
     /// surface covers the card at every instant and the blend cannot fade it —
     /// see `applyBlend`. That is the right answer where the landing tile adopts
-    /// that very surface (`GridZoomSource.zoomAdoptLiveMediaView`), and it
+    /// that very surface (`ExternalHeroZoomSource.zoomAdoptLiveMediaView`), and it
     /// is unchanged behaviour everywhere else; what it is not is something this
     /// channel can be asked to fix.
     ///

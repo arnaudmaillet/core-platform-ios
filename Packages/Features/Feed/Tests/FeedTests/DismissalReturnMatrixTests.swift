@@ -67,25 +67,31 @@ struct DismissalReturnMatrixTests {
         return page
     }
 
+    /// The source every host of the grid builds at the tap: the page's own
+    /// origin (`heroOrigin`), flown by the shared source.
+    private func heroSource(
+        on page: PostGridPageView, tapped: GalleryPost, landed: @escaping () -> PostID?
+    ) -> ExternalHeroZoomSource {
+        ExternalHeroZoomSource(
+            origin: page.heroOrigin(opening: tapped, stream: [tapped], in: page, continuation: nil),
+            settle: { (id: landed(), cover: nil, page: nil) }
+        )
+    }
+
     /// Stages a dismissal exactly as the flight does: build the source the tap
     /// builds, tell it the feed settled on `landed`, and let it stage.
     @discardableResult
     private func stageDismissal(
-        on page: PostGridPageView, tapped: PostID, landed: PostID?,
-        activeMediaPage: (() -> Int?)? = nil
-    ) -> GridZoomSource {
-        let source = GridZoomSource(
-            page: page, tappedID: tapped, activePostID: { landed },
-            activeMediaPage: activeMediaPage, depthView: nil
-        )
+        on page: PostGridPageView, tapped: GalleryPost, landed: PostID?
+    ) -> ExternalHeroZoomSource {
+        let source = heroSource(on: page, tapped: tapped, landed: { landed })
         source.zoomSourceWillStageDismissal()
         return source
     }
 
-    /// Where a close anchored to `id` lands: its media, its text row, or its
-    /// row — the answers `zoomHeroFrame` tries in turn.
+    /// Where a close anchored to `id` lands: its media.
     private func landingRect(of id: PostID, in page: PostGridPageView) -> CGRect? {
-        page.hero(for: id, in: page)?.frame ?? page.rowFrame(for: id, in: page)
+        page.hero(for: id, in: page)?.frame
     }
 
     // MARK: - Home to the tapped tile, always
@@ -98,14 +104,14 @@ struct DismissalReturnMatrixTests {
         for distance in [0, 3, 24] {
             let page = page(style: style)
             let before = page.posts.map(\.id)
-            let tapped = before[1]
+            let tapped = page.posts[1]
             let landed = before[min(before.count - 1, 1 + distance + landingKind)]
 
             let source = stageDismissal(on: page, tapped: tapped, landed: landed)
 
             #expect(page.posts.map(\.id) == before,
                     "a \(style) close from \(distance) posts on moved the grid to meet it")
-            let home = landingRect(of: tapped, in: page)
+            let home = landingRect(of: tapped.id, in: page)
             #expect(home != nil, "precondition: the tapped tile is on screen")
             #expect(source.zoomHeroFrame(in: page) == home,
                     "a \(style) close from \(distance) posts on did not land on the tapped tile")
@@ -118,9 +124,7 @@ struct DismissalReturnMatrixTests {
         let page = page(style: .grid, count: 8)
         let before = page.posts.map(\.id)
         var landed = before[5]
-        let source = GridZoomSource(
-            page: page, tappedID: before[1], activePostID: { landed }, depthView: nil
-        )
+        let source = heroSource(on: page, tapped: page.posts[1], landed: { landed })
         source.zoomSourceWillStageDismissal()
         landed = before[6]
         source.zoomSourceWillStageDismissal()
@@ -130,24 +134,18 @@ struct DismissalReturnMatrixTests {
 
     /// ⚠️ A TAPPED TILE THAT LEFT THE GRID (#2048: the server stopped showing
     /// its post) still gets a flight: to the middle of the screen, dissolving
-    /// — never UIKit's plain pop, the cut the owner saw. A text row that is
-    /// still there keeps refusing the picture it cannot hold.
+    /// — never UIKit's plain pop, the cut the owner saw.
     @Test func aTappedTileThatLeftTheGridFliesToTheMiddle() {
         let page = page(style: .list)
         let posts = page.posts
-        let tapped = posts[0].id
+        let source = heroSource(on: page, tapped: posts[0], landed: { posts[3].id })
         page.render(.content(Array(posts.dropFirst())))
         page.layoutIfNeeded()
-        let source = stageDismissal(on: page, tapped: tapped, landed: posts[3].id)
-        #expect(source.zoomLandingAcceptsHero, "the close fell back to UIKit's pop")
+        source.zoomSourceWillStageDismissal()
         #expect(!source.zoomSourceIsOnScreen)
         let landing = source.zoomHeroFrame(in: page)
         #expect(abs(landing.midX - page.bounds.midX) < 1 && abs(landing.midY - page.bounds.midY) < 1,
                 "it lands at \(landing), not the middle")
-
-        let text = posts.first { $0.kind == .text && $0.id != tapped }!.id
-        let textSource = stageDismissal(on: page, tapped: text, landed: text)
-        #expect(!textSource.zoomLandingAcceptsHero, "a text row took a picture")
     }
 
     /// A post the page does not hold (dropped by a refresh, or never there)
@@ -155,7 +153,7 @@ struct DismissalReturnMatrixTests {
     @Test func aPostNobodyHoldsLeavesTheGridAlone() {
         let page = page(style: .grid)
         let before = page.posts.map(\.id)
-        let source = stageDismissal(on: page, tapped: before[4], landed: PostID("ghost"))
+        let source = stageDismissal(on: page, tapped: page.posts[4], landed: PostID("ghost"))
         #expect(page.posts.map(\.id) == before)
         #expect(source.zoomHeroFrame(in: page) == landingRect(of: before[4], in: page))
     }
@@ -170,7 +168,7 @@ struct DismissalReturnMatrixTests {
         )
         page.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         page.layoutIfNeeded()
-        stageDismissal(on: page, tapped: PostID("p0"), landed: PostID("p1"))
+        stageDismissal(on: page, tapped: corpus(1)[0], landed: PostID("p1"))
         #expect(page.posts.isEmpty)
     }
 
@@ -199,13 +197,11 @@ struct DismissalReturnMatrixTests {
     /// own return sweep does.
     private func roundTrip(
         on page: PostGridPageView,
-        tapped: PostID,
+        tapped: GalleryPost,
         landed: PostID,
         flightLands: Bool
     ) {
-        let source = GridZoomSource(
-            page: page, tappedID: tapped, activePostID: { landed }, depthView: nil
-        )
+        let source = heroSource(on: page, tapped: tapped, landed: { landed })
         source.setZoomSourceHidden(true)
         source.zoomSourceWillStageDismissal()
         if flightLands {
@@ -227,7 +223,7 @@ struct DismissalReturnMatrixTests {
     @Test(arguments: [PostGridPageView.Style.grid, .list])
     func aCloseFinishedByAnotherDriverStillGivesTheRowBack(style: PostGridPageView.Style) {
         let page = page(style: style)
-        let tapped = page.posts[1].id
+        let tapped = page.posts[1]
 
         roundTrip(on: page, tapped: tapped, landed: page.posts[14].id, flightLands: false)
 
@@ -240,7 +236,7 @@ struct DismissalReturnMatrixTests {
         let page = page(style: style)
 
         roundTrip(
-            on: page, tapped: page.posts[1].id, landed: page.posts[13].id, flightLands: true
+            on: page, tapped: page.posts[1], landed: page.posts[13].id, flightLands: true
         )
 
         expectNothingConcealed(page, "the flight's own return left something hidden")
@@ -257,7 +253,7 @@ struct DismissalReturnMatrixTests {
         for trip in 0..<6 {
             roundTrip(
                 on: page,
-                tapped: page.posts[trip].id,
+                tapped: page.posts[trip],
                 landed: page.posts[trip + 13].id,
                 flightLands: trip.isMultiple(of: 2)
             )
@@ -286,74 +282,7 @@ struct DismissalReturnMatrixTests {
         #expect(rect != .zero)
     }
 
-    /// The flight's own answer, end to end: a source anchored to a post with no
-    /// media still reports the row rather than the middle of the screen.
-    @Test func aFlightAnchoredToATextRowLandsOnTheRow() {
-        // Tall enough that the THIRD row is realized: two square media cards,
-        // each with its closing line, run past a phone's height, and a row
-        // that is not on screen has no rect to land on by design.
-        let page = page(style: .list, height: 1400)
-        let text = page.posts[2].id
-        #expect(page.posts[2].kind == .text)
-        #expect(page.hero(for: text, in: page) == nil, "a text row has no hero — the premise")
-
-        // An anchor that is a text post: it stays here whatever the viewer
-        // paged to.
-        let source = GridZoomSource(
-            page: page, tappedID: text, activePostID: { PostID("gone") }, depthView: nil
-        )
-        source.zoomSourceWillStageDismissal()
-
-        let frame = source.zoomHeroFrame(in: page)
-        let row = page.rowFrame(for: text, in: page)
-        #expect(row != nil)
-        #expect(frame == row, "the close collapsed to the centre instead of onto its card")
-    }
-
-    /// The posts whose row is currently standing aside for a transition —
-    /// concealed on either channel.
-    ///
-    /// Read off the cells rather than off a flag, because "which flag is set"
-    /// and "which card the viewer cannot see" came apart, and only the second
-    /// one is the bug.
-    private func concealedPosts(in page: PostGridPageView) -> Set<PostID> {
-        page.concealedPosts()
-    }
-
     // MARK: - What the landing tile is showing when the card arrives
-
-    /// ⚠️ A SAME-POST CLOSE PUTS THE TILE ON THE PAGE THE CARD IS CARRYING: a
-    /// close from page four of a collection flies page four, and the tile it
-    /// lands on would otherwise keep the page it was left on.
-    @Test func aSamePostCloseTurnsTheTileToThePageTheCardIsCarrying() {
-        let page = page(style: .grid)
-        let tapped = page.posts[0].id
-        var asked = 0
-        stageDismissal(on: page, tapped: tapped, landed: tapped, activeMediaPage: { asked += 1; return 3 })
-        #expect(asked == 1, "the close never asked which page it was flying")
-    }
-
-    /// A close from ANOTHER post leaves the tile on its own page: the page on
-    /// screen belongs to the other post, and the tile crossfades into its own
-    /// clip.
-    @Test func aCloseFromAnotherPostLeavesTheTilesPageAlone() {
-        let page = page(style: .grid)
-        var asked = 0
-        stageDismissal(
-            on: page, tapped: page.posts[0].id, landed: page.posts[12].id,
-            activeMediaPage: { asked += 1; return 3 }
-        )
-        #expect(asked == 0, "another post's page was applied to the tapped tile")
-    }
-
-    /// Nil means "not a collection", and a row with no pages is left alone
-    /// rather than sent to page zero.
-    @Test func aRowWithNoPagesIsNotSentToPageZero() {
-        let page = page(style: .list)
-        let before = page.posts.map(\.id)
-        stageDismissal(on: page, tapped: before[0], landed: before[0], activeMediaPage: { nil })
-        #expect(page.posts.map(\.id) == before)
-    }
 
     /// ⚠️ THE CARD STAYS AND THE MEDIA GOES, on a timeline.
     ///
@@ -363,13 +292,17 @@ struct DismissalReturnMatrixTests {
     /// a ROW takes the preview and leaves the card — header, caption, counters
     /// — so the viewer sees the card they are returning to with a gap in it.
     ///
-    /// A tile is the opposite case and keeps the old behaviour: a tile IS its
-    /// media, so concealing it would leave a hole in the mosaic.
+    /// A tile IS its media, so it goes whole.
     @Test func aTimelineLandingOpensAGapForTheMediaToArriveInto() {
         let list = page(style: .list)
         let grid = page(style: .grid)
 
-        #expect(list.landingConcealsMedia)
-        #expect(grid.landingConcealsMedia == false)
+        for page in [list, grid] {
+            heroSource(on: page, tapped: page.posts[0], landed: { nil }).setZoomSourceHidden(true)
+        }
+        let row = list.debugCell(for: list.posts[0].id) as? PostGridListRowCell
+        #expect(row?.isHidden == false, "the row went whole, its caption with it")
+        #expect(row?.isHeroMediaConcealed == true, "the same picture is on screen twice")
+        #expect(grid.debugCell(for: grid.posts[0].id)?.isHidden == true, "a tile is its media")
     }
 }

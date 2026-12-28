@@ -520,21 +520,7 @@ public final class GridVideoPlaybackCoordinator {
     /// the several ad-hoc entry points that each mutated per-tile state
     /// directly; they could disagree, and the grid came back with one or two
     /// slots alive instead of six.
-    /// Moves the handoff exemption to another post without re-running the
-    /// scope's teardown.
     ///
-    /// The scope is opened for the post that was TAPPED, but a dismissal can
-    /// land on a different one — the grid moves whatever the feed settled on
-    /// into the departure slot. Landing exempted the wrong post: the tile
-    /// adopted the flight's surface and then `updateAutoplay`, which runs the
-    /// instant the tile is unhidden, swept it away again because it was neither
-    /// `handoffID` nor a viable candidate (a tile with no cover yet cannot be
-    /// one). The surface was torn down in the same turn it was handed over,
-    /// which is the flash, and the playhead went with it.
-    public func retargetHandoff(_ id: PostID) {
-        handoffID = id
-    }
-
     /// - Parameter parkingReturn: also park a return player on `id`'s clip for
     ///   a close from another post (`parkReturnPlayback`). Only for a caller
     ///   whose close asks for it (`makeReturnSurface`); anyone else would hold
@@ -840,61 +826,6 @@ public final class GridVideoPlaybackCoordinator {
             return nil
         }
         flightSurfaces.add(view)
-        return view
-    }
-
-    /// Lands a dismissal on `cell` by giving the tile its OWN surface on the
-    /// still-running playback and moving the pool loan to it.
-    ///
-    /// The N-surface replacement for `adoptLiveSurface`, and the difference is
-    /// the last handoff in this issue. That path installed the flight card's
-    /// view into the cell — a re-parent, measured at ~65ms of readiness drop,
-    /// and the reason `ZoomAnimator.holdCard` exists. Here the tile's surface
-    /// is primed with the current frame the moment it attaches, so it is
-    /// already showing the right pixels before the card is taken away; nothing
-    /// moves and there is nothing to hold across.
-    @discardableResult
-    /// A second surface showing the LANDING row's own playback, for a flight
-    /// card to fade in over the departure it is carrying.
-    ///
-    /// ⚠️ RESOLVED BY IDENTITY, NEVER BY URL, and that is the whole difference
-    /// between this and `makeAttachedSurface`. `attachSurface(_:to:)` ends in
-    /// `activePlayer(playing:)`, which answers from dictionary order — and this
-    /// leg is exactly where the codebase already refuses a URL lookup: the
-    /// cold-open race can mint two players for one asset, and the grid's
-    /// playhead is seconds from the page's once the post has been open. Asking
-    /// the landing ROW for the surface it is drawing and joining alongside it
-    /// cannot pick the wrong clock, because there is only one to pick.
-    ///
-    /// Nil when the row is not drawing anything joinable, or when the joined
-    /// surface could not be primed — the same refusal `makeAttachedSurface`
-    /// makes, for the same reason: an unprimed surface is a hidden empty layer,
-    /// which is a thumbnail with extra steps.
-    public func makeLandingSurface(for id: PostID) -> VideoRenderView? {
-        guard let cell = loans[id],
-              let sibling = cell.watchedClipSurface ?? cell.loadedVideoRenderView
-        else { return nil }
-        releaseFinishedFlightSurfaces()
-        let view = VideoRenderView()
-        #if DEBUG
-        view.debugLabel = "landing"
-        view.debugTracksFlight = true
-        #endif
-        // Over the landing's still, never over black — see
-        // `makeAttachedSurface`.
-        view.paintsOpaqueGround = false
-        guard pool.attachSurface(view, alongsideSurface: sibling) else { return nil }
-        guard view.hasFrame else {
-            pool.detachSurface(view, reason: "unprimedLanding")
-            return nil
-        }
-        flightSurfaces.add(view)
-        #if DEBUG
-        if LaunchArgument.zoomLiveLog.isPassed() {
-            print(String(format: "[zoom-live] %.3f grid landing surface %@ -> primed",
-                         CACurrentMediaTime(), id.rawValue))
-        }
-        #endif
         return view
     }
 

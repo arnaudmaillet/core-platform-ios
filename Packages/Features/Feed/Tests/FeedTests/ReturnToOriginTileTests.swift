@@ -229,7 +229,7 @@ struct ReturnToOriginTileTests {
                 "an abandoned close kept deciding the next landing")
     }
 
-    // MARK: - Landing content choice (the For You list)
+    // MARK: - Landing content choice (a list of the shared grid page)
 
     private struct SilentFetcher: ImageFetching {
         func fetchImageData(for url: URL) async throws -> Data { Data() }
@@ -250,6 +250,16 @@ struct ReturnToOriginTileTests {
         page.render(.content((0..<6).map { Self.post("row\($0)") }))
         page.layoutIfNeeded()
         return page
+    }
+
+    /// The source every host of the page builds at the tap.
+    private func pageSource(
+        on page: PostGridPageView, tapped: GalleryPost, settledOn settled: PostID
+    ) -> ExternalHeroZoomSource {
+        ExternalHeroZoomSource(
+            origin: page.heroOrigin(opening: tapped, stream: [tapped], in: page, continuation: nil),
+            settle: { (id: settled, cover: nil, page: nil) }
+        )
     }
 
     private func makePool() -> VideoPlaybackController {
@@ -274,14 +284,11 @@ struct ReturnToOriginTileTests {
     @Test func aListRowClosedFromAnotherPostKeepsItsOwnPost() async throws {
         let pool = makePool()
         let page = listPage(pool: pool)
-        let tapped = page.posts[0].id
         let landed = page.posts[1].id
+        let source = pageSource(on: page, tapped: page.posts[0], settledOn: landed)
         let departure = await pagePlaying(pool)
         #expect(pool.hasPlayer(in: departure))
 
-        let source = GridZoomSource(
-            page: page, tappedID: tapped, activePostID: { landed }, depthView: nil
-        )
         source.zoomSourceWillStageDismissal()
         _ = source.makeZoomFlightCard()
         source.zoomAdoptLiveMediaView(departure)
@@ -298,11 +305,9 @@ struct ReturnToOriginTileTests {
         let pool = makePool()
         let page = listPage(pool: pool)
         let tapped = page.posts[0].id
+        let source = pageSource(on: page, tapped: page.posts[0], settledOn: tapped)
         let departure = await pagePlaying(pool)
 
-        let source = GridZoomSource(
-            page: page, tappedID: tapped, activePostID: { tapped }, depthView: nil
-        )
         source.zoomSourceWillStageDismissal()
         _ = source.makeZoomFlightCard()
         source.zoomAdoptLiveMediaView(departure)

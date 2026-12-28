@@ -17,14 +17,13 @@ import UIKit
 /// morphing card on every frame ("lockstep" is a property of the math, not of
 /// synchronized clocks).
 /// The flight's timing, for anything OUTSIDE this module that has to move with
-/// it: how long a close takes and a leg's curve (`HeroTiming`, #3005, #3130).
+/// it: a leg's curve (`HeroTiming`, #3005, #3130).
 ///
 /// ⚠️ ONE SOURCE, deliberately. A feature that opens a window on the same beat
-/// as a flight needs the same duration, and a second copy agrees on the day it
+/// as a flight needs the same curve, and a second copy agrees on the day it
 /// is written and drifts from the first correction onward.
 @MainActor
 public enum ZoomFlightSpring {
-    public static var closeDuration: TimeInterval { HeroTiming.closeDuration }
     /// The curve of a leg from rest.
     public static var timing: UICubicTimingParameters { HeroTiming.timing(.open) }
 }

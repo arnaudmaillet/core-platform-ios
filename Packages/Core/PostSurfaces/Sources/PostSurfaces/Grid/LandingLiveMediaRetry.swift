@@ -27,8 +27,8 @@ import UIKit
 ///
 /// ## Bounded, and quiet when there is nothing to wait for
 ///
-/// The window is the close's own duration. Past it the card is about to hand over
-/// to the row, so a later adoption could only mutate a card on its way out.
+/// It asks for as long as the card is in the air and stops the moment the card
+/// leaves the tree; `flightCeiling` only bounds it.
 @MainActor
 final class LandingLiveMediaRetry: NSObject {
     private weak var card: (any ZoomFlightCard)?
@@ -36,30 +36,34 @@ final class LandingLiveMediaRetry: NSObject {
     private let deadline: CFTimeInterval
     private var link: CADisplayLink?
 
+    /// How long a landing picture may be asked for.
+    ///
+    /// ⚠️ AS LONG AS THE CARD IS IN THE AIR, not for one spring. A grab stages
+    /// the card at TOUCH-DOWN, and a drag held longer than 0.42s used to land
+    /// without the landing's picture.
+    static let flightCeiling: CFTimeInterval = 6
+
     /// Starts asking. Returns nil — and costs nothing — when the first ask
     /// already succeeded, which is the common case: the row the viewer opened
     /// keeps its loan for the whole trip.
     @discardableResult
     static func arm(
         card: any ZoomFlightCard,
-        window: CFTimeInterval = ZoomFlightSpring.closeDuration,
         ask: @escaping () -> UIView?
     ) -> LandingLiveMediaRetry? {
         if let surface = ask() {
             card.setZoomLandingLiveMedia(surface)
             return nil
         }
-        let retry = LandingLiveMediaRetry(card: card, window: window, ask: ask)
+        let retry = LandingLiveMediaRetry(card: card, ask: ask)
         retry.start()
         return retry
     }
 
-    private init(
-        card: any ZoomFlightCard, window: CFTimeInterval, ask: @escaping () -> UIView?
-    ) {
+    private init(card: any ZoomFlightCard, ask: @escaping () -> UIView?) {
         self.card = card
         self.ask = ask
-        self.deadline = CACurrentMediaTime() + window
+        self.deadline = CACurrentMediaTime() + Self.flightCeiling
         super.init()
     }
 
@@ -76,14 +80,6 @@ final class LandingLiveMediaRetry: NSObject {
         link?.invalidate()
         link = nil
     }
-
-    #if DEBUG
-    /// The display link's own beat, for a suite that cannot wait for frames —
-    /// the same entry point the link uses, so a test cannot pin a route the app
-    /// never takes.
-    func debugTick() { tick() }
-    var debugIsAsking: Bool { link != nil }
-    #endif
 
     @objc private func tick() {
         // A card that left the tree took its flight with it.

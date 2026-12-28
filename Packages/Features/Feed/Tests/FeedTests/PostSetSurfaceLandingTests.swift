@@ -19,8 +19,7 @@ import UIKit
 /// its safe area from its SCALED frame (2.5% of its height in from each
 /// edge), its inset and offset followed, and every tile slid 22pt up under
 /// the card: the card came down above the tile, and the tile dropped into
-/// place once the screen was back. For You's own grid is pinned by its flight
-/// source as the close stages; these pin the search grid the same way.
+/// place once the screen was back. These pin the search grid for the close.
 @MainActor
 struct PostSetSurfaceLandingTests {
     /// `ZoomFlight.presenterDepthScale`, internal to CoreNavigation.
