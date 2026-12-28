@@ -69,6 +69,9 @@ class ConversationInfoPageViewController: HeroPageViewController<ConversationInf
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // A conversation has no banner: none while its page loads either, or a
+        // grey one would show, then go.
+        heroHeader.setBannerFormat(.none)
         for (stat, list) in zip(heroHeader.counters, captions) {
             stat.addAction(UIAction { [weak self] _ in self?.openLists(list) }, for: .touchUpInside)
         }
