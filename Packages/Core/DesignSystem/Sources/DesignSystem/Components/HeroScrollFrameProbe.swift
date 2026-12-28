@@ -17,6 +17,8 @@ public enum HeroBannerCost {
         case ramp
         /// A header reading the ground under its type and picking its ink.
         case ink
+        /// `PageFadeView` placing its gradient.
+        case fade
     }
 
     /// Runs `body`, timed under `section` while a probe runs.
