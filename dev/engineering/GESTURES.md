@@ -160,7 +160,7 @@ Same controller, pushed, `.nativeBack`. Its table (`ProfileViewController+TabSwi
 | ↑ in | As the tab root | O | VO scroll | — |
 | ↓ in | As the tab root (stretch, refresh) | O | VO "Refresh" (#2842) | — |
 
-**Relationships** (`ProfileRelationshipsViewController`) and **person lists** (`HP/Lists/PersonListsViewController.swift`) follow the same pattern with a `HorizontalPagerView` that keeps its 28 pt edge and has no end-pull: → L-edge back; → in back on the first tab only (Relationships: not while searching), previous tab after; ← last tab band; ↓ at the top `AppRefreshControl`, VO "Refresh" (#2843). The same **?** dead band past the first tab applies.
+**Relationships** (`ProfileRelationshipsViewController`) and **person lists** (`HP/Lists/PersonListsViewController.swift`) follow the same pattern with a `HorizontalPagerView` that keeps its 28 pt edge and has no end-pull: → L-edge back; → in back on the first tab only (Relationships: not while searching), previous tab after; ← last tab band; ↓ at the top `AppRefreshControl`, VO "Refresh" (#2843). The same **?** dead band past the first tab applies. Until 2026-12-28 the control refused every pull on both: it counted the titled blur's clearance, larger over an empty list, as the list fully open.
 
 ### 6. Settings (member pushed, guest tab root)
 
