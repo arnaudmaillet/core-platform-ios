@@ -28,7 +28,7 @@ struct ConversationBubbleAutoplayTests {
     }
 
     @MainActor
-    private final class Reader {
+    final class Reader {
         var held: [PostID: GalleryPost] = [:]
         var heroes: [(id: PostID, origin: SnapFeedHeroOrigin)] = []
         var autoplays = true
@@ -54,7 +54,7 @@ struct ConversationBubbleAutoplayTests {
         }
     }
 
-    private final class Driver: ConversationThreadDriving {
+    final class Driver: ConversationThreadDriving {
         var onPhaseChange: ((ConversationThreadPhase) -> Void)?
         var onPeerChange: ((ConversationThreadPerson) -> Void)?
         var onViewerChange: ((ConversationThreadPerson) -> Void)?
@@ -116,7 +116,7 @@ struct ConversationBubbleAutoplayTests {
 
     /// Three shared videos, each between runs of words so any can sit in the
     /// middle.
-    private static func threeVideos() -> [ConversationThreadMessage] {
+    static func threeVideos() -> [ConversationThreadMessage] {
         func texts(_ run: Int) -> [ConversationThreadMessage] {
             (0..<8).map { message("t\(run)-\($0)", post: nil) }
         }
@@ -125,7 +125,7 @@ struct ConversationBubbleAutoplayTests {
             + [message("v2", post: video("post-v2"))] + texts(3)
     }
 
-    private func screen(_ messages: [ConversationThreadMessage], reader: SharedPostReader?)
+    func screen(_ messages: [ConversationThreadMessage], reader: SharedPostReader?)
         -> (ConversationThreadViewController, UIWindow) {
         let screen = ConversationThreadViewController(
             driver: Driver(messages: messages, reader: reader), mode: .full, prefill: "",
@@ -148,7 +148,7 @@ struct ConversationBubbleAutoplayTests {
     }
 
     /// The screen appeared and is the viewer's.
-    private func active(_ screen: ConversationThreadViewController) async throws -> ConversationBubbleAutoplay {
+    func active(_ screen: ConversationThreadViewController) async throws -> ConversationBubbleAutoplay {
         let autoplay = try #require(screen.bubbleAutoplay)
         await settle {
             autoplay.isActive && screen.navigationController?.transitionCoordinator == nil
@@ -171,7 +171,7 @@ struct ConversationBubbleAutoplayTests {
     }
 
     /// `id`'s row in the middle, its cover drawn, and the bubbles measured.
-    private func centre(_ screen: ConversationThreadViewController, _ id: String) async throws -> ThreadSharedPostView {
+    func centre(_ screen: ConversationThreadViewController, _ id: String) async throws -> ThreadSharedPostView {
         let list = screen.collectionView
         let path = try #require(screen.dataSource.indexPath(for: .message(id)))
         list.scrollToItem(at: path, at: .centeredVertically, animated: false)
@@ -193,7 +193,7 @@ struct ConversationBubbleAutoplayTests {
         ids.filter { autoplay.playback.loanedCell(PostID($0)) != nil }
     }
 
-    private func heldReader(_ ids: [String]) -> Reader {
+    func heldReader(_ ids: [String]) -> Reader {
         let recorder = Reader()
         for id in ids { recorder.held[PostID(id)] = Self.heldVideo(id) }
         return recorder
