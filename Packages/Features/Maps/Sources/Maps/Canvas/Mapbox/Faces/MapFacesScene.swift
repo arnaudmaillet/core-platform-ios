@@ -168,6 +168,10 @@ final class MapFacesScene {
     /// The halo's fade as its face lifts off and comes down (#2773).
     var haloFade = MapFaceHaloFade()
     var haloFadeStep: CFTimeInterval = 0
+    /// Run once, by the next frame drawn.
+    var onceDrawn: (() -> Void)?
+    /// The face whose twin is flying home (`MapFaceReturn`).
+    var landing: MapFaceReturn?
     /// The halo on its way to the next heard face, if it is (`MapHaloHandoff`).
     var haloHandoff: MapHaloHandoff?
     /// One meaning for the light (#2922): the halo breathes once then only
@@ -319,7 +323,11 @@ final class MapFacesScene {
     func setState(_ key: String, _ on: Bool, for id: String, applied: (@MainActor () -> Void)?) {
         // A transition's twin only: no featured view stands over the faces
         // (#2645).
-        if key == MapboxMarkerFeature.concealedKey { model.setConcealed(on, for: id) }
+        if key == MapboxMarkerFeature.concealedKey {
+            model.setConcealed(on, for: id)
+            // Hidden again: whatever landing was under way is off.
+            if on, isLanding(id) { landing = nil }
+        }
         // The flag is in the model: the next drawn frame shows it, inside
         // Mapbox's own frame — as a feature state would (#2626's handover).
         setNeedsFrame()
@@ -450,6 +458,7 @@ final class MapFacesScene {
         renderer.speakerMuted = Float(speakerMute.value)
         marksMoving = model.stepMarks(at: now) || muteMoving
         stepReticleHandover(frame, at: now)
+        stepLanding(at: now)
         stepHalo(at: now)
         stepHeardPicture(at: now)
         stepTextTile(at: now)
@@ -491,6 +500,9 @@ final class MapFacesScene {
         list.aboveHalo = aboveHalo
         (list.placeNames, list.placeCount) = placeLabelQuads(frame, at: now)
         onFrame?()
+        let drawn = onceDrawn
+        onceDrawn = nil
+        drawn?()
         #if DEBUG
         debugTap?.frameDrawn()
         #endif
@@ -508,7 +520,7 @@ final class MapFacesScene {
     /// pass or an index under way.
     var isAnimating: Bool {
         !model.active.isEmpty || renderer.atlas.hasPending || renderer.sheets.hasPending || isPlacing || isIndexing
-            || haloHandoff != nil || haloQuietFade != nil
+            || haloHandoff != nil || haloQuietFade != nil || landing != nil
             || haloFade.isMoving(shown: haloIsShown)
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading || marksMoving
             || reticleHandover.morph != nil || placeLabels.isMoving || levels.isFolding || !closingFlowers.isEmpty

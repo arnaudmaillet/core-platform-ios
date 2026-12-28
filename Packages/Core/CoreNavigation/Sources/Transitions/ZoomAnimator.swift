@@ -1209,9 +1209,10 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                     flight.card.alpha = 0
                 }
                 dim.alpha = 0
-                presentingView?.transform = .identity
+                ZoomFlight.poseAtRest(presentingView)
             }
         }
+        source.zoomLandingDidStart(over: animator.duration)
         animator.addCompletion { _ in
             let cancelled = context.transitionWasCancelled
             shield.removeFromSuperview()
@@ -1249,8 +1250,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                     on: context.viewController(forKey: .to)?.navigationController,
                     path: "reversedClose"
                 )
-                #endif
-                #if DEBUG
                 Self.logTeardown("reversed", context: context, card: flight.card, fromView: fromView)
                 #endif
                 return
@@ -1307,8 +1306,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             context.completeTransition(true)
             #if DEBUG
             ArrivalInvariants.schedule(on: arrivalStack, path: "returned")
-            #endif
-            #if DEBUG
             Self.logTeardown("done", context: context, card: flight.card, fromView: fromView)
             #endif
         }

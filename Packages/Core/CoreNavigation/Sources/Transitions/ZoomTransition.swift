@@ -164,6 +164,17 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// Default is nothing.
     func zoomSourceDidAbandonDismissal()
 
+    /// A close's card is on its way home and lands in `duration`: whatever this
+    /// side brings back around the card (a name, a halo) comes back over that
+    /// time, at rest as the card lands and not after it (#3206). Called once
+    /// the landing is certain to be flown: a tap back's staging, or a grab let
+    /// go past its threshold. A tap back caught in the air may still be
+    /// abandoned (`zoomSourceDidAbandonDismissal`). Default is nothing.
+    ///
+    /// ⚠️ A REQUIREMENT, read through the existential
+    /// (`zoomLiveMediaSurfaceIfReady`).
+    func zoomLandingDidStart(over duration: TimeInterval)
+
     /// Takes the flight card's live media view at LANDING, so this side is
     /// already rendering before the card is removed.
     ///
@@ -223,6 +234,7 @@ public extension ZoomTransitionSource {
     var zoomPresenterDepthView: UIView? { nil }
     func zoomSourceWillStageDismissal() {}
     func zoomSourceDidAbandonDismissal() {}
+    func zoomLandingDidStart(over duration: TimeInterval) {}
     func zoomAdoptLiveMediaView(_ view: UIView) {}
     var zoomLandingMediaIsReady: Bool { true }
     var zoomFlightMediaTime: TimeInterval? { nil }

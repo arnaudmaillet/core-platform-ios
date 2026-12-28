@@ -951,13 +951,12 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             flight.land(with: bounce) {
                 self.destination?.setZoomDismissState(state)
                 flight.poseAtSource(at: landing)
-                if landsOffScreen {
-                    flight.card.alpha = 0
-                }
+                if landsOffScreen { flight.card.alpha = 0 }
                 dim?.alpha = 0
-                presentingView?.transform = .identity
+                ZoomFlight.poseAtRest(presentingView)
             }
         }
+        source?.zoomLandingDidStart(over: landingAnimator.duration)
         landingAnimator.startAnimation()
         settleRelease(flight: flight, at: landing, commit: true, exact: bounce.depth > 0, generation: generation)
     }
