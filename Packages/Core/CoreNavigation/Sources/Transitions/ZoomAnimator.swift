@@ -194,8 +194,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                   + " sameCtx=\(interruptibleContext === (context as AnyObject))"
                   + " superseded=\(isSupersededByInteractiveDriver)")
         }
-        #endif
-        #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
             print("[zoom-live] interruptibleAnimator asked presenting=\(isPresenting) cached=\(interruptible != nil) sameCtx=\(interruptibleContext === (context as AnyObject))")
         }
@@ -208,6 +206,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // outside the window being measured — which is how the first pass of
         // this profile managed to report a gap that never included it.
         ZoomFlightProfiler.shared.flightWillBuild(presenting: isPresenting)
+        if isPresenting { HeroOpeningSplit.flightAsked() }
         let buildStart = CACurrentMediaTime()
         #endif
         let animator = isPresenting ? present(context) : dismiss(context)
@@ -215,6 +214,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         ZoomFlightProfiler.shared.flightBuilt(
             buildMilliseconds: (CACurrentMediaTime() - buildStart) * 1000
         )
+        HeroOpeningSplit.flightBuilt(card: stagedFlightCard, ends: isPresenting ? stagedFlightEndpoints : nil)
         #endif
         interruptible = animator
         interruptibleContext = context as AnyObject

@@ -13,15 +13,24 @@ extension SnapFeedAssembly {
         from presenter: UIViewController,
         origin: SnapFeedHeroOrigin
     ) {
+        #if DEBUG
+        HeroOpeningSplit.began()
+        #endif
         guard !postIDs.isEmpty, let nav = presenter.navigationController else { return }
         // ⚠️ ONE OPENING AT A TIME. For You and the post list guard their own
         // taps; the screens that open through here (a profile, the place page,
         // Discover, search) did not, so a double tap pushed two feeds, and the
         // second captured the first flight as the delegate to restore.
         guard FeedFeatureBuilder.canOpen(from: presenter, on: nav) else { return }
+        #if DEBUG
+        HeroOpeningSplit.asksReader { "from-\(type(of: presenter))" }
+        #endif
         let destination = makeSnapFeedViewController(
             postIDs: postIDs, ownsInteractiveDismissal: true, continuation: origin.continuation
         )
+        #if DEBUG
+        HeroOpeningSplit.readerMade()
+        #endif
         // Hand over the projection the origin is already showing, on BOTH
         // presentations. The flight used to hide the cost of not doing this —
         // the card carries the tile's own pixels, so the destination behind it
@@ -233,7 +242,13 @@ extension SnapFeedAssembly {
         // the stack by the way, before it moved after the push (#2126). On a
         // settled stack this lays nothing out.
         nav.view.layoutIfNeeded()
+        #if DEBUG
+        HeroOpeningSplit.wired()
+        #endif
         nav.pushViewController(destination, animated: true)
+        #if DEBUG
+        HeroOpeningSplit.pushReturned()
+        #endif
         if hidesBar {
             nav.tabBarController?.hideTabBarNativelyAfterCommit { [weak nav, weak destination] in
                 destination != nil && nav?.topViewController === destination
