@@ -7,6 +7,8 @@ public final class FormScrollView: UIScrollView {
     private var laidOutSize = CGSize.zero
     /// Around the field when it is brought back.
     private static let margin = Spacing.lg
+    /// Swappable for tests: a page glides in a window with a scene only.
+    var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -48,6 +50,8 @@ public final class FormScrollView: UIScrollView {
     /// ⚠️ NOT `scrollRectToVisible`: it moves nothing in the pass where the
     /// keyboard has just shortened the page (iOS 27), the one that matters.
     func reveal(_ field: FormField, animated: Bool) {
+        // Dragged by a finger, the page is the finger's.
+        guard !isDragging else { return }
         let rect = field.convert(field.essentialRect, to: self).insetBy(dx: 0, dy: -Self.margin)
         let insets = adjustedContentInset
         // Its end over the keyboard; its beginning, when the page is shorter than it.
@@ -58,7 +62,7 @@ public final class FormScrollView: UIScrollView {
         top = max(top, -insets.top)
         guard abs(top - contentOffset.y) > 0.5 else { return }
         setContentOffset(
-            CGPoint(x: contentOffset.x, y: top), animated: animated && !MotionPreference.reducesMotion
+            CGPoint(x: contentOffset.x, y: top), animated: animated && !reducesMotion()
         )
     }
 

@@ -387,6 +387,228 @@ struct FormFieldTests {
         }
     }
 
+    /// A growing text on a page the keyboard has shortened, laid out as a
+    /// screen does.
+    private func onAShortPage(
+        size: UIContentSizeCategory, _ body: (FormScrollView, UITextView) throws -> Void
+    ) throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 700))
+        window.traitOverrides.preferredContentSizeCategory = size
+        window.isHidden = false
+        let page = FormScrollView()
+        page.reducesMotion = { true }
+        let field = FormField(.init(kind: .lines(), name: "Description"))
+        let over = UIView(), under = UIView()
+        for view in [over, field, under] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            page.addSubview(view)
+            view.leadingAnchor.constraint(equalTo: page.frameLayoutGuide.leadingAnchor, constant: 16).isActive = true
+            view.trailingAnchor.constraint(equalTo: page.frameLayoutGuide.trailingAnchor, constant: -16).isActive = true
+        }
+        page.translatesAutoresizingMaskIntoConstraints = false
+        window.addSubview(page)
+        let height = page.heightAnchor.constraint(equalToConstant: 660)
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: window.topAnchor),
+            page.leadingAnchor.constraint(equalTo: window.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: window.trailingAnchor),
+            height,
+            over.topAnchor.constraint(equalTo: page.contentLayoutGuide.topAnchor),
+            over.heightAnchor.constraint(equalToConstant: 200),
+            field.topAnchor.constraint(equalTo: over.bottomAnchor),
+            under.topAnchor.constraint(equalTo: field.bottomAnchor),
+            under.heightAnchor.constraint(equalToConstant: 120),
+            under.bottomAnchor.constraint(equalTo: page.contentLayoutGuide.bottomAnchor),
+        ])
+        window.updateTraitsIfNeeded()
+        window.layoutIfNeeded()
+        defer {
+            field.leave()
+            page.removeFromSuperview()
+            window.isHidden = true
+        }
+        let lines = try #require(field.input as? UITextView)
+        // No system keyboard: it would rise in every window of the tests.
+        lines.inputView = UIView()
+        field.focus()
+        try #require(field.isEditing)
+        height.constant = 300
+        window.layoutIfNeeded()
+        try #require(page.bounds.height == 300)
+        try body(page, lines)
+    }
+
+    /// Where the caret's line stands on the page's visible part, its margin
+    /// included: nil when it is all in view.
+    private static func hiddenCaret(_ page: FormScrollView, _ lines: UITextView) -> String? {
+        guard let end = lines.selectedTextRange?.end else { return "no caret" }
+        let caret = lines.convert(lines.caretRect(for: end), to: page)
+        let shown = page.bounds.inset(by: page.adjustedContentInset)
+        let holds = caret.minY - Spacing.lg >= shown.minY - 1 && caret.maxY + Spacing.lg <= shown.maxY + 1
+        return holds ? nil : "the caret is at \(caret.minY)...\(caret.maxY), the page shows \(shown.minY)...\(shown.maxY)"
+    }
+
+    /// Line after line, the one being written stays over the keyboard, with
+    /// its margin: at once, not one line late.
+    @Test(arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge])
+    func theLineBeingWrittenStaysInView(_ size: UIContentSizeCategory) throws {
+        try onAShortPage(size: size) { page, lines in
+            for line in 1...14 {
+                lines.insertText(line == 1 ? "Every Friday" : "\nEvery Friday")
+                #expect(Self.hiddenCaret(page, lines) == nil, "line \(line)")
+            }
+            // Words that wrap, as they are typed.
+            for word in 1...30 {
+                lines.insertText(" harbour")
+                #expect(Self.hiddenCaret(page, lines) == nil, "word \(word)")
+            }
+        }
+    }
+
+    /// The caret moved with no word typed, then lines written in the middle.
+    @Test func theCaretStaysInViewInTheMiddleOfALongText() throws {
+        try onAShortPage(size: .large) { page, lines in
+            lines.insertText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
+            #expect(Self.hiddenCaret(page, lines) == nil, "a paste of thirty lines")
+            let words = lines.text as NSString
+            for place in ["Line 3", "Line 15", "Line 28", "Line 14"] {
+                lines.selectedRange = NSRange(location: NSMaxRange(words.range(of: place + "\n")) - 1, length: 0)
+                #expect(Self.hiddenCaret(page, lines) == nil, "the caret put after \(place)")
+            }
+            for line in 1...14 {
+                lines.insertText("\nBetween")
+                #expect(Self.hiddenCaret(page, lines) == nil, "line \(line) in the middle")
+            }
+        }
+    }
+
+    /// A selection's end out of view is UIKit's to follow: the page is left
+    /// alone, and comes back with the next letter.
+    @Test func aSelectionIsLeftAlone() throws {
+        try onAShortPage(size: .large) { page, lines in
+            lines.insertText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
+            let before = page.contentOffset.y
+            lines.selectedRange = NSRange(location: 0, length: 6)
+            #expect(page.contentOffset.y == before)
+            lines.insertText("First")
+            #expect(Self.hiddenCaret(page, lines) == nil)
+        }
+    }
+
+    /// A finger that carries the caret (the loupe) has a page that stands
+    /// still: the caret's line comes back however the gesture ends.
+    @Test(arguments: [UIGestureRecognizer.State.ended, .cancelled, .failed])
+    func thePageStandsStillWhileAFingerCarriesTheCaret(_ end: UIGestureRecognizer.State) throws {
+        try onAShortPage(size: .large) { page, lines in
+            lines.insertText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
+            // UIKit starts a second one with the loupe, and cancels it at once.
+            let finger = HeldFinger(), dropped = HeldFinger()
+            for gesture in [finger, dropped] {
+                lines.addGestureRecognizer(gesture)
+                gesture.turn(.began)
+            }
+            let before = page.contentOffset.y
+            for place in stride(from: lines.textStorage.length, through: 0, by: -7) {
+                lines.selectedRange = NSRange(location: place, length: 0)
+                finger.turn(.changed)
+                dropped.turn(.cancelled)
+                #expect(page.contentOffset.y == before, "the caret at \(place)")
+            }
+            try #require(Self.hiddenCaret(page, lines) != nil)
+            finger.turn(end)
+            #expect(Self.hiddenCaret(page, lines) == nil)
+            // The next one is a tap's or an arrow's.
+            lines.selectedRange = NSRange(location: lines.textStorage.length, length: 0)
+            #expect(Self.hiddenCaret(page, lines) == nil)
+        }
+    }
+
+    /// Nothing is kept of a gesture that ends untold: the next caret, and the
+    /// next letter, bring the page back.
+    @Test func aGestureThatEndsUntoldHoldsNothing() throws {
+        try onAShortPage(size: .large) { page, lines in
+            lines.insertText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
+            let finger = HeldFinger()
+            lines.addGestureRecognizer(finger)
+            finger.turn(.began)
+            lines.selectedRange = NSRange(location: 0, length: 0)
+            try #require(Self.hiddenCaret(page, lines) != nil)
+            finger.reset(to: .possible)
+            lines.selectedRange = NSRange(location: 1, length: 0)
+            #expect(Self.hiddenCaret(page, lines) == nil)
+        }
+    }
+
+    /// The field left in the middle of a gesture: the page is no longer its
+    /// own, and follows the caret again with the field.
+    @Test func aFieldLeftInTheMiddleOfAGestureHoldsNothing() throws {
+        try onAShortPage(size: .large) { page, lines in
+            lines.insertText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
+            let finger = HeldFinger()
+            lines.addGestureRecognizer(finger)
+            finger.turn(.began)
+            lines.selectedRange = NSRange(location: 0, length: 0)
+            let before = page.contentOffset.y
+            lines.resignFirstResponder()
+            try #require(!lines.isFirstResponder)
+            finger.turn(.cancelled)
+            #expect(page.contentOffset.y == before)
+            lines.becomeFirstResponder()
+            try #require(lines.isFirstResponder)
+            lines.selectedRange = NSRange(location: 1, length: 0)
+            #expect(Self.hiddenCaret(page, lines) == nil)
+        }
+    }
+
+    /// A tap puts the caret on a line half out of view: UIKit moves the caret
+    /// while the tap has begun, or as it ends.
+    @Test(arguments: [UIGestureRecognizer.State.began, .ended])
+    func aTapBringsItsLineBack(_ told: UIGestureRecognizer.State) throws {
+        try onAShortPage(size: .large) { page, lines in
+            lines.insertText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
+            let tap = HeldFinger()
+            lines.addGestureRecognizer(tap)
+            tap.turn(told)
+            lines.selectedRange = NSRange(location: 0, length: 0)
+            tap.turn(.ended)
+            #expect(Self.hiddenCaret(page, lines) == nil)
+        }
+    }
+
+    /// Letters still being composed grow the text as the others do.
+    @Test func lettersBeingComposedStayInView() throws {
+        try onAShortPage(size: .large) { page, lines in
+            for count in 1...12 {
+                let words = String(repeating: "かな ", count: count * 8)
+                lines.setMarkedText(words, selectedRange: NSRange(location: (words as NSString).length, length: 0))
+                #expect(lines.markedTextRange != nil)
+                #expect(Self.hiddenCaret(page, lines) == nil, "\(count * 8) words being composed")
+            }
+            lines.unmarkText()
+            #expect(Self.hiddenCaret(page, lines) == nil)
+        }
+    }
+
+    /// A letter moves the page once at most, and not at all on the same line.
+    @Test func aLetterMovesThePageOnceAtMost() throws {
+        try onAShortPage(size: .large) { page, lines in
+            var moves: [CGFloat] = []
+            let watch = page.observe(\.contentOffset, options: [.old, .new]) { _, change in
+                guard let old = change.oldValue?.y, let new = change.newValue?.y, old != new else { return }
+                MainActor.assumeIsolated { moves.append(new) }
+            }
+            defer { watch.invalidate() }
+            var moved = 0
+            for letter in String(repeating: "harbour ", count: 40) {
+                moves = []
+                lines.insertText(String(letter))
+                #expect(moves.count <= 1, "\(moves)")
+                moved += moves.count
+            }
+            #expect((1...20).contains(moved), "\(moved) moves for 320 letters")
+        }
+    }
+
     // MARK: - Reading
 
     private static func lineHeight(_ field: FormField) -> CGFloat {
@@ -400,5 +622,32 @@ struct FormFieldTests {
     private static func frame(_ view: UIView?, in field: FormField) -> CGRect {
         guard let view else { return .null }
         return view.convert(view.bounds, to: field)
+    }
+}
+
+/// A gesture whose state the test sets: no touch reaches a window of the tests.
+private final class HeldFinger: UIGestureRecognizer {
+    private var told = State.possible
+    private var targets: [(NSObject, Selector)] = []
+    override var state: State {
+        get { told }
+        set { told = newValue }
+    }
+
+    override func addTarget(_ target: Any, action: Selector) {
+        guard let target = target as? NSObject, !targets.contains(where: { $0 == (target, action) }) else { return }
+        targets.append((target, action))
+    }
+
+    override func removeTarget(_ target: Any?, action: Selector?) {
+        targets.removeAll { $0.0 === target as? NSObject && $0.1 == action }
+    }
+
+    /// Without a word to its targets.
+    func reset(to state: State) { told = state }
+
+    func turn(_ state: State) {
+        told = state
+        for (target, action) in targets { target.perform(action, with: self) }
     }
 }

@@ -79,6 +79,7 @@ public final class FormField: UIView {
         set {
             input.words = configuration.cleaned(newValue)
             refresh()
+            reveal(animated: false)
         }
     }
 
@@ -128,7 +129,6 @@ public final class FormField: UIView {
             line.addAction(UIAction { [weak self] _ in self?.onReturn?() }, for: .editingDidEndOnExit)
         } else if let lines = input as? FormLinesInput {
             lines.delegate = events
-            lines.onGrowth = { [weak self] in self?.reveal(animated: false) }
         }
     }
 
@@ -143,6 +143,10 @@ public final class FormField: UIView {
             if kept != input.words { input.words = kept }
         }
         (input as? FormLinesInput)?.wordsChanged()
+        // ⚠️ AFTER THE NEW HEIGHT IS LAID OUT, NEVER BEFORE: until then UIKit
+        // answers the line above for the caret, or an empty rect at the top of
+        // the text, and the line being written stayed under the keyboard.
+        reveal(animated: false)
         refresh()
         gaveErrorWhileChanging = false
         onChange?(text)
@@ -171,6 +175,33 @@ public final class FormField: UIView {
         let left = max(0, limit - text.count)
         count.text = left.formatted()
         count.accessibilityLabel = left == 1 ? "1 character left" : "\(left) characters left"
+    }
+
+    /// The caret changed place without a letter: a tap, the space bar held, an
+    /// arrow. A selection is UIKit's: it scrolls to the end being dragged.
+    ///
+    /// ⚠️ THE PAGE STANDS STILL WHILE A FINGER CARRIES THE CARET (the loupe):
+    /// moved under the finger, it would put the caret on a further line, which
+    /// would move it again. The caret's line comes back once the finger lifts.
+    func caretMoved() {
+        guard let lines = input as? FormLinesInput, lines.isFitted, lines.selectedTextRange?.isEmpty == true
+        else { return }
+        let holds = lines.gestures(in: [.began, .changed])
+        for hold in holds { hold.addTarget(self, action: #selector(caretCarried)) }
+        guard holds.isEmpty else { return }
+        // The tap that puts the caret here has the page gliding already; a
+        // finger that lifts may move the caret once more.
+        reveal(animated: page?.isScrollAnimating == true || !lines.gestures(in: [.ended]).isEmpty)
+    }
+
+    @objc private func caretCarried(by hold: UIGestureRecognizer) {
+        guard hold.state != .began, hold.state != .changed else { return }
+        hold.removeTarget(self, action: #selector(caretCarried))
+        // UIKit starts several with the loupe and drops the others at once.
+        guard isEditing, input.selectedTextRange?.isEmpty == true,
+              (input as? FormLinesInput)?.gestures(in: [.began, .changed]).isEmpty == true
+        else { return }
+        reveal(animated: true)
     }
 
     // MARK: - Touches
@@ -379,11 +410,16 @@ extension FormField {
     /// Brings the field back over the keyboard while it is written in.
     func reveal(animated: Bool) {
         guard isEditing else { return }
+        page?.reveal(self, animated: animated)
+    }
+
+    private var page: FormScrollView? {
         var above = superview
         while let view = above {
-            if let page = view as? FormScrollView { return page.reveal(self, animated: animated) }
+            if let page = view as? FormScrollView { return page }
             above = view.superview
         }
+        return nil
     }
 
     /// What must be seen of it: the whole field and its message, or the caret
@@ -410,6 +446,8 @@ private final class FormFieldEvents: NSObject, UITextFieldDelegate, UITextViewDe
     }
 
     func textViewDidChange(_ textView: UITextView) { field?.wordsChanged() }
+
+    func textViewDidChangeSelection(_ textView: UITextView) { field?.caretMoved() }
 
     func textViewDidBeginEditing(_ textView: UITextView) { field?.reveal(animated: true) }
 }
