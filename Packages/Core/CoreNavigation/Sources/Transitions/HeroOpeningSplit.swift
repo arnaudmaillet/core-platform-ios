@@ -4,11 +4,12 @@ import ObjectiveC
 import QuartzCore
 import UIKit
 
-// ⚠️ THE WHOLE FILE: a DEBUG measure, dead unless `-hero-split` is passed.
+// ⚠️ THE WHOLE FILE: a DEBUG measure, dead unless `-hero-split` is on.
 #if DEBUG
 
-/// `-hero-split` (#3206): where the time between the finger's lift and the
-/// hero's first MOVING frame goes, one line per opening.
+/// `-hero-split`, at launch or in the debug dashboard (#3206): where the time
+/// between the finger's lift and the hero's first MOVING frame goes, one line
+/// per opening.
 ///
 ///     [hero-split] #3 first=no kind=map-clip total=171.4 = delivery 3.1 + tap 6.0 + … | held=82 seen=… …
 ///
@@ -49,7 +50,7 @@ public enum HeroOpeningSplit {
     private static var seenClock: SeenClock?
     private static var watched: Set<ObjectIdentifier> = []
     nonisolated private static let queue = DispatchQueue(label: "hero-split-log", qos: .utility)
-    nonisolated private static let log = URL.documentsDirectory.appendingPathComponent("hero-split.log")
+    nonisolated public static let log = URL.documentsDirectory.appendingPathComponent("hero-split.log")
 
     fileprivate struct Opening {
         var timeline: HeroOpeningTimeline
@@ -63,7 +64,7 @@ public enum HeroOpeningSplit {
     }
 
     public static func installIfRequested() {
-        guard LaunchArgument.heroSplit.isPassed(), !isInstalled else { return }
+        guard DebugFlags.isOn("-hero-split"), !isInstalled else { return }
         isInstalled = true
         InteractionLatency.install(log: true, hud: false)
         InteractionLatency.onFingerUp = { at, held in

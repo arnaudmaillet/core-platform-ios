@@ -4,6 +4,7 @@ import DesignSystem
 import Instrumentation
 import LaunchArguments
 import OSLog
+import Transitions
 import UIKit
 
 // MARK: - Flags
@@ -145,11 +146,14 @@ public extension DebugDashboard {
                 .info("\(hang.at.formatted(time)) · \(hang.during)", "\(Int(hang.ms.rounded())) ms")
             }))
         }
-        let log = URL.documentsDirectory.appendingPathComponent("interaction-latency.log")
-        if FileManager.default.fileExists(atPath: log.path) {
-            sections.append(DebugSection(title: nil, rows: [
-                .action("Share the Latency Log", detail: nil, run: { share([log]) }),
-            ]))
+        let logs = [
+            ("Share the Latency Log", URL.documentsDirectory.appendingPathComponent("interaction-latency.log")),
+            ("Share the Hero Log", HeroOpeningSplit.log),
+        ].filter { FileManager.default.fileExists(atPath: $0.1.path) }
+        if !logs.isEmpty {
+            sections.append(DebugSection(title: nil, rows: logs.map { title, log in
+                .action(title, detail: nil, run: { share([log]) })
+            }))
         }
         return sections
     }

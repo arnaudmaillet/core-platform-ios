@@ -19,8 +19,6 @@ extension LaunchArgument {
     static let heroBounceShare = LaunchArgument("-hero-bounce-share")
     /// `-hero-bounce-min-points <pt>`: the least a bouncing landing dips, in points, whatever its size.
     static let heroBounceMinPoints = LaunchArgument("-hero-bounce-min-points")
-    /// `-hero-split`: one line per opening, the finger's lift to the first moving frame in steps (`HeroOpeningSplit`, #3206).
-    static let heroSplit = LaunchArgument("-hero-split")
     static let heroReduceMotion = LaunchArgument("-hero-reduce-motion")
     static let zoomDemoGrabVertical = LaunchArgument("-zoom-demo-grab-vertical")
     static let zoomInterrupt = LaunchArgument("-zoom-interrupt")

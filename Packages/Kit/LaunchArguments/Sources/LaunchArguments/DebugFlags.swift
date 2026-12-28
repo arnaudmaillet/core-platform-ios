@@ -57,6 +57,10 @@ public enum DebugFlags {
              detail: "Toasts, the voice take, select mode, floating controls and the feed's side list are back on "
                 + "their own times, instead of 0.2 s in and 0.16 s out for all (#3140)",
              appliesAtLaunch: false),
+        Flag(argument: "-hero-split", title: "Hero: opening measure",
+             detail: "Each post opened by a tap adds a line to a file: where the time goes from the finger's lift to "
+                + "the first frame that moves. Performance > Share the Hero Log. Turn it off after (#3206)",
+             appliesAtLaunch: true),
         Flag(argument: "-snap-sharp-settle-off", title: "Snap: UIKit's page landing",
              detail: "The full-screen reader's media pages are back on UIKit's paging spring, instead of the "
                 + "reader's own landing: a burst as the finger lifts, then a brake (#3052, #3141)",
