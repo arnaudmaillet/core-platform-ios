@@ -532,8 +532,16 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     /// cannot collapse until the return has laid it out, as at the first
     /// render (`letSearchFieldCollapse`). A collapsed one (the
     /// list scrolled) is left as it was.
+    ///
+    /// ⚠️ NOT ON A POP (#3204): the bar never left the window, so the field
+    /// stays open by itself. Held, UIKit draws it in glass, its look for a
+    /// field that never collapses, until the release turns it grey again.
+    /// A pop is told by its transition, never by the stack being in the
+    /// window: the finger's swipe between tabs (`TabSwitchTransition`) puts
+    /// it there before the inbox appears, and needs the hold.
     private func holdSearchFieldOpenForReturn() {
-        guard searchFieldOpenOnLeave, navigationItem.searchController != nil else { return }
+        guard searchFieldOpenOnLeave, navigationItem.searchController != nil,
+              !isAppearingByPop else { return }
         UIView.performWithoutAnimation {
             navigationItem.hidesSearchBarWhenScrolling = false
         }
@@ -546,6 +554,12 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
             guard let self, viewIfLoaded?.window != nil else { return }
             letSearchFieldCollapse()
         }
+    }
+
+    /// Whether the inbox's own stack is bringing it back, from a screen
+    /// pushed over it. A tab switch brings the stack, not the inbox.
+    private var isAppearingByPop: Bool {
+        transitionCoordinator?.viewController(forKey: .to) === self
     }
 
     /// The field collapses into the bar as the list scrolls, from now on:

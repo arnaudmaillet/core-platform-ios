@@ -274,6 +274,30 @@ struct InboxSearchTabReturnTests {
             window.layoutIfNeeded()
             await layOut()
         }
+
+        /// The other tab, then the finger's own swipe back towards the
+        /// inbox, through the shell's transition; `underTheFinger` runs
+        /// halfway.
+        func swipeInFromTheOtherTab(lands: Bool, underTheFinger: () -> Void) async throws {
+            tabs.selectedIndex = 1
+            _ = await settle(looks: 400) { screen.viewIfLoaded?.window == nil }
+            await layOut()
+            let other = try #require(tabs.selectedViewController)
+            var finished = false
+            let transition = TabSwitchTransition(
+                host: tabs.view, tabBar: tabs.tabBar, current: other.view, neighbour: navigation,
+                reducesMotion: { true }, commit: { tabs.selectedIndex = 0 }, finish: { finished = true }
+            )
+            #expect(transition.beginEndPull(.leading))
+            transition.updateEndPull(.leading, distance: tabs.view.bounds.width * 0.7)
+            await layOut()
+            #expect(screen.view.window != nil, "the inbox is not on the swipe's stage")
+            underTheFinger()
+            if !lands { transition.updateEndPull(.leading, distance: 20) }
+            transition.endEndPull(.leading, velocity: 0)
+            #expect(await settle(looks: 400) { finished })
+            await layOut()
+        }
     }
 
     private func host() async -> Tabs {
@@ -315,6 +339,85 @@ struct InboxSearchTabReturnTests {
             return hosted.fieldHeight() < 1
         }
         #expect(collapsed, "after the switch, the field stays open over a scrolled list")
+    }
+
+    /// ⚠️ BACK FROM A CONVERSATION, THE FIELD KEEPS ITS RESTING LOOK (#3204, the
+    /// owner's device, 2026-12-28). UIKit draws a field that collapses on scroll
+    /// in grey and one that never does in glass: held open for the return, it
+    /// came back in glass and turned grey once landed. A pop leaves the bar in
+    /// the window, so the field stays open with no hold, another tab visited
+    /// in between or not.
+    @Test(arguments: [false, true])
+    func aPopNeverHoldsTheFieldOpen(afterATabVisit: Bool) async throws {
+        let hosted = await host()
+        defer { hosted.window.isHidden = true }
+        #expect(await settle(looks: 200) { hosted.screen.navigationItem.hidesSearchBarWhenScrolling })
+        let offset = hosted.list.contentOffset.y
+        hosted.navigation.pushViewController(UIViewController(), animated: true)
+        #expect(await settle(looks: 400) { hosted.screen.viewIfLoaded?.window == nil }, "the page never covered the inbox")
+        if afterATabVisit { await hosted.visitTheOtherTab() }
+
+        // Every write, however short: the hold can last a single turn.
+        var holds = 0
+        let watch = hosted.screen.navigationItem.observe(\.hidesSearchBarWhenScrolling, options: [.new]) { _, change in
+            MainActor.assumeIsolated { if change.newValue == false { holds += 1 } }
+        }
+        defer { watch.invalidate() }
+        hosted.navigation.popViewController(animated: true)
+        #expect(await settle(looks: 400) { hosted.navigation.transitionCoordinator == nil && hosted.screen.view.window != nil })
+        #expect(holds == 0, "the field was held open on the way back, in glass")
+        await hosted.layOut()
+        #expect(hosted.fieldHeight() >= 36, "the field came back collapsed: \(hosted.fieldHeight())")
+        #expect(abs(hosted.list.contentOffset.y - offset) <= 0.5, "the return moved the list")
+    }
+
+    /// A pop with no animation has no transition to be told by, so it is held
+    /// as a tab's return is, and let go in the same turn of the main queue
+    /// that lays the bar out: open, unmoved, collapsing on scroll again.
+    @Test func aPopWithNoAnimationLetsTheFieldGoAtOnce() async throws {
+        let hosted = await host()
+        defer { hosted.window.isHidden = true }
+        #expect(await settle(looks: 200) { hosted.screen.navigationItem.hidesSearchBarWhenScrolling })
+        let offset = hosted.list.contentOffset.y
+        hosted.navigation.pushViewController(UIViewController(), animated: false)
+        #expect(await settle(looks: 400) { hosted.screen.viewIfLoaded?.window == nil }, "the page never covered the inbox")
+
+        hosted.navigation.popViewController(animated: false)
+        hosted.window.layoutIfNeeded()
+        // The turn the release waits for, and no more.
+        await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+        #expect(hosted.screen.navigationItem.hidesSearchBarWhenScrolling, "still held, in glass, a turn later")
+        await hosted.layOut()
+        #expect(hosted.fieldHeight() >= 36, "the field came back collapsed: \(hosted.fieldHeight())")
+        #expect(abs(hosted.list.contentOffset.y - offset) <= 0.5, "the return moved the list")
+    }
+
+    /// ⚠️ THE FINGER'S SWIPE BETWEEN TABS IS NOT A POP (#3204). It lends the
+    /// inbox's stack to its stage, already in the window, before the inbox
+    /// hears it appears: the bar is laid out again all the same, so an open
+    /// field needs its hold, on a swipe that lands and on one given up.
+    @Test(arguments: [true, false])
+    func aSwipeFromTheNextTabBringsTheFieldBackOpen(lands: Bool) async throws {
+        let hosted = await host()
+        defer { hosted.window.isHidden = true }
+        #expect(await settle(looks: 200) { hosted.screen.navigationItem.hidesSearchBarWhenScrolling })
+        let offset = hosted.list.contentOffset.y
+
+        try await hosted.swipeInFromTheOtherTab(lands: lands) {
+            #expect(hosted.fieldHeight() >= 36, "the field is collapsed under the finger: \(hosted.fieldHeight())")
+            #expect(hosted.screen.navigationItem.hidesSearchBarWhenScrolling, "held under the finger, in glass")
+            #expect(abs(hosted.list.contentOffset.y - offset) <= 0.5, "the swipe moved the list")
+        }
+        #expect(hosted.tabs.selectedIndex == (lands ? 0 : 1))
+        if !lands {
+            hosted.tabs.selectedIndex = 0
+            await hosted.layOut()
+        }
+
+        #expect(hosted.fieldHeight() >= 36, "the field came back collapsed: \(hosted.fieldHeight())")
+        #expect(abs(hosted.list.contentOffset.y - offset) <= 0.5, "the return moved the list")
+        #expect(await settle(looks: 200) { hosted.screen.navigationItem.hidesSearchBarWhenScrolling },
+                "the field stays held open, in glass")
     }
 
     @Test func aCollapsedFieldStaysCollapsed() async throws {
