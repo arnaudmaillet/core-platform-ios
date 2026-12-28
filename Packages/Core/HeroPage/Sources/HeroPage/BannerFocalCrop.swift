@@ -1,12 +1,11 @@
 import UIKit
 import Vision
 
-/// Where a banner card crops a picture taller than itself (the owner,
-/// 2026-10-15: no poster any more, so a portrait picture is cut into the
-/// band). A centred cut kept the shoulders and lost the face.
+/// Where a banner crops a picture taller than itself. A centred cut keeps a
+/// portrait's shoulders and loses the face.
 ///
 /// ```
-///   portrait picture        the card's cut
+///   portrait picture        the banner's cut
 ///   ┌──────────┐
 ///   │          │
 ///   │  (face)  │ ← focus   ┌──────────┐
@@ -22,9 +21,8 @@ import Vision
 ///   picture — the centre for a square, a third of the way down for a 9:16
 ///   portrait, linear in between — and the cut is centred there.
 public enum BannerFocalCrop {
-    /// The banner card's shape, width over height: near 35% of a phone's
-    /// height, the card's width less its margins.
-    public static let bandAspect: CGFloat = 1.3
+    /// A cut's shape, width over height, for a caller that names none.
+    public static let defaultAspect: CGFloat = 1.3
 
     /// Where the subject of a picture of `aspect` (width over height) sits,
     /// as a fraction of its height from the top, with no face to go by.
@@ -37,8 +35,8 @@ public enum BannerFocalCrop {
 
     /// The cut of `imageSize` at `targetAspect`, `focusY` of the picture's
     /// height landing `anchor` of the way down the cut — the middle of what
-    /// the card SHOWS of it — inside the picture. The whole picture when it is already
-    /// as wide as the cut.
+    /// the banner SHOWS of it — inside the picture. The whole picture when it is
+    /// already as wide as the cut.
     public static func cropRect(
         imageSize: CGSize, targetAspect: CGFloat, focusY: CGFloat, anchor: CGFloat = 0.5
     ) -> CGRect {
@@ -54,7 +52,7 @@ public enum BannerFocalCrop {
     /// `image` cut to `targetAspect` around `focusY`; the image itself when
     /// it needs no cut.
     public static func cropped(
-        _ image: UIImage, targetAspect: CGFloat = bandAspect, focusY: CGFloat, anchor: CGFloat = 0.5
+        _ image: UIImage, targetAspect: CGFloat = defaultAspect, focusY: CGFloat, anchor: CGFloat = 0.5
     ) -> UIImage {
         let size = image.size
         let rect = cropRect(imageSize: size, targetAspect: targetAspect, focusY: focusY, anchor: anchor)
@@ -69,8 +67,8 @@ public enum BannerFocalCrop {
     /// The smallest side, in pixels, a picture needs for a face search.
     public static let minimumFacePixels = 256
 
-    /// Whether `image` is taller than the card, so a cut chooses what shows.
-    public static func needsCut(_ image: UIImage, targetAspect: CGFloat = bandAspect) -> Bool {
+    /// Whether `image` is taller than the banner, so a cut chooses what shows.
+    public static func needsCut(_ image: UIImage, targetAspect: CGFloat = defaultAspect) -> Bool {
         image.size.height > 0 && image.size.width / image.size.height < targetAspect
     }
 

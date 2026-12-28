@@ -103,8 +103,8 @@ public struct HeroScrollCoordinator: Equatable, Sendable {
     }
 
     /// Where a release comes to rest while the header is on screen, in the
-    /// header's travelled space: the top, an optional catching notch (a band
-    /// card's avatar just under the bar, #1208), and the first row of
+    /// header's travelled space: the top, an optional catching notch (a
+    /// banner page's avatar just under the bar, #1208), and the first row of
     /// content. A notch at or past the first row is no notch.
     ///
     /// Past the last detent the offset belongs to the list and is left alone.

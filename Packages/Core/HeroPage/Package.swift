@@ -12,7 +12,6 @@ let package = Package(
         .library(name: "HeroPage", targets: ["HeroPage"])
     ],
     dependencies: [
-        .package(path: "../../Kit/LaunchArguments"),
         // `HeaderIdentityFade`, the hero kit's primitives.
         .package(path: "../DesignSystem"),
         // The pages the pager hosts (`PostGridPage`, #1653).
@@ -30,7 +29,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "HeroPage", dependencies: [
-            "LaunchArguments",
             "DesignSystem", "PostGrid", "MediaCore", .product(name: "MediaUI", package: "MediaCore"), "MediaPlayback", "EmoteKit", "CoreNavigation"
         ]),
         .testTarget(

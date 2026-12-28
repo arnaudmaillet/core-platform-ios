@@ -1,4 +1,3 @@
-import LaunchArguments
 import MediaCore
 import MediaPlayback
 import MediaUI
@@ -7,104 +6,20 @@ import DesignSystem
 import EmoteKit
 import UIKit
 
-/// What stands in a hero header's disc.
-public enum HeroHeaderAvatar {
-    /// A person's avatar (`AvatarView`): the initials, then the face — the
-    /// content's `avatarURL`, monogram and frame. A tap replays an animated
-    /// one.
-    case person
-    /// Any view, filling the disc: a place's flag.
-    case custom(UIView)
-}
-
-/// One view of the header's action row (`HeroHeaderView.setActions`).
-public enum HeroHeaderAction {
-    /// A capsule: the capsules share the width the bubbles leave, and give
-    /// way first when it is short.
-    case capsule(UIView)
-    /// A round bubble, `HeroHeaderView.bubbleSize` across.
-    case bubble(UIView)
-}
-
-/// What a hero header shows — a person's, a place's — as finished text and
-/// addresses. The header owns no data.
-public struct HeroHeaderContent: Equatable, Sendable {
-    /// The display name, a place's name.
-    public var title: String
-    /// Under the title: a person's @handle, a place's region.
-    public var subtitle: String
-    public var isVerified: Bool
-    /// Nil hides the bio's row.
-    public var bio: String?
-    /// The link row's words; nil hides the row.
-    public var websiteText: String?
-    /// Handed to `onWebsiteTapped`.
-    public var websiteURL: URL?
-    /// One figure per counter, in the counters' order; nil (or none) hides
-    /// that counter and leaves its cell empty.
-    public var counterValues: [String?]
-    /// A `.person` avatar's picture, initials and frame; unused by a
-    /// `.custom` one.
-    public var avatarURL: URL?
-    public var avatarMonogram: String
-    public var avatarFrameID: String?
-    /// No picture, no banner: the bannerless layout.
-    public var bannerImageURL: URL?
-    public var bannerVideoURL: URL?
-    /// A banner that may exist and is not known yet (a place whose posts
-    /// are on their way, the owner 2026-10-26): with no `bannerImageURL`,
-    /// the banner's slot shows its skeleton rather than the bannerless
-    /// layout (#1752).
-    public var bannerPending: Bool
-    /// One of the app's glyphs after the title, in the subtitle's ink — a
-    /// channel's megaphone (#2230, #2237, #2415). Nil: none.
-    public var titleSymbol: AppSymbol?
-
-    public init(
-        title: String, subtitle: String, isVerified: Bool = false, titleSymbol: AppSymbol? = nil, bio: String? = nil,
-        websiteText: String? = nil, websiteURL: URL? = nil, counterValues: [String?],
-        avatarURL: URL? = nil, avatarMonogram: String = "", avatarFrameID: String? = nil,
-        bannerImageURL: URL? = nil, bannerVideoURL: URL? = nil, bannerPending: Bool = false
-    ) {
-        self.title = title
-        self.subtitle = subtitle
-        self.isVerified = isVerified
-        self.titleSymbol = titleSymbol
-        self.bio = bio
-        self.websiteText = websiteText
-        self.websiteURL = websiteURL
-        self.counterValues = counterValues
-        self.avatarURL = avatarURL
-        self.avatarMonogram = avatarMonogram
-        self.avatarFrameID = avatarFrameID
-        self.bannerImageURL = bannerImageURL
-        self.bannerVideoURL = bannerVideoURL
-        self.bannerPending = bannerPending
-    }
-
-    /// Counter `index`'s figure — nil past the end.
-    func counterValue(at index: Int) -> String? {
-        counterValues.indices.contains(index) ? counterValues[index] : nil
-    }
-}
-
-/// The hero page's identity block (#1654) — a profile's, a place's — under a
-/// BAND banner — a card across the top of the screen (`HeroBannerView`,
-/// #1208), behind the status bar and the transparent navigation bar, its
-/// foot in the air above the counters — or none at all. (The tall "poster"
-/// banner is gone, the owner 2026-10-15.)
+/// The hero page's identity block (#1654) — a profile's, a place's — over a
+/// full-width picture that melts into the page (`HeroBannerView`, #3210),
+/// behind the status bar and the transparent navigation bar — or over the
+/// page alone, with no picture.
 ///
 /// Identity anatomy:
-/// - the band's picture under the chrome;
+/// - the picture under the chrome;
 /// - then the identity row: the disc left (`HeroHeaderAvatar`: a person's
 ///   avatar, a place's flag), and beside it two halves of the disc's height
-///   — the title (+ verified badge) over the subtitle in the TOP half,
-///   standing on the picture in its ink (`HeroInk`), and the counter row
-///   (`HeroStatView`, as many as the page counts, in equal cells) in the
-///   BOTTOM half. From just above the disc the picture grows progressively
-///   blurred and fades into the page, both barely under the title and whole
-///   at the banner's foot (`HeroBannerFade`), so the counters are on the
-///   page in page ink;
+///   — the title (+ verified badge) over the subtitle in the TOP half, and the
+///   counter row (`HeroStatView`, as many as the page counts, in equal cells)
+///   in the BOTTOM half. The page climbs the picture from above the title and
+///   is whole a little under the disc (`PageFade`), so all of it wears the
+///   page's ink;
 /// - below, full width: bio, website link and the flat action row
 ///   (`setActions`: capsules, then bubbles), closing the header right above
 ///   the content threshold.
@@ -125,24 +40,23 @@ open class HeroHeaderView: UIView {
         /// Dynamic-Type ceiling for the avatar.
         static let avatarMaxSize: CGFloat = 110
         static let badgeSize: CGFloat = 18
-        /// The air between the chrome's bottom edge and the avatar, on a band
-        /// and on a header with no picture.
-        static let bandGap: CGFloat = Spacing.md
-        /// How far below the avatar's midline a band's picture ends: the
-        /// counters' half starts at the midline, their type a few points
-        /// lower, and the page must be whole by then.
-        static let bandFootBelowMidline: CGFloat = 6
-        /// ⚠️ EXPERIMENT (the owner, 2026-10-15): a band is a CARD — inset
-        /// from the screen's sides, held off the screen's top by the same
-        /// margin, behind the status bar, its top corners following the display's and its
-        /// bottom ones the app's card corner — and the content starts lower, so
-        /// more of the picture shows.
-        static let bandCardInset: CGFloat = 12
-        /// A band card's foot: 30 % of the screen's height.
-        static let bandScreenFraction: CGFloat = 0.35
-        /// The air between the bar's foot and a band card's avatar at its
-        /// detent.
-        static let bandAvatarDetentGap: CGFloat = HeroBannerMetrics.bandAvatarDetentGap
+        /// The air between the chrome's bottom edge and the avatar, on a
+        /// header with no picture.
+        static let chromeGap: CGFloat = Spacing.md
+        /// How much of the screen's height the identity line stands at, over a
+        /// picture: enough of it shows above the name.
+        static let identityScreenFraction: CGFloat = 0.35
+        /// How far the identity line stands below the avatar's midline: in the
+        /// air between the handle and the counters.
+        static let identityLineBelowMidline: CGFloat = 6
+        /// The air between the bar's foot and the avatar at its detent — and
+        /// at rest on a collapsed header.
+        static let avatarDetentGap: CGFloat = 40
+
+        /// The avatar's midline at rest over a picture, from the screen's top.
+        static func avatarMidline(onScreenOfHeight height: CGFloat) -> CGFloat {
+            (height * identityScreenFraction).rounded() - identityLineBelowMidline
+        }
         /// The air above the tray, carried by the tray itself so it holds
         /// whether or not a website row sits above it.
         static let trayGap: CGFloat = Spacing.md
@@ -152,7 +66,7 @@ open class HeroHeaderView: UIView {
         /// Content margins of the identity block — wider than the standard
         /// `Spacing.lg` page margin so the header reads airy against the
         /// full-bleed banner.
-        static let horizontalInset: CGFloat = HeroBannerMetrics.identityInset
+        static let horizontalInset: CGFloat = 20
     }
 
     /// The identity block's page margin, published so the selector directly
@@ -189,10 +103,10 @@ open class HeroHeaderView: UIView {
         setBannerVideoPlaying(bannerShouldPlay(hostShowing: hostShowing))
     }
 
-    /// Whether the banner shows on screen at all: in its window, faded in,
-    /// and below the bar.
+    /// Whether the banner shows on screen at all: in its window, below the
+    /// bar.
     public var isBannerOnScreen: Bool {
-        guard !bannerView.isHidden, let window = bannerView.window, bannerView.visibility > 0.05 else { return false }
+        guard !bannerView.isHidden, let window = bannerView.window else { return false }
         let frame = bannerView.convert(bannerView.bounds, to: window)
         return frame.intersects(window.bounds) && frame.maxY > window.safeAreaInsets.top
     }
@@ -222,8 +136,8 @@ open class HeroHeaderView: UIView {
     private let websiteButton = UIButton(configuration: .plain())
     /// Bumped by every configure — see `dissolve`.
     private var configureGeneration = 0
-    /// The counters, in order. The first leads: a band card's foot stands
-    /// in the even air above its figure.
+    /// The counters, in order. The first leads: the identity line stands in
+    /// the even air above its figure (`identityLine`).
     public let counters: [HeroStatView]
     private var leadCounter: HeroStatView { counters[0] }
     /// The action row — see `setActions`.
@@ -239,121 +153,40 @@ open class HeroHeaderView: UIView {
     /// controller with its scroll view's `frameLayoutGuide.topAnchor`; the
     /// header stays scroll-view-agnostic.
     public func anchorBanner(toViewportTop viewportTop: NSLayoutYAxisAnchor) {
-        let pin = bannerView.topAnchor.constraint(lessThanOrEqualTo: viewportTop, constant: bandCardTop)
-        pin.isActive = true
-        viewportPin = pin
+        bannerView.topAnchor.constraint(lessThanOrEqualTo: viewportTop).isActive = true
     }
 
-    /// The banner's pin to the viewport's top — a band card's top margin.
-    private var viewportPin: NSLayoutConstraint?
-    /// The banner's edges, for a band card's margins.
+    /// The banner's top edge, on the header's or held below it (`holdBannerTop`).
     private var bannerTopEdge: NSLayoutConstraint?
-    private var bannerLeadingEdge: NSLayoutConstraint?
-    private var bannerTrailingEdge: NSLayoutConstraint?
-
-    /// A band card's top: the same margin as its sides, from the screen's
-    /// top — behind the status bar, its corners concentric with the
-    /// display's.
-    private var bandCardTop: CGFloat { bannerFormat == .band ? Metrics.bandCardInset : 0 }
 
     /// The page's climb, as last handed down.
     private var travelled: CGFloat = 0
 
-    /// The climb that brings a band card's avatar to rest just under the
-    /// bar, a small gap between them — a scroll detent. Nil off a band.
-    public var bandAvatarDetent: CGFloat? {
-        guard bannerFormat == .band else { return nil }
+    /// The climb that brings the avatar to rest just under the bar, a small
+    /// gap between them — a scroll detent. Nil with no banner.
+    public var avatarDetent: CGFloat? {
+        guard bannerFormat != .none else { return nil }
         let avatarTop = avatarView.convert(avatarView.bounds, to: self).minY
-        return max(0, avatarTop - chromeTopInset - Metrics.bandAvatarDetentGap)
+        return max(0, avatarTop - chromeTopInset - Metrics.avatarDetentGap)
     }
 
-    /// A band card's shadow: a soft, wide glow in the ramp's tone, drawn by
-    /// a view under the banner (which clips its own content).
-    private let bannerShadow = UIView()
-
-    private func applyBannerShadow(tone: UIColor) {
-        bannerShadowTone = tone
-        bannerShadow.layer.shadowColor = tone.cgColor
-        bannerShadow.layer.shadowRadius = 22
-        bannerShadow.layer.shadowOffset = CGSize(width: 0, height: 10)
-        applyBannerShadowPresence(animated: false)
-    }
-
-    /// ⚠️ NO SHADOW UNDER A BANNER WITHOUT ITS PICTURE (the owner,
-    /// 2026-10-27, #1757): a loading banner is a flat grey (no ramp, no
-    /// scrim), and a card's shadow under it read as a finished card before
-    /// anything had arrived. The shadow comes with the picture, in its
-    /// dissolve.
-    private func applyBannerShadowPresence(animated: Bool) {
-        // ⚠️ ITS GROUND TOO. The shadow's view is painted the ramp's tone
-        // (black) to cast its shadow, and the card shows it wherever the
-        // banner is not drawn — a climbed header while loading, before the
-        // banner is: a BLACK card where the loading banner is grey (the
-        // owner's recording, 2026-10-27). Without a picture it wears the
-        // skeleton's grey, the loading banner's own.
-        bannerShadow.backgroundColor = bannerView.hasPicture ? bannerShadowTone : Surface.skeleton
-        let opacity: Float = bannerView.hasPicture ? Self.bannerShadowOpacity : 0
-        let layer = bannerShadow.layer
-        guard layer.shadowOpacity != opacity else { return }
-        if animated, window != nil {
-            let fade = CABasicAnimation(keyPath: "shadowOpacity")
-            fade.fromValue = layer.presentation()?.shadowOpacity ?? layer.shadowOpacity
-            fade.toValue = opacity
-            fade.duration = 0.25
-            layer.add(fade, forKey: "shadowOpacity")
-        }
-        layer.shadowOpacity = opacity
-    }
-
-    static let bannerShadowOpacity: Float = 0.35
-    private var bannerShadowTone: UIColor = HeroBannerView.bandRampTone
-
-    /// ⚠️ EXPERIMENT (the owner, 2026-10-15): A BAND CARD HOLDS ITS TOP
-    /// MARGIN while the page climbs — its foot rides up with the avatar, so
-    /// the card shortens — until the avatar's top reaches the bar's foot;
-    /// from there it climbs away with the page.
-    private func holdBandCardTop() {
+    /// ⚠️ THE BANNER HOLDS THE SCREEN'S TOP while the page climbs (the owner,
+    /// 2026-10-15) — its foot rides up with the avatar, so the picture
+    /// shortens — until the avatar's top reaches the bar's foot; from there it
+    /// climbs away with the page.
+    private func holdBannerTop() {
         let held: CGFloat
-        if bannerFormat == .band {
+        if bannerFormat != .none {
             let avatarTop = avatarView.convert(avatarView.bounds, to: self).minY
-            let holdTravel = max(0, avatarTop - chromeTopInset)
-            held = min(max(0, travelled), holdTravel)
+            held = min(max(0, travelled), max(0, avatarTop - chromeTopInset))
         } else {
             held = 0
         }
-        let top = bandCardTop + held
-        guard bannerTopEdge?.constant != top else { return }
-        bannerTopEdge?.constant = top
+        guard bannerTopEdge?.constant != held else { return }
+        bannerTopEdge?.constant = held
         // Asked for: a constant alone did not lay the header out again off a
         // window, and the scroll's own pass is not this method's to count on.
         setNeedsLayout()
-    }
-
-    /// The band card's margins and corners, or the banner edge to edge.
-    func applyBandCard() {
-        let card = bannerFormat == .band
-        let inset = card ? Metrics.bandCardInset : 0
-        bannerTopEdge?.constant = bandCardTop
-        viewportPin?.constant = bandCardTop
-        holdBandCardTop()
-        bannerLeadingEdge?.constant = inset
-        bannerTrailingEdge?.constant = -inset
-        // The top corners concentric with the display's (the card's top is
-        // the screen's), the bottom ones on the bar's margin line (#2914).
-        let foot = UICornerRadius.fixed(Self.bandFootCornerRadius(forWidth: cornerSlot.width))
-        bannerShadow.isHidden = isBannerSuppressed || !card
-        bannerShadow.cornerConfiguration = card
-            ? .corners(
-                topLeftRadius: .containerConcentric(), topRightRadius: .containerConcentric(),
-                bottomLeftRadius: foot, bottomRightRadius: foot
-            )
-            : .uniformCorners(radius: .fixed(0))
-        bannerView.cornerConfiguration = card
-            ? .corners(
-                topLeftRadius: .containerConcentric(), topRightRadius: .containerConcentric(),
-                bottomLeftRadius: foot, bottomRightRadius: foot
-            )
-            : .uniformCorners(radius: .fixed(0))
     }
 
     /// Height of the status-bar + navigation chrome the banner runs under,
@@ -366,62 +199,56 @@ open class HeroHeaderView: UIView {
             if chromeTopInset != oldValue { layoutRevision += 1 }
             columnTopConstraint?.constant = columnTopConstant
             columnTopFloor?.constant = columnTopConstant
-            // A collapsed band's avatar rides the chrome's foot.
-            bandAvatarLine?.constant = bandAvatarLineConstant
+            // A collapsed header's avatar rides the chrome's foot.
+            avatarLine?.constant = avatarLineConstant
             // The status bar's scrim covers the chrome, and stops there.
             bannerView.topScrimHeight = chromeTopInset > 0 ? chromeTopInset : 160
         }
     }
 
-    /// The banner's shape — see `HeroBannerFormat`. Read off the picture
-    /// as it lands; settable for QA.
-    public private(set) var bannerFormat: HeroBannerFormat = .unresolved
+    /// Whether the header stands over a picture — see `HeroBannerFormat`.
+    public private(set) var bannerFormat: HeroBannerFormat = .fade
 
-    /// Where the identity column starts on a band or with no banner, and
-    /// the highest it may ever start: a band's clearance under the chrome —
-    /// the strip reaches down INTO the avatar rather than the avatar
-    /// climbing up into the strip.
+    /// Where the identity column starts with no banner, and the highest it may
+    /// ever start: a clearance under the chrome.
     private var columnTopConstant: CGFloat {
-        chromeTopInset + Metrics.bandGap
+        chromeTopInset + Metrics.chromeGap
     }
 
-    /// Whether a band card RESTS COLLAPSED (a place's, the owner
-    /// 2026-10-23): at the height a profile's shrinks to as it climbs — its
-    /// avatar just under the bar, a detent's gap between them — rather than
-    /// down to `bandScreenFraction` of the screen.
-    public var bandRestsCollapsed = false {
+    /// Whether the header RESTS COLLAPSED over its picture (a place's, the
+    /// owner 2026-10-23): where a profile's stands once climbed to its notch —
+    /// the avatar just under the bar, a detent's gap between them — rather
+    /// than down the screen (`identityScreenFraction`).
+    public var restsCollapsed = false {
         didSet {
-            guard bandRestsCollapsed != oldValue else { return }
-            bandAvatarLine?.constant = bandAvatarLineConstant
+            guard restsCollapsed != oldValue else { return }
+            avatarLine?.constant = avatarLineConstant
             layoutRevision += 1
             setNeedsLayout()
         }
     }
 
-    /// A band card's avatar midline, so its foot (`bandFootBelowMidline`
-    /// under it) lands at `bandScreenFraction` of the screen — or, resting
-    /// collapsed, so the avatar's top stands a detent's gap under the chrome.
-    private var bandAvatarLine: NSLayoutConstraint?
-    private var bandAvatarLineConstant: CGFloat {
-        if bandRestsCollapsed {
-            return chromeTopInset + Metrics.bandAvatarDetentGap + Metrics.avatarSize / 2
+    /// The avatar's midline over a picture.
+    private var avatarLine: NSLayoutConstraint?
+    private var avatarLineConstant: CGFloat {
+        if restsCollapsed {
+            return chromeTopInset + Metrics.avatarDetentGap + Metrics.avatarSize / 2
         }
-        return (screenHeight * Metrics.bandScreenFraction).rounded() - Metrics.bandFootBelowMidline
+        return Metrics.avatarMidline(onScreenOfHeight: screenHeight)
     }
-    /// The column never starts higher than a band's.
+    /// The column never starts higher than under the chrome.
     private var columnTopFloor: NSLayoutConstraint?
 
     private var screenHeight: CGFloat { window?.screen.bounds.height ?? UIScreen.main.bounds.height }
 
-    public override func didMoveToWindow() {
+    open override func didMoveToWindow() {
         super.didMoveToWindow()
         // The window's text size (`TextSizeCeiling`'s override) reaches the
         // header here first: its name's lines follow at once (#2334), not
         // only on a later trait change.
         applyNameLines()
-        applyBandCard()
-        if let bandAvatarLine, bandAvatarLine.constant != bandAvatarLineConstant {
-            bandAvatarLine.constant = bandAvatarLineConstant
+        if let avatarLine, avatarLine.constant != avatarLineConstant {
+            avatarLine.constant = avatarLineConstant
             layoutRevision += 1
         }
     }
@@ -430,24 +257,18 @@ open class HeroHeaderView: UIView {
     /// banner too when it stands outside the header (`moveBanner`).
     public override var alpha: CGFloat {
         didSet {
-            if bannerView.superview !== self {
-                bannerView.hostAlpha = alpha
-                bannerShadow.alpha = alpha
-            }
+            if bannerView.superview !== self { bannerView.alpha = alpha }
         }
     }
 
-    /// A hidden header takes its banner and the banner's shadow along, as
-    /// `alpha` does (#1406: an unavailable profile is a plain page). They
-    /// live outside the header once moved (`moveBanner`), so hiding the
-    /// header used to leave them — with no picture to show, the card's
-    /// placeholder ramp read as a banner that failed to load. A picture
-    /// landing while hidden (`setBannerFormat`) does not bring them back.
+    /// A hidden header takes its banner along, as `alpha` does (#1406: an
+    /// unavailable profile is a plain page): it lives outside the header once
+    /// moved (`moveBanner`). A picture landing while hidden
+    /// (`setBannerFormat`) does not bring it back.
     public override var isHidden: Bool {
         didSet {
             guard isHidden != oldValue else { return }
             bannerView.isHidden = isBannerSuppressed || bannerFormat == .none
-            bannerShadow.isHidden = isBannerSuppressed || bannerFormat != .band
             if isBannerSuppressed { setBannerVideoPlaying(false) }
             onChromeGroundChange?()
         }
@@ -468,23 +289,19 @@ open class HeroHeaderView: UIView {
     public var onChromeGroundChange: (() -> Void)?
 
     /// Moves the banner OUT of the header, into `container` below `sibling` —
-    /// behind the screen's scrolling content, so that content can pass over
-    /// a poster's lower part. It keeps resting on the header's top (its
-    /// constraints are the header's own, `constrainBanner`), so everything
-    /// read off it — the fade, the ink, the stretch — stays in the header's
-    /// space. Call before `anchorBanner(toViewportTop:)`.
+    /// behind the screen's scrolling content. It keeps resting on the header's
+    /// top (its constraints are the header's own, `constrainBanner`), so the
+    /// fade and the stretch stay in the header's space. Call before `anchorBanner(toViewportTop:)`.
     public func moveBanner(into container: UIView, below sibling: UIView) {
         bannerView.removeFromSuperview()
         container.insertSubview(bannerView, belowSubview: sibling)
         bannerView.restingTopReference = self
-        bannerView.hostAlpha = alpha
+        bannerView.alpha = alpha
         constrainBanner()
     }
 
-    /// Adopts a banner shape: the column's start, whether there is a banner,
-    /// where it ends — a band on the avatar's midline (the name on the
-    /// picture, the counters on the page), a poster at the tray's foot (the
-    /// whole block on the picture) — and whether it fades out on the way up.
+    /// Puts a picture behind the identity block, or takes it away: where the
+    /// column starts, and what the name block stands on.
     public func setBannerFormat(_ format: HeroBannerFormat) {
         guard format != bannerFormat || !hasAppliedBannerFormat else { return }
         hasAppliedBannerFormat = true
@@ -492,27 +309,25 @@ open class HeroHeaderView: UIView {
         bannerFormat = format
         columnTopConstraint?.constant = columnTopConstant
         columnTopFloor?.constant = columnTopConstant
-        // A band's column rides its avatar line; no picture, its floor.
-        columnTopConstraint?.isActive = format != .band
-        bandAvatarLine?.isActive = format == .band
+        // Over a picture the column rides its avatar line; without, its floor.
+        columnTopConstraint?.isActive = format == .none
+        avatarLine?.isActive = format != .none
         cornerSlot.applyRowInsets()
         bannerView.isHidden = isBannerSuppressed || format == .none
-        activateBannerFoot()
-        bannerView.setFormat(format)
-        applyIdentityInk()
+        applyNameBlockRule()
+        holdBannerTop()
+        applyHandleInk()
         setNeedsLayout()
         onChromeGroundChange?()
     }
 
-    /// The scroll, handed down to the banner: the picture lags the content,
-    /// and a poster fades out over exactly the travel that brings the
-    /// avatar's top to where a band would hold it — under the chrome, a gap
-    /// below it — so the two shapes meet at the same picture: none.
+    /// The scroll, handed down to the banner: it holds the screen's top, its
+    /// picture lags the content, and its fade follows.
     public func setTravelled(_ travelled: CGFloat) {
         self.travelled = travelled
-        holdBandCardTop()
+        holdBannerTop()
         bannerView.setTravelled(travelled)
-        applyIdentityInk()
+        placePageFade()
     }
 
     // MARK: - The name's type (#2334)
@@ -546,35 +361,16 @@ open class HeroHeaderView: UIView {
 
     // MARK: - Identity ink
 
-    /// The page's ink, for no picture and a poster scrolled away. On a
-    /// banner the name and the handle wear the picture's ink instead — white
-    /// or black by what the picture is behind them; see `HeroInk`.
+    /// The name wears the page's ink, over a picture or without: the page
+    /// behind it is at least half whole (`PageFade.leastOpacityAtType`).
     public static let pageNameInk = UIColor.label
+    /// The handle's with no picture.
     public static let pageHandleInk = UIColor.secondaryLabel
 
-    /// Which ink each block standing on the picture wears — read off the
-    /// blurred picture behind it (`updateInkTones`): the name and the handle,
-    /// and on a poster the counters and the bio with its link.
-    private struct InkTones: Equatable {
-        var name = HeroInk.defaultTone
-        var counters = HeroInk.defaultTone
-        var body = HeroInk.defaultTone
+    /// Over a picture the handle is at full strength: grey, it would sink.
+    private func applyHandleInk() {
+        handleLabel.textColor = bannerFormat == .none ? Self.pageHandleInk : Self.pageNameInk
     }
-    private var inkTones = InkTones()
-    /// The blocks' frames the tones were last read for, and the bake — a
-    /// re-read only when one of them moves or the picture is re-baked.
-    private var inkTonesReadFor: [CGRect] = []
-
-    /// How much of the name's and the handle's ink is the picture's: 1 on a
-    /// banner at rest, 0 with no picture. A poster fades out as it scrolls up
-    /// (`setTravelled`) — picture ink kept over the page could vanish — so
-    /// the ink follows the banner's visibility back to the page's. A band
-    /// never fades: it scrolls away under the type it carries.
-    private var identityInkOnPicture: CGFloat = 0
-    /// The same for what stands BELOW the name — the counters, the bio and
-    /// the link: on the picture only on a poster, which runs down to the
-    /// tray; on a band they are on the page.
-    private var bodyInkOnPicture: CGFloat = 0
 
     /// One of the counter row's four equal cells (#687): `stat` centred in
     /// it, never wider than it. A hidden stat leaves the cell — and so its
@@ -599,109 +395,20 @@ open class HeroHeaderView: UIView {
         return cell
     }
 
-    /// The chevron wears the name's ink and shadow, wherever it is read.
-    private func matchChevronToName() {
-        titleChevron.tintColor = nameLabel.textColor
-        titleChevron.layer.shadowColor = nameLabel.layer.shadowColor
-        titleChevron.layer.shadowOpacity = nameLabel.layer.shadowOpacity
-        titleChevron.layer.shadowRadius = nameLabel.layer.shadowRadius
-        titleChevron.layer.shadowOffset = nameLabel.layer.shadowOffset
-    }
-
-    private func applyIdentityInk(force: Bool = false) {
-        // No picture yet (a flat grey slot, no ramp): the page's ink.
-        let onPicture = bannerFormat == .none || !bannerView.hasPicture ? 0 : bannerView.visibility
-        if force || onPicture != identityInkOnPicture {
-            identityInkOnPicture = onPicture
-            let tone = inkTones.name
-            nameLabel.textColor = HeroInk.blend(
-                page: Self.pageNameInk, picture: tone.primary, onPicture: onPicture
-            )
-            handleLabel.textColor = HeroInk.blend(
-                page: Self.pageHandleInk, picture: tone.secondary, onPicture: onPicture
-            )
-            for label in [nameLabel, handleLabel] {
-                HeroInk.applyShadow(to: label, tone: tone, onPicture: onPicture)
-            }
-            matchChevronToName()
-        }
-        let bodyOnPicture: CGFloat = 0
-        guard force || bodyOnPicture != bodyInkOnPicture else { return }
-        bodyInkOnPicture = bodyOnPicture
-        for stat in counters {
-            stat.setInk(tone: inkTones.counters, onPicture: bodyOnPicture)
-        }
-        let body = inkTones.body
-        bioLabel.textColor = HeroInk.blend(page: .label, picture: body.primary, onPicture: bodyOnPicture)
-        HeroInk.applyShadow(to: bioLabel, tone: body, onPicture: bodyOnPicture)
-        // The link wears the text links' ink on the page (#1174); on a
-        // picture a hue is the ink sure to sink into it, so it wears the
-        // picture's ink.
-        websiteButton.configuration?.baseForegroundColor = HeroInk.blend(
-            page: Palette.entityInk, picture: body.primary, onPicture: bodyOnPicture
-        )
-    }
-
-    /// Reads the blurred picture behind each block of type and picks its
-    /// ink (`HeroInk.tone`, which keeps a legible ink rather than flip on a
-    /// mid picture). Runs when the levels are baked and when a block moves;
-    /// a change of ink on screen cross-dissolves.
-    private func updateInkTones(force: Bool = false) {
-        guard bannerFormat != .none else { return }
-        HeroBannerCost.measure(.ink) { readInkTones(force: force) }
-    }
-
-    private func readInkTones(force: Bool) {
-        // ⚠️ IN THE HEADER'S SPACE — the banner's at rest, which is what its
-        // ground is read in. Converted to the banner, a pull-down (which
-        // stretches the banner up above the header) moved every block down
-        // its ground by the pull, and each two points of it read the ground
-        // again: up to three reads a frame on a poster, the bulk of the
-        // pull's dropped frames on a device.
-        func frame(of views: [UIView]) -> CGRect {
-            views.filter { !$0.isHidden }
-                .map { $0.convert($0.bounds, to: self) }
-                .reduce(CGRect.null) { $0.union($1) }
-        }
-        let blocks = [
-            frame(of: [nameLabel, handleLabel]),
-            frame(of: [statsRow]),
-            frame(of: [bioLabel, websiteButton])
-        ]
-        let moved = blocks.count != inkTonesReadFor.count
-            || zip(blocks, inkTonesReadFor).contains { abs($0.minY - $1.minY) > 2 || abs($0.height - $1.height) > 2 }
-        guard force || moved else { return }
-        guard let nameGround = bannerView.groundPixels(behind: blocks[0]) else { return }
-        inkTonesReadFor = blocks
-        #if DEBUG
-        debugInkReadCount += 1
-        #endif
-        var tones = inkTones
-        tones.name = HeroInk.tone(forGround: nameGround, current: inkTones.name)
-        #if DEBUG
-        HeroInk.debugTraceGround(nameGround, name: "profile-name", picked: tones.name)
-        #endif
-        guard tones != inkTones else { return }
-        inkTones = tones
-        guard isInVisibleWindow else { return applyIdentityInk(force: true) }
-        UIView.transition(
-            with: self, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]
-        ) {
-            self.applyIdentityInk(force: true)
-        }
-    }
-
-    /// The banner's bottom-right corner, a page kind's to fill (#2914).
+    /// The identity row's trailing end, a page kind's to fill (#2914).
     private(set) lazy var cornerSlot = HeroHeaderCornerSlot(header: self)
     private var hasAppliedBannerFormat = false
-    private var bannerEndsInAvatar: NSLayoutConstraint?
-    private var bandFootAtCounters: NSLayoutConstraint?
-    /// The name block on its half's top — or, on a band card, the handle's
-    /// baseline as far above the banner's foot as the name's baseline is
-    /// above the handle's cap top (the owner, 2026-10-15). Its foot stays in
-    /// its half unless a corner accessory centres it (`HeroHeaderCornerSlot`).
+    /// The line between the identity's two halves, as much air above the
+    /// counters' numbers as under them (the owner, 2026-10-15): what the name
+    /// block and the trailing corner's control stand on over a picture.
+    let identityLine = UILayoutGuide()
+    private var identityLineAtCounters: NSLayoutConstraint?
+    /// The name block on its half's top — or, over a picture, the handle's
+    /// baseline as far above the identity line as the name's baseline is above
+    /// the handle's cap top (the owner, 2026-10-15). Its foot stays in its half
+    /// unless a corner accessory centres it (`HeroHeaderCornerSlot`).
     private var nameBlockTop: NSLayoutConstraint?
-    var bandHandleBaseline: NSLayoutConstraint?
+    var handleBaseline: NSLayoutConstraint?
     var nameBlockFloor: NSLayoutConstraint?
 
     /// The air between the name's baseline and the handle's cap top, as drawn.
@@ -711,73 +418,46 @@ open class HeroHeaderView: UIView {
         return -name.descender + nameBlock.spacing + (handle.ascender - handle.capHeight)
     }
 
-    private var bandHandleBaselineConstant: CGFloat {
+    private var handleBaselineConstant: CGFloat {
         leadCounter.evenAirEdge - nameToHandleAir
     }
 
-    /// Exactly one foot for the banner, by its shape: a band's on the
-    /// avatar's midline, a poster's at 80% of the screen.
-    private func activateBannerFoot() {
-        bannerEndsInAvatar?.isActive = bannerFormat != .band
-        bandFootAtCounters?.isActive = bannerFormat == .band
-        if bandHandleBaseline == nil {
+    /// Where the name block stands: on its half's top with no picture, on the
+    /// identity line over one.
+    private func applyNameBlockRule() {
+        if handleBaseline == nil {
             let baseline = handleLabel.lastBaselineAnchor.constraint(
-                equalTo: leadCounter.topAnchor, constant: bandHandleBaselineConstant
+                equalTo: leadCounter.topAnchor, constant: handleBaselineConstant
             )
             baseline.priority = .init(999)
-            bandHandleBaseline = baseline
+            handleBaseline = baseline
         }
-        nameBlockTop?.isActive = bannerFormat != .band
+        nameBlockTop?.isActive = bannerFormat == .none
         cornerSlot.applyBannerFormat()
-        applyBandCard()
     }
 
     /// The banner's place, from the header's own anchors wherever the banner
     /// stands: its top resting on the header's (soft — a pull-down's
-    /// `anchorBanner` stretches it above), edge to edge, and its foot by
-    /// its shape. Built again after a move: a view leaving its superview
-    /// takes its constraints with it.
+    /// `anchorBanner` stretches it above), edge to edge, and its foot past the
+    /// avatar's, for the fade's end to have room. Built again after a move: a
+    /// view leaving its superview takes its constraints with it.
     private func constrainBanner() {
         let bannerTop = bannerView.topAnchor.constraint(equalTo: topAnchor)
         bannerTop.priority = .defaultHigh
         bannerView.translatesAutoresizingMaskIntoConstraints = false
-        let leading = bannerView.leadingAnchor.constraint(equalTo: leadingAnchor)
-        let trailing = bannerView.trailingAnchor.constraint(equalTo: trailingAnchor)
         bannerTopEdge = bannerTop
-        bannerLeadingEdge = leading
-        bannerTrailingEdge = trailing
-        NSLayoutConstraint.activate([bannerTop, leading, trailing])
-        // The shadow rides under the banner, wherever it stands, on its edges.
-        bannerShadow.removeFromSuperview()
-        bannerShadow.isUserInteractionEnabled = false
-        bannerShadow.translatesAutoresizingMaskIntoConstraints = false
-        bannerView.superview?.insertSubview(bannerShadow, belowSubview: bannerView)
         NSLayoutConstraint.activate([
-            bannerShadow.topAnchor.constraint(equalTo: bannerView.topAnchor),
-            bannerShadow.bottomAnchor.constraint(equalTo: bannerView.bottomAnchor),
-            bannerShadow.leadingAnchor.constraint(equalTo: bannerView.leadingAnchor),
-            bannerShadow.trailingAnchor.constraint(equalTo: bannerView.trailingAnchor),
+            bannerTop,
+            bannerView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bannerView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bannerView.bottomAnchor.constraint(
+                equalTo: avatarView.bottomAnchor, constant: HeroBannerFormat.footBelowAvatar
+            ),
         ])
-        bannerView.onRampToneChange = { [weak self] tone in self?.applyBannerShadow(tone: tone) }
-        // ⚠️ A BAND ENDS ON THE AVATAR'S MIDLINE — the line between the
-        // name's half and the counters' half, so the name stands on the strip
-        // and the counters on the page. The banner's own edge sits a few
-        // points lower (`bandFootBelowMidline`), in the air above the
-        // counters, where `HeroBannerFade`'s ramp is all but the page.
-        bannerEndsInAvatar = bannerView.bottomAnchor.constraint(
-            equalTo: avatarView.centerYAnchor, constant: Metrics.bandFootBelowMidline
-        )
-        // A band card's foot: as much air above the counters' numbers as
-        // under them (the owner, 2026-10-15).
-        bandFootAtCounters = bannerView.bottomAnchor.constraint(
-            equalTo: leadCounter.topAnchor, constant: leadCounter.evenAirEdge
-        )
-        cornerSlot.bindToBanner()
-        activateBannerFoot()
+        holdBannerTop()
     }
     let topRow = UIStackView()
-    /// The identity block — avatar row to tray — whose height sets a
-    /// poster's stage (`posterClearance`).
+    /// The identity block — avatar row to tray.
     private(set) var identityBlock: UIStackView?
     let statsRow = UIStackView()
     /// The name and the handle, in the identity row's top half.
@@ -786,16 +466,10 @@ open class HeroHeaderView: UIView {
     private let identityColumn = UIStackView()
 
     #if DEBUG
-    /// How many times the ground under the type was read.
-    public private(set) var debugInkReadCount = 0
-    public var debugBlurComposeCount: Int { bannerView.debugBlurComposeCount }
-    public var debugBlurBakeCount: Int { bannerView.debugBlurBakeCount }
     /// The banner's loop surface, to ask the pool about it (#1399).
     public var debugBannerVideoView: VideoRenderView { bannerView.debugVideoView }
-    /// Where the banner's sharp picture and its ramp are drawn, in the
-    /// header's space.
+    /// Where the banner's picture is drawn, in the header's space.
     public var debugBannerPictureCover: CGRect { bannerView.convert(bannerView.debugPictureCover, to: self) }
-    public var debugBannerRampFrame: CGRect { bannerView.convert(bannerView.debugRampFrame, to: self) }
     public var debugBannerFrame: CGRect { bannerView.convert(bannerView.bounds, to: self) }
     public var debugAvatarFrame: CGRect { avatarView.convert(avatarView.bounds, to: self) }
     public var debugTrayFrame: CGRect { actionRowForDebug?.convert(actionRowForDebug!.bounds, to: self) ?? .zero }
@@ -814,37 +488,20 @@ open class HeroHeaderView: UIView {
         identityColumn.arrangedSubviews[1].convert(identityColumn.arrangedSubviews[1].bounds, to: self)
     }
     public var debugBannerIsHidden: Bool { bannerView.isHidden }
-    /// The band card's shadow opacity (none without the banner's picture).
-    public var debugBannerShadowOpacity: Float { bannerShadow.layer.shadowOpacity }
-    public var debugBannerShadowGround: UIColor? { bannerShadow.backgroundColor }
-    public var debugBannerShowsBlur: Bool { bannerView.debugShowsBlur }
-    public var debugBannerRampTone: UIColor { bannerView.debugRampTone }
-    public var debugBannerShowsRamp: Bool { bannerView.debugShowsRamp }
+    /// The page's fade over the banner, in the header's coordinates (#3210).
+    public var debugBannerPageFade: PageFade.Span? { bannerFormat == .none ? nil : bannerView.debugPageFade }
     /// The action row's views, leading to trailing.
     public var debugTrayViews: [UIView] { actionRow.arrangedSubviews }
-    /// The banner's fade, in the HEADER's coordinates — the banner's at
-    /// rest, which is what it is given in.
-    public var debugBannerFade: HeroBannerFade.Geometry? { bannerView.debugFade }
-    /// The blur levels showing, in the header's coordinates.
-    public var debugBannerBlurLevels: [(start: CGFloat, full: CGFloat)] { bannerView.debugBlurLevels }
-    public var debugBannerRampLocations: [CGFloat] { bannerView.debugRampLocations }
-    public var debugBannerRampAlphas: [CGFloat] { bannerView.debugRampAlphas }
-    /// How much of the banner shows — its veil's complement (a poster's
-    /// fade is a page-toned veil, not the view's alpha).
-    public var debugBannerAlpha: CGFloat { bannerView.visibility }
     public var debugBannerPictureShift: CGFloat { bannerView.debugPictureShift }
     public var debugBannerHasPicture: Bool { bannerView.debugHasPicture }
-    public var debugBlurBakeMilliseconds: Double { bannerView.debugLastBlurBakeMilliseconds }
-    public var debugBlurBakeBytes: Int { bannerView.debugLastBlurBakeBytes }
     public var debugNameInk: UIColor { nameLabel.textColor }
     /// Puts `ink` on the name, wrong or not — for a test that proves the
     /// contrast instrument still sees a failure.
     public func debugForceNameInk(_ ink: UIColor) { nameLabel.textColor = ink }
     public var debugHandleInk: UIColor { handleLabel.textColor }
-    public var debugNameShadowOpacity: Float { nameLabel.layer.shadowOpacity }
-    /// The ink each block on the picture wears: name + handle, counters, bio.
-    public var debugInkTones: (name: HeroInk.Tone, counters: HeroInk.Tone, body: HeroInk.Tone) {
-        (inkTones.name, inkTones.counters, inkTones.body)
+    /// Whether any of the identity's type casts a shadow: page ink has none.
+    public var debugTypeCastsShadow: Bool {
+        ([nameLabel, handleLabel, bioLabel] + counters.flatMap(\.debugLabels)).contains { $0.layer.shadowOpacity > 0 }
     }
     public var debugNameFrame: CGRect { nameLabel.convert(nameLabel.bounds, to: self) }
     public var debugHandleFrame: CGRect { handleLabel.convert(handleLabel.bounds, to: self) }
@@ -861,8 +518,7 @@ open class HeroHeaderView: UIView {
     }
 
     /// The same for what stands below the name — the first counter's value
-    /// and caption, and the bio — labelled, for the audit: on a poster they
-    /// stand on the picture too.
+    /// and caption, and the bio — labelled, for the audit.
     public func debugBodyContrast() -> [(String, HeroInkContrast)]? {
         let labels = leadCounter.debugLabels + (bioLabel.isHidden ? [] : [bioLabel])
         guard let measured = HeroInk.debugContrast(of: labels, in: self, over: HeroPageGround.color) else { return nil }
@@ -1002,8 +658,7 @@ open class HeroHeaderView: UIView {
 
     /// Whether both pictures — the avatar and the banner — have stopped
     /// changing: drawn, absent, or failed. What a push waits for so the
-    /// header it shows is the one that stays (no initials that become a face,
-    /// no banner shape decided after the slide).
+    /// header it shows is the one that stays (no initials that become a face).
     public var arePicturesSettled: Bool { (avatar?.isSettled ?? true) && bannerView.isPictureSettled }
     /// Fires when either picture settles after a fetch.
     public var onPicturesSettled: (() -> Void)?
@@ -1032,25 +687,9 @@ open class HeroHeaderView: UIView {
         traitOverrides.avatarMotionScreen = .profileHeader
         configureSubviews()
         installFootHairline()
-        // The picture decides the shape, whenever it lands.
-        bannerView.onImageResolved = { [weak self] image in
-            self?.setBannerFormat(.resolved(forImageSize: image.size))
-        }
         bannerView.onPictureSettled = { [weak self] in self?.onPicturesSettled?() }
-        bannerView.onPicturePresenceChange = { [weak self] in
-            self?.applyIdentityInk()
-            self?.applyBannerShadowPresence(animated: true)
-            self?.onChromeGroundChange?()
-        }
-        // The blurred picture decides the type's ink — read it again the
-        // moment it changes. Off the bake's own dissolve (it lands inside
-        // one) when on screen, so the ink's change is its own.
-        bannerView.onLevelsChanged = { [weak self] in
-            guard let self else { return }
-            guard isInVisibleWindow else { return updateInkTones(force: true) }
-            DispatchQueue.main.async { [weak self] in self?.updateInkTones(force: true) }
-        }
-        setBannerFormat(.unresolved)
+        bannerView.onPicturePresenceChange = { [weak self] in self?.onChromeGroundChange?() }
+        setBannerFormat(.fade)
     }
 
     @available(*, unavailable)
@@ -1133,14 +772,9 @@ open class HeroHeaderView: UIView {
         bioLabel.isHidden = bio == nil
     }
 
-    /// No picture, no banner — and a picture arriving on a header that had
-    /// none takes the unresolved shape until it has said which it is.
+    /// No picture, no banner — unless one may still come.
     private func applyBannerPresence(_ url: URL?, pending: Bool = false) {
-        if url == nil, !pending {
-            setBannerFormat(.none)
-        } else if bannerFormat == .none {
-            setBannerFormat(.unresolved)
-        }
+        setBannerFormat(url == nil && !pending ? .none : .fade)
     }
 
     /// The banner's presence, picture and loop — or its skeleton while a
@@ -1610,8 +1244,8 @@ open class HeroHeaderView: UIView {
             guard let self, side > 0 else { return }
             // The disc (initials and face) follows the frame's side.
             self.avatar?.setDiameter(side)
-            // The disc's frame is final here — see `placeBannerFade`.
-            self.placeBannerFade()
+            // The disc's frame is final here — see `placePageFade`.
+            self.placePageFade()
         }
 
         // The counter row (#687, the owner's call 2026-10-08): the identity
@@ -1637,7 +1271,6 @@ open class HeroHeaderView: UIView {
         // @handle ON ITS OWN LINE under it, subheadline bio below.
         nameLabel.font = Self.nameFont
         nameLabel.adjustsFontForContentSizeCategory = true
-        // Page ink until a banner says otherwise — see `applyIdentityInk`.
         nameLabel.textColor = Self.pageNameInk
         // One line at the usual sizes, shrinking a little before its "…";
         // two from the app's largest (#482) — `applyNameLines`.
@@ -1653,7 +1286,6 @@ open class HeroHeaderView: UIView {
 
         handleLabel.font = .appFont(forTextStyle: .subheadline)
         handleLabel.adjustsFontForContentSizeCategory = true
-        handleLabel.textColor = Self.pageHandleInk
         handleLabel.numberOfLines = 1
         // The two lines decide how tall the identity row's halves must be at
         // a large Dynamic Type size; the avatar's side must not squash them
@@ -1675,14 +1307,13 @@ open class HeroHeaderView: UIView {
         titleChevron.setContentCompressionResistancePriority(.required, for: .horizontal)
         titleChevron.isHidden = true
         titleChevron.isAccessibilityElement = false
-        matchChevronToName()
+        titleChevron.tintColor = Self.pageNameInk
 
         bioLabel.font = .appFont(forTextStyle: .subheadline)
         bioLabel.adjustsFontForContentSizeCategory = true
         bioLabel.textColor = .label
         bioLabel.numberOfLines = 0
-        // Over the banner the bio's ink is `HeroInk`'s: its tokens keep it,
-        // in semibold (#524).
+        // Its tokens keep the bio's ink, in semibold (#524).
         bioLabel.textEntityStyle = .emphasis
         bioLabel.opensTextEntities = true
 
@@ -1719,17 +1350,12 @@ open class HeroHeaderView: UIView {
         actionRow.spacing = Spacing.sm
 
         // Beside the avatar, two halves of its height: name over @handle in
-        // the top one, on the picture; the counters in the bottom one, on
-        // the page. `fillEqually` keeps the halves equal when a large
-        // Dynamic Type size grows one of them.
+        // the top one, the counters in the bottom one. `fillEqually` keeps the
+        // halves equal when a large Dynamic Type size grows one of them.
         //
-        // ⚠️ PUSHED APART, not centred: the name to the top of its half (level
+        // PUSHED APART, not centred: the name to the top of its half (level
         // with the disc's top), the counters to the foot of theirs (level with
-        // its foot). The page's ramp is centred on the seam between them, and
-        // centred content left it ~4pt between the handle's foot and the
-        // counters' top — the ramp then whitened the handle's last rows and
-        // left the counters' values on a mostly-picture ground. Pushed apart,
-        // the seam has ~8pt of air for the ramp to cross.
+        // its foot).
         nameBlock.addArrangedSubview(nameRow)
         nameBlock.addArrangedSubview(handleLabel)
         nameBlock.axis = .vertical
@@ -1822,9 +1448,9 @@ open class HeroHeaderView: UIView {
         columnTopConstraint = columnTop
         let floor = column.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: columnTopConstant)
         columnTopFloor = floor
-        let bandLine = avatarView.centerYAnchor.constraint(equalTo: topAnchor, constant: bandAvatarLineConstant)
-        bandLine.priority = .init(999)
-        bandAvatarLine = bandLine
+        let midline = avatarView.centerYAnchor.constraint(equalTo: topAnchor, constant: avatarLineConstant)
+        midline.priority = .init(999)
+        avatarLine = midline
         let bottom = column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: columnBottomGap)
         columnBottom = bottom
         column.constrain(in: self) { parent in
@@ -1846,9 +1472,17 @@ open class HeroHeaderView: UIView {
         avatarSide.priority = .defaultHigh
         let columnSpansAvatar = identityColumn.heightAnchor.constraint(equalTo: avatarView.heightAnchor)
         columnSpansAvatar.priority = UILayoutPriority(999)
-        // Where the banner ENDS is the shape's — see `constrainBanner`.
+        addLayoutGuide(identityLine)
+        let line = identityLine.bottomAnchor.constraint(
+            equalTo: leadCounter.topAnchor, constant: leadCounter.evenAirEdge
+        )
+        identityLineAtCounters = line
         constrainBanner()
+        applyNameBlockRule()
         NSLayoutConstraint.activate([
+            line, identityLine.heightAnchor.constraint(equalToConstant: 0),
+            identityLine.leadingAnchor.constraint(equalTo: leadingAnchor),
+            identityLine.trailingAnchor.constraint(equalTo: trailingAnchor),
             avatarView.widthAnchor.constraint(equalTo: avatarView.heightAnchor),
             avatarSide,
             avatarView.heightAnchor.constraint(lessThanOrEqualToConstant: Metrics.avatarMaxSize),
@@ -1860,11 +1494,11 @@ open class HeroHeaderView: UIView {
     public override func layoutSubviews() {
         cornerSlot.applyWidth(bounds.width)
         // The fonts scale with the text size: the even air follows them.
-        if let foot = bandFootAtCounters, foot.constant != leadCounter.evenAirEdge {
-            foot.constant = leadCounter.evenAirEdge
+        if let line = identityLineAtCounters, line.constant != leadCounter.evenAirEdge {
+            line.constant = leadCounter.evenAirEdge
         }
-        if let baseline = bandHandleBaseline, baseline.constant != bandHandleBaselineConstant {
-            baseline.constant = bandHandleBaselineConstant
+        if let baseline = handleBaseline, baseline.constant != handleBaselineConstant {
+            baseline.constant = handleBaselineConstant
         }
         super.layoutSubviews()
         // The nested stacks settle AFTER this pass — the note on
@@ -1872,66 +1506,28 @@ open class HeroHeaderView: UIView {
         // frames are read: the fade is placed against where the name and the
         // avatar actually are, not where they were a pass ago.
         topRow.superview?.layoutIfNeeded()
-        placeBannerFade()
+        placePageFade()
         layoutFootHairline()
     }
 
-    /// Hands the banner its run-out from where the avatar actually stands.
+    /// Hands the banner its fade (#3210): from where the name actually stands —
+    /// never a height of the screen — down to the picture's foot, its start
+    /// following the climb. A few subtractions a frame of a scroll.
     ///
     /// ⚠️ ALSO CALLED WHEN THE AVATAR IS SIZED (`onSideLengthChange`). On a
-    /// fresh push the header's first — and, until a scroll, ONLY — pass saw
-    /// the disc still at zero size even after settling the stacks above:
-    /// the guard below returned, the banner never got a fade, and its baked
-    /// blur levels stayed hidden until a scroll moved the header and ran a
-    /// second pass (user, on device, 30 September 2026: "the blur doesn't
-    /// appear until you scroll"; `-hero-blur-trace` showed `avatar=(20, 316,
-    /// 0, 0)` then `fade=nil … shown=0/6`). The disc's own layout is the
-    /// moment its frame is final, so it places the fade too.
-    private func placeBannerFade() {
+    /// fresh push the header's first — and, until a scroll, ONLY — pass sees
+    /// the disc still at zero size, even after settling the stacks above; the
+    /// disc's own layout is the moment its frame is final.
+    private func placePageFade() {
         guard bannerFormat != .none else { return }
-        // In the header's space, which is the banner's AT REST: its top
-        // rests on the header's, and a pull-down that stretches it above
-        // must not move the fade (see `HeroBannerPictureView`).
         let avatar = avatarView.convert(avatarView.bounds, to: self)
-        // In the header's space wherever the banner stands (`moveBanner`).
-        let foot = bannerView.convert(bannerView.bounds, to: self).maxY
-        #if DEBUG
-        if LaunchArgument.heroBlurTrace.isPassed() {
-            print("HERO-BLUR header fade format=\(bannerFormat) avatar=\(avatar) foot=\(foot)")
-        }
-        #endif
-        guard avatar.height > 0, foot > avatar.minY else { return }
-        // One container for both shapes: from just above the avatar to the
-        // banner's foot — the avatar's midline on a band, the tray's foot on
-        // a poster — the blur and the page's tone climbing it together.
-        var fade = HeroBannerFade.geometry(identityTop: avatar.minY, foot: foot)
-        if bannerFormat == .band {
-            // ⚠️ A BAND NO LONGER BLURS, AND ITS RAMP IS BLACK (user, 5
-            // October 2026) — so it is SHOULDERED, as a poster's: with no
-            // blur to calm the strip, only the ramp closes the picture's
-            // spread under the name and the handle, and over half of it
-            // (`shoulderAlpha`) the ground is always on one side of the inks'
-            // crossover — white type over any picture. (Unshouldered, the
-            // black arrived only under the handle's foot: a white strip took
-            // a dark ink there, then the black came up under it — 1.1:1.)
-            // The name rides its handle on a band card (even air above the
-            // foot), and can stand above the avatar's top: the ramp starts
-            // from whichever is higher, so the type never stands above it.
-            let name = nameBlock.convert(nameBlock.bounds, to: self)
-            let top = name.height > 0 ? min(avatar.minY, name.minY) : avatar.minY
-            fade = HeroBannerFade.shoulderedGeometry(identityTop: top, foot: foot)
-            // Whole by the handle's foot, as when the band ended there: the
-            // card's foot now stands lower (even air over the counters), and
-            // a ramp stretched to it was too thin under the name for AA.
-            let handleFoot = handleLabel.convert(handleLabel.bounds, to: self).maxY
-            if handleFoot > fade.rampStart, handleFoot < fade.rampEnd {
-                fade.rampEnd = handleFoot
-            }
-        }
-        bannerView.setFade(fade)
-        updateInkTones()
+        guard avatar.height > 0 else { return }
+        bannerView.setPageFade(PageFade.span(
+            typeTop: nameLabel.convert(nameLabel.bounds, to: self).minY,
+            foot: avatar.maxY + HeroBannerFormat.footBelowAvatar,
+            climbed: travelled
+        ))
     }
-
 }
 
 /// An image view that stays a circle whatever side length layout resolves for

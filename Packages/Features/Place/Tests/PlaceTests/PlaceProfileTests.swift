@@ -14,7 +14,7 @@ import UIKit
 @testable import Place
 
 /// The PLACE PROFILE: a hero page (#1656) — the profile's header with the
-/// place's flag in its disc and its Likes, a band card wearing the top media
+/// place's flag in its disc and its Likes, a banner wearing the top media
 /// post or none, Popular over Recent, and the place's tray.
 @MainActor
 struct PlaceProfileTests {
@@ -96,7 +96,7 @@ struct PlaceProfileTests {
     }
 
     /// While the posts load, the banner's slot holds its skeleton (the
-    /// owner, 2026-10-26, #1752): a band, not the bannerless layout.
+    /// owner, 2026-10-26, #1752), not the bannerless layout.
     @Test func whileThePostsLoadTheBannerShowsItsSkeleton() {
         let profile = makeProfile(posts: [post("photo", kind: .photo, reactions: 10, thumbnail: "https://paris.example/p.jpg")])
         laidOut(profile)
@@ -123,8 +123,9 @@ struct PlaceProfileTests {
                 "the identity is not under the bar: \(profile.debugIdentityFrame)")
     }
 
-    /// A media top post is the banner: a profile's band card wearing its cover.
-    @Test func aMediaTopPostIsTheBandCard() async {
+    /// A media top post is the banner: its cover, melting into the page as a
+    /// profile's does (#3210).
+    @Test func aMediaTopPostIsTheBanner() async throws {
         let profile = makeProfile(posts: [
             post("photo", kind: .photo, reactions: 900, thumbnail: "https://paris.example/top.jpg"),
             post("words", kind: .text, reactions: 10),
@@ -134,17 +135,21 @@ struct PlaceProfileTests {
         laidOut(profile)
         #expect(profile.showsBanner)
         #expect(profile.debugHeaderContent.bannerImageURL == URL(string: "https://paris.example/top.jpg"))
-        #expect(profile.debugHeader.bannerFormat == .band)
+        #expect(profile.debugHeader.bannerFormat == .fade)
         #expect(!profile.debugHeader.debugBannerIsHidden)
+        let banner = profile.debugHeader.debugBannerFrame
+        #expect(banner.minX == 0 && banner.width == profile.debugHeader.bounds.width, "not edge to edge: \(banner)")
+        let fade = try #require(profile.debugHeader.debugBannerPageFade)
+        #expect(fade.opacity(at: profile.debugHeader.debugNameFrame.minY) >= PageFade.leastOpacityAtType - 0.001)
         // Resting collapsed (the owner, 2026-10-23): the flag just under the
-        // bar, the card at the height a profile's shrinks to.
-        #expect(profile.debugHeader.bandRestsCollapsed)
+        // bar, where a profile's avatar stands at its notch.
+        #expect(profile.debugHeader.restsCollapsed)
     }
 
     /// On the profile's column, as the profile's own identity row: the flag at
     /// the column's leading edge, the name beside it over the counters — on
     /// a bannerless page, once its posts have said there is no banner
-    /// (before, the banner's skeleton holds a band card, #1752).
+    /// (before, the banner's skeleton holds its place, #1752).
     @Test func theIdentityIsLaidOnTheProfilesColumn() async {
         let profile = makeProfile()
         laidOut(profile)

@@ -4,13 +4,11 @@ import Testing
 import UIKit
 @testable import HeroPage
 
-/// The header's edges on a band card (#2914, the owner 2026-12-13, variant
+/// The header's edges over a picture (#2914, the owner 2026-12-13, variant
 /// C): the bar's margin line carries the avatar's leading edge and the
-/// trailing corner's round control, which stands CONCENTRIC with the
-/// banner's bottom-right corner — its inset from the right and bottom edges
-/// is the corner's radius less its own, the corner's radius following the
-/// margin. The name and the @handle are centred on it and kept clear of it,
-/// read by VoiceOver right after them. An empty corner changes nothing.
+/// trailing corner's round control, which stands a margin's worth above the
+/// identity line. The name and the @handle are centred on it and kept clear
+/// of it, read by VoiceOver right after them. An empty corner changes nothing.
 /// 440 pt: the owner's iPhone 17 Pro Max; 402 pt: an iPhone 17 Pro.
 @MainActor
 struct HeroHeaderCornerSlotTests {
@@ -55,46 +53,40 @@ struct HeroHeaderCornerSlotTests {
         view.convert(view.bounds, to: header)
     }
 
-    /// The corner's radius follows the bar's margin — the card's inset from
-    /// the margin line plus a bar bubble's radius: 30 on the 440 pt phone,
-    /// 26 on the 402 pt one — and the inset is that radius less the
-    /// accessory's, so a 44 pt bubble's right edge lands on the margin line.
+    /// How high the control stands follows the bar's margin: 8 pt over the
+    /// identity line for a 44 pt bubble on the 440 pt phone, 4 on the 402 pt
+    /// one, and a smaller control keeps the bubble's centre.
     @Test(arguments: widths)
     func theCornerFollowsTheBarsMargin(width: CGFloat) {
         let margin = BarSelectorBudget.margin(forBarWidth: width)
         #expect(HeroHeaderView.marginLine(forWidth: width) == margin)
-        let radius = HeroHeaderView.bandFootCornerRadius(forWidth: width)
-        #expect(radius == margin - HeroHeaderView.Metrics.bandCardInset + HeroTray.bubbleSize / 2)
-        #expect(radius == (width >= 414 ? 30 : 26), "the owner's numbers: \(radius) at \(width)")
-        let inset = HeroHeaderView.concentricCornerInset(side: Self.side, width: width)
-        #expect(inset == radius - Self.side / 2)
-        #expect(HeroHeaderView.Metrics.bandCardInset + inset == margin, "a bubble's right edge is off the line")
-        #expect(HeroHeaderView.concentricCornerInset(side: 30, width: width) == radius - 15)
-        // Rounder than the corner: on the edges, never outside them.
-        #expect(HeroHeaderView.concentricCornerInset(side: 200, width: width) == 0)
+        let inset = HeroHeaderView.cornerInset(side: Self.side, width: width)
+        #expect(inset == (width >= 414 ? 8 : 4), "the owner's numbers: \(inset) at \(width)")
+        #expect(HeroHeaderView.cornerInset(side: 30, width: width) == inset + 7)
+        // Larger than its room: on the line, never under it.
+        #expect(HeroHeaderView.cornerInset(side: 200, width: width) == 0)
     }
 
-    /// On a band card the accessory's right edge is on the bar's margin line,
-    /// concentric with the banner's bottom-right corner; the avatar's left
-    /// edge is on the same line; the name block follows the avatar and is
-    /// centred on the accessory.
+    /// Over a picture the accessory's right edge is on the bar's margin line
+    /// and its foot over the identity line; the avatar's left edge is on the
+    /// same margin; the name block follows the avatar and is centred on the
+    /// accessory.
     @Test(arguments: widths)
-    func onABandItIsConcentricWithTheBannersCorner(width: CGFloat) throws {
+    func overAPictureItStandsOnTheMarginAndTheIdentityLine(width: CGFloat) throws {
         let header = makeHeader()
         let corner = UIButton()
         header.setTrailingCornerAccessory(corner, side: Self.side)
         let window = host(header, width: width)
         defer { window.isHidden = true }
-        try #require(header.bannerFormat == .band)
+        try #require(header.bannerFormat == .fade)
 
         let margin = BarSelectorBudget.margin(forBarWidth: width)
-        let banner = header.debugBannerFrame
+        let line = header.identityLine.layoutFrame.maxY
         let accessory = frame(of: corner, in: header)
-        let inset = HeroHeaderView.concentricCornerInset(side: Self.side, width: width)
+        let inset = HeroHeaderView.cornerInset(side: Self.side, width: width)
         #expect(abs(accessory.width - Self.side) < 0.5 && abs(accessory.height - Self.side) < 0.5, "\(accessory)")
         #expect(abs(accessory.maxX - (width - margin)) < 0.5, "off the bar's margin: \(accessory) at \(width)")
-        #expect(abs(accessory.maxX - (banner.maxX - inset)) < 0.5, "right: \(accessory) in \(banner)")
-        #expect(abs(accessory.maxY - (banner.maxY - inset)) < 0.5, "bottom: \(accessory) in \(banner)")
+        #expect(abs(accessory.maxY - (line - inset)) < 0.5, "\(accessory) over the line at \(line)")
         let avatar = header.debugAvatarFrame
         #expect(abs(avatar.minX - margin) < 0.5, "the avatar is off the margin line: \(avatar) at \(width)")
         let names = frame(of: header.nameBlock, in: header)
@@ -118,8 +110,8 @@ struct HeroHeaderCornerSlotTests {
         #expect(header.debugHandleFrame.maxX <= accessory.minX + 0.5)
     }
 
-    /// With no picture the accessory stands where the card's corner would,
-    /// level with the name block, which keeps its place.
+    /// With no picture the accessory stands on the margin line, level with
+    /// the name block, which keeps its place.
     @Test func withNoPictureItStandsLevelWithTheName() throws {
         let bare = makeHeader(banner: nil)
         let bareWindow = host(bare)
@@ -173,10 +165,11 @@ struct HeroHeaderCornerSlotTests {
         #expect(counters == name + 2)
     }
 
-    /// On the hero page the accessory rides the banner: it holds the corner
-    /// at rest, scrolled and pulled down (the picture stretching above), and
-    /// takes the tap through the header's pass-through host.
-    @Test func itHoldsTheCornerAsThePageScrollsAndStretches() throws {
+    /// On the hero page the accessory rides the header: it keeps its place on
+    /// the banner's foot at rest, scrolled and pulled down (the picture
+    /// stretching above), and takes the tap through the header's pass-through
+    /// host.
+    @Test func itHoldsItsPlaceAsThePageScrollsAndStretches() throws {
         let header = makeHeader()
         let corner = UIButton()
         header.setTrailingCornerAccessory(corner, side: Self.side)
@@ -195,15 +188,20 @@ struct HeroHeaderCornerSlotTests {
             window.layoutIfNeeded()
         }
         let onPage = try #require(page.onVerticalScroll)
-        let inset = HeroHeaderView.concentricCornerInset(side: Self.side, width: screen.view.bounds.width)
+        let width = screen.view.bounds.width
+        let margin = BarSelectorBudget.margin(forBarWidth: width)
+        var aboveFoot: CGFloat?
         let restingHeight = screen.heroHeader.bannerView.bounds.height
         for travelled: CGFloat in [0, 60, -80] {
             onPage(travelled)
             screen.view.layoutIfNeeded()
             let banner = screen.heroHeader.bannerView.convert(screen.heroHeader.bannerView.bounds, to: screen.view)
             let accessory = corner.convert(corner.bounds, to: screen.view)
-            #expect(abs(accessory.maxX - (banner.maxX - inset)) < 0.5, "\(travelled): \(accessory) in \(banner)")
-            #expect(abs(accessory.maxY - (banner.maxY - inset)) < 0.5, "\(travelled): \(accessory) in \(banner)")
+            #expect(banner.minX == 0 && banner.width == width, "\(travelled): \(banner)")
+            #expect(abs(accessory.maxX - (width - margin)) < 0.5, "\(travelled): \(accessory)")
+            let above = banner.maxY - accessory.maxY
+            #expect(abs(above - (aboveFoot ?? above)) < 0.5, "\(travelled): \(accessory) in \(banner)")
+            aboveFoot = above
             let centre = CGPoint(x: accessory.midX, y: accessory.midY)
             let tapped = screen.headerHost.hitTest(screen.headerHost.convert(centre, from: screen.view), with: nil)
             #expect(tapped === corner, "\(travelled): the tap misses the accessory")

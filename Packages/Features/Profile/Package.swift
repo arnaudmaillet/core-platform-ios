@@ -103,7 +103,7 @@ let package = Package(
                 "CoreStorage",
                 "CacheKit",
                 "LocalStore",
-                // The identity-ink suite reads `HeroInk`'s constants directly.
+                // The banner suites read `PageFade`'s constants directly.
                 "DesignSystem",
                 "CoreNetworking",
                 "PostGrid",

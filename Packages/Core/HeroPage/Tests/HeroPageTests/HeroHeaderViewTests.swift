@@ -273,40 +273,40 @@ struct HeroHeaderViewTests {
         #expect(header.debugStatsHalfFrame.maxY <= header.bounds.maxY)
     }
 
-    /// No picture is the bannerless layout — no banner, page ink; a picture
-    /// takes a band card.
+    /// No picture is the bannerless layout; a picture melts into the page.
+    /// The name wears the page's ink on both.
     @Test(arguments: [false, true])
     func theBannerFollowsThePicture(hasPicture: Bool) {
         let header = makeHeader(banner: hasPicture ? URL(string: "https://paris.example/banner.jpg") : nil)
-        #expect(header.bannerFormat == (hasPicture ? .band : HeroBannerFormat.none))
+        #expect(header.bannerFormat == (hasPicture ? .fade : HeroBannerFormat.none))
         #expect(header.debugBannerIsHidden == !hasPicture)
-        if !hasPicture {
-            #expect(header.debugNameInk == HeroHeaderView.pageNameInk)
-        }
+        #expect((header.debugBannerPageFade != nil) == hasPicture)
+        #expect(header.debugNameInk == HeroHeaderView.pageNameInk)
+        #expect(!header.debugTypeCastsShadow)
     }
 
-    /// A band card resting COLLAPSED (a place's, #1656): its avatar a
-    /// detent's gap under the chrome, the card shorter than a profile's.
-    @Test func aCollapsedBandRestsItsAvatarUnderTheChrome() {
+    /// A header resting COLLAPSED (a place's, #1656): its avatar a detent's
+    /// gap under the chrome, the picture shorter than a profile's.
+    @Test func aCollapsedHeaderRestsItsAvatarUnderTheChrome() {
         let banner = URL(string: "https://paris.example/banner.jpg")
         let standard = makeHeader(banner: banner)
         let collapsed = makeHeader(banner: banner)
-        collapsed.bandRestsCollapsed = true
+        collapsed.restsCollapsed = true
         collapsed.frame.size.height = collapsed.systemLayoutSizeFitting(
             CGSize(width: 393, height: UIView.layoutFittingCompressedSize.height),
             withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
         ).height
         collapsed.layoutIfNeeded()
-        #expect(collapsed.bannerFormat == .band)
+        #expect(collapsed.bannerFormat == .fade)
         let avatarTop = collapsed.debugAvatarFrame.minY
-        #expect(abs(avatarTop - (103 + HeroBannerMetrics.bandAvatarDetentGap)) < 1, "avatar at \(avatarTop)")
-        // Clearly shorter, on every screen: the standard card's foot stands at
-        // 30 % of the screen's height (`bandScreenFraction`), so on an iPhone
-        // SE (667 pt) it is 36 pt under the collapsed one, on a Pro over 50
-        // (#2182).
+        #expect(abs(avatarTop - (103 + HeroHeaderView.Metrics.avatarDetentGap)) < 1, "avatar at \(avatarTop)")
+        // Clearly shorter, on every screen: the standard identity stands at a
+        // share of the screen's height (`identityScreenFraction`), so on an
+        // iPhone SE (667 pt) its picture ends 36 pt under the collapsed one's,
+        // on a Pro over 50 (#2182).
         #expect(collapsed.debugBannerFrame.maxY < standard.debugBannerFrame.maxY - 20,
-                "the card is not shorter: \(collapsed.debugBannerFrame) vs \(standard.debugBannerFrame)")
-        #expect((collapsed.bandAvatarDetent ?? 99) < 1, "a collapsed band has no notch left to rest on")
+                "the banner is not shorter: \(collapsed.debugBannerFrame) vs \(standard.debugBannerFrame)")
+        #expect((collapsed.avatarDetent ?? 99) < 1, "a collapsed header has no notch left to rest on")
     }
 
     /// Any view can stand in the disc — a place's flag — filling it; with no
@@ -383,15 +383,6 @@ struct HeroHeaderViewTests {
             withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
         ).height
         #expect(hidden.bounds.height < shown.bounds.height - HeroHeaderView.bubbleSize + 0.5)
-    }
-
-    /// ⚠️ A loading banner (no picture yet) casts no card shadow (#1757):
-    /// the shadow comes with the picture.
-    @Test func aBannerWithoutItsPictureCastsNoShadow() throws {
-        let header = makeHeader(banner: try #require(URL(string: "mock://banner/never")))
-        #expect(header.debugBannerShadowOpacity == 0)
-        // Nor a black ground where the banner is not drawn yet.
-        #expect(header.debugBannerShadowGround == Surface.skeleton)
     }
 
     // MARK: - The foot's hairline (#2289)

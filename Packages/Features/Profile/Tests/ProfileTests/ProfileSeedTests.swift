@@ -79,11 +79,11 @@ struct ProfileSeedTests {
     // MARK: - The banner decision
 
     /// ⚠️ RESERVED ONLY WHEN CERTAIN: a photo avatar is the banner of a profile
-    /// without one, so the band is there either way; without it, only a
+    /// without one, so the banner is there either way; without it, only a
     /// profile known to have a banner reserves it.
     @Test func theBannerIsReservedOnlyWhenCertain() {
         #expect(ProfileSeedModel.reservesBanner(avatarURL: Self.photo, hasBanner: nil))
-        #expect(ProfileSeedModel.reservesBanner(avatarURL: Self.photo, hasBanner: false), "a photo avatar is a band")
+        #expect(ProfileSeedModel.reservesBanner(avatarURL: Self.photo, hasBanner: false), "a photo avatar is a banner")
         #expect(ProfileSeedModel.reservesBanner(avatarURL: nil, hasBanner: true))
         #expect(!ProfileSeedModel.reservesBanner(avatarURL: nil, hasBanner: false))
         #expect(!ProfileSeedModel.reservesBanner(avatarURL: nil, hasBanner: nil), "unknown reserved a banner")
@@ -120,7 +120,7 @@ struct ProfileSeedTests {
             ).height
         }
         header.render(.seeded(ProfileSeedModel(Self.stub)), profileKnown: false, animated: false)
-        #expect(header.bannerFormat == .band, "a photo avatar's band not reserved")
+        #expect(header.bannerFormat == .fade, "a photo avatar's banner not reserved")
         let seeded = height()
         header.render(.content(ProfileDisplayModel(profile: Self.grace())), profileKnown: true, animated: false)
         #expect(abs(height() - seeded) < 0.5, "the header moved from \(seeded) to \(height())")

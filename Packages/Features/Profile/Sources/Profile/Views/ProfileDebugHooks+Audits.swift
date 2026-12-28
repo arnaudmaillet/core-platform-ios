@@ -37,8 +37,7 @@ extension ProfileDebugHooks {
         // Dev convenience: `-profile-ink-audit` prints the WCAG contrast of
         // the name and the handle against the pixels actually rendered behind
         // them (see `ProfileHeaderView.debugIdentityContrast`) — once the
-        // profile AND its banner picture are in, since the picture decides
-        // both the shape and what the type stands on.
+        // profile AND its banner picture are in: what the type stands on.
         if LaunchArgument.profileInkAudit.isPassed() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 QAWait.until("profile-ink-audit", { [weak self] in
@@ -57,11 +56,8 @@ extension ProfileDebugHooks {
                         }
                         print(
                             "PROFILE-INK-AUDIT format=\(host.headerView.bannerFormat) style=\(style) "
-                                + "tones=\(host.headerView.debugInkTones) "
                                 + "name=[\(contrast.name)] handle=[\(contrast.handle)] "
-                                + String(format: "blur-bake=%.1fms %dKB", host.headerView.debugBlurBakeMilliseconds,
-                                         host.headerView.debugBlurBakeBytes / 1024)
-                                + " " + (host.headerView.debugBodyContrast() ?? [])
+                                + (host.headerView.debugBodyContrast() ?? [])
                                     .map { "\($0.0)=[\($0.1)]" }.joined(separator: " ")
                         )
                     }
