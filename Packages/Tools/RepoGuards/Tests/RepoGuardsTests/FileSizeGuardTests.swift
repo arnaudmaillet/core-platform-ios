@@ -67,7 +67,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Search/Sources/Search/ViewModels/SearchViewModel.swift": 1234,
         "Packages/Features/Search/Sources/Search/Views/SearchResultsViewController.swift": 1006,
         "Packages/Features/Search/Sources/Search/Views/SearchViewController.swift": 1173,
-        "Packages/Features/Settings/Sources/Settings/Views/Settings/TwoStepViewController.swift": 1056,
+        "Packages/Features/Settings/Sources/Settings/Views/Settings/TwoStepViewController.swift": 1023,
         "Packages/Features/Upload/Sources/Upload/Capture/CaptureViewController.swift": 1985,
         "Packages/Features/Upload/Sources/Upload/Data/MediaTimelining.swift": 1887,
         "Packages/Features/Upload/Sources/Upload/Views/MediaEditorViewController.swift": 2067,

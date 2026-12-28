@@ -52,7 +52,10 @@ package final class SupervisionAcceptViewController: UIViewController {
     private let resolveTeen: (() async throws -> Bool)?
     /// The accounts are linked; the opener says so and moves on.
     private let onLinked: (SupervisionAcceptViewController, Supervision) -> Void
-    package let codeField = UITextField()
+    package let codeField = FormField(.init(
+        kind: .code(.characters), name: "Invite code", placeholder: "XXXXX-XXXXX",
+        keyboard: .init(capitals: .allCharacters, corrects: false, returnKey: .go)
+    ))
     private let explanation = UILabel()
     /// What a teen's link shares (#1116).
     package let consentView = SupervisionConsentView()
@@ -79,12 +82,8 @@ package final class SupervisionAcceptViewController: UIViewController {
         view.backgroundColor = .systemGroupedBackground
         setOwnTrailingBarItems([linkItem()], animated: false)
 
-        let scroll = UIScrollView()
-        scroll.alwaysBounceVertical = true
-        scroll.keyboardDismissMode = .interactive
-        scroll.prefersSoftTopEdge()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(scroll)
+        let scroll = FormScrollView()
+        scroll.install(on: view)
 
         let stack = UIStackView()
         stack.axis = .vertical
@@ -103,28 +102,12 @@ package final class SupervisionAcceptViewController: UIViewController {
 
         // A code from a link reads in two halves, as the invite showed it.
         codeField.text = model.normalizedCode.map(SupervisionInviteCode.display) ?? model.code
-        codeField.setPlaceholder("XXXXX-XXXXX")
-        codeField.autocapitalizationType = .allCharacters
-        codeField.autocorrectionType = .no
-        codeField.spellCheckingType = .no
-        codeField.smartDashesType = .no
-        codeField.returnKeyType = .go
-        codeField.textAlignment = .center
-        codeField.font = .scaled(.monospacedSystemFont(ofSize: 22, weight: .semibold), relativeTo: .title2)
-        codeField.adjustsFontForContentSizeCategory = true
-        codeField.borderStyle = .roundedRect
-        codeField.accessibilityLabel = "Invite code"
-        codeField.addAction(UIAction { [weak self] _ in self?.codeChanged() }, for: .editingChanged)
-        codeField.addAction(UIAction { [weak self] _ in self?.link() }, for: .editingDidEndOnExit)
-        codeField.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+        codeField.onChange = { [weak self] _ in self?.codeChanged() }
+        codeField.onReturn = { [weak self] in self?.link() }
         stack.addArrangedSubview(codeField)
 
         let margins = view.layoutMarginsGuide
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Spacing.xl),
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Spacing.xl),
             stack.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
@@ -147,7 +130,7 @@ package final class SupervisionAcceptViewController: UIViewController {
         super.viewDidAppear(animated)
         // A teen reads what is shared first: the keyboard would cover the
         // card at large text sizes (#1116). An adult types at once.
-        if model.normalizedCode == nil, consentView.isHidden { codeField.becomeFirstResponder() }
+        if model.normalizedCode == nil, consentView.isHidden { codeField.focus() }
     }
 
     package static func explanation(for role: SupervisionRole?) -> String {
@@ -171,7 +154,7 @@ package final class SupervisionAcceptViewController: UIViewController {
     }
 
     private func codeChanged() {
-        model.code = codeField.text ?? ""
+        model.code = codeField.text
         ownTrailingBarItems.first?.isEnabled = model.canLink
     }
 
@@ -186,6 +169,7 @@ package final class SupervisionAcceptViewController: UIViewController {
         // At work (#1775): the word becomes the kit's loader, under the same
         // identifier, and comes back unless the accounts are linked.
         setOwnTrailingBarItems([BarItems.busy(id: Self.linkID, label: "Linking")], animated: view.window != nil)
+        codeField.error = nil
         codeField.isEnabled = false
         Task { [weak self] in
             guard let self else { return }
@@ -200,11 +184,17 @@ package final class SupervisionAcceptViewController: UIViewController {
             case .success(let supervision):
                 onLinked(self, supervision)
             case .failure(let error):
-                Feedback.failure(
-                    SupervisionCopy.failureText(error, teen: model.viewerRole.map { $0 == .teen }, fallback: "Couldn't link accounts"),
-                    from: self
-                )
-                codeField.becomeFirstResponder()
+                if let words = SupervisionCopy.codeError(error) {
+                    codeField.error = words
+                } else {
+                    Feedback.failure(
+                        SupervisionCopy.failureText(
+                            error, teen: model.viewerRole.map { $0 == .teen }, fallback: "Couldn't link accounts"
+                        ),
+                        from: self
+                    )
+                }
+                codeField.focus()
             }
         }
     }

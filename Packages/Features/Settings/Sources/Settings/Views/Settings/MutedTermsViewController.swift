@@ -26,7 +26,10 @@ package final class MutedTermsViewController: UIViewController {
     private var terms: [String]
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Int, Item>!
-    private let field = UITextField()
+    private lazy var field = FormField(.init(
+        name: configuration.title, placeholder: configuration.placeholder,
+        keyboard: .init(capitals: .none, corrects: false, returnKey: .done), ground: .row
+    ))
 
     package init(configuration: Configuration) {
         self.configuration = configuration
@@ -61,12 +64,7 @@ package final class MutedTermsViewController: UIViewController {
         collectionView.keyboardDismissMode = .interactive
         view.addSubview(collectionView)
 
-        field.setPlaceholder(configuration.placeholder)
-        field.autocapitalizationType = .none
-        field.autocorrectionType = .no
-        field.returnKeyType = .done
-        field.clearButtonMode = .whileEditing
-        field.addAction(UIAction { [weak self] _ in self?.addFromField() }, for: .editingDidEndOnExit)
+        field.onReturn = { [weak self] in self?.addFromField() }
 
         let fieldRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
             guard let self else { return }
@@ -80,8 +78,7 @@ package final class MutedTermsViewController: UIViewController {
                     field.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
                     field.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
                     field.topAnchor.constraint(equalTo: cell.contentView.topAnchor),
-                    field.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor),
-                    field.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+                    field.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor)
                 ])
             }
         }
@@ -123,8 +120,8 @@ package final class MutedTermsViewController: UIViewController {
     }
 
     private func addFromField() {
-        let term = configuration.normalize(field.text ?? "")
-        field.text = nil
+        let term = configuration.normalize(field.text)
+        field.text = ""
         guard !term.isEmpty, !terms.contains(term) else { return }
         terms.insert(term, at: 0)
         configuration.write(terms)

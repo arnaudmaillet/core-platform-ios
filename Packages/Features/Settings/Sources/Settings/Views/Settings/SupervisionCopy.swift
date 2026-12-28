@@ -158,6 +158,15 @@ package enum SupervisionCopy {
 
     // MARK: Refusals
 
+    /// A refusal of the code itself, said under it. Nil when the code is not
+    /// what is wrong: that one is a toast (`failureText`).
+    package static func codeError(_ error: any Error) -> String? {
+        switch error as? SupervisionError {
+        case .invalidCode, .ownCode, .tooManyAttempts: "\(failureText(error, teen: nil, fallback: ""))."
+        default: nil
+        }
+    }
+
     /// A refusal or a failure, as a toast. `teen` is the viewer's side, nil
     /// while unread (a link opened cold): the words then fit either side.
     package static func failureText(_ error: any Error, teen: Bool?, fallback: String) -> String {

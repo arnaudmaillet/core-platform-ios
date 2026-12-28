@@ -35,12 +35,22 @@ package final class ChangeContactViewController: UIViewController {
     private var shownPrimary = "Send Code"
 
     private let promptLabel = UILabel()
-    private let addressField = UITextField()
-    private let codeField = UITextField()
-    private let footerLabel = UILabel()
+    private lazy var addressField = FormField(.init(
+        name: kind == .email ? "New email address" : "New phone number",
+        placeholder: kind == .email ? "you@example.com" : "+33 6 12 34 56 78",
+        helper: Self.addressFooter(kind),
+        keyboard: .init(
+            type: kind == .email ? .emailAddress : .phonePad,
+            content: kind == .email ? .emailAddress : .telephoneNumber,
+            capitals: .none, corrects: false
+        )
+    ))
+    private let codeField = FormField(.init(kind: .code(.digits(6)), name: "Code", placeholder: "6-digit code"))
     private lazy var resendButton = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in self?.resend() })
     private lazy var editAddressButton = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
-        self?.phase = .address
+        guard let self else { return }
+        phase = .address
+        addressField.focus()
     })
     private var resendTimer: Timer?
 
@@ -93,6 +103,15 @@ package final class ChangeContactViewController: UIViewController {
         }
     }
 
+    /// What the typed address or code is answerable for is said under it. The
+    /// rest (the network, the proof of who it is) has nothing to correct there.
+    package static func isAboutTheField(_ error: Error) -> Bool {
+        switch error as? ContactChangeError {
+        case .wrongCode, .addressTaken, .rateLimited, .unreachable: true
+        default: false
+        }
+    }
+
     // MARK: - Layout
 
     package override func viewDidLoad() {
@@ -101,51 +120,39 @@ package final class ChangeContactViewController: UIViewController {
         view.backgroundColor = .systemGroupedBackground
         navigationItem.rightBarButtonItem = primaryItem(title: "Send Code")
 
-        for label in [promptLabel, footerLabel] {
-            label.numberOfLines = 0
-            label.adjustsFontForContentSizeCategory = true
-        }
+        promptLabel.numberOfLines = 0
+        promptLabel.adjustsFontForContentSizeCategory = true
         promptLabel.font = .appFont(forTextStyle: .body)
-        footerLabel.font = .appFont(forTextStyle: .footnote)
-        footerLabel.textColor = .secondaryLabel
+        // On the typed words' line.
+        let prompt = UIStackView(arrangedSubviews: [promptLabel])
+        prompt.isLayoutMarginsRelativeArrangement = true
+        prompt.insetsLayoutMarginsFromSafeArea = false
+        prompt.layoutMargins = UIEdgeInsets(top: 0, left: FormField.textInset, bottom: 0, right: FormField.textInset)
 
-        configure(addressField)
-        addressField.setPlaceholder(kind == .email ? "you@example.com" : "+33 6 12 34 56 78")
-        addressField.keyboardType = kind == .email ? .emailAddress : .phonePad
-        addressField.textContentType = kind == .email ? .emailAddress : .telephoneNumber
-        addressField.accessibilityLabel = kind == .email ? "New email address" : "New phone number"
-        addressField.addAction(UIAction { [weak self] _ in self?.render() }, for: .editingChanged)
-
-        configure(codeField)
-        codeField.setPlaceholder("6-digit code")
-        codeField.keyboardType = .numberPad
-        codeField.textContentType = .oneTimeCode
-        codeField.textAlignment = .center
-        codeField.font = .monospacedDigitSystemFont(ofSize: 22, weight: .semibold)
-        codeField.accessibilityLabel = "Code"
-        codeField.addAction(UIAction { [weak self] _ in self?.codeChanged() }, for: .editingChanged)
-
+        addressField.onChange = { [weak self] _ in self?.render() }
+        codeField.onChange = { [weak self] _ in self?.codeChanged() }
         editAddressButton.configuration?.title = kind == .email ? "Use a Different Address" : "Use a Different Number"
 
-        let stack = UIStackView(arrangedSubviews: [promptLabel, addressField, codeField, footerLabel, resendButton, editAddressButton])
+        let page = FormScrollView()
+        page.install(on: view)
+        let stack = UIStackView(arrangedSubviews: [prompt, addressField, codeField, resendButton, editAddressButton])
         stack.axis = .vertical
         stack.spacing = Spacing.md
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        page.addSubview(stack)
         let margins = view.layoutMarginsGuide
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Spacing.lg),
+            stack.topAnchor.constraint(equalTo: page.contentLayoutGuide.topAnchor, constant: Spacing.lg),
+            stack.bottomAnchor.constraint(equalTo: page.contentLayoutGuide.bottomAnchor, constant: -Spacing.lg),
             stack.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
-            addressField.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
-            codeField.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
         ])
         render()
     }
 
     package override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        activeField.becomeFirstResponder()
+        activeField.focus()
     }
 
     /// Leaving for good: the countdown has nothing left to update.
@@ -154,33 +161,22 @@ package final class ChangeContactViewController: UIViewController {
         if isMovingFromParent || navigationController == nil { resendTimer?.invalidate() }
     }
 
-    private func configure(_ field: UITextField) {
-        field.borderStyle = .roundedRect
-        field.autocapitalizationType = .none
-        field.autocorrectionType = .no
-        field.font = .appFont(forTextStyle: .body)
-        field.adjustsFontForContentSizeCategory = true
-    }
-
-    private var activeField: UITextField {
+    private var activeField: FormField {
         if case .code = phase { return codeField }
         return addressField
     }
 
     private var address: String? {
-        ContactAddress.normalized(addressField.text ?? "", kind: kind)
+        ContactAddress.normalized(addressField.text, kind: kind)
     }
 
-    private var code: String {
-        String((codeField.text ?? "").filter(\.isNumber).prefix(6))
-    }
+    private var code: String { codeField.text }
 
     private func render() {
         guard isViewLoaded else { return }
         switch phase {
         case .address:
             promptLabel.text = Self.addressPrompt(kind, current: current)
-            footerLabel.text = Self.addressFooter(kind)
             addressField.isHidden = false
             codeField.isHidden = true
             resendButton.isHidden = true
@@ -189,7 +185,6 @@ package final class ChangeContactViewController: UIViewController {
             if !primaryBusy { ownTrailingBarItems.first?.isEnabled = address != nil && address != current && !isWorking }
         case .code(let challenge):
             promptLabel.text = Self.codePrompt(challenge)
-            footerLabel.text = nil
             addressField.isHidden = true
             codeField.isHidden = false
             resendButton.isHidden = false
@@ -237,13 +232,13 @@ package final class ChangeContactViewController: UIViewController {
     }
 
     private func codeChanged() {
-        codeField.text = code
         render()
         if case .code(let challenge) = phase, code.count == 6 { confirm(challenge) }
     }
 
     private func sendCode() {
         guard let address, !isWorking else { return }
+        addressField.error = nil
         primaryAtWork = true
         isWorking = true
         Task { [weak self] in
@@ -253,8 +248,9 @@ package final class ChangeContactViewController: UIViewController {
                 isWorking = false
                 startResendCountdown(challenge.resendAfter)
                 codeField.text = ""
+                codeField.error = nil
                 phase = .code(challenge)
-                codeField.becomeFirstResponder()
+                codeField.focus()
             } catch {
                 isWorking = false
                 present(error)
@@ -264,6 +260,7 @@ package final class ChangeContactViewController: UIViewController {
 
     private func resend() {
         guard case .code(let challenge) = phase, Date() >= resendAvailableAt, !isWorking else { return }
+        codeField.error = nil
         primaryAtWork = false
         isWorking = true
         Task { [weak self] in
@@ -284,6 +281,7 @@ package final class ChangeContactViewController: UIViewController {
     /// same code goes again.
     private func confirm(_ challenge: ContactChallenge) {
         guard code.count == 6, !isWorking else { return }
+        codeField.error = nil
         let code = code
         primaryAtWork = true
         isWorking = true
@@ -337,7 +335,12 @@ package final class ChangeContactViewController: UIViewController {
     }
 
     private func present(_ error: Error) {
-        let alert = UIAlertController(title: nil, message: Self.failureMessage(error, kind: kind), preferredStyle: .alert)
+        let message = Self.failureMessage(error, kind: kind)
+        if Self.isAboutTheField(error) {
+            activeField.error = message
+            return
+        }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)
     }

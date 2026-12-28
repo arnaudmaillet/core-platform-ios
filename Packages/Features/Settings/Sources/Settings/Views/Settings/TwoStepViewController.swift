@@ -521,8 +521,10 @@ package final class TwoStepEnrollmentViewController: UIViewController {
     /// alert never finishes presenting in the test host).
     package var presentStepUp: ((@escaping () -> Void) -> Void)?
     private let onEnabled: (BackupCodes) -> Void
-    private let codeField = UITextField()
-    package let scroll = UIScrollView()
+    private let codeField = FormField(.init(
+        kind: .code(.digits(6)), name: "Code from your authenticator app", placeholder: "6-digit code"
+    ))
+    package let scroll = FormScrollView()
     /// The failed state: what went wrong, and Try Again.
     package let failureView = EmptyStateView()
     /// Where the QR code, Add to Passwords and the setup key go — bones
@@ -556,11 +558,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
         setOwnTrailingBarItems([turnOnItem()], animated: false)
         ownTrailingBarItems.first?.isEnabled = false
 
-        scroll.alwaysBounceVertical = true
-        scroll.keyboardDismissMode = .interactive
-        scroll.prefersSoftTopEdge()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(scroll)
+        scroll.install(on: view)
 
         let stack = UIStackView()
         stack.axis = .vertical
@@ -580,18 +578,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
         stack.addArrangedSubview(secretSlot)
         stack.setCustomSpacing(Spacing.xl, after: secretSlot)
         stack.addArrangedSubview(Self.label("2. Enter the 6-digit code it shows", style: .headline))
-        codeField.setPlaceholder("6-digit code")
-        codeField.keyboardType = .numberPad
-        codeField.textContentType = .oneTimeCode
-        codeField.textAlignment = .center
-        codeField.font = .monospacedDigitSystemFont(ofSize: 22, weight: .semibold)
-        codeField.borderStyle = .roundedRect
-        codeField.accessibilityLabel = "Code from your authenticator app"
-        codeField.addPasteButton() // a code copied from the app, in one tap (#2693)
-        codeField.addAction(UIAction { [weak self] _ in self?.codeChanged() }, for: .editingChanged)
-        // The field sits at the bottom: keep it above the keyboard.
-        codeField.addAction(UIAction { [weak self] _ in self?.revealCodeField() }, for: .editingDidBegin)
-        codeField.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+        codeField.onChange = { [weak self] _ in self?.codeChanged() }
         stack.addArrangedSubview(codeField)
 
         failureView.translatesAutoresizingMaskIntoConstraints = false
@@ -600,10 +587,6 @@ package final class TwoStepEnrollmentViewController: UIViewController {
 
         let margins = view.layoutMarginsGuide
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Spacing.lg),
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Spacing.lg),
             stack.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
@@ -676,7 +659,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
                 actionHandler: { [weak self] in self?.recover() }
             )
             failureView.isHidden = false
-            codeField.resignFirstResponder()
+            codeField.leave()
         }
         // Nothing to type a code for until there is a secret to put in the app.
         codeField.isEnabled = enrollment != nil
@@ -808,24 +791,6 @@ package final class TwoStepEnrollmentViewController: UIViewController {
         return holder
     }
 
-    package static func cleaned(_ text: String) -> String {
-        String(text.filter(\.isNumber).prefix(6))
-    }
-
-    private func revealCodeField() {
-        view.setNeedsLayout()
-    }
-
-    /// The keyboard's guide moves the scroll view's bottom in a layout pass:
-    /// that is when the field is brought back above it, however long the
-    /// keyboard takes to rise.
-    package override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        guard codeField.isFirstResponder else { return }
-        let frame = codeField.convert(codeField.bounds, to: scroll).insetBy(dx: 0, dy: -Spacing.lg)
-        scroll.scrollRectToVisible(frame, animated: false)
-    }
-
     /// The QR code of `text`, sharp at any size.
     package static func qrCode(for text: String) -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
@@ -847,9 +812,7 @@ package final class TwoStepEnrollmentViewController: UIViewController {
     }
 
     private func codeChanged() {
-        let code = Self.cleaned(codeField.text ?? "")
-        codeField.text = code
-        ownTrailingBarItems.first?.isEnabled = code.count == 6 && !isConfirming && enrollment != nil
+        ownTrailingBarItems.first?.isEnabled = codeField.text.count == 6 && !isConfirming && enrollment != nil
     }
 
     private func openAuthenticator() {
@@ -875,8 +838,9 @@ package final class TwoStepEnrollmentViewController: UIViewController {
     }
 
     private func confirm() {
-        let code = Self.cleaned(codeField.text ?? "")
+        let code = codeField.text
         guard code.count == 6, !isConfirming, enrollment != nil else { return }
+        codeField.error = nil
         isConfirming = true
         // At work (#1775): the word becomes the kit's loader, under the same
         // identifier, and comes back unless two-step is on.
@@ -894,6 +858,9 @@ package final class TwoStepEnrollmentViewController: UIViewController {
                     // This screen only, if it is still here (#1144).
                     self?.closeScreen()
                 }
+            } catch TwoStepError.wrongCode {
+                codeField.text = ""
+                codeField.error = TwoStepViewController.failureMessage(TwoStepError.wrongCode)
             } catch {
                 codeField.text = ""
                 presentMessage(TwoStepViewController.failureMessage(error))
