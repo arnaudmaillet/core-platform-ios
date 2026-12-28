@@ -4,7 +4,7 @@ import CoreStorage
 import Foundation
 import MediaCore
 import MediaCoreFixtures
-import MediaPlayback
+@testable import MediaPlayback
 import PostGrid
 import Testing
 import UIKit
@@ -140,11 +140,13 @@ struct ConversationBubbleAutoplayTests {
         return (screen, window)
     }
 
-    private func settle(_ condition: () -> Bool) async {
+    @discardableResult
+    private func settle(_ condition: () -> Bool) async -> Bool {
         for _ in 0..<300 where !condition() {
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(5))
         }
+        return condition()
     }
 
     /// The screen appeared and is the viewer's.
@@ -428,6 +430,51 @@ struct ConversationBubbleAutoplayTests {
         #expect(!autoplay.playback.isHandingOff)
         #expect(autoplay.playback.focusedID == nil)
         #expect(playing(autoplay, Self.posts) == ["post-v1"])
+    }
+
+    /// The post closes back into its bubble and the bubble goes on with the
+    /// player it was handed: it used to stop it and open the clip again, the
+    /// cover standing in meanwhile (#3205).
+    ///
+    /// ⚠️ THE CLIP IS WATCHED, NOT THE PLAYER. A stopped player goes back to the
+    /// pool, which hands the same one out for the next start: only its item is
+    /// gone, and another opened.
+    @Test func theWayBackKeepsTheVeryPlayer() async throws {
+        let recorder = heldReader(Self.posts)
+        let (screen, window) = screen(Self.threeVideos(), reader: recorder.reader())
+        defer { window.isHidden = true }
+        let autoplay = try await active(screen)
+        let bubble = try await centre(screen, "v1")
+        #expect(await settle { bubble.loadedVideoRenderView?.attachedPlayer?.currentItem != nil })
+        let player = try #require(bubble.loadedVideoRenderView?.attachedPlayer, "the bubble never played")
+        let clip = try #require(player.currentItem, "the bubble's player has no clip")
+        let opened = recorder.pool.itemCreations
+        let navigation = try #require(screen.navigationController)
+
+        bubble.debugTap()
+        navigation.pushViewController(OpenedPost(), animated: false)
+        // The window has no scene: that the stack moved is checked, both ways.
+        try #require(await settle { screen.viewIfLoaded?.window == nil && !autoplay.isActive },
+                     "precondition: the conversation is away")
+        try #require(autoplay.viewportShare.share == 1, "precondition: a hero moves no share")
+        #expect(bubble.loadedVideoRenderView?.attachedPlayer === player && player.currentItem === clip,
+                "the flying player is left alone")
+
+        navigation.popViewController(animated: false)
+        try #require(await settle { screen.viewIfLoaded?.window != nil && autoplay.isActive },
+                     "the conversation never came back")
+        #expect(!autoplay.playback.isHandingOff)
+        #expect(player.currentItem === clip, "the landed player was stopped")
+        // A start opens its clip a few turns later.
+        await letGoOfTheTail(screen)
+        #expect(recorder.pool.itemCreations == opened, "the clip was opened again")
+        #expect(bubble.loadedVideoRenderView?.attachedPlayer === player && player.currentItem === clip)
+        #expect(playing(autoplay, Self.posts) == ["post-v1"])
+    }
+
+    /// A post's page, as a hero opens it.
+    private final class OpenedPost: UIViewController, FlightDestination {
+        var concealsAppTabBar: Bool { true }
     }
 
     // MARK: - Without it

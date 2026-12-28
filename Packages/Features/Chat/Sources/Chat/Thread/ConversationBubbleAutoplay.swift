@@ -124,7 +124,7 @@ final class ConversationBubbleAutoplay: NSObject {
             liveGallery = nil
         }
         // A post opening from a bubble: its scope owns the surface's
-        // visibility until the way back (`endOpen`).
+        // visibility until the way back (`screenDidAppear`).
         guard !playback.isHandingOff else { return }
         playback.setSurfaceVisible(visible, keeping: playback.focusedID)
         if !visible { stopCountdown() }
@@ -268,12 +268,21 @@ final class ConversationBubbleAutoplay: NSObject {
         stopCountdown()
     }
 
-    /// The post opened from a bubble is gone: the scope ends, and the screen
-    /// goes back to its own rule.
-    func endOpen() {
-        guard playback.isHandingOff else { return }
-        playback.endHandoff()
-        playback.focus(nil)
+    /// The screen is on display again: it is the viewer's, and the scope of a
+    /// post opened from a bubble, if one was, is over.
+    ///
+    /// ⚠️ ACTIVE FIRST, THEN THE SCOPE (#3205). Under a hero the screen's share
+    /// of the display never moves, so nothing had said "active" yet: ended
+    /// first, the scope applied the rule of a screen away and STOPPED the
+    /// player the landing had handed the bubble 5 ms before. Its clip was
+    /// opened again at the next line, and the cover stood in for it, 0.07 to
+    /// 0.14 s, under a card whose own picture had gone with the player.
+    func screenDidAppear() {
+        isActive = true
+        if playback.isHandingOff {
+            playback.endHandoff()
+            playback.focus(nil)
+        }
         applyVisibility()
     }
 
