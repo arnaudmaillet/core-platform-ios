@@ -35,7 +35,6 @@ struct ImageCachesOutsidePipelineGuardTests {
         "VideoFilmstrip.swift:byRequest": "a local: frames gathered for one filmstrip request",
         "MediaEditorEffectsMode.swift:pictures": "a local: the effect previews of one render pass",
         "MediaGridZoomStage.swift:found": "a local: what a pinch's grid shows as the album's own takes over (#3163)",
-        "HeroBannerFade.swift:sources": "a local: the source images of one fade bake",
         "SnapBarGround.swift:stills": "a local: the bar mirror's blurred pages of one `setPages` pass (#3012)",
         // Memos keyed weakly by the picture they were drawn from.
         "MediaFraming.swift:cache": "blurred 40 px backdrops, held only while their picture lives",

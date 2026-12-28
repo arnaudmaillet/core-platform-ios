@@ -5,18 +5,8 @@ import UIKit
 /// only in DEBUG; elsewhere `measure` is the body and nothing else.
 public enum HeroBannerCost {
     public enum Section: String, CaseIterable, Sendable {
-        /// `HeroBannerPictureView`'s layout pass (its blur's composition
-        /// included).
+        /// `HeroBannerPictureView`'s layout pass.
         case layout
-        /// One composition of the blurred run-out (`HeroBannerBlurRows`).
-        case compose
-        /// A bake landing on the main thread: adopting the levels, and
-        /// everything it sets off.
-        case adopt
-        /// `HeroBannerRampView`'s layout pass.
-        case ramp
-        /// A header reading the ground under its type and picking its ink.
-        case ink
         /// `PageFadeView` placing its gradient.
         case fade
     }
@@ -28,15 +18,6 @@ public enum HeroBannerCost {
         return try HeroScrollFrameProbe.measure(section, body)
         #else
         return try body()
-        #endif
-    }
-
-    /// Counts a bake started — on a background queue, so its time is not
-    /// the main thread's; how many a gesture starts is what tells.
-    @MainActor @inline(__always)
-    public static func countBake() {
-        #if DEBUG
-        HeroScrollFrameProbe.countBake()
         #endif
     }
 }
@@ -82,7 +63,7 @@ public enum HeroScreenCost {
 /// One line on standard error at the end, and one per phase when the sweep
 /// names them (unbuffered — `print` from an app that never exits reads
 /// empty from a file sink):
-/// `HERO-SCROLL <name>[/phase] frames=… main mean/p95/max … banner … link hitches=… sections … bakes=… offscreen max …`.
+/// `HERO-SCROLL <name>[/phase] frames=… main mean/p95/max … banner … link hitches=… sections … offscreen max …`.
 ///
 /// Every main run-loop turn is timed as well (wake to sleep, the commit
 /// included, the census taken out): per phase, how many ran past a 120 Hz
@@ -139,19 +120,8 @@ public final class HeroScrollFrameProbe {
     /// The probe running, if any: what `HeroBannerCost` reports to.
     private static weak var running: HeroScrollFrameProbe?
 
-    /// Every blur composition on the main thread while a probe runs
-    /// (`HeroBannerPictureView.composeBlur`): its milliseconds and rows —
-    /// the CPU the masks' offscreen passes were traded for.
-    private static var composeSamples: [(milliseconds: Double, rows: Int)] = []
-
-    /// Called by the banner after each composition.
-    public static func recordCompose(_ milliseconds: Double, rows: Int) {
-        composeSamples.append((milliseconds, rows))
-    }
-
     /// How deep the banner's timed sections are nested right now: only the
-    /// outermost one counts towards a frame's banner time (a layout pass
-    /// includes the composition it runs).
+    /// outermost one counts towards a frame's banner time.
     private static var depth = 0
 
     fileprivate static func measure<T>(_ section: HeroBannerCost.Section, _ body: () throws -> T) rethrows -> T {
@@ -165,10 +135,6 @@ public final class HeroScrollFrameProbe {
             if depth == 0 { probe.bannerThisFrame += milliseconds }
         }
         return try body()
-    }
-
-    fileprivate static func countBake() {
-        running?.bakes += 1
     }
 
     /// Named sections nest (a gallery apply runs its cells): only the
@@ -242,7 +208,6 @@ public final class HeroScrollFrameProbe {
     /// name starts with `landing.` — the release's answer, wherever it falls.
     private var landing = Phase(name: "landing")
     private var observers: [CFRunLoopObserver] = []
-    private var bakes = 0
     private var bannerThisFrame: Double = 0
     private var census = Census()
     private var link: CADisplayLink?
@@ -255,7 +220,6 @@ public final class HeroScrollFrameProbe {
         let link = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
-        Self.composeSamples = []
         Self.running = self
         // A turn runs from the wake (first in line) to the sleep (last in
         // line, after Core Animation's commit at 2_000_000).
@@ -385,9 +349,7 @@ public final class HeroScrollFrameProbe {
         }.joined(separator: ", ")
         lines.append(
             line(name, total) + " "
-                + "compose[n=\(Self.composeSamples.count) rows=\(Self.composeSamples.map(\.rows).max() ?? 0) "
-                + "\(stats(Self.composeSamples.map(\.milliseconds)))]ms "
-                + "sections[\(ledger)] bakes=\(bakes) "
+                + "sections[\(ledger)] "
                 + "offscreen-max[\(census)]\n"
         )
         for text in lines { FileHandle.standardError.write(Data(text.utf8)) }
