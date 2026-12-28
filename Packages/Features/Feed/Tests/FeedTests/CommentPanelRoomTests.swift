@@ -264,6 +264,20 @@ struct CommentPanelRoomTests {
         items.filter { if case .comment = $0 { true } else { false } }.count
     }
 
+    /// Whether a row ends past the room, under the toolbar, read from the rows
+    /// themselves. ⚠️ NOT `streamFitsItsRoom`: it reads the content size, which
+    /// a loading page's sixteen bones fill well past the room; read before it
+    /// follows the comments, a page that hides nothing would be picked.
+    private static func hidesARow(_ stream: CommentStream) -> Bool {
+        let view = stream.collectionView
+        view.layoutIfNeeded()
+        let end = view.contentOffset.y + view.bounds.height - view.adjustedContentInset.bottom
+        return stream.debugItems.indices.contains { item in
+            guard let row = view.layoutAttributesForItem(at: IndexPath(item: item, section: 0)) else { return false }
+            return row.frame.maxY > end + 0.5
+        }
+    }
+
     /// The rows' height as laid out: the content less its section's insets.
     private static func rowsHeight(_ stream: CommentStream, _ controller: PostDetailViewController) -> CGFloat {
         stream.collectionView.layoutIfNeeded()
@@ -410,7 +424,7 @@ struct CommentPanelRoomTests {
             let made = panel(PagedComments(count: count, pageSize: 40), size: Self.se)
             let stream = made.0.popular
             if await settle({ Self.laidOut(stream) && Self.topLevelCount(stream.debugItems) == count }),
-               !stream.streamFitsItsRoom {
+               Self.hidesARow(stream) {
                 found = made
             } else {
                 made.1.isHidden = true
@@ -421,7 +435,7 @@ struct CommentPanelRoomTests {
         let stream = controller.popular
         controller.syncTextPageToolbar()
         #expect(controller.textPage.toolbarState.moreEnabled, "a locked page with hidden rows has no way in")
-        #expect((controller.textPage.toolbarState.moreCount ?? 1) > 0, "the hidden comments are counted as none")
+        #expect((controller.textPage.toolbarState.moreCount ?? 0) > 0, "the hidden comments are counted as none")
         controller.textPage.loadMore()
         #expect(!controller.textPage.holdsList)
         #expect(stream.debugGentleTargets.last.map { $0 > -stream.collectionView.adjustedContentInset.top } == true,
