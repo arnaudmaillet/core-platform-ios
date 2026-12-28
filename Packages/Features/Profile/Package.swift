@@ -40,7 +40,9 @@ let package = Package(
         // Tests only: the profile's pages are the post surfaces' grid (#1273,
         // #2379), built through `PostGridPages.make` — the real page, not a
         // stand-in.
-        .package(path: "../../Core/PostSurfaces")
+        .package(path: "../../Core/PostSurfaces"),
+        // Tests only.
+        .package(path: "../../Tools/TestSupport")
     ],
     targets: [
         .target(
@@ -90,6 +92,7 @@ let package = Package(
                 // Mock media (#2516): the offline fetchers the suites draw with.
                 .product(name: "MediaCoreFixtures", package: "MediaCore"),
                 "LaunchArguments",
+                "TestSupport",
                 "Profile",
                 "ProfileData",
                 // The feed's interface the suites' grid pages and hero

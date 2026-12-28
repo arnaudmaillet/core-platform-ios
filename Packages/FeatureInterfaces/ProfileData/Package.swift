@@ -37,7 +37,9 @@ let package = Package(
         // Tests only: the follow channel's suite drives the app's EntityStore
         // and the post surfaces' rows.
         .package(path: "../../Core/EntityStore"),
-        .package(path: "../../Core/PostSurfaces")
+        .package(path: "../../Core/PostSurfaces"),
+        // Tests only.
+        .package(path: "../../Tools/TestSupport")
     ],
     targets: [
         .target(
@@ -72,7 +74,8 @@ let package = Package(
                 "LocalStore",
                 "MediaCore",
                 "PostGrid",
-                "PostSurfaces"
+                "PostSurfaces",
+                "TestSupport"
             ]
         )
     ]
