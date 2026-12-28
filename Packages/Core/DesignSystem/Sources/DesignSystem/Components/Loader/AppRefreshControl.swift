@@ -93,7 +93,7 @@ public final class AppRefreshControl: UIRefreshControl {
         guard owner !== followedList || offsetObservation == nil else { return }
         followedList = owner
         restingTopInset = owner?.adjustedContentInset.top ?? 0
-        widestTopInset = restingTopInset
+        widestTopInset = owner.map(openTopInset(of:)) ?? 0
         trigger.watchDrags(of: owner)
         offsetObservation = owner?.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
             MainActor.assumeIsolated { self?.listMoved(scrollView) }
@@ -103,8 +103,20 @@ public final class AppRefreshControl: UIRefreshControl {
     /// The list this control belongs to and follows (see `didMoveToSuperview`).
     private weak var followedList: UIScrollView?
     /// The widest top inset the followed list has stood at, not refreshing:
-    /// the list fully open, its collapsible pieces out (#2686).
+    /// the list fully open, its collapsible pieces out (#2686), the titled
+    /// blur's clearance left out (`openTopInset`).
     private var widestTopInset: CGFloat = 0
+
+    /// How far open the list stands: its top inset, less the titled blur's
+    /// clearance.
+    ///
+    /// ⚠️ THE CLEARANCE IS NOT A PIECE FOLDING AWAY (#2843). It stands at its
+    /// full depth over an empty list and shrinks once the first row is laid
+    /// out (144 to 132 pt on Relationships and the person lists): counted as
+    /// the list fully open, every pull after it was refused.
+    private func openTopInset(of list: UIScrollView) -> CGFloat {
+        list.adjustedContentInset.top - list.topFadeClearance
+    }
 
     /// The pull, as far past the list's resting top as the shared rule reads.
     private func follow(_ scrollView: UIScrollView) {
@@ -133,13 +145,14 @@ public final class AppRefreshControl: UIRefreshControl {
         // Not while UIKit holds the list open: its hold is not the list's top.
         if !isRefreshing {
             restingTopInset = scrollView.adjustedContentInset.top
-            widestTopInset = max(widestTopInset, restingTopInset)
+            let open = openTopInset(of: scrollView)
+            widestTopInset = max(widestTopInset, open)
+            trigger.listIsFullyOpen = open >= widestTopInset - PullRefreshRule.topTolerance
         }
         // ⚠️ THE TOP IS THE LIST FULLY OPEN (#2686): the inbox's search field
         // folds away as its pages scroll, and the list's top inset with it, so
         // a page just under the field read as at its top. A pull counts from
-        // the widest top the list has stood at only.
-        trigger.listIsFullyOpen = restingTopInset >= widestTopInset - PullRefreshRule.topTolerance
+        // the widest top the list has stood at only (read just above).
         let pulled = PullRefreshRule.pulled(contentOffsetY: scrollView.contentOffset.y, topInset: restingTopInset)
         #if DEBUG
         trace.follow(
