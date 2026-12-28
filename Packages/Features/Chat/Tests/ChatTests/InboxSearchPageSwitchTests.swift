@@ -132,8 +132,7 @@ struct InboxSearchPageSwitchTests {
             surfaces: surfaces, searchResults: InboxSearchResultsViewController(viewModel: viewModel)
         )
         let navigation = UINavigationController(rootViewController: screen)
-        let tabs = UITabBarController()
-        tabs.viewControllers = [navigation, UINavigationController(rootViewController: UIViewController())]
+        let tabs = InboxTabsHost([navigation, UINavigationController(rootViewController: UIViewController())])
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
         window.rootViewController = tabs
         window.isHidden = false
@@ -229,12 +228,11 @@ struct InboxSearchPageSwitchTests {
         hosted.tap(1)
         await hosted.layOut()
         let requestsScrolled = hosted.scrolled(hosted.requests)
-        let tabs = try #require(hosted.window.rootViewController as? UITabBarController)
+        let tabs = try #require(hosted.window.rootViewController as? InboxTabsHost)
 
-        tabs.selectedIndex = 1
-        _ = await settle(looks: 400) { hosted.screen.viewIfLoaded?.window == nil }
+        tabs.visit(1)
         await hosted.layOut()
-        tabs.selectedIndex = 0
+        tabs.visit(0)
         hosted.window.layoutIfNeeded()
         await hosted.layOut()
 
