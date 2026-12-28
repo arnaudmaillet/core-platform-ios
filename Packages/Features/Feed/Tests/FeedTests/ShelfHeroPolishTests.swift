@@ -22,10 +22,8 @@ import UIKit
 /// 2. **A thumbnail flashed at a video card's landing.** The row now takes the
 ///    page's playback onto the card before the flight card goes, and the
 ///    flight card waits for it to draw.
-/// 3. **A friend's story flew their face with no media in the window.** The
-///    post's picture is loaded when the cache is cold, a face with a cold
-///    cache is still a face at the close, and the page's live video is an
-///    operand the face rises over.
+/// 3. **A source that flies no player held the page's playback back**: it says
+///    so, and the page's picture fades in over the tile's when it arrives.
 @MainActor
 struct ShelfHeroPolishTests {
     private static let card = CGSize(width: 150, height: 200)
@@ -229,77 +227,11 @@ struct ShelfHeroPolishTests {
         #expect(ready() == fixture.lead.shelf.isLandingPlaybackReady(for: tapped.id))
     }
 
-    // MARK: - 3. A face flies the post's media
+    // MARK: - 3. A tile and the page's player
 
-    /// ⚠️ A FACE WITH A COLD CACHE IS STILL A FACE. The tap's peek missed, so
-    /// `pagePicture` is nil — which the close used to read as "a tile", and
-    /// flew the face alone. It now asks for the picture of the post the viewer
-    /// ENDED on (a video page has no still of its own).
-    @Test func aFacesCloseAsksForThePictureOfThePostItLeaves() throws {
-        let posts = [Self.post("s1", kind: .photo), Self.post("s2", kind: .video)]
-        var asked: [PostID] = []
-        let origin = SnapFeedHeroOrigin(
-            post: posts[0], stream: posts, cover: Self.picture(.systemYellow), style: .listMedia,
-            frame: { _ in .zero }, isOnScreen: { true }, setConcealed: { _ in },
-            cornerRadius: 32, pagePicture: nil,
-            pagePictureOf: { id, _ in asked.append(id); return id == posts[1].id ? Self.picture(.systemTeal) : nil }
-        )
-        let source = ExternalHeroZoomSource(origin: origin, settle: { (id: posts[1].id, cover: nil, page: nil) })
-
-        source.zoomSourceWillStageDismissal()
-        let card = try #require(source.makeZoomFlightCard() as? PostGridFlightCard)
-
-        #expect(asked == [posts[1].id], "the close asked about the wrong post")
-        #expect(Self.departureCover(of: card).isHidden == false, "the face flew home alone")
-    }
-
-    /// The opening's picture, loaded after take-off, reaches the card in the
-    /// air — dissolving from the face rather than cutting to the page.
-    @Test func aFacesOpeningTakesALatePictureMidAir() throws {
-        let window = UIWindow(frame: CGRect(origin: .zero, size: Self.page))
-        window.isHidden = false
-        var late: ((UIImage) -> Void)?
-        let first = Self.post("s1", kind: .photo)
-        let origin = SnapFeedHeroOrigin(
-            post: first, stream: [first], cover: Self.picture(.systemYellow), style: .listMedia,
-            frame: { _ in .zero }, isOnScreen: { true }, setConcealed: { _ in },
-            cornerRadius: 32, pagePicture: nil,
-            pagePictureOf: { _, arrived in late = arrived; return nil }
-        )
-        let source = ExternalHeroZoomSource(origin: origin)
-        let card = try #require(source.makeZoomFlightCard() as? PostGridFlightCard)
-        window.addSubview(card)
-        card.frame = CGRect(origin: .zero, size: Self.page)
-        card.setZoomContentBlend(0)
-        #expect(Self.departureCover(of: card).isHidden, "precondition: nothing to blend yet")
-
-        let arrive = try #require(late, "the opening never asked for the picture")
-        arrive(Self.picture(.systemTeal))
-
-        let pane = Self.landingPane(of: card)
-        #expect(!Self.departureCover(of: card).isHidden)
-        #expect(!pane.isHidden)
-        #expect(abs(pane.alpha) < 0.0001, "the pane must end at the page end")
-        #expect(pane.layer.animationKeys()?.isEmpty == false, "the late picture cut in instead of dissolving")
-        card.removeFromSuperview()
-    }
-
-    /// With no still at all, a face flying the page's VIDEO still blends: the
-    /// face rises over the clip instead of cutting to it in the landing frame.
-    /// A tile flying its own post's video is untouched.
-    @Test func aFaceBlendsOverThePagesVideoWithNoStill() {
-        let face = PostGridFlightCard(
-            post: Self.post("s", kind: .video), cover: Self.picture(.systemYellow),
-            style: .listMedia, cornerRadius: 32, drawsPost: false
-        )
-        face.frame = CGRect(origin: .zero, size: Self.card)
-        face.adoptZoomLiveMediaView(VideoRenderView())
-        face.setZoomContentBlend(1)
-        #expect(!Self.landingPane(of: face).isHidden, "the face has nothing to rise over")
-        #expect(abs(Self.landingPane(of: face).alpha - 1) < 0.0001)
-        face.setZoomContentBlend(0)
-        #expect(abs(Self.landingPane(of: face).alpha) < 0.0001)
-
+    /// A tile flying its own post's video blends nothing: the page's clip is
+    /// the tile's picture in motion.
+    @Test func aTileFlyingItsOwnVideoBlendsNothing() {
         let tile = PostGridFlightCard(
             post: Self.post("t", kind: .video), cover: Self.picture(.systemYellow), style: .listMedia
         )
@@ -309,68 +241,43 @@ struct ShelfHeroPolishTests {
         #expect(Self.landingPane(of: tile).isHidden, "a tile flying its own video started blending")
     }
 
-    // MARK: - 4. A story's opening is live, not a poster
-
-    /// A face that can donate nothing flies no player, so it says so and the
-    /// page decodes from take-off; every source that can donate — a Following
-    /// card — and every source that draws its own post keeps the default.
-    @Test func aStoryFliesNoPlayerSoThePageDecodesFromTakeOff() {
+    /// Every source flies the page's player, one that can donate and one that
+    /// cannot yet, except the source that says it flies none (#2820): a shared
+    /// gallery's tile, whose page decodes from take-off.
+    @Test func onlyASourceThatSaysSoFliesNoPlayer() {
         let post = Self.post("s", kind: .video)
-        func origin(face: Bool, donates: Bool) -> SnapFeedHeroOrigin {
+        func origin(donates: Bool = false, fliesNoPlayer: Bool = false) -> SnapFeedHeroOrigin {
             SnapFeedHeroOrigin(
                 post: post, cover: Self.picture(.systemYellow), style: .listMedia,
                 frame: { _ in nil }, isOnScreen: { false }, setConcealed: { _ in },
-                donateLiveMedia: donates ? { nil } : nil,
-                cornerRadius: face ? 32 : nil,
-                pagePictureOf: face ? { _, _ in nil } : nil
+                donateLiveMedia: donates ? { nil } : nil, fliesNoPlayer: fliesNoPlayer
             )
         }
-        #expect(ExternalHeroZoomSource(origin: origin(face: true, donates: false))
-            .zoomFlightCarriesLivePlayer == false, "a story held the page's playback back for a player it never flies")
-        #expect(ExternalHeroZoomSource(origin: origin(face: false, donates: true)).zoomFlightCarriesLivePlayer)
-        #expect(ExternalHeroZoomSource(origin: origin(face: false, donates: false)).zoomFlightCarriesLivePlayer)
-        // A shared gallery's tile says it flies none (#2820): the page decodes
-        // from take-off, as for a face.
-        let tile = SnapFeedHeroOrigin(
-            post: post, cover: Self.picture(.systemYellow), style: .listMedia,
-            frame: { _ in nil }, isOnScreen: { false }, setConcealed: { _ in }, fliesNoPlayer: true
-        )
-        #expect(ExternalHeroZoomSource(origin: tile).zoomFlightCarriesLivePlayer == false,
+        #expect(ExternalHeroZoomSource(origin: origin(donates: true)).zoomFlightCarriesLivePlayer)
+        #expect(ExternalHeroZoomSource(origin: origin()).zoomFlightCarriesLivePlayer)
+        #expect(ExternalHeroZoomSource(origin: origin(fliesNoPlayer: true)).zoomFlightCarriesLivePlayer == false,
                 "a gallery tile held the page's playback back for a player it never flies")
     }
 
-    /// The page's player, MIRRORED onto a face's card mid-flight, is the far
-    /// end of the blend: the face rises over it, it is held out of sight while
-    /// the card travels, and it arrives by fading up once it has a frame —
-    /// never by cutting in.
-    @Test func aFaceMirroringThePagesPlayerDissolvesToIt() throws {
-        let face = PostGridFlightCard(
-            post: Self.post("s", kind: .video), cover: Self.picture(.systemYellow),
-            style: .listMedia, cornerRadius: 32, drawsPost: false
-        )
-        face.frame = CGRect(origin: .zero, size: Self.card)
-        face.adoptZoomLiveMedia { _ in true }
-        let surface = try #require(face.zoomLiveMediaSurface as? VideoRenderView)
-        face.setZoomContentBlend(1)
-        #expect(!Self.landingPane(of: face).isHidden, "the face has nothing to rise over")
-        #expect(abs(Self.landingPane(of: face).alpha - 1) < 0.0001)
-        face.setZoomContentBlend(0)
-        #expect(abs(Self.landingPane(of: face).alpha) < 0.0001, "the page end still shows the face")
-
-        face.holdAdoptedLiveMediaUntilLanding()
-        #expect(surface.isHidden, "a surface adopted mid-flight was shown before the landing")
-        face.fadeInAdoptedLiveMedia(over: 0.2)
-        #expect(!surface.isHidden, "the arrival left the surface hidden")
-        #expect(surface.alpha < 0.0001, "the surface showed before it had a frame")
-
-        // A card that draws its own post does not start blending over it.
+    /// The page's player, MIRRORED onto a gallery tile's card mid-flight, is
+    /// held out of sight while the card travels and arrives by fading up once
+    /// it has a frame, never by cutting in. The tile draws its own post, so
+    /// nothing blends over it.
+    @Test func aTileMirroringThePagesPlayerFadesItIn() throws {
         let tile = PostGridFlightCard(
             post: Self.post("t", kind: .video), cover: Self.picture(.systemYellow), style: .listMedia
         )
         tile.frame = CGRect(origin: .zero, size: Self.card)
         tile.adoptZoomLiveMedia { _ in true }
+        let surface = try #require(tile.zoomLiveMediaSurface as? VideoRenderView)
         tile.setZoomContentBlend(1)
         #expect(Self.landingPane(of: tile).isHidden, "a tile mirroring its own post started blending")
+
+        tile.holdAdoptedLiveMediaUntilLanding()
+        #expect(surface.isHidden, "a surface adopted mid-flight was shown before the landing")
+        tile.fadeInAdoptedLiveMedia(over: 0.2)
+        #expect(!surface.isHidden, "the arrival left the surface hidden")
+        #expect(surface.alpha < 0.0001, "the surface showed before it had a frame")
     }
 
     // MARK: - Fixtures
@@ -381,7 +288,6 @@ struct ShelfHeroPolishTests {
     }
 
     /// The card's stack, by position — see `PostGridFlightCardBlendTests`.
-    private static func departureCover(of card: PostGridFlightCard) -> UIView { card.subviews[1] }
     private static func landingPane(of card: PostGridFlightCard) -> UIView {
         card.subviews[card.subviews.count - 2]
     }

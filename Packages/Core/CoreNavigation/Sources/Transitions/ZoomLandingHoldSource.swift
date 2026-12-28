@@ -1,5 +1,5 @@
 /// What a landing hold (`ZoomAnimator.holdCard`) asks the source it lands on:
-/// whether its landing media is ready, and to finish its landing.
+/// whether its landing media is ready.
 ///
 /// ⚠️ THE HOLD KEEPS THE SOURCE IT ASKS, STRONGLY, for the hold's 0.75 s at
 /// most (#3003, the owner's device, 2026-12-18). Both holds — the grab's and
@@ -22,10 +22,5 @@ struct ZoomLandingHoldSource {
     /// source at all (the hold began without one) has nothing to wait for.
     var isWaiting: () -> Bool {
         { [source] in source.map { !$0.zoomLandingMediaIsReady } ?? false }
-    }
-
-    /// The hold's `finalizeLanding:`.
-    var finalize: () -> Void {
-        { [source] in source?.zoomFinalizeLanding() }
     }
 }

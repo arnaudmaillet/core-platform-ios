@@ -169,7 +169,6 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     var zoomRestingCornerRadius: CGFloat { media.zoomRestingCornerRadius }
     var zoomRestingChrome: UIView? { media.zoomRestingChrome }
     var zoomLiveMediaSurface: UIView? { media.zoomLiveMediaSurface }
-    var zoomLiveMediaTracksCardBounds: Bool { media.zoomLiveMediaTracksCardBounds }
     func adoptZoomLiveMedia(_ mirror: (UIView) -> Bool) { media.adoptZoomLiveMedia(mirror) }
     func adoptZoomLiveMediaView(_ view: UIView) { media.adoptZoomLiveMediaView(view) }
     func zoomLiveMediaDidStall() { media.zoomLiveMediaDidStall() }
@@ -195,7 +194,6 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     func prepareZoomStillMediaForFlight(destinationSize: CGSize) {
         media.prepareZoomStillMediaForFlight(destinationSize: destinationSize)
     }
-    func applyZoomRestingShadow(to layer: CALayer) { media.applyZoomRestingShadow(to: layer) }
     var zoomRestingRim: ZoomRestingRim? { media.zoomRestingRim }
     var zoomRestingOutline: ZoomRestingOutline? { media.zoomRestingOutline }
 

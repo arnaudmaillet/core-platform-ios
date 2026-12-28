@@ -88,12 +88,9 @@ struct ZoomFlightContentBlendTests {
         #expect(card.blends.last == 1)
     }
 
-    /// ⚠️ The live-surface block in `poseInterpolated` returns EARLY for a card
-    /// that sizes its own surface. The blend is set ahead of it, because it
-    /// belongs to every card and not only to the ones that fall through.
-    @Test func aCardSizingItsOwnSurfaceStillGetsTheBlend() {
+    /// The blend belongs to every card, one flying a live surface included.
+    @Test func aCardFlyingALiveSurfaceStillGetsTheBlend() {
         let card = BlendCard()
-        card.tracksBounds = true
         card.ownSurface = UIView()
         let (built, _) = flight(card: card)
         built.poseInterpolated(0.5, from: pageFrame.size, to: sourceFrame, startCornerRadius: 55)
@@ -185,7 +182,6 @@ private final class BlendDestination: NSObject, ZoomTransitionDestination {
 private final class BlendCard: UIView, ZoomFlightCard {
     let restingChromeView = UIView()
     var ownSurface: UIView?
-    var tracksBounds = false
     private(set) var blends: [CGFloat] = []
 
     var zoomRestingCornerRadius: CGFloat { 12 }
@@ -193,7 +189,6 @@ private final class BlendCard: UIView, ZoomFlightCard {
     func setZoomCornerRadius(_ radius: CGFloat) {}
 
     var zoomLiveMediaSurface: UIView? { ownSurface }
-    var zoomLiveMediaTracksCardBounds: Bool { tracksBounds }
     func setZoomContentBlend(_ t: CGFloat) { blends.append(t) }
 }
 

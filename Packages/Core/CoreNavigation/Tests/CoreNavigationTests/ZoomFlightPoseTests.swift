@@ -103,7 +103,6 @@ struct ZoomFlightPoseTests {
         #expect(card.frame == sourceFrame)
         #expect(card.appliedCornerRadii.last == card.zoomRestingCornerRadius)
         #expect(card.restingChromeView.alpha == 1)
-        #expect(built.shadow.alpha == 1)
         #expect(built.chrome?.alpha == 0)
     }
 
@@ -113,7 +112,6 @@ struct ZoomFlightPoseTests {
         #expect(card.frame == pageFrame)
         #expect(card.appliedCornerRadii.last == 55)
         #expect(card.restingChromeView.alpha == 0)
-        #expect(built.shadow.alpha == 0)
         #expect(built.chrome?.alpha == 1)
         #expect(built.chrome?.transform == .identity)
     }

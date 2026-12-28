@@ -10,7 +10,7 @@ import UIKit
 /// destination's UI chrome. The card's **frame** animates between the pin's
 /// rect and full screen, so both endpoints are exact by construction: at the
 /// pin end the card *is* a pin (56pt square, 12pt round corners, 2pt ring,
-/// square aspect-fill crop, drop shadow), at the screen end it *is* the page
+/// square aspect-fill crop), at the screen end it *is* the page
 /// (full-bleed, display-corner radius). Between them the crop morphs — no
 /// anisotropic squash, no elliptical corners.
 ///
@@ -155,7 +155,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     /// Set when a grab that started from REST owns this transition.
     ///
     /// `ZoomDismissInteractionController` stages its OWN complete flight — card,
-    /// shadow, dim, destination hidden — and drives it from pan events. This
+    /// dim, destination hidden — and drives it from pan events. This
     /// animator must then build nothing at all, or the two flights stack: two
     /// cards over one screen, the destination hidden twice, and a grab that
     /// looks dead because a second card is sitting on top of the one the finger
@@ -302,7 +302,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         stagedFlightCard = flight.card
         stagedFlightEndpoints = (start: sourceFrame, end: pageFrame, arrival: 1)
         container.insertSubview(flight.card, belowSubview: toView)
-        container.insertSubview(flight.shadow, belowSubview: flight.card)
         // Resolve the chrome replica's full-screen layout (safe areas, text
         // wrapping) while the card still spans the page; its bounds never
         // change again, so nothing can relayout mid-flight.
@@ -465,7 +464,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                 self.isFirstFrameHandoffClosed = true
                 shield.removeFromSuperview()
                 flight.card.removeFromSuperview()
-                flight.shadow.removeFromSuperview()
                 dim.removeFromSuperview()
                 presentingView?.transform = .identity
                 ZoomFlight.clearRecededChrome(from: presentingView)
@@ -565,7 +563,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                         cover.removeFromSuperview()
                     }
                 case .clearFlightFurniture:
-                    flight.shadow.removeFromSuperview()
                     dim.removeFromSuperview()
                     presentingView?.transform = .identity
                     ZoomFlight.clearRecededChrome(from: presentingView)
@@ -805,7 +802,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                          ceiling: CFTimeInterval = maximumLandingHold,
                          liveMediaIsDrawing: @escaping () -> Bool = { true },
                          liveMediaState: @escaping () -> String = { "" },
-                         finalizeLanding: @escaping () -> Void = {},
                          path: String = "?",
                          while condition: @escaping () -> Bool) {
         // No early-out on `condition()`. The dip is delivered by KVO a few
@@ -827,7 +823,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         let link = CADisplayLink(target: LandingHold(card: card, lease: lease, condition: condition,
                                                      liveMediaIsDrawing: liveMediaIsDrawing,
                                                      liveMediaState: liveMediaState,
-                                                     finalizeLanding: finalizeLanding,
                                                      deadline: deadline),
                                  selector: #selector(LandingHold.tick))
         link.add(to: .main, forMode: .common)
@@ -893,20 +888,18 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         private let condition: () -> Bool
         private let liveMediaIsDrawing: () -> Bool
         private let liveMediaState: () -> String
-        private let finalizeLanding: () -> Void
         private let deadline: CFTimeInterval
 
         init(card: UIView, lease: ZoomLandingLeftovers.Lease?, condition: @escaping () -> Bool,
              liveMediaIsDrawing: @escaping () -> Bool,
              liveMediaState: @escaping () -> String,
-             finalizeLanding: @escaping () -> Void, deadline: CFTimeInterval) {
+             deadline: CFTimeInterval) {
             self.card = card
             self.lease = lease
             self.orientation = FlightOrientationLock.acquire(in: card.window)
             self.condition = condition
             self.liveMediaIsDrawing = liveMediaIsDrawing
             self.liveMediaState = liveMediaState
-            self.finalizeLanding = finalizeLanding
             self.deadline = deadline
             #if DEBUG
             // The hold spans a window where the ANIMATOR is already gone but
@@ -938,7 +931,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         @objc func tick(_ link: CADisplayLink) {
             frames += 1
             // Taken away already (a new flight needed the screen): nothing to
-            // hold, nothing to finalize.
+            // hold.
             if lease?.isLive == false {
                 orientation.release()
                 link.invalidate()
@@ -974,10 +967,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             // which is where it was reported. Holding one more tick costs
             // 16ms of a card that is already showing the same pixels.
             if !settling, !condition(), grace < 1 {
-                // Make the landing finish its layout, THEN spend the grace
-                // frame — so the extra tick is the cell composing, not just
-                // time passing.
-                finalizeLanding()
                 grace += 1
                 return
             }
@@ -1102,7 +1091,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         )
         // ⚠️ A LANDING NOBODY CAN SEE FADES OUT. With the source off screen the
         // rect above is the centred fallback, and the card used to land there
-        // as an opaque pin — ring and shadow at full strength in the middle of
+        // as an opaque pin — ring at full strength in the middle of
         // the screen — then vanish on the hold's last tick. It dissolves on the
         // way instead, and nothing is held over a landing that is not there.
         let landsOffScreen = !source.zoomSourceIsOnScreen
@@ -1144,7 +1133,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             // landing transaction instead of ahead of it.
         }
         container.insertSubview(flight.card, belowSubview: fromView)
-        container.insertSubview(flight.shadow, belowSubview: flight.card)
         container.layoutIfNeeded()
         // Same shield as the present leg, for the same reason: the departing
         // feed's view rides on top with its content hidden but its touch
@@ -1201,7 +1189,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             scaleX: ZoomFlight.presenterDepthScale, y: ZoomFlight.presenterDepthScale
         )
 
-        // The clip-morph home — card, ring, shadow, chrome, dim, map — on the hero's curve (`HeroTiming`),
+        // The clip-morph home — card, ring, chrome, dim, map — on the hero's curve (`HeroTiming`),
         // travel and bounce apart, the completion (the hand-off) at exactly the source's size
         // (`ZoomLandingBounce`). A property animator, so the flight can be paused and scrubbed; its clock on the flight (`HeroPacer`).
         let animator = HeroTiming.animator(.close)
@@ -1219,7 +1207,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                 flight.poseAtSource()
                 if landsOffScreen {
                     flight.card.alpha = 0
-                    flight.shadow.alpha = 0
                 }
                 dim.alpha = 0
                 presentingView?.transform = .identity
@@ -1240,7 +1227,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                 }
                 // No landing hold: nothing is landing. The card goes outright.
                 flight.card.removeFromSuperview()
-                flight.shadow.removeFromSuperview()
                 dim.removeFromSuperview()
                 presentingView?.transform = .identity
                 ZoomFlight.clearRecededChrome(from: presentingView)
@@ -1283,7 +1269,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             if let surface = flight.card.zoomLiveMediaSurface {
                 self.source.zoomAdoptLiveMediaView(surface)
             }
-            flight.shadow.removeFromSuperview()
             dim.removeFromSuperview()
             presentingView?.transform = .identity
             ZoomFlight.clearRecededChrome(from: presentingView) // bezel-aligned again at scale 1
@@ -1305,7 +1290,6 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                     liveMediaState: { [weak card = flight.card] in
                         card?.zoomLiveMediaDebugState ?? "card gone"
                     },
-                    finalizeLanding: held.finalize,
                     path: "animator/tap-back",
                     while: held.isWaiting
                 )

@@ -312,7 +312,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     }
 
     /// Stages the same flight the non-interactive animator flies — card,
-    /// shadow, dim, receded map — at the page's own pose, and hands control to
+    /// dim, receded map — at the page's own pose, and hands control to
     /// the pan events. No animation is started, at staging or at `.began`:
     /// the drag phase owns the card frame-by-frame.
     private func stageFlight(_ context: any UIViewControllerContextTransitioning) {
@@ -401,7 +401,6 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
             source: source, destination: destination, sourceFrame: sourceFrame, pageFrame: pageFrame
         )
         container.insertSubview(flight.card, belowSubview: fromView)
-        container.insertSubview(flight.shadow, belowSubview: flight.card)
         container.layoutIfNeeded()
         let screenRadius = ZoomFlight.screenCornerRadius(behind: container)
         flight.poseAsPage(cornerRadius: screenRadius)
@@ -720,10 +719,9 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         destination?.setContentScrollEnabled(false)
         // Stop every animation the release spring started, at what it was
         // presenting: the card's subtree (its give keeps easing out), the
-        // shadow, the dim's opacity and the presenter's depth. The values
+        // dim's opacity and the presenter's depth. The values
         // themselves are re-set below, by the same pose the drag applies.
         Self.stopSpringAnimations(on: flight.card.layer)
-        flight.shadow.layer.removeAllAnimations()
         Self.stopAnimations(on: dim?.layer, keyPath: "opacity")
         Self.stopAnimations(on: presentingView?.layer, keyPath: "transform")
         let span = activeAxis.span(of: view.bounds.size)
@@ -955,7 +953,6 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                 flight.poseAtSource(at: landing)
                 if landsOffScreen {
                     flight.card.alpha = 0
-                    flight.shadow.alpha = 0
                 }
                 dim?.alpha = 0
                 presentingView?.transform = .identity
@@ -1070,7 +1067,6 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                                       liveMediaState: { [weak card] in
                                           card?.zoomLiveMediaDebugState ?? "card gone"
                                       },
-                                      finalizeLanding: held.finalize,
                                       path: "grab",
                                       while: held.isWaiting)
             case .removeCardNow:
@@ -1087,7 +1083,6 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
                 source?.setZoomSourceHidden(action == .concealSource)
             }
         }
-        flight?.shadow.removeFromSuperview()
         dim?.removeFromSuperview()
         presentingView?.transform = .identity
         ZoomFlight.clearRecededChrome(from: presentingView) // reset is covered either way
@@ -1183,19 +1178,6 @@ extension ZoomDismissInteractionController: UIGestureRecognizerDelegate {
         // question from opposite sides: one claims the grab.
         guard DismissalArbiter.heroCarries(kind: destination?.zoomDismissalKind)
         else { return grabLog("post wants a card, not a hero", false) }
-        // ⚠️ AND ONLY WHERE THERE IS SOMETHING TO FLY IT ONTO — see
-        // `ZoomTransitionSource.zoomLandingAcceptsHero`.
-        //
-        // The gate above asks the DEPARTURE's half of the question. A close
-        // that lands on the post it left from needs no second half, and one
-        // that does not — a list keeps its order under a pager — can be
-        // carrying a photograph home to a row made of words. Refusing leaves
-        // the drag to the card close, exactly as the kind gate does.
-        // Both halves together are `DismissalArbiter.heroCarries` — the one
-        // rule the card close asks from the other side.
-        guard DismissalArbiter.heroCarries(
-            kind: destination?.zoomDismissalKind, landingAcceptsHero: source?.zoomLandingAcceptsHero
-        ) else { return grabLog("landing cannot receive a hero", false) }
         // `context == nil` only covers OUR transitions. A pop of a screen
         // pushed above the feed (profile, comments) can still be settling —
         // the feed is already `topViewController` then, and beginning a grab

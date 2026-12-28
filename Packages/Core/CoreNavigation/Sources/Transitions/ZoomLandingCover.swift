@@ -73,7 +73,7 @@ extension ZoomFlight {
             .offsetBy(dx: frame.minX, dy: frame.minY)
         return ZoomFlight(
             card: window, mediaCard: mediaCard, framing: framing,
-            chrome: chrome, shadow: shadow,
+            chrome: chrome,
             sourceFrame: sourceFrame, pageFrame: frame, mediaFrame: fitted,
             liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reservedLiveMediaSurface,
             stillMediaSize: stillMediaSize

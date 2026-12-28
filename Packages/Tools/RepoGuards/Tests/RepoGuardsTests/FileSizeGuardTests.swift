@@ -21,8 +21,8 @@ struct FileSizeGuardTests {
     /// Files past `limit` on 2026-11-21, with their length (newlines, as
     /// `wc -l` counts them). A file's number may only go down.
     static let baseline: [String: Int] = [
-        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomAnimator.swift": 1633,
-        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1260,
+        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomAnimator.swift": 1617,
+        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1242,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockEngagementServices.swift": 1114,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialDataset.swift": 1166,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialServices.swift": 1327,
@@ -42,7 +42,6 @@ struct FileSizeGuardTests {
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostGridCells.swift": 1235,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostHistoryRowCell.swift": 1071,
         "Packages/Core/PostGrid/Sources/PostGrid/Playback/GridVideoPlaybackCoordinator.swift": 1580,
-        "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridFlightCard.swift": 1076,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridPageView.swift": 4185,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/Shelf/PostShelf/PostShelfSection.swift": 1322,
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentRowView.swift": 1359,
@@ -62,7 +61,7 @@ struct FileSizeGuardTests {
         "Packages/Features/Feed/Sources/Feed/Snap/SnapMediaPageBarView.swift": 1367,
         "Packages/Features/Feed/Sources/Feed/Snap/Sound/SoundSheetViewController.swift": 2341,
         "Packages/Features/Maps/Sources/Maps/Countries/ShopStorefrontViewController.swift": 1560,
-        "Packages/Features/Maps/Sources/Maps/Views/PinCardView.swift": 1724,
+        "Packages/Features/Maps/Sources/Maps/Views/PinCardView.swift": 1702,
         "Packages/Features/Place/Sources/Place/PlaceProfileViewController.swift": 1623,
         "Packages/Features/Profile/Sources/Profile/Views/ProfileViewController.swift": 1049,
         "Packages/Features/Search/Sources/Search/ViewModels/SearchViewModel.swift": 1234,

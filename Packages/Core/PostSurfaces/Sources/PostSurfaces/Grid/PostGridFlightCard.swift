@@ -152,20 +152,6 @@ final public class PostGridFlightCard: UIView {
     /// too and the landing swaps nothing. Built with the count.
     private var countGradient: PostTileCountGradientView?
 
-    /// Whether the card's own picture IS the post — every tile and row. False
-    /// for a source that draws something else in the post's place: a friend's
-    /// FACE (`SnapFeedHeroOrigin.pagePicture`).
-    ///
-    /// ⚠️ It changes what counts as the far end of the blend. A tile flying
-    /// the page's live video home is flying its OWN post, which the landing
-    /// adopts — nothing to blend. A face flying it is not: the video is the
-    /// page, the face is somewhere else, and with no still to hand in (a
-    /// video page has none, and the post's thumbnail may not be in memory)
-    /// the card flew the clip all the way into the disc and cut to the face
-    /// in the landing frame. For a face, a live surface is a departure
-    /// operand on its own, and the face rises over it.
-    private let drawsPost: Bool
-
     /// - Parameter cornerCurve: the source's own curve, for a source that
     ///   supplies its own `cornerRadius` and is NOT a disc — nil keeps the
     ///   rule below (the style's squircle, or a circle for a disc).
@@ -179,11 +165,9 @@ final public class PostGridFlightCard: UIView {
         style: Style,
         cornerRadius: CGFloat? = nil,
         cornerCurve: CALayerCornerCurve? = nil,
-        drawsPost: Bool = true,
         viewerStake: Int = 0
     ) {
         self.style = style
-        self.drawsPost = drawsPost
         restingCornerRadius = cornerRadius
         // Video bricks keep a dark floor, exactly as the tile cell does: the
         // poster may be unrenderable and the glyph needs a stage.
@@ -440,60 +424,20 @@ final public class PostGridFlightCard: UIView {
         applyBlend()
     }
 
-    /// The page's picture, arriving AFTER the card took off — a face's post
-    /// whose thumbnail was not in memory at the tap and has just loaded.
-    ///
-    /// ⚠️ A CUT IF HANDED IN LIKE ANY OTHER. On the way OUT the blend is
-    /// already at its page end, where the landing pane is transparent: the
-    /// picture would appear whole over the face in the frame it landed, mid
-    /// flight. So the pane is put back where the viewer sees it — the face,
-    /// whole — and dissolves to the page over a short beat of its own. On the
-    /// way HOME (blend at 1) the face is already on top and the picture only
-    /// becomes the operand it fades from, which needs no help.
-    ///
-    /// A card that already has a departure picture keeps it: the flight is
-    /// blending that one, and swapping the operand mid-fade is the jump this
-    /// exists to avoid.
-    func setLateDeparturePicture(_ image: UIImage) {
-        guard departureCoverView.image == nil else { return }
-        let target = blend
-        setDeparturePicture(image)
-        guard window != nil, target < 1, !landingPane.isHidden else { return }
-        UIView.performWithoutAnimation {
-            landingPane.alpha = 1
-            layoutIfNeeded()
-        }
-        UIView.animate(
-            withDuration: Self.lateDepartureFade, delay: 0,
-            options: [.curveEaseOut, .allowUserInteraction]
-        ) {
-            self.landingPane.alpha = target
-        }
-        #if DEBUG
-        if LaunchArgument.zoomBlendLog.isPassed() {
-            print("[zoom-blend] late departure picture — dissolving to blend=\(target)")
-        }
-        #endif
-    }
-
-    /// The beat a late picture dissolves in over — short against the flight's
-    /// 0.42s spring, since whatever is left of the flight is all it has.
-    static let lateDepartureFade: TimeInterval = 0.22
-
     /// Whether the card has anything at the page end to blend AGAINST: a
-    /// still, or — for a face only — the page's live surface (see
-    /// `drawsPost`).
+    /// still, or — on a close from another post only — the page's live
+    /// surface (see `departureShowsAnotherPost`).
     private var hasDepartureOperand: Bool {
         departureCoverView.image != nil
-            || ((!drawsPost || departureShowsAnotherPost) && hasAdoptedLiveMedia)
+            || (departureShowsAnotherPost && hasAdoptedLiveMedia)
     }
 
     /// Whether the page this card leaves from shows ANOTHER post than the one
     /// it lands on — a close that paged on and comes home to the tile that
     /// opened the feed (#923).
     ///
-    /// ⚠️ THE FACE'S RULE, FOR A TILE. A tile flying the page's live video home
-    /// normally flies its own post, so there is nothing to blend. After paging,
+    /// ⚠️ THE ONE CASE A LIVE SURFACE IS AN OPERAND. A tile flying the page's
+    /// live video home normally flies its own post, so there is nothing to blend. After paging,
     /// the video is someone else's, and a video page hands in no still: with
     /// only `departureCoverView` to go on, the card had no departure operand,
     /// flew the other post's clip all the way into the tile, and the landing
@@ -792,7 +736,7 @@ extension PostGridFlightCard: ZoomFlightCard {
     }
 
     /// The card's own render view while it carries nothing (#2033): where a
-    /// present that flies no player (a friend's face) mirrors the arriving
+    /// present that flies no player (a gallery's tile) mirrors the arriving
     /// page's — posed with the card from take-off, hidden until the mirror
     /// fills it.
     public var zoomReservedLiveMediaSurface: UIView? {
@@ -867,8 +811,8 @@ extension PostGridFlightCard: ZoomFlightCard {
         // the source's hiding (#3003) arrives on.
         if view.hasFrame { fliesHotLiveMedia = true }
         applyContentFloor()
-        // A FACE flying the page's video has its far end now, still or no
-        // still — see `drawsPost`. Inert for every card that draws its post.
+        // A close from another post has its far end now, still or no still —
+        // see `departureShowsAnotherPost`. Inert for every other flight.
         refreshLandingPane()
         applyBlend()
         // Not `isHidden = false`. On a cold flight this surface has no frame
@@ -916,14 +860,10 @@ extension PostGridFlightCard: ZoomFlightCard {
     public func adoptZoomLiveMedia(_ mirror: (UIView) -> Bool) {
         guard mirror(videoRenderView) else { return }
         hasAdoptedLiveMedia = true
-        // The poster is the SURFACE's picture until its first frame: the
-        // card's own cover for a card that draws its post, but for a FACE
-        // the surface is the PAGE's player — the other end of the blend — so
-        // it is the page's still, never the face (`drawsPost`).
-        videoRenderView.setPoster(drawsPost ? imageView.image : departureCoverView.image)
+        // The poster is the SURFACE's picture until its first frame.
+        videoRenderView.setPoster(imageView.image)
         videoRenderView.isHidden = false
-        // A face mirroring the page's player has its far end now, still or
-        // no still — the same re-derivation the donated path makes.
+        // The same re-derivation the donated path makes.
         refreshLandingPane()
         applyBlend()
         #if DEBUG
@@ -936,14 +876,13 @@ extension PostGridFlightCard: ZoomFlightCard {
 
     /// The ARRIVING page's picture, mirrored mid-flight, comes up over what the
     /// card is already drawing — `PinCardView`'s arrangement, for the one
-    /// source of this card that flies no player of its own: a friend's FACE
-    /// (`ExternalHeroZoomSource.zoomFlightCarriesLivePlayer`).
+    /// source of this card that flies no player of its own: a shared gallery's
+    /// video tile (`ExternalHeroZoomSource.zoomFlightCarriesLivePlayer`).
     ///
-    /// ⚠️ WITHOUT THIS A STORY FLEW ITS POSTER. Nothing on For You draws a
-    /// friend's post, so there is no surface to donate at the tap and none to
-    /// be granted one a few frames later: the card dissolved from the face to
-    /// the post's still, and the clip only started once the page had landed.
-    /// The page now decodes from take-off, the flight mirrors its player here
+    /// ⚠️ WITHOUT THIS THE FLIGHT IS A POSTER: there is no surface to donate at
+    /// the tap and none to be granted one a few frames later, so the clip only
+    /// started once the page had landed. The page decodes from take-off, the
+    /// flight mirrors its player here
     /// the moment it has one (`ZoomLiveMediaRetry`'s mirroring arm), and this
     /// is how that picture arrives.
     ///
@@ -1018,35 +957,26 @@ extension PostGridFlightCard: ZoomFlightCard {
         poseRestingChrome()
     }
 
-    /// The surface fills the card and resizes with it, so `resizeAspectFill`
-    /// recomputes the crop on every frame of the morph.
+    /// The surface is laid out once at destination size and driven by a
+    /// uniform-scale transform, the same path the map pin uses.
     ///
-    /// This replaces a page-sized surface driven by a uniform scale. That
-    /// approach renders the PAGE's crop no matter what shape the card currently
-    /// is: against a 402x874 page, a 2:1 landscape brick showed only 22.9% of
-    /// the surface vertically, so takeoff jumped from the tile's wide
-    /// aspect-fill to a thin band of a page-shaped video. A 1:2 portrait brick
-    /// showed 92.3% and looked fine — which is why the jump read as
-    /// landscape-only.
-    /// FALSE: the surface is laid out once at destination size and driven by
-    /// a uniform-scale transform, the same path the map pin uses.
-    ///
-    /// It was true, so the flight resized the surface's bounds instead. The
-    /// surface's FRAME tracked the card perfectly under that — measured
-    /// per-frame off the presentation layer — but an
-    /// `AVSampleBufferDisplayLayer` does not re-render its video rect during an
-    /// ANIMATED bounds change: inside a correctly sized, correctly centred
-    /// surface the content stayed drawn at its previous size, pinned to the
-    /// layer origin. On screen that is the media unveiling from its top-left
-    /// corner rather than zooming, which is exactly what was reported.
+    /// ⚠️ NEVER BY RESIZING ITS BOUNDS WITH THE CARD, which was tried. The
+    /// surface's FRAME tracked the card perfectly under that (measured per
+    /// frame off the presentation layer), but an `AVSampleBufferDisplayLayer`
+    /// does not re-render its video rect during an ANIMATED bounds change:
+    /// inside a correctly sized, correctly centred surface the content stayed
+    /// drawn at its previous size, pinned to the layer origin. On screen that
+    /// is the media unveiling from its top-left corner rather than zooming,
+    /// which is exactly what was reported.
     ///
     /// Core Animation DOES interpolate layer content under a transform, so the
     /// scale path renders smoothly at every intermediate size.
     ///
-    /// **The trade this re-accepts.** A page-sized surface under a uniform
+    /// **The trade this accepts.** A page-sized surface under a uniform
     /// scale renders the PAGE's crop whatever shape the card currently is:
     /// against a 402x874 page a 2:1 landscape brick shows only 22.9% of the
-    /// surface vertically. That is why this was flipped to true originally.
+    /// surface vertically. That is why the resizing was tried, and why takeoff
+    /// jumps most on landscape: a 1:2 portrait brick shows 92.3%.
     /// `PostGridSliceArrangement` keeps that crop small by placing each clip in
     /// the block whose aspect is nearest its media, so the flight travels the
     /// page's own aspect — which is what makes this affordable again.
@@ -1057,8 +987,7 @@ extension PostGridFlightCard: ZoomFlightCard {
     /// there is no 1:2 brick either, so a 9:16 clip cannot be matched as tightly
     /// as the old mosaic matched it — verify takeoff on portrait video before
     /// trusting this comment.
-    public var zoomLiveMediaTracksCardBounds: Bool { false }
-
+    ///
     /// Lays the surface out ONCE at destination size, with autoresizing off so
     /// nothing else moves it. The flight owns its transform and centre from
     /// here; the layer's bounds never change again, which is what keeps the
@@ -1068,9 +997,4 @@ extension PostGridFlightCard: ZoomFlightCard {
         videoRenderView.autoresizingMask = []
         videoRenderView.bounds = CGRect(origin: .zero, size: destinationSize)
     }
-
-    // `applyZoomRestingShadow` is left at its default no-op: mosaic bricks rest
-    // flat against their neighbours with only a hairline gutter between them,
-    // so a drop shadow at the source end would appear from nowhere. The pin
-    // needs one because it floats above a map; this does not.
 }
