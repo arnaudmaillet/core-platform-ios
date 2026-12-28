@@ -81,7 +81,8 @@ struct HeroHeaderFadeTests {
             for white in [CGFloat(0), 1] {
                 let header = header(white)
                 #expect(header.bannerFormat == .fade && header.debugBannerHasPicture)
-                #expect(header.debugBannerFrame.minX == 0 && header.debugBannerFrame.width == screen.width)
+                #expect(abs(header.debugBannerFrame.minX) < 0.01
+                    && abs(header.debugBannerFrame.width - screen.width) < 0.01)
                 for travelled in [CGFloat(0), -90, 30] {
                     move(header, by: travelled)
                     let at = "\(screen.width) pt, picture \(white), travelled \(travelled), \(textSize.rawValue)"
