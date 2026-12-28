@@ -358,6 +358,7 @@ struct ZoomFlight {
         presents: Bool = false
     ) -> ZoomFlight {
         #if DEBUG
+        if presents { HeroOpeningSplit.laidOut() }
         // #2773: a present's take-off, against the tap's touch-up in the map's log.
         if presents, LaunchArgument.zoomLiveLog.isPassed() {
             print(String(format: "[zoom-live] %.3f flight staged", CACurrentMediaTime()))

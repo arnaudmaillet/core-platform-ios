@@ -162,6 +162,9 @@ extension MapsViewController: MapCanvasDelegate {
     }
 
     func openAnnotation(_ annotation: any MapMarker, thumbnail: UIImage?) {
+        #if DEBUG
+        HeroOpeningSplit.began()
+        #endif
         // ⚠️ AN OPEN OFFER SWALLOWS THE TAP (#686), as a tap on the map does:
         // tapping away is "no thanks". Here, ahead of everything, so the
         // instant tap, the engine's selection, VoiceOver and the DEBUG hooks all
@@ -411,7 +414,13 @@ extension MapsViewController: MapCanvasDelegate {
                          warm == nil ? "none" : "joins", heard == nil ? "no" : "joins"))
         }
         #endif
+        #if DEBUG
+        HeroOpeningSplit.asksReader { liveView != nil ? "map-clip" : heard != nil ? "map-song" : "map" }
+        #endif
         let feedVC = makeSnapFeed(postIDs, readerOnward())
+        #if DEBUG
+        HeroOpeningSplit.readerMade()
+        #endif
         attachReader(to: feedVC)
         guard let nav = navigationController,
               let destination = feedVC as? any ZoomTransitionDestination else {
@@ -493,8 +502,14 @@ extension MapsViewController: MapCanvasDelegate {
         // and comes back once a close is committed. Constraint: a
         // programmatic cross-tab route while the feed is pushed would find the
         // bar hidden — today no such route fires from inside the feed.
+        #if DEBUG
+        HeroOpeningSplit.wired()
+        #endif
         tabBarController?.hideTabBarNatively()
         setFilterBar(hidden: true)
+        #if DEBUG
+        HeroOpeningSplit.barsLeft()
+        #endif
         session.takeDelegateSlot()
         // ⚠️ NOT pre-paying the destination's layout here, and the empty space
         // is deliberate.
@@ -514,6 +529,9 @@ extension MapsViewController: MapCanvasDelegate {
         // the tap's critical path — is the thing to take before trying again.
         // An ordinary push.
         nav.pushViewController(feedVC, animated: true)
+        #if DEBUG
+        HeroOpeningSplit.pushReturned()
+        #endif
         // ⚠️ UNCONDITIONALLY. A marker had no slide driver at all, so its
         // chevron fell through to UIKit's native pop — the hero declines a
         // `.card` close outright, and nothing else was listening.

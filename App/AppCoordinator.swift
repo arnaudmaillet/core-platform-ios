@@ -92,6 +92,9 @@ final class AppCoordinator: Coordinator, SignUpPresenting {
         // `-interaction-latency`: every input's time to its first frame on
         // screen, against the 100 ms rule (#2116, charter P16).
         InteractionLatency.installIfRequested()
+        // `-hero-split`: the finger's lift to the hero's first moving frame,
+        // step by step (#3206).
+        HeroOpeningSplit.installIfRequested()
         #endif
         container.memberGate.presenter = self
         // The link detector's first match, off the main thread, before the

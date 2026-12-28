@@ -305,6 +305,11 @@ public enum InteractionLatency {
     /// sending. Other suites push and tap in the same process, and the
     /// harness is one global clock. Nil (the app): everything counts.
     static var countsOnly: ((AnyObject) -> Bool)?
+    /// A finer measure's own marks (`HeroOpeningSplit`, #3206): a finger's
+    /// lift as it is delivered, with how long it was down; and every turn's
+    /// end past Core Animation's commit, with the display's phase.
+    public static var onFingerUp: ((_ lift: TimeInterval, _ held: TimeInterval) -> Void)?
+    public static var onTurnCommitted: ((_ commit: TimeInterval, _ vsync: TimeInterval, _ period: TimeInterval) -> Void)?
     /// The costly tools running beside this one, read as each record is
     /// made (the debug dashboard sets it).
     public static var measuredUnder: (() -> String?)?
@@ -471,6 +476,7 @@ public enum InteractionLatency {
         touches.forEach { touchDown[ObjectIdentifier($0)] = nil }
         let travel = hypot(end.x - start.x, end.y - start.y)
         lastTouchUp = event.timestamp
+        onFingerUp?(event.timestamp, event.timestamp - touchDownAt)
         guard !pressedDuringTouch else {
             pressedDuringTouch = false
             return
@@ -561,6 +567,7 @@ public enum InteractionLatency {
     private static func endTurn() {
         guard isActive else { return }
         let end = CACurrentMediaTime()
+        if let onTurnCommitted, let phase { onTurnCommitted(end, phase.vsync, phase.period) }
         let start = inTurn ? turnStart : end
         inTurn = false
         let ms = (end - start) * 1000

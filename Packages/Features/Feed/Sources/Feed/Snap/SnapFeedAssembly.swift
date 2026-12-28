@@ -8,6 +8,7 @@ import MediaPlayback
 import PostGrid
 import PostSurfaces
 import ShareSheet
+import Transitions
 import UIKit
 
 /// The Snap feed's assembly: the feed's one construction and the three ways
@@ -183,6 +184,9 @@ struct SnapFeedAssembly {
         continuation: SnapFeedContinuation?,
         isCompleteSet: Bool = false
     ) -> UIViewController {
+        #if DEBUG
+        HeroOpeningSplit.watchViewLoad(of: SnapFeedViewController.self)
+        #endif
         // ⚠️ THE LAST RESORT (#2002): every opener builds its feed here, so a
         // post whose tile never warmed it (a link, a notification, a tap
         // that beat the warm) asks for its first comments now. Late for the
