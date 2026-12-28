@@ -39,10 +39,6 @@ struct FormFieldGuardTests {
 
     /// Path → how many inputs its form still builds itself.
     static let toMigrate: [String: Int] = [
-        // The groups and the channels.
-        "Packages/Features/Chat/Sources/Chat/Channels/ChannelCreationViewController.swift": 2,
-        "Packages/Features/Chat/Sources/Chat/Groups/GroupNameViewController.swift": 1,
-        "Packages/Features/Chat/Sources/Chat/Info/ConversationEditViewController.swift": 2,
         // Sign-in, a new post's title and caption, the share sheet's note: last.
         "Packages/Features/Auth/Sources/Auth/Views/CredentialTextField.swift": 1,
         "Packages/Features/Upload/Sources/Upload/Views/NewPostCells.swift": 2,

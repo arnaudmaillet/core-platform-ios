@@ -22,7 +22,11 @@ final class GroupNameViewController: UIViewController {
     private var pictures: [ProfileID: URL]?
 
     private let disc = GroupAvatarView(diameter: GroupNameViewController.discDiameter, size: .px256)
-    private let nameField = UITextField()
+    /// Empty, it shows what the group is called without a name.
+    private lazy var nameField = FormField(.init(
+        name: "Group name", placeholder: viewModel.placeholderName, keyboard: .init(returnKey: .done),
+        ground: .cardOnPlainPage
+    ))
     private let membersLabel = UILabel()
     private let errorLabel = UILabel()
     private let createButton = AppButton(aspect: .pill(.prominent), size: .form, content: .title("Create"))
@@ -43,19 +47,10 @@ final class GroupNameViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Surface.sheet(.systemBackground)
-        let placeholder = viewModel.placeholderName
         drawDisc()
         loadPictures()
 
-        nameField.setPlaceholder(placeholder)
-        nameField.font = .appFont(forTextStyle: .title3)
-        nameField.adjustsFontForContentSizeCategory = true
-        nameField.textAlignment = .center
-        nameField.returnKeyType = .done
-        nameField.clearButtonMode = .whileEditing
-        nameField.accessibilityLabel = "Group name"
-        nameField.addAction(UIAction { [weak self] _ in self?.nameChanged() }, for: .editingChanged)
-        nameField.addAction(UIAction { [weak self] _ in self?.nameField.resignFirstResponder() }, for: .editingDidEndOnExit)
+        nameField.onChange = { [weak self] _ in self?.nameChanged() }
 
         let count = viewModel.members.count + 1
         membersLabel.text = "\(count) people: you, " + viewModel.members.map(\.displayName).joined(separator: ", ")
@@ -78,10 +73,13 @@ final class GroupNameViewController: UIViewController {
         stack.alignment = .center
         stack.spacing = Spacing.lg
         stack.setCustomSpacing(Spacing.xl, after: membersLabel)
-        stack.constrain(in: view) { parent in
-            stack.topAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.topAnchor, constant: Spacing.xl)
-            stack.leadingAnchor.constraint(equalTo: parent.layoutMarginsGuide.leadingAnchor)
-            stack.trailingAnchor.constraint(equalTo: parent.layoutMarginsGuide.trailingAnchor)
+        let page = FormScrollView()
+        page.install(on: view)
+        stack.constrain(in: page) { _ in
+            stack.topAnchor.constraint(equalTo: page.contentLayoutGuide.topAnchor, constant: Spacing.xl)
+            stack.bottomAnchor.constraint(equalTo: page.contentLayoutGuide.bottomAnchor, constant: -Spacing.lg)
+            stack.leadingAnchor.constraint(equalTo: page.frameLayoutGuide.leadingAnchor, constant: Spacing.lg)
+            stack.trailingAnchor.constraint(equalTo: page.frameLayoutGuide.trailingAnchor, constant: -Spacing.lg)
             nameField.widthAnchor.constraint(equalTo: stack.widthAnchor)
             createButton.widthAnchor.constraint(equalTo: stack.widthAnchor)
         }
@@ -92,11 +90,11 @@ final class GroupNameViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        nameField.becomeFirstResponder()
+        nameField.focus()
     }
 
     private func nameChanged() {
-        viewModel.nameChanged(nameField.text ?? "")
+        viewModel.nameChanged(nameField.text)
         // The name is the picture's last resort: its initials, with no face.
         drawDisc()
     }
@@ -145,7 +143,7 @@ final class GroupNameViewController: UIViewController {
     }
 
     private func create() {
-        nameField.resignFirstResponder()
+        nameField.leave()
         viewModel.create()
     }
 
