@@ -30,6 +30,9 @@ import UIKit
 /// - `begin`: when the card's animation began, against the commit's end; a
 ///   flight begun before its first frame is shown starts part way, `gone` of
 ///   its travel.
+/// - `tail`: from the commit to the end of its turn; `catch`: the longest turn
+///   of the 150 ms after it. A finger that catches the card waits that long
+///   at worst.
 ///
 /// Cheap on purpose: a clock read per mark, no sampling, and the line is
 /// written a second after the card left. The lines also go to
@@ -102,9 +105,6 @@ public enum HeroOpeningSplit {
 
     /// The source, the session and the grab are wired.
     public static func wired() { reach(.wiring) }
-
-    /// The screen's bars are on their way out, ahead of the push.
-    public static func barsLeft() { reach(.bars) }
 
     /// `pushViewController` returned. UIKit starts the transition later in
     /// the turn, or in the commit's own layout.
@@ -202,7 +202,8 @@ public enum HeroOpeningSplit {
             + " gone=\(Int((gone * 100).rounded()))% tail=\(HeroOpeningTimeline.ms(turnEnd - commit))"
             + " harness=\(HeroOpeningTimeline.ms(harness - lift))"
         seenClock?.stop()
-        seenClock = SeenClock(card: card, from: opening.endpoints.start, commit: commit) { seen in
+        seenClock = SeenClock(card: card, from: opening.endpoints.start, commit: commit) { seen, longestTurn in
+            let line = line + " catch=\(HeroOpeningTimeline.ms(longestTurn))"
             let seen = seen.map { HeroOpeningTimeline.ms($0 - lift) } ?? "never"
             // Well after the flight: its frames owe this measure nothing.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -235,17 +236,25 @@ public enum HeroOpeningSplit {
     }
 }
 
-/// Asks the card, at each refresh, whether it has left its mark; for half a
-/// second at most, a few frames in practice.
+/// Watches the first 150 ms of the flight: the refresh the card is first seen
+/// off its mark at (looked for half a second at most), and the longest turn
+/// the main thread takes.
 @MainActor
 private final class SeenClock: NSObject {
+    typealias Report = @MainActor (_ seen: TimeInterval?, _ longestTurn: TimeInterval) -> Void
+
+    private static let watched: TimeInterval = 0.15
     private var link: CADisplayLink?
+    private var turns: CFRunLoopObserver?
+    private var turnBegan: TimeInterval?
+    private var longestTurn: TimeInterval = 0
+    private var seen: TimeInterval?
     private weak var card: UIView?
     private let start: CGRect
     private let commit: TimeInterval
-    private let report: @MainActor (TimeInterval?) -> Void
+    private let report: Report
 
-    init(card: UIView, from start: CGRect, commit: TimeInterval, report: @escaping @MainActor (TimeInterval?) -> Void) {
+    init(card: UIView, from start: CGRect, commit: TimeInterval, report: @escaping Report) {
         self.card = card
         self.start = start
         self.commit = commit
@@ -254,23 +263,40 @@ private final class SeenClock: NSObject {
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
+        let activities: CFRunLoopActivity = [.afterWaiting, .beforeWaiting]
+        // The last of a turn's observers: Core Animation's commit is inside it.
+        let turns = CFRunLoopObserverCreateWithHandler(nil, activities.rawValue, true, .max) { [weak self] _, activity in
+            MainActor.assumeIsolated { self?.turn(ends: activity == .beforeWaiting) }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), turns, .commonModes)
+        self.turns = turns
     }
 
     func stop() {
         link?.invalidate()
         link = nil
+        if let turns { CFRunLoopRemoveObserver(CFRunLoopGetMain(), turns, .commonModes) }
+        turns = nil
+    }
+
+    private func turn(ends: Bool) {
+        let now = CACurrentMediaTime()
+        if ends, let turnBegan, turnBegan - commit < Self.watched {
+            longestTurn = max(longestTurn, now - turnBegan)
+        }
+        turnBegan = ends ? nil : now
     }
 
     @objc private func tick(_ link: CADisplayLink) {
         guard link.timestamp >= commit else { return }
-        let shown = card?.layer.presentation()?.frame
-        if let shown, HeroOpeningTimeline.displacement(from: start, to: shown) >= 1 {
-            stop()
-            report(link.targetTimestamp)
-        } else if card == nil || link.timestamp - commit > 0.5 {
-            stop()
-            report(nil)
+        if seen == nil, let shown = card?.layer.presentation()?.frame,
+           HeroOpeningTimeline.displacement(from: start, to: shown) >= 1 {
+            seen = link.targetTimestamp
         }
+        let watchedFor = link.timestamp - commit
+        guard watchedFor > Self.watched, seen != nil || card == nil || watchedFor > 0.5 else { return }
+        stop()
+        report(seen, longestTurn)
     }
 }
 
