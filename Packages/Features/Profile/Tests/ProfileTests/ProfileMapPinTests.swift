@@ -89,7 +89,7 @@ struct ProfileMapPinTests {
         )
     }
 
-    private func settle(until condition: @escaping () -> Bool = { false }) async {
+    private func settle(until condition: @escaping @MainActor () -> Bool = { false }) async {
         await settle(untilAsync: condition)
     }
 
@@ -97,7 +97,10 @@ struct ProfileMapPinTests {
     /// on the stub, say. Polled rather than slept for the reason
     /// `ProfileViewModelTests` documents: a fixed sleep is a wall-clock bet
     /// that a loaded machine loses, and suites here run in parallel.
-    private func settle(untilAsync condition: @escaping () async -> Bool) async {
+    /// ⚠️ `@MainActor`, WRITTEN OUT (#3208): a plain check passed on to an
+    /// async parameter runs off the main actor, and read the test's array
+    /// while the main actor grew it.
+    private func settle(untilAsync condition: @escaping @MainActor () async -> Bool) async {
         for _ in 0..<60 {
             await Task.yield()
             if await condition() { return }

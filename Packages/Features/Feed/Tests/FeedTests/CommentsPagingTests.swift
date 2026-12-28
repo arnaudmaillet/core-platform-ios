@@ -135,11 +135,14 @@ struct CommentsPagingTests {
     /// Waits for STATE, in looks (6,000 × 10 ms), never wall-clock time: a
     /// starved runner spends none of the budget (#1115). Returns whether
     /// `condition` came to hold; every caller asserts it.
-    private func settle(until condition: () -> Bool) async -> Bool {
+    private func settle(until condition: @MainActor () -> Bool) async -> Bool {
         await settle(untilAsync: condition)
     }
 
-    private func settle(untilAsync condition: () async -> Bool) async -> Bool {
+    /// ⚠️ `@MainActor`, WRITTEN OUT (#3208): a plain check passed on to an
+    /// async parameter runs off the main actor, and read the test's array
+    /// while the main actor grew it.
+    private func settle(untilAsync condition: @MainActor () async -> Bool) async -> Bool {
         for _ in 0..<6_000 {
             await Task.yield()
             if await condition() { return true }
