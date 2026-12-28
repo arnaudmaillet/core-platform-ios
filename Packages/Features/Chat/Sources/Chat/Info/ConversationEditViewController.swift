@@ -21,10 +21,9 @@ final class ConversationEditViewController: UIViewController {
     private let imagePipeline: ImagePipeline?
     /// A channel keeps a name; a group's may be empty (named by its members).
     private let requiresName: Bool
-    private let namePlaceholder: String
     private let photo = AvatarView(diameter: GroupNameViewController.discDiameter, size: .px256)
-    private let nameField = UITextField()
-    private let descriptionView = UITextView()
+    private let nameField: FormField
+    private let descriptionField = FormField(.init(kind: .lines(minimum: 3), name: "Description", showsName: true))
     private lazy var saveItem = BarItems.title(id: "conversation.edit.save", title: "Save", prominent: true) { [weak self] in
         self?.save()
     }
@@ -40,7 +39,9 @@ final class ConversationEditViewController: UIViewController {
         self.photoURL = photoURL
         self.imagePipeline = imagePipeline
         self.requiresName = requiresName
-        self.namePlaceholder = namePlaceholder
+        nameField = FormField(.init(
+            name: "Name", showsName: true, placeholder: namePlaceholder, keyboard: .init(returnKey: .done)
+        ))
         super.init(nibName: nil, bundle: nil)
         navigationItem.title = title
     }
@@ -62,23 +63,9 @@ final class ConversationEditViewController: UIViewController {
         photo.isAccessibilityElement = true
         photo.accessibilityLabel = "Photo"
 
-        nameField.setPlaceholder(namePlaceholder)
         nameField.text = initial.name
-        nameField.font = .appFont(forTextStyle: .body)
-        nameField.adjustsFontForContentSizeCategory = true
-        nameField.autocapitalizationType = .sentences
-        nameField.clearButtonMode = .whileEditing
-        nameField.returnKeyType = .done
-        nameField.addAction(UIAction { [weak self] _ in self?.applySaveAvailability() }, for: .editingChanged)
-
-        descriptionView.text = initial.description
-        descriptionView.font = .appFont(forTextStyle: .body)
-        descriptionView.adjustsFontForContentSizeCategory = true
-        descriptionView.backgroundColor = .clear
-        descriptionView.isScrollEnabled = false
-        descriptionView.textContainerInset = .zero
-        descriptionView.textContainer.lineFragmentPadding = 0
-        descriptionView.accessibilityLabel = "Description"
+        nameField.onChange = { [weak self] _ in self?.applySaveAvailability() }
+        descriptionField.text = initial.description
 
         // The disc, centred over the fields.
         let photoRow = UIView()
@@ -90,16 +77,14 @@ final class ConversationEditViewController: UIViewController {
             photo.centerXAnchor.constraint(equalTo: photoRow.centerXAnchor),
         ])
         let stack = UIStackView(arrangedSubviews: [
-            photoRow, card(titled: "Name", holding: nameField), card(titled: "Description", holding: descriptionView),
+            photoRow, nameField, descriptionField,
         ])
         stack.axis = .vertical
         stack.alignment = .fill
         stack.spacing = Spacing.lg
         stack.setCustomSpacing(Spacing.xl, after: photoRow)
-        let scroll = UIScrollView()
-        scroll.alwaysBounceVertical = true
-        scroll.keyboardDismissMode = .interactive
-        scroll.pin(to: view)
+        let scroll = FormScrollView()
+        scroll.install(on: view)
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -107,34 +92,16 @@ final class ConversationEditViewController: UIViewController {
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Spacing.lg),
             stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: Spacing.lg),
             stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -Spacing.lg),
-            descriptionView.heightAnchor.constraint(greaterThanOrEqualToConstant: 88),
         ])
         applySaveAvailability()
     }
 
-    /// A field under its caption, on a card.
-    private func card(titled title: String, holding field: UIView) -> UIView {
-        let caption = UILabel()
-        caption.text = title
-        caption.font = .appFont(forTextStyle: .footnote)
-        caption.adjustsFontForContentSizeCategory = true
-        caption.textColor = .secondaryLabel
-        let ground = UIView()
-        // The card contract's tone, corner and edge (#1497).
-        Surface.dressCard(ground)
-        field.pin(to: ground, insets: NSDirectionalEdgeInsets(top: Spacing.md, leading: Spacing.md, bottom: Spacing.md, trailing: Spacing.md))
-        let column = UIStackView(arrangedSubviews: [caption, ground])
-        column.axis = .vertical
-        column.spacing = Spacing.xs
-        return column
-    }
-
     private var typed: Fields {
-        Fields(name: nameField.text ?? "", description: descriptionView.text ?? "")
+        Fields(name: nameField.text, description: descriptionField.text)
     }
 
     private func applySaveAvailability() {
-        let hasName = !(nameField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasName = !nameField.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         saveItem.isEnabled = hasName || !requiresName
     }
 
@@ -145,13 +112,4 @@ final class ConversationEditViewController: UIViewController {
             onSave?(fields)
         }
     }
-
-    #if DEBUG
-    /// Types into the fields and saves, as a finger would. Tests.
-    func debugSave(name: String, description: String) {
-        nameField.text = name
-        descriptionView.text = description
-        onSave?(typed)
-    }
-    #endif
 }

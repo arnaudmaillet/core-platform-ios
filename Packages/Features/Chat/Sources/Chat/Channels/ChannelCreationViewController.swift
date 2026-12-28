@@ -27,12 +27,16 @@ final class ChannelCreationViewController: UIViewController {
     /// channel and opens the Text Post screen with its card.
     var onShareAsPost: ((ConversationID, PostEmbed) -> Void)?
 
-    private let scrollView = UIScrollView()
     /// What a channel is (#2230), over everything else.
     private let introLabel = UILabel()
     private let disc = MonogramAvatarView(diameter: GroupNameViewController.discDiameter)
-    private let nameField = UITextField()
-    private let descriptionField = UITextField()
+    private let nameField = FormField(.init(
+        name: "Channel name", placeholder: "Channel name", keyboard: .init(returnKey: .next), ground: .cardOnPlainPage
+    ))
+    /// It grows with its words, as the owner chose on the mockup (#3185).
+    private let descriptionField = FormField(.init(
+        kind: .lines(), name: "Description", placeholder: "Description (optional)", ground: .cardOnPlainPage
+    ))
     private let visibilityControl = UISegmentedControl()
     private let visibilityNote = UILabel()
     private let errorLabel = UILabel()
@@ -73,19 +77,9 @@ final class ChannelCreationViewController: UIViewController {
         disc.setMonogram(MonogramAvatarView.monogram(name: "Channel", handle: ""))
         disc.accessibilityLabel = "Channel photo"
 
-        configure(nameField, placeholder: "Channel name", font: .title3, label: "Channel name")
-        nameField.textAlignment = .center
-        nameField.addAction(UIAction { [weak self] _ in self?.nameChanged() }, for: .editingChanged)
-        nameField.addAction(UIAction { [weak self] _ in self?.descriptionField.becomeFirstResponder() }, for: .editingDidEndOnExit)
-        nameField.returnKeyType = .next
-
-        configure(descriptionField, placeholder: "Description (optional)", font: .body, label: "Description")
-        descriptionField.textAlignment = .center
-        descriptionField.returnKeyType = .done
-        descriptionField.addAction(UIAction { [weak self] _ in
-            self?.viewModel.descriptionChanged(self?.descriptionField.text ?? "")
-        }, for: .editingChanged)
-        descriptionField.addAction(UIAction { [weak self] _ in self?.descriptionField.resignFirstResponder() }, for: .editingDidEndOnExit)
+        nameField.onChange = { [weak self] _ in self?.nameChanged() }
+        nameField.onReturn = { [weak self] in self?.descriptionField.focus() }
+        descriptionField.onChange = { [weak self] in self?.viewModel.descriptionChanged($0) }
 
         for (index, choice) in ChannelCopy.choosableVisibilities.enumerated() {
             visibilityControl.insertSegment(withTitle: ChannelCopy.visibilityTitle(choice), at: index, animated: false)
@@ -133,13 +127,12 @@ final class ChannelCreationViewController: UIViewController {
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = Spacing.lg
+        stack.setCustomSpacing(Spacing.md, after: nameField)
         stack.setCustomSpacing(Spacing.sm, after: visibilityControl)
         stack.setCustomSpacing(Spacing.xl, after: visibilityNote)
-        scrollView.alwaysBounceVertical = true
-        scrollView.keyboardDismissMode = .interactive
-        scrollView.pin(to: view)
-        let scroll = scrollView
-        stack.constrain(in: scrollView) { _ in
+        let scroll = FormScrollView()
+        scroll.install(on: view)
+        stack.constrain(in: scroll) { _ in
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Spacing.xl)
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Spacing.xl)
             stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: Spacing.lg)
@@ -165,20 +158,11 @@ final class ChannelCreationViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        nameField.becomeFirstResponder()
-    }
-
-    private func configure(_ field: UITextField, placeholder: String, font: UIFont.TextStyle, label: String) {
-        field.setPlaceholder(placeholder)
-        field.font = .appFont(forTextStyle: font)
-        field.adjustsFontForContentSizeCategory = true
-        field.clearButtonMode = .whileEditing
-        field.autocapitalizationType = .sentences
-        field.accessibilityLabel = label
+        nameField.focus()
     }
 
     private func nameChanged() {
-        let text = nameField.text ?? ""
+        let text = nameField.text
         viewModel.nameChanged(text)
         let shown = text.trimmingCharacters(in: .whitespaces).isEmpty ? "Channel" : text
         disc.setMonogram(MonogramAvatarView.monogram(name: shown, handle: ""))
