@@ -22,6 +22,7 @@ Checked against the code on 2026-12-27 (`79f5fe519`, then the first batch of [#2
 | 9 Text post page | **No** | As 8, and the page's drive (`CommentsInputBar`'s page swipe, `PostPull`) |
 | 10 Comments sheet | **No** | The sheet's own detents, the composer bar's pan |
 | 11 Conversation thread | #2843, first batch | The composer bar's pan, consumed for nothing here (decision 10, with the comments sheet: one bar) |
+| 11 Group and channel info | #2843, first batch | None |
 | 12 Place page | #2843, first batch | None |
 | 13 Shop, country list | #2843, first batch | None. Pushed over a full-screen presentation, UIKit's own back rules (decision 3) |
 | 14 Wallet sheet | #2843, first batch: root, Stakes, Activity, How it works | None |
@@ -251,7 +252,7 @@ Also: the voice hold on the empty field and on the microphone, keyboard up or do
 | ↑ in | Scrolls to newer; band at the bottom. **Composer bar: block** (`CommentsInputBar.swipeRecognizer` begins on a vertical drag and does nothing: `onPageSwipe` is nil here, `TK/CommentsInputBar.swift:1641, 1945`). **?** That pan against a multi-line field's own scroll: no simultaneity rule. Holding the empty field, or the microphone beside it: slide up **locks** the recording; a tap on the microphone records locked at once (#3160) | N scroll; O bar pan; O `TK/VoiceComposer.swift`, `TK/VoiceHoldGesture.swift` | Lock: VO "Record voice message" | — |
 | ↓ in | Scrolls to older; near the top **loads older** (`:2296`); no pull to refresh (removed, `:568`). Keyboard up: interactive dismiss (`:559`). Composer bar: block | N scroll + keyboard; O loader | Keyboard: tap the stream | — |
 
-Holding the field and sliding ← cancels the recording (100 pt, or released past 55 %); once locked, the strip's buttons and the bin. **Group info** (`-group-chats`, `ConversationInfoPageViewController`, a one-tab hero page): → L-edge and → in back, ← nothing, ↑ scrolls, ↓ at the top fires `heroPageRefresh()`. Nothing in Chat ends that refresh (`pullIndicator.endRefreshing()` is never called): the dots stay over the title (seen in the simulator, 2026-12-27).
+Holding the field and sliding ← cancels the recording (100 pt, or released past 55 %); once locked, the strip's buttons and the bin. **Group info** (`-group-chats`, `ConversationInfoPageViewController`, a one-tab hero page): → L-edge and → in back, ← nothing, ↑ scrolls, ↓ at the top **refresh** (`heroPageRefresh()`), VO "Refresh" (#2843): the page is read again over what is shown, and the loader ends with the read. Until 2026-12-28 nothing ended it and the dots stayed over the title. A channel's info screen is the same class.
 
 ### 12. Place page
 
@@ -352,7 +353,7 @@ Search results (pushed, Posts/Users pager): a finger on the selector suspends pa
 4. **↓ on what is presented**: native sheets close; the full-screen post closes on its first post when opened by a hero or a plain push, but **blocks** when opened by a route (notification, deep link), ↑ on the last post likewise; the full-screen upload picker has no swipe-down at all, while the same picker as a sheet closes on a swipe and skips Cancel's discard question; the quick composer closes by our own swipe recogniser; a toast closes ↑ (it sits at the top).
 5. **A hero-opened text page with no landing** has no drag close on any axis: back ‹ only.
 6. **Composer bar ↕**: pages the feed on the full-screen post (`onPageSwipe`), is consumed doing nothing in the thread and the comments sheet, closes the quick composer.
-7. **↓ at the top**: refresh on Messages, Profile, the place page, notifications and the person lists; none on Settings, the Shop, the wallet; older history in the thread; a refresh that never ends in group info.
+7. **↓ at the top**: refresh on Messages, Profile, the place page, group and channel info, notifications and the person lists; none on Settings, the Shop, the wallet; older history in the thread.
 8. ~~**No neighbour**: past Profile's last tab and on a guest's map right edge, the tab switch rubber-bands the screen alone on black~~ (#2842: the content's own rubber band, everywhere).
 
 **An edge that does nothing where the interior acts (the owner's case)**
@@ -375,7 +376,7 @@ Search results (pushed, Posts/Users pager): a finger on the selector suspends pa
 
 19. Media post: next and previous post (the text page has VO "Next post" / "Previous post"); opening the side list.
 20. Map: pan, rotate (VO reads every visible face, and the zoom has VO "Zoom").
-21. ~~Pull to refresh on Profile, the place page and the person lists~~ (VO "Refresh", #2842 and #2843). Left: group info, whose refresh never ends.
+21. ~~Pull to refresh on Profile, the place page, the person lists and group info~~ (VO "Refresh", #2842 and #2843).
 22. Upload: tray reorder, the editor's paging between items; timeline piece reorder (**?**, only seam actions found).
 23. Toast dismissal without VO; the quick composer has no VO escape.
 24. Shop shelves other than Countries (no "See all").

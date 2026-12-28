@@ -149,7 +149,7 @@ final class GroupInfoViewController: ConversationInfoPageViewController {
 
     override func openProfile(_ id: ProfileID, name: String) { onOpenProfile?(id, name) }
     override func setMute(_ muted: Bool, until: Date?) { viewModel.setMute(muted, until: until) }
-    override func reloadAll() { viewModel.load() }
+    override func reloadAll() -> Task<Void, Never>? { viewModel.load() }
 
     // MARK: - The lists
 
