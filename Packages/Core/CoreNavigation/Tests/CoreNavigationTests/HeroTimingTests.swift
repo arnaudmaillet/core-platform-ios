@@ -2,6 +2,7 @@ import LaunchArguments
 import Testing
 import UIKit
 @testable import Transitions
+@testable import TransitionsTestKit
 
 /// Every hero leg's one timing (#3005): Instagram's, as the owner measured
 /// it (about 0.3 s to open, a quick start), a close as fast as that open looks
@@ -65,6 +66,24 @@ struct HeroTimingTests {
             let timing = animator.timingParameters as? UICubicTimingParameters
             #expect(timing?.controlPoint1 == HeroTiming.curve.0 && timing?.controlPoint2 == HeroTiming.curve.1)
         }
+    }
+
+    /// The present itself: those values, and a clock that starts in the turn
+    /// UIKit starts it.
+    @Test func anOpeningRunsFromTheTurnItIsStarted() throws {
+        let stage = HeroStage(framed: false)
+        defer { stage.takeDown() }
+        stage.adopt(CardSource(place: stage.place))
+        let leg = try #require(stage.stagePresent())
+        let opening = leg.property
+        #expect(opening.duration == 0.3 && opening.delay == 0)
+        let timing = opening.timingParameters as? UICubicTimingParameters
+        #expect(timing?.controlPoint1 == CGPoint(x: 0.2, y: 0.5) && timing?.controlPoint2 == CGPoint(x: 0.2, y: 1))
+        #expect(opening.state != .active || !opening.isRunning, "it left before UIKit started it")
+
+        opening.startAnimation()
+        #expect(opening.state == .active && opening.isRunning, "it waits for something")
+        leg.finish(at: .end)
     }
 
     /// #3130: what UIKit is told of each leg — the bars' own animation runs
@@ -170,6 +189,22 @@ private final class StillSource: NSObject, ZoomTransitionSource {
     var zoomSourceIsOnScreen: Bool { true }
     func makeZoomFlightCard() -> any ZoomFlightCard { fatalError("no flight is staged") }
     func setZoomSourceHidden(_ hidden: Bool) {}
+}
+
+/// A source whose card really flies.
+private final class CardSource: ZoomTransitionSource {
+    private let place: CGRect
+    init(place: CGRect) { self.place = place }
+    func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect { place }
+    var zoomSourceIsOnScreen: Bool { true }
+    func makeZoomFlightCard() -> any ZoomFlightCard { Card() }
+    func setZoomSourceHidden(_ hidden: Bool) {}
+
+    private final class Card: UIView, ZoomFlightCard {
+        var zoomRestingCornerRadius: CGFloat { 12 }
+        var zoomRestingChrome: UIView? { nil }
+        func setZoomCornerRadius(_ radius: CGFloat) { layer.cornerRadius = radius }
+    }
 }
 
 private final class StillPage: NSObject, ZoomTransitionDestination {
