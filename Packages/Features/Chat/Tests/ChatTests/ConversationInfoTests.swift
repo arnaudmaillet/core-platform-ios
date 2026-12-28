@@ -188,6 +188,44 @@ struct ConversationInfoTests {
         #expect(asked.capsules == [.requested])
     }
 
+    /// An info page has no banner, before its conversation answers and after —
+    /// no picture and no grey holding one's place — so the answer fills the
+    /// header in and moves nothing: the disc, the name's line and the counters
+    /// stand where they stood.
+    @Test func anInfoPageHasNoBannerAndNothingMovesWhenItLoads() async {
+        let groupModel = GroupInfoViewModel(conversationID: ConversationID("grp-hike"), service: make())
+        await expectNoBannerAndNothingMoves(GroupInfoViewController(viewModel: groupModel, imagePipeline: nil)) {
+            groupModel.state.phase == .loaded
+        }
+        let channelModel = ChannelInfoViewModel(conversationID: ConversationID("ch-studio-requests"), service: make())
+        await expectNoBannerAndNothingMoves(ChannelInfoViewController(viewModel: channelModel, imagePipeline: nil)) {
+            channelModel.state.phase == .loaded
+        }
+    }
+
+    private func expectNoBannerAndNothingMoves(
+        _ screen: ConversationInfoPageViewController, isLoaded: @MainActor () -> Bool
+    ) async {
+        await hosting(screen) { screen, stack in
+            let header = screen.heroHeader
+            /// Each piece's place; the name's by its line, its width being the text's.
+            func places() -> [CGFloat] {
+                stack.view.layoutIfNeeded()
+                let avatar = header.debugAvatarFrame, name = header.debugNameFrame, stats = header.debugStatsFrame
+                return [avatar.minX, avatar.minY, avatar.width, avatar.height, name.minX, name.minY, name.height,
+                        stats.minX, stats.minY, stats.width, stats.height]
+            }
+            #expect(!isLoaded(), "the page opened loaded: nothing to compare")
+            #expect(header.bannerFormat == .none && header.debugBannerIsHidden)
+            let loading = places()
+            await settle { isLoaded() }
+            #expect(isLoaded(), "the conversation never answered")
+            #expect(header.bannerFormat == .none && header.debugBannerIsHidden)
+            let loaded = places()
+            #expect(zip(loading, loaded).allSatisfy { abs($0 - $1) < 0.5 }, "\(loading) became \(loaded)")
+        }
+    }
+
     // MARK: - The lists behind the counters
 
     @Test func eachCounterPushesTheListsOnItsTab() async throws {
