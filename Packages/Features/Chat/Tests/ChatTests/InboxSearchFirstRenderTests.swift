@@ -250,7 +250,7 @@ struct InboxSearchTabReturnTests {
     @MainActor
     private struct Tabs {
         let window: UIWindow
-        let tabs: UITabBarController
+        let tabs: InboxTabsHost
         let screen: MessagesInboxViewController
         let navigation: UINavigationController
         let list: UITableView
@@ -267,10 +267,9 @@ struct InboxSearchTabReturnTests {
 
         /// The other tab, then back to the inbox's.
         func visitTheOtherTab() async {
-            tabs.selectedIndex = 1
-            _ = await settle(looks: 400) { screen.viewIfLoaded?.window == nil }
+            tabs.visit(1)
             await layOut()
-            tabs.selectedIndex = 0
+            tabs.visit(0)
             window.layoutIfNeeded()
             await layOut()
         }
@@ -279,16 +278,14 @@ struct InboxSearchTabReturnTests {
         /// inbox, through the shell's transition; `underTheFinger` runs
         /// halfway.
         func swipeInFromTheOtherTab(lands: Bool, underTheFinger: () -> Void) async throws {
-            tabs.selectedIndex = 1
-            _ = await settle(looks: 400) { screen.viewIfLoaded?.window == nil }
+            tabs.visit(1)
             await layOut()
-            let other = try #require(tabs.selectedViewController)
             var finished = false
             let transition = TabSwitchTransition(
-                host: tabs.view, tabBar: tabs.tabBar, current: other.view, neighbour: navigation,
+                host: tabs.view, tabBar: tabs.tabBar, current: tabs.selectedRoot.view, neighbour: navigation,
                 reducesMotion: { true }, commit: { tabs.selectedIndex = 0 }, finish: { finished = true }
             )
-            #expect(transition.beginEndPull(.leading))
+            try #require(transition.beginEndPull(.leading), "the swipe did not start")
             transition.updateEndPull(.leading, distance: tabs.view.bounds.width * 0.7)
             await layOut()
             #expect(screen.view.window != nil, "the inbox is not on the swipe's stage")
@@ -311,8 +308,7 @@ struct InboxSearchTabReturnTests {
             surfaces: surfaces, searchResults: InboxSearchResultsViewController(viewModel: viewModel)
         )
         let navigation = UINavigationController(rootViewController: screen)
-        let tabs = UITabBarController()
-        tabs.viewControllers = [navigation, UINavigationController(rootViewController: UIViewController())]
+        let tabs = InboxTabsHost([navigation, UINavigationController(rootViewController: UIViewController())])
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
         window.rootViewController = tabs
         window.isHidden = false
@@ -410,7 +406,7 @@ struct InboxSearchTabReturnTests {
         }
         #expect(hosted.tabs.selectedIndex == (lands ? 0 : 1))
         if !lands {
-            hosted.tabs.selectedIndex = 0
+            hosted.tabs.visit(0)
             await hosted.layOut()
         }
 
