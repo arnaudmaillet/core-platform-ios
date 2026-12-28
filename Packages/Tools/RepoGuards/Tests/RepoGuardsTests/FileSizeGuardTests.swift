@@ -21,8 +21,8 @@ struct FileSizeGuardTests {
     /// Files past `limit` on 2026-11-21, with their length (newlines, as
     /// `wc -l` counts them). A file's number may only go down.
     static let baseline: [String: Int] = [
-        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomAnimator.swift": 1617,
-        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1242,
+        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomAnimator.swift": 1614,
+        "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift": 1241,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockEngagementServices.swift": 1114,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialDataset.swift": 1166,
         "Packages/Core/CoreNetworking/Sources/CoreNetworkingMocks/MockSocialServices.swift": 1327,

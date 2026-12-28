@@ -134,7 +134,8 @@ enum MapPlaceLabelShaders {
 extension MapFacesScene {
     /// The labels this frame, each under its face as drawn now: the names
     /// under every face, the count over them. A label fades with its face —
-    /// one turned into a dot, or whose twin flies (a hero), shows none.
+    /// one turned into a dot, or whose twin flies (a hero), shows none, and
+    /// comes back as the twin lands (`MapFaceReturn`).
     func placeLabelQuads(
         _ frame: MapFacesFrame, at now: CFTimeInterval
     ) -> (names: [MapPlaceLabelQuad], count: [MapPlaceLabelQuad]) {
@@ -145,7 +146,9 @@ extension MapFacesScene {
                   let record = model.records[label.face] else { continue }
             let face = (1 - record.drawn.dot) * record.drawn.opacity
             let pressed = label.isCount && placeLabels.isPressed ? 0.6 : 1
-            let opacity = Float(min(max(label.share * face * pressed, 0), 1))
+            // Under a twin on its way home, as far as the landing has gone.
+            let landed = record.isConcealed ? landing?.share(at: now) ?? 0 : 1
+            let opacity = Float(min(max(label.share * face * pressed * landed, 0), 1))
             guard opacity > 0.01 else { continue }
             let key = label.art.key
             if !renderer.placeLabels.holds(key), let image = label.art.draw(),
@@ -164,7 +167,9 @@ extension MapFacesScene {
     /// `label`'s frame in the view, its margin aside; nil while its face is
     /// not drawn. On whole pixels at rest, where a half one would blur it.
     func placeLabelRect(_ label: MapPlaceLabels.Label, in frame: MapFacesFrame) -> CGRect? {
-        guard let slot = model.slot(of: label.face, placing: { frame.placed($0) }) else { return nil }
+        guard let slot = model.slot(
+            of: label.face, includingHidden: isLanding(label.face), placing: { frame.placed($0) }
+        ) else { return nil }
         let face = MapPlaceLabelPlan.frame(centre: slot.centre, halves: slot.halves, mark: slot.markDiameter * slot.radius)
         let gap = label.isCount ? MapPlaceLabelPlan.countGap : MapPlaceLabelPlan.gap
         var rect = MapPlaceLabelPlan.spot(under: face, size: label.art.size, gap: gap, nudge: label.nudge)

@@ -258,6 +258,8 @@ extension MapFacesScene {
     func stepHalo(at now: CFTimeInterval) {
         let wasGone = haloFade.progress < 0.05
         haloFade.step(shown: haloIsShown, elapsed: haloFadeStep == 0 ? 0 : now - haloFadeStep)
+        // Its face's twin lands: with it, at least (#3206).
+        if let landing, landing.id == haloID, haloIsShown { haloFade.reach(Float(landing.progress(at: now))) }
         haloFadeStep = now
         renderer.haloFade = haloFade.value
         // Back from gone, the breath starts at its cycle's start (the owner
@@ -299,10 +301,10 @@ extension MapFacesScene {
     }
 
     /// Whether the halo's face is on the map, not lifted off into a flight
-    /// (its twin flying in its place, #2773).
+    /// (its twin flying in its place, #2773) — or its twin on its way home.
     var haloIsShown: Bool {
         guard let haloID else { return true }
-        return !haloSuppressed && model.records[haloID]?.isConcealed != true
+        return !haloSuppressed && (model.records[haloID]?.isConcealed != true || isLanding(haloID))
     }
 
     /// The halo out (it fades, `haloFade`) while the map is free, back on its

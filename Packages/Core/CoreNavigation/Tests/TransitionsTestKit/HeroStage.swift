@@ -278,6 +278,8 @@ final class HeroSourceLog {
     weak var source: AnyObject?
     /// The close has landed: from here on the questions are the hold's.
     var hasLanded = false
+    /// The time the source was given to land in, on the last close.
+    var landingDuration: TimeInterval?
     /// The hold's answers, in order.
     private(set) var landingAnswers: [Bool] = []
 
@@ -321,6 +323,10 @@ final class HeroSourceWatch: ZoomTransitionSource {
     var zoomPresenterDepthView: UIView? { source.zoomPresenterDepthView }
     func zoomSourceWillStageDismissal() { source.zoomSourceWillStageDismissal() }
     func zoomSourceDidAbandonDismissal() { source.zoomSourceDidAbandonDismissal() }
+    func zoomLandingDidStart(over duration: TimeInterval) {
+        source.zoomLandingDidStart(over: duration)
+        log.landingDuration = duration
+    }
     func zoomAdoptLiveMediaView(_ view: UIView) { source.zoomAdoptLiveMediaView(view) }
     var zoomLandingMediaIsReady: Bool {
         if log.hasLanded { log.onAsked?() }

@@ -385,8 +385,17 @@ final class MapPinZoomSource: ZoomTransitionSource {
         faceArrival?.cross(share)
     }
 
-    /// The close was abandoned: the face's player is parked again.
+    /// The card flies home: what stands round the face — its place's name, its
+    /// halo — comes back with it, at rest as it lands (#3206).
+    func zoomLandingDidStart(over duration: TimeInterval) {
+        guard let annotation = anchor.marker else { return }
+        (canvas as? MapboxCanvas)?.markerLands(annotation, over: duration)
+    }
+
+    /// The close was abandoned: nothing comes back round the face, and its
+    /// player is parked again.
     func zoomSourceDidAbandonDismissal() {
+        (canvas as? MapboxCanvas)?.markerLandingAbandoned()
         guard arrivesLive else { return }
         arrivesLive = false
         faceArrival?.abandon()
@@ -465,7 +474,12 @@ final class MapPinZoomSource: ZoomTransitionSource {
     func setZoomSourceHidden(_ hidden: Bool) {
         // The marker hides through the canvas (its face's state).
         switch anchor {
-        case .marker(let annotation): canvas?.setMarkerHidden(hidden, for: annotation)
+        case .marker(let annotation):
+            canvas?.setMarkerHidden(hidden, for: annotation)
+            // Landed, its card held a moment more: the face's badge shows now.
+            if !hidden, hasStagedDismissal, let flyingCard {
+                (canvas as? MapboxCanvas)?.showBadge(of: annotation, through: flyingCard)
+            }
         case .rowFace(let person): row?.concealFace(of: hidden ? person : nil)
         }
     }

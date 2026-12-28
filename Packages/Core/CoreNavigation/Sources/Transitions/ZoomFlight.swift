@@ -892,9 +892,22 @@ struct ZoomFlight {
         view.layer.masksToBounds = true
     }
 
+    /// A close's end for the presenter, set inside the landing's animation: its
+    /// size back, and its corners back to its own with it.
+    ///
+    /// ⚠️ THE ROUNDING LEAVES ON THE CARD'S CURVE (#3206). Held to the end and
+    /// cleared there, it was taken for undetectable — "the display clips this
+    /// very curve" — but where the display's corners are square, or not quite
+    /// ours, four dark corners stood until the landing and went in one frame.
+    static func poseAtRest(_ presenter: UIView?) {
+        guard let presenter else { return }
+        presenter.transform = .identity
+        presenter.layer.cornerRadius = RecededChromeSnapshot.values(of: presenter.layer)?.cornerRadius ?? 0
+    }
+
     /// Cleared only while the reset is undetectable: under the opaque feed
-    /// (present) or back at scale 1, where the bezel clips the same curve
-    /// (dismiss).
+    /// (present) or back at rest, its corners already its own (dismiss,
+    /// `poseAtRest`).
     ///
     /// ⚠️ RESTORED, not zeroed. Every depth view so far happened not to clip
     /// or round on its own, so writing `0` / `false` looked like a reset; a
@@ -948,10 +961,14 @@ enum RecededChromeSnapshot {
         ))
     }
 
-    static func release(of layer: CALayer) -> Values? {
-        let key = ObjectIdentifier(layer)
-        defer { entries[key] = nil }
-        guard let entry = entries[key], entry.layer === layer else { return nil }
+    /// What was found, the chrome still on.
+    static func values(of layer: CALayer) -> Values? {
+        guard let entry = entries[ObjectIdentifier(layer)], entry.layer === layer else { return nil }
         return entry.values
+    }
+
+    static func release(of layer: CALayer) -> Values? {
+        defer { entries[ObjectIdentifier(layer)] = nil }
+        return values(of: layer)
     }
 }

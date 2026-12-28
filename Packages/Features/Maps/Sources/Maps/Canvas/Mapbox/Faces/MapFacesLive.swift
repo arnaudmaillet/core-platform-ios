@@ -323,6 +323,10 @@ struct MapFaceHaloFade: Equatable {
     /// Whether it still has a way to go towards `shown`.
     func isMoving(shown: Bool) -> Bool { shown ? progress < 1 : progress > 0 }
 
+    /// As far as `progress` at least: a face's twin on its way home brings the
+    /// halo back in the landing's own time (`MapFaceReturn`).
+    mutating func reach(_ progress: Float) { self.progress = max(self.progress, min(progress, 1)) }
+
     /// Fully shown at once: a halo riding its face's entrance (#2803) takes
     /// its brightness from the face's growth instead.
     mutating func show() { progress = 1 }
