@@ -138,7 +138,8 @@ struct PlaceProfileTests {
         #expect(profile.debugHeader.bannerFormat == .fade)
         #expect(!profile.debugHeader.debugBannerIsHidden)
         let banner = profile.debugHeader.debugBannerFrame
-        #expect(banner.minX == 0 && banner.width == profile.debugHeader.bounds.width, "not edge to edge: \(banner)")
+        #expect(abs(banner.minX) < 0.01 && abs(banner.width - profile.debugHeader.bounds.width) < 0.01,
+                "not edge to edge: \(banner)")
         let fade = try #require(profile.debugHeader.debugBannerPageFade)
         #expect(fade.opacity(at: profile.debugHeader.debugNameFrame.minY) >= PageFade.leastOpacityAtType - 0.001)
         // Resting collapsed (the owner, 2026-10-23): the flag just under the

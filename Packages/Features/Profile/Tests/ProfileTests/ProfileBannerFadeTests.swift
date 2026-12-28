@@ -75,6 +75,29 @@ struct ProfileBannerFadeTests {
         header.superview?.layoutIfNeeded()
     }
 
+    /// The same place, to a hundredth of a point: two layouts that give the
+    /// same picture can differ by a rounding (6e-14 pt on iOS 26.2).
+    private func expectSame(
+        _ one: CGRect, _ other: CGRect, _ at: String = "", sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        let apart = [
+            one.minX - other.minX, one.minY - other.minY, one.width - other.width, one.height - other.height
+        ].map(abs).max() ?? 0
+        #expect(apart < 0.01, "\(one) and \(other) \(at)", sourceLocation: sourceLocation)
+    }
+
+    private func expectSame(
+        _ one: PageFade.Span?, _ other: PageFade.Span?, _ at: String = "",
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let one = try #require(one, sourceLocation: sourceLocation)
+        let other = try #require(other, sourceLocation: sourceLocation)
+        #expect(
+            abs(one.start - other.start) < 0.01 && abs(one.foot - other.foot) < 0.01,
+            "\(one) and \(other) \(at)", sourceLocation: sourceLocation
+        )
+    }
+
     // MARK: - Its place
 
     /// Edge to edge from the screen's top to 44 pt under the avatar, whose
@@ -85,7 +108,7 @@ struct ProfileBannerFadeTests {
         let header = try header(picture: picture(0.5), width: width, own: own)
         #expect(header.bannerFormat == .fade && !header.debugBannerIsHidden)
         let banner = header.debugBannerFrame, avatar = header.debugAvatarFrame
-        #expect(banner.minX == 0 && banner.minY == 0 && banner.width == width)
+        #expect(abs(banner.minX) < 0.01 && abs(banner.minY) < 0.01 && abs(banner.width - width) < 0.01)
         #expect(abs(banner.maxY - avatar.maxY - 44) < 0.5)
         let screen = try #require(header.window?.screen.bounds.height)
         #expect(abs(avatar.midY - ((screen * 0.35).rounded() - 6)) < 0.5, "\(avatar) on \(screen) pt")
@@ -105,8 +128,8 @@ struct ProfileBannerFadeTests {
         let long = String(repeating: "Building small tools for small teams. ", count: 4)
         let portrait = try header(picture: picture(0.5), bio: long)
         #expect(portrait.bannerFormat == .fade)
-        #expect(portrait.debugBannerFrame == wide.debugBannerFrame)
-        #expect(portrait.debugBannerPageFade == wide.debugBannerPageFade)
+        expectSame(portrait.debugBannerFrame, wide.debugBannerFrame)
+        try expectSame(portrait.debugBannerPageFade, wide.debugBannerPageFade)
         #expect(portrait.debugTrayFrame.maxY > wide.debugTrayFrame.maxY)
     }
 
@@ -157,7 +180,8 @@ struct ProfileBannerFadeTests {
             let banner = header.debugBannerFrame, cover = header.debugBannerPictureCover
             #expect(abs(banner.minY + pull) < 0.5, "pull \(pull): \(banner)")
             #expect(cover.minY <= banner.minY + 0.5 && cover.maxY >= banner.maxY - 0.5, "pull \(pull): \(cover)")
-            #expect(header.debugBannerPageFade == fade && header.debugNameFrame == name, "pull \(pull)")
+            try expectSame(header.debugBannerPageFade, fade, "pull \(pull)")
+            expectSame(header.debugNameFrame, name, "pull \(pull)")
         }
     }
 
@@ -222,8 +246,8 @@ struct ProfileBannerFadeTests {
         let loading = try #require(header.debugBannerPageFade)
         #expect(header.debugHandleInk == .label && header.debugNameInk == .label)
         let loaded = try self.header(picture: picture(0.5))
-        #expect(loading == loaded.debugBannerPageFade)
-        #expect(header.debugBannerFrame == loaded.debugBannerFrame)
+        try expectSame(loaded.debugBannerPageFade, loading)
+        expectSame(header.debugBannerFrame, loaded.debugBannerFrame)
     }
 
     /// A profile with no picture has no banner at all: the identity block
