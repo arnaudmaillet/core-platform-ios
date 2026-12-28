@@ -39,9 +39,7 @@ struct FormFieldGuardTests {
 
     /// Path → how many inputs its form still builds itself.
     static let toMigrate: [String: Int] = [
-        // The profile, the groups and the channels.
-        "Packages/FeatureInterfaces/ProfileData/Sources/ProfileData/Views/EditFieldViewController.swift": 2,
-        "Packages/Features/Profile/Sources/Profile/Views/EditLinksViewController.swift": 2,
+        // The groups and the channels.
         "Packages/Features/Chat/Sources/Chat/Channels/ChannelCreationViewController.swift": 2,
         "Packages/Features/Chat/Sources/Chat/Groups/GroupNameViewController.swift": 1,
         "Packages/Features/Chat/Sources/Chat/Info/ConversationEditViewController.swift": 2,

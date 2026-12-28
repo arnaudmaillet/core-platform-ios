@@ -13,7 +13,7 @@ final class EditLinksViewController: UIViewController {
     private let initialLinks: [ProfileLink]
     private let onSave: ([ProfileLink]) -> Void
 
-    private let scrollView = UIScrollView()
+    private let page = FormScrollView()
     private let rowsStack = UIStackView()
     private var rowViews: [LinkRowView] = []
 
@@ -47,17 +47,12 @@ final class EditLinksViewController: UIViewController {
     // MARK: - Setup
 
     private func configureLayout() {
-        scrollView.keyboardDismissMode = .interactive
-        // A titled header: the soft blur covers the bar (#1591) — see
-        // `applyTopEdge(for:)`.
-        scrollView.applyTopEdge(for: .titled)
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(scrollView)
+        page.install(on: view)
 
         rowsStack.axis = .vertical
         rowsStack.spacing = Spacing.md
         rowsStack.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.addSubview(rowsStack)
+        page.addSubview(rowsStack)
 
         let addButton = UIButton(configuration: {
             var config = UIButton.Configuration.plain()
@@ -75,14 +70,9 @@ final class EditLinksViewController: UIViewController {
         addRow.layoutMargins = UIEdgeInsets(top: 0, left: Spacing.md, bottom: 0, right: Spacing.md)
         rowsStack.addArrangedSubview(addRow)
 
-        let content = scrollView.contentLayoutGuide
-        let frame = scrollView.frameLayoutGuide
+        let content = page.contentLayoutGuide
+        let frame = page.frameLayoutGuide
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
             rowsStack.topAnchor.constraint(equalTo: content.topAnchor, constant: Spacing.lg),
             rowsStack.leadingAnchor.constraint(equalTo: frame.leadingAnchor, constant: Spacing.lg),
             rowsStack.trailingAnchor.constraint(equalTo: frame.trailingAnchor, constant: -Spacing.lg),
@@ -147,13 +137,18 @@ private final class LinkRowView: UIView {
     var onChange: (() -> Void)?
     var onRemove: (() -> Void)?
 
-    private let labelField = UITextField()
-    private let urlField = UITextField()
+    private let labelField = FormField(.init(
+        name: "Link title", placeholder: "Title", keyboard: .init(capitals: .words), ground: .row
+    ))
+    private let urlField = FormField(.init(
+        name: "Link address", placeholder: "https://",
+        keyboard: .init(type: .URL, capitals: .none, corrects: false), ground: .row
+    ))
 
     var link: ProfileLink {
         ProfileLink(
-            label: (labelField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-            url: (urlField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            label: labelField.text.trimmingCharacters(in: .whitespacesAndNewlines),
+            url: urlField.text.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 
@@ -162,11 +157,9 @@ private final class LinkRowView: UIView {
         // The card contract (#1497).
         Surface.dressCard(self)
 
-        configure(labelField, placeholder: "Title", keyboard: .default, autocap: .words)
         labelField.text = link.label
-        configure(urlField, placeholder: "https://", keyboard: .URL, autocap: .none)
-        urlField.autocorrectionType = .no
         urlField.text = link.url
+        for field in [labelField, urlField] { field.onChange = { [weak self] _ in self?.onChange?() } }
 
         let removeButton = UIButton(configuration: {
             var config = UIButton.Configuration.plain()
@@ -174,6 +167,7 @@ private final class LinkRowView: UIView {
             config.baseForegroundColor = .systemRed
             return config
         }())
+        removeButton.accessibilityLabel = "Remove link"
         removeButton.setContentHuggingPriority(.required, for: .horizontal)
         removeButton.addAction(UIAction { [weak self] _ in self?.onRemove?() }, for: .touchUpInside)
 
@@ -183,7 +177,6 @@ private final class LinkRowView: UIView {
 
         let fields = UIStackView(arrangedSubviews: [labelField, divider, urlField])
         fields.axis = .vertical
-        fields.spacing = Spacing.sm
 
         let row = UIStackView(arrangedSubviews: [fields, removeButton])
         row.axis = .horizontal
@@ -193,7 +186,7 @@ private final class LinkRowView: UIView {
         // ⚠️ Never the safe area's: the page scrolls the card under its bar
         // and the keyboard (#2892).
         row.insetsLayoutMarginsFromSafeArea = false
-        row.layoutMargins = UIEdgeInsets(top: Spacing.md, left: Spacing.md, bottom: Spacing.md, right: Spacing.sm)
+        row.layoutMargins = UIEdgeInsets(top: 0, left: FormField.textInset, bottom: 0, right: Spacing.sm)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
@@ -207,18 +200,7 @@ private final class LinkRowView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func focusLabel() { labelField.becomeFirstResponder() }
-
-    private func configure(_ field: UITextField, placeholder: String, keyboard: UIKeyboardType, autocap: UITextAutocapitalizationType) {
-        field.setPlaceholder(placeholder)
-        field.font = .appFont(forTextStyle: .body)
-        field.adjustsFontForContentSizeCategory = true
-        field.keyboardType = keyboard
-        field.autocapitalizationType = autocap
-        field.addTarget(self, action: #selector(fieldChanged), for: .editingChanged)
-    }
-
-    @objc private func fieldChanged() { onChange?() }
+    func focusLabel() { labelField.focus() }
 }
 
 // MARK: - How it is left (#1144)
