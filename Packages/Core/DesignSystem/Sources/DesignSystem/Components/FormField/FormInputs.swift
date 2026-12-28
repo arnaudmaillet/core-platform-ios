@@ -194,8 +194,14 @@ final class FormLinesInput: UITextView, FormInput {
     let placeholderLabel = UILabel()
     private let minimumLines: Int
     private lazy var fittedHeight = heightAnchor.constraint(equalToConstant: FormField.Metrics.minimumHeight)
-    /// Its height changed: the field is brought back in view.
-    var onGrowth: (() -> Void)?
+    private var fittedLength = 0
+    /// Its words have the height given for them. Between a letter and
+    /// `wordsChanged`, UIKit already tells that the caret moved.
+    var isFitted: Bool { textStorage.length == fittedLength }
+    /// The fingers on the words: the loupe's, a tap's.
+    func gestures(in states: Set<UIGestureRecognizer.State>) -> [UIGestureRecognizer] {
+        (gestureRecognizers ?? []).filter { states.contains($0.state) }
+    }
 
     init(_ configuration: FormField.Configuration, minimumLines: Int) {
         self.minimumLines = max(1, minimumLines)
@@ -258,9 +264,11 @@ final class FormLinesInput: UITextView, FormInput {
     func wordsChanged() {
         placeholderLabel.isHidden = !words.isEmpty
         setNeedsLayout()
+        fittedLength = textStorage.length
         guard window != nil else { return }
+        let height = fittedHeight.constant
         fit()
-        FormField.layoutRoot(of: self).layoutIfNeeded()
+        if fittedHeight.constant != height { FormField.layoutRoot(of: self).layoutIfNeeded() }
     }
 
     override func layoutSubviews() {
@@ -286,7 +294,6 @@ final class FormLinesInput: UITextView, FormInput {
             // the screen refuses it.
             fittedHeight.constant = wanted
             setNeedsLayout()
-            onGrowth?()
             return
         }
         let overflows = words > bounds.height + 1
