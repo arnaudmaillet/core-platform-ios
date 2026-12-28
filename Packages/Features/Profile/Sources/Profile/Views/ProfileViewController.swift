@@ -902,7 +902,7 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
             // verified badge, counter labels and Message button showed
             // through around the block, a page for no one.
             //
-            // ⚠️ A PLAIN PAGE (#1406, the owner 2026-10-18): the banner card
+            // ⚠️ A PLAIN PAGE (#1406, the owner 2026-10-18): the banner
             // goes with the header, in this same pass (`ProfileHeaderView.
             // isHidden`) — a revisit that opened on the cached profile must
             // not show it a frame longer — and the bar keeps only the back

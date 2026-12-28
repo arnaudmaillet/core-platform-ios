@@ -22,7 +22,7 @@ public enum ScrollDetents {
     ) -> CGFloat? {
         guard let last = detents.last, target >= 0, target <= last + beyondSlack else { return nil }
         // A CATCHING detent stops a release that crosses it, however hard it
-        // was flung (a band card's avatar under the bar — a notch, the owner,
+        // was flung (a hero header's avatar under the bar — a notch, the owner,
         // 2026-10-15): the first one met in the direction of travel.
         if let from {
             let crossed = catching

@@ -91,7 +91,7 @@ struct MotionPaceGuardTests {
         "Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionRailUnfurl.swift": 3,
         "Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionRailView+Unfurl.swift": 2,
         "Packages/Core/HeroPage/Sources/HeroPage/HeroBannerView.swift": 2,
-        "Packages/Core/HeroPage/Sources/HeroPage/HeroHeaderView.swift": 3,
+        "Packages/Core/HeroPage/Sources/HeroPage/HeroHeaderView.swift": 1,
         "Packages/Core/MediaCore/Sources/MediaCore/LaunchCurtain.swift": 1,
         "Packages/Core/MediaCore/Sources/MediaUI/Person/GroupAvatarView.swift": 1,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/LiveMediaBackdrop.swift": 1,

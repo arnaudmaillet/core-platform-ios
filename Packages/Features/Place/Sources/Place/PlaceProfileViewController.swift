@@ -18,7 +18,7 @@ import UIKit
 /// A PLACE's page, opened from a shared place link (#985).
 ///
 /// The page is a PROFILE's (the hero page, #1656 — the owner 2026-10-23):
-/// - a band card wearing the place's TOP media post (highest engagement — the
+/// - a banner wearing the place's TOP media post (highest engagement — the
 ///   same ranking the Gallery leads with, so banner, pin face and first tile
 ///   are one post) — or, with none, exactly what a bannerless profile shows;
 /// - the flag where a profile's avatar stands, the name over its region, and
@@ -513,9 +513,9 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         // the disc and the Likes; the action row is `configureActionRow`'s.
         let header = HeroHeaderView(imagePipeline: imagePipeline, counters: ["Likes"], avatar: .custom(flag))
         header.bannerVideoPool = videoPlayback
-        // A place's band card rests COLLAPSED (the owner, 2026-10-23): the
-        // height a profile's shrinks to, its flag just under the bar.
-        header.bandRestsCollapsed = true
+        // A place's header rests COLLAPSED (the owner, 2026-10-23): where a
+        // profile's stands at its notch, its flag just under the bar.
+        header.restsCollapsed = true
         // The header closes with the posts' hairline (#2289).
         header.drawsFootHairline = true
         // One page, so no selector is ever placed: the strip is the
@@ -1249,8 +1249,8 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         }
     }
 
-    /// The banner wears the TOP media post's cover, as a profile's band card
-    /// (`HeroHeaderView`, #1656).
+    /// The banner wears the TOP media post's cover, melting into the page as a
+    /// profile's does (`HeroHeaderView`, #1656).
     ///
     /// ⚠️ NO BANNER WHEN THE TOP POST IS WORDS (#1599, the owner 2026-10-22):
     /// the place's most popular post is a text-only one, so the page shows no

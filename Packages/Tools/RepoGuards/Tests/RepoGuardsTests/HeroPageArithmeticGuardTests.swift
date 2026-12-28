@@ -31,7 +31,7 @@ struct HeroPageArithmeticGuardTests {
         // The pager's rules.
         "func alignedOffset(", "func snapDetents(",
         // The banner's machinery and the pull's indicator.
-        "HeroBannerPictureView(", "HeroBannerRampView(", "HeroPullToRefreshView(",
+        "HeroBannerPictureView(", "PageFadeView(", "HeroPullToRefreshView(",
         // The place page's hosted-page contract (the pager's now).
         "protocol PlaceProfileHostedPage",
     ]

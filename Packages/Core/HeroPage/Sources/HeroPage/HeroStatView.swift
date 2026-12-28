@@ -80,7 +80,7 @@ public final class HeroStatView: UIControl {
     /// Where an edge must stand, from this view's top, to leave the same air
     /// above the number as under it, down to the caption — as drawn: the
     /// number's cap top, less the gap from its baseline to the caption's cap
-    /// top (the owner, 2026-10-15: a band card's foot).
+    /// top (the owner, 2026-10-15: `HeroHeaderView.identityLine`).
     public var evenAirEdge: CGFloat {
         let value = valueLabel.font ?? .systemFont(ofSize: 19)
         let caption = captionLabel.font ?? .systemFont(ofSize: 12)
@@ -101,19 +101,6 @@ public final class HeroStatView: UIControl {
         // "1.2K, Followers" — the number leads, because that is what the
         // column is for; the caption names it.
         accessibilityValue = text
-    }
-
-    /// How much of the column's ink is the picture's: page ink at 0, the
-    /// picture's (`HeroInk`, white or black by `tone`) at 1 — on a poster,
-    /// whose picture runs down under the counters.
-    public func setInk(tone: HeroInk.Tone, onPicture: CGFloat) {
-        valueLabel.textColor = HeroInk.blend(page: .label, picture: tone.primary, onPicture: onPicture)
-        captionLabel.textColor = HeroInk.blend(
-            page: .secondaryLabel, picture: tone.secondary, onPicture: onPicture
-        )
-        for label in [valueLabel, captionLabel] {
-            HeroInk.applyShadow(to: label, tone: tone, onPicture: onPicture)
-        }
     }
 
     #if DEBUG

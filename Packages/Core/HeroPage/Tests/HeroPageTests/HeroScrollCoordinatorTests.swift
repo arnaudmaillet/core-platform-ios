@@ -91,7 +91,7 @@ struct HeroScrollCoordinatorTests {
     }
 
     /// The profile's detents (`ProfileScrollDetents`, before #1652): top,
-    /// the band avatar's notch, the first post — a notch past it is none.
+    /// the avatar's notch, the first post — a notch past it is none.
     @Test func theDetentsAreTheTopTheNotchAndTheFirstRow() {
         let profile = HeroScrollCoordinator(headerHeight: 716, safeTop: 116, dockedSlot: 60)
         #expect(profile.detents(notch: 188) == [0, 188, 600])

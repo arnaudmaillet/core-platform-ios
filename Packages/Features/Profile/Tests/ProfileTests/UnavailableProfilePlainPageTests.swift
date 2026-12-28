@@ -9,7 +9,7 @@ import UIKit
 @testable import ProfileData
 
 /// An unavailable profile is a PLAIN PAGE (#1406, the owner 2026-10-18): no
-/// banner card — with no picture it drew its placeholder ramp, a banner that
+/// banner — with no picture it drew its placeholder, one that
 /// looked like it failed to load — no wallet chip, only the back button; the
 /// centred symbol, "This account isn't available" and a quieter line that
 /// says nothing about which of hidden, suspended or deleted it is.
@@ -48,7 +48,7 @@ struct UnavailableProfilePlainPageTests {
 
     private let id = ProfileID("prof-20")
 
-    /// Someone with a banner: the card stands on their page while it shows.
+    /// Someone with a banner: it stands on their page while it shows.
     private func person() -> UserProfile {
         UserProfile(
             id: id, handle: "nadia", displayName: "Nadia", bio: "", avatarURL: nil,
@@ -111,14 +111,14 @@ struct UnavailableProfilePlainPageTests {
 
     // MARK: - Acceptance
 
-    /// AC1: no banner card and no wallet chip; the back button stays.
+    /// AC1: no banner and no wallet chip; the back button stays.
     @Test func anUnavailableProfileShowsNoBannerCardAndNoWalletChip() async {
         let chip = walletChip()
         let (navigation, screen) = pushedProfile(Profiles(person(), gone: true), chip: chip)
         #expect(await settle { readsUnavailable(screen) })
         #expect(await settle { (screen.navigationItem.rightBarButtonItems ?? []).isEmpty },
                 "the bar still carries \(screen.navigationItem.rightBarButtonItems ?? [])")
-        #expect(screen.headerView.debugBannerIsHidden, "the banner card is still up")
+        #expect(screen.headerView.debugBannerIsHidden, "the banner is still up")
         // The way back: pushed, not hiding its back button, nothing replacing it.
         #expect(navigation.viewControllers.count == 2)
         #expect(!screen.navigationItem.hidesBackButton)
@@ -178,10 +178,10 @@ struct UnavailableProfilePlainPageTests {
         withExtendedLifetime(navigation) {}
     }
 
-    /// AC3: a revisit opens on the cached profile — banner card up, and no
+    /// AC3: a revisit opens on the cached profile — banner up, and no
     /// balance (no profile wears one since #2475) — and its revalidation answers not-found (#1403's eviction). The
-    /// very render that says so takes the card away: no frame shows the
-    /// card over the unavailable block. And a banner picture landing late
+    /// very render that says so takes the banner away: no frame shows it
+    /// over the unavailable block. And a banner picture landing late
     /// cannot bring it back.
     @Test func aCachedRevisitThatTurnsUnavailableSwitchesWithoutABannerFlash() async throws {
         let cache = ProfileCache(viewerEvents: ViewerEvents())
@@ -189,12 +189,12 @@ struct UnavailableProfilePlainPageTests {
         let chip = walletChip()
         let (navigation, screen) = pushedProfile(Profiles(person(), gone: true), cache: cache, chip: chip)
 
-        // Frame 0: the cached profile and its card; never the balance.
-        #expect(!screen.headerView.debugBannerIsHidden, "the cached revisit opened without its card")
+        // Frame 0: the cached profile and its banner; never the balance.
+        #expect(!screen.headerView.debugBannerIsHidden, "the cached revisit opened without its banner")
         #expect(screen.navigationItem.rightBarButtonItems?.contains { $0 === chip } != true, "a profile wore the balance")
 
         // Every render from here, as it lands: what it said, and whether the
-        // card was up once it had said it.
+        // banner was up once it had said it.
         let render = try #require(screen.viewModel.onPhaseChange)
         var renders: [(phase: ProfileViewModel.Phase, bannerShown: Bool)] = []
         screen.viewModel.onPhaseChange = { phase in
@@ -203,12 +203,12 @@ struct UnavailableProfilePlainPageTests {
         }
         #expect(await settle { renders.contains { $0.phase == ProfileViewModel.unavailable } })
         let unavailable = try #require(renders.first { $0.phase == ProfileViewModel.unavailable })
-        #expect(!unavailable.bannerShown, "the card outlived the render that said unavailable")
+        #expect(!unavailable.bannerShown, "the banner outlived the render that said unavailable")
         #expect(cache.profile(for: id) == nil, "evicted")
         #expect(await settle { (screen.navigationItem.rightBarButtonItems ?? []).isEmpty })
 
         // The banner's picture was on its way: landing now, it stays down.
-        screen.headerView.setBannerFormat(.resolved(forImageSize: CGSize(width: 1600, height: 900)))
+        screen.headerView.setBannerFormat(.fade)
         #expect(screen.headerView.debugBannerIsHidden)
         #expect(!screen.headerView.isBannerOnScreen)
         withExtendedLifetime(navigation) {}

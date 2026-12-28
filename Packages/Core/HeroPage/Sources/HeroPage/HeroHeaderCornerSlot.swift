@@ -7,38 +7,25 @@ extension HeroHeaderView {
     /// The navigation bar's margin at each end for a header `width` wide
     /// (`BarSelectorBudget.margin(forBarWidth:)`: 20 pt from 414 pt up, 16
     /// below): the line the bell and the bar's trailing capsule stand on,
-    /// and on a band card the avatar's leading edge and ✎'s trailing one
-    /// (the owner's variant C, 2026-12-13).
+    /// and over a picture the avatar's leading edge and ✎'s trailing one (the
+    /// owner's variant C, 2026-12-13).
     public static func marginLine(forWidth width: CGFloat) -> CGFloat {
         BarSelectorBudget.margin(forBarWidth: width)
     }
 
-    /// A band card's bottom corners for a header `width` wide: concentric
-    /// with a bar bubble (`HeroTray.bubbleSize`) standing on the margin line
-    /// in the card's corner — the card's inset from the line, plus the
-    /// bubble's radius. 30 pt on a 440 pt phone, 26 on a 402 pt one ("the
-    /// radius follows the margin on small screens", the owner).
-    ///
-    /// The hero banner's alone: the app's other cards keep
-    /// `Surface.cardCornerRadius`.
-    public static func bandFootCornerRadius(forWidth width: CGFloat) -> CGFloat {
-        let fromCard = marginLine(forWidth: width) - Metrics.bandCardInset
-        return fromCard + HeroTray.bubbleSize / 2
+    /// How far a round control `side` points across stands above the identity
+    /// line (`HeroHeaderView.identityLine`): the margin less `Spacing.md` for a
+    /// bar bubble (`HeroTray.bubbleSize`) — 8 pt on a 440 pt phone, 4 on a
+    /// 402 pt one — and a smaller control keeps the same centre.
+    static func cornerInset(side: CGFloat, width: CGFloat) -> CGFloat {
+        max(0, marginLine(forWidth: width) - Spacing.md + (HeroTray.bubbleSize - side) / 2)
     }
 
-    /// How far a round view `side` points across stands from the banner's
-    /// right and bottom edges to be CONCENTRIC with its bottom-right corner:
-    /// the corner's radius less the view's, so the two arcs share a centre.
-    /// Read from the two radii, never written down: it follows either.
-    public static func concentricCornerInset(side: CGFloat, width: CGFloat) -> CGFloat {
-        max(0, bandFootCornerRadius(forWidth: width) - side / 2)
-    }
-
-    /// The view standing in the banner's bottom-right corner, if any.
+    /// The view standing at the identity row's trailing end, if any.
     public var trailingCornerAccessory: UIView? { cornerSlot.accessory }
 
-    /// Stands `accessory`, a round control `side` points across, in the
-    /// banner's bottom-right corner — or clears the corner (nil). A page kind
+    /// Stands `accessory`, a round control `side` points across, at the
+    /// identity row's trailing end — or clears the corner (nil). A page kind
     /// fills it or leaves it empty (the own profile's ✎, #2914); see
     /// `HeroHeaderCornerSlot` for where it stands and what it moves.
     public func setTrailingCornerAccessory(_ accessory: UIView?, side: CGFloat) {
@@ -46,27 +33,24 @@ extension HeroHeaderView {
     }
 }
 
-/// The header's edges on a band card (#2914, the owner 2026-12-13, variant
-/// C): the identity row runs from margin line to margin line — the bar's
-/// own (`HeroHeaderView.marginLine(forWidth:)`) — and the trailing corner
-/// holds one round control, on that line, concentric with the card.
+/// The header's edges over a picture (#2914, the owner 2026-12-13, variant
+/// C): the identity row runs from margin line to margin line — the bar's own
+/// (`HeroHeaderView.marginLine(forWidth:)`) — and its trailing corner holds
+/// one round control, on that line.
 ///
 /// ```
-///   │←m→╭──────────────────────────────╮
-///   │   │  🔔                 [⋯ ⚙]    │   m = the bar's margin
-///   │   │        ~~~ picture ~~~       │
-///   │  ◯│  Name ▾               ╭──╮   │   ✎'s right edge on m, its inset
-///   │ (◯) @handle               ╰──╯   │   from the card = R − its radius
-///   │   ╰──────────────────────────────╯
-///   │ ◯  41   12   3.5K                    the avatar's left edge on m
+///   │←m→ 🔔                 [⋯ ⚙]    │   m = the bar's margin
+///   │          ~~~ picture ~~~        │
+///   │ (◯) Name ▾               ╭──╮   │   ✎'s right edge on m, centred
+///   │ (◯) @handle              ╰──╯   │   on the name block
+///   │ - - - - - - - - - - - - - - - - │   the identity line
+///   │ (◯) 41   12   3.5K              │   the avatar's left edge on m
 /// ```
 ///
-/// - **Concentric with the banner's corner**: the card's foot radius follows
-///   the margin (`bandFootCornerRadius(forWidth:)`), so a bubble on the
-///   margin line sits `concentricCornerInset` inside the card's right and
-///   foot. It rides the banner's foot: it scrolls with the card and holds
-///   the corner while a pull down stretches the picture above.
-/// - **The name block centres on it**: on a band the corner decides where
+/// - **It stands on the identity line**, `cornerInset(side:width:)` above it:
+///   it scrolls with the header, and holds its place while a pull down
+///   stretches the picture above.
+/// - **The name block centres on it**: over a picture the corner decides where
 ///   the name and the @handle stand (in place of the handle's baseline rule,
 ///   free of their half's foot); the block starts after the avatar and keeps
 ///   clear of the accessory by `nameGap`, so a long name ends in "…" first.
@@ -89,34 +73,31 @@ final class HeroHeaderCornerSlot {
     private var standing: [NSLayoutConstraint] = []
     /// Its right edge on the margin line.
     private var trailing: NSLayoutConstraint?
-    /// A band's: its foot on the banner's, concentric. Rebuilt with the
-    /// banner's own constraints (`bindToBanner`) — a banner moved out of the
-    /// header takes every constraint naming it along.
-    private var bandFoot: NSLayoutConstraint?
+    /// Its foot above the identity line, over a picture.
+    private var foot: NSLayoutConstraint?
 
     init(header: HeroHeaderView) {
         self.header = header
     }
 
     private var margin: CGFloat { HeroHeaderView.marginLine(forWidth: width) }
-    private var inset: CGFloat { HeroHeaderView.concentricCornerInset(side: side, width: width) }
+    private var inset: CGFloat { HeroHeaderView.cornerInset(side: side, width: width) }
 
-    /// The grid for the header's `width`, when it changes: the row's insets,
-    /// the card's foot corners, the accessory's place.
+    /// The grid for the header's `width`, when it changes: the row's insets and
+    /// the accessory's place.
     func applyWidth(_ width: CGFloat) {
         guard width > 0, width != self.width else { return }
         self.width = width
         applyRowInsets()
-        header.applyBandCard()
         trailing?.constant = -margin
-        bandFoot?.constant = -inset
+        foot?.constant = -inset
     }
 
-    /// On a band, the identity row from margin line to margin line: its
+    /// Over a picture, the identity row from margin line to margin line: its
     /// insets inside the column (`HeroHeaderView.pageMargin`) — none on a
     /// 440 pt phone, −4 pt on a 402 pt one. With no picture, the column's.
     func applyRowInsets() {
-        let row = header.bannerFormat == .band ? margin - HeroHeaderView.pageMargin : 0
+        let row = header.bannerFormat != .none ? margin - HeroHeaderView.pageMargin : 0
         header.topRow.isLayoutMarginsRelativeArrangement = true
         header.topRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: row, bottom: 0, trailing: row)
     }
@@ -144,33 +125,27 @@ final class HeroHeaderCornerSlot {
             ]
             NSLayoutConstraint.activate(standing + [right])
         }
-        bindToBanner()
+        foot?.isActive = false
+        foot = view.map {
+            $0.bottomAnchor.constraint(equalTo: header.identityLine.bottomAnchor, constant: -inset)
+        }
         applyBannerFormat()
         applyReadingOrder()
         header.noteLayoutChange()
         header.setNeedsLayout()
     }
 
-    /// The accessory's foot on the banner's, after the banner was (re)placed.
-    func bindToBanner() {
-        bandFoot?.isActive = false
-        bandFoot = accessory.map {
-            $0.bottomAnchor.constraint(equalTo: header.bannerView.bottomAnchor, constant: -inset)
-        }
-    }
-
-    /// The name block's vertical rule for the banner's shape: on a band, the
-    /// handle's baseline over the foot — or, with an accessory, centred on
-    /// it, the accessory concentric with the corner.
+    /// The name block's vertical rule: over a picture, the handle's baseline
+    /// over the identity line — or, with an accessory, centred on it.
     func applyBannerFormat() {
-        let band = header.bannerFormat == .band
-        let centred = band && accessory != nil
-        header.bandHandleBaseline?.isActive = band && accessory == nil
-        // ⚠️ FREE OF ITS HALF'S FOOT while centred: concentric, the
-        // accessory's centre stands a few points under the handle's baseline
-        // rule, and a required floor would pull it off the corner.
+        let picture = header.bannerFormat != .none
+        let centred = picture && accessory != nil
+        header.handleBaseline?.isActive = picture && accessory == nil
+        // ⚠️ FREE OF ITS HALF'S FOOT while centred: the accessory's centre
+        // stands a few points under the handle's baseline rule, and a required
+        // floor would pull it off its place.
         header.nameBlockFloor?.isActive = !centred
-        bandFoot?.isActive = centred
+        foot?.isActive = centred
     }
 
     /// Name, @handle, then the accessory, then the rest of the column.

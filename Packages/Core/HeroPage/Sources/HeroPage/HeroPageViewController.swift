@@ -204,7 +204,7 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
         isShownOnScreen = false
         stackSwipePause.end()
         // ⚠️ NOT THE BANNER (#1399): it is muted, and stopping it here took
-        // the loop off the card for the whole dismissal — the page slid away
+        // the loop off the banner for the whole dismissal — the page slid away
         // on an empty banner. It plays on while the screen leaves, and stops
         // once it has gone (`viewDidDisappear`).
         isLeavingScreen = true
@@ -429,9 +429,9 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
         // `alignedOffset`.
         heroPager.setSharedTravel(dockLine: headerTravel, contentFloor: contentTravel)
         // Where a release rests while the header is on screen: the top, the
-        // first post — and a band card's avatar just under the bar (#1208).
-        // A band resting collapsed has its avatar there already: no notch.
-        let notch = heroHeader.bannerFormat == .band ? heroHeader.bandAvatarDetent.flatMap { $0 > 0 ? $0 : nil } : nil
+        // first post — and the avatar just under the bar (#1208).
+        // A header resting collapsed has its avatar there already: no notch.
+        let notch = heroHeader.avatarDetent.flatMap { $0 > 0 ? $0 : nil }
         heroPager.setSnapDetents(scroll.detents(notch: notch), catching: notch.map { [$0] } ?? [])
     }
 

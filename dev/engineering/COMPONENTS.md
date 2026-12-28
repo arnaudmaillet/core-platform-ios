@@ -154,8 +154,9 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A remote picture | `MediaSlot`, `CoverSlot`, `ImageContentView` | MediaCore / `MediaUI` | `BareImageLoadGuardTests`, `DirectPipelineReadGuardTests` |
 | The device's photos in a grid, 5, 3 or 1 per row by a pinch (#3163): two grids lined up on the pinched photo and cross-faded, never tiles flying from row to row | `MediaAlbumPageView`, `MediaGridZoomStage` over `MediaGridZoomModel`, `MediaGridGeometry`; a tile is `MediaPickerTileView` | Upload | |
 | A banner | `HeroBannerView` through `HeroHeaderView` | HeroPage | `HandMadeBannerGuardTests` |
+| A full-width picture melting into the page, with no halo: long, and slower and slower down to its foot, placed from the type that stands on it (#3210, every hero banner: a profile's, a place's) | `PageFadeView` over `PageFade` | DesignSystem | |
 | A page with a hero header | HeroPage | HeroPage | `HeroPageArithmeticGuardTests` |
-| A round control in the banner's bottom-right corner, on the bar's margin line and concentric with the card, the name centred on it (the own profile's ✎, #2914); the band's identity row and foot radius follow the same line | `HeroHeaderView.setTrailingCornerAccessory(_:side:)`, `marginLine(forWidth:)`, `bandFootCornerRadius(forWidth:)` (`HeroHeaderCornerSlot`) | HeroPage | |
+| A round control at the identity row's trailing end, on the bar's margin line, the name centred on it (the own profile's ✎, #2914); over a picture the identity row follows the same line | `HeroHeaderView.setTrailingCornerAccessory(_:side:)`, `marginLine(forWidth:)` (`HeroHeaderCornerSlot`) | HeroPage | |
 | A card | `Surface.dressCard` | DesignSystem | `CardContractGuardTests` |
 | The Drafts list, one for every kind of draft (#3106) | `PostDraftsViewController`, through `TextPostScreenBuilding.makeDraftsScreen` | Feed | |
 | A toast | `Feedback` | DesignSystem | `ToastGuardTests` |

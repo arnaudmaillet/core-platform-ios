@@ -34,8 +34,8 @@ import UIKit
 /// - **The neighbour rides a frame that has the display's corners**
 ///   (`cornerConfiguration`, no clip), and stays at its own place inside it:
 ///   the frame moves, not the screen. A view whose corners are
-///   `.containerConcentric()` — the profile's banner card — resolves them
-///   against that frame exactly as against the display at rest; moved
+///   `.containerConcentric()` resolves them against that frame exactly as
+///   against the display at rest; moved
 ///   across the stage by itself, it read square at the seam (the owner's
 ///   device check, 2026-12-10).
 /// - **A `step` haptic the moment the swipe decides** (#2830, the owner's
