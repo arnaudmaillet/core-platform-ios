@@ -92,6 +92,65 @@ struct SettingsFormsTests {
         #expect(await settle { code.text.isEmpty })
     }
 
+    /// The caret goes from the address to the code by itself, and back.
+    @Test func theCaretFollowsTheStep() async throws {
+        let screen = contact(.email)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.isHidden = false
+        window.addSubview(screen.view)
+        screen.view.frame = window.bounds
+        defer {
+            screen.view.endEditing(true)
+            screen.view.removeFromSuperview()
+            window.isHidden = true
+        }
+        let address = try #require(TypedInput("New email address", in: screen.view)?.field)
+        let code = try #require(TypedInput("Code", in: screen.view)?.field)
+        // No system keyboard: it would rise in every window of the tests.
+        address.inputView = UIView()
+        code.inputView = UIView()
+        screen.viewDidAppear(false)
+        #expect(address.isFirstResponder)
+        try #require(TypedInput("New email address", in: screen.view)).type("nora@example.com")
+        let send = try #require(screen.navigationItem.rightBarButtonItem)
+        send.primaryAction?.performWithSender(send, target: nil)
+        #expect(await settle { screen.phase != .address })
+        #expect(await settle { code.isFirstResponder }, "the address kept it: \(address.isFirstResponder)")
+    }
+
+    /// What is wrong with the address or the code is said under it, and leaves
+    /// with the first correction; the rest keeps its alert.
+    @Test func aRefusedCodeIsSaidUnderIt() async throws {
+        let changer = Changer()
+        changer.sendFailure = .addressTaken
+        let screen = contact(.email, changer)
+        let address = try #require(TypedInput("New email address", in: screen.view))
+        address.type("nora@example.com")
+        let send = try #require(screen.navigationItem.rightBarButtonItem)
+        send.primaryAction?.performWithSender(send, target: nil)
+        let taken = ChangeContactViewController.failureMessage(ContactChangeError.addressTaken, kind: .email)
+        #expect(await settle { Self.shows(taken, in: screen.view) })
+        #expect(address.view.accessibilityHint == taken)
+        address.type("nora.martin@example.com")
+        #expect(!Self.shows(taken, in: screen.view))
+        #expect(Self.shows(ChangeContactViewController.addressFooter(.email), in: screen.view))
+
+        for error in [ContactChangeError.wrongCode, .addressTaken, .rateLimited, .unreachable] {
+            #expect(ChangeContactViewController.isAboutTheField(error))
+        }
+        #expect(!ChangeContactViewController.isAboutTheField(ContactChangeError.stepUpRequired))
+        #expect(!ChangeContactViewController.isAboutTheField(URLError(.notConnectedToInternet)))
+    }
+
+    @Test func aCodesOwnRefusalIsNotAToast() {
+        #expect(SupervisionCopy.codeError(SupervisionError.invalidCode) == "This code isn't valid or has expired.")
+        #expect(SupervisionCopy.codeError(SupervisionError.ownCode) != nil)
+        #expect(SupervisionCopy.codeError(SupervisionError.tooManyAttempts) != nil)
+        #expect(SupervisionCopy.codeError(SupervisionError.alreadyLinked) == nil)
+        #expect(SupervisionCopy.codeError(SupervisionError.ageDoesNotFit) == nil)
+        #expect(SupervisionCopy.codeError(URLError(.notConnectedToInternet)) == nil)
+    }
+
     // MARK: - Two-step
 
     private actor TwoStep: TwoStepManaging {
@@ -244,9 +303,20 @@ struct SettingsFormsTests {
         words.type("b", after: true)
         #expect(words.text == longest)
         #expect(send() == true)
+        // An appeal is never sent without its end: too long a paste is
+        // refused whole.
+        words.type("My reasons.")
+        words.type(longest, after: true)
+        #expect(words.text == "My reasons.")
     }
 
     // MARK: - Reading
+
+    private static func shows(_ words: String, in view: UIView) -> Bool {
+        if view.isHidden { return false }
+        if let label = view as? UILabel, label.text == words { return true }
+        return view.subviews.contains { Self.shows(words, in: $0) }
+    }
 
     private static func button(_ name: String, in view: UIView) -> UIButton? {
         if let button = view as? UIButton, button.accessibilityLabel == name { return button }

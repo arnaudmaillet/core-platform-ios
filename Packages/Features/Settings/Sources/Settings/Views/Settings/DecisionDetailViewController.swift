@@ -488,15 +488,17 @@ extension DecisionDetailViewController: UICollectionViewDelegate {
 
 /// The appeal itself: the holder says why the decision is wrong. The server
 /// refuses an empty statement, so Send waits for some text.
-package final class AppealComposerViewController: UIViewController, UITextViewDelegate {
+package final class AppealComposerViewController: UIViewController {
     package static let maximumLength = 2_000
 
     package var onFiled: ((Date) -> Void)?
 
     private let intro: String
     private let file: @MainActor (String) async throws -> Date
-    private let textView = UITextView()
-    private let placeholder = UILabel()
+    private let field = FormField(.init(
+        kind: .lines(minimum: 5), name: "Your appeal", placeholder: "Your reasons",
+        limit: AppealComposerViewController.maximumLength, longPaste: .refused
+    ))
     private var isSending = false
 
     /// `title`: what was decided, as the page before names it.
@@ -539,23 +541,14 @@ package final class AppealComposerViewController: UIViewController, UITextViewDe
         intro.textColor = .secondaryLabel
         intro.numberOfLines = 0
 
-        textView.font = .appFont(forTextStyle: .body)
-        textView.adjustsFontForContentSizeCategory = true
-        // The appeal's box is a card (#1497).
-        Surface.dressCard(textView)
-        textView.textContainerInset = UIEdgeInsets(top: 12, left: 8, bottom: 12, right: 8)
-        textView.delegate = self
-        textView.accessibilityLabel = "Your appeal"
+        field.onChange = { [weak self] _ in self?.refresh() }
+        // On the typed words' line.
+        let question = UIStackView(arrangedSubviews: [intro])
+        question.isLayoutMarginsRelativeArrangement = true
+        question.insetsLayoutMarginsFromSafeArea = false
+        question.layoutMargins = UIEdgeInsets(top: 0, left: FormField.textInset, bottom: 0, right: FormField.textInset)
 
-        placeholder.text = "Your reasons"
-        placeholder.font = textView.font
-        placeholder.adjustsFontForContentSizeCategory = true
-        placeholder.textColor = PlaceholderInk.color(on: .page)
-        placeholder.translatesAutoresizingMaskIntoConstraints = false
-        placeholder.isAccessibilityElement = false
-        textView.addSubview(placeholder)
-
-        let stack = UIStackView(arrangedSubviews: [intro, textView])
+        let stack = UIStackView(arrangedSubviews: [question, field])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -565,16 +558,15 @@ package final class AppealComposerViewController: UIViewController, UITextViewDe
             stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
             stack.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -16),
-            placeholder.topAnchor.constraint(equalTo: textView.topAnchor, constant: 12),
-            placeholder.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: 13),
+            // The field grows with its words down to the keyboard, then scrolls.
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -16),
         ])
         refresh()
     }
 
     package override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        textView.becomeFirstResponder()
+        field.focus()
     }
 
     /// Send, and the spinner that stands in for it while the statement is
@@ -592,27 +584,17 @@ package final class AppealComposerViewController: UIViewController, UITextViewDe
     }
 
     private func refresh() {
-        placeholder.isHidden = !textView.text.isEmpty
-        ownTrailingBarItems.first?.isEnabled = Self.canSend(textView.text) && !isSending
-    }
-
-    package func textViewDidChange(_ textView: UITextView) {
-        refresh()
-    }
-
-    package func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        let current = textView.text as NSString
-        return current.replacingCharacters(in: range, with: text).count <= Self.maximumLength
+        ownTrailingBarItems.first?.isEnabled = Self.canSend(field.text) && !isSending
     }
 
     @objc private func send() {
-        guard Self.canSend(textView.text), !isSending else { return }
+        guard Self.canSend(field.text), !isSending else { return }
         isSending = true
-        textView.isEditable = false
+        field.isEnabled = false
         let spinner = AppLoaderView(size: .medium)
         spinner.startAnimating()
         setOwnTrailingBarItems([BarItems.container(id: Self.sendItemID, view: spinner)], animated: view.window != nil)
-        let statement = textView.text ?? ""
+        let statement = field.text
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -623,7 +605,7 @@ package final class AppealComposerViewController: UIViewController, UITextViewDe
             } catch {
                 Haptics.play(.error)
                 isSending = false
-                textView.isEditable = true
+                field.isEnabled = true
                 setOwnTrailingBarItems([sendItem()], animated: view.window != nil)
                 refresh()
                 let failure = Self.failure(error)

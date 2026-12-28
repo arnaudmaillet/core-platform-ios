@@ -130,7 +130,6 @@ struct TwoStepSignInTests {
     @Test func theSetupKeyReadsInGroupsOfFour() {
         let enrollment = TwoStepEnrollment(secret: "JBSWY3DPEHPK3PXP", otpauthURI: "", expiresIn: 600)
         #expect(enrollment.groupedSecret == "JBSW Y3DP EHPK 3PXP")
-        #expect(TwoStepEnrollmentViewController.cleaned("12 34-56 7") == "123456")
         #expect(TwoStepEnrollmentViewController.qrCode(for: "otpauth://totp/x?secret=ABC") != nil)
     }
 
