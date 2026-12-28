@@ -62,8 +62,7 @@ extension PostGridPageView {
             cornerRadius: rowSquareCornerRadius(for: id),
             cornerCurve: rowSquareCornerRadius(for: id) == nil ? nil : AvatarShape.roundedTile.cornerCurve,
             // ⚠️ A CLOSE ONTO THE SAME POST CONTINUES ITS PLAYHEAD: the tile
-            // takes the surface the card flew and the card waits for it to
-            // draw — For You's own landing (`GridZoomSource`).
+            // takes the surface the card flew and the card waits for it.
             adoptLandingLiveMedia: { [weak self] view in
                 guard let view = view as? VideoRenderView else { return }
                 self?.adoptLivePlayback(view, for: id)

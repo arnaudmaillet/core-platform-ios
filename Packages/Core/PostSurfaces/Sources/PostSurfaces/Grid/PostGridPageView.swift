@@ -927,12 +927,11 @@ final public class PostGridPageView: UIView {
     /// flag. Weak: the collection view owns cells and may recycle this one,
     /// and a recycled cell is corrected by `cellForItemAt` anyway.
     private weak var heroHiddenCell: UICollectionViewCell?
-    /// The post whose twin is in the air, concealed or not.
+    /// The post whose twin is in the air: it must not claim a player while the
+    /// card is flying that same playback.
     ///
-    /// Split from `heroHiddenPostID` because the two questions came apart: a
-    /// dismissal wants its landing tile VISIBLE under the incoming card, but
-    /// still must not let it claim a player while the card is flying that same
-    /// playback.
+    /// Kept apart from `heroHiddenPostID`, which a render that drops the post
+    /// clears: the flight is still in the air then.
     private var heroFlyingPostID: PostID?
     /// The inset to hand back when a flight ends; non-nil means frozen.
     private var frozenContentInset: UIEdgeInsets?
@@ -1794,8 +1793,7 @@ final public class PostGridPageView: UIView {
         // page — the profile, the place page; `nil` keeps For You on the inset.
         //
         // It matters more here than anywhere: this page deliberately does not
-        // scroll at the LANDING (see `GridZoomSource`), so where the
-        // departure reveal leaves a tile is where the card comes back to.
+        // scroll at the LANDING, so where the departure reveal leaves a tile is where the card comes back to.
         var cover = hostChromeOcclusion ?? collectionView.adjustedContentInset
         cover.bottom = max(cover.bottom, footChromeCover)
         // The tab-bar hide that precedes the push invalidates the layout, and
@@ -1829,9 +1827,9 @@ final public class PostGridPageView: UIView {
     }
 
     /// Brings `postID`'s tile into the unobstructed viewport NOW, layout
-    /// settled — the cluster gallery's landing rule. Unlike the For You
+    /// settled — the cluster gallery's landing rule. Unlike a tile's
     /// dismissal (which anchors on the departure tile and never scrolls —
-    /// see `GridZoomSource`), a cluster gallery has never been seen
+    /// see `ExternalHeroZoomSource`), a cluster gallery has never been seen
     /// when the first dismissal stages, so there is no viewer context to
     /// preserve and the grid is free to travel to the landing post's own
     /// tile.
@@ -1984,10 +1982,9 @@ final public class PostGridPageView: UIView {
         playback?.hasReturnPlayback(for: postID) ?? false
     }
 
-    /// A close from another post landing on `postID`'s tile, for an opener
-    /// that flies through `ExternalHeroZoomSource` (#951): the tile, out of
-    /// concealment, takes the return player `view` draws. The For You list's
-    /// own landing goes through `adoptLivePlayback`.
+    /// A close from another post landing on `postID`'s tile (#951): the tile,
+    /// out of concealment, takes the return player `view` draws. A close from
+    /// the same post goes through `adoptLivePlayback`.
     @discardableResult
     func landReturnPlayback(_ view: UIView, for postID: PostID) -> Bool {
         guard let view = view as? VideoRenderView, let playback,
@@ -2006,12 +2003,6 @@ final public class PostGridPageView: UIView {
             cell: cell(for: postID) as? any GridPlaybackCell,
             hasThumbnail: post(for: postID)?.thumbnailURL != nil
         )
-    }
-
-    /// Points the handoff scope at the post a dismissal is actually landing on.
-    /// See `GridVideoPlaybackCoordinator.retargetHandoff`.
-    func retargetPlaybackHandoff(to postID: PostID) {
-        playback?.retargetHandoff(postID)
     }
 
     /// Closes the scope and reconciles once — the single act that restores the
@@ -2139,49 +2130,6 @@ final public class PostGridPageView: UIView {
         return made
     }
 
-    /// The LANDING row's own moving picture, for the card's rising operand.
-    ///
-    /// The mirror of `liveFlightSurface`, which serves the DEPARTURE on a
-    /// present — and deliberately not the same call: that one resolves by URL,
-    /// which this leg must not do. See
-    /// `GridVideoPlaybackCoordinator.makeLandingSurface`.
-    func landingFlightSurface(for postID: PostID) -> VideoRenderView? {
-        if let made = playback?.makeLandingSurface(for: postID) { return made }
-        // Nothing to join yet. Ask for the player rather than reporting its
-        // absence — the same move `liveFlightSurface` makes for the departure,
-        // and for the same reason: this call is repeated every frame of the
-        // flight, so a start kicked here is picked up by the next ask. Without
-        // it a row that had scrolled out of the autoplay window could only ever
-        // land as a thumbnail.
-        //
-        // The CURRENT PAGE's stream where there is one: a collection whose head
-        // is a photograph has a nil `videoURL` and would otherwise never be
-        // asked for at all.
-        let row = cell(for: postID) as? PostGridListRowCell
-        guard let playback, let index = posts.firstIndex(where: { $0.id == postID }),
-              let url = row?.currentPageVideoURL ?? posts[index].videoURL,
-              let row
-        else { return nil }
-        playback.demandFlightPlayback(of: postID, url: url, in: row)
-        return nil
-    }
-
-    /// Forces the landing cell through a layout pass while the card still
-    /// covers it.
-    ///
-    /// The surface can report a decoded frame while the CELL around it has a
-    /// pending layout — the render view was just inserted or unhidden, and its
-    /// frame resolves on the next pass. Unmounting the card into that gap
-    /// shows the cell mid-composition for a frame. Doing the pass under the
-    /// card costs nothing visible.
-    func finalizeLandingLayout(for postID: PostID) {
-        guard let index = posts.firstIndex(where: { $0.id == postID }),
-              let cell = collectionView.cellForItem(at: indexPath(for: index))
-        else { return }
-        cell.setNeedsLayout()
-        cell.layoutIfNeeded()
-    }
-
     /// Whether the tile a dismissal is landing on has something to show yet.
     ///
     /// The card is held over the landing until this is true, so "ready" has to
@@ -2201,12 +2149,7 @@ final public class PostGridPageView: UIView {
     ///
     /// `ZoomAnimator.holdCard`'s ceiling bounds all of this, so a cover that
     /// never arrives is a brief pause rather than a stuck card.
-    ///
-    /// `expectingVideo: false` is a landing that was handed no clip — a close
-    /// from another post whose return player was evicted (#923). Only the
-    /// still can be waited on then; asking for a clip would hold the card for
-    /// the hold's whole ceiling.
-    func isLandingPlaybackReady(for postID: PostID, expectingVideo: Bool = true) -> Bool {
+    func isLandingPlaybackReady(for postID: PostID) -> Bool {
         guard let index = posts.firstIndex(where: { $0.id == postID }) else { return true }
         let post = posts[index]
         let cell = collectionView.cellForItem(
@@ -2226,7 +2169,7 @@ final public class PostGridPageView: UIView {
         // The shared rule (`isTileLandingReady`, #1269).
         return playback.isTileLandingReady(
             for: postID,
-            expectsVideo: expectingVideo && pageVideoURL != nil
+            expectsVideo: pageVideoURL != nil
                 && (autoplays(post) || cell?.loadedVideoRenderView != nil),
             cell: cell, hasThumbnail: post.thumbnailURL != nil
         )
@@ -2460,21 +2403,6 @@ final public class PostGridPageView: UIView {
             }
         }
         return hidden
-    }
-
-    /// Whether a landing conceals the row's MEDIA while the card flies to it.
-    ///
-    /// True on a timeline, where concealing takes the preview and leaves the
-    /// card standing; false on a grid, where a tile IS its media and concealing
-    /// it would leave a hole in the mosaic for the length of the flight.
-    var landingConcealsMedia: Bool { style == .list }
-
-    /// The same question for ONE landing — what the flight actually asks,
-    /// because Discover answers it both ways: a card's preview is concealed,
-    /// a chunk's tile is not (a hole in a chunk is as much a hole as one in
-    /// the mosaic).
-    func landingConcealsMedia(for postID: PostID) -> Bool {
-        !drawsAsTile(postID)
     }
 
     /// The post's whole cell, whatever kind of cell it is.
@@ -2714,12 +2642,6 @@ final public class PostGridPageView: UIView {
     }
     #endif
 
-    /// `conceals` is false for a DISMISSAL. The card is flying home TO this
-    /// tile, so hiding it opens a hole in the grid for the whole flight and the
-    /// tile pops in at the end. Left visible, the card simply lands on top of
-    /// content that was already there. A presentation still conceals: there the
-    /// card is flying AWAY from the tile, and two copies of the same post would
-    /// be on screen at once.
     /// CONCEAL EXACTLY WHAT THE FLIGHT REPRODUCES.
     ///
     /// A tile IS its media edge to edge, so the whole cell goes. A row is a
@@ -2785,13 +2707,13 @@ final public class PostGridPageView: UIView {
         setHeroHidden(false, for: heroHiddenPostID ?? heroFlyingPostID ?? PostID(""))
     }
 
-    func setHeroHidden(_ hidden: Bool, for postID: PostID, conceals: Bool = true) {
+    func setHeroHidden(_ hidden: Bool, for postID: PostID) {
         // The lift the flight took off from goes with the tile (#1543): the
         // card is it now, and UIKit's own fade of it must not draw over the
         // card.
         if hidden, let launch = previewLaunch, launch.postID == postID { launch.conceal() }
         heroFlyingPostID = hidden ? postID : nil
-        heroHiddenPostID = (hidden && conceals) ? postID : nil
+        heroHiddenPostID = hidden ? postID : nil
         // Apply to whatever is on screen right now; `cellForItemAt` covers
         // everything realized from here on.
         let resolved = cell(for: postID)

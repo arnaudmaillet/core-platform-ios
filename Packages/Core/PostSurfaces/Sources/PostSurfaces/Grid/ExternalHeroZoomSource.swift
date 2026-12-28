@@ -6,23 +6,17 @@ import PostGrid
 import Transitions
 import UIKit
 
-/// The hero source for a surface OUTSIDE this feature — a profile gallery, or
-/// anything else that shows posts as grid bricks or timeline rows.
-///
-/// `GridZoomSource` is the same idea for the grid this package owns, and
-/// the two differ in what they can assume. That one holds the page and can ask
-/// it anything, re-point mid-flight, donate a live player. This one holds four
-/// closures and nothing else, because the surface on the other side is in a
-/// package that cannot see any of this.
+/// The hero source of every surface that shows posts as grid bricks, timeline
+/// rows or chat bubbles. It holds the origin's closures and nothing else
+/// (`SnapFeedHeroOrigin`), because the surface on the other side is often in a
+/// package that cannot see any of this. The map's faces are the one other
+/// source (`MapPinZoomSource`).
 ///
 /// What it deliberately does NOT do: re-point to the post the feed settled on.
-/// The For You source lands the card on whatever the viewer paged to, which it
-/// can only do because it can scroll its own grid. An external surface may not
-/// even contain the settled post, so the card flies home to the tile it left
-/// from — the honest answer when the origin cannot be asked about anything
-/// else. It is also the answer a SORTED list needs: a place's Activity tab is
-/// ranked, and a close that re-pointed into it would move the post the viewer
-/// left under the card that is landing on it.
+/// The surface may not even contain that post, so the card flies home to the
+/// tile it left from. It is also the answer a SORTED list needs: a place's
+/// Activity tab is ranked, and a close that re-pointed into it would move the
+/// post the viewer left under the card that is landing on it.
 ///
 /// The card still has to LOOK like where the viewer is leaving from, though,
 /// and that is a separate question from where it lands. `settle` supplies it:
@@ -32,7 +26,7 @@ import UIKit
 final public class ExternalHeroZoomSource: ZoomTransitionSource {
     private let origin: SnapFeedHeroOrigin
     /// Falls back to a centred collapse at this size when the origin reports
-    /// itself off screen — same rule the pin and the grid use.
+    /// itself off screen — the pin's rule.
     private let fallbackSide: CGFloat = 96
     /// Where the viewer stopped, and what that page is showing. Nil for a
     /// caller with no pager behind the flight, which keeps the card single-
@@ -177,8 +171,7 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     }
 
     public func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
-        // ⚠️ ON SCREEN FIRST, as the For You grid's source asks it. The
-        // origin answers a rect for any REALIZED cell, and a collection
+        // ⚠️ ON SCREEN FIRST. The origin answers a rect for any REALIZED cell, and a collection
         // realizes cells beyond its viewport (prefetching), so a tile scrolled
         // just off screen still had a frame — and the card landed there, out
         // of sight, instead of on the fallback.
@@ -231,9 +224,7 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
             card.setDepartureShowsAnotherPost(true)
             if let ask = origin.returnLiveMedia {
                 landingRetry?.cancel()
-                landingRetry = LandingLiveMediaRetry.arm(
-                    card: card, window: GridZoomSource.landingRetryCeiling
-                ) { [weak self] in
+                landingRetry = LandingLiveMediaRetry.arm(card: card) { [weak self] in
                     let surface = ask()
                     if let surface { self?.landingSurface = surface }
                     return surface

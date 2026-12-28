@@ -474,9 +474,7 @@ final class PostSetSurfaceViewController: UIViewController, PostSetSurface {
     /// measured with `-list-jump-trace`). The offset followed the inset, so
     /// every row slid 22pt up under the card; the grab re-reads its landing
     /// through that drift, the card came down 22pt above the tile, and the
-    /// tile dropped into place once the screen was back. For You's
-    /// own grid never did this — its flight source pins the page as the close
-    /// stages (`GridZoomSource.zoomSourceWillStageDismissal`).
+    /// tile dropped into place once the screen was back.
     ///
     /// A text post opens with the stack's own push, as from every surface
     /// (#3019).

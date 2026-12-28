@@ -756,7 +756,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         // `viewDidDisappear`. This page never did, so a card tapped while it
         // was half behind the tab bar departed from that rect and, because a
         // flight's landing deliberately does not scroll (see
-        // `GridZoomSource`), came home to it. Filmed: a card cut off at
+        // `ExternalHeroZoomSource`), came home to it. Filmed: a card cut off at
         // the foot, opened, closed, and cut off in exactly the same way.
         //
         // ⚠️ THE COVER IS ALREADY ON THE PAGE, and it has to be. This used to

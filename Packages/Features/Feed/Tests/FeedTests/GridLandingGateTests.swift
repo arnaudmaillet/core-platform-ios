@@ -120,11 +120,13 @@ struct GridRepeatedRoundTripTests {
         for round in 0..<25 {
             // Tap a tile near the top, the way a viewer would; the source
             // anchors on it whatever the viewer paged to.
-            let departure = page.posts[round % 6].id
+            let departure = page.posts[round % 6]
             let active = page.posts[(round % 6) + 3 + (round % 9)].id
-            let source = GridZoomSource(
-                page: page, tappedID: departure, activePostID: { active }, depthView: nil
+            let source = ExternalHeroZoomSource(
+                origin: page.heroOrigin(opening: departure, stream: [departure], in: page, continuation: nil),
+                settle: { (id: active, cover: nil, page: nil) }
             )
+            source.setZoomSourceHidden(true)
             source.zoomSourceWillStageDismissal()
             source.setZoomSourceHidden(false)
             page.layoutIfNeeded()

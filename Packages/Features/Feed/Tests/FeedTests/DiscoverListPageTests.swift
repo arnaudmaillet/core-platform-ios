@@ -271,10 +271,8 @@ struct DiscoverListPageTests {
         let mediaCard = try #require(cards.first { $0.kind != .text })
         let tile = try #require(tiles.first)
 
-        // A landing on a card conceals its preview; on a tile it conceals
-        // nothing — a hole in a chunk is a hole in the mosaic.
-        #expect(page.landingConcealsMedia(for: mediaCard.id))
-        #expect(page.landingConcealsMedia(for: tile.id) == false)
+        #expect(!page.drawsAsTile(mediaCard.id))
+        #expect(page.drawsAsTile(tile.id))
         // The card the flight wears matches what was tapped.
         #expect(page.heroAppearance(for: tile.id)?.style == .tile)
         #expect(page.heroAppearance(for: mediaCard.id)?.style == .listMedia)
@@ -374,7 +372,6 @@ struct DiscoverListPageTests {
         let fullCard = try #require(page.posts.first { !page.drawsAsTile($0.id) && $0.kind != .text })
         #expect(page.drawsAsPairedCard(paired.id))
         #expect(page.drawsAsTile(paired.id), "plays, hides and lands like a tile")
-        #expect(page.landingConcealsMedia(for: paired.id) == false)
         #expect(page.heroAppearance(for: paired.id)?.style == .listMedia)
         let hero = try #require(page.hero(for: paired.id, in: page))
         let slot = try #require(page.rowFrame(for: paired.id, in: page))

@@ -71,8 +71,7 @@ import UIKit
 /// shifted, a jump the viewer saw the moment the card landed (filmed on
 /// Following, Friends and the mosaic, 2026-09-30 — under #323's large titles,
 /// which made it a bar's height, but the covered safe area moves without
-/// them too). For You never showed it: its own flight pinned the same inset
-/// (`GridZoomSource`).
+/// them too).
 @MainActor
 final public class PushedPostListViewController: UIViewController {
     /// Which row this list is the whole of.

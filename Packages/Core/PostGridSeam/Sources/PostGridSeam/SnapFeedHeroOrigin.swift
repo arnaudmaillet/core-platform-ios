@@ -205,12 +205,11 @@ public struct SnapFeedHeroOrigin {
     /// Last chance to move before a CLOSE measures where it lands, called as
     /// the flight home is staged and before `frame` is asked for it.
     ///
-    /// ⚠️ A source NESTED in something that scrolls needs it. A grid's own
-    /// source pins its inset and brings its tile back here
-    /// (`GridZoomSource.zoomSourceWillStageDismissal`); a source outside
-    /// this feature had no such moment, so a row that scrolled under the open
-    /// post — or a list whose inset the pop animates — was measured wherever
-    /// it happened to be, and the card landed beside it. Filmed on For You's
+    /// ⚠️ A source NESTED in something that scrolls needs it. A grid pins its
+    /// inset here (`PostGridPageView.heroOrigin`). Without that moment a row
+    /// that scrolled under the open post — or a list whose inset the pop
+    /// animates — was measured wherever it happened to be, and the card landed
+    /// beside it. Filmed on For You's
     /// Friends and Following rows.
     public let willStageDismissal: () -> Void
     /// The page of a COLLECTION the source is showing — the destination opens

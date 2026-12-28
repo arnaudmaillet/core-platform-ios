@@ -150,20 +150,18 @@ struct GalleryTileInfoTests {
         }
     }
 
-    /// For You's own flight (`GridZoomSource`): on a CLOSE the card
+    /// The tile's flight: on a CLOSE the card
     /// wears the words in its RESTING CHROME — the channel the flight fades in
     /// as the card shrinks home — and drops its corner count, so it flies one
     /// heart, the author line's, as the tile wears it.
     ///
     /// ⚠️ AN OPENING WEARS NOTHING (the owner, 2026-10-16): the picture
     /// alone, no words, no count.
-    @Test func forYousFlightCardWearsTheWordsInItsFadingChrome() throws {
+    @Test func theFlightCardWearsTheWordsInItsFadingChrome() throws {
         let page = page(style: .discover, showsInfo: true)
         let worded = try #require(tiles(on: page).first { $0.cell.infoVariant != .none },
                                   "precondition: a chunk tile large enough for words")
-        let source = GridZoomSource(
-            page: page, tappedID: worded.post.id, activePostID: { worded.post.id }, depthView: nil
-        )
+        let source = Self.source(on: page, tapped: worded.post)
         let opening = try #require(source.makeZoomFlightCard() as? PostGridFlightCard)
         #expect(opening.zoomRestingChrome == nil, "an opening flew the tile's furniture")
         source.zoomSourceWillStageDismissal()
@@ -174,14 +172,20 @@ struct GalleryTileInfoTests {
 
         // A tile with no words flies as it always did: its count, no overlay.
         if let bare = tiles(on: page).first(where: { $0.cell.infoVariant == .none }) {
-            let plain = GridZoomSource(
-                page: page, tappedID: bare.post.id, activePostID: { bare.post.id }, depthView: nil
-            )
+            let plain = Self.source(on: page, tapped: bare.post)
             plain.zoomSourceWillStageDismissal()
             let plainCard = try #require(plain.makeZoomFlightCard() as? PostGridFlightCard)
             #expect(plainCard.debugShowsCornerCount)
             #expect(plainCard.zoomRestingChrome?.subviews.contains { $0 is PostCardCaptionOverlay } == false)
         }
+    }
+
+    /// The source a host of `page` builds for a tap, closed on the same post.
+    private static func source(on page: PostGridPageView, tapped: GalleryPost) -> ExternalHeroZoomSource {
+        ExternalHeroZoomSource(
+            origin: page.heroOrigin(opening: tapped, stream: [tapped], in: page, continuation: nil),
+            settle: { (id: tapped.id, cover: nil, page: nil) }
+        )
     }
 
     /// An overlay with no heart of its own leaves the card's count alone.
