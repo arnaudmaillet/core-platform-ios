@@ -431,8 +431,7 @@ open class HeroPageViewController<Tab: Equatable>: UIViewController {
         // Where a release rests while the header is on screen: the top, the
         // first post — and the avatar just under the bar (#1208).
         // A header resting collapsed has its avatar there already: no notch.
-        let notch = heroHeader.avatarDetent.flatMap { $0 > 0 ? $0 : nil }
-        heroPager.setSnapDetents(scroll.detents(notch: notch), catching: notch.map { [$0] } ?? [])
+        heroPager.setSnapDetents(scroll.detents(notch: heroHeader.avatarDetent))
     }
 
     /// What content actually passes under at the top: the chrome

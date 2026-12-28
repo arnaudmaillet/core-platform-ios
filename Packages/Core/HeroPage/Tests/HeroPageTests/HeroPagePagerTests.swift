@@ -164,7 +164,7 @@ struct HeroPagePagerTests {
         pager.setContentBottomInset(40)
         pager.setStickyTopOcclusion(100)
         pager.setMinimumScrollTravel(500)
-        pager.setSnapDetents([0, 200], catching: [120])
+        pager.setSnapDetents([0, 120, 200])
         pager.setVisibleTabs([.posts, .liked])
         #expect(built == [.posts, .liked])
         let late = made[1]
@@ -172,7 +172,7 @@ struct HeroPagePagerTests {
         #expect(late.hostedInsets == UIEdgeInsets(top: 300, left: 0, bottom: 40, right: 0))
         #expect(late.chromeOcclusion == UIEdgeInsets(top: 100, left: 0, bottom: 40, right: 0))
         #expect(late.minimumScrollTravel == 500)
-        #expect(late.snapDetents == [0, 200] && late.catchDetents == [120])
+        #expect(late.snapDetents == [0, 120, 200])
         #expect(late.pinLineInset != nil, "the late page never heard where titles pin")
         #expect(made[0].chromeOcclusion == late.chromeOcclusion)
 
@@ -317,7 +317,6 @@ final class StubPage: UIView, PostGridPage {
     func setMinimumScrollTravel(_ travel: CGFloat) { minimumScrollTravel = travel }
     func setChromeOcclusion(_ occlusion: UIEdgeInsets?) { chromeOcclusion = occlusion }
     var snapDetents: [CGFloat] = []
-    var catchDetents: [CGFloat] = []
     func handPullToHost() { handedPull = true }
     func setPinLineInset(_ inset: CGFloat?) { pinLineInset = inset }
     var onPinnedSectionChanged: ((PostGridPinnedSection?) -> Void)?

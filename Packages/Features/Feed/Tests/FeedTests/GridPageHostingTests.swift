@@ -67,6 +67,28 @@ struct GridPageHostingTests {
         #expect(abs(target.y + page.collectionView.adjustedContentInset.top - 120) < 0.5)
     }
 
+    /// A strong swipe from deep in the posts, heading for the top, ends at
+    /// the top: the stop under the bar doesn't hold it on its way (#3214).
+    /// And a firm one from the top reaches the posts.
+    @Test func aStrongReleaseCrossesTheStop() {
+        let page = page(style: .grid, posts: posts(40))
+        page.snapDetents = [0, 125, 410]
+        let inset = page.collectionView.adjustedContentInset.top
+        func rest(from: CGFloat, heading: CGFloat, velocity: CGFloat) -> CGFloat {
+            page.setVerticalOffset(from, animated: false)
+            #expect(abs(page.verticalOffset - from) < 0.5, "the page never stood at \(from)")
+            var target = CGPoint(x: 0, y: heading - inset)
+            page.scrollViewWillEndDragging(page.collectionView, withVelocity: CGPoint(x: 0, y: velocity),
+                                           targetContentOffset: &target)
+            return target.y + inset
+        }
+        #expect(abs(rest(from: 900, heading: 0, velocity: -3)) < 0.5)
+        #expect(abs(rest(from: 410, heading: 30, velocity: -2)) < 0.5)
+        #expect(abs(rest(from: 410, heading: 150, velocity: -1) - 125) < 0.5)
+        #expect(abs(rest(from: 20, heading: 330, velocity: 2) - 410) < 0.5)
+        #expect(abs(rest(from: 20, heading: 900, velocity: 4) - 900) < 0.5, "the list's own scroll was stopped")
+    }
+
     // MARK: - Status under a hosted header
 
     /// Hosted, the status sits in the room under the header — never behind

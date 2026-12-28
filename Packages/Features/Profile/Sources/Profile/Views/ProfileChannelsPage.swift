@@ -128,7 +128,6 @@ final class ProfileChannelsPage: UIView, PostGridPage {
     var onVerticalScroll: ((CGFloat) -> Void)?
     var onPullReleased: ((CGFloat) -> Void)?
     var snapDetents: [CGFloat] = []
-    var catchDetents: [CGFloat] = []
     var scrollView: UIScrollView { collectionView }
 
     /// Non-nil once hosted: the header's height above the rows.
@@ -260,9 +259,8 @@ extension ProfileChannelsPage: UICollectionViewDelegate {
         guard !snapDetents.isEmpty else { return }
         let inset = scrollView.adjustedContentInset.top
         let target = targetContentOffset.pointee.y + inset
-        guard let snapped = ScrollDetents.snapped(
-            target: target, detents: snapDetents, from: verticalOffset, catching: catchDetents
-        ), abs(snapped - target) > 0.5 else { return }
+        guard let snapped = ScrollDetents.snapped(target: target, detents: snapDetents),
+              abs(snapped - target) > 0.5 else { return }
         targetContentOffset.pointee.y = snapped - inset
         if abs(velocity.y) < 0.01 { pendingSnap = snapped - inset }
     }

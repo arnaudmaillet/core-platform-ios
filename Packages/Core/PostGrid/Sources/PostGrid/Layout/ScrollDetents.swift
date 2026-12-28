@@ -16,20 +16,11 @@ public enum ScrollDetents {
     /// next one in the direction of travel: the target already carries the
     /// fling's momentum, so a short flick that would have stopped just past
     /// a detent lands on it, and a long one that would have cleared the next
-    /// lands there.
-    public static func snapped(
-        target: CGFloat, detents: [CGFloat], from: CGFloat? = nil, catching: [CGFloat] = []
-    ) -> CGFloat? {
+    /// lands there. No detent holds a release that merely crosses it, both
+    /// ways: a strong swipe up a profile goes to the top, past the stop under
+    /// the bar (#3214, the owner 2026-12-28).
+    public static func snapped(target: CGFloat, detents: [CGFloat]) -> CGFloat? {
         guard let last = detents.last, target >= 0, target <= last + beyondSlack else { return nil }
-        // A CATCHING detent stops a release that crosses it, however hard it
-        // was flung (a hero header's avatar under the bar — a notch, the owner,
-        // 2026-10-15): the first one met in the direction of travel.
-        if let from {
-            let crossed = catching
-                .filter { (from < $0 && target > $0) || (from > $0 && target < $0) }
-                .sorted { abs($0 - from) < abs($1 - from) }
-            if let stop = crossed.first { return stop }
-        }
         if target >= last { return last }
         return detents.min { abs($0 - target) < abs($1 - target) }
     }

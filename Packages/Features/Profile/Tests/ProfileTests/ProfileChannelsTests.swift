@@ -291,6 +291,23 @@ struct ProfileChannelsTests {
         #expect(asked == 1)
     }
 
+    /// The Channels tab follows the profile's rule: a release rests on the
+    /// stop nearest to where it was heading, whatever it crosses (#3214).
+    @Test func aStrongReleaseCrossesTheStop() async {
+        let model = await loaded(model(Provider([viewer: [channel("daily", state: .member)]]), own: true), owner: viewer)
+        let page = ProfileChannelsPage(model: model, pipeline: nil)
+        page.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        page.layoutIfNeeded()
+        page.snapDetents = [0, 125, 410]
+        let inset = page.scrollView.adjustedContentInset.top
+        for (heading, rests) in [(20, 0), (150, 125), (330, 410)] as [(CGFloat, CGFloat)] {
+            var target = CGPoint(x: 0, y: heading - inset)
+            page.scrollViewWillEndDragging(page.scrollView, withVelocity: CGPoint(x: 0, y: -2),
+                                           targetContentOffset: &target)
+            #expect(abs(target.y + inset - rests) < 0.5, "heading for \(heading) rested at \(target.y + inset)")
+        }
+    }
+
     // MARK: - The row's action
 
     /// Join (public) / Request (on request) / Requested / Open (in) — the
