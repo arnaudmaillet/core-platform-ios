@@ -480,7 +480,6 @@ private final class CatchSource: NSObject, ZoomTransitionSource {
     var zoomLanding: HeroLanding = .settles
     /// The hand-off: the source shown again under the landed card.
     var onShown: (() -> Void)?
-    var zoomLandingAcceptsHero: Bool { true }
     func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
         CGRect(x: 20, y: 300, width: 120, height: 160)
     }

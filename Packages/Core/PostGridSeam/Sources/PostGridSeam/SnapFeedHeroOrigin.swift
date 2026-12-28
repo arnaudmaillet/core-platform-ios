@@ -128,34 +128,6 @@ public struct SnapFeedHeroOrigin {
     /// the card is taken away in swaps one corner for another — filmed on the
     /// sound sheet as a flash of the tile's corners at the end of a close.
     public let cornerCurve: CALayerCornerCurve?
-    /// The picture the PAGE opens on, for a source that is not drawing the
-    /// post at all — a friend's FACE opening onto their post.
-    ///
-    /// ⚠️ It changes what the card is at both ends. A tile IS the post, so its
-    /// card is one picture growing; a face is not, so the card cross-dissolves
-    /// from the face (`cover`) to this as it grows, and back to the face as a
-    /// close lands — whatever post the viewer ended on. `nil` is every tile
-    /// and row: the card is the source's own picture, and a close blends only
-    /// when it leaves from another post.
-    public let pagePicture: UIImage?
-    /// The picture of ANY post in `stream`, for a source that is not drawing
-    /// the post (`pagePicture`'s case) — answered from memory when it can be,
-    /// and otherwise LOADED: `nil` now, and the picture handed to the callback
-    /// when it lands (at most once), so a card already in the air can still
-    /// dissolve into it.
-    ///
-    /// ⚠️ `pagePicture` ALONE WAS A PEEK AT A CACHE, and for the one source
-    /// that needs it the cache is usually cold: a friend's posts are drawn
-    /// nowhere on the screen their face sits on, so nothing had ever loaded
-    /// them. The face flew as a big disc into the page and back, the post's
-    /// media nowhere in the window at either end — filmed on For You's
-    /// stories. It also answers for the post the viewer ENDED on, which a
-    /// close needs whenever that page has no still of its own (a video).
-    ///
-    /// Setting it marks the source as not drawing the post, like
-    /// `pagePicture` does, whether or not it has an answer yet. `nil` is
-    /// every source that draws its post.
-    public let pagePictureOf: ((PostID, @escaping (UIImage) -> Void) -> UIImage?)?
     /// Takes the flight's live surface at a CLOSE's landing, so the item the
     /// card lands on is already playing the frame the card was showing when
     /// the card is taken away — `ZoomTransitionSource.zoomAdoptLiveMediaView`,
@@ -209,8 +181,7 @@ public struct SnapFeedHeroOrigin {
     /// inset here (`PostGridPageView.heroOrigin`). Without that moment a row
     /// that scrolled under the open post — or a list whose inset the pop
     /// animates — was measured wherever it happened to be, and the card landed
-    /// beside it. Filmed on For You's
-    /// Friends and Following rows.
+    /// beside it. Filmed on For You's Friends and Following rows.
     public let willStageDismissal: () -> Void
     /// The page of a COLLECTION the source is showing — the destination opens
     /// the post on it (`SnapFeedViewController.openMediaPage`). `nil`: the
@@ -259,8 +230,6 @@ public struct SnapFeedHeroOrigin {
         depthView: @escaping () -> UIView? = { nil },
         cornerRadius: CGFloat? = nil,
         cornerCurve: CALayerCornerCurve? = nil,
-        pagePicture: UIImage? = nil,
-        pagePictureOf: ((PostID, @escaping (UIImage) -> Void) -> UIImage?)? = nil,
         adoptLandingLiveMedia: ((UIView) -> Void)? = nil,
         landingMediaIsReady: (() -> Bool)? = nil,
         returnLiveMedia: (() -> UIView?)? = nil,
@@ -290,8 +259,6 @@ public struct SnapFeedHeroOrigin {
         self.depthView = depthView
         self.cornerRadius = cornerRadius
         self.cornerCurve = cornerCurve
-        self.pagePicture = pagePicture
-        self.pagePictureOf = pagePictureOf
         self.adoptLandingLiveMedia = adoptLandingLiveMedia
         self.landingMediaIsReady = landingMediaIsReady
         self.returnLiveMedia = returnLiveMedia

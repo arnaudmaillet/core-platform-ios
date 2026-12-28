@@ -375,8 +375,6 @@ struct DismissalGrabArbitrationTests {
     }
 
     private final class StubSource: NSObject, ZoomTransitionSource {
-        var landingAcceptsHero = true
-        var zoomLandingAcceptsHero: Bool { landingAcceptsHero }
         func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect { .zero }
         var zoomSourceIsOnScreen: Bool { true }
         func makeZoomFlightCard() -> any ZoomFlightCard { StubCard() }
@@ -422,8 +420,7 @@ struct DismissalGrabArbitrationTests {
     /// ⚠️ EXACTLY ONE DRIVER CLAIMS ANY DRAG — the invariant the whole pair
     /// exists to hold, and it has now been broken in BOTH directions.
     ///
-    /// Both refusing: the hero declines a landing it cannot draw and the slide
-    /// was never told, so it reads "no opinion" as "the hero is taking it".
+    /// Both refusing: the hero declines a drag the slide reads as the hero's.
     /// Nothing begins, no interactive pop is started, and the screen leaves on
     /// UIKit's own edge-swipe animation.
     ///
@@ -436,16 +433,15 @@ struct DismissalGrabArbitrationTests {
     /// independent and the failures were both in a corner nobody enumerated.
     @Test func exactlyOneDriverClaimsEveryCombination() {
         for kind in [ZoomDismissalKind.hero, .card] {
-            for landingAccepts in [true, false] {
+            for landingOpinion in [Bool?.none, true] {
                 let rig = rig(kind: kind)
-                rig.source.landingAcceptsHero = landingAccepts
-                rig.slide.heroLandingAcceptsHero = { landingAccepts }
+                rig.slide.heroLandingAcceptsHero = landingOpinion.map { opinion in { opinion } }
                 let pan = FakePan()
 
                 let hero = rig.hero.gestureRecognizerShouldBegin(pan)
                 let slide = rig.slide.gestureRecognizerShouldBegin(pan)
                 #expect(hero != slide,
-                        "kind=\(kind) landingAccepts=\(landingAccepts) hero=\(hero) slide=\(slide)")
+                        "kind=\(kind) landing=\(String(describing: landingOpinion)) hero=\(hero) slide=\(slide)")
             }
         }
     }

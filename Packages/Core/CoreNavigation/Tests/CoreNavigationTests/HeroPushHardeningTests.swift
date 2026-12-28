@@ -58,30 +58,6 @@ struct HeroPushHardeningTests {
         #expect(ZoomTransitionGeometry.sourceFrame(measured: infinite, container: container) == fallback)
     }
 
-    // MARK: - 1.11 A back chevron asks the landing too
-
-    /// The grabs refuse a hero onto a landing that cannot receive one (a TEXT
-    /// row). The chevron's pop asked only the departure, and flew a picture
-    /// onto words.
-    @Test func aPopOntoALandingThatRefusesAHeroGetsNoFlight() {
-        let source = SpySource()
-        let feed = SpyFeed()
-        let controller = ZoomTransitionController(source: source, destination: feed)
-        let nav = UINavigationController(rootViewController: UIViewController())
-        source.setZoomSourceHidden(true)
-
-        source.acceptsHero = false
-        #expect(controller.navigationController(
-            nav, animationControllerFor: .pop, from: feed, to: UIViewController()
-        ) == nil, "the chevron flew a hero onto a landing that refuses one")
-        #expect(source.isHidden == false, "declining the flight left the source hidden")
-
-        source.acceptsHero = true
-        #expect(controller.navigationController(
-            nav, animationControllerFor: .pop, from: feed, to: UIViewController()
-        ) != nil)
-    }
-
     // MARK: - 1.14 A re-assert does not swallow the displaced flight's news
 
     /// An owner re-asserts its slide driver on appearance, inside the pop's
@@ -304,8 +280,6 @@ private final class Stage {
 @MainActor
 private final class SpySource: NSObject, ZoomTransitionSource {
     private(set) var isHidden = false
-    var acceptsHero = true
-    var zoomLandingAcceptsHero: Bool { acceptsHero }
     func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
         CGRect(x: 10, y: 10, width: 80, height: 80)
     }

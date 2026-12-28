@@ -1497,24 +1497,6 @@ extension PinCardView: ZoomFlightCard {
             + " hAnim=[\(host.layer.animationKeys()?.joined(separator: ",") ?? "-")]"
     }
 
-    /// ⚠️ FALSE, so the flight poses this surface by TRANSFORM — see
-    /// `prepareVideoForFlight`, which carries the measurement.
-    ///
-    /// It was true, and the argument for it was sound about the wrong object:
-    /// tracking the card's bounds does hand the sizing to CoreAnimation, on the
-    /// card's own curve, in the card's own frame. The WINDOW was never the
-    /// problem. An `AVSampleBufferDisplayLayer` does not re-render its video
-    /// rect during an animated bounds change, so the picture inside that
-    /// perfectly tracking window stayed frozen at its previous size — which is
-    /// what was filmed on the cancelled return and reported as the media being
-    /// badly attached to the window.
-    ///
-    /// The display-link lag that drove the flip to true is real and is answered
-    /// separately: a surface adopted mid-flight is now held invisible until the
-    /// landing (`holdAdoptedLiveMediaUntilLanding`), so no frame ever shows a
-    /// pose that arrived late.
-    var zoomLiveMediaTracksCardBounds: Bool { false }
-
     /// No live media: the cover, always drawing. A DONATED surface has no poster: drawn only (#3003).
     /// ⚠️ The OWN mirror (every present) counts once primed: its poster or the cover under it shows
     /// until its layer draws. Waiting for the draw held the present's source hide to its ceiling.
@@ -1717,8 +1699,4 @@ extension PinCardView: ZoomFlightCard {
         stillMediaHost.center = CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY)
     }
 
-    // No `applyZoomRestingShadow`: a pin's flight rests flat, the protocol's
-    // default (#2670, the owner, 2026-12-02). The map's faces lost their
-    // shadow, so a flight that kept one would land a shadow on a face that has
-    // none and drop it at the hand-over.
 }

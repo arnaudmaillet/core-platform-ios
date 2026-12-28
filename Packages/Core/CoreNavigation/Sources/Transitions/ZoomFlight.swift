@@ -6,12 +6,12 @@ import UIKit
 /// `ZoomAnimator` and the interactive grab (`ZoomDismissInteractionController`)
 /// — plus the stage dressing they set identically (dim, receded presenter
 /// chrome, display corner radius). One veneer factory, two choreographies:
-/// however a dismissal is driven, the card, shadow, resting chrome, and source
+/// however a dismissal is driven, the card, resting chrome, and source
 /// handshake are the same objects posed by the same code.
 ///
 /// Every property that differs between poses is UIView-animatable, so setting
 /// a pose inside an animation block sweeps the whole card — frame, radius,
-/// resting chrome, shadow, page chrome, video scale — as one unit. Frame,
+/// resting chrome, page chrome, video scale — as one unit. Frame,
 /// center, and transform all interpolate linearly in the same animation
 /// parameter, so the chrome and video layers stay exactly full-bleed within the
 /// morphing card on every frame ("lockstep" is a property of the math, not of
@@ -250,10 +250,6 @@ struct ZoomFlight {
     let framing: ZoomPageFraming?
     /// The destination's chrome replica, riding inside the card.
     let chrome: UIView?
-    /// Stand-in for the source's drop shadow (the card clips, so it can't cast
-    /// one itself). Fixed at the source rect; fades out as the card leaves and
-    /// back in as it returns. Inert for sources that rest flat.
-    let shadow: UIView
     let sourceFrame: CGRect
     let pageFrame: CGRect
     /// Where the PICTURE is on the landed page, in the container's space: the
@@ -343,8 +339,8 @@ struct ZoomFlight {
     // (`ZoomLandingBounce`, #2646).
 
     /// Builds the card in page pose (so the chrome replica can resolve its
-    /// full-screen layout before the first frame) plus its shadow stand-in.
-    /// The caller inserts both into the container and lays out.
+    /// full-screen layout before the first frame).
+    /// The caller inserts it into the container and lays out.
     /// - Parameter presents: which leg this is, and it decides only one thing —
     ///   how media taken from the DESTINATION appears. On a present that media
     ///   is the arrival, so it comes up over the card's own picture; on a
@@ -544,21 +540,11 @@ struct ZoomFlight {
         // rendered. No proxy for the content can move it. See
         // `ZoomFlightProfiler`.
 
-        let shadow = UIView(frame: sourceFrame)
-        shadow.backgroundColor = .clear
-        shadow.isUserInteractionEnabled = false
-        card.applyZoomRestingShadow(to: shadow.layer)
-        // A clear view casts nothing on its own; the explicit path draws the
-        // source's silhouette. Harmless when the card declined to set a shadow.
-        shadow.layer.shadowPath = UIBezierPath(
-            roundedRect: CGRect(origin: .zero, size: sourceFrame.size),
-            cornerRadius: card.zoomRestingCornerRadius
-        ).cgPath
         // The source's outline (#2949): the flying unit tends to it all the way.
         ZoomFlightOutline.install(on: window ?? card, outline: card.zoomRestingOutline)
         return ZoomFlight(
             card: window ?? card, mediaCard: card, framing: window == nil ? nil : framing,
-            chrome: chrome, shadow: shadow,
+            chrome: chrome,
             sourceFrame: sourceFrame, pageFrame: pageFrame, mediaFrame: fittedMedia,
             liveMediaSize: liveMediaSize, reservedLiveMediaSurface: reserved, stillMediaSize: stillMediaSize
         )
@@ -567,7 +553,7 @@ struct ZoomFlight {
     // MARK: - Poses
 
     /// Exact twin of the source thumbnail at its rect: resting radius, resting
-    /// chrome and shadow visible, media cropped to the thumbnail, page chrome
+    /// chrome visible, media cropped to the thumbnail, page chrome
     /// invisible.
     func poseAtSource() {
         poseAtSource(at: sourceFrame)
@@ -576,9 +562,7 @@ struct ZoomFlight {
     /// `poseAtSource` with a freshly computed landing rect — the interactive
     /// driver recomputes the source's on-screen rect at *release* time, because
     /// its stage-time value can be seconds old and taken on a view that was
-    /// re-attached before it settled. The shadow stand-in retargets with it
-    /// (repositioned here at whatever alpha it has; callers animate only its
-    /// alpha).
+    /// re-attached before it settled.
     func poseAtSource(at landing: CGRect) {
         card.frame = landing
         card.setZoomCornerRadius(card.zoomRestingCornerRadius)
@@ -599,8 +583,6 @@ struct ZoomFlight {
         // holding.
         mediaCard.setZoomContentBlend(1)
         mediaCard.zoomRestingChrome?.alpha = 1
-        shadow.frame = CGRect(origin: landing.origin, size: shadow.frame.size)
-        shadow.alpha = 1
         let center = CGPoint(x: landing.width / 2, y: landing.height / 2)
         for (surface, layout) in posedMediaSurfaces {
             let scale = Self.liveMediaScale(covering: landing.size, surface: layout)
@@ -633,7 +615,6 @@ struct ZoomFlight {
         // this as the no-op it is.
         mediaCard.setZoomContentBlend(0)
         mediaCard.zoomRestingChrome?.alpha = 0
-        shadow.alpha = 0
         let center = CGPoint(x: pageFrame.width / 2, y: pageFrame.height / 2)
         for (surface, layout) in posedMediaSurfaces {
             if isFramed {
@@ -668,7 +649,7 @@ struct ZoomFlight {
     }
 
     /// The floating card, *position excluded*: page content scaled about the
-    /// card's own center, resting chrome/shadow off, page chrome fully
+    /// card's own center, resting chrome off, page chrome fully
     /// readable. This is the grab's morph channel — the interactive driver sets
     /// `card.center` separately every pan event (the position channel), so the
     /// card can float freely under the finger while `scale` tracks progress.
@@ -693,7 +674,6 @@ struct ZoomFlight {
         // channel that can carry a stale value into a whole grab.
         mediaCard.setZoomContentBlend(0)
         mediaCard.zoomRestingChrome?.alpha = 0
-        shadow.alpha = 0
         let center = CGPoint(x: card.bounds.width / 2, y: card.bounds.height / 2)
         // ⚠️ THE SAME GUARD THE OTHER FOUR POSES HAVE, and its absence here was
         // a live defect the moment a card started tracking its own bounds.
@@ -803,16 +783,9 @@ struct ZoomFlight {
             placeMedia(media)
             mediaCard.setZoomCornerRadius(0)
         }
-        // Ahead of the live-surface block below, which returns early for cards
-        // that size their own surface — the blend belongs to every card, not
-        // only to the ones that fall through.
+        // The blend belongs to every card, with a live surface or without one.
         mediaCard.setZoomContentBlend(t)
         let center = CGPoint(x: media.midX - media.minX, y: media.midY - media.minY)
-        // ⚠️ THE CONDITION IS ON THE SURFACE BLOCK, NOT ON THE FUNCTION. It was
-        // a `guard … else { return }` inside this block, so a tracking card
-        // carrying live media returned here and never posed its CHROME for the
-        // whole interpolation — the card's furniture frozen at its last value
-        // while the card morphed under it.
         for (surface, layout) in posedMediaSurfaces {
             // Interpolate the SCALE between the two endpoint scales, rather
             // than recomputing a cover scale from the interpolated size.
@@ -850,15 +823,13 @@ struct ZoomFlight {
     }
 
     /// Every picture the poses move by transform, with the size it is laid
-    /// out at: the live surface (unless the card sizes it from its own
-    /// bounds) and the still one (#539), each at its own native aspect, so
-    /// each is its own aspect-fill at both ends — the same clip registered
+    /// out at: the live surface and the still one (#539), each at its own
+    /// native aspect, so each is its own aspect-fill at both ends — the same clip registered
     /// whichever is showing, and a face's picture under a departing clip
     /// (#3063) the face's crop.
     private var posedMediaSurfaces: [(UIView, CGSize)] {
         var surfaces: [(UIView, CGSize)] = []
-        if !mediaCard.zoomLiveMediaTracksCardBounds,
-           let live = mediaCard.zoomLiveMediaSurface ?? reservedLiveMediaSurface {
+        if let live = mediaCard.zoomLiveMediaSurface ?? reservedLiveMediaSurface {
             // The reserved surface (#2033) is the live one before it has
             // anything to show — the same view once it has.
             surfaces.append((live, liveMediaSize))

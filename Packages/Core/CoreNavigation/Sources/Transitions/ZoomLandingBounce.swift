@@ -20,8 +20,8 @@ import UIKit
 ///   depth) takes the first `travelShare` of the progress and arrives exactly on
 ///   the landing rect. Nothing passes it: the curve never goes past 1. With no
 ///   bounce it takes the whole landing and eases into place (`settles`);
-/// - **the bounce** takes the rest: a uniform scale of the landed card (and its
-///   shadow) around its centre, dipping to `1 - depth` and back to 1. Ring and
+/// - **the bounce** takes the rest: a uniform scale of the landed card
+///   around its centre, dipping to `1 - depth` and back to 1. Ring and
 ///   corners are inside the card, so they follow it, and the drawn shape is
 ///   the landing's own at every frame from the arrival on.
 ///
@@ -248,19 +248,17 @@ extension ZoomFlight {
     /// The landing, from inside its animation block — the tap-back's property
     /// animator, a released grab's, a caught flight's continuation, all timed
     /// by `HeroTiming`: `travel` poses the landed state over the first
-    /// `travelShare` of the progress, and the card and its shadow dip and
-    /// come back over the rest, if it bounces.
+    /// `travelShare` of the progress, and the card dips and
+    /// comes back over the rest, if it bounces.
     ///
     /// The scale rides `transform`, which no pose writes; the grab's give
     /// (`GrabDeformation`) is additive in the render tree and composes with it.
     /// It ends at identity, so the hold over the landing and the hand-off see
     /// the card exactly at the landing rect.
     func land(with bounce: ZoomLandingBounce, travel: @escaping () -> Void) {
-        let card = card, shadow = shadow
+        let card = card
         bounce.land(travel: travel) { scale in
-            let transform = CGAffineTransform(scaleX: scale, y: scale)
-            card.transform = transform
-            shadow.transform = transform
+            card.transform = CGAffineTransform(scaleX: scale, y: scale)
         }
     }
 }

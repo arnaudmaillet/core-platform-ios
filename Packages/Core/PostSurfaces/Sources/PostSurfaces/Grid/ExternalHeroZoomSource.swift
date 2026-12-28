@@ -56,11 +56,6 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     /// indistinguishable from a soft landing when it does not.
     private var isStagingDismissal = false
 
-    /// The card in the air, so a picture that loads after take-off can still
-    /// reach it (`SnapFeedHeroOrigin.pagePictureOf`). Weak: the flight owns
-    /// it, and a landed flight must not be revived by a late image.
-    private weak var flyingCard: PostGridFlightCard?
-
     /// Whether this close leaves from ANOTHER post than the item it lands on
     /// (#923) — resolved at staging, like `departurePicture`.
     private var landsOnAnotherPost = false
@@ -76,15 +71,6 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     /// Keeps asking for the item's clip while the card is in the air.
     private var landingRetry: LandingLiveMediaRetry?
 
-    /// Whether the source draws something OTHER than the post — a friend's
-    /// face. Asked of both picture fields, because the peek (`pagePicture`)
-    /// is nil whenever the cache was cold at the tap, and a face with a cold
-    /// cache is still a face: reading its absence as "a tile" skipped the
-    /// close's blend entirely and flew the face alone.
-    private var drawsFace: Bool {
-        origin.pagePicture != nil || origin.pagePictureOf != nil
-    }
-
     public func zoomSourceWillStageDismissal() {
         isStagingDismissal = true
         landsOnAnotherPost = false
@@ -97,28 +83,6 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
         // straight after this returns.
         origin.willStageDismissal()
         defer { debugLogBlend() }
-        // ⚠️ A FACE IS NEVER THE POST. A source drawing something other than
-        // the post (`SnapFeedHeroOrigin.pagePicture`) blends on EVERY close —
-        // from whatever the page shows, back to the face — including a close
-        // from the very post it opened, which for a tile would be a picture
-        // dissolving into itself.
-        //
-        // The page's own still first (the picture on screen, whatever page
-        // of a carousel); a VIDEO page has none, so then the post's own
-        // picture — of the post the viewer ENDED on, not the one the face
-        // opened — and only then the opening's peek, which is that post's.
-        // The page's live surface, when it flies, covers this operand anyway;
-        // it is the floor under a surface that has not drawn.
-        if drawsFace {
-            let settled = settle?()
-            let id = settled?.id ?? origin.post.id
-            departurePicture = settled?.cover
-                ?? origin.pagePictureOf?(id) { [weak self] late in
-                    self?.departurePictureArrived(late)
-                }
-                ?? (id == origin.post.id ? origin.pagePicture : nil)
-            return
-        }
         guard let settled = settle?(),
               SettledDeparture.blends(departure: settled.id, arrival: origin.post.id, mediaPage: settled.page)
         else {
@@ -130,7 +94,7 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
         // page, so there is nothing to dissolve — the card simply wears the
         // page on screen (`landingCover`). The owner: "le media est le même,
         // pas besoin de fade". Only a source that keeps showing the head (a
-        // tile, a face) blends from the page into its own picture — and one
+        // tile) blends from the page into its own picture — and one
         // that follows but cannot show THAT page (a gallery's veiled 9th
         // standing for page 10 on, #2820): the picture differs, so it fades.
         if settled.id == origin.post.id, origin.followMediaPage != nil,
@@ -142,14 +106,6 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
         departurePicture = settled.cover
         // The same collection on a later page (#1326) is not another post.
         landsOnAnotherPost = settled.id != origin.post.id
-    }
-
-    /// A close's departure picture that loaded after staging: kept for any
-    /// card built from here on, and handed to the one already in the air.
-    private func departurePictureArrived(_ image: UIImage) {
-        guard isStagingDismissal, departurePicture == nil else { return }
-        departurePicture = image
-        flyingCard?.setLateDeparturePicture(image)
     }
 
     /// What a close dissolves from, and whether it lands elsewhere — for tests.
@@ -171,8 +127,8 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     }
 
     public func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
-        // ⚠️ ON SCREEN FIRST. The origin answers a rect for any REALIZED cell, and a collection
-        // realizes cells beyond its viewport (prefetching), so a tile scrolled
+        // ⚠️ ON SCREEN FIRST. The origin answers a rect for any REALIZED cell,
+        // and a collection realizes cells beyond its viewport (prefetching), so a tile scrolled
         // just off screen still had a frame — and the card landed there, out
         // of sight, instead of on the fallback.
         if zoomSourceIsOnScreen, let frame = origin.frame(container) { return frame }
@@ -195,27 +151,11 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
             style: origin.style == .tile ? .tile : .listMedia,
             cornerRadius: origin.cornerRadius,
             cornerCurve: origin.cornerCurve,
-            drawsPost: !drawsFace,
             viewerStake: origin.viewerStake()
         )
-        flyingCard = card
-        // On the OPENING the far end is the page's picture only when the
-        // source is not drawing the post (a face); on a close it is whatever
-        // staging resolved.
-        //
-        // ⚠️ A face's opening ASKS for the picture when the tap's peek missed,
-        // and takes it mid-air when it lands — the map's late departure cover
-        // (`MapPinZoomSource.awaitDepartureCover`), for the same reason: the
-        // flight is never held for a picture, and a picture that arrives in
-        // time is never thrown away.
-        let picture = isStagingDismissal
-            ? departurePicture
-            : origin.pagePicture ?? origin.pagePictureOf?(origin.post.id) { [weak card] late in
-                card?.setLateDeparturePicture(late)
-            }
-        card.setDeparturePicture(picture)
+        card.setDeparturePicture(isStagingDismissal ? departurePicture : nil)
         // ⚠️ A CLOSE FROM ANOTHER POST LANDS ON THE ITEM'S OWN PICTURE (#923).
-        // A video page has no still, so `picture` is nil there, and the card
+        // A video page has no still, so the picture is nil there, and the card
         // used to fly the page's clip into the item and hand it over: the item
         // ended up playing the post the viewer closed. The departure is now an
         // operand whatever it is, and the item's own clip, parked at the tap,
@@ -258,28 +198,18 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
         return origin.donateLiveMedia?()
     }
 
-    /// ⚠️ FALSE FOR A FACE THAT CAN DONATE NOTHING — a friend's story.
+    /// False for a source that SAYS it flies none (`fliesNoPlayer`): a shared
+    /// gallery's video tile plays a baked sheet, never a clip (#2820).
     ///
     /// The destination stands its own playback down for a presenting flight
     /// on the premise that the card is flying ITS player (see the requirement).
-    /// A face flies no player and never will: nothing on its screen draws the
-    /// friend's post, so there is no surface to donate at the tap and no row
-    /// to be granted one mid-air. The premise was false, and what it bought
-    /// was a story opening on a poster — the card dissolved from the face to
-    /// the post's still and the clip started only once the page had landed.
-    ///
     /// Answering false lets the page decode from take-off, and the flight's
     /// mirroring retry (`ZoomLiveMediaRetry.arm(mirroring:)`) brings its
-    /// first frame into the card mid-air — the marker's route, which is the
-    /// other source that flies no player of its own. Every source that CAN
-    /// donate keeps the default: its card is, or is about to be, flying the
-    /// page's player, and a page starting its own would blank it.
-    ///
-    /// And false for a source that SAYS it flies none (`fliesNoPlayer`): a
-    /// shared gallery's video tile plays a baked sheet, never a clip (#2820).
-    public var zoomFlightCarriesLivePlayer: Bool {
-        !(origin.fliesNoPlayer || drawsFace && origin.donateLiveMedia == nil)
-    }
+    /// first frame into the card mid-air — the marker's route, the other
+    /// source that flies no player of its own. Every other source keeps the
+    /// default: its card is, or is about to be, flying the page's player, and
+    /// a page starting its own would blank it.
+    public var zoomFlightCarriesLivePlayer: Bool { !origin.fliesNoPlayer }
 
     /// A close's landing: the item takes the surface the card was flying, so
     /// it is drawing before the card is taken away — see

@@ -13,7 +13,8 @@
 /// - the post on screen has a picture to fly (`zoomDismissalKind == .hero`;
 ///   a screen that is not a destination at all has nothing to fly) — a text
 ///   page never has, wherever it lands (#3019);
-/// - the row it lands on can receive a picture (`zoomLandingAcceptsHero`).
+/// - the row it lands on can receive a picture
+///   (`InteractiveSlideDismissal.heroLandingAcceptsHero`).
 ///
 /// A missing answer (`nil`) is "no objection": only an explicit `false`
 /// refuses. Pure, so the arbitration is a table rather than a story.

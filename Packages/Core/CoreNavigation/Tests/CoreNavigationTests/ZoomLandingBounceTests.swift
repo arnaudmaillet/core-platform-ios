@@ -44,7 +44,6 @@ struct ZoomLandingBounceTests {
         let flight = ZoomFlight.build(
             source: LandingSource(card: card), destination: nil, sourceFrame: landing, pageFrame: page
         )
-        window.addSubview(flight.shadow)
         window.addSubview(flight.card)
         flight.poseAsPage(cornerRadius: 55)
         window.layoutIfNeeded()
@@ -58,11 +57,8 @@ struct ZoomLandingBounceTests {
             animator.fractionComplete = progress
             CATransaction.flush()
             let presented = try #require(flight.card.layer.presentation())
-            let shadow = try #require(flight.shadow.layer.presentation())
             let transform = presented.transform
             let scaleX = hypot(transform.m11, transform.m12), scaleY = hypot(transform.m21, transform.m22)
-            // The shadow wears the card's scale, frame for frame.
-            #expect(abs(hypot(shadow.transform.m11, shadow.transform.m12) - scaleX) < 0.0001)
             samples.append((progress, Drawn(
                 width: presented.bounds.width * scaleX, height: presented.bounds.height * scaleY,
                 scaleX: scaleX, scaleY: scaleY, center: presented.position

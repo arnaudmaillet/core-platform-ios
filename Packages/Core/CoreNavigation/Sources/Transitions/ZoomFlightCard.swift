@@ -209,22 +209,6 @@ public protocol ZoomFlightCard: UIView {
     /// it did before.
     func holdAdoptedLiveMediaUntilLanding()
 
-    /// When true the card sizes its own live surface to its bounds, and the
-    /// flight leaves the surface's transform alone.
-    ///
-    /// The alternative — a surface laid out at PAGE size and driven by a
-    /// uniform scale — always renders the page's crop, whatever shape the card
-    /// currently is. Measured against a 402x874 page: a 2:1 landscape brick
-    /// shows only 22.9% of that surface vertically, so takeoff jumps from the
-    /// tile's wide aspect-fill to a thin band of a page-shaped video. A 1:2
-    /// portrait brick shows 92.3% and looks fine, which is exactly why the
-    /// artifact reads as "landscape only".
-    ///
-    /// Tracking the card's bounds lets `resizeAspectFill` recompute the crop at
-    /// every instant, so the morph is continuous at any aspect. Default false
-    /// keeps the uniform-scale behaviour for cards that rely on it.
-    var zoomLiveMediaTracksCardBounds: Bool { get }
-
     /// Rounds the card and any furniture that must round with it. Animatable:
     /// called inside an animation block, it sweeps.
     func setZoomCornerRadius(_ radius: CGFloat)
@@ -304,12 +288,6 @@ public protocol ZoomFlightCard: UIView {
     /// once at `destinationSize`, centred, and posed by transform from here on.
     func prepareZoomStillMediaForFlight(destinationSize: CGSize)
 
-    /// Draws the card's resting drop shadow onto `layer`. The card clips, so it
-    /// cannot cast one itself; the flight puts a stand-in behind it. Defaults
-    /// to nothing — a mosaic brick rests flat against its neighbours, and the
-    /// stand-in stays inert.
-    func applyZoomRestingShadow(to layer: CALayer)
-
     /// The live surface this card adopted is NOT drawing after the first-frame
     /// hold ran out. A card that made itself transparent beneath a surface
     /// that had a frame (to avoid a one-pass blink) must bring its cover back:
@@ -381,7 +359,6 @@ public extension ZoomFlightCard {
     func adoptZoomLiveMediaView(_ view: UIView) {}
     func fadeInAdoptedLiveMedia(over duration: TimeInterval) {}
     func holdAdoptedLiveMediaUntilLanding() {}
-    var zoomLiveMediaTracksCardBounds: Bool { false }
     func setZoomContentBlend(_ t: CGFloat) {}
     func setZoomLandingLiveMedia(_ view: UIView) {}
     var zoomPresentedContentBlend: CGFloat? { nil }
@@ -389,7 +366,6 @@ public extension ZoomFlightCard {
     var zoomStillMediaSurface: UIView? { nil }
     var zoomStillMediaNativeSize: CGSize? { nil }
     func prepareZoomStillMediaForFlight(destinationSize: CGSize) {}
-    func applyZoomRestingShadow(to layer: CALayer) {}
     func zoomLiveMediaDidStall() {}
     func zoomCardDidEnterPageWindow() {}
     func zoomSourceShowsUnderCard(_ shows: Bool) {}

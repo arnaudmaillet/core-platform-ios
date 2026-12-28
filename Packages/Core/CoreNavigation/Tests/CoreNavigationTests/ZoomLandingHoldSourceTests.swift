@@ -13,9 +13,8 @@ struct ZoomLandingHoldSourceTests {
     @Test func aSourceOnlyTheFlightOwnedStillGatesTheHold() {
         var source: HoldProbeSource? = HoldProbeSource()
         weak var watched = source
-        // What the hold keeps is its two questions, nothing else.
+        // What the hold keeps is its question, nothing else.
         let isWaiting = ZoomLandingHoldSource(source).isWaiting
-        let finalize = ZoomLandingHoldSource(source).finalize
         // The flight's controller lets go of it mid-hold.
         source = nil
         #expect(watched != nil, "the hold let its source go: nothing asks the face any more")
@@ -23,8 +22,6 @@ struct ZoomLandingHoldSourceTests {
 
         watched?.isReady = true
         #expect(!isWaiting(), "a ready source kept the card over it")
-        finalize()
-        #expect(watched?.finalized == true, "the landing was not finalized on the source")
     }
 
     /// No source at all: nothing to wait for, as before.
@@ -35,11 +32,9 @@ struct ZoomLandingHoldSourceTests {
 
 private final class HoldProbeSource: NSObject, ZoomTransitionSource {
     var isReady = false
-    private(set) var finalized = false
     func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect { .zero }
     var zoomSourceIsOnScreen: Bool { true }
     func makeZoomFlightCard() -> any ZoomFlightCard { fatalError("unused: a hold never makes a card") }
     func setZoomSourceHidden(_ hidden: Bool) {}
     var zoomLandingMediaIsReady: Bool { isReady }
-    func zoomFinalizeLanding() { finalized = true }
 }

@@ -4,7 +4,7 @@ import UIKit
 @testable import Transitions
 
 /// ⚠️ THE ARRIVING PICTURE RIDES THE CARD FROM TAKE-OFF (#2033): on a present
-/// that flies no player (a map marker, a friend's face), the surface the
+/// that flies no player (a map marker, a gallery's tile), the surface the
 /// page's player will be mirrored onto is posed with the card from the first
 /// frame, and only its contents arrive mid-flight.
 ///

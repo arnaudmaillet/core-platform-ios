@@ -131,11 +131,9 @@ public final class InteractiveSlideDismissal: NSObject {
     /// Whether the HERO grab would accept this dismissal's landing, asked so
     /// this driver can claim the drags the hero declines.
     ///
-    /// Set only by a screen that arms both drivers and whose close can land on
-    /// a row of a different kind from the post being dismissed — see
-    /// `ZoomTransitionSource.zoomLandingAcceptsHero`, which is the same
-    /// question from the other side. `nil` means "no opinion", which leaves
-    /// the arbitration exactly as it was.
+    /// Set only by a push whose close belongs to this driver whatever the page
+    /// shows (`SnapFeedAssembly`'s plain opening: `false`).
+    /// `nil` means "no opinion", which leaves the arbitration exactly as it was.
     public var heroLandingAcceptsHero: (() -> Bool)?
 
     /// The recognizer, so an owner can order a competing one behind it —
@@ -709,12 +707,10 @@ extension InteractiveSlideDismissal: UIGestureRecognizerDelegate {
         // rather than "not hero": this driver also serves screens that fly
         // nothing at all, and they must keep claiming drags as they did.
         //
-        // ⚠️ AND THE MIRROR OF THE HERO'S SECOND GATE. A destination that has
-        // something to fly is not enough: the hero also refuses a LANDING it
-        // cannot draw — see `ZoomTransitionSource.zoomLandingAcceptsHero` — and
-        // if this driver went on refusing there too, neither would claim the
-        // drag and the screen would leave on a plain slide. The two answers
-        // come from one predicate so they cannot drift apart.
+        // ⚠️ AND A PUSH WITH NO HERO UNDER IT SAYS SO (`heroLandingAcceptsHero`).
+        // A destination that has something to fly is not enough: the plain
+        // push's feed can page onto a photograph with no flight to close it,
+        // and if this driver refused there, nothing would claim the drag.
         guard let axis = ZoomDismissAxis.match(velocity: pan.velocity(in: view), axes: ZoomDismissAxis.withUpward(axes))
         else { return false }
         if arbitratesWithHeroGrab,

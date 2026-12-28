@@ -184,40 +184,6 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// media has nothing to wait for.
     var zoomLandingMediaIsReady: Bool { get }
 
-    /// Forces the landing target to finish its layout before the flight card
-    /// is taken away.
-    ///
-    /// `zoomLandingMediaIsReady` answers about the SURFACE; this is about the
-    /// cell around it. A cell can report a drawing surface while its own
-    /// subview composition is still pending a layout pass, and unmounting the
-    /// card into that gap is a one-frame flash at the very end of the landing.
-    /// Default is nothing — a source whose landing needs no pass has none to
-    /// force.
-    func zoomFinalizeLanding()
-
-    /// Whether the row this dismissal would land on can RECEIVE a flight.
-    ///
-    /// ⚠️ THE OTHER HALF OF A QUESTION THAT WAS ONLY EVER ASKED OF THE
-    /// DEPARTURE. `ZoomTransitionDestination.zoomDismissalKind` says whether the
-    /// post on screen has something to fly, and both grabs gate on it from
-    /// opposite sides so exactly one claims a drag. That is sufficient only
-    /// while a close lands on the post it left from.
-    ///
-    /// It no longer does. A list keeps its order, so a viewer who pages ends up
-    /// dismissing a photograph onto whatever row they opened — and that row may
-    /// be TEXT, which no card can draw: a flight's two operands are pictures,
-    /// and a row's words are not one (blending two runs of text draws both,
-    /// which is the law the blend channel is built around). Filmed as a card
-    /// dissolving away over an EMPTY grey row, the words snapping in five
-    /// frames later.
-    ///
-    /// Answering `false` hands the drag to the slide armed beside the flight
-    /// (`armAsCardCloseAlongsideFlight`): the page leaves as a pushed page
-    /// does, landing nothing on anything.
-    /// Default `true`: a source whose landing is always a picture — a map's
-    /// marker, a mosaic that adopts what it lands on — has nothing to decline.
-    var zoomLandingAcceptsHero: Bool { get }
-
     /// The time in its clip of the picture this source is showing, when it is
     /// a clip played back as something other than a player — a map marker's
     /// baked preview sheet (#625). The destination starts its own playback
@@ -259,8 +225,6 @@ public extension ZoomTransitionSource {
     func zoomSourceDidAbandonDismissal() {}
     func zoomAdoptLiveMediaView(_ view: UIView) {}
     var zoomLandingMediaIsReady: Bool { true }
-    func zoomFinalizeLanding() {}
-    var zoomLandingAcceptsHero: Bool { true }
     var zoomFlightMediaTime: TimeInterval? { nil }
     var zoomLanding: HeroLanding { .settles }
 }

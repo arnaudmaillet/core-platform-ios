@@ -100,7 +100,6 @@ struct MotionPaceGuardTests {
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/MediaPageIndicatorView.swift": 1,
         "Packages/Core/PostGrid/Sources/PostGrid/Cells/PostGridListRowCell+Hero.swift": 2,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/BarItemContentTransition.swift": 2,
-        "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridFlightCard.swift": 1,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/Grid/PostGridPageView.swift": 2,
         "Packages/Core/PostSurfaces/Sources/PostSurfaces/SnapAuthorIdentityView.swift": 3,
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentRowView+ReplySwipe.swift": 1,

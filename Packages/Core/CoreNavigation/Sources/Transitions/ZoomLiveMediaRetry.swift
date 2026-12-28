@@ -354,9 +354,7 @@ final class ZoomLiveMediaRetry: NSObject {
     }
 
     private func pose(_ card: any ZoomFlightCard, in size: CGSize) {
-        guard !card.zoomLiveMediaTracksCardBounds,
-              let surface = card.zoomLiveMediaSurface
-        else { return }
+        guard let surface = card.zoomLiveMediaSurface else { return }
         guard size.width > 0, size.height > 0 else { return }
         let scale = ZoomFlight.liveMediaScale(covering: size, surface: liveMediaSize)
         CATransaction.begin()
