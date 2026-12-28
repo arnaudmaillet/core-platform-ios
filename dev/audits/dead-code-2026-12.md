@@ -906,3 +906,5 @@ As the issue plans, by area, one commit per finding group, each PR with no behav
 5. **Profile, Settings, Search, Messages, Upload, Wallet:** `-search-no-gesture-gate`, the dead declarations and unused test seams of those packages.
 
 Before each batch: re-run `dead_code_scan.py` on a fresh `develop`, since a removal can leave new dead code (a piece read only by what was removed), and the counts here are at `7eeb2a489`.
+
+2026-12-28, the hero's dead code (#3016): `GridZoomSource` (production flies `ExternalHeroZoomSource`), the "story face" picture path of `SnapFeedHeroOrigin` and `PostGridFlightCard`, and four protocol hooks no production type answered (`zoomFinalizeLanding`, `zoomLandingAcceptsHero`, `zoomLiveMediaTracksCardBounds`, `applyZoomRestingShadow` with its always-invisible shadow view).
