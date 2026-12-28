@@ -213,7 +213,6 @@ public protocol PostGridPage: UIView {
     /// The chrome actually drawn over the page, for autoplay's visible band.
     func setChromeOcclusion(_ occlusion: UIEdgeInsets?)
     var snapDetents: [CGFloat] { get set }
-    var catchDetents: [CGFloat] { get set }
     func handPullToHost()
 
     // MARK: Titled groups (`.sections`)

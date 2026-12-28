@@ -159,14 +159,13 @@ struct ProfileBannerFadeTests {
         #expect(abs(header.debugAvatarFrame.minY - notch - header.chromeTopInset - 40) < 0.5)
     }
 
-    /// A catching detent stops a release that crosses it, however hard; one
-    /// that started past it is left to the others.
-    @Test func aReleaseCrossingTheNotchStopsOnIt() {
+    /// A release that crosses the notch goes on to where it was heading, both
+    /// ways (#3214); one heading near it rests on it.
+    @Test func aReleaseCrossingTheNotchGoesOn() {
         let detents: [CGFloat] = [0, 128, 411]
-        #expect(ScrollDetents.snapped(target: 326, detents: detents, from: 80, catching: [128]) == 128)
-        #expect(ScrollDetents.snapped(target: 20, detents: detents, from: 300, catching: [128]) == 128)
-        #expect(ScrollDetents.snapped(target: 326, detents: detents, from: 170, catching: [128]) == 411)
+        #expect(ScrollDetents.snapped(target: 20, detents: detents) == 0)
         #expect(ScrollDetents.snapped(target: 326, detents: detents) == 411)
+        #expect(ScrollDetents.snapped(target: 150, detents: detents) == 128)
     }
 
     /// Every frame of a pull is one zoom: the fade and the type stay where

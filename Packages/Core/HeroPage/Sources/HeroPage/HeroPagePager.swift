@@ -254,10 +254,7 @@ open class HeroPagePager<Tab: Equatable>: UIView {
         // front has been told nothing yet.
         if let chromeOcclusion { page.setChromeOcclusion(chromeOcclusion) }
         if let minimumScrollTravel { page.setMinimumScrollTravel(minimumScrollTravel) }
-        if let detents {
-            page.snapDetents = detents.snap
-            page.catchDetents = detents.catching
-        }
+        if let detents { page.snapDetents = detents }
         if let pinLineInset { page.setPinLineInset(pinLineInset) }
         // `isActive`, not `pages[activeIndex]`: a page is adopted before
         // `pages` holds it, at birth while `pages` is still empty.
@@ -399,7 +396,7 @@ open class HeroPagePager<Tab: Equatable>: UIView {
     /// (`adopt`): nil, nothing yet.
     private var chromeOcclusion: UIEdgeInsets?
     private var minimumScrollTravel: CGFloat?
-    private var detents: (snap: [CGFloat], catching: [CGFloat])?
+    private var detents: [CGFloat]?
     private var pinLineInset: CGFloat?
 
     private func applyOcclusion() {
@@ -536,12 +533,9 @@ open class HeroPagePager<Tab: Equatable>: UIView {
 
     /// Where a release rests while the header is on screen — the same
     /// detents on every page, since the header is one object.
-    public func setSnapDetents(_ detents: [CGFloat], catching: [CGFloat] = []) {
-        self.detents = (detents, catching)
-        for page in allPages {
-            page.snapDetents = detents
-            page.catchDetents = catching
-        }
+    public func setSnapDetents(_ detents: [CGFloat]) {
+        self.detents = detents
+        for page in allPages { page.snapDetents = detents }
     }
 
     /// Where a page should sit, given where the screen currently is.

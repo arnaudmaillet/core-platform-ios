@@ -163,9 +163,6 @@ final public class PostGridPageView: UIView {
     /// the travelled space (`ScrollDetents`). Empty — every host but the
     /// profile — means free (#1273).
     public var snapDetents: [CGFloat] = []
-    /// Detents a release CROSSING them stops on, whatever its momentum — see
-    /// `ScrollDetents.snapped(target:detents:from:catching:)`.
-    public var catchDetents: [CGFloat] = []
     /// A snap decided at the release with no momentum behind it, which the
     /// scroll view will not carry out on its own — see
     /// `scrollViewDidEndDragging`.
@@ -3850,9 +3847,8 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         guard !snapDetents.isEmpty else { return }
         let inset = scrollView.adjustedContentInset.top
         let target = targetContentOffset.pointee.y + inset
-        guard let snapped = ScrollDetents.snapped(
-            target: target, detents: snapDetents, from: verticalOffset, catching: catchDetents
-        ), abs(snapped - target) > 0.5 else { return }
+        guard let snapped = ScrollDetents.snapped(target: target, detents: snapDetents),
+              abs(snapped - target) > 0.5 else { return }
         targetContentOffset.pointee.y = snapped - inset
         // With no momentum the scroll view stops where the finger left it and
         // ignores the target, so the snap has to be driven by hand.

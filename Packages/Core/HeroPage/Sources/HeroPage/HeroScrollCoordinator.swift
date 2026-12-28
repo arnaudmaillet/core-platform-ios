@@ -103,9 +103,10 @@ public struct HeroScrollCoordinator: Equatable, Sendable {
     }
 
     /// Where a release comes to rest while the header is on screen, in the
-    /// header's travelled space: the top, an optional catching notch (a
-    /// banner page's avatar just under the bar, #1208), and the first row of
-    /// content. A notch at or past the first row is no notch.
+    /// header's travelled space: the top, an optional notch (a banner
+    /// page's avatar just under the bar, #1208), and the first row of content.
+    /// A notch at the top, or at or past the first row, is no notch. A release
+    /// rests on the one nearest to where it was heading (`ScrollDetents`).
     ///
     /// Past the last detent the offset belongs to the list and is left alone.
     public func detents(notch: CGFloat? = nil) -> [CGFloat] {

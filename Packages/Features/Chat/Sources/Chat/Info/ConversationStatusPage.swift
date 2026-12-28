@@ -31,7 +31,6 @@ final class ConversationStatusPage: UIView, PostGridPage, UIScrollViewDelegate {
     var onPinnedSectionChanged: ((PostGridPinnedSection?) -> Void)?
     private(set) var pinnedSection: PostGridPinnedSection?
     var snapDetents: [CGFloat] = []
-    var catchDetents: [CGFloat] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)

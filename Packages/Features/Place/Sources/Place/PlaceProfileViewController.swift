@@ -1534,9 +1534,7 @@ extension PlaceProfileViewController {
     /// The dock line, as the coordinator computed it for this layout.
     var debugHeaderTravel: CGFloat { headerTravel }
     /// The detents the list rests on — the profile's (#1599, #1656).
-    var debugSnapDetents: (all: [CGFloat], catching: [CGFloat]) {
-        (activityPage.snapDetents, activityPage.catchDetents)
-    }
+    var debugSnapDetents: [CGFloat] { activityPage.snapDetents }
     /// The identity's fade at the dock.
     var debugIdentityAlpha: CGFloat { heroHeader.alpha }
     var debugLandingOcclusion: UIEdgeInsets { landingOcclusion }

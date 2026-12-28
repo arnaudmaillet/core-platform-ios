@@ -72,9 +72,9 @@ struct PlaceProfileTests {
         let profile = makeProfile()
         laidOut(profile)
         let detents = profile.debugSnapDetents
-        #expect(detents.all.first == 0)
-        #expect(detents.all.count >= 2, "\(detents.all)")
-        #expect(detents.all == detents.all.sorted())
+        #expect(detents.first == 0)
+        #expect(detents.count >= 2, "\(detents)")
+        #expect(detents == detents.sorted())
     }
 
     /// ⚠️ NO BANNER WHEN THE TOP POST IS WORDS (#1599): the most popular post
