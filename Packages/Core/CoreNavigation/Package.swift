@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Four targets, one per responsibility (#2384), each built on the ones above
+// Five targets, one per responsibility (#2384), each built on the ones above
 // it in this list:
 //
 //   Instrumentation   interaction latency, the zoom census, settle watches
@@ -9,6 +9,8 @@ import PackageDescription
 //                     share and the screen covers
 //   Transitions       the hero, zoom, reveal and slide transition engine
 //   DebugDashboard    the DEBUG dashboard and its interface tools
+//   TransitionsTestKit  the rules every hero adopter keeps (#3016): linked by
+//                     test targets only, it does not build in Release
 //
 // One package, so they share `package` access.
 let package = Package(
@@ -18,7 +20,8 @@ let package = Package(
         .library(name: "CoreNavigation", targets: ["CoreNavigation"]),
         .library(name: "Transitions", targets: ["Transitions"]),
         .library(name: "Instrumentation", targets: ["Instrumentation"]),
-        .library(name: "DebugDashboard", targets: ["DebugDashboard"])
+        .library(name: "DebugDashboard", targets: ["DebugDashboard"]),
+        .library(name: "TransitionsTestKit", targets: ["TransitionsTestKit"])
     ],
     dependencies: [
         .package(path: "../../Kit/LaunchArguments"),
@@ -43,9 +46,14 @@ let package = Package(
             name: "DebugDashboard",
             dependencies: ["CoreNavigation", "Transitions", "Instrumentation", "LaunchArguments", "CoreModels", "DesignSystem"]
         ),
+        // Under Tests/: test code, held to no rule of the product's sources.
+        .target(
+            name: "TransitionsTestKit", dependencies: ["Transitions", "DesignSystem", "TestSupport"],
+            path: "Tests/TransitionsTestKit"
+        ),
         .testTarget(
             name: "CoreNavigationTests",
-            dependencies: ["CoreNavigation", "Transitions", "Instrumentation", "DebugDashboard", "TestSupport"]
+            dependencies: ["CoreNavigation", "Transitions", "Instrumentation", "DebugDashboard", "TransitionsTestKit", "TestSupport"]
         )
     ]
 )

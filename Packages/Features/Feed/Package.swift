@@ -90,6 +90,8 @@ let package = Package(
             name: "FeedTests",
             dependencies: [
                 "TestSupport",
+                // The hero's conformance kit (#3016).
+                .product(name: "TransitionsTestKit", package: "CoreNavigation"),
                 // Mock media (#2516): the offline fetchers the suites draw with.
                 .product(name: "MediaCoreFixtures", package: "MediaCore"),
                 .product(name: "MediaUI", package: "MediaCore"),

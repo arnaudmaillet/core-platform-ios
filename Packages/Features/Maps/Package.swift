@@ -96,6 +96,8 @@ let package = Package(
                 .product(name: "DebugDashboard", package: "CoreNavigation"),
                 // The live objects' census (#3128).
                 .product(name: "Instrumentation", package: "CoreNavigation"),
+                // The hero's conformance kit (#3016).
+                .product(name: "TransitionsTestKit", package: "CoreNavigation"),
                 "DesignSystem",
                 "CoreModels",
                 "CoreNetworking",

@@ -31,7 +31,7 @@ struct ConversationSharedGalleryTests {
         }
     }
 
-    private final class Driver: ConversationThreadDriving {
+    final class Driver: ConversationThreadDriving {
         var onPhaseChange: ((ConversationThreadPhase) -> Void)?
         var onPeerChange: ((ConversationThreadPerson) -> Void)?
         var onViewerChange: ((ConversationThreadPerson) -> Void)?
@@ -71,7 +71,7 @@ struct ConversationSharedGalleryTests {
 
     /// A carousel of `pageCount` pages carrying its first nine (none: an old
     /// message); every 4th page a video.
-    private static func carousel(_ id: String, pageCount: Int, carriesPages: Bool = true) -> SharedPost {
+    static func carousel(_ id: String, pageCount: Int, carriesPages: Bool = true) -> SharedPost {
         let pages = carriesPages ? (0..<min(pageCount, 9)).map { index in
             SharedPostPreview.Media.Page(
                 kind: index % 4 == 3 ? .video : .photo, thumbnailURL: URL(string: "mock://page/\(id)/\(index)")
@@ -87,13 +87,13 @@ struct ConversationSharedGalleryTests {
         kind: .photo, coverURL: URL(string: "mock://cover/photo"), pixelWidth: 1080, pixelHeight: 1350
     ))))
 
-    private static func message(_ id: String, post: SharedPost) -> ConversationThreadMessage {
+    static func message(_ id: String, post: SharedPost) -> ConversationThreadMessage {
         ConversationThreadMessage(
             id: id, senderID: ProfileID("them"), body: "", sentAt: Date(), isMine: false, quote: nil, sharedPost: post
         )
     }
 
-    private func screen(_ messages: [ConversationThreadMessage], reader: SharedPostReader? = nil)
+    func screen(_ messages: [ConversationThreadMessage], reader: SharedPostReader? = nil)
         -> (ConversationThreadViewController, UIWindow) {
         let screen = ConversationThreadViewController(
             driver: Driver(messages: messages, reader: reader), mode: .full, prefill: "",
@@ -108,7 +108,7 @@ struct ConversationSharedGalleryTests {
         return (screen, window)
     }
 
-    private func settle(_ condition: () -> Bool) async {
+    func settle(_ condition: () -> Bool) async {
         for _ in 0..<300 where !condition() {
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(5))
@@ -116,7 +116,7 @@ struct ConversationSharedGalleryTests {
     }
 
     /// `id`'s bubble once its first tile (or cover) has drawn.
-    private func bubble(_ screen: ConversationThreadViewController, _ id: String) async throws -> ThreadSharedPostView {
+    func bubble(_ screen: ConversationThreadViewController, _ id: String) async throws -> ThreadSharedPostView {
         await settle {
             screen.collectionView.layoutIfNeeded()
             return screen.postCell(for: id)?.postView.coverImage != nil

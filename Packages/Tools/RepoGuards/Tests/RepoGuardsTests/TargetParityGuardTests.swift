@@ -87,6 +87,34 @@ struct TargetParityGuardTests {
                 "only \(Self.mockTarget) links \(mockProducts.subtracting(productionProducts).subtracting(Self.mockOnly).sorted()): add them to \(Self.productionTarget) too")
     }
 
+    /// The hero's conformance kit (#3016) drives `Transitions` through
+    /// `@testable import`: it belongs to test targets, never to an app target
+    /// nor to a package target the app builds.
+    @Test func onlyTestTargetsLinkTheHeroKit() throws {
+        let kit = "TransitionsTestKit"
+        let text = try Self.pbxproj()
+        #expect(!text.contains(kit), "the project file links \(kit)")
+
+        let packages = RepoRoot.url.appendingPathComponent("Packages")
+        let manifests = try #require(FileManager.default.enumerator(atPath: packages.path))
+            .compactMap { $0 as? String }
+            .filter { $0.hasSuffix("/Package.swift") && !$0.contains(".build/") }
+        #expect(manifests.count > 10, "no package manifests under Packages")
+        var linked = 0
+        for manifest in manifests {
+            let manifestText = try RepoSources.text(of: packages.appendingPathComponent(manifest))
+            // Each product and target, from its opening to the next one's.
+            let targets = manifestText.components(separatedBy: "\n        .")
+                .map { $0.filter { !$0.isWhitespace } }
+                .filter { $0.contains("\"\(kit)\"") }
+            for target in targets where !target.hasPrefix("library(") && !target.hasPrefix("target(name:\"\(kit)\"") {
+                linked += 1
+                #expect(target.hasPrefix("testTarget("), "\(manifest): \(kit) outside a test target")
+            }
+        }
+        #expect(linked >= 4, "the hero's adopters stopped running \(kit)")
+    }
+
     @Test func onlyTheMockTargetCompilesTheMockBackend() throws {
         let text = try Self.pbxproj()
         let mock = try #require(Self.targetBody(Self.mockTarget, in: text))

@@ -116,6 +116,8 @@ let package = Package(
                 "PostGrid",
                 // `ConversationBubbleAutoplayTests` (#2742): a pool to play on.
                 "MediaPlayback",
+                // The hero's conformance kit (#3016).
+                .product(name: "TransitionsTestKit", package: "CoreNavigation"),
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking")
             ]
         )
