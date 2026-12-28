@@ -43,8 +43,7 @@ extension ConversationThreadViewController {
     func bubbleAutoplayDidAppear() {
         guard let bubbleAutoplay else { return }
         bubbleAutoplay.viewportShare.report(1)
-        bubbleAutoplay.endOpen()
-        bubbleAutoplay.setActive(true)
+        bubbleAutoplay.screenDidAppear()
         reconcileBubbles(scrolling: false)
     }
 
