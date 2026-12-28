@@ -498,18 +498,11 @@ extension MapsViewController: MapCanvasDelegate {
         // bottom-bar choreography doesn't scrub with a custom interactive pop
         // (the bar snaps in at pop-begin and flashes over the feed when a grab
         // cancels). By hand — through UIKit's API, on UIKit's animation — it
-        // leaves with the lift-off, stays hidden through cancelled grabs,
-        // and comes back once a close is committed. Constraint: a
+        // leaves a frame after the lift-off (`hideBarsBehindPush`), stays
+        // hidden through cancelled grabs, and comes back once a close is
+        // committed. Constraint: a
         // programmatic cross-tab route while the feed is pushed would find the
         // bar hidden — today no such route fires from inside the feed.
-        #if DEBUG
-        HeroOpeningSplit.wired()
-        #endif
-        tabBarController?.hideTabBarNatively()
-        setFilterBar(hidden: true)
-        #if DEBUG
-        HeroOpeningSplit.barsLeft()
-        #endif
         session.takeDelegateSlot()
         // ⚠️ NOT pre-paying the destination's layout here, and the empty space
         // is deliberate.
@@ -527,11 +520,20 @@ extension MapsViewController: MapCanvasDelegate {
         // The seam is left in place (`ZoomTransitionDestination`), because the
         // measurement that would justify calling it — a cold feed laid out off
         // the tap's critical path — is the thing to take before trying again.
+
+        // The stack settled first, as the grid's: UIKit drops a push made in the
+        // turn of one it has not laid out, and the tab bar's hide used to settle
+        // it by the way. On a settled stack this lays nothing out.
+        nav.view.layoutIfNeeded()
+        #if DEBUG
+        HeroOpeningSplit.wired()
+        #endif
         // An ordinary push.
         nav.pushViewController(feedVC, animated: true)
         #if DEBUG
         HeroOpeningSplit.pushReturned()
         #endif
+        hideBarsBehindPush(of: feedVC, on: nav)
         // ⚠️ UNCONDITIONALLY. A marker had no slide driver at all, so its
         // chevron fell through to UIKit's native pop — the hero declines a
         // `.card` close outright, and nothing else was listening.

@@ -23,6 +23,22 @@ extension MapsViewController {
         }
     }
 
+    /// The map's bars leave behind `feed`'s push: the tab bar on UIKit's
+    /// animation, the row on ours, together.
+    ///
+    /// ⚠️ ONE FRAME AFTER THE PUSH, as the grid's (#2126, #3206). Hidden
+    /// before it, their work — 22 to 27 ms on the simulator, most of it
+    /// UIKit's for the tab bar — sat between the finger's lift and the first
+    /// frame that moves. Asked again when it runs: a push already taken back
+    /// leaves the bars up.
+    func hideBarsBehindPush(of feed: UIViewController, on nav: UINavigationController) {
+        RunLoopTurn.afterCommit { [weak self, weak nav, weak feed] in
+            guard let self, activeSession != nil, let feed, nav?.topViewController === feed else { return }
+            tabBarController?.hideTabBarNatively()
+            setFilterBar(hidden: true)
+        }
+    }
+
     func bindViewModel() {
         viewModel.onDiff = { [weak self] diff in self?.handleDiff(diff) }
         // Queries failing in a row (#798): the pins stay, the toast says the

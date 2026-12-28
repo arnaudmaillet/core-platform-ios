@@ -26,7 +26,8 @@ struct MapScreenReturnTests {
     }
 
     static func screen(
-        _ canvas: FakeMapCanvas, justPublished: JustPublishedPosts? = nil
+        _ canvas: FakeMapCanvas, justPublished: JustPublishedPosts? = nil,
+        makeReader: @escaping @MainActor () -> UIViewController = { UIViewController() }
     ) throws -> MapsViewController {
         let home = MapLoadJourney.home
         let pins = MapLoadRig.field("home", around: home, zoom: 13, rows: 6, columns: 4)
@@ -40,7 +41,7 @@ struct MapScreenReturnTests {
             followEvents: nil, favorites: MapFavoritesStore(defaults: defaults, scope: StorageScope()),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             videoPlayback: VideoPlaybackController(source: NoClip(), poolSize: 1, capacity: 1),
-            makeSnapFeed: { _, _ in UIViewController() }, pushPlainSnapFeed: { _, _, _, _, _ in },
+            makeSnapFeed: { _, _ in makeReader() }, pushPlainSnapFeed: { _, _, _, _, _ in },
             prewarm: { _ in }, prewarmTextOpenings: { _ in }, openProfile: { _, _ in },
             openConversation: { _, _ in }, canvas: canvas
         )

@@ -22,8 +22,6 @@ struct HeroOpeningTimeline {
         case view
         /// The source, the session, the grab.
         case wiring
-        /// The screen's bars sent away before the push (the map).
-        case bars
         /// The call to `pushViewController`.
         case push
         /// The push returned → Core Animation's commit begins: the rest of
