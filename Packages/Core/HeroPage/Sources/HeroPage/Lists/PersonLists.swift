@@ -161,6 +161,9 @@ public final class PersonListFeed {
     public private(set) var pagesRequested = 0
 
     public var onChange: ((Phase) -> Void)?
+    /// A read ended, whatever it brought: ends a pull's loader. The same
+    /// people again, or a failure over them, change no phase (#2843).
+    var onReadEnded: (() -> Void)?
     /// The list ended with fewer rows than its total: `(rows, total)`.
     public var onShortList: ((Int, Int) -> Void)?
 
@@ -233,11 +236,13 @@ public final class PersonListFeed {
             onShortList?(shown, expected)
         }
         phase = rows.isEmpty ? .empty : .content(rows: rows, isLoadingMore: false)
+        onReadEnded?()
     }
 
     private func fail(_ error: Error, generation asked: Int) {
         guard asked == generation else { return }
         isLoading = false
+        defer { onReadEnded?() }
         // A page past the first that fails keeps what is shown: the next
         // approach of the end asks again.
         if !rows.isEmpty {

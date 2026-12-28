@@ -48,6 +48,7 @@ final class PersonListPageViewController: UIViewController {
             self?.render(phase)
             self?.setNeedsUpdateContentUnavailableConfiguration()
         }
+        feed.onReadEnded = { [weak self] in self?.refreshControl.endRefreshing() }
         render(feed.phase)
         // Made when the pager is about to show it: its first page now.
         feed.start()
@@ -55,16 +56,7 @@ final class PersonListPageViewController: UIViewController {
 
     /// A refresh asked for without the pull: VoiceOver's "Refresh" (#2843).
     /// False when one is under way, or before the list is made.
-    ///
-    /// ⚠️ NOT `refreshControl.refreshOnRequest()`: this list hears its pull
-    /// through `.valueChanged`, not `onRefresh`, and that call would turn the
-    /// loader with nobody to load.
-    func refreshOnRequest() -> Bool {
-        guard isViewLoaded, !refreshControl.isRefreshing else { return false }
-        refreshControl.beginRefreshing()
-        feed.reload()
-        return true
-    }
+    func refreshOnRequest() -> Bool { isViewLoaded && refreshControl.refreshOnRequest() }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -83,7 +75,7 @@ final class PersonListPageViewController: UIViewController {
         // Clear: the pager carries the blur (see the screen's `viewDidLoad`).
         collectionView.prefersClearTopEdge()
         collectionView.pin(to: view)
-        refreshControl.addAction(UIAction { [weak self] _ in self?.feed.reload() }, for: .valueChanged)
+        refreshControl.onRefresh = { [weak self] in self?.feed.reload() }
         collectionView.refreshControl = refreshControl
 
         let lead = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
@@ -198,7 +190,6 @@ final class PersonListPageViewController: UIViewController {
         case .empty, .failed:
             break
         }
-        if case .loading = phase {} else { refreshControl.endRefreshing() }
         let before = rowsByID
         rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let changed = rows.filter { before[$0.id] != nil && before[$0.id] != $0 }.map { Item.person($0.id) }
