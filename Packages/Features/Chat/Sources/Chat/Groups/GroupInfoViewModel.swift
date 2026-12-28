@@ -280,10 +280,14 @@ final class GroupInfoViewModel {
 
     // MARK: - Reads
 
-    func load() {
+    /// Reads the page. The read is returned: a pull waits for its end, which
+    /// an unchanged answer, or a failure over a loaded page, does not
+    /// publish (#2843).
+    @discardableResult
+    func load() -> Task<Void, Never> {
         let groupService = service
         let id = conversationID
-        Task { [weak self] in
+        return Task { [weak self] in
             do {
                 let identity = try await groupService.details(of: id)
                 let viewer = try? await groupService.viewerProfileID()

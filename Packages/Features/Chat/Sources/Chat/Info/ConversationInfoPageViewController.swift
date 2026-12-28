@@ -77,6 +77,21 @@ class ConversationInfoPageViewController: HeroPageViewController<ConversationInf
         postsPage.onRefresh = { [weak self] in self?.postsActionTapped() }
         heroHeader.showsActionTray = false
         statusView.isHidden = true
+        installSwipeEquivalents { [weak self] kind in self?.performSwipeAction(kind) ?? false }
+    }
+
+    /// A pull, or VoiceOver's "Refresh": the page read again over what is
+    /// shown.
+    ///
+    /// ⚠️ THE READ'S END ENDS THE LOADER, NOT A RENDER (#2843): an answer
+    /// equal to what is shown, and a failure over a loaded page, draw
+    /// nothing. Nothing ended it before, and the dots stayed over the title.
+    override func heroPageRefresh() {
+        let read = reloadAll()
+        Task { [weak self] in
+            await read?.value
+            self?.pullIndicator.endRefreshing()
+        }
     }
 
     // MARK: - What the subclass decides
@@ -93,8 +108,10 @@ class ConversationInfoPageViewController: HeroPageViewController<ConversationInf
     func postsActionTapped() {}
     /// The bell: a tap, or a duration from its menu.
     func setMute(_ muted: Bool, until: Date?) {}
-    /// A Try Again on a failed load.
-    func reloadAll() {}
+    /// The page read again: a Try Again on a failed load, or a pull. The
+    /// read under way is returned, over when it answered or failed.
+    @discardableResult
+    func reloadAll() -> Task<Void, Never>? { nil }
 
     // The lists' source (#2237): overridden by each kind.
     func listPage(of list: ConversationInfoList, after token: String?) async throws -> PersonListPage {
@@ -372,6 +389,21 @@ extension ConversationInfoPageViewController: PersonListsSource {
     func performLeadingAction(in tab: String, from screen: PersonListsViewController) {
         guard let list = ConversationInfoList(rawValue: tab) else { return }
         listLeadingAction(in: list, from: screen)
+    }
+}
+
+// MARK: - Its swipes (#2843, design doc 0018)
+
+/// Pushed, one tab: → goes back, the stack's own answer. At the top, ↓ reads
+/// the page again, with VoiceOver's "Refresh" (the owner's decision 8).
+extension ConversationInfoPageViewController: SwipeDeclaring {
+    func swipeTable(at origin: CGPoint) -> SwipeTable {
+        SwipeTable([.downward: .action(.refresh)])
+    }
+
+    /// A declared action, without its swipe.
+    func performSwipeAction(_ kind: SwipeAction.Kind) -> Bool {
+        kind == .refresh && pullIndicator.refreshOnRequest()
     }
 }
 

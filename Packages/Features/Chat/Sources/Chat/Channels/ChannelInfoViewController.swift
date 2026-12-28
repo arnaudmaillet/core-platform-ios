@@ -148,7 +148,7 @@ final class ChannelInfoViewController: ConversationInfoPageViewController {
     }
 
     override func setMute(_ muted: Bool, until: Date?) { viewModel.setMute(muted, until: until) }
-    override func reloadAll() { viewModel.load() }
+    override func reloadAll() -> Task<Void, Never>? { viewModel.load() }
     override func postsActionTapped() { shareAsPost() }
 
     /// The Text Post screen, the channel's card attached (#2216).
