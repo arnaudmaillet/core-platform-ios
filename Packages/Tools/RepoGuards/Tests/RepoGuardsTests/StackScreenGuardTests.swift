@@ -71,7 +71,7 @@ struct StackScreenGuardTests {
         "IconLabViewController": "a DEBUG sheet, the dashboard's Icon lab (#2877)",
         "SnapCommentsSheetViewController": "a sheet",
         "ConversationEditViewController": "a sheet: a group's or a channel's editing sheet (#2237)",
-        "ToastOverlayRootController": "the toast window's root",
+        "PassThroughRootController": "the root of a window over the app's: the toasts', the debug button's",
         // Neither.
         "StatusBarAnswerer": "nobody's child: it answers for the status bar's ink alone (#3154)",
         "HeroPageViewController": "a base class: its subclasses state theirs",

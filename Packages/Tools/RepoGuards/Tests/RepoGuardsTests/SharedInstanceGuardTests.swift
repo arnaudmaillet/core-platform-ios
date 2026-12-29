@@ -76,6 +76,10 @@ struct SharedInstanceGuardTests {
             "the packed faces' compiled Metal library and pipelines: a GPU compile cache, no viewer state (#2628)",
         "Packages/Features/Maps/Sources/Maps/Debug/Overlay/MapDebugOverlaySwitches.swift":
             "the map's DEBUG overlay's switches and event log, set by the dashboard: a debug log, no viewer state (#2981)",
+        "Packages/Core/DebugTools/Sources/DebugTools/DebugDemo.swift":
+            "DEBUG: what plays the demo toasts and notifications, for the button, Local Push and -toast-demo: no viewer state (#3223)",
+        "Packages/Core/DebugTools/Sources/DebugTools/DebugTriggerButton.swift":
+            "DEBUG: the one floating button over the app, on the dashboard's switch: no viewer state (#3223)",
     ]
 
     @Test func noNewSharedInstance() throws {

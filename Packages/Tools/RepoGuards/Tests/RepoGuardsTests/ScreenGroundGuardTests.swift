@@ -53,7 +53,7 @@ struct ScreenGroundGuardTests {
         "OverSheetFeedHost": "a clear host over a sheet: the reader it pushes declares its own",
         "ProfileSwitcherMenuController": "a menu over the screen",
         "PostPreviewViewController": "a context menu's preview",
-        "ToastOverlayRootController": "the toast window's root: no ground, only toasts",
+        "PassThroughRootController": "the root of a window over the app's (the toasts', the debug button's): no ground",
         // DEBUG only: benches and catalogues, in their own window or sheet.
         "LensLabPage": "a page of the DEBUG lens bench",
         "VoiceLabViewController": "the DEBUG voice bench, alone in the window",

@@ -162,6 +162,8 @@ Look here before writing any of these. Add a row when you create a shared piece.
 | A card | `Surface.dressCard` | DesignSystem | `CardContractGuardTests` |
 | The Drafts list, one for every kind of draft (#3106) | `PostDraftsViewController`, through `TextPostScreenBuilding.makeDraftsScreen` | Feed | |
 | A toast | `Feedback` | DesignSystem | `ToastGuardTests` |
+| A window over the app's: never the key window, touches pass through beside what it draws, the status bar left to the app | `PassThroughWindow`, `PassThroughRootController` | DesignSystem | `AppWindowGuardTests` |
+| A sample toast or local notification, to try one on a screen (DEBUG: the debug button, Local Push, `-toast-demo`, #3223) | `DebugDemo`, `DebugDemoPlayer` | DebugTools | `DebugToolsGuardTests` |
 | A loading state | `AppLoaderView`, `AppRefreshControl`, skeleton rows | DesignSystem | `StockSpinnerGuardTests`, `LoadingTextGuardTests` |
 | A button | `AppButton`, `AppIconButton` | DesignSystem | |
 | A page selector over a pager: the glass strip (a bar, a toolbar, an accessory) and, on a hero page's header at rest, a row with no glass; tabs that are a glyph with the selected one's title unfolding with the pages (#2953) | `PagedTabBar`, `UnderlineTabRow`, `SelectorTab`, kept in step by `HeroPageSelector` | DesignSystem, HeroPage | |

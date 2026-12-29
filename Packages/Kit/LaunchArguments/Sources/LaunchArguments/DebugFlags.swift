@@ -73,6 +73,10 @@ public enum DebugFlags {
              detail: "A small button on the map switches the base map's look live: Mapbox's styles, Standard's "
                 + "themes and lights, our palette's steps, a Studio URL; a label names the choice (#2932)",
              appliesAtLaunch: false),
+        Flag(argument: "-trigger-button", title: "Debug button: toasts and notifications",
+             detail: "A small button over every screen, to drag where it is out of the way. Its menu fires the app's "
+                + "toasts and local notifications on the screen under test, now or after a delay (#3223)",
+             appliesAtLaunch: false),
         Flag(argument: "-viewport-share", title: "Viewport share trace",
              detail: "Logs the half-the-display playback measure (#1914)", appliesAtLaunch: false),
         Flag(argument: "-pull-refresh-trace", title: "Pull to refresh trace",

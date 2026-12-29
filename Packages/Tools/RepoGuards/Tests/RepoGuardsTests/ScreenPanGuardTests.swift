@@ -69,6 +69,8 @@ struct ScreenPanGuardTests {
             Entry(count: 1, reason: "the straighten dial"),
         "Packages/Core/DebugTools/Sources/DebugTools/HapticPlaygroundViewController.swift":
             Entry(count: 1, reason: "DEBUG: the pull a haptic is felt on"),
+        "Packages/Core/DebugTools/Sources/DebugTools/DebugTriggerButton.swift":
+            Entry(count: 1, reason: "DEBUG: the floating button's own drag, in its own window"),
     ]
 
     /// Path → how many pans the screen still makes. ⚠️ Only shrinks.
