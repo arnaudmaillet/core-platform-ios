@@ -119,6 +119,14 @@ open class AppIconButton: AppControl {
         }
     }
 
+    /// ⚠️ The host's hold replaces the large content viewer: at the
+    /// accessibility text sizes the viewer sends the button's action when the
+    /// finger lifts, so holding a ♥ opened the reaction rail and liked the
+    /// post (filmed, #3215).
+    override public var onHold: (() -> Void)? {
+        didSet { showsLargeContentViewer = onHold == nil }
+    }
+
     // MARK: - Layout
 
     override open var intrinsicContentSize: CGSize {
