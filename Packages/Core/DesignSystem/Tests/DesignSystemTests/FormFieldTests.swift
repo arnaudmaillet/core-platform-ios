@@ -422,6 +422,10 @@ struct FormFieldTests {
         ])
         window.updateTraitsIfNeeded()
         window.layoutIfNeeded()
+        // A page just laid out measures its space under the bar's fade again
+        // on the next turn (`TopFadeClearanceKeeper`): these tests type in the
+        // same one, and the page moved under a letter. Measured now.
+        page.installTopFadeClearance()
         defer {
             field.leave()
             page.removeFromSuperview()
@@ -598,11 +602,17 @@ struct FormFieldTests {
                 MainActor.assumeIsolated { moves.append(new) }
             }
             defer { watch.invalidate() }
+            let insets = page.adjustedContentInset
             var moved = 0
-            for letter in String(repeating: "harbour ", count: 40) {
+            for (index, letter) in String(repeating: "harbour ", count: 40).enumerated() {
                 moves = []
+                let before = page.contentOffset.y
                 lines.insertText(String(letter))
-                #expect(moves.count <= 1, "\(moves)")
+                #expect(
+                    moves.count <= 1,
+                    "letter \(index): \(before) → \(moves), insets \(page.adjustedContentInset), \(page.contentSize)"
+                )
+                #expect(page.adjustedContentInset == insets, "letter \(index)")
                 moved += moves.count
             }
             #expect((1...20).contains(moved), "\(moved) moves for 320 letters")
