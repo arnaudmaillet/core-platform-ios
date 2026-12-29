@@ -140,8 +140,11 @@ final class MapAheadPosts {
     }
 
     /// The filter or the visit's window changed: what was asked is not what
-    /// the map shows any more.
-    func forget() {
+    /// the map shows any more. Whether posts left: the caller tells
+    /// (`onChange`) unless a diff of the map's own does, or their markers stay
+    /// drawn past the edges.
+    func forget() -> Bool {
+        let held = !pins.isEmpty
         aroundTask?.cancel()
         arrivalTask?.cancel()
         aroundTask = nil
@@ -149,6 +152,7 @@ final class MapAheadPosts {
         screen = nil
         around = nil
         arrival = nil
+        return held
     }
 }
 
