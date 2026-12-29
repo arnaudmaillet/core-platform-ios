@@ -32,11 +32,10 @@ import UIKit
 ///
 /// **Rendering.** At rest — and whenever the glass cannot draw (shader still
 /// compiling, Reduce Motion) — the pill is `body`, a plain view in the
-/// strip, frame-driven (never a transform: it would scale the corner radius
-/// into an ellipse). From the first moment of a lift to the moment the fill
-/// is whole again, `body` hides and `glass` draws the lens; the real titles
-/// under it are masked out of the row, and the shader redraws them through
-/// the lens. A display link runs only while something moves.
+/// strip, frame-driven (a transform would make its corners ellipses). From
+/// a lift's start until the fill is whole again, `glass` draws the lens: the
+/// real titles under it are masked, the shader redraws them through the lens.
+/// A display link runs only while something moves.
 @MainActor
 final class SelectorLiquidLens {
     enum Tuning {
@@ -227,19 +226,14 @@ final class SelectorLiquidLens {
     weak var capsuleView: UIView?
     /// The resting fill.
     var tint: UIColor { didSet { paintBody() } }
-    /// The body's fill, as a SHAPE, never the view's `backgroundColor`: the
-    /// host's glass repaints a semantic background colour itself (#277) — the
-    /// resting pill read ~188 where the same `secondarySystemFill` drawn by
-    /// the lens read ~222, so the pill "turned grey again" once the lens
-    /// rested (owner's device recording, 2026-10-26).
+    /// The body's fill, a SHAPE, never the view's `backgroundColor`: the host's
+    /// glass repaints that one itself (#277: ~188 against the lens's ~222).
     private let bodyFill = CAShapeLayer()
-    /// Whether a move may animate at all: not off-window, not under Reduce
-    /// Motion. A test overrides it to run the springs in a bare host.
+    /// Whether a move may animate: not off-window, nor under Reduce Motion.
     lazy var mayAnimate: () -> Bool = { [weak self] in
         self?.body.window != nil && !MotionPreference.reducesMotion
     }
-    /// Whether the glass may draw (the renderer's pipeline is compiled). A
-    /// test overrides it to exercise the lens without a GPU frame.
+    /// Whether the glass may draw: the renderer's pipeline is compiled.
     lazy var glassIsAvailable: () -> Bool = { LiquidLensRenderer.shared.isReady }
 
     private(set) var mode: Mode = .following
@@ -296,10 +290,9 @@ final class SelectorLiquidLens {
 
     // The titles' copy, and the mask that cuts the real ones out under the lens.
     /// The copy the next frame samples — one of FOUR, rotated on every
-    /// capture: the GPU may still be reading the copies of the frames in
-    /// flight (the layer keeps up to three drawables, and a frame only waits
-    /// to be scheduled, not completed) when the selection crossfade asks
-    /// for a new one, and rewriting one in place would tear that frame.
+    /// capture: the GPU may still be reading those of the frames in flight
+    /// (up to three drawables, scheduled but not completed) when the
+    /// crossfade asks for one; rewriting one in place would tear that frame.
     private var overlay: MTLTexture?
     private var spareOverlays: [MTLTexture] = []
     private var overlayIsStale = true
@@ -381,8 +374,10 @@ final class SelectorLiquidLens {
         render()
     }
 
-    /// The model moved.
-    func modelMoved() {
+    /// The model moved. A travel (the pages, a finger) flexes the pill. A
+    /// layout's move (`travels` false) only carries it: read as speed, the
+    /// bar's morph pressed the pill and pulled it off its title (#3225).
+    func modelMoved(travels: Bool = true) {
         let model = modelFrame()
         guard model.width > 0, model.height > 0 else { return }
         knobY = model.midY
@@ -393,6 +388,11 @@ final class SelectorLiquidLens {
         }
         switch mode {
         case .following:
+            guard travels else {
+                if sizeW > 0 { sizeW += model.width - knobW }
+                knobX = model.midX; knobW = model.width
+                return render()
+            }
             // A jump is not a travel: a host placing its pages in code (a
             // restore, a deep link) lands the pill, it does not fling it.
             guard abs(model.midX - knobX) <= max(24, model.width / 2) else {
