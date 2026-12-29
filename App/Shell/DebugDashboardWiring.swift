@@ -25,6 +25,8 @@ enum DebugDashboardWiring {
             isOn: { PresentationBudget.isActive },
             apply: { PresentationBudget.setActive($0) }
         ))
+        // The floating button that fires toasts and notifications (#3223).
+        DebugTriggerButton.shared.followSwitch()
         var entries: [DebugDashboard.Entry] = [
             DebugDashboard.Entry(title: "Context", symbol: "info.circle") {
                 let controller = DebugListViewController(title: "Context") { contextSections(container: container) }

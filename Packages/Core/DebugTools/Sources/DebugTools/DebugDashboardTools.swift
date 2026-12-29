@@ -238,61 +238,20 @@ public enum DebugDashboardTools {
 
     // MARK: - Local push
 
+    /// The debug button's notifications (#3223), from the same catalogue.
     private static func pushSections() -> [DebugSection] {
-        let kinds: [(String, String, String, String)] = [
-            ("A reaction on your post", "reaction", "post", "post-0000"),
-            ("A comment", "comment", "post", "post-0003"),
-            ("A new follower", "follow", "profile", "prof-demo-viewer"),
-        ]
-        return [DebugSection(
+        [DebugSection(
             title: "Delivered in 3 s",
-            footer: "Background the app to see the banner, then tap it: it opens what a real push opens. Asks for notifications the first time.",
-            rows: kinds.map { title, kind, subjectKind, subjectID in
-                .action(title, detail: "\(kind) · \(subjectKind) \(subjectID)", run: {
-                    deliver(title: title, kind: kind, subjectKind: subjectKind, subjectID: subjectID)
-                })
-            } + [
-                // A shared post's message push (#2722), as the server words
-                // it: the sender over "Sent you a post"; a tap opens conv-2
-                // at the bubble.
-                .action("A shared post", detail: "message · conv-2-share-0-photo", run: {
-                    deliver(
-                        title: "Lena", kind: "message", subjectKind: "message", subjectID: "conv-2-share-0-photo",
-                        conversationID: "conv-2",
-                        body: NSString.localizedUserNotificationString(forKey: "NTF_PUSH_SHARED_POST", arguments: nil)
-                    )
-                }),
-            ]
+            footer: "Background the app to see the banner, then tap it: it opens what a real push opens. "
+                + "Asks for notifications the first time. " + DebugDemoPlayer.limits,
+            rows: DebugDemo.allCases.filter { $0.section == .notifications }.compactMap { demo in
+                demo.notification.map { push in
+                    .action(demo.title, detail: "\(push.kind) · \(push.subjectKind) \(push.subjectID)", run: {
+                        DebugDemoPlayer.shared.play(demo, after: 3)
+                    })
+                }
+            }
         )]
-    }
-
-    private static func deliver(
-        title: String, kind: String, subjectKind: String, subjectID: String,
-        conversationID: String? = nil, body: String? = nil
-    ) {
-        Task {
-            let center = UNUserNotificationCenter.current()
-            if await center.notificationSettings().authorizationStatus == .notDetermined {
-                _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
-            }
-            let content = UNMutableNotificationContent()
-            content.title = body == nil ? "Debug push" : title
-            content.body = body ?? title
-            var userInfo: [String: Any] = [
-                "notification_id": UUID().uuidString, "kind": kind,
-                "subject_kind": subjectKind, "subject_id": subjectID,
-            ]
-            if let conversationID {
-                userInfo["conversation_id"] = conversationID
-                content.threadIdentifier = conversationID
-            }
-            content.userInfo = userInfo
-            let request = UNNotificationRequest(
-                identifier: UUID().uuidString, content: content,
-                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
-            )
-            try? await center.add(request)
-        }
     }
 
     // MARK: - Labs
