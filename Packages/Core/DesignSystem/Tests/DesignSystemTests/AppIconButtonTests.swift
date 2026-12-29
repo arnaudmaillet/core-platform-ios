@@ -310,4 +310,14 @@ struct AppIconButtonTests {
         #expect(button.showsMenuAsPrimaryAction)
         #expect(button.showsLargeContentViewer, "an icon-only button shows large on a long press")
     }
+
+    /// At the accessibility text sizes the large content viewer sends the
+    /// button's action at the lift: a held ♥ also liked (#3215).
+    @Test func aHostsHoldTakesTheLargeContentViewersPlace() {
+        let button = glyph(.symbol("heart"))
+        button.onHold = {}
+        #expect(!button.showsLargeContentViewer, "the hold's lift would be a tap")
+        button.onHold = nil
+        #expect(button.showsLargeContentViewer)
+    }
 }
