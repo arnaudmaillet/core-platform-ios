@@ -43,13 +43,14 @@ extension MapsViewController {
     private func runQuery() {
         let viewport = currentViewport
         movingQueries.noteAsked(viewport, at: CACurrentMediaTime())
-        viewModel.viewportChanged(viewport)
+        viewModel.viewportChanged(viewport, atRest: true)
     }
 
     /// The viewport the map shows now, as the wire asks for it.
-    private var currentViewport: MapViewport {
-        let region = canvas.region
-        return MapViewport.make(
+    private var currentViewport: MapViewport { Self.viewport(showing: canvas.region) }
+
+    static func viewport(showing region: MapRegion) -> MapViewport {
+        MapViewport.make(
             centerLat: region.center.latitude,
             centerLng: region.center.longitude,
             latitudeSpan: region.span.latitudeDelta,
@@ -95,11 +96,13 @@ extension MapsViewController {
         // worth a place (#3161).
         readPlaceScale()
         groupFaces()
-        let ordered = mvp.places.scale.shown(
-            correctedPins(pins.values.sorted { $0.postID.rawValue < $1.postID.rawValue }), author: authorID(of:)
-        )
-        // The ceiling reads the bands from the same spans (#1907).
-        depthClamp.spans = MapDepthClamp.spansByKind(of: ordered)
+        let ahead = aheadPins
+        let known = (pins.values + ahead).sorted { $0.postID.rawValue < $1.postID.rawValue }
+        let ordered = mvp.places.scale.shown(correctedPins(known), author: authorID(of:))
+        // The ceiling reads the bands from the same spans (#1907) — the map's
+        // own posts', never those past its answer (#3213).
+        let own = ahead.isEmpty ? ordered : ordered.filter { pins[$0.postID] != nil }
+        depthClamp.spans = MapDepthClamp.spansByKind(of: own)
         reconcile(ordered)
     }
 

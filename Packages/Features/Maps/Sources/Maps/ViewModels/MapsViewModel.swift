@@ -67,6 +67,8 @@ public final class MapsViewModel {
     }
     /// An answer landed, its pins applied (#3103).
     var onAnswered: (() -> Void)?
+    /// The posts past the screen's edges, for a glide's end (#3213).
+    private(set) lazy var ahead: MapAheadPosts = makeAhead()
 
     /// The annotation mutations to apply. Emitted only when non-empty.
     public var onDiff: ((MapAnnotationDiff) -> Void)?
@@ -158,9 +160,11 @@ public final class MapsViewModel {
 
     /// The map settled on a new viewport (debounced by the caller). Cancels any
     /// in-flight query and starts a fresh one.
-    public func viewportChanged(_ viewport: MapViewport) {
+    public func viewportChanged(_ viewport: MapViewport) { viewportChanged(viewport, atRest: false) }
+
+    func viewportChanged(_ viewport: MapViewport, atRest: Bool) {
         lastViewport = viewport
-        query(viewport)
+        query(viewport, atRest: atRest)
     }
 
     /// The row's selection changed. Re-queries the current viewport under
@@ -178,6 +182,7 @@ public final class MapsViewModel {
         guard filter != activeFilter else { return }
         if filter != nil, activeFilter == nil { everyonePins = pins }
         activeFilter = filter
+        ahead.forget()
         if filter != nil, !posts.isEmpty {
             let spots = Set(posts.map { Self.spot($0.latitude, $0.longitude) })
             apply(pins.values.filter { spots.contains(Self.spot($0.latitude, $0.longitude)) })
@@ -197,6 +202,7 @@ public final class MapsViewModel {
         guard opened != window else { return }
         window = opened
         answers.removeAll()
+        ahead.forget()
         guard let viewport = lastViewport else { return }
         query(viewport)
     }
@@ -208,6 +214,30 @@ public final class MapsViewModel {
         return decorate(result.pins)
     }
 
+    private func makeAhead() -> MapAheadPosts {
+        let repository = self.repository
+        return MapAheadPosts { [weak self] area, terms in
+            guard let found = try? await repository.queryTile(area, filter: terms.filter, window: terms.window)
+            else { return nil }
+            return self?.decorate(found.pins)
+        }
+    }
+
+    /// The posts past the map's own (`ahead`), less those deleted here.
+    var aheadPins: [MapPin] {
+        ahead.pins.filter { pins[$0.postID] == nil && justPublished?.isWithheld($0.postID) != true }
+    }
+
+    /// The map will stop on `view` (#3213): whether the posts to stand in
+    /// `near` there are known, asked for if need be.
+    func arrives(at view: MapViewport, near: MapViewport) async -> Bool {
+        await ahead.arrives(at: view, near: near, aheadTerms)
+    }
+
+    private var aheadTerms: MapAheadPosts.Terms {
+        MapAheadPosts.Terms(filter: activeFilter, window: window, shown: shownPeriod)
+    }
+
     /// A post's spot, to a micro-degree: a pin and its post share it.
     private static func spot(_ latitude: Double, _ longitude: Double) -> String {
         String(format: "%.6f,%.6f", latitude, longitude)
@@ -216,7 +246,7 @@ public final class MapsViewModel {
     /// Asks for `viewport`'s pins, the older query cancelled — while the map
     /// moves too (#2758). The pins land first, with the like counts already
     /// known; the fresh counts follow and only refine the faces' priority.
-    private func query(_ viewport: MapViewport) {
+    private func query(_ viewport: MapViewport, atRest: Bool = false) {
         queryTask?.cancel()
         queryGeneration += 1
         let generation = queryGeneration
@@ -290,7 +320,8 @@ public final class MapsViewModel {
             #endif
             self.justPublished?.answered(result.pins.map(\.postID), on: .map)
             self.shownPeriod = result.period
-            self.apply(pins)
+            let moved = self.ahead.answered(viewport, pins: pins, atRest: atRest, self.aheadTerms)
+            if !self.apply(pins), moved { self.ahead.onChange?() }
             self.onTileCount?(result.tileCount)
             self.onAnswered?()
             await self.refineLikes(of: result.pins, for: viewport, writer: writer, generation: generation)
@@ -324,13 +355,16 @@ public final class MapsViewModel {
     }
 
     /// Reconciles the authoritative state with `incoming` and emits the diff.
-    private func apply(_ incoming: [MapPin]) {
+    /// Whether anything changed.
+    @discardableResult
+    private func apply(_ incoming: [MapPin]) -> Bool {
         let diff = MapAnnotationDiffer.diff(from: pins, to: withPublished(incoming))
-        guard !diff.isEmpty else { return }
+        guard !diff.isEmpty else { return false }
         for pin in diff.removed { pins[pin.postID] = nil }
         for pin in diff.added { pins[pin.postID] = pin }
         for pin in diff.updated { pins[pin.postID] = pin }
         onDiff?(diff)
+        return true
     }
 
     #if DEBUG

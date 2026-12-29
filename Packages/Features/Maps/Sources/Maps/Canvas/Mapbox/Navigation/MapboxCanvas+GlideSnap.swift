@@ -29,7 +29,10 @@ extension MapboxCanvas: MapGlideSteeringHost {
     }
 
     func glideFacesAreLaid(within radius: CGFloat, of stop: MapPoint) -> Bool {
-        faces.areLaid(within: Double(radius), of: stop, at: glidePoint(for: stop.coordinate))
+        faces.areLaid(
+            within: Double(radius), of: stop, at: glidePoint(for: stop.coordinate),
+            pastEdges: glideKnowsPosts(within: radius, of: stop)
+        ) && glidePostsAreDrawn(within: radius, of: stop)
     }
 
     /// Ours first, Mapbox's inertia cancelled inside it: the map never comes
@@ -61,7 +64,9 @@ extension MapboxCanvas: MapGlideSteeringHost {
         faces.freeArea = topThreeViewport.offsetBy(dx: -travel.dx, dy: -travel.dy)
         // What is left to run is read off the post itself: exact, tilted or
         // not.
-        if hears {
+        // One not drawn yet is heard at rest: heard before, the map would
+        // hold it as heard with nothing to grow or play.
+        if hears, faces.model.records[glide.id]?.showsFace == true {
             focusNav.hear(glide.id)
             freeNavGlide.heardAtLift(glide.id, glide: travel, centre: coordinate, point: point)
         } else {
@@ -70,19 +75,20 @@ extension MapboxCanvas: MapGlideSteeringHost {
         MapFreeNavLog.steered(glide, hears: hears)
     }
 
-    /// The post `glide` ends on is heard, unless it left the map meanwhile.
+    /// The post `glide` ends on is heard, if it is drawn: else at rest.
     func hearSteered(_ glide: MapSteeredGlide) -> String? {
-        guard faces.model.records[glide.id] != nil else { return nil }
+        guard faces.model.records[glide.id]?.showsFace == true else { return nil }
         focusNav.hear(glide.id)
         return glide.id
     }
 
     /// At rest where the arc ended: its face stands under the reticle by
-    /// construction, so nothing is looked at again.
+    /// construction, so nothing is looked at again. Not drawn there: the rest
+    /// hears what is, as a free glide's.
     /// ⚠️ NEVER `checkAtRest` HERE: it measures the face where the pass laid it
     /// among its neighbours, not where it grew to, and would hear it no more.
     func restedOnSteeredFace() -> Bool {
-        guard let id = glideSteering.takeArrival(), let record = faces.model.records[id], record.tier?.isFace == true
+        guard let id = glideSteering.takeArrival(), let record = faces.model.records[id], record.showsFace
         else { return false }
         if focusIsFree { focusNav.hear(id) }
         let point = map.point(for: record.drawnCoordinate), spot = focusSpot

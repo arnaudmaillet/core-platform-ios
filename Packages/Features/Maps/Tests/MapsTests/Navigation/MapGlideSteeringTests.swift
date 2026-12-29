@@ -21,6 +21,8 @@ struct MapGlideSteeringTests {
         var posts: [(id: String, point: MapPoint)] = []
         var isLaid = true
         var isSteerable = true
+        /// The last look ahead asked for.
+        private(set) var asked: (radius: CGFloat, stop: MapPoint, found: ([MapGlideScene.Face]) -> Void)?
         private(set) var said: [String] = []
         var onMove: (() -> Void)?
 
@@ -46,6 +48,20 @@ struct MapGlideSteeringTests {
 
         func glideFacesAreLaid(within radius: CGFloat, of stop: MapPoint) -> Bool {
             return isLaid
+        }
+
+        func glideLooksAhead(
+            within radius: CGFloat, of stop: MapPoint, found: @escaping ([MapGlideScene.Face]) -> Void
+        ) {
+            asked = (radius, stop, found)
+        }
+
+        /// The look ahead's answer: one post, `dx`, `dy` further than now.
+        func find(_ id: String, _ dx: Double, _ dy: Double = 0) {
+            asked?.found([MapGlideScene.Face(
+                id: id, point: MapPoint(x: centre.x - dx * perPoint, y: centre.y - dy * perPoint), offset: .zero,
+                outline: .circle(radius: 24)
+            )])
         }
 
         func glideWillSteer() { said.append("will") }
@@ -97,7 +113,7 @@ struct MapGlideSteeringTests {
         let host = Host(), steering = steering(host)
         host.post("far", 500)
         #expect(steering.released(release(700)) == nil)
-        #expect(steering.slowed(at: 11) == nil, "decided: free")
+        #expect(steering.lateDecision(at: 11) == nil, "decided: free")
         #expect(host.said.isEmpty, "Mapbox's inertia is left alone")
     }
 
@@ -114,44 +130,82 @@ struct MapGlideSteeringTests {
         let host = Host(), steering = steering(host)
         #expect(steering.released(release(2400)) == nil, "no post there: free")
         host.post("came later", 100)
-        #expect(steering.slowed(at: 10.4) == nil, "one decision a glide")
+        #expect(steering.lateDecision(at: 10.4) == nil, "one decision a glide")
     }
 
-    /// A fling whose stop is not laid out waits for its glide to slow, then
+    /// A fling whose stop is not laid out waits for the faces there, then
     /// decides once, from the speed and the travel it has left.
-    @Test func aFlingWithNoFacesLaidIsDecidedOnceItSlows() throws {
+    @Test func aFlingIsDecidedAsSoonAsTheFacesOfItsStopAreKnown() throws {
+        let host = Host(), steering = steering(host)
+        host.isLaid = false
+        let lift = release(2400)
+        #expect(steering.released(lift) == nil && steering.isUndecided)
+        // 127 frames of Mapbox's inertia, 600 pt on; the circle a long swipe's.
+        let asked = try #require(host.asked)
+        #expect(abs(asked.radius - 70) < 1e-9 && abs((host.centre.x - asked.stop.x) / host.perPoint - 600) < 1)
+        #expect(steering.lateDecision(at: 10.1) == nil && steering.isUndecided, "nothing known yet")
+        // 0.2 s on, at 2,400 × 0.996^200 ≈ 1,077 pt/s, 260 pt still to run.
+        host.find("post", 240, 20)
+        let glide = try #require(steering.lateDecision(at: 10.2))
+        #expect(glide.id == "post" && glide.start == 10.2)
+        #expect(abs(glide.arc.speed - Double(lift.velocity(at: 10.2).dx)) < 1e-3, "the speed the map has then")
+        #expect(!steering.isUndecided && steering.lateDecision(at: 10.3) == nil, "once")
+    }
+
+    /// The faces are known and none stands near its stop: free, for good.
+    @Test func aFlingWithNoPostThereStaysFree() throws {
         let host = Host(), steering = steering(host)
         host.isLaid = false
         #expect(steering.released(release(2400)) == nil)
-        // 0.4 s on, at 2,400 × 0.996^400 ≈ 483 pt/s.
-        let lift = release(2400)
-        let left = lift.velocity(at: 10.4).dx
-        #expect(left > 470 && left < 500)
-        host.post("post", 130)
-        let glide = try #require(steering.slowed(at: 10.4))
-        #expect(glide.id == "post" && glide.start == 10.4)
-        #expect(abs(glide.arc.speed - Double(left)) < 1e-3, "the speed the map has then")
-        #expect(steering.slowed(at: 10.5) == nil, "once")
+        host.find("far aside", 100, 300)
+        #expect(steering.lateDecision(at: 10.2) == nil && !steering.isUndecided)
+        host.post("came later", 200)
+        #expect(steering.lateDecision(at: 10.3) == nil)
     }
 
-    /// A release already under the speed a glide is heard at never waits.
-    @Test func aSlowReleaseIsDecidedAtTheLift() {
+    /// Not known in time: it decides among the faces on the map while the
+    /// circle is still whole, at 41 pt to run, never after.
+    @Test func aStopNotKnownInTimeIsDecidedAtTheLastMoment() throws {
         let host = Host(), steering = steering(host)
         host.isLaid = false
-        host.post("post", 100)
-        #expect(steering.released(release(450))?.id == "post")
-        #expect(!steering.awaitsSlowdown && steering.slowed(at: 10.1) == nil)
+        let lift = release(1200)
+        #expect(steering.released(lift) == nil)
+        host.post("post", 45)
+        var time = 10.0, decided: MapSteeredGlide?
+        while steering.isUndecided, time < 12 {
+            time += lift.frame
+            decided = steering.lateDecision(at: time)
+        }
+        let left = MapFreeNavGlide.travel(
+            velocity: lift.velocity(at: time), factor: lift.factor, frame: lift.frame
+        ).dx
+        #expect(left >= MapGlideSnap.whole - 0.5 && left < MapGlideSnap.whole + 3, "\(left) pt left")
+        #expect(MapGlideSnap.radius(travel: left) > MapGlideSnap.brief, "a whole circle")
+        #expect(decided?.id == "post")
+        // The answer lands now: too late.
+        host.find("post", 30)
+        #expect(steering.lateDecision(at: time + 0.01) == nil)
     }
 
-    /// A gentler swipe toward a stop past the screen's edge, where no post
-    /// was asked for, waits as a fling does.
-    @Test func aSwipePastTheKnownPostsWaitsToo() {
+    /// What an earlier glide asked for lands on the next one: not its own.
+    @Test func theFacesOfAnEarlierGlideAreNotTheNextOnes() throws {
         let host = Host(), steering = steering(host)
         host.isLaid = false
-        #expect(steering.released(release(1200)) == nil && steering.awaitsSlowdown)
-        host.post("post", 110)
-        #expect(steering.slowed(at: 10.25)?.id == "post")
-        #expect(!steering.awaitsSlowdown)
+        #expect(steering.released(release(2400)) == nil)
+        let first = try #require(host.asked)
+        #expect(steering.released(release(1800, at: 11)) == nil)
+        first.found([])
+        #expect(steering.lateDecision(at: 11.05) == nil && steering.isUndecided, "still waiting for its own")
+    }
+
+    /// With no more to run than the circle is whole from, a release never
+    /// waits.
+    @Test func aShortReleaseIsDecidedAtTheLift() {
+        let host = Host(), steering = steering(host)
+        host.isLaid = false
+        #expect(steering.released(release(190)) == nil && !steering.isUndecided && host.asked == nil)
+        host.post("post", 40)
+        #expect(steering.released(release(190))?.id == "post")
     }
 
     /// A finger landing before the late decision, or between it and its arc:
@@ -159,13 +213,14 @@ struct MapGlideSteeringTests {
     @Test func aFingerLandingBeforeTheLateDecisionLeavesNothingToStart() async throws {
         let host = Host(), steering = steering(host)
         host.isLaid = false
-        #expect(steering.released(release(1200)) == nil && steering.awaitsSlowdown)
+        #expect(steering.released(release(1200)) == nil && steering.isUndecided)
         steering.caught()
-        #expect(!steering.awaitsSlowdown && steering.slowed(at: 10.25) == nil)
+        host.find("post", 200)
+        #expect(!steering.isUndecided && steering.lateDecision(at: 10.1) == nil)
 
-        #expect(steering.released(release(1200)) == nil && steering.awaitsSlowdown)
-        host.post("post", 110)
-        steering.runNext(try #require(steering.slowed(at: 10.25))) { true }
+        #expect(steering.released(release(1200)) == nil && steering.isUndecided)
+        host.find("post", 110)
+        steering.runNext(try #require(steering.lateDecision(at: 10.25))) { true }
         steering.caught()
         // Asked for after the arc's turn: once it ran, that turn has passed.
         var turned = false
@@ -179,8 +234,8 @@ struct MapGlideSteeringTests {
         let host = Host(), steering = steering(host)
         host.isLaid = false
         #expect(steering.released(release(1200)) == nil)
-        host.post("post", 110)
-        let late = try #require(steering.slowed(at: 10.25))
+        host.find("post", 110)
+        let late = try #require(steering.lateDecision(at: 10.25))
         var asked = false
         steering.runNext(late) {
             asked = true
@@ -200,7 +255,7 @@ struct MapGlideSteeringTests {
         host.isLaid = false
         host.post("post", 600)
         #expect(steering.released(release(2400))?.id == "post")
-        #expect(!steering.awaitsSlowdown)
+        #expect(!steering.isUndecided && host.asked == nil)
     }
 
     /// A new gesture forgets what the last fling was waiting for.
@@ -210,7 +265,7 @@ struct MapGlideSteeringTests {
         #expect(steering.released(release(2400)) == nil)
         #expect(steering.released(release(120, at: 11)) == nil)
         host.post("post", 100)
-        #expect(steering.slowed(at: 11.1) == nil)
+        #expect(steering.lateDecision(at: 11.1) == nil)
     }
 
     // MARK: - The arc
@@ -290,6 +345,46 @@ struct MapGlideSteeringTests {
         #expect(steering.takeArrival() == nil)
     }
 
+    /// The post it chose is its choice from the decision till the rest takes
+    /// it, and no longer once a finger lands or another move begins — a new
+    /// drag, a zoom, a flight.
+    @Test func theChoiceLastsTillTheRestOrAnotherMove() async throws {
+        let host = Host(), steering = steering(host)
+        #expect(steering.chosen == nil)
+        host.post("post", 166)
+        func glide() throws { steering.run(try #require(steering.released(release(700)))) }
+
+        try glide()
+        #expect(steering.chosen == "post")
+        steering.tick(at: 20)
+        #expect(steering.running == nil && steering.chosen == "post", "arrived, not at rest yet")
+        #expect(steering.takeArrival() == "post" && steering.chosen == nil)
+
+        let start = MapPoint(x: 1.3e8, y: 0.9e8)
+        for takes in [{ steering.caught() }, { steering.giveWay() }] {
+            host.centre = start
+            try glide()
+            #expect(steering.chosen == "post")
+            takes()
+            #expect(steering.chosen == nil)
+        }
+        // Arrived, and a finger lands before the rest.
+        host.centre = start
+        try glide()
+        steering.tick(at: 20)
+        steering.giveWay()
+        #expect(steering.chosen == nil)
+
+        // Decided late: from the decision, not from the arc's first frame.
+        host.centre = start
+        host.posts = []
+        host.isLaid = false
+        #expect(steering.released(release(1200)) == nil && steering.chosen == nil)
+        host.find("late", 110)
+        steering.runNext(try #require(steering.lateDecision(at: 10.25))) { true }
+        #expect(steering.chosen == "late")
+    }
+
     /// Across the date line, the short way round.
     @Test func aGlideCrossesTheDateLine() throws {
         let host = Host(), steering = steering(host)
@@ -319,6 +414,14 @@ struct MapGlideSteeringTests {
         #expect(knows(200, 300) && knows(320, 610))
         #expect(!knows(330, 300) && !knows(450, 300), "past the right edge")
         #expect(!knows(200, 630), "on the bar")
+        // Its posts known past the edges too, as far as the pass went: 100 pt
+        // on each side, 200 above and below.
+        func reaches(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            run.knows(CGPoint(x: x, y: y), within: 80, size: size, keepOut: [bar], pastEdges: true)
+        }
+        #expect(reaches(420, 300) && reaches(-20, 300) && reaches(200, -120))
+        #expect(!reaches(425, 300) && !reaches(200, -125), "past the pass's region")
+        #expect(!reaches(200, 630), "on the bar")
     }
 
     // MARK: - The fingers

@@ -46,7 +46,7 @@ struct MapGlideScene {
     let height: CGFloat
     /// The camera's centre.
     let centre: MapPoint
-    let faces: [Face]
+    var faces: [Face]
     /// What stands under a point of the view.
     let under: (CGPoint) -> MapPoint
 }
@@ -132,6 +132,9 @@ protocol MapGlideSteeringHost: AnyObject {
     /// Whether every face that could touch a circle of `radius` round `stop`
     /// is laid out.
     func glideFacesAreLaid(within radius: CGFloat, of stop: MapPoint) -> Bool
+    /// The faces as they will stand round `stop` once the map rests there,
+    /// their posts asked for if need be: `found` later, or never.
+    func glideLooksAhead(within radius: CGFloat, of stop: MapPoint, found: @escaping ([MapGlideScene.Face]) -> Void)
     /// The arc takes over: Mapbox's inertia ends, with no rest between.
     func glideWillSteer()
     func glideMoves(to centre: MapPoint)
@@ -146,8 +149,10 @@ final class MapGlideSteering: NSObject {
     /// The glide being run.
     private(set) var running: MapSteeredGlide?
     /// A glide let go toward a stop whose faces are not laid out yet: decided
-    /// once it has slowed.
+    /// once they are known, or at the last moment it can still curve.
     private var undecided: MapGlideRelease?
+    /// The faces round that stop, once known.
+    private var ahead: [MapGlideScene.Face]?
     /// An arc decided in the camera's event, to run on the next turn.
     private var next: MapSteeredGlide?
     /// The face the last arc ended on, till the map's rest takes it.
@@ -165,14 +170,23 @@ final class MapGlideSteering: NSObject {
         super.init()
     }
 
+    /// The post the glide ends on, from its decision until the map rests, a
+    /// finger lands or another move begins.
+    ///
+    /// ⚠️ IT KEEPS ITS FACE MEANWHILE (`MapFacesScene.glideChoice`): the likes
+    /// of posts just loaded come after them, and one with more, on the same
+    /// spot, took the face mid-glide — the map stopped on a post and another
+    /// was heard. At rest it is heard, and placed first as any heard post.
+    var chosen: String? { (running ?? next)?.id ?? arrival }
+
     // MARK: - The one decision
 
-    /// Whether the last glide still waits for `slowed` to decide.
-    var awaitsSlowdown: Bool { undecided != nil }
+    /// Whether the last glide still waits for `lateDecision`.
+    var isUndecided: Bool { undecided != nil }
 
     /// The pan let go: the glide onto a post, to `run`, or nil when it stays
     /// free. With no post there, but not all its faces laid out yet, it stays
-    /// free till `slowed` decides.
+    /// free till `lateDecision`.
     func released(_ release: MapGlideRelease) -> MapSteeredGlide? {
         forget()
         // The ground runs under the finger at the finger's own speed: the
@@ -180,31 +194,48 @@ final class MapGlideSteering: NSObject {
         guard let decision = decide(release, at: release.time, runsUnder: { _ in release.finger }) else {
             return nil
         }
-        // No post there, or none there yet? Already slower than that, it is
-        // now or never.
-        let waits = decision.steered == nil
-            && hypot(release.velocity.dx, release.velocity.dy) > MapFreeNav.flingRehearSpeed
-        if waits, host?.glideFacesAreLaid(within: decision.radius, of: decision.freeStop) != true {
+        // No post there, or none there yet? With so little to run, it is now
+        // or never.
+        if decision.steered == nil, let host, !Self.isLastMoment(for: release, at: release.time),
+           !host.glideFacesAreLaid(within: decision.radius, of: decision.freeStop) {
             undecided = release
+            host.glideLooksAhead(within: decision.radius, of: decision.freeStop) { [weak self] faces in
+                guard let self, undecided == release else { return }
+                ahead = faces
+            }
             return nil
         }
         return settle(decision)
     }
 
-    /// The glide has slowed enough to be heard: decided now if its lift could
-    /// not, from the travel it has left.
-    func slowed(at time: TimeInterval) -> MapSteeredGlide? {
-        guard let release = undecided else { return nil }
+    /// The camera changed: a glide its lift could not decide is, once, as soon
+    /// as the faces round its stop are known — or, unknown still, from the
+    /// ones on the map at the last moment it can curve. After it, free.
+    func lateDecision(at time: TimeInterval) -> MapSteeredGlide? {
+        guard let release = undecided, ahead != nil || Self.isLastMoment(for: release, at: time) else { return nil }
+        let faces = ahead
         undecided = nil
-        return decide(release, at: time) { release.pull(height: $0.height) }.flatMap(settle)
+        ahead = nil
+        return decide(release, at: time, among: faces) { release.pull(height: $0.height) }.flatMap(settle)
+    }
+
+    /// Whether `release`'s glide has no more left to run than the circle is
+    /// whole from, or will not at the next frame.
+    static func isLastMoment(for release: MapGlideRelease, at time: TimeInterval) -> Bool {
+        let velocity = release.velocity(at: time + release.frame)
+        let left = MapFreeNavGlide.travel(velocity: velocity, factor: release.factor, frame: release.frame)
+        return hypot(left.dx, left.dy) <= MapGlideSnap.whole
     }
 
     /// The decision at `time`, the ground running under the point
-    /// `runsUnder` gives at the release's velocity then.
+    /// `runsUnder` gives at the release's velocity then; among `faces`, or
+    /// the scene's own.
     private func decide(
-        _ release: MapGlideRelease, at time: TimeInterval, runsUnder: (MapGlideScene) -> CGPoint
+        _ release: MapGlideRelease, at time: TimeInterval, among faces: [MapGlideScene.Face]? = nil,
+        runsUnder: (MapGlideScene) -> CGPoint
     ) -> MapGlideDecision? {
-        guard let scene = host?.glideScene() else { return nil }
+        guard var scene = host?.glideScene() else { return nil }
+        if let faces { scene.faces = faces }
         let velocity = release.velocity(at: time)
         let travel = MapFreeNavGlide.travel(velocity: velocity, factor: release.factor, frame: release.frame)
         let ground = MapGlideGround(at: scene.spot, under: scene.under)
@@ -293,6 +324,7 @@ final class MapGlideSteering: NSObject {
     /// Nothing decided, nothing waiting to be.
     private func forget() {
         undecided = nil
+        ahead = nil
         next = nil
         arrival = nil
     }
