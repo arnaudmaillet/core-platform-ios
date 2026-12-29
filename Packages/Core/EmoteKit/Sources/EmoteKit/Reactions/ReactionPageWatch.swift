@@ -8,7 +8,9 @@ import UIKit
 ///
 /// A child of the page's screen, as `LeavingScreenLock`'s net is: UIKit tells
 /// it of its parent's disappearance, at the start of an interactive pop too.
-/// What is presented is read off the window, on `AppWindow`'s word.
+/// Its view says it as well, by leaving the window with the page: a container
+/// that swaps its pages without that word leaves no rail behind. What is
+/// presented is read off the window, on `AppWindow`'s word.
 @MainActor
 final class ReactionPageWatch: UIViewController {
     private var onLeave: (() -> Void)?
@@ -17,7 +19,8 @@ final class ReactionPageWatch: UIViewController {
     private var listeners: [any NSObjectProtocol] = []
 
     override func loadView() {
-        let view = UIView(frame: .zero)
+        let view = WatchView(frame: .zero)
+        view.onLeaveWindow = { [weak self] in self?.left() }
         view.isHidden = true
         view.isUserInteractionEnabled = false
         view.accessibilityElementsHidden = true
@@ -73,6 +76,16 @@ final class ReactionPageWatch: UIViewController {
         let told = onLeave
         onLeave = nil
         told?()
+    }
+
+    /// Gone from the window: the page it stands on went.
+    private final class WatchView: UIView {
+        var onLeaveWindow: (() -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil { onLeaveWindow?() }
+        }
     }
 
     #if DEBUG
