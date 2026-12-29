@@ -37,7 +37,7 @@ enum MapDebugLayer: String, CaseIterable, Sendable {
         case .changes: "Grew green, shrank orange, appeared blue, left a red dashed ring; tier and reason"
         case .groups: "Hidden posts (+n), the flowers' tethers, each face's reserved room"
         case .top: "Likes × age fade × centre factor, the three, the halo, the latch: held or why it reset"
-        case .glide: "With glides onto a post on: the circle, where the free glide would stop, the post it took"
+        case .glide: "The circle, where the free glide would have stopped, the post it took"
         case .status: "Zoom, pitch, the last move's cause, the focus spot's line, the last pass's churn"
         case .log: "Records the events and shows the last ones; exported below"
         }

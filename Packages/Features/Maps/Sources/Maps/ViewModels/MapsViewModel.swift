@@ -127,7 +127,9 @@ public final class MapsViewModel {
     private func publishedChanged() {
         answers.removeAll()
         if justPublished?.awaited(on: .map).isEmpty == false { onPublished?() }
-        apply(Array(pins.values))
+        // One deleted, or put back, that only `ahead` holds makes no diff of
+        // the map's own.
+        if !apply(Array(pins.values)), !ahead.pins.isEmpty { ahead.onChange?() }
     }
 
     /// `incoming` with the viewer's new posts in it, once each: the tile's
@@ -182,14 +184,16 @@ public final class MapsViewModel {
         guard filter != activeFilter else { return }
         if filter != nil, activeFilter == nil { everyonePins = pins }
         activeFilter = filter
-        ahead.forget()
+        let left = ahead.forget()
+        var moved = false
         if filter != nil, !posts.isEmpty {
             let spots = Set(posts.map { Self.spot($0.latitude, $0.longitude) })
-            apply(pins.values.filter { spots.contains(Self.spot($0.latitude, $0.longitude)) })
+            moved = apply(pins.values.filter { spots.contains(Self.spot($0.latitude, $0.longitude)) })
         } else if filter == nil, let everyone = everyonePins {
             everyonePins = nil
-            apply(Array(everyone.values))
+            moved = apply(Array(everyone.values))
         }
+        if left, !moved { ahead.onChange?() }
         guard let viewport = lastViewport else { return }
         query(viewport)
     }
@@ -202,7 +206,7 @@ public final class MapsViewModel {
         guard opened != window else { return }
         window = opened
         answers.removeAll()
-        ahead.forget()
+        if ahead.forget() { ahead.onChange?() }
         guard let viewport = lastViewport else { return }
         query(viewport)
     }

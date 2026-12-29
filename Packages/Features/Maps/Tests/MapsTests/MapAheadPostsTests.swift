@@ -3,6 +3,7 @@ import CoreLocation
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import CoreStorage
 import Foundation
 import Testing
 import TestSupport
@@ -198,6 +199,69 @@ struct MapAheadPostsTests {
         map.openWindow(at: Date(timeIntervalSince1970: 2_000_000_000))
         #expect(map.aheadPins.isEmpty)
     }
+
+    /// A map at rest with its twelve posts and three ahead, and what it tells
+    /// its screen from then on.
+    private func atRest(_ geo: Geo, _ published: JustPublishedPosts? = nil) async -> (MapsViewModel, Told) {
+        let map = MapsViewModel(repository: geo, localCache: nil, justPublished: published), told = Told()
+        map.viewportChanged(Self.screen(), atRest: true)
+        #expect(await settle { map.aheadPins.count == 3 })
+        map.onDiff = { _ in told.diffs += 1 }
+        map.ahead.onChange = { told.ahead += 1 }
+        return (map, told)
+    }
+
+    private nonisolated static func ringed(_ area: MapViewport) -> [MapPin] {
+        area == screen() ? pins("a", 12) : pins("a", 12) + pins("b", 3, east: 0.8)
+    }
+
+    /// ⚠️ Every post on the screen is already the person's: the map's own pins
+    /// do not move, and the others' ahead stayed drawn past the edges, under a
+    /// filter that leaves them out.
+    @Test func aFilterThatChangesNoPinTellsThePostsAheadLeft() async {
+        let (map, told) = await atRest(Geo { Self.ringed($0) })
+        let theirs = Self.pins("a", 12).map {
+            MapAuthorPost(latitude: $0.latitude, longitude: $0.longitude, publishedAt: Date(), postID: $0.postID)
+        }
+        map.filterChanged(.profile(ProfileID("ava")), showing: theirs)
+        #expect(map.aheadPins.isEmpty && told.diffs == 0)
+        #expect(told.ahead == 1, "nobody draws the map again")
+    }
+
+    /// The map's own diff has it drawn again: once is enough.
+    @Test func aFilterThatChangesThePinsTellsOnce() async throws {
+        let (map, told) = await atRest(Geo { Self.ringed($0) })
+        let one = try #require(Self.pins("a", 12).first)
+        let theirs = [MapAuthorPost(latitude: one.latitude, longitude: one.longitude, publishedAt: Date())]
+        map.filterChanged(.profile(ProfileID("ava")), showing: theirs)
+        #expect(map.aheadPins.isEmpty && told.diffs == 1 && told.ahead == 0)
+    }
+
+    @Test func anotherVisitTellsThePostsAheadLeft() async {
+        let (map, told) = await atRest(Geo { Self.ringed($0) })
+        map.openWindow(at: Date(timeIntervalSince1970: 2_000_000_000))
+        #expect(told.ahead == 1 && told.diffs == 0)
+    }
+
+    /// Deleted, then put back, while only the ring holds it.
+    @Test func aPostDeletedAheadLeavesTheMapAtOnce() async {
+        let published = JustPublishedPosts(viewerEvents: ViewerEvents())
+        published.add(MapJustPublishedTests.entry("b1", onMap: false))
+        let (map, told) = await atRest(Geo { Self.ringed($0) }, published)
+        published.withhold(PostID("b1"))
+        #expect(ids(map.aheadPins) == ["b0", "b2"] && told.diffs == 0)
+        #expect(told.ahead == 1, "its marker stays")
+        published.restore(PostID("b1"))
+        #expect(ids(map.aheadPins) == ["b0", "b1", "b2"])
+        #expect(told.ahead == 2, "it does not come back")
+    }
+}
+
+/// What the map told its screen: its own diffs, the posts ahead.
+@MainActor
+private final class Told {
+    var diffs = 0
+    var ahead = 0
 }
 
 /// What a glide was told, once it was.
