@@ -145,7 +145,12 @@ extension ReactionRailOverlay {
         }
         self.drag = drag
         if shares.panel > 0, !isExpanded { mountPanel() }
-        if isExpanded { panelShare.set(shares.panel) }
+        if isExpanded {
+            // Grown back whole, it gave a scrolled grid its scroll again: the
+            // same finger folding it once more starts a new fold.
+            if panelShare.value == 1, shares.panel < 1 { beginFold() }
+            panelShare.set(shares.panel)
+        }
         guard shares.presence < 1 || !presence.isRunning else { return }
         if shares.presence < 1, slideStart == nil { slideStart = drag.start.presence }
         presence.set(shares.presence)
@@ -158,6 +163,8 @@ extension ReactionRailOverlay {
         let velocity = velocity * sign
         let shares = ReactionDrag.Shares(panel: isExpanded ? panelShare.value : 0, presence: presence.value)
         let target = drag.model.release(shares, from: drag.start, travel: drag.travel, velocity: velocity)
+        // Brought back whole: a later close fades where it stands.
+        if shares.presence == 1 { slideStart = nil }
         if shares.panel > 0 {
             let speed = drag.model.shareVelocity(velocity, panel: true)
             if target.panel == 1 { growPanel(velocity: speed) } else { foldPanel(velocity: speed) }

@@ -282,6 +282,12 @@ struct ReactionPanelTests {
         #expect(grid.alpha == 1, "the rail's row is not whole near the rail")
         overlay.debugDrag(by: 0)
         #expect(grid.contentOffset.y == 400 && grid.alpha == 1 && picker.subviews.count == views)
+        // Grown back and folded again by the same finger: as the first time.
+        overlay.debugDrag(by: travel * 0.6)
+        #expect(picker.subviews.count == views + 1, "no still of what the viewer saw")
+        #expect(picker.isScrolled(to: .top), "it folds from where it was scrolled")
+        overlay.debugDrag(by: 0)
+        #expect(grid.contentOffset.y == 400 && grid.alpha == 1 && picker.subviews.count == views)
         overlay.debugEndDrag()
         overlay.debugTapArrow()
         overlay.debugSettle()

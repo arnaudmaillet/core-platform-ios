@@ -206,6 +206,36 @@ struct ReactionRailDragTests {
         #expect(stage.caption.alpha == 1)
     }
 
+    /// A drag that took the rail away and brought it back leaves nothing of its
+    /// slide: closed by a tap after it, the rail, or the library that same drag
+    /// went on to, leaves from where it stands.
+    @Test(arguments: Stage.Page.allCases, [false, true])
+    func afterADragAwayAndBackTheCloseSlidesNothing(_ page: Stage.Page, _ onToTheLibrary: Bool) throws {
+        let stage = Stage(page)
+        defer { stage.close() }
+        var now = CACurrentMediaTime()
+        stage.overlay.debugHoldClock { now }
+        stage.open()
+        let overlay = stage.overlay
+        let rest = overlay.rail.frame
+        overlay.debugDrag(by: -60 * page.opening)
+        #expect(!Self.same(overlay.rail.frame, rest), "guard: the rail follows the finger")
+        overlay.debugDrag(by: onToTheLibrary ? (overlay.growth?.travel ?? 0) * page.opening : 0)
+        overlay.debugEndDrag()
+        overlay.debugSettle()
+        #expect(overlay.isExpanded == onToTheLibrary && overlay.debugPresence == 1, "guard: at rest")
+        overlay.debugTapOutside()
+        var leaving = 0
+        for _ in 0..<60 where overlay.debugHost.superview != nil {
+            now += 1 / 120
+            overlay.debugTick()
+            guard overlay.debugPresence > 0, overlay.debugPresence < 1 else { continue }
+            leaving += 1
+            #expect(Self.same(overlay.rail.frame, rest), "it slid to \(overlay.rail.frame.minY - rest.minY)")
+        }
+        #expect(leaving > 2, "guard: seen on its way home")
+    }
+
     /// A flick finishes it from anywhere, and the next drag catches the way
     /// home without a jump.
     @Test func theNextDragCatchesTheWayHome() {
