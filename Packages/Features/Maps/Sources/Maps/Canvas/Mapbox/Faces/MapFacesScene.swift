@@ -143,6 +143,9 @@ final class MapFacesScene {
     // The top three (#2637, `MapFacesScene+TopThree`).
     /// The three most popular faces in view, by rank; empty until a pick.
     var topIDs: [String] = []
+    /// The post a glide is ending on, if any (#3213): it keeps its face among
+    /// the posts of its spot (`MapGlideSteering.chosen`).
+    var glideChoice: () -> String? = { nil }
     /// The catalogue the sheets come from (the store's).
     var previewCatalog: AnimatedIconCatalog?
     /// Each video face's sheet and phase, read from its pin.

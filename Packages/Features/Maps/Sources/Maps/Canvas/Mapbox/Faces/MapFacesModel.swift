@@ -99,6 +99,8 @@ struct MapFaceRecord {
     /// What it draws now: its springs' sample.
     var drawn: MapFaceMotion.Sample { current }
     var hasPicture: Bool { cell != MapFaceInstance.noCell }
+    /// Whether it shows as a face now: laid as one, its picture there.
+    var showsFace: Bool { tier?.isFace == true && hasPicture }
 }
 
 /// How many records a frame's steps walk (#3128): the faces' cost, counted

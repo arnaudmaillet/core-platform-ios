@@ -89,7 +89,7 @@ final class MapboxMarkerStore {
     var pictures = MapWholePictures()
     /// The markers, in the order they arrived.
     private(set) var order: [String] = []
-    private var entries: [String: Entry] = [:]
+    private(set) var entries: [String: Entry] = [:]
     private var idsByObject: [ObjectIdentifier: String] = [:]
     private var nextID = 0
     private var queue = MapMarkerRedrawQueue()
@@ -222,7 +222,7 @@ final class MapboxMarkerStore {
         return MapboxMarkerFeature.feature(id: entry.id, coordinate: coordinate, sortKey: sortKey)
     }
 
-    private static func sortKey(of entry: Entry) -> Double {
+    static func sortKey(of entry: Entry) -> Double {
         let pin = (entry.marker as? MapAnnotation)?.pin
         return MapboxMarkerFeature.sortKey(
             isLocked: entry.view.card.dress.isLocked, likes: Int(clamping: pin?.likeCount ?? 0),

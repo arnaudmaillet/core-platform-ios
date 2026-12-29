@@ -23,6 +23,8 @@ enum MapGlideSnap {
     /// A slow finger is aiming: the circle fades out on a glide this short,
     /// gone at its start, whole from its end.
     static let aiming: ClosedRange<CGFloat> = 16...41
+    /// The least a glide still has to run for the circle to be whole.
+    static var whole: CGFloat { aiming.upperBound }
     /// How far off the swipe's direction a post may stand, in degrees: on a
     /// brief swipe, on a long one.
     static let briefTurn = 40.0

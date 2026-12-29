@@ -785,6 +785,7 @@ final class MapsViewController: UIViewController {
         configureCountries()
         installMVPPeople()
         installPlaces()
+        installAheadPosts()
         installSeams()
         installFaceMenu()
         installSpaceInks()
@@ -866,7 +867,7 @@ final class MapsViewController: UIViewController {
     /// A post's cover: the map's pin, else the post the feed holds — a row's
     /// story is not always on the map (#2934). Nil for a text post.
     private func pictureURL(of postID: PostID) -> URL? {
-        if let pin = pins[postID] { return pin.isText ? nil : pin.thumbnailURL }
+        if let pin = pins[postID] ?? aheadPin(postID) { return pin.isText ? nil : pin.thumbnailURL }
         return mvp.heldGalleryPost?(postID)?.thumbnailURL
     }
 

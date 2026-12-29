@@ -49,6 +49,7 @@ struct MapFreeNavGlide {
     /// `point`.
     mutating func heardAtLift(_ id: String?, glide: CGVector, centre: CLLocationCoordinate2D, point: CGPoint) {
         lift = Lift(id: id, glide: glide, centre: centre, point: point)
+        awaitsSlowdown = false
     }
 
     /// A fling let go (#3065): nothing heard at the lift; the glide's travel

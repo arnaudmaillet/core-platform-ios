@@ -97,6 +97,9 @@ struct PlacementSnapshot: Sendable {
     /// The top three by rank (#2637, `PlacementTopThree`): placed first, each
     /// at its rank's top tier. Empty: none.
     let topIDs: [String]
+    /// The post a glide chose (#3213): placed before its neighbours, at its
+    /// plain size, whatever their scores become. Nil: none.
+    let keptID: String?
     /// The last layout, for the hysteresis. Nil places from scratch.
     let previous: PlacementLayout?
     let config: PlacementConfig
@@ -110,12 +113,13 @@ struct PlacementSnapshot: Sendable {
     init(
         index: PlacementIndex, region: MapRect, projection: PlacementProjection, topIDs: [String] = [],
         previous: PlacementLayout? = nil, config: PlacementConfig = .default, rings: PlacementRings? = nil,
-        freeArea: CGRect? = nil
+        freeArea: CGRect? = nil, keptID: String? = nil
     ) {
         self.index = index
         self.region = region
         self.projection = projection
         self.topIDs = topIDs
+        self.keptID = keptID
         self.previous = previous
         self.config = config
         self.rings = rings
@@ -126,7 +130,7 @@ struct PlacementSnapshot: Sendable {
     func with(topIDs: [String], previous: PlacementLayout?) -> PlacementSnapshot {
         PlacementSnapshot(
             index: index, region: region, projection: projection, topIDs: topIDs, previous: previous, config: config,
-            rings: rings, freeArea: freeArea
+            rings: rings, freeArea: freeArea, keptID: keptID
         )
     }
 
@@ -337,10 +341,11 @@ enum PlacementEngine {
         return groups
     }
 
-    /// The candidates standing in the region: the top three by rank, then
-    /// the rest by priority. A top face outside the region is not placed.
-    /// The focus the lens grows (#2863) keeps its place in the priority, so
-    /// the pass lays the same with it as without.
+    /// The candidates standing in the region: the top three by rank, then the
+    /// post a glide chose (#3213), then the rest by priority. A top face
+    /// outside the region is not placed. The focus the lens grows (#2863)
+    /// keeps its place in the priority, so the pass lays the same with it as
+    /// without.
     fileprivate static func placementOrder(_ snapshot: PlacementSnapshot) -> [Int] {
         var order = snapshot.index.slots(in: snapshot.region)
         var first: [Int] = []
@@ -348,6 +353,10 @@ enum PlacementEngine {
         for id in snapshot.topIDs.prefix(PlacementTier.tops.count) where id != lensed {
             guard let slot = snapshot.index.slot(of: id), !first.contains(slot),
                   let position = order.firstIndex(of: slot) else { continue }
+            order.remove(at: position)
+            first.append(slot)
+        }
+        if let slot = snapshot.keptID.flatMap(snapshot.index.slot(of:)), let position = order.firstIndex(of: slot) {
             order.remove(at: position)
             first.append(slot)
         }

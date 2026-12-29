@@ -41,6 +41,11 @@ public struct MapRecentWindow: Equatable, Sendable {
 
     /// When the visit opened: the window's edge is measured from it.
     public let openedAt: Date
+    /// Whether a quiet view asks further back. Off: the window alone, once.
+    var widens = true
+    /// Every period asked for at once, not one after the other: a glide's
+    /// question has no time for three answers in a row (#3213).
+    var asksTogether = false
 
     public init(openedAt: Date) {
         self.openedAt = openedAt
@@ -59,13 +64,32 @@ public struct MapRecentWindow: Equatable, Sendable {
     /// A view's answer: `fetch` asked for the posts since the window's edge,
     /// then, while it holds fewer than `floor`, since each widening's, till
     /// one does or the last; that answer, its `period` said.
-    func answer(_ fetch: @Sendable (Date) async throws -> TileResult) async throws -> TileResult {
+    func answer(_ fetch: @escaping @Sendable (Date) async throws -> TileResult) async throws -> TileResult {
+        if widens, asksTogether { return try await together(fetch) }
         var step = 0
         while true {
             var result = try await fetch(since(step: step))
             result.period = Self.periods[step]
-            if result.pins.count >= Self.floor || step == Self.periods.count - 1 { return result }
+            if !widens || result.pins.count >= Self.floor || step == Self.periods.count - 1 { return result }
             step += 1
         }
+    }
+
+    /// The same answer, every period asked for at once.
+    private func together(_ fetch: @escaping @Sendable (Date) async throws -> TileResult) async throws -> TileResult {
+        let steps = Self.periods.indices
+        let answers = try await withThrowingTaskGroup(of: (Int, TileResult).self) { group in
+            for step in steps {
+                let since = self.since(step: step)
+                group.addTask { (step, try await fetch(since)) }
+            }
+            var answers: [Int: TileResult] = [:]
+            for try await (step, result) in group { answers[step] = result }
+            return answers
+        }
+        let step = steps.first { (answers[$0]?.pins.count ?? 0) >= Self.floor } ?? steps.upperBound - 1
+        var result = answers[step] ?? TileResult(pins: [], tileCount: 0)
+        result.period = Self.periods[step]
+        return result
     }
 }

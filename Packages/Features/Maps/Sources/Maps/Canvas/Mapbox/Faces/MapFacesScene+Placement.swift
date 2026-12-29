@@ -61,8 +61,8 @@ extension MapFacesScene {
         )
         // The top three lead (#2645).
         let decision = PlacementSchedule.decide(
-            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: placedTops, config: model.placement,
-            clearsChrome: !keepOut.isEmpty
+            last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: placedTops, keptID: glideChoice(),
+            config: model.placement, clearsChrome: !keepOut.isEmpty
         )
         // The app moves the camera (#2863): no pass mid-animation, the
         // focus through the lens, the hold lifted at rest when its layout no
@@ -96,7 +96,9 @@ extension MapFacesScene {
     private func run(_ frame: MapFacesFrame, camera: PlacementCamera) {
         let region = camera.isGlobe
             ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
-        lastRun = PlacementRun(camera: camera, region: region, dataVersion: indexVersion, topIDs: placedTops)
+        lastRun = PlacementRun(
+            camera: camera, region: region, dataVersion: indexVersion, topIDs: placedTops, keptID: glideChoice()
+        )
         layoutBearing = frame.bearing
         let snapshot = placementSnapshot(frame, camera: camera, region: region)
         isPlacing = true
@@ -124,13 +126,15 @@ extension MapFacesScene {
     }
 
     /// Whether every face that could touch a circle of `radius` points round
-    /// `stop`, now at `point` on the screen, is laid out (#3213).
-    func areLaid(within radius: Double, of stop: MapPoint, at point: CGPoint) -> Bool {
-        guard !isPlacing, let run = lastRun, let frame = lastFrame else { return false }
+    /// `stop`, now at `point` on the screen, is laid out (#3213); `pastEdges`:
+    /// its posts are known wherever it stands.
+    func areLaid(within radius: Double, of stop: MapPoint, at point: CGPoint, pastEdges: Bool) -> Bool {
+        guard !isPlacing, !isIndexing, let run = lastRun, let frame = lastFrame else { return false }
         let size = CGSize(width: frame.width, height: frame.height)
         return run.knows(
             run.camera.isTilted ? point : run.screenPoint(stop, size: size),
-            within: radius + model.placement.largeDiameter / 2, size: size, keepOut: keepOut
+            within: radius + model.placement.largeDiameter / 2, size: size, keepOut: keepOut,
+            pastEdges: pastEdges
         )
     }
 
@@ -178,7 +182,7 @@ extension MapFacesScene {
             // longer a size, #2982), and the passes chain from the resting
             // layout, without it.
             topIDs: placedTops, previous: next == nil ? restingLayout ?? lastLayout : nil, config: model.placement,
-            rings: next == nil ? placementRings(frame) : rings, freeArea: freeArea
+            rings: next == nil ? placementRings(frame) : rings, freeArea: freeArea, keptID: glideChoice()
         )
     }
 

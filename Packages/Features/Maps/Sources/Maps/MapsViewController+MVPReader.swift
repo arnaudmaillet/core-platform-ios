@@ -74,17 +74,18 @@ extension MapsViewController {
     /// rest (`readerOnward`).
     func readerPostIDs(opening ids: [PostID]) -> [PostID] {
         mvp.reader = nil
-        guard let first = ids.first, let opened = pins[first] else { return ids }
+        guard let first = ids.first, let opened = pins[first] ?? aheadPin(first) else { return ids }
         // Less what the viewer corrected away (#2928).
         let around = correctedPins(Array(pins.values)).filter(isInUnlockedCountry)
         let minor = mvp.isMinor()
+        let hidden = ids.dropFirst().compactMap { pins[$0] ?? aheadPin($0) }
         var trail = MapReaderTrail(
-            opened: readerCandidate(opened), hidden: ids.dropFirst().compactMap { pins[$0] }.map(readerCandidate),
+            opened: readerCandidate(opened), hidden: hidden.map(readerCandidate),
             around: around.map(readerCandidate), start: MapReaderTrail.area(around: canvas.visibleRect),
             limits: minor ? .minor : .adult
         )
         let page = trail.served.map(\.id) + trail.next(count: Self.readerFirstPage)
-        mvp.reader = MapReaderSession(trail: trail, isMinor: minor, pins: pins)
+        mvp.reader = MapReaderSession(trail: trail, isMinor: minor, pins: pins.merging([first: opened]) { $1 })
         return page
     }
 

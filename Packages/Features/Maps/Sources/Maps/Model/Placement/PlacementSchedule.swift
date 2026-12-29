@@ -37,6 +37,8 @@ enum PlacementTrigger: Sendable, Equatable {
     case dataChanged
     /// The top three changed (#2637): another face, or another rank.
     case topThreeChanged
+    /// A glide chose the post it ends on (#3213), or let it go.
+    case glideChoiceChanged
     /// The zoom crossed a band (`PlacementConfig.zoomBandStep`).
     case zoomBandCrossed
     /// The map switched between the globe and the flat map.
@@ -84,15 +86,27 @@ struct PlacementRun: Sendable, Equatable {
     var dataVersion: Int
     /// The top three it boosted, by rank (#2637).
     var topIDs: [String] = []
+    /// The post a glide chose, placed before its neighbours (#3213).
+    var keptID: String?
 
     /// Whether the posts had their faces within `reach` points of `point` on
     /// the screen, `size` large, this pass ran on (#3213).
     /// ⚠️ THE SCREEN, NOT THE REGION: the posts are asked for a screen at a
     /// time, so the overscan holds only what an earlier one left; and none has
-    /// a face under the chrome (`keepOut`, #2921).
-    func knows(_ point: CGPoint, within reach: CGFloat, size: CGSize, keepOut: [CGRect]) -> Bool {
+    /// a face under the chrome (`keepOut`, #2921). `pastEdges`: the posts are
+    /// known there too, and the pass laid them as far as its region goes.
+    func knows(
+        _ point: CGPoint, within reach: CGFloat, size: CGSize, keepOut: [CGRect], pastEdges: Bool = false
+    ) -> Bool {
         let area = CGRect(x: point.x - reach, y: point.y - reach, width: 2 * reach, height: 2 * reach)
-        return CGRect(origin: .zero, size: size).contains(area) && !keepOut.contains { $0.intersects(area) }
+        var laid = CGRect(origin: .zero, size: size)
+        // A tilted camera's region is no rectangle on the screen.
+        if pastEdges, !camera.isTilted {
+            let low = screenPoint(MapPoint(x: region.minX, y: region.minY), size: size)
+            let high = screenPoint(MapPoint(x: region.maxX, y: region.maxY), size: size)
+            laid = CGRect(x: low.x, y: low.y, width: high.x - low.x, height: high.y - low.y)
+        }
+        return laid.contains(area) && !keepOut.contains { $0.intersects(area) }
     }
 
     /// Where `point` stood on that screen; a flat map's.
@@ -120,12 +134,12 @@ enum PlacementSchedule {
     /// the screen's chrome, which a pan moves them under — a camera at rest
     /// anywhere but where the last pass ran runs one more pass there.
     static func decide(
-        last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, topIDs: [String] = [],
+        last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, topIDs: [String] = [], keptID: String? = nil,
         config: PlacementConfig = .default, clearsChrome: Bool = false
     ) -> PlacementDecision {
         guard let last else { return .run(.firstPass) }
         if dataVersion != last.dataVersion { return .run(.dataChanged) }
-        if topIDs != last.topIDs { return .run(.topThreeChanged) }
+        if let choice = choiceChanged(since: last, topIDs: topIDs, keptID: keptID) { return .run(choice) }
         if camera.isGlobe != last.camera.isGlobe || camera.isTilted != last.camera.isTilted {
             return .run(.projectionChanged)
         }
@@ -145,6 +159,14 @@ enum PlacementSchedule {
         if !camera.isMoving, last.camera.isMoving, camera.zoom != last.camera.zoom { return .run(.atRest) }
         if clearsChrome, !camera.isMoving, camera.visible != last.camera.visible { return .run(.atRest) }
         return .reuse
+    }
+
+    /// Which choice changed: the top three, or the post a glide ends on.
+    private static func choiceChanged(
+        since last: PlacementRun, topIDs: [String], keptID: String?
+    ) -> PlacementTrigger? {
+        if topIDs != last.topIDs { return .topThreeChanged }
+        return keptID == last.keptID ? nil : .glideChoiceChanged
     }
 
     private static func encloses(_ outer: MapRect, _ inner: MapRect) -> Bool {

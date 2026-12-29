@@ -118,6 +118,7 @@ extension MapboxCanvas {
         installDoubleTapZoom()
         mapView.gestures.options.panDecelerationFactor = MapFreeNav.glideDeceleration
         glideSteering.host = self
+        faces.glideChoice = { [weak self] in self?.glideSteering.chosen }
         refreshFreeNavReticle()
         // The reticle's ring has become the heard face's halo (#3073): one
         // light tap — never under a finger (a long press hearing its face).
@@ -208,9 +209,9 @@ extension MapboxCanvas {
         let point = map.point(for: centre)
         // The heard face drifts toward the free map's centre as it will be.
         faces.freeArea = topThreeViewport.offsetBy(dx: -glide.dx, dy: -glide.dy)
-        // Not decided yet (#3213): nothing heard till it slows, as a fling —
+        // Not decided yet (#3213): nothing heard till it is, as a fling —
         // never one post, then a glide onto another.
-        guard !MapFreeNavGlide.isFling(velocity), !glideSteering.awaitsSlowdown else {
+        guard !MapFreeNavGlide.isFling(velocity), !glideSteering.isUndecided else {
             freeNavGlide.flung(glide: glide, centre: centre, point: point)
             MapFreeNavLog.flung(velocity: velocity, glide: glide)
             return
@@ -220,17 +221,20 @@ extension MapboxCanvas {
         MapFreeNavLog.liftProjected(id, glide: glide)
     }
 
+    /// The glide its lift could not decide (#3213), if it can be now: onto its
+    /// post on the next turn, out of the camera's own event.
+    private func decideLate() {
+        guard let late = glideSteering.lateDecision(at: CACurrentMediaTime()) else { return }
+        steer(along: late, hears: late.arc.speed < MapFreeNav.flingRehearSpeed)
+        glideSteering.runNext(late) { [weak self] in self?.freeNavGlide.isGliding == true && self?.movers == 1 }
+    }
+
     /// A fling's glide slowed under `MapFreeNav.flingRehearSpeed` (#3065):
     /// the post in the viewfinder where it will stop is heard now, from the
     /// travel it still has to run.
     private func hearAsTheFlingSlows() {
         guard let lift = freeNavGlide.lift else { return }
         let steered = glideSteering.running
-        if steered == nil, let late = glideSteering.slowed(at: CACurrentMediaTime()) {
-            steer(along: late, hears: true)
-            glideSteering.runNext(late) { [weak self] in self?.freeNavGlide.isGliding == true && self?.movers == 1 }
-            return
-        }
         let remaining = remainingGlide(lift)
         faces.freeArea = topThreeViewport.offsetBy(dx: -remaining.dx, dy: -remaining.dy)
         // A fling already curved onto its post hears that one.
@@ -273,7 +277,8 @@ extension MapboxCanvas {
             return hypot(was.x - now.x, was.y - now.y)
         }
         let still = freeNavGlide.looksStill(centre: state.center, moved: moved, at: CACurrentMediaTime())
-        if freeNavGlide.slowedForHearing() { hearAsTheFlingSlows() }
+        if glideSteering.isUndecided { decideLate() }
+        if !glideSteering.isUndecided, freeNavGlide.slowedForHearing() { hearAsTheFlingSlows() }
         guard still, !freeNavGlide.stillNoted else { return }
         freeNavGlide.stillNoted = true
         MapFreeNavLog.still(String(format: "under %.0f pt/s", MapFreeNav.stillSpeed))

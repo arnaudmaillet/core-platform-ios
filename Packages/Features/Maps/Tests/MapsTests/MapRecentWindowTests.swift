@@ -73,6 +73,35 @@ struct MapRecentWindowTests {
         #expect(result.period == 168 * Self.hour && result.pins.count == 2)
     }
 
+    /// A glide's questions (#3213): the window alone, once; or every period
+    /// at once, the answer the one asking in turn would have given.
+    @Test(arguments: [(first: 12, period: 48.0), (first: 3, period: 72), (first: 0, period: 168)])
+    func aGlidesQuestionsAreOneOrAllAtOnce(quiet: (first: Int, period: Double)) async throws {
+        var once = MapRecentWindow(openedAt: Self.opened)
+        once.widens = false
+        let asked = Asked()
+        let alone = try await once.answer { since in
+            asked.append(since)
+            return TileResult(pins: Self.pins(quiet.first), tileCount: 1)
+        }
+        #expect(asked.dates.count == 1 && alone.pins.count == quiet.first && alone.period == MapRecentWindow.length)
+
+        var together = MapRecentWindow(openedAt: Self.opened)
+        let answers: @Sendable (Date) -> TileResult = { since in
+            let age = Self.opened.timeIntervalSince(since) / Self.hour
+            return TileResult(pins: Self.pins(age >= quiet.period ? 11 : quiet.first), tileCount: 1)
+        }
+        let inTurn = try await together.answer { answers($0) }
+        together.asksTogether = true
+        let all = Asked()
+        let result = try await together.answer { since in
+            all.append(since)
+            return answers(since)
+        }
+        #expect(Set(all.dates).count == 3)
+        #expect(result == inTurn && result.period == quiet.period * Self.hour, "\(result.period ?? 0)")
+    }
+
     // MARK: - The view model
 
     /// The view model asks with the visit's window; the same visit keeps it
