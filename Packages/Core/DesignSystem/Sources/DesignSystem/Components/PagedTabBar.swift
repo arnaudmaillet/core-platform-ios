@@ -878,6 +878,7 @@ public final class PagedTabBar: UIControl {
     private let row = SegmentRow()
     private(set) var segments: [PagedTabBarSegment] = []
     private var progress: CGFloat = 0
+    private var placedProgress: CGFloat = 0  // The one the pill was last placed for.
     private var laidOutSize: CGSize = .zero
     /// The grab. A zero-duration long press, not a pan — see `handlePillGrab`.
     private let pillGrab: UILongPressGestureRecognizer = {
@@ -1341,10 +1342,7 @@ public final class PagedTabBar: UIControl {
     private var appliedDiskFloor: CGFloat = 0
 
     /// Re-derives the lens, for the paths that change geometry outside a layout
-    /// pass (a badge arriving, a transition restoring the bar).
-    ///
-    /// This is a HINT, not the guarantee. The guarantee is `row.onLayout` —
-    /// see `SegmentRow`.
+    /// pass (a badge arriving). A hint: `row.onLayout` is the guarantee.
     private func resolveSegmentsThenApplyProgress() {
         content.layoutIfNeeded()
         applyProgress()
@@ -2292,7 +2290,9 @@ public final class PagedTabBar: UIControl {
         lens.layer.cornerRadius = lens.bounds.height / 2
         lens.layer.cornerCurve = .continuous
         if strengthsChanged { pillLens.titlesChanged() }
-        pillLens.modelMoved()
+        // The same progress: a layout moved the pill, not the pages (#3225).
+        pillLens.modelMoved(travels: progress != placedProgress)
+        placedProgress = progress
         keepLensVisible()
     }
 
@@ -2425,14 +2425,14 @@ public final class PagedTabBar: UIControl {
     /// Takes the platter's real reach once there is one to measure — see
     /// `SelectorHosting.measuredPlatterOverhang(around:)`. Guarded on change,
     /// or this would re-state its constraints every pass and never settle.
-    private func measurePlatterIfHosted() {
+    private func measurePlatterIfHosted(lastAsk: Bool = false) {
         let measured = hosting == .platter ? SelectorHosting.measuredPlatterOverhang(around: self) : nil
         if hosting == .platter, window != nil {
-            remeasure.arm { [weak self] in self?.measurePlatterIfHosted() }
+            remeasure.arm { [weak self] in self?.measurePlatterIfHosted(lastAsk: $0) }
         } else {
             remeasure.reset()
         }
-        guard hosting.takes(measured, over: platterOverhang, around: self) else { return }
+        guard hosting.takes(measured, over: platterOverhang, around: self, lastAsk: lastAsk) else { return }
         platterOverhang = measured
         // A new ring is geometry, not a travel: the pill lands on it (#2601:
         // re-read through the bar's morph, the pill flexed off its title).

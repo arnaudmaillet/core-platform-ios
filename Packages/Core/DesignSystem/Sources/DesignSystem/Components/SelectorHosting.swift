@@ -109,11 +109,13 @@ extension SelectorHosting {
     /// 2026-12-03): back from a conversation the inbox's selector grows into
     /// place, and its platter read 2.3pt short while it did; the titles were
     /// laid out on that ring, then jumped 2.7pt when the true one was read at
-    /// rest. A measured ring is kept until the view is drawn at its own size.
+    /// rest. A measured ring is kept until the view is drawn at its own size,
+    /// within a tenth of a point: at half a point, the ring was still 0.7 pt
+    /// short (#3225).
     static func isDrawnScaled(_ view: UIView) -> Bool {
         guard view.window != nil else { return false }
         let drawn = view.convert(view.bounds, to: nil)
-        return abs(drawn.width - view.bounds.width) > 0.5 || abs(drawn.height - view.bounds.height) > 0.5
+        return abs(drawn.width - view.bounds.width) > 0.1 || abs(drawn.height - view.bounds.height) > 0.1
     }
 
     /// Whether the stack `view` lives in is pushing, popping or presenting.
@@ -130,9 +132,15 @@ extension SelectorHosting {
 
     /// Whether a bar takes `measured` as its ring in place of `current`: a
     /// new reading, and not one read while `view` grows into place or its
-    /// stack moves. Off a platter the ring goes at once, and
-    /// the first reading is taken whatever, so a bar never keeps the stated
-    /// number for want of a still moment.
+    /// stack moves. Off a platter the ring goes at once.
+    ///
+    /// ⚠️ **THE FIRST READING WAITS FOR THE STRIP'S OWN SIZE TOO** (#3225):
+    /// taken whatever, the profile's bar kept 3.4 × 3.9 pt read in the middle
+    /// of its morph, and corrected it once everything else stood still. Until
+    /// then the bar has the stated number. A stack that moves is no reason to
+    /// wait: a pushed toolbar's ring is right from its first layout. The last
+    /// of the re-asks (`lastAsk`) takes what it finds, so a bar in a view that
+    /// is always drawn scaled does not keep the stated number for good.
     ///
     /// ⚠️ **NOT EVEN A MISSING READING**: mid-flight the glass is off-centre,
     /// the measurement finds no platter (nil), and the bar fell back to the
@@ -143,9 +151,10 @@ extension SelectorHosting {
     /// conversation pushed over the inbox) reads no platter, and dropping its
     /// ring there made the reading on the way back a "first" one, taken
     /// mid-flight. Off screen, the ring it had stands.
-    func takes(_ measured: CGSize?, over current: CGSize?, around view: UIView) -> Bool {
+    func takes(_ measured: CGSize?, over current: CGSize?, around view: UIView, lastAsk: Bool = false) -> Bool {
         guard measured != current else { return false }
-        guard self == .platter, current != nil else { return true }
+        guard self == .platter else { return true }
+        guard current != nil else { return lastAsk || !Self.isDrawnScaled(view) }
         guard view.window != nil else { return false }
         return !(Self.isDrawnScaled(view) || Self.isInTransition(view))
     }
@@ -166,15 +175,17 @@ final class PlatterRemeasureSchedule {
     private var armed = false
     private var tasks: [Task<Void, Never>] = []
 
-    /// Arms the series once; later calls are no-ops until `reset`.
-    func arm(_ remeasure: @escaping @MainActor () -> Void) {
+    /// Arms the series once; later calls are no-ops until `reset`. `remeasure`
+    /// is told whether it is the last time it is asked.
+    func arm(_ remeasure: @escaping @MainActor (_ lastAsk: Bool) -> Void) {
         guard !armed else { return }
         armed = true
-        for delay in [0.35, 0.75, 1.5] {
+        let delays = [0.35, 0.75, 1.5]
+        for delay in delays {
             tasks.append(Task { @MainActor in
                 try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled else { return }
-                remeasure()
+                remeasure(delay == delays.last)
             })
         }
     }

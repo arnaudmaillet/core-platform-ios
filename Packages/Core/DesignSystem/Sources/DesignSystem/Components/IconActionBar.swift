@@ -180,7 +180,7 @@ public final class IconActionBar: UIView {
     private func measurePlatterIfHosted() {
         let measured = hosting == .platter ? SelectorHosting.measuredPlatterOverhang(around: self) : nil
         if hosting == .platter, window != nil {
-            remeasure.arm { [weak self] in self?.measurePlatterIfHosted() }
+            remeasure.arm { [weak self] _ in self?.measurePlatterIfHosted() }
         } else {
             remeasure.reset()
         }

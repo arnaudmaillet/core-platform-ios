@@ -53,6 +53,58 @@ struct PagedTabBarPillMotionTests {
         #expect(!bar.debugPillIsMoving)
     }
 
+    /// The owner's recording (#3225): while the strip morphed into the
+    /// profile's bar, layouts moved its tabs on every frame. The lens read
+    /// them as speed: the pill was pressed to 28 pt and pulled off its title,
+    /// then put right in one frame.
+    @Test func aLayoutThatMovesTheTabsNeverFlexesThePill() {
+        var model = CGRect(x: 4, y: 4, width: 126, height: 36)
+        let lens = SelectorLiquidLens(tint: .gray) { model }
+        lens.mayAnimate = { true }
+        lens.debugClock = 0
+        lens.modelMoved()
+        func isOn(_ model: CGRect, _ lens: SelectorLiquidLens) -> Bool {
+            let drawn = lens.lensFrame
+            return abs(drawn.midX - model.midX) < 0.05 && abs(drawn.midY - model.midY) < 0.05
+                && abs(drawn.width - model.width) < 0.05 && abs(drawn.height - model.height) < 0.05
+        }
+        for frame in 1...36 {
+            // Faster and faster, as a bar's spring leaves.
+            model.size.width = 126 + CGFloat(frame * frame) / 40
+            model.origin.x = 4 + CGFloat(frame * frame) / 60
+            lens.modelMoved(travels: false)
+            #expect(isOn(model, lens), "frame \(frame): drawn at \(lens.lensFrame), not \(model)")
+            lens.advance(by: 1 / 120)
+            #expect(isOn(model, lens), "frame \(frame), a tick later: \(lens.lensFrame), not \(model)")
+        }
+        // The next swipe flexes it from the size it has.
+        for _ in 0..<4 {
+            model.origin.x += 3
+            lens.modelMoved()
+            lens.advance(by: 1 / 120)
+            #expect(abs(lens.lensFrame.width - model.width) < model.width * 0.2, "\(lens.lensFrame) of \(model)")
+        }
+    }
+
+    /// A layout in the middle of a swipe carries the pill and leaves the
+    /// swipe's own flex alone.
+    @Test func aLayoutInTheMiddleOfASwipeKeepsTheFlex() {
+        let bar = bar()
+        bar.debugLetPillMove(true)
+        bar.setProgress(0.1)
+        bar.debugAdvancePill(frames: 2)
+        bar.setProgress(0.3)
+        bar.debugAdvancePill(frames: 4)
+        let flex = drawn(bar).width - bar.debugPillInViewport.width
+        let drift = drawn(bar).midX - bar.debugPillInViewport.midX
+        bar.setBadge(100, at: 0)
+        bar.layoutIfNeeded()
+        bar.debugEndPillLayout()
+        #expect(abs(flex) > 0.5)
+        #expect(abs(drawn(bar).width - bar.debugPillInViewport.width - flex) < 0.5, "the flex went with the layout")
+        #expect(abs(drawn(bar).midX - bar.debugPillInViewport.midX - drift) < 0.5, "the layout pulled the pill")
+    }
+
     @Test func aMoveThatIsNotATravelSnaps() {
         let bar = bar()
         bar.debugLetPillMove(true)
