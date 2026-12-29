@@ -32,20 +32,6 @@ extension MapboxCanvas: MapGlideSteeringHost {
         faces.areLaid(within: Double(radius), of: stop, at: glidePoint(for: stop.coordinate))
     }
 
-    /// Where `coordinate` stands on the screen, or past its edges.
-    /// ⚠️ `point(for:)` SAYS (-1, -1) PAST AN EDGE, where a long glide starts
-    /// or ends: the last frame's matrices say it then.
-    func glidePoint(for coordinate: CLLocationCoordinate2D) -> CGPoint {
-        let point = map.point(for: coordinate)
-        guard point.x < 0 || point.y < 0, let frame = faces.lastFrame else { return point }
-        return frame.project(MapFaceAnchor(coordinate)).point
-    }
-
-    /// What `lift`'s glide has left to run.
-    func remainingGlide(_ lift: MapFreeNavGlide.Lift) -> CGVector {
-        lift.remaining(centreNow: glidePoint(for: lift.centre))
-    }
-
     /// Ours first, Mapbox's inertia cancelled inside it: the map never comes
     /// to a rest between the two.
     func glideWillSteer() {
