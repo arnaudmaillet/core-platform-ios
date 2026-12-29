@@ -21,15 +21,15 @@ protocol SnapReactionRailHost: UIViewController {
 
 /// The post pages' reaction rail (#3077, epic #3075): a long press on ♥ — the
 /// media page's author line (`SnapAuthorLineActions`), the text page's card
-/// chip — raises Telegram's rail over the page (`ReactionRailOverlay`,
+/// chip — raises Telegram's rail over the ♥'s row (`ReactionRailOverlay`,
 /// EmoteKit): the post's emotes with a count under each
 /// (`PostReactionSource`).
 ///
-/// - **The post lifts** (#3086): its media — or its card, on a text page —
-///   flies into a preview centred over the rail, a copy kept in step with the
-///   page under the blur (`SnapReactionPreview`); the rail under it is the
-///   screen's width, one row that scrolls sideways: ❤️, every emote counted
-///   at least once, then the fillers.
+/// - **The post stays as it is** (#3215): nothing of it moves, blurs or dims,
+///   and its clip plays on; only a caption the rail covers fades
+///   (`ReactionRailOverlay.Source.yielding`). The rail is the screen's width,
+///   one row that scrolls sideways: ❤️, every emote counted at least once,
+///   then the fillers.
 /// - **A tap reacts**: the count one more with the pop and a tick, then the
 ///   rail closes; the reaction goes the page's way (the emote posted as a
 ///   comment), behind the member gate.
@@ -42,8 +42,8 @@ protocol SnapReactionRailHost: UIViewController {
 ///   rail closes, as after any reaction.
 /// - **The page holds still** while it is up: the overlay covers the window,
 ///   and the pager is held (`SnapPagerScrollLock`).
-/// - **The full panel** (#3078): the chevron, or a pull down — the hold's
-///   finger carrying on, or a new touch — grows the rail into the emote
+/// - **The full panel** (#3078): the arrow, or a drag the way it points — the
+///   hold's finger carrying on, or a new touch — grows the rail into the emote
 ///   keyboard's panel, the post's reactions with their counts as its first
 ///   section (`PostReactionSource`, a row of the panel: the rail's slots, ❤️
 ///   among them, then the next); a tap there reacts the same way, once, and
@@ -69,8 +69,6 @@ final class SnapReactionRail {
     private var overlay: ReactionRailOverlay?
     /// The post the rail is up for.
     private(set) var postID: PostID?
-    /// The copy lifted for it (#3086), given back at the close.
-    private(set) var preview: SnapReactionPreview?
     /// The pressed ♥'s own tap, the page's like.
     private var liking: (() -> Void)?
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
@@ -112,24 +110,16 @@ final class SnapReactionRail {
         prefetch.warm(items.map(\.emote.insertionText), pixelSide: ReactionRailView.artPixelSide)
     }
 
-    /// The rail for `post` under `preview`, the page's post lifted (#3086),
-    /// raised by `pressed`, the long-pressed ♥ — its look, its finger — whose
-    /// own tap is `liking`.
-    func open(
-        for post: PostID, from pressed: UIView, finger: UIGestureRecognizer? = nil,
-        preview: SnapReactionPreview? = nil, liking: @escaping () -> Void
-    ) {
-        guard !isOpen, let window = pressed.window ?? host.view.window else { return }
+    /// The rail for `post` on `source`, the long-pressed ♥ — its look, its
+    /// finger, its row — whose own tap is `liking`.
+    func open(for post: PostID, from source: ReactionRailOverlay.Source, liking: @escaping () -> Void) {
+        guard !isOpen, let window = source.view.window ?? host.view.window else { return }
         let overlay = self.overlay ?? makeOverlay()
         self.overlay = overlay
-        // A copy still flying home from a close cut short goes now.
-        self.preview?.release()
-        self.preview = preview
         postID = post
         self.liking = liking
         overlay.reducesMotion = reducesMotion
         host.pagerScrollLock.hold(.reactionRail)
-        let source = ReactionRailOverlay.Source(view: pressed, finger: finger, preview: preview?.content)
         overlay.present(items(for: post, columns: columns(in: window)), from: source, in: window)
         #if DEBUG
         debugOpenings.append(post)
@@ -167,8 +157,6 @@ final class SnapReactionRail {
         guard isOpen, post == postID else { return }
         let state = host.likeState(for: post)
         overlay?.setLike(count: state.count, isMine: state.liked)
-        // The text page's card drew its like again: so does its copy.
-        preview?.refresh()
     }
 
     private func makeOverlay() -> ReactionRailOverlay {
@@ -180,8 +168,6 @@ final class SnapReactionRail {
             guard let self else { return }
             postID = nil
             liking = nil
-            preview?.release()
-            preview = nil
             host.pagerScrollLock.release(.reactionRail)
         }
         return overlay
@@ -189,8 +175,8 @@ final class SnapReactionRail {
 
     /// A tap on the rail: the reaction, the page's way — a guest meets the
     /// gate, as on the composer's rail. On ❤️, the page's like: the pressed
-    /// ♥'s own tap (its gate, its path, its feedback), then ❤️ and the ♥'s
-    /// still read the page's like again. One per viewer (#3084): the emote
+    /// ♥'s own tap (its gate, its path, its feedback), then ❤️ reads the
+    /// page's like again. One per viewer (#3084): the emote
     /// given or taken back, and no comment posted.
     private func reacted(with item: ReactionRailItem) {
         guard let post = postID else { return }

@@ -26,7 +26,7 @@ import Foundation
 ///   damping.
 ///
 /// THE WAYS IN STAY, and read their numbers here: a sheet (`SheetPace`,
-/// `adoptSheet()`), the hero (`HeroTiming`), the reaction preview
+/// `adoptSheet()`), the hero (`HeroTiming`), the reaction rail
 /// (`ReactionPace`), what appears and goes (`AppearMotion`).
 ///
 /// ⚠️ NEVER UIKIT'S OWN ANIMATIONS: bars, keyboard, menus, push. None of them

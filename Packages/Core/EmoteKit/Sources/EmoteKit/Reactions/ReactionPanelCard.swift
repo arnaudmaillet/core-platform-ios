@@ -1,24 +1,22 @@
 import UIKit
 
 /// The card the reaction rail grows into (#3078): the rail's own platter —
-/// its fill, its corners, its shadow — holding the emote keyboard's panel
+/// its fill, its shadow — holding the emote keyboard's panel
 /// (`EmotePickerView`, embedded), whose first row is the rail's emotes.
 ///
-/// While it grows, the panel keeps its final size and the card's edges
-/// reveal it (`pickerOffset`): the first row stays on the rail's emotes as
-/// the top edge rises over the section title, and the bottom edge falls
-/// over the rows (`ReactionPanelGrowth`); its shadow follows the frame each
-/// frame (`layoutSubviews`), as the swipe down runs it backward (#3088).
+/// The panel keeps its final size and the card's edges reveal it as it grows
+/// (`pose`), a function of the share alone, both ways. No emote is animated on
+/// its own: the first row is already drawn, the rows under it are uncovered.
 @MainActor
 final class ReactionPanelCard: UIView {
     let picker: EmotePickerView
     private let platter = UIView()
-    /// The rail's corner radius, kept as it grows.
-    var cornerRadius: CGFloat = ReactionRailLayout.height / 2 { didSet { setNeedsLayout() } }
-    /// The panel's size: the card's final one, fixed while the card grows.
-    var pickerSize: CGSize = .zero { didSet { setNeedsLayout() } }
-    /// Where the panel stands in the card: zero once grown.
-    var pickerOffset: CGPoint = .zero { didSet { setNeedsLayout() } }
+    private var cornerRadius: CGFloat = 0
+    /// The library is folding by itself, no finger on it: the bar goes first.
+    var isFolding = false
+    /// The grid as it was scrolled when the card began to fold, over the grid
+    /// put back at its top.
+    private var scrolledGrid: (still: UIView, offset: CGPoint)?
 
     init(picker: EmotePickerView) {
         self.picker = picker
@@ -42,21 +40,69 @@ final class ReactionPanelCard: UIView {
         super.layoutSubviews()
         platter.frame = bounds
         platter.layer.cornerRadius = cornerRadius
-        picker.frame = CGRect(origin: pickerOffset, size: pickerSize)
         layer.shadowPath = ReactionRailShape.rounded(bounds, radius: cornerRadius)
     }
 
-    /// A still of `view` (the rail's chevron) at `frame` in the panel's
-    /// space, fading and shrinking away as Telegram's does.
-    func fadeOut(_ ghost: UIView, at frame: CGRect, duration: TimeInterval) {
-        ghost.frame = frame
-        ghost.isUserInteractionEnabled = false
-        picker.addSubview(ghost)
-        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut]) {
-            ghost.alpha = 0
-            ghost.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
-        } completion: { _ in
-            ghost.removeFromSuperview()
-        }
+    /// The card, `share` of the way through `growth`, moved `slid` points
+    /// down.
+    func pose(_ growth: ReactionPanelGrowth, share: CGFloat, slid: CGFloat = 0) {
+        let card = growth.card(share)
+        let top = growth.panelTop(share) - card.minY
+        cornerRadius = growth.cornerRadius(share)
+        frame = card.offsetBy(dx: 0, dy: slid)
+        picker.frame = CGRect(x: 0, y: top, width: growth.panel.width, height: growth.panel.height)
+        picker.setTitleAlpha(growth.titleAlpha(share))
+        picker.rideBar(by: card.height - (top + growth.panel.height))
+        picker.showBar(ReactionPanelGrowth.showsBar(share, shown: picker.showsBar, folding: isFolding))
+        picker.sectionBarGlass.isHidden = share < ReactionPanelGrowth.barGone
+        fadeScrolledGrid(share)
+        setNeedsLayout()
+        layoutIfNeeded()
     }
+
+    // MARK: - Folding from a scrolled grid
+
+    /// The card starts to fold: a scrolled grid goes back to its top, whose
+    /// first row is the rail's, under a still of what the viewer saw, which
+    /// fades as the card folds.
+    func beginFold(rowScroll: CGFloat) {
+        guard scrolledGrid == nil else { return }
+        let grid = picker.collectionView
+        picker.stopScrolling()
+        guard !picker.isScrolled(to: .top) else { return }
+        let offset = grid.contentOffset
+        let still = grid.snapshotView(afterScreenUpdates: false) ?? UIView()
+        still.frame = grid.frame
+        still.isUserInteractionEnabled = false
+        picker.insertSubview(still, aboveSubview: grid)
+        scrolledGrid = (still, offset)
+        picker.scrollToTop()
+        picker.setLeadingRowOffset(rowScroll)
+        grid.alpha = 0
+    }
+
+    private func fadeScrolledGrid(_ share: CGFloat) {
+        guard let scrolledGrid else { return }
+        guard share < 1 else { return endFold(restoring: true) }
+        let shown = ReactionPresence.ramp(2 * share - 1)
+        scrolledGrid.still.alpha = shown
+        picker.collectionView.alpha = 1 - shown
+    }
+
+    /// The fold is over: the grid where it was scrolled when the card grew
+    /// back, at its top otherwise.
+    func endFold(restoring: Bool) {
+        guard let scrolledGrid else { return }
+        self.scrolledGrid = nil
+        scrolledGrid.still.removeFromSuperview()
+        picker.collectionView.alpha = 1
+        if restoring { picker.collectionView.setContentOffset(scrolledGrid.offset, animated: false) }
+    }
+
+    #if DEBUG
+    /// Whether nothing of the panel shows outside the card. Tests.
+    var debugKeepsThePanelIn: Bool {
+        platter.clipsToBounds && picker.superview === platter && platter.frame == bounds
+    }
+    #endif
 }

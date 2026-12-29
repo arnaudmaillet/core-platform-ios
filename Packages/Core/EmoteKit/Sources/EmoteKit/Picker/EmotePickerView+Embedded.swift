@@ -10,11 +10,20 @@ public struct EmotePanelEmbedding: Equatable, Sendable {
     public let rail: ReactionRailLayout
     /// The first section's title, over the post's reactions.
     public let leadingTitle: String
+    /// The section bar's insets from the panel's edges, with the room the
+    /// container keeps beside it (#3215: the arrow's bubble).
+    public let barInset: NSDirectionalEdgeInsets
 
-    public init(rail: ReactionRailLayout, leadingTitle: String) {
+    public init(rail: ReactionRailLayout, leadingTitle: String, barInset: NSDirectionalEdgeInsets) {
         self.rail = rail
         self.leadingTitle = leadingTitle
+        self.barInset = barInset
     }
+}
+
+/// An end of the grid's scroll.
+enum EmotePanelEdge {
+    case top, bottom
 }
 
 /// The panel outside the keyboard (#3078).
@@ -34,6 +43,9 @@ public struct EmotePanelEmbedding: Equatable, Sendable {
 ///   owner's answer): the rail's row, the same emotes in the same order,
 ///   scrolled as far as the rail's was when it grew into the panel
 ///   (`setLeadingRowOffset`).
+/// - **Its section bar** stands where the embedding says, its icons in a row
+///   that scrolls (`EmoteSectionStrip`), and comes and goes as the container
+///   says (`showBar`, `rideBar`).
 extension EmotePickerView {
     /// The panel outside the keyboard, cut and led as `embedding` says.
     public convenience init(engine: EmoteEngine, embedding: EmotePanelEmbedding) {
@@ -43,7 +55,7 @@ extension EmotePickerView {
     /// The first section's mark on the section bar: a post's reactions are
     /// its comments today (#3075).
     static let leadingSymbol = AppSymbol.comment.rawValue
-    /// A downward swipe at the top closes past this overscroll…
+    /// A pull past the end closes past this overscroll…
     static let pullCloseDistance: CGFloat = 40
     /// …or flicked this fast (points per millisecond, `UIScrollView`'s).
     static let pullCloseVelocity: CGFloat = 1
@@ -183,20 +195,115 @@ extension EmotePickerView {
         return item
     }
 
-    /// Whether the grid stands at its top: a swipe down from here closes
-    /// the reaction panel in step with the finger (#3088).
-    var isScrolledToTop: Bool {
-        collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 0.5
+    // MARK: - The grid's ends
+
+    /// The grid's offset at `edge`: the same at both when it all fits.
+    private func offset(at edge: EmotePanelEdge) -> CGFloat {
+        let inset = collectionView.adjustedContentInset
+        let top = -inset.top
+        guard edge == .bottom else { return top }
+        return max(top, collectionView.contentSize.height + inset.bottom - collectionView.bounds.height)
     }
 
-    /// A drag let go: past the top, pulled far enough or flicked down, the
-    /// panel asks to close (`onPullDownAtTop`).
+    /// Whether the grid stands at `edge`, or past it: from there a swipe
+    /// drives the panel itself (#3088).
+    func isScrolled(to edge: EmotePanelEdge) -> Bool {
+        let past = collectionView.contentOffset.y - offset(at: edge)
+        return edge == .top ? past <= 0.5 : past >= -0.5
+    }
+
+    func scrollToTop() {
+        collectionView.setContentOffset(CGPoint(x: 0, y: offset(at: .top)), animated: false)
+        collectionView.layoutIfNeeded()
+    }
+
+    /// The grid stops where it is, its own finger let go.
+    func stopScrolling() {
+        collectionView.panGestureRecognizer.isEnabled = false
+        collectionView.panGestureRecognizer.isEnabled = true
+        let offset = min(max(collectionView.contentOffset.y, offset(at: .top)), offset(at: .bottom))
+        collectionView.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+    }
+
+    /// A drag let go: pulled far enough past `pullEdge` or flicked past it,
+    /// the panel asks to close (`onPullPastEnd`).
     func endDragging(velocity: CGPoint) {
-        let overscroll = -(collectionView.contentOffset.y + collectionView.adjustedContentInset.top)
+        let past = collectionView.contentOffset.y - offset(at: pullEdge)
+        let (overscroll, speed) = pullEdge == .top ? (-past, -velocity.y) : (past, velocity.y)
         guard overscroll > 0 else { return }
-        if overscroll >= Self.pullCloseDistance || velocity.y <= -Self.pullCloseVelocity {
-            onPullDownAtTop?()
+        if overscroll >= Self.pullCloseDistance || speed >= Self.pullCloseVelocity {
+            onPullPastEnd?()
         }
+    }
+
+    // MARK: - The section bar
+
+    /// The embedding's bar, from the panel's own edges — never its safe
+    /// area, which moves as the panel grows over the screen's.
+    func installSectionStrip(_ embedding: EmotePanelEmbedding) {
+        let inset = embedding.barInset
+        sectionStrip.translatesAutoresizingMaskIntoConstraints = false
+        sectionBarGlass.contentView.alpha = 0
+        sectionBarGlass.isUserInteractionEnabled = false
+        sectionBarGlass.contentView.addSubview(sectionStrip)
+        NSLayoutConstraint.activate([
+            collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            sectionBarGlass.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset.leading),
+            sectionBarGlass.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset.trailing),
+            sectionBarGlass.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -inset.bottom),
+            sectionBarGlass.heightAnchor.constraint(equalToConstant: Self.barHeight),
+            sectionStrip.leadingAnchor.constraint(equalTo: sectionBarGlass.contentView.leadingAnchor),
+            sectionStrip.trailingAnchor.constraint(equalTo: sectionBarGlass.contentView.trailingAnchor),
+            sectionStrip.topAnchor.constraint(equalTo: sectionBarGlass.contentView.topAnchor),
+            sectionStrip.bottomAnchor.constraint(equalTo: sectionBarGlass.contentView.bottomAnchor)
+        ])
+    }
+
+    /// The bar comes in or goes: its glass materialises (the system's own
+    /// appearance for an effect set in an animation).
+    ///
+    /// ⚠️ NOT AN OPACITY ANIMATION ON THE GLASS: a visual effect view under
+    /// a fading alpha renders wrong; setting its effect is the glass's way in.
+    func showBar(_ shows: Bool, animated: Bool = true) {
+        guard embedding != nil, shows != showsBar else { return }
+        showsBar = shows
+        let glass = sectionBarGlass
+        glass.isUserInteractionEnabled = shows
+        let effect = UIGlassEffect(style: .regular)
+        effect.isInteractive = true
+        let change = {
+            glass.effect = shows ? effect : nil
+            glass.contentView.alpha = shows ? 1 : 0
+        }
+        guard animated, window != nil else { return change() }
+        UIView.animate(
+            withDuration: MotionPace.duration(of: .element, shows ? .arriving : .leaving), delay: 0,
+            options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState], animations: change
+        )
+    }
+
+    /// Moves the bar `offset` points down from the panel's foot: onto the
+    /// card's edge as the card uncovers the panel.
+    func rideBar(by offset: CGFloat) {
+        sectionBarGlass.transform = CGAffineTransform(translationX: 0, y: offset)
+    }
+
+    /// The first section's title, fading in with the growth.
+    func setTitleAlpha(_ alpha: CGFloat) { leadingHeader?.alpha = alpha }
+
+    /// The first section's title's top, in the panel's space, once laid out.
+    var leadingTitleTop: CGFloat? {
+        guard let header = leadingHeader as? EmoteSectionHeader else { return nil }
+        header.layoutIfNeeded()
+        return header.label.convert(header.label.bounds, to: self).minY
+    }
+
+    private var leadingHeader: UICollectionReusableView? {
+        guard isLeadingSection(0) else { return nil }
+        return collectionView.supplementaryView(
+            forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)
+        )
     }
 
     /// Where the tile at `indexPath` stands, in the panel's space, once
@@ -221,9 +328,10 @@ extension EmotePickerView {
         collectionView.layoutIfNeeded()
     }
 
-    /// How far the first section's row is scrolled.
-    var leadingRowOffset: CGFloat {
-        guard let row = leadingRow else { return 0 }
+    /// How far the first section's row is scrolled; nil when the grid is
+    /// scrolled past it.
+    var shownLeadingRowOffset: CGFloat? {
+        guard let row = leadingRow else { return nil }
         return row.contentOffset.x + row.adjustedContentInset.left
     }
 

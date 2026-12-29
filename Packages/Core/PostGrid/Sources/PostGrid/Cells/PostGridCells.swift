@@ -424,13 +424,9 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// carrying a count and holding the line's end rather than by a darker
     /// ink: glyph and count in the line's one ink (`PostCardPillView.ink`).
     /// The app's one button since #934 (`PostCardAction`).
-    let likesAction: AppIconButton = {
-        // Staked, the button's own filled heart in the Points pink — no
-        // `LikesHeartView` laid over it (#1186): that overlay showed the like
-        // twice and left a mark during the hero flight home, and the hearts
-        // are solid since #1178.
-        PostCardAction.make(symbol: ActionSymbol.like, label: "Likes", selectedTint: LikesSymbol.tint)
-    }()
+    let likesAction = makeLikesAction()
+    /// Its double, for as long as something holds it (`makeLikeTwin`).
+    weak var likeTwin: AppIconButton?
     let commentsAction = PostCardAction.make(symbol: ActionSymbol.comments, label: "Comments")
     /// Whether the likes keep their heart with no count: a staking card's
     /// like is a door even before the post has a number.

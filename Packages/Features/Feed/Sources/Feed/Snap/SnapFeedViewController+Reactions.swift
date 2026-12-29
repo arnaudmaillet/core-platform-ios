@@ -4,31 +4,59 @@ import PostGrid
 import UIKit
 
 /// The screen's side of the reaction rail (#3077): a long press on ♥ — the
-/// media page's author line, the text page's card chip — raises it for the
-/// page's post (`SnapReactionRail`), the post lifted into its preview
-/// (#3086): the page's media, or the text page's card. Its ❤️ is that ♥
-/// (the owner, 2026-12-21): its count and tint the page's like, its tap the
-/// ♥'s own.
+/// media page's author line, the card's chip on a text page and in the
+/// comments sheet — raises it over that ♥'s row (`SnapReactionRail`, #3215),
+/// with the room it may take on that page. Its ❤️ is that ♥ (the owner,
+/// 2026-12-21): its count and tint the page's like, its tap the ♥'s own.
 extension SnapFeedViewController: SnapReactionRailHost {
-    /// The media page's ♥ held: the page's media lifted — a copy on the
-    /// page's own player for a clip — over the rail; the hold's finger,
-    /// still down, may pull the panel (#3078).
+    /// The media page's ♥ held: the rail over the author's row, which stays;
+    /// the caption under it gives way. The hold's finger, still down, may drag
+    /// the panel open (#3078).
     func openReactionRail(for id: PostID, from group: SnapAuthorLineActions) {
-        let cell = snapCell(for: id)
-        let preview = cell.flatMap { cell in
-            SnapReactionPreview.media(of: cell.mediaCard, surface: cell.audibleSurface, pool: cell.videoPlayback)
-        }
-        reactionRail.open(for: id, from: group, finger: group.likeHoldFinger, preview: preview) { [weak group] in
-            group?.like()
-        }
+        let chrome = sequence(first: group as UIView, next: \.superview).lazy.compactMap { $0 as? SnapChromeView }.first
+        let line = chrome?.actionColumn.authorLine
+        let source = ReactionRailOverlay.Source(
+            view: group, finger: group.likeHoldFinger, glyph: group.likeGlyphRect,
+            row: line.map { $0.convert($0.bounds, to: nil) },
+            room: reactionRoom(floor: chrome.flatMap(Self.pageStripTop)),
+            yielding: [chrome?.captionLabel].compactMap { $0 }
+        )
+        reactionRail.open(for: id, from: source) { [weak group] in group?.like() }
     }
 
-    /// The text page's card ♥ held: the card lifted over the rail.
+    /// The card's ♥ held, on a text page or in the comments sheet: the rail
+    /// over its row of actions, on the last lines of the text, which fade under
+    /// it. A library that opens down over the row takes the ♥ and its count
+    /// with it, so the chip's own is hidden meanwhile.
     func openReactionRail(for id: PostID, from card: PostGridListRowCell) {
-        reactionRail.open(
-            for: id, from: card.likeHoldSource.view, finger: card.likeHoldFinger,
-            preview: SnapReactionPreview.card(card)
-        ) { [weak card] in card?.like() }
+        let (chip, glyph) = card.likeHoldSource
+        let row = card.actionRow.convert(card.actionRow.bounds, to: nil)
+        // The sheet's own composer, else the page's toolbar.
+        let composer = isTextPage(id) ? nil : commentsPanel(for: id)?.composeBar
+        let floor = composer.flatMap { bar in bar.superview?.convert(CGPoint(x: 0, y: bar.occupiedMinY), to: nil).y }
+        let source = ReactionRailOverlay.Source(
+            view: chip, finger: card.likeHoldFinger, glyph: glyph, row: row,
+            room: reactionRoom(floor: floor), covered: card.textAboveActions,
+            carrying: .init(twin: card.makeLikeTwin()) { [weak card] opacity in card?.likeOpacity = opacity }
+        )
+        reactionRail.open(for: id, from: source) { [weak card] in card?.like() }
+    }
+
+    /// The window's room for the rail and its library: from the safe area
+    /// down to `floor`, the page's toolbar when nil.
+    private func reactionRoom(floor: CGFloat?) -> CGRect? {
+        guard let window = view.window else { return nil }
+        let page = view.convert(view.bounds, to: nil)
+        let foot = floor ?? page.maxY - view.safeAreaInsets.bottom
+        let top = window.safeAreaInsets.top
+        return CGRect(x: 0, y: top, width: window.bounds.width, height: max(0, foot - top))
+    }
+
+    /// The page strip's top, in the window; nil when the page has none.
+    private static func pageStripTop(of chrome: SnapChromeView) -> CGFloat? {
+        let strip = chrome.mediaPageBar
+        guard !strip.isHidden, strip.alpha > 0, strip.bounds.height > 0 else { return nil }
+        return strip.convert(strip.bounds, to: nil).minY
     }
 
     /// The post's like as both pages' ♥ draw it: the store's live count

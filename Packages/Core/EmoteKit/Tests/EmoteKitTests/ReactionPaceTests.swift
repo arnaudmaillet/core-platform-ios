@@ -3,12 +3,12 @@ import Foundation
 import Testing
 @testable import EmoteKit
 
-/// The reaction preview's one pace (#3088, the owner: one homogeneous,
-/// sharp spring, the app's sheet pace): open in 0.2 s, closed in 0.16 s, the
-/// page's interface over the last 30 % of the way home; on the way back the
-/// rail leaves early and there is never a frame with neither the rail nor
-/// the interface. And the swipe down's model: the panel first, then home,
-/// finished or sprung back at the release.
+/// The reaction rail's one pace (#3088, the owner: one homogeneous, sharp
+/// spring, the app's sheet pace): open in 0.2 s, closed in 0.16 s, the page's
+/// row back over the last 30 % of the way home, and never a frame with neither
+/// the rail nor that row. The growth into the library (#3215), read off one
+/// share. And the drag's model: one line from the post to the rail to the
+/// library, finished or given back at the release.
 @Suite(.sharesMainThread)
 struct ReactionPaceTests {
     // MARK: - The pace
@@ -18,7 +18,6 @@ struct ReactionPaceTests {
     @Test func theNumbersAreTheSheetPaces() {
         #expect(ReactionPace.open == 0.2 && ReactionPace.close == 0.16)
         #expect(ReactionPace.interfaceSpan == 0.3)
-        #expect(ReactionPanelGrowth.response == ReactionPace.openResponse, "the panel grows on another spring")
         #expect(ReactionRailUnfurl.capsuleResponse == ReactionPace.openResponse, "the rail unfurls on another spring")
     }
 
@@ -57,8 +56,8 @@ struct ReactionPaceTests {
     // MARK: - The way back
 
     /// Every frame of a close at 120 Hz — shares on the close's spring —
-    /// shows the rail or the page's interface; the interface starts coming
-    /// back before the preview has landed (90 % of the way) and over more
+    /// shows the rail or what it covers on the page, which starts coming
+    /// back before 90 % of the way and over more
     /// than half the close; the rail is gone by 0.12 s (it faded over
     /// 0.18 s before).
     @Test func theWayBackNeverShowsNeitherTheRailNorTheInterface() throws {
@@ -81,49 +80,109 @@ struct ReactionPaceTests {
         #expect(try #require(railGone) < 0.12, "the rail leaves late")
     }
 
-    /// The copy fades into the page over the last 30 % of the share and is
-    /// whole above it; the backdrop is the share itself; the rail drops away
-    /// as it leaves.
+    /// The page's row is whole at home and gone while the rail is up; the
+    /// rail slides from where the finger caught it, never jumping.
     @Test func thePartsFollowTheShare() {
-        #expect(ReactionPresence.copyAlpha(1) == 1 && ReactionPresence.copyAlpha(0.3) == 1)
-        #expect(ReactionPresence.copyAlpha(0) == 0 && abs(ReactionPresence.copyAlpha(0.15) - 0.5) < 0.001)
-        #expect(ReactionPresence.backdrop(0.4) == 0.4)
+        #expect(ReactionPresence.interface(0) == 1 && ReactionPresence.interface(0.3) == 0)
+        #expect(abs(ReactionPresence.interface(0.15) - 0.5) < 0.001)
         #expect(ReactionPresence.railAlpha(1) == 1 && ReactionPresence.railAlpha(0.05) == 0)
-        #expect(ReactionPresence.railOffset(1) == 0 && ReactionPresence.railOffset(0) == ReactionPresence.railDrop)
+        #expect(ReactionPresence.railSlid(0.7, from: 0.7) == 0 && ReactionPresence.railSlid(1, from: 1) == 0)
+        #expect(abs(ReactionPresence.railSlid(0.2, from: 0.7) - ReactionPresence.railSlide / 2) < 0.001)
     }
 
-    // MARK: - The swipe down's model
+    // MARK: - The growth into the library (#3215)
 
-    private let swipe = ReactionBackSwipe(panelTravel: 200, dimension: 956)
+    private static let rail = CGRect(x: 16, y: 600, width: 408, height: 58)
+    /// The library over the rail's foot, and under its top.
+    private static let up = ReactionPanelGrowth(
+        rail: rail, panel: CGRect(x: 16, y: 322, width: 408, height: 336), railRadius: 29, rowOffset: 34
+    )
+    private static let down = ReactionPanelGrowth(
+        rail: rail, panel: CGRect(x: 16, y: 600, width: 408, height: 336), railRadius: 29, rowOffset: 34
+    )
 
-    /// The finger drives the way home 1:1 in shares, both ways; with the
-    /// panel up it closes the panel first, then carries on home.
-    @Test func theFingerClosesThePanelFirstThenGoesHome() {
-        let up = ReactionBackSwipe.Shares(panel: 0, presence: 1)
-        let travel = swipe.postTravel
-        #expect(abs(travel - 239) < 0.001)
-        #expect(swipe.shares(from: up, translation: travel / 4) == .init(panel: 0, presence: 0.75))
-        #expect(swipe.shares(from: up, translation: -40) == up, "a finger back up went past the rest")
-        let panel = ReactionBackSwipe.Shares(panel: 1, presence: 1)
-        #expect(swipe.shares(from: panel, translation: 50) == .init(panel: 0.75, presence: 1))
-        #expect(swipe.shares(from: panel, translation: 200 + travel / 2) == .init(panel: 0, presence: 0.5))
-        let caught = ReactionBackSwipe.Shares(panel: 0, presence: 0.4)
-        #expect(swipe.shares(from: caught, translation: -travel) == up, "a close caught did not go back up")
+    /// At every share, one edge of the card stays where the rail's was, and
+    /// the arrow stands concentric with the card's bottom right corner.
+    @Test(arguments: [up, down]) func oneEdgeStaysAndTheArrowRidesTheCorner(_ growth: ReactionPanelGrowth) {
+        #expect(growth.card(0) == growth.rail && growth.card(1) == growth.panel)
+        for step in 0...20 {
+            let share = CGFloat(step) / 20
+            let card = growth.card(share)
+            let still = growth == Self.up ? card.maxY - Self.rail.maxY : card.minY - Self.rail.minY
+            #expect(abs(still) < 0.001, "\(share): the edge that does not grow moved")
+            let arrow = growth.arrow(share)
+            let gap = growth.cornerRadius(share) - arrow.width / 2
+            #expect(abs(card.maxX - arrow.maxX - gap) < 0.001 && abs(card.maxY - arrow.maxY - gap) < 0.001)
+        }
+        let arrow = growth.arrow(1)
+        #expect(arrow.size == CGSize(width: 44, height: 44))
+        #expect(abs(growth.panel.maxX - arrow.maxX - 8) < 0.001 && abs(growth.panel.maxY - arrow.maxY - 8) < 0.001)
+        #expect(growth.arrow(0).width == ReactionRailLayout.expandSide)
     }
 
-    /// Let go past halfway, or flicked down, it finishes; short of it, or
-    /// flicked up, it springs back; a wobble's speed decides nothing.
-    @Test func theReleaseFinishesPastHalfwayOrOnAFlick() {
-        let near = ReactionBackSwipe.Shares(panel: 0, presence: 0.6)
-        let far = ReactionBackSwipe.Shares(panel: 0, presence: 0.4)
-        #expect(swipe.release(near, travel: 90, velocity: 0).presence == 1)
-        #expect(swipe.release(far, travel: 140, velocity: 0).presence == 0)
-        #expect(swipe.release(near, travel: 90, velocity: 900).presence == 0, "a flick down did not finish")
-        #expect(swipe.release(far, travel: 140, velocity: -900).presence == 1, "a flick up did not spring back")
-        #expect(swipe.release(near, travel: 4, velocity: 3_000).presence == 1, "a wobble finished it")
-        let panel = ReactionBackSwipe.Shares(panel: 0.3, presence: 1)
-        #expect(swipe.release(panel, travel: 140, velocity: 0) == .init(panel: 0, presence: 1))
-        #expect(swipe.release(.init(panel: 0.8, presence: 1), travel: 40, velocity: 0).panel == 1)
-        #expect(swipe.shareVelocity(239, panel: false) == -1, "the finger's speed is not the share's")
+    /// The rail's emotes are the first row from the first frame, and end
+    /// where the grid has it.
+    @Test(arguments: [up, down]) func theFirstRowStartsOnTheRailsEmotes(_ growth: ReactionPanelGrowth) {
+        #expect(growth.panelTop(0) + growth.rowOffset == growth.rail.minY)
+        #expect(growth.panelTop(1) == growth.panel.minY)
+        #expect(growth.travel == 278, "the growing edge leaves the finger")
+    }
+
+    /// The arrow folds over through a flat line, steadily; the bar comes last
+    /// and does not flicker round its line.
+    @Test func theArrowFoldsOverAndTheBarComesLast() {
+        #expect(ReactionPanelGrowth.arrowFold(0) == 1 && ReactionPanelGrowth.arrowFold(1) == -1)
+        #expect(abs(ReactionPanelGrowth.arrowFold(0.5)) < 0.001, "not flat halfway")
+        let folds = (0...20).map { ReactionPanelGrowth.arrowFold(CGFloat($0) / 20) }
+        #expect(zip(folds, folds.dropFirst()).allSatisfy { $0 >= $1 }, "it went back on the way")
+        #expect(!ReactionPanelGrowth.showsBar(0.75, shown: false) && ReactionPanelGrowth.showsBar(0.75, shown: true))
+        #expect(ReactionPanelGrowth.showsBar(0.8, shown: false) && !ReactionPanelGrowth.showsBar(0.69, shown: true))
+        #expect(ReactionPanelGrowth.cornerRadius == 30)
+    }
+
+    // MARK: - The drag's model
+
+    private let drag = ReactionDrag(panelTravel: 200, dimension: 956)
+
+    /// One line, 1:1 both ways: from the rail to the library, back through
+    /// the rail, and on home.
+    @Test func theFingerMovesAlongOneLine() {
+        let rail = ReactionDrag.Shares(panel: 0, presence: 1)
+        let home = drag.postTravel
+        #expect(abs(home - 239) < 0.001)
+        #expect(drag.shares(from: rail, travel: 50) == .init(panel: 0.25, presence: 1))
+        #expect(drag.shares(from: rail, travel: 900) == .init(panel: 1, presence: 1), "past the library")
+        #expect(drag.shares(from: rail, travel: -home / 4) == .init(panel: 0, presence: 0.75))
+        let library = ReactionDrag.Shares(panel: 1, presence: 1)
+        #expect(drag.shares(from: library, travel: -50) == .init(panel: 0.75, presence: 1))
+        #expect(drag.shares(from: library, travel: -200 - home / 2) == .init(panel: 0, presence: 0.5))
+        let caught = ReactionDrag.Shares(panel: 0, presence: 0.4)
+        #expect(drag.shares(from: caught, travel: home * 0.6) == rail, "a close caught did not come back")
+        let without = ReactionDrag(panelTravel: 0, dimension: 956)
+        #expect(without.shares(from: rail, travel: 100) == rail, "a library opened with none offered")
+    }
+
+    /// From the rail a quarter of the way opens the library; from the
+    /// library, half. Home under half way. A flick decides either; a wobble's
+    /// speed nothing.
+    @Test func theReleaseFinishesPastItsShareOrOnAFlick() {
+        let rail = ReactionDrag.Shares(panel: 0, presence: 1)
+        let library = ReactionDrag.Shares(panel: 1, presence: 1)
+        func panel(
+            _ share: CGFloat, from start: ReactionDrag.Shares, travel: CGFloat, velocity: CGFloat = 0
+        ) -> CGFloat {
+            drag.release(.init(panel: share, presence: 1), from: start, travel: travel, velocity: velocity).panel
+        }
+        #expect(panel(0.2, from: rail, travel: 40) == 0 && panel(0.3, from: rail, travel: 60) == 1)
+        #expect(panel(0.6, from: library, travel: -80) == 1 && panel(0.4, from: library, travel: -120) == 0)
+        #expect(panel(0.1, from: rail, travel: 20, velocity: 900) == 1, "a flick did not open it")
+        #expect(panel(0.9, from: library, travel: -20, velocity: -900) == 0, "a flick did not close it")
+        #expect(panel(0.02, from: rail, travel: 4, velocity: 3_000) == 0, "a wobble opened it")
+        func presence(_ share: CGFloat, travel: CGFloat, velocity: CGFloat = 0) -> CGFloat {
+            drag.release(.init(panel: 0, presence: share), from: rail, travel: travel, velocity: velocity).presence
+        }
+        #expect(presence(0.6, travel: -90) == 1 && presence(0.4, travel: -140) == 0)
+        #expect(presence(0.6, travel: -90, velocity: -900) == 0 && presence(0.4, travel: -140, velocity: 900) == 1)
+        #expect(drag.shareVelocity(-239, panel: false) == -1 && drag.shareVelocity(100, panel: true) == 0.5)
     }
 }
