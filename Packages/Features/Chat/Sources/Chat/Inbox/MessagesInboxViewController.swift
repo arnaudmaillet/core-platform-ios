@@ -302,6 +302,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         super.viewWillAppear(animated)
         // A return lays the bar out again: an open field must not collapse.
         holdSearchFieldOpenForReturn()
+        showMagnifier()
         refitSelector()
         pagerView?.reassertActivePage()
         if let surface = activeSurface { apply(surface.chrome, from: surface) }
@@ -318,6 +319,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         searchFieldOpenOnLeave = isSearchFieldOpen
+        hideMagnifierForPush()
     }
 
     override func viewDidAppear(_ animated: Bool) {

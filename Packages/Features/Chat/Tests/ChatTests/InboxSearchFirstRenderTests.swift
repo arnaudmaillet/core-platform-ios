@@ -260,6 +260,13 @@ struct InboxSearchTabReturnTests {
             return field.convert(field.bounds, to: window).height
         }
 
+        /// The field's magnifier, as it is drawn or not.
+        var showsMagnifier: Bool {
+            guard let magnifier = screen.navigationItem.searchController?.searchBar.searchTextField.leftView
+            else { return false }
+            return !magnifier.isHidden && magnifier.alpha > 0.99
+        }
+
         func layOut() async {
             _ = await settle(looks: 20) { false }
             window.layoutIfNeeded()
@@ -414,6 +421,101 @@ struct InboxSearchTabReturnTests {
         #expect(abs(hosted.list.contentOffset.y - offset) <= 0.5, "the return moved the list")
         #expect(await settle(looks: 200) { hosted.screen.navigationItem.hidesSearchBarWhenScrolling },
                 "the field stays held open, in glass")
+    }
+
+    // MARK: - The magnifier on a push (#3220)
+
+    /// It leaves in the turn the push starts, and is back before the pop is
+    /// drawn, whichever way the inbox returns.
+    @Test(arguments: [true, false])
+    func theMagnifierLeavesWithThePushAndIsBackForThePop(animatedPop: Bool) async throws {
+        let hosted = await host()
+        defer { hosted.window.isHidden = true }
+        #expect(hosted.showsMagnifier, "at rest")
+        hosted.navigation.pushViewController(UIViewController(), animated: true)
+        #expect(await settle(looks: 100) { !hosted.showsMagnifier }, "the magnifier stays behind the text")
+        #expect(await settle(looks: 400) { hosted.screen.viewIfLoaded?.window == nil }, "the inbox was never covered")
+
+        hosted.navigation.popViewController(animated: animatedPop)
+        hosted.window.layoutIfNeeded()
+        #expect(hosted.showsMagnifier, "the pop starts with no magnifier")
+        #expect(await settle(looks: 400) {
+            hosted.navigation.transitionCoordinator == nil && hosted.screen.view.window != nil
+        })
+        await hosted.layOut()
+        #expect(hosted.showsMagnifier, "it went once the pop had landed")
+    }
+
+    /// A swipe back given up, then one that lands: the magnifier is there
+    /// under the finger both times.
+    @Test func aSwipeBackGivenUpKeepsTheMagnifierForTheNextReturn() async throws {
+        let hosted = await host()
+        defer { hosted.window.isHidden = true }
+        let finger = BackSwipe()
+        hosted.navigation.delegate = finger
+        hosted.navigation.pushViewController(UIViewController(), animated: true)
+        #expect(await settle(looks: 400) { hosted.navigation.transitionCoordinator == nil && !hosted.showsMagnifier })
+
+        for lands in [false, true] {
+            finger.drives = UIPercentDrivenInteractiveTransition()
+            hosted.navigation.popViewController(animated: true)
+            finger.drives?.update(0.4)
+            await hosted.layOut()
+            #expect(hosted.showsMagnifier, "no magnifier under the finger (lands: \(lands))")
+            if lands { finger.drives?.finish() } else { finger.drives?.cancel() }
+            #expect(await settle(looks: 400) { hosted.navigation.transitionCoordinator == nil })
+            #expect((hosted.navigation.topViewController === hosted.screen) == lands)
+        }
+        await hosted.layOut()
+        #expect(hosted.showsMagnifier)
+    }
+
+    /// Another tab, and the search itself, are no push.
+    @Test func aTabSwitchAndTheSearchKeepTheMagnifier() async throws {
+        let hosted = await host()
+        defer { hosted.window.isHidden = true }
+        hosted.tabs.visit(1)
+        #expect(hosted.showsMagnifier, "hidden on the way to another tab")
+        await hosted.layOut()
+        #expect(hosted.showsMagnifier)
+        hosted.tabs.visit(0)
+        await hosted.layOut()
+        hosted.screen.navigationItem.searchController?.isActive = true
+        await hosted.layOut()
+        #expect(hosted.showsMagnifier, "hidden by the search")
+        hosted.screen.navigationItem.searchController?.isActive = false
+        await hosted.layOut()
+        #expect(hosted.showsMagnifier)
+    }
+
+    /// A swipe back as the finger drives it: a slide, held where it is told.
+    private final class BackSwipe: NSObject, UINavigationControllerDelegate, UIViewControllerAnimatedTransitioning {
+        var drives: UIPercentDrivenInteractiveTransition?
+
+        func navigationController(
+            _ navigationController: UINavigationController,
+            animationControllerFor operation: UINavigationController.Operation,
+            from fromVC: UIViewController, to toVC: UIViewController
+        ) -> (any UIViewControllerAnimatedTransitioning)? {
+            operation == .pop ? self : nil
+        }
+
+        func navigationController(
+            _ navigationController: UINavigationController,
+            interactionControllerFor animationController: any UIViewControllerAnimatedTransitioning
+        ) -> (any UIViewControllerInteractiveTransitioning)? { drives }
+
+        func transitionDuration(using context: (any UIViewControllerContextTransitioning)?) -> TimeInterval { 0.2 }
+
+        func animateTransition(using context: any UIViewControllerContextTransitioning) {
+            guard let from = context.view(forKey: .from), let to = context.view(forKey: .to) else { return }
+            context.containerView.insertSubview(to, belowSubview: from)
+            UIView.animate(withDuration: 0.2, delay: 0, options: .curveLinear) {
+                from.frame.origin.x = context.containerView.bounds.width
+            } completion: { _ in
+                context.completeTransition(!context.transitionWasCancelled)
+            }
+        }
     }
 
     @Test func aCollapsedFieldStaysCollapsed() async throws {
