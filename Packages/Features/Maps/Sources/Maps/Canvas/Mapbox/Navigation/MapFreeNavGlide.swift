@@ -213,6 +213,26 @@ enum MapFreeNavLog {
         line("lift projected \(id ?? "-") \(delta)", now: now, since: movedAt.map { ("move", now - $0) })
     }
 
+    /// The glide curves onto a post (#3213): `glide`'s, that far along the
+    /// swipe and to its side, heard now or once a fling slows.
+    static func steered(_ glide: MapSteeredGlide, hears: Bool) {
+        let arc = glide.arc, now = CACurrentMediaTime()
+        heardCause = (hears ? "lift" : "fling", now)
+        let what = String(
+            format: "steered onto %@ %.0f pt/s along %.0f aside %.0f in %.2fs", glide.id, arc.speed, arc.along,
+            arc.side, arc.duration
+        )
+        line(what, now: now, since: movedAt.map { ("move", now - $0) })
+    }
+
+    /// The steered glide rests on `id`, its true point `off` points from the
+    /// focus spot.
+    static func arrived(_ id: String, off: CGFloat) {
+        let now = CACurrentMediaTime()
+        let what = String(format: "arrived on %@, %.2f pt off", id, off)
+        line(what, now: now, since: heardCause.map { ($0.0, now - $0.1) })
+    }
+
     /// A fling let go at `velocity` (#3065): nothing heard at its lift, its
     /// glide `glide` points on.
     static func flung(velocity: CGVector, glide: CGVector) {

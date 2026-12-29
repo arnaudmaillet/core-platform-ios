@@ -70,7 +70,10 @@ extension MapboxCanvas {
         _ = accessibility
         container.onLayout = { [weak self] in self?.containerDidLayOut() }
         container.onAppearance = { [weak self] in self?.applyLight() }
-        container.onWindow = { [weak self] inWindow in if inWindow { self?.map.triggerRepaint() } }
+        container.onWindow = { [weak self] inWindow in
+            // Off the window Mapbox ends its inertia; a steered glide too.
+            if inWindow { self?.map.triggerRepaint() } else { self?.glideSteering.stop() }
+        }
     }
 
     func observeMap() {
@@ -221,6 +224,7 @@ extension MapboxCanvas {
         let target = tiltedTarget(target, instant: motion == .instant)
         switch motion {
         case .instant:
+            glideSteering.giveWay()
             map.setCamera(to: target)
             noteInstantMove()
         case .standard:
@@ -285,6 +289,8 @@ extension MapboxCanvas {
         // The move's cause, for the usage measure (#2935).
         usageMoveBegan()
         movers += 1
+        // A steered glide gives way, as Mapbox's inertia does (#3213).
+        glideSteering.giveWay()
         guard movers == 1 else { return }
         #if DEBUG
         MapZoomTimeline.gestureBegan()

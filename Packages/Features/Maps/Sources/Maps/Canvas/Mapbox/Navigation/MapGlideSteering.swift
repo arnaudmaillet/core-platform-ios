@@ -1,0 +1,311 @@
+import CoreGraphics
+import QuartzCore
+
+// The live half of #3213: at the lift, the one decision — free, or onto a
+// post — and the arc run frame by frame in place of Mapbox's inertia, which
+// has no way to choose where it ends. The canvas is the host
+// (`MapboxCanvas+GlideSnap`).
+
+/// A pan let go: what Mapbox's inertia starts from.
+struct MapGlideRelease: Equatable {
+    /// The finger's velocity, in points a second, and where it left.
+    let velocity: CGVector
+    let finger: CGPoint
+    /// The inertia's decay a millisecond, and a frame's length in seconds.
+    let factor: Double
+    let frame: TimeInterval
+    let time: TimeInterval
+
+    /// The inertia's own velocity at `time`.
+    func velocity(at time: TimeInterval) -> CGVector {
+        let left = pow(factor, max(0, time - self.time) * 1000)
+        return CGVector(dx: Double(velocity.dx) * left, dy: Double(velocity.dy) * left)
+    }
+
+    /// Where Mapbox pulls the ground from during its inertia: the finger's
+    /// place, never above three quarters of the way down the map
+    /// (`PanGestureHandler`, Maps SDK 11.36).
+    func pull(height: CGFloat) -> CGPoint {
+        CGPoint(x: finger.x, y: max(finger.y, height * 3 / 4))
+    }
+}
+
+/// The map as a glide's decision reads it.
+struct MapGlideScene {
+    struct Face {
+        let id: String
+        /// Its true point.
+        let point: MapPoint
+        /// Where its face stands from it on the screen, and its plain outline.
+        let offset: CGVector
+        let outline: MapFocusPick.Outline
+    }
+
+    /// The focus spot, under the reticle, and the map's height, in its view.
+    let spot: CGPoint
+    let height: CGFloat
+    /// The camera's centre.
+    let centre: MapPoint
+    let faces: [Face]
+    /// What stands under a point of the view.
+    let under: (CGPoint) -> MapPoint
+}
+
+/// A glide curved onto a post: where the camera's centre is at any time.
+struct MapSteeredGlide: Equatable {
+    /// The post's face, and its true point, which ends on the focus spot.
+    let id: String
+    let point: MapPoint
+    let arc: MapGlideArc
+    /// When it leaves, and the camera's centre then and at its end.
+    let start: TimeInterval
+    let from: MapPoint
+    let end: MapPoint
+    /// The camera's way for a point along the swipe, and for one aside.
+    let ahead: SIMD2<Double>
+    let aside: SIMD2<Double>
+
+    func hasArrived(at time: TimeInterval) -> Bool { time - start >= arc.duration }
+
+    func centre(at time: TimeInterval) -> MapPoint {
+        guard !hasArrived(at: time) else { return end }
+        let done = arc.travelled(at: time - start)
+        let way = ahead * done.along + aside * done.side
+        return MapPoint(x: from.x + way.x, y: from.y + way.y)
+    }
+}
+
+/// What a decision looked at, for the debug overlay (#2981): without it,
+/// nobody can say why the map went there.
+struct MapGlideDecision: Equatable {
+    /// Where the free glide would have stopped, the ground under the focus
+    /// spot then, and the circle round it.
+    let freeStop: MapPoint
+    let radius: CGFloat
+    /// The glide onto a post; nil: free.
+    let steered: MapSteeredGlide?
+
+    /// The decision for a glide whose map runs at `speed` at the focus spot
+    /// and would freely slide by `free` more. Pure.
+    init(
+        speed velocity: CGVector, free: CGVector, scene: MapGlideScene, ground: MapGlideGround,
+        at time: TimeInterval
+    ) {
+        let spot = scene.under(scene.spot)
+        let stop = ground.camera(for: free)
+        freeStop = MapPoint(x: spot.x + stop.x, y: spot.y + stop.y)
+        radius = MapGlideSnap.radius(travel: hypot(free.dx, free.dy))
+        let faces = scene.faces.compactMap { face in
+            ground.slide(for: MapGlideGround.way(from: spot, to: face.point)).map { travel in
+                MapGlideSnap.Face(id: face.id, travel: travel, offset: face.offset, outline: face.outline)
+            }
+        }
+        let speed = hypot(velocity.dx, velocity.dy)
+        guard speed > 0, let face = MapGlideSnap.pick(free: free, heading: velocity, among: faces),
+              let point = scene.faces.first(where: { $0.id == face.id })?.point else {
+            steered = nil
+            return
+        }
+        let heading = CGVector(dx: velocity.dx / speed, dy: velocity.dy / speed)
+        let across = CGVector(dx: -heading.dy, dy: heading.dx)
+        let way = MapGlideGround.way(from: spot, to: point)
+        steered = MapGlideArc(
+            speed: Double(speed), along: Double(face.travel.dx * heading.dx + face.travel.dy * heading.dy),
+            side: Double(face.travel.dx * across.dx + face.travel.dy * across.dy)
+        ).map { arc in
+            MapSteeredGlide(
+                id: face.id, point: point, arc: arc, start: time, from: scene.centre,
+                end: MapPoint(x: scene.centre.x + way.x, y: scene.centre.y + way.y),
+                ahead: ground.camera(for: heading), aside: ground.camera(for: across)
+            )
+        }
+    }
+}
+
+/// What the steering asks of the map: `MapboxCanvas` in the app, a fake in
+/// tests.
+@MainActor
+protocol MapGlideSteeringHost: AnyObject {
+    /// The map now; nil where every glide is free: the globe, two fingers,
+    /// another move under way.
+    func glideScene() -> MapGlideScene?
+    /// Whether every face that could touch a circle of `radius` round `stop`
+    /// is laid out.
+    func glideFacesAreLaid(within radius: CGFloat, of stop: MapPoint) -> Bool
+    /// The arc takes over: Mapbox's inertia ends, with no rest between.
+    func glideWillSteer()
+    func glideMoves(to centre: MapPoint)
+    /// The arc is over: arrived, caught, or another move took the map.
+    func glideDidSteer()
+}
+
+/// One decision a glide, then its arc on the display's frames.
+@MainActor
+final class MapGlideSteering: NSObject {
+    weak var host: (any MapGlideSteeringHost)?
+    /// The glide being run.
+    private(set) var running: MapSteeredGlide?
+    /// A glide let go toward a stop whose faces are not laid out yet: decided
+    /// once it has slowed.
+    private var undecided: MapGlideRelease?
+    /// An arc decided in the camera's event, to run on the next turn.
+    private var next: MapSteeredGlide?
+    /// The face the last arc ended on, till the map's rest takes it.
+    private var arrival: String?
+    private var link: CADisplayLink?
+    private let runsOnDisplay: Bool
+    #if DEBUG
+    /// The debug overlay (#2981): told each decision.
+    var onDecision: ((MapGlideDecision) -> Void)?
+    #endif
+
+    /// `runsOnDisplay` false: a test calls `tick` itself.
+    init(runsOnDisplay: Bool = true) {
+        self.runsOnDisplay = runsOnDisplay
+        super.init()
+    }
+
+    // MARK: - The one decision
+
+    /// Whether the last glide still waits for `slowed` to decide.
+    var awaitsSlowdown: Bool { undecided != nil }
+
+    /// The pan let go: the glide onto a post, to `run`, or nil when it stays
+    /// free. With no post there, but not all its faces laid out yet, it stays
+    /// free till `slowed` decides.
+    func released(_ release: MapGlideRelease) -> MapSteeredGlide? {
+        forget()
+        // The ground runs under the finger at the finger's own speed: the
+        // arc leaves with it.
+        guard let decision = decide(release, at: release.time, runsUnder: { _ in release.finger }) else {
+            return nil
+        }
+        // No post there, or none there yet? Already slower than that, it is
+        // now or never.
+        let waits = decision.steered == nil
+            && hypot(release.velocity.dx, release.velocity.dy) > MapFreeNav.flingRehearSpeed
+        if waits, host?.glideFacesAreLaid(within: decision.radius, of: decision.freeStop) != true {
+            undecided = release
+            return nil
+        }
+        return settle(decision)
+    }
+
+    /// The glide has slowed enough to be heard: decided now if its lift could
+    /// not, from the travel it has left.
+    func slowed(at time: TimeInterval) -> MapSteeredGlide? {
+        guard let release = undecided else { return nil }
+        undecided = nil
+        return decide(release, at: time) { release.pull(height: $0.height) }.flatMap(settle)
+    }
+
+    /// The decision at `time`, the ground running under the point
+    /// `runsUnder` gives at the release's velocity then.
+    private func decide(
+        _ release: MapGlideRelease, at time: TimeInterval, runsUnder: (MapGlideScene) -> CGPoint
+    ) -> MapGlideDecision? {
+        guard let scene = host?.glideScene() else { return nil }
+        let velocity = release.velocity(at: time)
+        let travel = MapFreeNavGlide.travel(velocity: velocity, factor: release.factor, frame: release.frame)
+        let ground = MapGlideGround(at: scene.spot, under: scene.under)
+        let held = MapGlideGround(at: runsUnder(scene), under: scene.under)
+        let pulled = MapGlideGround(at: release.pull(height: scene.height), under: scene.under)
+        guard let speed = ground.slide(for: held.camera(for: velocity)),
+              let free = ground.slide(for: pulled.camera(for: travel)) else { return nil }
+        return MapGlideDecision(speed: speed, free: free, scene: scene, ground: ground, at: time)
+    }
+
+    private func settle(_ decision: MapGlideDecision) -> MapSteeredGlide? {
+        #if DEBUG
+        onDecision?(decision)
+        #endif
+        return decision.steered
+    }
+
+    // MARK: - The arc
+
+    func run(_ glide: MapSteeredGlide) {
+        guard let host, running == nil else { return }
+        // Before `running`: the host counts the arc as a move, and any new
+        // move makes the one running give way.
+        host.glideWillSteer()
+        running = glide
+        guard runsOnDisplay else { return }
+        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    /// `glide` decided within the camera's own event: run out of it, on the
+    /// next turn, no frame falling between. Unless a finger landed or another
+    /// move began meanwhile, or the map does not glide any more
+    /// (`stillGlides`).
+    func runNext(_ glide: MapSteeredGlide, if stillGlides: @escaping @MainActor () -> Bool) {
+        next = glide
+        Task { @MainActor [weak self] in
+            guard let self, next == glide else { return }
+            next = nil
+            guard stillGlides() else { return }
+            run(glide)
+        }
+    }
+
+    /// ⚠️ WHERE THE MAP WILL BE, not where it is: this link was added after
+    /// Mapbox's, so it ticks once the frame is drawn, and the camera set here
+    /// shows in the next one.
+    @objc private func step(_ link: CADisplayLink) { tick(at: link.targetTimestamp) }
+
+    func tick(at time: TimeInterval) {
+        guard let glide = running else { return }
+        guard let host else { return halt() }
+        host.glideMoves(to: glide.centre(at: time))
+        // The camera's change may have ended it.
+        guard running != nil, glide.hasArrived(at: time) else { return }
+        arrival = glide.id
+        stop()
+    }
+
+    /// The arc is over where the map stands.
+    func stop() {
+        guard running != nil else { return }
+        halt()
+        host?.glideDidSteer()
+    }
+
+    /// A finger landed on the glide: the map stops in this very event, and
+    /// nothing starts after it. The arc's rest is told on the next turn, once
+    /// every recogniser knows the finger is down.
+    func caught() {
+        forget()
+        guard running != nil else { return }
+        halt()
+        Task { @MainActor [weak host] in host?.glideDidSteer() }
+    }
+
+    /// Another move takes the map: the arc gives way, and whatever it ended
+    /// on is no longer where the map stands.
+    func giveWay() {
+        stop()
+        forget()
+    }
+
+    /// Nothing decided, nothing waiting to be.
+    private func forget() {
+        undecided = nil
+        next = nil
+        arrival = nil
+    }
+
+    /// The face the arc ended on, once: it stands under the reticle.
+    func takeArrival() -> String? {
+        defer { arrival = nil }
+        return arrival
+    }
+
+    private func halt() {
+        running = nil
+        link?.invalidate()
+        link = nil
+    }
+}

@@ -19,6 +19,8 @@ enum MapDebugPalette {
     static let room = UIColor(white: 1, alpha: 0.45)
     /// The focus spot's line and the viewfinder.
     static let focus = rgb(255, 55, 160)
+    /// The last glide's circle and stops (#3213).
+    static let glide = rgb(191, 90, 242)
 
     /// Labels: white on a dark plate.
     static let text = UIColor.white

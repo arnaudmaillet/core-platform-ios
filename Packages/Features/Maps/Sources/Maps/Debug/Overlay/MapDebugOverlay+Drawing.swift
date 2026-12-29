@@ -39,6 +39,7 @@ extension MapDebugOverlay {
         guard let canvas, isOn else { return drawing }
         if hub.isOn(.groups) { drawGroups(&drawing, canvas) }
         if hub.isOn(.top) { drawTopThree(&drawing, canvas) }
+        if hub.isOn(.glide) { drawGlide(&drawing, canvas) }
         var lines: [(text: String, color: UIColor)] = []
         if hub.isOn(.status) { lines += statusLines(&drawing, canvas) }
         if hub.isOn(.top) { lines.append(("latch: \(latch)", MapDebugPalette.top)) }

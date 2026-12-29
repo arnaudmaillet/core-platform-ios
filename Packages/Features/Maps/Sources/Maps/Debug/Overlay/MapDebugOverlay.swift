@@ -52,6 +52,8 @@ final class MapDebugOverlay: MapFacesDebugTap {
     var latch = "—"
     var latchWasReset = false
     var lastData: Int?
+    /// The last glide's decision (`MapDebugOverlay+Glide`).
+    var lastGlide: MapGlideDecision?
 
     init(canvas: MapboxCanvas, hub: MapDebugOverlayHub) {
         self.canvas = canvas
@@ -72,6 +74,7 @@ final class MapDebugOverlay: MapFacesDebugTap {
         let on = isOn
         canvas.focusNav.debugObserver = on ? self : nil
         canvas.faces.debugTap = on ? self : nil
+        canvas.glideSteering.onDecision = on ? { [weak self] in self?.glideDecided($0) } : nil
         if on, view.superview == nil {
             view.frame = canvas.container.bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]

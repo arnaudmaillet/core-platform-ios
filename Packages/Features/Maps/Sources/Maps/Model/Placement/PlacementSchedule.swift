@@ -84,6 +84,24 @@ struct PlacementRun: Sendable, Equatable {
     var dataVersion: Int
     /// The top three it boosted, by rank (#2637).
     var topIDs: [String] = []
+
+    /// Whether the posts had their faces within `reach` points of `point` on
+    /// the screen, `size` large, this pass ran on (#3213).
+    /// ⚠️ THE SCREEN, NOT THE REGION: the posts are asked for a screen at a
+    /// time, so the overscan holds only what an earlier one left; and none has
+    /// a face under the chrome (`keepOut`, #2921).
+    func knows(_ point: CGPoint, within reach: CGFloat, size: CGSize, keepOut: [CGRect]) -> Bool {
+        let area = CGRect(x: point.x - reach, y: point.y - reach, width: 2 * reach, height: 2 * reach)
+        return CGRect(origin: .zero, size: size).contains(area) && !keepOut.contains { $0.intersects(area) }
+    }
+
+    /// Where `point` stood on that screen; a flat map's.
+    func screenPoint(_ point: MapPoint, size: CGSize) -> CGPoint {
+        CGPoint(
+            x: (point.x - camera.visible.minX) / camera.visible.width * Double(size.width),
+            y: (point.y - camera.visible.minY) / camera.visible.height * Double(size.height)
+        )
+    }
 }
 
 /// When a pass runs (#2607, "When it runs"): on a data change, on a zoom-band
