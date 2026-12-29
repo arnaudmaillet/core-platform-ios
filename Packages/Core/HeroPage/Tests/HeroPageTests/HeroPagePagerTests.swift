@@ -100,8 +100,17 @@ struct HeroPagePagerTests {
         window.layoutIfNeeded()
         selector.select(2)
         #expect(row.debugMovingIcon == nil && selector.bar.debugMovingIcon == nil, "a selection made in code")
-        pager.onSwipeCommitted?(1)
+        // Let go toward it, then caught and let go again, then landed: once (#3221).
+        let scroller = pager.debugScrollView
+        for _ in 0 ..< 2 {
+            var target = CGPoint(x: 400, y: 0)
+            scroller.delegate?.scrollViewWillEndDragging?(scroller, withVelocity: .zero, targetContentOffset: &target)
+        }
+        pager.scrub(to: 1)
+        scroller.delegate?.scrollViewDidEndDecelerating?(scroller)
+        selector.select(1)
         #expect(row.debugMovingIcon == 1 && selector.bar.debugMovingIcon == nil)
+        #expect(row.debugIconStarts(at: 1) == 1, "one swipe starts it once")
     }
 
     /// The bar's blur (#2268): the pager spans the bar, so its own edge

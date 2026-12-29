@@ -446,6 +446,8 @@ public final class UnderlineTabRow: UIControl {
     func debugGlyph(at index: Int) -> (image: UIImage?, isFill: Bool)? { views[index].debugGlyph }
     /// The tab whose icon moves.
     public var debugMovingIcon: Int? { views.firstIndex { $0.animatedGlyph?.isMoving == true } }
+    /// How many times a tab's icon has started.
+    public func debugIconStarts(at index: Int) -> Int { views[index].animatedGlyph?.debugStarts ?? 0 }
     func debugTitleWidth(at index: Int) -> CGFloat { views[index].titleWidth }
     func debugScroll(to offset: CGFloat) { scroller.contentOffset.x = offset }
     func debugTap(_ index: Int) { tapped(index) }
