@@ -48,6 +48,11 @@ import UIKit
 // from the travel it still has to run, and grows the short rest of the way.
 // A gentle release keeps the lift's at-once hearing above, which the owner
 // validated on 2026-12-17: the two speeds differ, so neither flickers.
+//
+// A GLIDE MAY CURVE ONTO A POST (#3213):
+// at the lift, a post near the predicted stop takes the glide's end
+// (`MapGlideSteering`), and is the one heard. None there, everything above
+// as it is.
 
 /// Free navigation's tunables.
 enum MapFreeNav {
@@ -112,6 +117,7 @@ extension MapboxCanvas {
         }
         installDoubleTapZoom()
         mapView.gestures.options.panDecelerationFactor = MapFreeNav.glideDeceleration
+        glideSteering.host = self
         refreshFreeNavReticle()
         // The reticle's ring has become the heard face's halo (#3073): one
         // light tap — never under a finger (a long press hearing its face).
@@ -145,6 +151,7 @@ extension MapboxCanvas {
         guard freeNavGlide.isGliding, movers > 0 else { return }
         freeNavGlideOver()
         focusNav.viewerMoved()
+        glideSteering.caught()
     }
 
     /// The last finger lifted (`lastFingerLifted`, the map at rest): a free
@@ -167,7 +174,7 @@ extension MapboxCanvas {
         if focusIsFree, fingerWatch.isDown {
             // Caught, or held still: nothing grows under the finger.
             focusNav.mapMoved()
-        } else if let id = lift?.id {
+        } else if !restedOnSteeredFace(), let id = lift?.id {
             correctLiftPick(id)
         }
     }
@@ -186,16 +193,24 @@ extension MapboxCanvas {
         let released = pan.velocity(in: pan.view)
         let velocity = CGVector(dx: released.x, dy: released.y)
         let fps = mapView.window?.windowScene?.screen.maximumFramesPerSecond ?? 60
-        let glide = MapFreeNavGlide.travel(
-            velocity: velocity,
+        let release = MapGlideRelease(
+            velocity: velocity, finger: pan.location(in: pan.view),
             factor: Double(mapView.gestures.options.panDecelerationFactor),
-            frame: 1 / Double(min(max(fps, 30), 120))
+            frame: 1 / Double(min(max(fps, 30), 120)), time: CACurrentMediaTime()
         )
+        if let steered = glideSteering.released(release) {
+            steer(along: steered, hears: !MapFreeNavGlide.isFling(velocity))
+            glideSteering.run(steered)
+            return
+        }
+        let glide = MapFreeNavGlide.travel(velocity: velocity, factor: release.factor, frame: release.frame)
         let centre = map.cameraState.center
         let point = map.point(for: centre)
         // The heard face drifts toward the free map's centre as it will be.
         faces.freeArea = topThreeViewport.offsetBy(dx: -glide.dx, dy: -glide.dy)
-        guard !MapFreeNavGlide.isFling(velocity) else {
+        // Not decided yet (#3213): nothing heard till it slows, as a fling —
+        // never one post, then a glide onto another.
+        guard !MapFreeNavGlide.isFling(velocity), !glideSteering.awaitsSlowdown else {
             freeNavGlide.flung(glide: glide, centre: centre, point: point)
             MapFreeNavLog.flung(velocity: velocity, glide: glide)
             return
@@ -210,9 +225,16 @@ extension MapboxCanvas {
     /// travel it still has to run.
     private func hearAsTheFlingSlows() {
         guard let lift = freeNavGlide.lift else { return }
-        let remaining = lift.remaining(centreNow: map.point(for: lift.centre))
+        let steered = glideSteering.running
+        if steered == nil, let late = glideSteering.slowed(at: CACurrentMediaTime()) {
+            steer(along: late, hears: true)
+            glideSteering.runNext(late) { [weak self] in self?.freeNavGlide.isGliding == true && self?.movers == 1 }
+            return
+        }
+        let remaining = remainingGlide(lift)
         faces.freeArea = topThreeViewport.offsetBy(dx: -remaining.dx, dy: -remaining.dy)
-        let id = focusNav.hopBackAtLift(glide: remaining)
+        // A fling already curved onto its post hears that one.
+        let id = steered.map { hearSteered($0) } ?? focusNav.hopBackAtLift(glide: remaining)
         freeNavGlide.heardOnSlowdown(id)
         MapFreeNavLog.slowed(id, speed: freeNavGlide.speed ?? 0, remaining: remaining)
     }
@@ -243,7 +265,7 @@ extension MapboxCanvas {
         }
         if let lift = freeNavGlide.lift {
             // The free map as it will stand at rest, for a pass mid-glide.
-            let remaining = lift.remaining(centreNow: map.point(for: lift.centre))
+            let remaining = remainingGlide(lift)
             faces.freeArea = topThreeViewport.offsetBy(dx: -remaining.dx, dy: -remaining.dy)
         }
         let moved = freeNavGlide.sampledCentre.map { centre -> CGFloat in

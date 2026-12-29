@@ -14,6 +14,8 @@ enum MapDebugLayer: String, CaseIterable, Sendable {
     case groups
     /// The top three's scores, the pick and the latch.
     case top
+    /// The last glide's circle, its free stop and its steered one (#3213).
+    case glide
     /// Zoom, pitch, the last move's cause, the focus spot, the churn.
     case status
     /// The last events, on the map and in the export.
@@ -24,6 +26,7 @@ enum MapDebugLayer: String, CaseIterable, Sendable {
         case .changes: "Face changes"
         case .groups: "Groups"
         case .top: "Top three and halo"
+        case .glide: "Last glide"
         case .status: "Status strip"
         case .log: "Event log"
         }
@@ -34,6 +37,7 @@ enum MapDebugLayer: String, CaseIterable, Sendable {
         case .changes: "Grew green, shrank orange, appeared blue, left a red dashed ring; tier and reason"
         case .groups: "Hidden posts (+n), the flowers' tethers, each face's reserved room"
         case .top: "Likes × age fade × centre factor, the three, the halo, the latch: held or why it reset"
+        case .glide: "With glides onto a post on: the circle, where the free glide would stop, the post it took"
         case .status: "Zoom, pitch, the last move's cause, the focus spot's line, the last pass's churn"
         case .log: "Records the events and shows the last ones; exported below"
         }
@@ -145,8 +149,8 @@ public final class MapDebugOverlayHub {
 
 extension LaunchArgument {
     /// `-map-debug-overlay <layers>`: in DEBUG, the map's debug overlay
-    /// (#2981) with those layers this launch — `changes,groups,top,status,
-    /// log`, `all`, and `freeze` to hold the placement's passes —
+    /// (#2981) with those layers this launch — `changes,groups,top,glide,
+    /// status,log`, `all`, and `freeze` to hold the placement's passes —
     /// for captures; the dashboard's "Map: debug overlay" otherwise.
     static let mapDebugOverlay = LaunchArgument("-map-debug-overlay")
 }

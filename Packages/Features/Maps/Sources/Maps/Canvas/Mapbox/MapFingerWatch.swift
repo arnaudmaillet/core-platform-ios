@@ -14,6 +14,9 @@ final class MapFingerWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     /// Every finger that ever landed: a touch since a moment is a change
     /// of this count (#2938, the opening's late move).
     private(set) var touches = 0
+    /// The most fingers down at once since the first of them landed (#3213):
+    /// a gesture two fingers took part in is never steered.
+    private(set) var mostAtOnce = 0
     private let onLift: @MainActor () -> Void
 
     var isDown: Bool { fingers > 0 }
@@ -46,6 +49,7 @@ final class MapFingerWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     }
 
     func fingersLanded(_ count: Int) {
+        mostAtOnce = fingers == 0 ? count : max(mostAtOnce, fingers + count)
         fingers += count
         touches += count
     }

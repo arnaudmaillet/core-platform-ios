@@ -123,6 +123,17 @@ extension MapFacesScene {
         }
     }
 
+    /// Whether every face that could touch a circle of `radius` points round
+    /// `stop`, now at `point` on the screen, is laid out (#3213).
+    func areLaid(within radius: Double, of stop: MapPoint, at point: CGPoint) -> Bool {
+        guard !isPlacing, let run = lastRun, let frame = lastFrame else { return false }
+        let size = CGSize(width: frame.width, height: frame.height)
+        return run.knows(
+            run.camera.isTilted ? point : run.screenPoint(stop, size: size),
+            within: radius + model.placement.largeDiameter / 2, size: size, keepOut: keepOut
+        )
+    }
+
     /// `layout` drawn: the faces spring to it.
     func applyLayout(_ layout: PlacementLayout) {
         #if DEBUG

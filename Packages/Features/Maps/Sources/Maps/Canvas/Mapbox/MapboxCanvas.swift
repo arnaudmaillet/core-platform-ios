@@ -66,6 +66,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var movers = 0
     /// The free pan's glide (`MapboxCanvas+FreeNav`).
     var freeNavGlide = MapFreeNavGlide()
+    /// The glide curved onto a post (#3213, `MapboxCanvas+GlideSnap`).
+    let glideSteering = MapGlideSteering()
     var instantRestPending = false
     /// A camera asked for before the view had a size, applied at its first
     /// layout.
