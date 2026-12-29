@@ -2,21 +2,20 @@ import CoreGraphics
 import DesignSystem
 import Foundation
 
-/// THE ONE PACE OF THE REACTION PREVIEW (#3088, the owner 2026-12-22: « un
+/// THE ONE PACE OF THE REACTION RAIL (#3088, the owner 2026-12-22: « un
 /// spring homogène et net, comme TikTok ou Instagram »): every movement of
-/// it — the media's copy, the rail, the panel, the page's interface, the
-/// backdrop — opening and closing, on one critically damped spring at the
-/// app's sheet pace.
+/// it — the rail, the library, the ♥ it carries, the caption it covers —
+/// opening and closing, on one critically damped spring at the app's sheet
+/// pace.
 ///
 /// ⚠️ THE NUMBERS ARE A SURFACE'S (`MotionPace`, #3140), the sheets' own:
-/// open 0.2 s, close 0.16 s. What is the preview's alone is `interfaceSpan`:
-/// the page's interface over the first 30 % of an opening and the last 30 %
-/// of a close.
+/// open 0.2 s, close 0.16 s. What is the rail's alone is `interfaceSpan`: the
+/// page's caption over the first 30 % of an opening and the last 30 % of a close.
 ///
 /// - **One spring, no bounce**, its response set so it is 99 % of the way at
 ///   the leg's duration (`response(for:)`): off its mark at once, 84 % at
-///   half, no visible tail. Core Animation's springs (the rail's unfurl, a
-///   row's rise) and the overlay's own (`ReactionMotion`) are the same curve.
+///   half, no visible tail. Core Animation's springs (the rail's unfurl) and
+///   the overlay's own (`ReactionMotion`) are the same curve.
 /// - **Shares of the way, not of the time**: what fades along a leg fades
 ///   over a share of the movement (`ReactionPresence`), so a finger driving
 ///   it, or a release carrying its speed, keeps every part in step.
@@ -73,26 +72,26 @@ struct ReactionSpringCurve: Equatable, Sendable {
 }
 
 /// What the overlay shows at `presence` (#3088): 0 the post on its page, 1
-/// the preview up. One share drives them all, so opening, closing and a
-/// finger's swipe back are one movement, and every frame of the way back
-/// shows the rail or the page's interface — never neither (the owner's
-/// recording: the preview home, the rail gone, then the interface popping
-/// in).
+/// the rail up. One share drives them all, so opening, closing and a finger's
+/// swipe back are one movement, and every frame shows the rail or what it
+/// covers — never neither.
 ///
 /// | share of the way | opening (0 → 1) | closing (1 → 0) |
 /// |---|---|---|
-/// | the copy over the page's picture, hiding the page's interface there | in over the first 30 % | out over the last 30 %: the interface comes back as the copy lands |
-/// | the rail | in from 5 % to 55 % | out from 55 % to 5 %, rising toward the preview / dropping away |
-/// | the blur and the dim | the share itself | the share itself |
+/// | what gives way under the rail (a caption) | out over the first 30 % | in over the last 30 % |
+/// | the rail | in from 5 % to 55 % | out from 55 % to 5 % |
 enum ReactionPresence {
     /// Where the rail fades, in shares: gone by `railGone`, whole from
-    /// `railWhole`. It overlaps the interface's span, so the rail is still
-    /// there as the interface starts to show.
+    /// `railWhole`. It overlaps the caption's span, so the rail is still
+    /// there as the caption starts to show.
     static let railGone: CGFloat = 0.05
     static let railWhole: CGFloat = 0.55
-    /// How far below its rest the rail stands at the page: it drops away as
-    /// it leaves, and rises into place as it comes.
-    static let railDrop: CGFloat = 40
+    /// Closed from the library, one movement folds it and takes the rail home:
+    /// the share of it, at its end, over which the presence goes. The card is
+    /// the rail again, or nearly, by the time it fades.
+    static let leavingSpan: CGFloat = 0.25
+    /// How far the rail slides along with the finger that sends it home.
+    static let railSlide: CGFloat = 40
 
     /// An eased step of `value` (0…1, clamped).
     static func ramp(_ value: CGFloat) -> CGFloat {
@@ -100,25 +99,23 @@ enum ReactionPresence {
         return clamped * clamped * (3 - 2 * clamped)
     }
 
-    /// The copy's opacity: whole past `interfaceSpan`, fading into the
-    /// page's own picture — and the page's interface — under it.
-    static func copyAlpha(_ presence: CGFloat) -> CGFloat {
-        ramp(presence / ReactionPace.interfaceSpan)
+    /// What gives way under the rail: 1 shown.
+    static func interface(_ presence: CGFloat) -> CGFloat {
+        1 - ramp(presence / ReactionPace.interfaceSpan)
     }
 
-    /// The page's interface, as far as the copy uncovers it: 1 shown.
-    static func interface(_ presence: CGFloat) -> CGFloat { 1 - copyAlpha(presence) }
-
-    /// The blur's strength and the dim's opacity.
-    static func backdrop(_ presence: CGFloat) -> CGFloat { min(max(presence, 0), 1) }
+    /// The presence, `left` of the way still to go from the library to the
+    /// page.
+    static func leaving(_ left: CGFloat) -> CGFloat { min(max(left / leavingSpan, 0), 1) }
 
     static func railAlpha(_ presence: CGFloat) -> CGFloat {
         ramp((presence - railGone) / (railWhole - railGone))
     }
 
-    /// How far below its rest the rail stands.
-    static func railOffset(_ presence: CGFloat) -> CGFloat {
-        (1 - min(max(presence, 0), 1)) * railDrop
+    /// How far the rail has slid at `presence` under a finger that caught it
+    /// at `start`: from where it stood, so the catch never jumps.
+    static func railSlid(_ presence: CGFloat, from start: CGFloat) -> CGFloat {
+        max(0, start - presence) * railSlide
     }
 
     /// `from` to `to`, `share` of the way.

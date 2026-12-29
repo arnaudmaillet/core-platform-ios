@@ -38,15 +38,12 @@ extension LaunchArgument {
     /// composer up, as the toolbar's field opens it — tapped, or held for a
     /// voice comment (`hold`).
     static let quickComposerOpen = LaunchArgument("-quick-composer-open")
-    /// `-reaction-rail-demo [delay] [react|like|close|stay|pull|pullback|expand|panelreact]`
-    /// (#3077, #3078): the active page's ♥ held after `delay` (2.5 s), as a
-    /// long press opens the rail; 1.6 s later its first emote tapped
-    /// (`react`), its ❤️ tapped — the page's like (`like`) — a tap outside
-    /// (`close`, the default) or nothing (`stay`). The panel (#3078), 0.6 s
-    /// after the hold: a scripted pull past the threshold, then a tap outside
-    /// 2 s later (`pull`); a pull lifted short of it, springing back
-    /// (`pullback`); the chevron's tap (`expand`); a pull, then the panel's
-    /// third emote tapped (`panelreact`).
+    /// `-reaction-rail-demo [delay] [react|like|close|stay|scroll|drag|…]`
+    /// (#3077, #3078, #3215): the active page's ♥ held after `delay` (2.5 s),
+    /// as a long press opens the rail; then its first emote tapped (`react`),
+    /// its ❤️ tapped — the page's like (`like`) — a tap outside (`close`, the
+    /// default), nothing (`stay`), or a drag to the library and back. Every
+    /// step: `SnapReactionRail.playDemo`.
     static let reactionRailDemo = LaunchArgument("-reaction-rail-demo")
     static let richMedia = LaunchArgument("-rich-media")
     static let saveElsewhere = LaunchArgument("-save-elsewhere")

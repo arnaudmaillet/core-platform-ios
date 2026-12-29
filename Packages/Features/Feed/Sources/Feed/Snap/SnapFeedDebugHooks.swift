@@ -366,7 +366,7 @@ final class SnapFeedDebugHooks {
         }
     }
 
-    /// `-reaction-rail-demo [delay] [react|like|close|stay|pull|…]` (#3077,
+    /// `-reaction-rail-demo [delay] [react|like|close|stay|drag|…]` (#3077,
     /// #3078): the active page's ♥ held once a page is active, then what the
     /// step says (`SnapReactionRail.playDemo`) — the rail and the panel
     /// filmed without an injected touch.
@@ -383,8 +383,8 @@ final class SnapFeedDebugHooks {
                 guard let self, let index = self.host.lifecycle.activeIndex,
                       self.host.orderedIDs.indices.contains(index) else { return }
                 self.host.debugOpenReactionRail(for: self.host.orderedIDs[index])
-                let lifted = self.host.reactionRail.preview?.debugKind ?? "none"
-                print("[qa] -reaction-rail-demo: held, open=\(self.host.reactionRail.isOpen), preview=\(lifted)")
+                let way = self.host.reactionRail.debugOverlay?.debugPlacement.map { "\($0.direction)" } ?? "none"
+                print("[qa] -reaction-rail-demo: held, open=\(self.host.reactionRail.isOpen), library=\(way)")
                 self.host.reactionRail.playDemo(then)
             }
         }

@@ -6,8 +6,7 @@ import Foundation
 /// its geometry — pure, so the tests read it without a view.
 ///
 /// ```
-///                ○   the tail (#3086: on top, toward the preview above)
-///   ╭───────────╯●╰────────────────────────────────────╮
+///   ╭──────────────────────────────────────────────────╮
 ///   │ ❤️    👍    👎    🔥    🥰    👏    😁   …│ (⌃) │ 45 pt: 30 pt emotes every ~44 pt,
 ///   │ 1.2K  340   12    …                     │     │ (ours: the counts, +13 pt)
 ///   ╰──────────────────────────────────────────────────╯ the chevron's 34 pt glass button, fixed at the end
@@ -28,24 +27,15 @@ import Foundation
 ///   the row's window (`emoteViewport`), and the row runs on past it
 ///   (`contentWidth`). The full panel's first row is the same row, its
 ///   columns the same (`EmotePanelEmbedding`).
-/// - **The tail** ("thought bubble"): a 16 pt circle centred ON the edge,
-///   joined to it by 3 pt fillets, and an 8.5 pt circle 9.3 pt aside and
-///   14 pt beyond its centre — above the capsule since #3086, toward the
-///   preview the rail stands under.
 /// - **Our difference** (the issue): a count under each emote, compact, in a
 ///   small caption; the capsule grows by just the count's line, nothing else
 ///   moves — the emotes keep Telegram's line, the chevron the end's centre.
 /// - **The emotes pass behind the chevron** (#3088): the row runs on under
 ///   the chevron's column (`rowContentWidth`), and the chevron stands over
-///   it in a Liquid Glass button (the owner, 2026-12-22: no blur), a circle
-///   the emote art's square, concentric with the capsule's round end
-///   (`expandFrame`): the emotes passing under it show through its glass.
-/// - **The pull** (#3078, Telegram's code and frames, turned up by #3088):
-///   stretched `stretch` points, the capsule keeps its corner radius and
-///   grows by the stretch — its top rising, the rail's bottom kept; the
-///   emotes and their counts stay centred in it (half the stretch); the
-///   chevron's disc becomes a pill as tall as the stretch more, its glyph
-///   (⌃) at its top, leading the finger.
+///   it in a Liquid Glass bubble (the owner, 2026-12-22: no blur;
+///   `ReactionArrowView`), a circle the emote art's square, concentric with
+///   the capsule's round end (`ReactionPanelGrowth.arrow`): the emotes
+///   passing under it show through its glass.
 public struct ReactionRailLayout: Equatable, Sendable {
     /// The capsule's height with no count, Telegram's.
     public static let height: CGFloat = 45
@@ -69,24 +59,15 @@ public struct ReactionRailLayout: Equatable, Sendable {
     public static let mineAbove: CGFloat = 4
     /// The tint's gap to the capsule's top and bottom: 3.5 pt.
     public static var mineGap: CGFloat { height / 2 - emoteSide / 2 - mineAbove }
-    /// The chevron's glass button (#3088): the emote art's square
+    /// The chevron's glass bubble on the rail (#3088): the emote art's square
     /// (`artSide`), so it reads as one of the row's slots.
     public static let expandSide: CGFloat = artSide
-    public static let largeTailDiameter: CGFloat = 16
-    public static let smallTailDiameter: CGFloat = 8.5
-    /// The small circle's centre from the large one's: aside, and away from
-    /// the capsule.
-    public static let smallTailOffset = CGSize(width: 9.3, height: 14)
-    public static let filletRadius: CGFloat = 3
     /// The screen's margins the rail stays inside.
     public static let screenMargin: CGFloat = 16
     /// The count's line: 1 pt under the emote, tucked 2 pt into the
     /// capsule's bottom padding.
     public static let countGap: CGFloat = 1
     public static let countTuck: CGFloat = 2
-
-    /// How far past the capsule the tail reaches: the small circle's edge.
-    public static var tailDepth: CGFloat { smallTailOffset.height + smallTailDiameter / 2 }
 
     /// The columns `availableWidth` is cut into: as near Telegram's pitch as
     /// a whole number of them allows, never under `minimumPitch`.
@@ -218,16 +199,8 @@ public struct ReactionRailLayout: Equatable, Sendable {
     /// The emotes' line: where Telegram's is, counts or none.
     public var emoteCentreY: CGFloat { Self.height / 2 }
 
-    /// The capsule's corner radius: its rest height's half, kept while a
-    /// pull stretches it into a taller rounded rectangle (Telegram's
-    /// `min(23, height / 2)`), and by the card it grows into.
+    /// The capsule's corner radius: its half height.
     public var cornerRadius: CGFloat { size.height / 2 }
-
-    /// The capsule stretched `stretch` points by a pull (its own space: its
-    /// top at 0, the rail's bottom kept by the overlay).
-    public func capsuleSize(stretch: CGFloat) -> CGSize {
-        CGSize(width: size.width, height: size.height + max(0, stretch))
-    }
 
     /// Slot `index`'s centre along the row, scrolled to its start (the
     /// capsule's space then).
@@ -235,46 +208,24 @@ public struct ReactionRailLayout: Equatable, Sendable {
         rowStart + pitch * (CGFloat(index) + 0.5)
     }
 
-    /// The emote's square in slot `index`: centred in the capsule, so half
-    /// a pull's `stretch` lower.
-    public func emoteFrame(_ index: Int, stretch: CGFloat = 0) -> CGRect {
+    /// The emote's square in slot `index`.
+    public func emoteFrame(_ index: Int) -> CGRect {
         let side = Self.emoteSide
-        let centreY = emoteCentreY + max(0, stretch) / 2
-        return CGRect(x: slotCentreX(index) - side / 2, y: centreY - side / 2, width: side, height: side)
+        return CGRect(x: slotCentreX(index) - side / 2, y: emoteCentreY - side / 2, width: side, height: side)
     }
 
     /// The count's line under slot `index`, or nil with no count line.
-    public func countFrame(_ index: Int, stretch: CGFloat = 0) -> CGRect? {
+    public func countFrame(_ index: Int) -> CGRect? {
         guard let line = countLineHeight else { return nil }
-        let top = emoteCentreY + max(0, stretch) / 2 + Self.emoteSide / 2 + Self.countGap
+        let top = emoteCentreY + Self.emoteSide / 2 + Self.countGap
         return CGRect(x: slotCentreX(index) - pitch / 2, y: top, width: pitch, height: line)
     }
 
-    /// The chevron's column, the button's touch: from the row's window to
-    /// the capsule's end, its whole height (stretched by a pull).
-    public func expandColumn(stretch: CGFloat = 0) -> CGRect {
+    /// The chevron's column, its touch: from the row's window to the
+    /// capsule's end, its whole height.
+    public var expandColumn: CGRect {
         let start = emoteViewport.maxX
-        return CGRect(x: start, y: 0, width: width - start, height: capsuleSize(stretch: stretch).height)
-    }
-
-    /// The chevron's glass button: in the last column, centred on the
-    /// capsule's round end — its arc's centre — so the two are concentric,
-    /// the same gap above, below and after it (#3088).
-    public var expandFrame: CGRect { expandFrame(stretch: 0) }
-
-    /// The chevron's button under a pull's `stretch`: a pill that tall more,
-    /// its top kept — still concentric with the stretched capsule's corners.
-    public func expandFrame(stretch: CGFloat) -> CGRect {
-        let side = Self.expandSide
-        let centre = CGPoint(x: width - cornerRadius, y: cornerRadius)
-        return CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side + max(0, stretch))
-    }
-
-    /// The chevron's glyph: the pill's top square, leading the finger up
-    /// (#3088; Telegram's arrow follows its stretch all the way down).
-    public func expandGlyphFrame(stretch: CGFloat = 0) -> CGRect {
-        let pill = expandFrame(stretch: stretch)
-        return CGRect(x: pill.minX, y: pill.minY, width: pill.width, height: pill.width)
+        return CGRect(x: start, y: 0, width: width - start, height: size.height)
     }
 
     /// Whether `other` cuts its columns as this one does: the panel built
@@ -283,4 +234,3 @@ public struct ReactionRailLayout: Equatable, Sendable {
         slotCount == other.slotCount && pitch == other.pitch && size == other.size && showsExpand == other.showsExpand
     }
 }
-

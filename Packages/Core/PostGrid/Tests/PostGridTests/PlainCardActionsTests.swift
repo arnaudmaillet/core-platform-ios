@@ -58,6 +58,26 @@ struct PlainCardActionsTests {
         action.content.symbol ?? ""
     }
 
+    // MARK: - The like's double
+
+    /// The like the reaction library carries down (#3215) is the row's:
+    /// the same symbol, count, ink and like, then and as they change; hiding
+    /// the row's leaves it whole.
+    @Test func theLikesDoubleIsTheRows() throws {
+        let cell = row()
+        let own = try #require(actions(in: cell).last)
+        let twin = cell.makeLikeTwin()
+        #expect(twin !== own && twin.content == own.content && twin.content.count == 160)
+        #expect(twin.inkColor == own.inkColor && twin.symbolPointSize == own.symbolPointSize)
+        #expect(twin.accessibilityLabel == own.accessibilityLabel && twin.accessibilityValue == "160")
+        cell.updateCounts(from: Self.post(reactions: 161))
+        #expect(twin.content == own.content && twin.content.count == 161, "two numbers")
+        cell.setViewerStake(1)
+        #expect(own.isSelected && twin.isSelected && twin.content == own.content, "the like is not on both")
+        cell.likeOpacity = 0
+        #expect(own.alpha == 0 && twin.alpha == 1)
+    }
+
     // MARK: - No container
 
     /// ⚠️ NO GROUND on any action — neither a material nor a painted fill —

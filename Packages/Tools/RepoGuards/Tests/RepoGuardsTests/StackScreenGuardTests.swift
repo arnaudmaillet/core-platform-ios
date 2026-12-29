@@ -33,6 +33,7 @@ struct StackScreenGuardTests {
         "PostDetailViewController": "the feed's side panel",
         "SideDrawerContainerViewController": "the drawer's container",
         "LeavingScreenSafetyNet": "an invisible child the leaving-screen lock adds to a screen, never shown (#3042)",
+        "ReactionPageWatch": "an invisible child of the page the reaction rail opens from (#3215)",
         "LensLabPage": "a page of the DEBUG lens bench",
         "VoiceLabViewController": "the DEBUG voice bench's root, alone in the window (#2101)",
         "TopFadeLabViewController": "the DEBUG top-fade bench's root, alone in the window (#2286)",

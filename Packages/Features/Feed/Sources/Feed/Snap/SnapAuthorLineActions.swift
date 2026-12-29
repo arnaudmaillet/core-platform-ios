@@ -286,13 +286,21 @@ final class SnapAuthorLineActions: UIView {
 
     @objc private func likeHeld(_ hold: UILongPressGestureRecognizer) {
         guard hold.state == .began, let onLikeHold else { return }
-        // The finger is taken: no pressed face left under the blur.
+        // The finger is taken: no pressed face left under the rail.
         buttons[.like]?.isHighlighted = false
         Haptics.play(.held)
         onLikeHold()
     }
 
-    /// The heart's hold: its finger, still down once the rail opened, pulls
+    /// The heart's square, what the reaction rail opens on (#3215).
+    var likeGlyphRect: CGRect {
+        let top = (bounds.midY - Self.visibleCentre).rounded()
+        return CGRect(
+            x: restCentre(of: .like) - Self.iconSide / 2, y: top, width: Self.iconSide, height: Self.iconSide
+        )
+    }
+
+    /// The heart's hold: its finger, still down once the rail opened, drags
     /// the full panel open (#3078).
     var likeHoldFinger: UIGestureRecognizer { likeHold }
 

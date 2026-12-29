@@ -178,7 +178,7 @@ struct SnapReactionRailTests {
             )
             rail.reducesMotion = { true }
             var liked = 0
-            rail.open(for: PostID("p"), from: pressed) { liked += 1 }
+            rail.open(for: PostID("p"), from: .init(view: pressed)) { liked += 1 }
             #expect(rail.isOpen)
             #expect(screen.pagerScrollLock.holders.contains(.reactionRail), "the page can swipe under the rail")
             let overlay = try #require(rail.debugOverlay)
@@ -209,7 +209,7 @@ struct SnapReactionRailTests {
                 host: screen, source: source, engine: .shared, recents: Self.recents(), togglesReactions: true
             )
             rail.reducesMotion = { true }
-            rail.open(for: PostID("p"), from: pressed) {}
+            rail.open(for: PostID("p"), from: .init(view: pressed)) {}
             let overlay = try #require(rail.debugOverlay)
             let index = try #require(overlay.rail.items.firstIndex { !$0.isLike })
             let emote = overlay.rail.items[index].emote
@@ -219,7 +219,7 @@ struct SnapReactionRailTests {
             #expect(given.contains { $0.emote == emote && $0.isMine && $0.count == 1 })
             #expect(await settle { !rail.isOpen })
 
-            rail.open(for: PostID("p"), from: pressed) {}
+            rail.open(for: PostID("p"), from: .init(view: pressed)) {}
             let again = try #require(rail.debugOverlay)
             let mine = try #require(again.rail.items.firstIndex { $0.emote == emote })
             #expect(again.rail.items[mine].isMine, "the viewer's emote is not tinted on the next opening")
@@ -235,7 +235,7 @@ struct SnapReactionRailTests {
                 togglesReactions: false
             )
             before.reducesMotion = { true }
-            before.open(for: PostID("p"), from: pressed) {}
+            before.open(for: PostID("p"), from: .init(view: pressed)) {}
             let old = try #require(before.debugOverlay)
             let first = try #require(old.rail.items.firstIndex { !$0.isLike })
             old.rail.debugTap(first)
@@ -292,7 +292,7 @@ struct SnapReactionRailTests {
             )
             rail.reducesMotion = { true }
             var liked = 0
-            rail.open(for: PostID("p"), from: pressed) {
+            rail.open(for: PostID("p"), from: .init(view: pressed)) {
                 liked += 1
                 screen.like = SnapReactionRail.LikeState(count: 15, liked: true)
             }
@@ -343,17 +343,28 @@ struct SnapReactionRailTests {
                 page?(action)
             }
             feed.reactionRail.reducesMotion = { true }
+            let strip = chrome.mediaPageBar.alpha
             group.onLikeHold?()
             #expect(feed.reactionRail.isOpen)
             #expect(feed.reactionRail.debugOpenings == [PostID("m")])
-            // ❤️: the post's like count, and its tap the author line's ♥'s.
+            // Right over the author's row, which stays; the caption gives way
+            // (#3215).
             let overlay = try #require(feed.reactionRail.debugOverlay)
+            overlay.debugSettle()
+            let line = chrome.actionColumn.authorLine
+            #expect(line.alpha == 1 && chrome.captionLabel.alpha == 0 && chrome.mediaPageBar.alpha == strip)
+            let row = line.convert(line.bounds, to: nil)
+            let placed = try #require(overlay.debugPlacement)
+            #expect(abs(row.minY - placed.rail.maxY - RailPlacement.gap) < 0.01, "the rail is not over the ♥'s row")
+            #expect(placed.direction == .up && placed.carried == nil, "the ♥ leaves its row")
+            // ❤️: the post's like count, and its tap the author line's ♥'s.
             let heart = try #require(overlay.rail.likeIndex)
             #expect(overlay.rail.items[heart].count == 3 && !overlay.rail.items[heart].isMine)
             overlay.rail.debugTap(heart)
             #expect(actions == [.like], "the rail's ❤️ is not the page's ♥")
             feed.reactionRail.close(animated: false)
             #expect(await settle { !feed.reactionRail.isOpen })
+            #expect(await settle { chrome.captionLabel.alpha == 1 }, "the caption did not come back")
         }
     }
 
@@ -378,12 +389,15 @@ struct SnapReactionRailTests {
             feed.reactionRail.reducesMotion = { true }
             hold()
             #expect(feed.reactionRail.debugOpenings == [PostID("t")])
-            // The card lifts (#3086): its still, from where the page shows it.
-            let lifted = try #require(feed.reactionRail.preview, "the card did not lift")
-            #expect(lifted.content.visibleFrame == cell.card.convert(cell.card.bounds, to: nil))
-            #expect(feed.reactionRail.debugOverlay?.debugPreviewCopy is UIImageView)
-            // ❤️'s tap is the chip's: one stake of its amount.
+            // Right over the row of actions, nothing of the card giving way
+            // (#3215).
             let overlay = try #require(feed.reactionRail.debugOverlay)
+            overlay.debugSettle()
+            #expect(cell.card.actionRow.alpha == 1 && cell.card.alpha == 1 && cell.card.likeOpacity == 1)
+            let row = cell.card.actionRow.convert(cell.card.actionRow.bounds, to: nil)
+            let placed = try #require(overlay.debugPlacement)
+            #expect(abs(row.minY - placed.rail.maxY - RailPlacement.gap) < 0.01, "the rail is not over the ♥'s row")
+            // ❤️'s tap is the chip's: one stake of its amount.
             overlay.rail.debugTap(try #require(overlay.rail.likeIndex))
             #expect(stakes == [cell.card.stakeTapAmount], "the rail's ❤️ is not the card's ♥")
             feed.reactionRail.close(animated: false)
@@ -391,9 +405,44 @@ struct SnapReactionRailTests {
         }
     }
 
+    /// High on the page, the library opens down over the row: the card's own ♥
+    /// and count are hidden while they go under the library's foot, the same
+    /// number, live, and are back with the close.
+    @Test func theTextPagesHeartIsCarriedUnderTheLibrary() async throws {
+        try await hosting { window in
+            let feed = makeFeed([model("t", media: false)], in: window)
+            let cell = TextPageCardCell(frame: CGRect(x: 16, y: 80, width: 408, height: 200))
+            var post = GalleryPost(
+                id: PostID("t"), kind: .text, isRepost: false, thumbnailURL: nil, caption: "words",
+                publishedAtMS: 0, authorID: ProfileID("a"), authorName: "A", authorHandle: "a",
+                reactionCount: 3, commentCount: 2
+            )
+            cell.configure(with: post, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
+            feed.captionCard(for: PostID("t")).bind(cell.card)
+            feed.view.addSubview(cell)
+            cell.layoutIfNeeded()
+            let hold = try #require(cell.card.onLikeHold)
+            hold()
+            let overlay = try #require(feed.reactionRail.debugOverlay)
+            #expect(overlay.debugPlacement?.carried != nil, "guard: it opens down")
+            #expect(cell.card.likeOpacity == 1)
+            overlay.expand()
+            overlay.debugSettle()
+            #expect(cell.card.likeOpacity == 0 && !overlay.debugCarried.isHidden, "two ♥, or none")
+            let twin = try #require(overlay.debugCarried.subviews.lazy.compactMap { $0 as? AppIconButton }.first)
+            #expect(twin.content.count == 3 && !twin.isSelected)
+            post.reactionCount = 4
+            cell.card.updateCounts(from: post)
+            #expect(twin.content.count == 4, "not the row's number")
+            overlay.dismiss()
+            overlay.debugSettle()
+            #expect(cell.card.likeOpacity == 1 && !feed.reactionRail.isOpen, "the ♥ did not come back")
+        }
+    }
+
     // MARK: - The full panel (#3078)
 
-    /// The rail offers the panel — the chevron, the pull — and the panel's
+    /// The rail offers the panel — the arrow, the drag — and the panel's
     /// first row is the rail's row (#3086): the same emotes in the same
     /// order, ❤️ first.
     @Test func theRailOffersThePanelWithThePostsReactionsLeadingIt() async throws {
@@ -406,9 +455,9 @@ struct SnapReactionRailTests {
             let source = Self.source(counts: [pool[2].id: 40, pool[5].id: 9])
             let rail = SnapReactionRail(host: screen, source: source, engine: .shared, recents: Self.recents())
             rail.reducesMotion = { true }
-            rail.open(for: PostID("p"), from: pressed) {}
+            rail.open(for: PostID("p"), from: .init(view: pressed)) {}
             let overlay = try #require(rail.debugOverlay)
-            #expect(overlay.showsExpandButton && overlay.rail.debugExpandShown, "no chevron, no pull")
+            #expect(overlay.showsExpandButton && !overlay.debugArrow.isHidden, "no arrow, no drag")
             let row = overlay.leadingRow()
             #expect(row == overlay.rail.items, "the panel's first row is not the rail's")
             #expect(row.first?.isLike == true && row.filter(\.isLike).count == 1, "❤️ does not lead the row, once")
@@ -436,7 +485,7 @@ struct SnapReactionRailTests {
             )
             rail.reducesMotion = { true }
             var liked = 0
-            rail.open(for: PostID("p"), from: pressed) { liked += 1 }
+            rail.open(for: PostID("p"), from: .init(view: pressed)) { liked += 1 }
             let overlay = try #require(rail.debugOverlay)
             overlay.expand()
             #expect(overlay.isExpanded)
@@ -469,7 +518,7 @@ struct SnapReactionRailTests {
             )
             rail.reducesMotion = { true }
             var liked = 0
-            rail.open(for: PostID("p"), from: pressed) {
+            rail.open(for: PostID("p"), from: .init(view: pressed)) {
                 liked += 1
                 screen.like = SnapReactionRail.LikeState(count: 15, liked: true)
             }

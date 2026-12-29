@@ -193,8 +193,8 @@ extension PostGridListRowCell {
         likesAction.sendActions(for: .primaryActionTriggered)
     }
 
-    /// What the reaction rail lifts sharp and points at (#3077): the like
-    /// chip, and its glyph, in the chip's own space.
+    /// What the reaction rail opens on (#3077): the like chip, and its glyph,
+    /// in the chip's own space.
     public var likeHoldSource: (view: UIView, anchor: CGRect) {
         let glyph = likesAction.imageView
             .map { $0.convert($0.bounds, to: likesAction) }
@@ -202,8 +202,42 @@ extension PostGridListRowCell {
         return (likesAction, glyph ?? likesAction.bounds)
     }
 
+    /// The row of actions, the like chip's: the reaction rail stands over it
+    /// (#3215).
+    public var actionRow: UIView { metaRow }
+
+    /// The post's text, over that row: the rail covers its last lines.
+    public var textAboveActions: UIView { captionLabel }
+
+    /// The like chip. Staked, the button's own filled heart in the Points
+    /// pink — no `LikesHeartView` laid over it (#1186): that overlay showed the
+    /// like twice and left a mark during the hero flight home, and the hearts
+    /// are solid since #1178.
+    static func makeLikesAction() -> AppIconButton {
+        PostCardAction.make(symbol: ActionSymbol.like, label: "Likes", selectedTint: LikesSymbol.tint)
+    }
+
+    /// A second like chip, for the reaction library to carry down (#3215):
+    /// its symbol, count and like are the row's, set with them
+    /// (`applyReactionCount`) for as long as the caller holds it.
+    public func makeLikeTwin() -> AppIconButton {
+        let twin = Self.makeLikesAction()
+        twin.animate(onStake == nil ? nil : .heart)
+        twin.accessibilityLabel = likesAction.accessibilityLabel
+        likeTwin = twin
+        applyReactionCount(animated: false)
+        return twin
+    }
+
+    /// How much of the row's own like chip shows, its double out: 0 or 1, or
+    /// between under Reduce Motion.
+    public var likeOpacity: CGFloat {
+        get { likesAction.alpha }
+        set { likesAction.alpha = newValue }
+    }
+
     /// The like chip's hold recogniser: its finger, still down once the
-    /// rail opened, pulls the full panel open (#3078).
+    /// rail opened, drags the full panel open (#3078).
     public var likeHoldFinger: UIGestureRecognizer? { likesAction.holdRecognizer }
 
     func applyStakeWiring() {
@@ -246,10 +280,12 @@ extension PostGridListRowCell {
             symbol: staked ? LikesSymbol.glyph : ActionSymbol.like,
             count: Self.drawnCount(baseReactionCount)
         )
-        let animates = animated && actionsAnimate && likesAction.window != nil && !likesAction.isHidden
-        likesAction.iconSubject = boundPostID
-        likesAction.setContent(content, animated: animates)
-        likesAction.setSelected(staked, animated: animates)
+        for button in [likesAction, likeTwin].compactMap({ $0 }) {
+            let animates = animated && actionsAnimate && button.window != nil && !button.isHidden
+            button.iconSubject = boundPostID
+            button.setContent(content, animated: animates)
+            button.setSelected(staked, animated: animates)
+        }
         likesAction.isHidden = baseReactionCount == nil && !likesKeepsGlyph
     }
 

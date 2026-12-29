@@ -56,9 +56,10 @@ public final class EmotePickerView: UIInputView {
     public var onSelect: ((Emote) -> Void)?
     /// An emote was tapped, and where: the reaction panel's pop (#3078).
     var onPick: ((Emote, IndexPath) -> Void)?
-    /// Embedded: a downward swipe once the grid is scrolled to its top
-    /// (iOS sheet manners, #3078). Nil as a keyboard.
-    var onPullDownAtTop: (() -> Void)?
+    /// Embedded: the grid pulled past its end, at `pullEdge` (iOS sheet
+    /// manners, #3078). Nil as a keyboard.
+    var onPullPastEnd: (() -> Void)?
+    var pullEdge: EmotePanelEdge = .top
     /// Nil as a keyboard; outside it, how the panel differs.
     let embedding: EmotePanelEmbedding?
     /// The embedding's first section: a post's reactions with their counts.
@@ -91,7 +92,11 @@ public final class EmotePickerView: UIInputView {
     /// the render server (and stalls headless CI simulators).
     let sectionBarGlass = UIVisualEffectView(effect: nil)
     private let sectionBar = UIStackView()
-    private var sectionButtons: [UIButton] = []
+    /// The bar's icons outside the keyboard, in a row that scrolls.
+    let sectionStrip = EmoteSectionStrip()
+    /// Whether the embedding's bar shows (`showBar`).
+    var showsBar = false
+    private(set) var sectionButtons: [UIButton] = []
     private let searchButton = UIButton(type: .system)
     private let deleteButton = UIButton(type: .system)
     private var deleteTimer: Timer?
@@ -165,15 +170,21 @@ public final class EmotePickerView: UIInputView {
         sectionBarGlass.cornerConfiguration = .capsule()
         sectionBarGlass.clipsToBounds = true
         sectionBarGlass.translatesAutoresizingMaskIntoConstraints = false
-        sectionBarGlass.contentView.addSubview(sectionBar)
+        if embedding == nil { sectionBarGlass.contentView.addSubview(sectionBar) }
         addSubview(sectionBarGlass)
+        // The grid is the whole panel, top to bottom.
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: topAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        if let embedding {
+            installSectionStrip(embedding)
+            return
+        }
 
         let guide = safeAreaLayoutGuide
         let inset = Self.barInset
         NSLayoutConstraint.activate([
-            // The grid is the whole panel, top to bottom.
-            collectionView.topAnchor.constraint(equalTo: topAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: bottomAnchor),
             collectionView.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
             sectionBarGlass.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: inset.leading),
@@ -252,7 +263,8 @@ public final class EmotePickerView: UIInputView {
     override public func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil { playback.stop() }
-        guard window != nil, sectionBarGlass.effect == nil else { return }
+        // Outside the keyboard, the bar comes when it is told (`showBar`).
+        guard window != nil, embedding == nil, sectionBarGlass.effect == nil else { return }
         // Interactive (#730): the section bar is a control, and the native
         // press response (stretch, lensing) is its affordance.
         let effect = UIGlassEffect(style: .regular)
@@ -267,7 +279,8 @@ public final class EmotePickerView: UIInputView {
         }
         super.layoutSubviews()
         // The last row scrolls clear of the floating bar.
-        let bottom = max(0, bounds.maxY - sectionBarGlass.frame.minY) + Self.barClearance
+        let bar = embedding.map { $0.barInset.bottom + Self.barHeight } ?? (bounds.maxY - sectionBarGlass.frame.minY)
+        let bottom = max(0, bar) + Self.barClearance
         let insets = UIEdgeInsets(top: 4, left: 0, bottom: bottom, right: 0)
         if collectionView.contentInset != insets {
             collectionView.contentInset = insets
@@ -301,9 +314,9 @@ public final class EmotePickerView: UIInputView {
             button.accessibilityLabel = section.title
             button.addAction(UIAction { [weak self] _ in self?.jump(to: index) }, for: .primaryActionTriggered)
             sectionButtons.append(button)
-            sectionBar.addArrangedSubview(button)
+            if embedding == nil { sectionBar.addArrangedSubview(button) }
         }
-        if embedding == nil { sectionBar.addArrangedSubview(deleteButton) }
+        if embedding == nil { sectionBar.addArrangedSubview(deleteButton) } else { sectionStrip.show(sectionButtons) }
     }
 
     private func jump(to section: Int) {
@@ -323,6 +336,7 @@ public final class EmotePickerView: UIInputView {
         for (index, button) in sectionButtons.enumerated() {
             button.tintColor = index == section ? .label : .secondaryLabel
         }
+        if embedding != nil { sectionStrip.reveal(section, animated: window != nil && showsBar) }
     }
 
     private func deleteTapped() {
@@ -417,6 +431,8 @@ extension EmotePickerView: UICollectionViewDataSource, UICollectionViewDelegate 
             ofKind: kind, withReuseIdentifier: EmoteSectionHeader.reuseID, for: indexPath
         )
         (header as? EmoteSectionHeader)?.label.text = sections[indexPath.section].title.uppercased()
+        // One the library's growth had faded (`setTitleAlpha`).
+        header.alpha = 1
         return header
     }
 
@@ -445,7 +461,7 @@ extension EmotePickerView: UICollectionViewDataSource, UICollectionViewDelegate 
     public func scrollViewWillEndDragging(
         _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>
     ) {
-        if onPullDownAtTop != nil { endDragging(velocity: velocity) }
+        if onPullPastEnd != nil { endDragging(velocity: velocity) }
     }
 
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {

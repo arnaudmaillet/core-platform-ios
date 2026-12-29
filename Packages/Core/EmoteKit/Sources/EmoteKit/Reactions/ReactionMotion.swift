@@ -1,16 +1,16 @@
 import QuartzCore
 import UIKit
 
-/// One share of the reaction preview moving on the pace's spring (#3088,
-/// `ReactionPace`), frame by frame — the preview's presence, the panel's
-/// growth, the rail's stretch — so a finger can take it over at any frame,
-/// and a release hands it back at the finger's speed.
+/// One share of the reaction rail moving on the pace's spring (#3088,
+/// `ReactionPace`), frame by frame — the rail's presence, the library's
+/// growth — so a finger can take it over at any frame, and a release hands it
+/// back at the finger's speed.
 ///
 /// - **Taken over where it stands**: `stop()` keeps the value it had at
 ///   that instant; `run` from a running spring keeps its speed too, unless
 ///   one is given (a release's).
 /// - **A display link** writes it (`onChange`): the parts it drives live in
-///   layers, masks and a blur a `UIView` animation leaves behind, and every
+///   layers and masks a `UIView` animation leaves behind, and every
 ///   part reads the same share on the same frame.
 /// - **Its clock is injectable**: tests hold it and `tick()` by hand.
 @MainActor
