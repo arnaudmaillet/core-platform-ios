@@ -70,8 +70,9 @@ struct ReactionPageOwnershipTests {
 
     // MARK: - The page gone
 
-    /// How a page leaves with the rail up.
-    enum Way: CaseIterable, Sendable { case pop, push, tab, cover, hidden }
+    /// How a page leaves with the rail up. `taken`: out of the window, and no
+    /// screen is told.
+    enum Way: CaseIterable, Sendable { case pop, push, tab, taken, cover, hidden }
     /// What is up when it does.
     enum Shown: CaseIterable, Sendable { case rail, library, closing }
 
@@ -80,8 +81,7 @@ struct ReactionPageOwnershipTests {
     func theRailNeverOutlivesItsPage(_ way: Way, _ up: Shown) async throws {
         let window = AppWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
         let page = UIViewController(), stack = UINavigationController(rootViewController: UIViewController())
-        let tabs = UITabBarController()
-        tabs.viewControllers = [stack, UIViewController()]
+        let tabs = PageTabsHost(stack, UIViewController())
         window.rootViewController = tabs
         window.isHidden = false
         defer { window.isHidden = true }
@@ -105,7 +105,9 @@ struct ReactionPageOwnershipTests {
         switch way {
         case .pop: stack.setViewControllers([stack.viewControllers[0]], animated: false)
         case .push: stack.pushViewController(UIViewController(), animated: false)
-        case .tab: tabs.selectedIndex = 1
+        case .tab, .taken:
+            tabs.change(tellingScreens: way == .tab)
+            #expect(page.view.window == nil, "guard: the tab left is still in the window")
         case .cover:
             page.present(UIViewController(), animated: false)
             // A package's test host never completes a modal: the container
@@ -116,5 +118,53 @@ struct ReactionPageOwnershipTests {
         #expect(await settle { overlay.debugHost.superview == nil }, "\(way): the rail is alone over another page")
         #expect(dismissed == 1 && !overlay.isPresented && !overlay.isExpanded)
         #expect(page.children.isEmpty, "the watch stayed on the page")
+    }
+}
+
+/// Two tabs, as far as a page can tell: the change takes the first one's
+/// screens out of the window and puts the other's in.
+///
+/// ⚠️ NOT A `UITabBarController`. A package test's window has no scene, and on
+/// iOS 26.2 the system's own does not change tabs there (#3204): the page never
+/// left, and the rail was right to stay.
+@MainActor
+private final class PageTabsHost: UIViewController {
+    private let first: UIViewController, second: UIViewController
+
+    override var shouldAutomaticallyForwardAppearanceMethods: Bool { false }
+
+    init(_ first: UIViewController, _ second: UIViewController) {
+        self.first = first
+        self.second = second
+        super.init(nibName: nil, bundle: nil)
+        for tab in [first, second] {
+            addChild(tab)
+            tab.didMove(toParent: self)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("built in code") }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        guard first.viewIfLoaded?.superview == nil else { return }
+        show(first, insteadOf: nil, tellingScreens: true)
+    }
+
+    func change(tellingScreens: Bool) { show(second, insteadOf: first, tellingScreens: tellingScreens) }
+
+    private func show(_ incoming: UIViewController, insteadOf outgoing: UIViewController?, tellingScreens: Bool) {
+        if tellingScreens {
+            outgoing?.beginAppearanceTransition(false, animated: false)
+            incoming.beginAppearanceTransition(true, animated: false)
+        }
+        outgoing?.view.removeFromSuperview()
+        incoming.view.frame = view.bounds
+        view.addSubview(incoming.view)
+        view.layoutIfNeeded()
+        guard tellingScreens else { return }
+        outgoing?.endAppearanceTransition()
+        incoming.endAppearanceTransition()
     }
 }
