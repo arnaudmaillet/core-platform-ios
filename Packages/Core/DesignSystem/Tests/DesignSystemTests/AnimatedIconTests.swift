@@ -120,16 +120,49 @@ struct AnimatedIconTests {
         #expect(!icon.show(isOn: isOn, of: "a"))
     }
 
-    @Test func aPlainIconPlaysOnceHoweverOftenItIsTapped() {
+    /// #3221: at any image, by a straight cut, and with no rest in between: the
+    /// host would put today's symbol back for one image.
+    @Test func aPlainIconStartsAgainAtEveryTap() {
         let icon = icon(.comment)
+        var drawn: [Double] = [], rested = 0
+        icon.onFrame = { [unowned icon] in drawn.append(icon.playhead ?? -1) }
+        icon.onRest = { rested += 1 }
         icon.tapped()
         clock.step(20)
         icon.tapped()
-        #expect(icon.playhead == 20)
+        #expect(icon.playhead == 0 && drawn == [0, 20, 0] && rested == 0)
         clock.step(22)
-        #expect(!icon.isMoving)
+        #expect(icon.playhead == 22, "the second tap plays it whole")
+        for _ in 0 ..< 60 { clock.step(1) }
+        #expect(!icon.isMoving && !clock.isRunning && rested == 1)
         icon.tapped()
         #expect(icon.isMoving)
+    }
+
+    @Test(arguments: [1.0, 7.0, 20.0])
+    func tenQuickTapsOnAPlainIconEndAtRest(_ imagesBetween: Double) {
+        let icon = icon(.home)
+        var rested = 0
+        icon.onRest = { rested += 1 }
+        for tap in 1 ... 10 {
+            icon.tapped()
+            #expect(icon.playhead == 0 && icon.debugStarts == tap)
+            clock.step(imagesBetween)
+        }
+        for _ in 0 ..< 60 { clock.step(1) }
+        #expect(!icon.isMoving && !clock.isRunning && rested == 1)
+    }
+
+    /// A state, a page or a reused cell never starts a plain icon, nor starts
+    /// it again.
+    @Test func aStateShownIsNoTapOnAPlainIcon() {
+        let icon = icon(.comment)
+        icon.show(isOn: true, of: "a")
+        #expect(!icon.isMoving && icon.debugStarts == 0)
+        icon.tapped()
+        clock.step(10)
+        icon.show(isOn: true, of: "a")
+        #expect(icon.playhead == 10 && icon.debugStarts == 1)
     }
 
     // MARK: What stops it
@@ -182,7 +215,8 @@ struct AnimatedIconTests {
         let plain = AnimatedIcon(.comment, role: .control, clock: clock)
         plain.reducesMotion = { true }
         plain.tapped()
-        #expect(!plain.isMoving)
+        plain.tapped()
+        #expect(!plain.isMoving && plain.debugStarts == 0)
     }
 
     /// Low Power Mode, or Reduce Motion, turned on halfway.

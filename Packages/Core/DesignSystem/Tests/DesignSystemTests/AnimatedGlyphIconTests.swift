@@ -136,7 +136,33 @@ struct AnimatedGlyphIconTests {
             #expect(told == turn + 1 && fill.image != nil && outline.image != nil)
             #expect(fill.image?.renderingMode == .alwaysTemplate, "the view's own ink")
         }
+        // Tapped again halfway (#3221): both faces and the copy at image 0.
+        glyph.tapped()
+        #expect(icon.playhead == 0 && told == 5 && rested == 0)
         clock.step(48)
-        #expect(rested == 1 && told == 5, "the copy keeps the last moving image")
+        #expect(rested == 1 && told == 6, "the copy keeps the last moving image")
+    }
+
+    /// One touch starts the icon once, though it also selects the tab and
+    /// brings its page (#3221); the next touch starts it again.
+    @Test func oneTouchStartsATabsIconOnce() {
+        let row = show(UnderlineTabRow(tabs: Self.tabs))
+        row.tapFlies = { false }
+        row.debugTap(2)
+        for progress in [0.5, 1.2, 2] { row.setProgress(progress) }
+        row.select(2)
+        #expect(row.debugIconStarts(at: 2) == 1)
+        row.debugTap(2)
+        #expect(row.debugIconStarts(at: 2) == 2, "a tap on the tab already shown")
+
+        let bar = show(PagedTabBar(titles: Self.tabs.map(\.title)), height: 48)
+        bar.setTabs(Self.tabs)
+        window.layoutIfNeeded()
+        bar.debugSimulateTap(at: 1)
+        for progress in [0.5, 1] { bar.setProgress(progress) }
+        bar.select(1)
+        #expect(bar.debugIconStarts(at: 1) == 1)
+        bar.debugSimulateTap(at: 1)
+        #expect(bar.debugIconStarts(at: 1) == 2)
     }
 }

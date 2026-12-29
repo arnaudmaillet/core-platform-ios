@@ -57,6 +57,10 @@ public final class AnimatedGlyphIcon {
     public func stop() { icon.stop() }
     public var isMoving: Bool { icon.isMoving }
     public var answersTap: Bool { icon.answersTap }
+    #if DEBUG
+    /// For tests: how many times it has started.
+    var debugStarts: Int { icon.debugStarts }
+    #endif
 
     private func draw() {
         guard let glyph, glyph.window != nil else { return icon.stop() }

@@ -12,6 +12,8 @@ import UIKit
 ///      │                              ▲      │
 ///      │                              └──────┘ a second tap turns it round
 ///      └───────► (a plain icon) tap ──────────► at rest
+///                                  ▲ │
+///                                  └─┘ a tap halfway starts it again
 /// ```
 ///
 /// - **Only the viewer moves an icon**: a tap, or a swipe that makes its tab
@@ -20,7 +22,11 @@ import UIKit
 ///   server's, a page's, a reused cell's) is drawn still, at once.
 /// - **The action never waits.** The host has already changed its state,
 ///   count, colour and haptic; this only draws.
-/// - **A second tap turns the passage round** from the image it is on: the
+/// - **A plain icon starts again from zero at every tap** (the owner,
+///   2026-12-28, #3221), halfway too: a straight cut to image 0. Walking back
+///   to it first replayed the swell backwards. ⚠️ So one touch tells it once:
+///   a host that heard a touch twice would start it twice.
+/// - **An on/off icon's second tap turns the passage round** from the image it is on: the
 ///   playhead walks back, so nothing jumps, and the icon ends on the state of
 ///   the last tap. Walking back is `rewind` times as fast: a passage nearly
 ///   over must not replay its whole settling before it empties.
@@ -117,13 +123,12 @@ public final class AnimatedIcon {
 
     // MARK: - What happened
 
-    /// The viewer touched it. A plain icon plays, once: a tap while it moves
-    /// changes nothing. An on/off icon plays when its state is shown in the
-    /// same turn, as a tap's own action does.
+    /// The viewer touched it. A plain icon plays from its first image, whether
+    /// or not it was moving (#3221). An on/off icon plays when its state is
+    /// shown in the same turn, as a tap's own action does.
     func tapped() {
         if let motion = IconMotion.of(symbol)?.motions["tap"] {
-            if run == nil { start(motion, endsOn: nil) }
-            return
+            return start(motion, endsOn: nil)
         }
         isDoorOpen = true
         doors += 1
@@ -174,6 +179,9 @@ public final class AnimatedIcon {
 
     private func start(_ motion: IconMotion.Motion, endsOn: Bool?) {
         guard !reducesMotion() else { return }
+        #if DEBUG
+        debugStarts += 1
+        #endif
         run = Run(motion: motion, endsOn: endsOn)
         clock.start { [weak self] elapsed in self?.advance(by: elapsed) }
         onFrame?()
@@ -201,6 +209,10 @@ public final class AnimatedIcon {
 
     /// The image number now, for a test.
     var playhead: Double? { run?.playhead }
+    #if DEBUG
+    /// How many times an animation has started, for a test: one per touch.
+    private(set) var debugStarts = 0
+    #endif
 
     /// The icon as it stands now, nil at rest: the symbol's image at
     /// `configuration`, with room added on every side for what leaves the
