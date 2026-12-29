@@ -72,3 +72,24 @@ public extension UIView {
         return claim
     }
 }
+
+public extension UIView {
+    /// Makes a touch that began in this view, and is still down, `holder`'s
+    /// alone: every other recogniser that tracks it — on this view and on each
+    /// view that holds it: the scrollers, the pagers, a sheet's drag, the back
+    /// swipe, a screen's pull or dismissal — is cancelled and hears only the
+    /// next touch.
+    ///
+    /// For what a press opens under the finger (the reaction rail, #3215).
+    /// `claimTouchesBegunHere()` is said before the touch and for all of them;
+    /// this one is said during one touch, and is over with it. The window's
+    /// own recognisers are left alone, as there: the system's, the idle watch.
+    func takeHeldTouch(for holder: UIGestureRecognizer) {
+        for view in sequence(first: holder.view ?? self, next: \.superview) where !(view is UIWindow) {
+            for recogniser in view.gestureRecognizers ?? [] where recogniser !== holder && recogniser.isEnabled {
+                recogniser.isEnabled = false
+                recogniser.isEnabled = true
+            }
+        }
+    }
+}

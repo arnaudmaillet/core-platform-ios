@@ -252,6 +252,37 @@ struct AppIconButtonTests {
         #expect(button.debugHoldRecognizer?.cancelsTouchesInView == false, "a freezing hold took the finger")
     }
 
+    /// The symbol hidden while something else draws it elsewhere (the ♥
+    /// carried under the reaction library, #3215): the count stays, through a
+    /// refresh too, and the whole button is back at 1.
+    @Test func theSymbolCanBeHiddenAloneAndTheCountStays() throws {
+        let button = glyph(.init(symbol: "heart", count: 3), dims: false)
+        let (window, _) = hosted(button)
+        defer { window.isHidden = true }
+        button.layoutIfNeeded()
+        func shows(_ view: UIView?) throws -> Bool {
+            let view = try #require(view)
+            let centre = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: button)
+            guard let mask = button.layer.mask else { return true }
+            var pixel: [UInt8] = [0, 0, 0, 0]
+            let context = try #require(CGContext(
+                data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.translateBy(x: -centre.x, y: -centre.y)
+            mask.render(in: context)
+            return pixel[3] > 200
+        }
+        #expect(try shows(button.imageView) && shows(button.titleLabel))
+        button.glyphOpacity = 0
+        #expect(try !shows(button.imageView) && shows(button.titleLabel))
+        button.setContent(.init(symbol: "heart", count: 4), animated: false)
+        button.layoutIfNeeded()
+        #expect(try !shows(button.imageView) && shows(button.titleLabel), "a refresh brought it back")
+        button.glyphOpacity = 1
+        #expect(button.layer.mask == nil)
+    }
+
     /// The hold shares the finger with the button's own recognisers (its
     /// menu's) and with nothing above it.
     @Test func theHoldSharesOnlyWithTheButtonsOwnRecognisers() throws {

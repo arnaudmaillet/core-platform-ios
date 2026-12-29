@@ -96,6 +96,12 @@ open class AppIconButton: AppControl {
     /// 2026-11-06).
     public var followsContentSize = true
 
+    /// How much of the symbol shows, its count left as it is: 0 while
+    /// something else stands in its place (the viewer's emote, in the like
+    /// carried under the reaction library, #3215). A mask, so it holds for whatever draws the symbol —
+    /// the image, the points heart, an animated icon — through any refresh.
+    public var glyphOpacity: CGFloat = 1 { didSet { if glyphOpacity != oldValue { maskGlyph() } } }
+
     // MARK: - Init
 
     /// - Parameters:
@@ -142,6 +148,7 @@ open class AppIconButton: AppControl {
             likesHeart.frame = imageView.convert(imageView.bounds, to: self)
             bringSubviewToFront(likesHeart)
         }
+        if glyphOpacity < 1 { maskGlyph() }
     }
 
     /// The size the button takes for `content`, resolved now — not at the
@@ -457,5 +464,13 @@ open class AppIconButton: AppControl {
         heart.setLiked(content.symbol == LikesSymbol.glyph || content.symbol == AppSymbol.liked.rawValue, animated: false)
         heart.ink = configuration?.baseForegroundColor ?? .label
         setNeedsLayout()
+    }
+}
+
+private extension AppIconButton {
+    /// The button but for its symbol, and the symbol as far as it shows.
+    func maskGlyph() {
+        guard let imageView else { return }
+        showPart(imageView.convert(imageView.bounds, to: self).insetBy(dx: -2, dy: -2), opacity: glyphOpacity)
     }
 }
