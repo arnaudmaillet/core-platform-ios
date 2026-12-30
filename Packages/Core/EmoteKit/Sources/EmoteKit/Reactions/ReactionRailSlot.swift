@@ -15,10 +15,16 @@ final class ReactionRailSlot: UIControl {
     static let tapEvent: UIControl.Event = .touchUpInside
 
     /// The reacted tint (#2665's capsule, the issue): the primary at 20 %
-    /// behind the emote and its count, the count in the primary, semibold;
+    /// behind the emote and its count, the count in `mineInk`, semibold;
     /// a vertical pill concentric with the rail's capsule (#3088, the owner:
     /// `ReactionRailLayout.mineFrame`), on the rail and in the panel alike.
     static let mineGround = Palette.tint.withAlphaComponent(0.2)
+    /// A given emote's count: the primary on a light glass, white on a dark one.
+    /// ⚠️ Not the primary there: over a bright clip the glass is a mid grey, and
+    /// with the pill's own pink behind it the number was not legible (#3216).
+    static let mineInk = UIColor { traits in
+        (traits.userInterfaceStyle == .dark ? UIColor.label : Palette.brandText).resolvedColor(with: traits)
+    }
     /// What VoiceOver calls the like's slot (#3077), the page's ♥'s word.
     static let likeLabel = "Like"
 
@@ -71,7 +77,7 @@ final class ReactionRailSlot: UIControl {
     func apply(_ item: ReactionRailItem, animated: Bool = false) {
         self.item = item
         countLabel.text = item.count.flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil }
-        countLabel.textColor = item.isMine ? Palette.brandText : .secondaryLabel
+        countLabel.textColor = item.isMine ? Self.mineInk : .secondaryLabel
         let showsMine = item.isMine
         if showsMine, mine.isHidden, animated {
             mine.isHidden = false
