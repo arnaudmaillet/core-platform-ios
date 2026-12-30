@@ -17,13 +17,39 @@ import UIKit
 ///   viewer left the page and came back (filmed by the owner, 2026-12-19).
 extension SnapMediaCardView {
     /// Feeds `mirror` (the bar's mirror picture) from this card's band; nil
-    /// detaches it.
-    func setBarMirror(_ mirror: UIImageView?) {
-        guard liveBackdrop.mirror !== mirror else { return }
+    /// detaches it. `area`: the page's picture area. ⚠️ Not read off the card's
+    /// bounds, which the comments sheet spreads past the page.
+    func setBarMirror(_ mirror: UIImageView?, area: CGSize) {
+        guard liveBackdrop.mirror !== mirror || barMirrorArea != area else { return }
         let backdrop = SnapPageSignposts.begin(.backdrop)
         defer { SnapPageSignposts.end(backdrop) }
         liveBackdrop.mirror = mirror
-        updateLiveBackdrop()
+        guard barMirrorArea != area else { return updateLiveBackdrop() }
+        barMirrorArea = area
+        applyFraming()
+    }
+
+    /// How far a picture drawn as `framing` is blurred (#3228): lightly where it
+    /// fills the page and the bar reflects it, as the band around it where it is
+    /// fitted, which its reflection carries on.
+    func mirrorStrength(for framing: MediaFraming) -> MediaBackdrop.Strength {
+        framing == .fill ? .reflection(filling: barMirrorArea) : .band
+    }
+
+    /// Lets the band follow the clip, or holds it on the frame it has — see
+    /// `LiveMediaBackdrop.setActive`. The cell calls this exactly where it
+    /// starts and stops feeding the playhead, which is the same question.
+    func setLiveBackdropActive(_ active: Bool) {
+        wantsLiveBackdrop = active
+        SnapPageSignposts.measure(.backdrop) { updateLiveBackdrop() }
+    }
+
+    /// A clip's band, behind it or as the bar's mirror (#3012); a collection's: `collectionClipFeedsMirror`.
+    func updateLiveBackdrop() {
+        let shows = framing == .fitBlurred || (framing == .fill && liveBackdrop.mirror != nil)
+        liveBackdrop.strength = mirrorStrength(for: currentFraming)
+        liveBackdrop.setActive(wantsLiveBackdrop && feedsLiveBand(single: shows) && !renderView.isHidden)
+        syncBarMirrorPages()
     }
 
     /// A collection's mirror: the current page's picture, blurred. Nil on a
@@ -36,8 +62,9 @@ extension SnapMediaCardView {
     /// than the clip on screen. Before its first frame, the bar stays black.
     var collectionMirrorStill: UIImage? {
         guard showsCollection, currentFraming != .fitBlack else { return nil }
-        guard videoURL(onPage: currentPage) != nil else { return renderedCover.flatMap(MediaBackdrop.blurred) }
-        return decodedFrame(onPage: currentPage).flatMap(MediaBackdrop.blurred)
+        let blurred = { [strength = mirrorStrength(for: currentFraming)] in MediaBackdrop.blurred($0, strength) }
+        guard videoURL(onPage: currentPage) != nil else { return renderedCover.flatMap(blurred) }
+        return decodedFrame(onPage: currentPage).flatMap(blurred)
     }
 
     /// The current page's cover.
@@ -99,7 +126,9 @@ extension SnapMediaCardView {
     func syncBarMirrorPages() {
         guard let strip = barMirrorView else { return }
         guard showsCollection, let carousel else { return strip.setPages([], current: 0, stride: 0) }
-        strip.setPages(collectionPageCovers, current: currentPage, stride: carousel.pageStride)
+        strip.setPages(collectionPageCovers, current: currentPage, stride: carousel.pageStride) { page in
+            self.mirrorStrength(for: carousel.framing(onPage: page) ?? .fill)
+        }
     }
 
     /// Each photo page's cover; nil for a page fitted on black, which
@@ -124,8 +153,9 @@ extension SnapMediaCardView {
     /// only moment it is worth decoding a still for them.
     private func holdNeighbourFrames(in strip: SnapBarGround.MirrorView) {
         for page in [currentPage - 1, currentPage + 1] where videoURL(onPage: page) != nil {
-            guard carousel?.framing(onPage: page) != .fitBlack,
-                  let frame = decodedFrame(onPage: page).flatMap(MediaBackdrop.blurred) else { continue }
+            guard let framing = carousel?.framing(onPage: page), framing != .fitBlack,
+                  let frame = decodedFrame(onPage: page),
+                  let frame = MediaBackdrop.blurred(frame, mirrorStrength(for: framing)) else { continue }
             strip.hold(frame, onPage: page)
         }
     }

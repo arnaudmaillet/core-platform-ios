@@ -103,7 +103,7 @@ final class SnapMediaCardView: UIView {
     /// composited frame, a second surface steals the render slot under
     /// `-avplayer-render`, and the hero hands over ONE surface per page at
     /// every seam. The live band reads the frame the renderer already holds
-    /// instead, and composites one 40-pixel image as the still did.
+    /// instead, and composites one tiny image as the still did.
     private let backdropView = UIImageView()
 
     /// The band's live half — see `LiveMediaBackdrop` for the design and its
@@ -118,22 +118,9 @@ final class SnapMediaCardView: UIView {
 
     /// Whether the cell lets this card's band play: the page is the one on
     /// screen, and its clip is the one being watched.
-    private var wantsLiveBackdrop = false
-
-    /// Lets the band follow the clip, or holds it on the frame it has — see
-    /// `LiveMediaBackdrop.setActive`. The cell calls this exactly where it
-    /// starts and stops feeding the playhead, which is the same question.
-    func setLiveBackdropActive(_ active: Bool) {
-        wantsLiveBackdrop = active
-        SnapPageSignposts.measure(.backdrop) { updateLiveBackdrop() }
-    }
-
-    /// A clip's band, behind it or as the bar's mirror (#3012); a collection's: `collectionClipFeedsMirror`.
-    func updateLiveBackdrop() {
-        let shows = framing == .fitBlurred || (framing == .fill && liveBackdrop.mirror != nil)
-        liveBackdrop.setActive(wantsLiveBackdrop && feedsLiveBand(single: shows) && !renderView.isHidden)
-        syncBarMirrorPages()
-    }
+    var wantsLiveBackdrop = false
+    /// The page's picture area the bar's mirror reflects (`setBarMirror`).
+    var barMirrorArea: CGSize = .zero
 
     /// The picture's shape as far as anything can tell right now: what is
     /// drawn (a clip's natural size, a photo's pixels), else what was
@@ -202,7 +189,7 @@ final class SnapMediaCardView: UIView {
     ///
     /// Cheap and idempotent — every input that can change the answer calls it
     /// (a picture, a poster, a declared shape, a surface, a first frame).
-    private func applyFraming() {
+    func applyFraming() {
         // ⚠️ A COLLECTION'S PAGES OWN THEIR FRAMING, surface gravity included
         // (`CarouselPageView.applyFraming`). The watched page's surface IS
         // `renderView`, so stamping the card's single-picture answer on it here
@@ -229,7 +216,7 @@ final class SnapMediaCardView: UIView {
             // first frame and every poster, and a band that is playing must
             // not be put back to the poster by a re-decision that changed
             // nothing. The band keeps the still for when it stops.
-            liveBackdrop.setStill(MediaBackdrop.blurred(still))
+            liveBackdrop.setStill(MediaBackdrop.blurred(still, mirrorStrength(for: framing)))
             backdropView.isHidden = framing != .fitBlurred // filling: the bar's mirror alone (#3012)
         } else {
             liveBackdrop.returnToStill()

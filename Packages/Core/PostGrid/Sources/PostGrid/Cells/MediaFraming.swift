@@ -60,13 +60,33 @@ public enum MediaFraming: Equatable, Sendable {
 /// composites one static image. The reduction is also what makes the tile's
 /// small cover and the page's full-resolution photo blur to the same thing:
 /// both average down to the same few dozen pixels.
+///
+/// **Two strengths** (`Strength`, #3228), one function: the band around a fitted
+/// picture, and the bar's reflection of one that fills the page.
 @MainActor
 public enum MediaBackdrop {
-    /// Long side of the reduced picture, in pixels. Small enough that the
+    /// How far the blur goes.
+    public enum Strength: Equatable, Sendable {
+        /// Around a fitted picture: colours alone, nothing that competes with it.
+        case band
+        /// Under a picture that fills `area` (points): its broad shapes run on
+        /// below the line, `reflectionBlur` strong on screen whatever the
+        /// picture's shape (#3228, the owner after Instagram, 2026-12-29).
+        case reflection(filling: CGSize)
+    }
+
+    /// The reflection's blur (a gaussian's sigma), in points on screen:
+    /// Instagram's, measured on the owner's recording (8 to 18 by frame).
+    nonisolated static let reflectionBlur: CGFloat = 12
+    /// The reflection's tent. ⚠️ Not the band's 40 px under a narrower one: each
+    /// pixel would be 22 pt wide, and show.
+    nonisolated static let reflectionKernel: UInt32 = 5
+
+    /// Long side of the band's reduced picture, in pixels. Small enough that the
     /// upscale to a full screen IS most of the blur, large enough to keep the
     /// picture's broad colour regions where they are.
     nonisolated static let reducedLongSide = 40
-    /// Tent kernel (odd), applied twice.
+    /// The band's tent kernel (odd), applied twice.
     nonisolated static let kernel: UInt32 = 7
     /// How much black is laid over the blur — enough that white captions and
     /// the fitted picture's own edge read against it, not so much that the
@@ -83,6 +103,8 @@ public enum MediaBackdrop {
     /// lives. Its blur — a 40 px bitmap, a few kilobytes — is no longer found
     /// once the picture is gone, and the table drops it as it purges dead keys.
     private static let cache = NSMapTable<UIImage, UIImage>(keyOptions: .weakMemory, valueOptions: .strongMemory)
+    /// The same for the reflections, of the last area each was asked for.
+    private static let reflections = NSMapTable<UIImage, UIImage>(keyOptions: .weakMemory, valueOptions: .strongMemory)
 
     /// The backdrop for `image`, kept while `image` lives. Nil for an image
     /// with no pixels.
@@ -90,19 +112,24 @@ public enum MediaBackdrop {
     /// Synchronous by design: a hero builds its window in the turn the tap
     /// lands, and a backdrop that arrived a turn later would be a window
     /// flying on black and then flashing its blur in.
-    public static func blurred(_ image: UIImage) -> UIImage? {
-        if let cached = cache.object(forKey: image) { return cached }
+    public static func blurred(_ image: UIImage, _ strength: Strength = .band) -> UIImage? {
+        let table = strength == .band ? cache : reflections
+        // One pixel per point: another area's reflection has another size.
+        if let cached = table.object(forKey: image), cached.size == reducedSize(for: image.size, strength) {
+            return cached
+        }
         // A miss draws the picture: on the main thread, so a reader trace names it (#3052).
-        guard let result = PlaybackSignposts.signposter.withIntervalSignpost("backdrop blur", around: { render(image) })
-        else { return nil }
-        cache.setObject(result, forKey: image)
+        guard let result = PlaybackSignposts.signposter.withIntervalSignpost(
+            "backdrop blur", around: { render(image, strength) }
+        ) else { return nil }
+        table.setObject(result, forKey: image)
         return result
     }
 
-    private static func render(_ image: UIImage) -> UIImage? {
+    private static func render(_ image: UIImage, _ strength: Strength) -> UIImage? {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return nil }
-        let reducedSize = reducedSize(for: size)
+        let reducedSize = reducedSize(for: size, strength)
         // Area-averaged reduction: `.high` interpolation, so a 1440px photo and
         // its 300px tile cover reduce to the same pixels.
         let reduced = UIGraphicsImageRenderer(size: reducedSize, format: rendererFormat)
@@ -111,16 +138,28 @@ public enum MediaBackdrop {
                 image.draw(in: CGRect(origin: .zero, size: reducedSize))
             }
         guard let cgImage = reduced.cgImage else { return nil }
-        return finish(reduced: cgImage)
+        return finish(reduced: cgImage, strength)
     }
 
-    /// The pixel size a picture of `size` is reduced to before it is blurred:
-    /// `reducedLongSide` on its long side, in its own shape, never under 2×2.
-    nonisolated static func reducedSize(for size: CGSize) -> CGSize {
+    /// The pixel size a picture of `size` is reduced to before it is blurred, in
+    /// its own shape, never under 2×2: `reducedLongSide` on its long side, or for
+    /// a reflection the size at which its tent is `reflectionBlur` points wide
+    /// once the picture fills the area. No area yet: the band's.
+    nonisolated static func reducedSize(for size: CGSize, _ strength: Strength = .band) -> CGSize {
         guard size.width > 0, size.height > 0 else { return CGSize(width: 2, height: 2) }
-        let scale = CGFloat(reducedLongSide) / max(size.width, size.height)
+        var scale = CGFloat(reducedLongSide) / max(size.width, size.height)
+        if case .reflection(let area) = strength, area.width > 0, area.height > 0 {
+            let fill = max(area.width / size.width, area.height / size.height)
+            scale = fill * sigma(ofKernel: reflectionKernel) / reflectionBlur
+        }
         return CGSize(width: max(Int((size.width * scale).rounded()), 2),
                       height: max(Int((size.height * scale).rounded()), 2))
+    }
+
+    /// The sigma, in pixels, of two passes of a tent of `kernel` pixels.
+    nonisolated static func sigma(ofKernel kernel: UInt32) -> CGFloat {
+        let half = CGFloat(kernel + 1) / 2
+        return ((half * half - 1) / 3).squareRoot()
     }
 
     /// The second half of the backdrop, blur then darkening, over a picture
@@ -135,10 +174,10 @@ public enum MediaBackdrop {
     ///
     /// Nonisolated: the live band finishes its frames off the main thread, and
     /// `UIGraphicsImageRenderer` and vImage are both safe there.
-    nonisolated static func finish(reduced cgImage: CGImage) -> UIImage? {
+    nonisolated static func finish(reduced cgImage: CGImage, _ strength: Strength = .band) -> UIImage? {
         let size = CGSize(width: cgImage.width, height: cgImage.height)
         guard size.width > 0, size.height > 0 else { return nil }
-        let blurred = tentBlur(cgImage) ?? cgImage
+        let blurred = tentBlur(cgImage, kernel: strength == .band ? kernel : reflectionKernel) ?? cgImage
         return UIGraphicsImageRenderer(size: size, format: rendererFormat)
             .image { context in
                 UIImage(cgImage: blurred).draw(in: CGRect(origin: .zero, size: size))
@@ -163,7 +202,7 @@ public enum MediaBackdrop {
 
     /// Two tent passes over the reduced picture, edges extended so the border
     /// does not darken toward transparent.
-    nonisolated private static func tentBlur(_ image: CGImage) -> CGImage? {
+    nonisolated private static func tentBlur(_ image: CGImage, kernel: UInt32) -> CGImage? {
         // An explicit 8-bit format, never the image's own: an ARGB8888
         // convolution reads bytes, and a picture decoded wide (16-bit half
         // floats) would be convolved as garbage.

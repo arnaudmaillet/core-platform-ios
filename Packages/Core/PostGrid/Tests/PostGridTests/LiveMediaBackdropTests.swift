@@ -19,12 +19,15 @@ struct LiveMediaBackdropTests {
     /// becomes its blurred frames; if the two treatments differed, the moment
     /// playback starts would be a visible change of look. Same picture in,
     /// same band out — to within rounding.
-    @Test func aFrameAndAStillOfTheSamePictureMakeTheSameBand() throws {
+    @Test(arguments: [
+        MediaBackdrop.Strength.band, .reflection(filling: CGSize(width: 440, height: 860)),
+    ])
+    func aFrameAndAStillOfTheSamePictureMakeTheSameBand(strength: MediaBackdrop.Strength) throws {
         let colour = UIColor(red: 0.8, green: 0.3, blue: 0.1, alpha: 1)
         let size = CGSize(width: 720, height: 900)
-        let still = try #require(MediaBackdrop.blurred(Self.solid(colour, size)))
+        let still = try #require(MediaBackdrop.blurred(Self.solid(colour, size), strength))
         let frame = try #require(Self.bgraBuffer(colour, size))
-        let live = try #require(Self.reduced(frame))
+        let live = try #require(Self.reduced(frame, strength))
         let stillPixels = try #require(still.cgImage)
         let livePixels = try #require(live.cgImage)
         #expect(stillPixels.width == livePixels.width && stillPixels.height == livePixels.height,
@@ -50,8 +53,8 @@ struct LiveMediaBackdropTests {
 
     /// ⚠️ ON THE REDUCER'S QUEUE: its session is not safe from two threads, and
     /// these tests run beside the ones whose band reduces there.
-    private static func reduced(_ frame: CVPixelBuffer) -> UIImage? {
-        BackdropFrameReducer.queue.sync { BackdropFrameReducer.shared.backdrop(from: frame) }
+    private static func reduced(_ frame: CVPixelBuffer, _ strength: MediaBackdrop.Strength = .band) -> UIImage? {
+        BackdropFrameReducer.queue.sync { BackdropFrameReducer.shared.backdrop(from: frame, strength) }
     }
 
     // MARK: - In step with the picture
@@ -272,9 +275,9 @@ struct LiveMediaBackdropTests {
             band.source = source
             band.isSuppressedBySystem = { false }
             if slowReduce {
-                band.reduce = { buffer in
+                band.reduce = { buffer, strength in
                     Thread.sleep(forTimeInterval: 0.1)
-                    return BackdropFrameReducer.shared.backdrop(from: buffer)
+                    return BackdropFrameReducer.shared.backdrop(from: buffer, strength)
                 }
             }
             band.setStill(still)

@@ -12,6 +12,13 @@ extension SnapFeedViewController {
     /// whole page.
     var pictureAreaScale: CGFloat? { mediaAboveBar ? traitCollection.displayScale : nil }
 
+    /// The picture area of a page of this screen, in points.
+    private var pictureAreaSize: CGSize {
+        SnapMediaArea.rect(
+            in: view.bounds.size, safeAreaBottom: view.safeAreaInsets.bottom, scale: traitCollection.displayScale
+        ).size
+    }
+
     /// The column and the footer for `model` (#2651): on a media page, the column's sound, the post's saved star
     /// and its tap, the author line with ♥ ☆ ↗ (#3044). The comment row is the
     /// stack's toolbar (`SnapPageToolbar`, #3090).
@@ -27,7 +34,10 @@ extension SnapFeedViewController {
             // that the page's own takes over from at the landing — or, before
             // the page has a picture (a cold open), the flying card's own.
             let page = activeSnapCell.map { SnapBarGround.mirrorPicture(in: $0.chrome).image } ?? nil
-            SnapBarGround.mirrorPicture(in: chrome).image = page ?? flight.sourcePicture.flatMap(MediaBackdrop.blurred)
+            SnapBarGround.mirrorPicture(in: chrome).image = page ?? flight.sourcePicture.flatMap {
+                let framing = model.headAspectRatio.map { SnapMediaAspect.presentation(forAspect: $0) } ?? .fill
+                return MediaBackdrop.blurred($0, framing == .fill ? .reflection(filling: pictureAreaSize) : .band)
+            }
         }
         // #3157: the author, the actions and the sound one row, under the
         // caption.

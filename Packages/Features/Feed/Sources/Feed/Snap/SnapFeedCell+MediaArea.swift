@@ -17,7 +17,8 @@ extension SnapFeedCell {
         }
         // The bar stands on the picture's blurred mirror (#3012), fed by the
         // card's band, wherever the picture stops at the strip.
-        mediaCard.setBarMirror(mediaArea.isOn ? SnapBarGround.mirrorPicture(in: chrome) : nil)
+        let area = CGSize(width: bounds.width, height: max(0, bounds.height - mediaArea.bottomInset))
+        mediaCard.setBarMirror(mediaArea.isOn ? SnapBarGround.mirrorPicture(in: chrome) : nil, area: area)
     }
 
     /// How far above the page's bottom the card stops: 0 when it is the
