@@ -205,5 +205,14 @@ extension MapFacesScene {
         renderer.textTile.store(pixels)
     }
 
-
+    /// The picture of the tile `id`'s face shows, cut to the face: the shader
+    /// samples its middle (`MapTextTileArt.faceShare`).
+    func textTilePicture(of id: String) -> UIImage? {
+        guard let tile = textTile(of: id),
+              let drawn = textTileArt(tile).draw(panel: textTiles.sources[id]?.panel) else { return nil }
+        let whole = CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height)
+        let margin = (1 - MapTextTileArt.faceShare) / 2
+        let face = whole.insetBy(dx: whole.width * margin, dy: whole.height * margin)
+        return drawn.cropping(to: face).map { UIImage(cgImage: $0, scale: renderer.pixelsPerPoint, orientation: .up) }
+    }
 }

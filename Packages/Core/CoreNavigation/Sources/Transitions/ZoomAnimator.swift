@@ -324,13 +324,8 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
         // Pose the card as the pin, COMMIT it, and only then hide the real one.
         //
-        // These used to sit in one transaction, on the reasoning that a single
-        // commit cannot render a mismatch. That is true of the model and says
-        // nothing about content: a media layer with no frame enqueued yet
-        // composites EMPTY on that commit, while the pin it stands in for is
-        // already hidden. One frame of nothing, on both legs, and only when the
-        // card loses the race — which is why it reads as a random flash rather
-        // than a reproducible one.
+        // In one transaction, a media layer with no frame enqueued yet would
+        // composite EMPTY with its pin already hidden: a flash, at random.
         //
         // The hide therefore lands strictly AFTER the pose's commit — and
         // then waits one thing more, because commit ordering is necessary but
@@ -344,6 +339,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // window are transparent beneath the surface (#3003: an opaque floor
         // was the flash), a cover-only card a pixel-identical twin.
         flight.poseAtSource()
+        flight.rideAtSource(settling: false)
         flight.card.zoomSourceShowsUnderCard(true)
         Self.afterCurrentTransactionCommits {
             Self.whenReady(ceiling: Self.maximumFirstFrameHold, afterTicks: 1,
@@ -431,6 +427,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             ZoomFlightProfiler.shared.note("pose block >")
             #endif
             flight.poseAsPage(cornerRadius: screenRadius)
+            flight.rideOpens(cornerRadius: screenRadius)
             presentingView?.transform = CGAffineTransform(
                 scaleX: ZoomFlight.presenterDepthScale, y: ZoomFlight.presenterDepthScale
             )
@@ -553,7 +550,8 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
                 case .revealDestination:
                     self.destination?.setZoomContentHidden(false)
                 case .parkCardAsCover:
-                    if let host = context.viewController(forKey: .to)?.view {
+                    // A page of words rode the flight: it has landed itself.
+                    if let host = context.viewController(forKey: .to)?.view, !flight.wordsAreRiding {
                         cover.isUserInteractionEnabled = false
                         cover.frame = host.bounds
                         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -1144,6 +1142,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         // to the screen-clipped feed it replaces); rounds back to the pin.
         let screenRadius = ZoomFlight.screenCornerRadius(behind: container)
         flight.poseAsPage(cornerRadius: screenRadius)
+        flight.rideAsPage(cornerRadius: screenRadius, settling: false)
         // The card (same chrome scaffold, same layout) replaces the feed —
         // pixel-invisible swap. The navigation bar is the stack's own, above
         // this container; UIKit runs its item back-transition natively over
@@ -1205,6 +1204,7 @@ final class ZoomAnimator: NSObject, UIViewControllerAnimatedTransitioning {
         animator.addAnimations {
             flight.land(with: bounce) {
                 flight.poseAtSource()
+                flight.rideAtSource(settling: true)
                 if landsOffScreen {
                     flight.card.alpha = 0
                 }

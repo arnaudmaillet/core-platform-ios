@@ -36,6 +36,8 @@ protocol SnapZoomDestinationHost: UIViewController {
     var pictureAreaScale: CGFloat? { get }
     /// A page not known yet is a media post (#2651) unless its route said text.
     var arrivalHasMedia: Bool { get }
+    /// A text page's floor.
+    var textPageFloor: UIColor { get }
     /// `SnapVerticalDragRouter`'s owner of a downward drag beginning now.
     var downwardDragOwner: SnapVerticalDragRouter.DownwardOwner { get }
     /// The viewer is on the list's last post, and no page is on its way.
@@ -73,7 +75,7 @@ protocol SnapZoomDestinationHost: UIViewController {
 /// runs in the caller's turn, in the order the flight calls the screen.
 @MainActor
 final class SnapZoomDestination {
-    private unowned let host: any SnapZoomDestinationHost
+    unowned let host: any SnapZoomDestinationHost
 
     /// The surface currently on loan to a dismissal's flight card, so a
     /// cancelled grab can take it back.
@@ -375,7 +377,7 @@ final class SnapZoomDestination {
     /// This method is the grab's alone, so it is the honest signal that one is
     /// running.
     func setZoomDismissState(_ state: ZoomDismissState) {
-        guard let cell = host.activeSnapCell else { return }
+        guard let cell = flownCell else { return }
         if !host.flight.isEngagedDismissalActive {
             host.flight.isEngagedDismissalActive = true
             host.view.alpha = 1
@@ -384,7 +386,7 @@ final class SnapZoomDestination {
             // the flight, not this screen's black.
             host.view.backgroundColor = .clear
             host.collectionView.backgroundColor = .clear
-            cell.beginLiveGrab()
+            cell.pageGrab.beginLiveGrab(ofWords: fliesWords)
             // The card's replica of the interface would draw it a second
             // time under the live page: the page is the one copy.
             host.flight.flightChrome?.isHidden = true
@@ -410,7 +412,7 @@ final class SnapZoomDestination {
     private func endEngagedDismissalIfNeeded() {
         guard host.flight.isEngagedDismissalActive else { return }
         host.flight.isEngagedDismissalActive = false
-        host.activeSnapCell?.endEngagedDismissal()
+        flownCell?.endEngagedDismissal()
         // Through the resolver: this used to hand back a literal black, which
         // re-blacked a TEXT page even with its data present.
         host.applyGrounds()
@@ -734,8 +736,8 @@ final class SnapZoomDestination {
 
     /// ⚠️ THE POST ON SCREEN RIGHT NOW, not the one that opened this screen.
     ///
-    /// A text page has no media to fly, so it goes home as a card; anything
-    /// with a picture flies that picture. The distinction used to be settled at
+    /// A text page has no media to fly, so it goes home as a card — unless the
+    /// source takes words (#3229); a picture flies. The distinction used to be settled at
     /// the tap, which is correct for a screen that shows one post and wrong for
     /// a PAGER — swipe from a photograph to a text post and the driver chosen
     /// at the tap is the wrong one for the post being dismissed.
@@ -751,7 +753,7 @@ final class SnapZoomDestination {
         guard host.orderedIDs.indices.contains(index),
               let model = host.modelsByID[host.orderedIDs[index]]
         else { return .hero }
-        return model.mediaURL == nil ? .card : .hero
+        return model.mediaURL == nil && !host.flight.sourceTakesWords ? .card : .hero
     }
 
     /// The vertical grab's extra gate (the horizontal one needs none: the

@@ -117,10 +117,13 @@ extension MapsViewController {
         let presentation = MapMarkerPresentation(
             face: queue.isText ? .text : .media, reducesMotion: HeroMotionPolicy.prefersNativePush
         )
-        if let opened, opened.kind != .text, presentation == .hero, navigationController != nil {
+        if let opened, presentation == .hero, navigationController != nil {
             // The map's own hero, as a face tap (#2934): the row face is only
             // another end of the same flight.
-            presentSnapFeed(postIDs: ids, from: .rowFace(person), thumbnail: nil, pagePicture: opened.thumbnailURL)
+            presentSnapFeed(
+                postIDs: ids, from: .rowFace(person), thumbnail: nil, pagePicture: opened.thumbnailURL,
+                opening: queue.isText ? .text : .media
+            )
         } else {
             // Words, Reduce Motion or no model to fly: the platform's slide,
             // the same reader.

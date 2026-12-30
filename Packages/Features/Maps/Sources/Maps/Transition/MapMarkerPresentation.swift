@@ -1,4 +1,5 @@
 import FeedInterface
+import LaunchArguments
 
 /// How a tapped marker opens its post(s).
 ///
@@ -20,6 +21,11 @@ import FeedInterface
 /// (#2952) flew through the hero until #3019 (the owner 2026-12-18): every
 /// text post opens with the push, on the map as on every other surface.
 ///
+/// ⚠️ OR THROUGH THE HERO, behind `-map-text-hero` (#3229, the owner
+/// 2026-12-29): the page of words grows out of its marker and goes back into
+/// it, the live page riding the same flight as a picture's. The map only: a
+/// text row in a list keeps the push. Off, nothing changes.
+///
 /// "A screen closes the way it opened": a plain-pushed feed closes with the
 /// native pop whatever page is on screen by then (the plain push pins it).
 ///
@@ -32,6 +38,10 @@ enum MapMarkerPresentation: Equatable {
     /// non-media marker (#2015), and every marker under Reduce Motion.
     case plainPush
 
+    /// Whether the map's text posts fly (#3229). ⚠️ THE ONE PLACE THAT READS
+    /// THE SWITCH, at each opening.
+    static var fliesWords: Bool { DebugFlags.isOn("-map-text-hero") }
+
     /// Decided by the face the marker is WEARING: text face → push, media
     /// face → flight. That is not an approximation of the group's
     /// contents, it is exact about the one post the feed opens on — the
@@ -40,16 +50,16 @@ enum MapMarkerPresentation: Equatable {
     /// is a swipe away either way.
     /// With `reducesMotion` (`HeroMotionPolicy`), every face opens with the
     /// plain push: no zoom.
-    init(face: PinCardView.Face, reducesMotion: Bool) {
-        self = reducesMotion ? .plainPush : MapMarkerPresentation(face: face)
+    init(face: PinCardView.Face, reducesMotion: Bool, fliesWords: Bool = Self.fliesWords) {
+        self = reducesMotion ? .plainPush : MapMarkerPresentation(face: face, fliesWords: fliesWords)
     }
 
-    init(face: PinCardView.Face) {
+    init(face: PinCardView.Face, fliesWords: Bool = Self.fliesWords) {
         // ⚠️ Written as "is it media" rather than "is it text", so a face
         // added later gets the PLAIN PUSH by default. An icon pin is a text
         // post — its page is a text page — and the old form would silently have
         // flown it as a photograph.
-        self = face == .media ? .hero : .plainPush
+        self = face == .media || fliesWords ? .hero : .plainPush
     }
 
     /// What the feed's first page will be, read off the same face (#2723): a

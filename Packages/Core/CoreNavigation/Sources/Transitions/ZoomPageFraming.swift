@@ -35,6 +35,9 @@ public struct ZoomPageFraming {
         /// and two blurs of the same photograph computed two ways differ by
         /// exactly the amount a viewer sees as a flash at the hand-over.
         case picture(UIImage)
+        /// The page's own ground, all over: a page of words (#3229), which
+        /// rides over the window itself.
+        case ground(UIColor)
     }
 
     /// The picture's shape (width : height) — what the page fits.
@@ -47,11 +50,17 @@ public struct ZoomPageFraming {
     /// The picture COVERS `pictureArea` (aspect-fill) instead of fitting in
     /// it. Only with an area: a page that fills the whole page answers nil.
     public let fillsArea: Bool
+    /// The picture is a MARK (`ZoomRestingFace.mark`, #3229): it keeps this
+    /// size in the middle of the window, however large the window is.
+    public let markSize: CGSize?
 
     /// Nil for a degenerate aspect: there is no picture to fit, and the caller
     /// flies the filling hero rather than a window around nothing. An area
     /// outside the page, or empty, is no area.
-    public init?(mediaAspect: CGSize, backdrop: Backdrop, pictureArea: CGRect? = nil, fillsArea: Bool = false) {
+    public init?(
+        mediaAspect: CGSize, backdrop: Backdrop, pictureArea: CGRect? = nil, fillsArea: Bool = false,
+        markSize: CGSize? = nil
+    ) {
         guard mediaAspect.width > 0, mediaAspect.height > 0,
               mediaAspect.width.isFinite, mediaAspect.height.isFinite
         else { return nil }
@@ -62,6 +71,7 @@ public struct ZoomPageFraming {
         }
         self.pictureArea = area
         self.fillsArea = fillsArea && area != nil
+        self.markSize = markSize
     }
 
     /// The picture's area in a window of `size`: the share, scaled to it.
@@ -78,7 +88,7 @@ public struct ZoomPageFraming {
     public func pageEndMediaRect(inWindowOfSize size: CGSize) -> CGRect {
         let area = areaRect(inWindowOfSize: size)
         if fillsArea { return area }
-        let fitted = ZoomTransitionGeometry.fittedMediaSize(aspect: mediaAspect, in: area.size)
+        let fitted = markSize ?? ZoomTransitionGeometry.fittedMediaSize(aspect: mediaAspect, in: area.size)
         return CGRect(
             x: area.midX - fitted.width / 2, y: area.midY - fitted.height / 2,
             width: fitted.width, height: fitted.height

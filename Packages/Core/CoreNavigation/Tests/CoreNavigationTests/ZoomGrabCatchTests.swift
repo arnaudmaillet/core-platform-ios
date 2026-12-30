@@ -435,8 +435,10 @@ struct DismissDragCatchTests {
     }
 }
 
+/// The grab on a fake transition; `ZoomWordsFlightTests` stages a page of words
+/// on it.
 @MainActor
-private final class CatchRig {
+final class CatchRig {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
     let container: UIView
     let feed = CatchFeed()
@@ -476,26 +478,46 @@ private final class CatchRig {
 }
 
 @MainActor
-private final class CatchSource: NSObject, ZoomTransitionSource {
+final class CatchSource: NSObject, ZoomTransitionSource {
     var zoomLanding: HeroLanding = .settles
+    /// A source that takes a page of words, at rest on a mark (#3229).
+    var zoomTakesPageOfWords = false
     /// The hand-off: the source shown again under the landed card.
     var onShown: (() -> Void)?
     func zoomHeroFrame(in container: UICoordinateSpace) -> CGRect {
         CGRect(x: 20, y: 300, width: 120, height: 160)
     }
     var zoomSourceIsOnScreen: Bool { true }
-    func makeZoomFlightCard() -> any ZoomFlightCard { CatchCard() }
+    func makeZoomFlightCard() -> any ZoomFlightCard {
+        CatchCard(face: zoomTakesPageOfWords ? .mark : .picture)
+    }
     func setZoomSourceHidden(_ hidden: Bool) { if !hidden { onShown?() } }
 }
 
 private final class CatchCard: UIView, ZoomFlightCard {
+    let zoomRestingFace: ZoomRestingFace
+    init(face: ZoomRestingFace) {
+        zoomRestingFace = face
+        super.init(frame: .zero)
+    }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
     var zoomRestingCornerRadius: CGFloat { 10 }
     var zoomRestingChrome: UIView? { nil }
     func setZoomCornerRadius(_ radius: CGFloat) { layer.cornerRadius = radius }
 }
 
-private final class CatchFeed: UIViewController, ZoomTransitionDestination {
+final class CatchFeed: UIViewController, ZoomTransitionDestination {
     private(set) var lastState: ZoomDismissState?
+    /// The ground of a page of words (#3229), and what the flight showed of it.
+    var wordsGround: UIColor?
+    private(set) var wordsOpacities: [CGFloat] = []
+    func zoomWordsGround() -> UIColor? { wordsGround }
+    func setZoomWordsOpacity(_ opacity: CGFloat) -> Bool {
+        wordsOpacities.append(opacity)
+        return true
+    }
     /// The page the grab carries: it rides the card's curve, as a real page's
     /// window does.
     private let page = UIView()
@@ -517,7 +539,7 @@ private final class CatchFeed: UIViewController, ZoomTransitionDestination {
 
 /// Just enough of UIKit's transition context to run the grab: views, frames,
 /// and a record of how it was reported and completed.
-private final class CatchTransitionContext: NSObject, UIViewControllerContextTransitioning {
+final class CatchTransitionContext: NSObject, UIViewControllerContextTransitioning {
     let containerView: UIView
     private let from: UIViewController
     private let to: UIViewController

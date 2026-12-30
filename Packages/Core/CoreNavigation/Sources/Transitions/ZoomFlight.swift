@@ -281,6 +281,10 @@ struct ZoomFlight {
         isFramed ? 0 : radius
     }
 
+    /// The picture's own corner inside a window: square, the window being the
+    /// outline — but a mark's (#3229), which stands in it at its own shape.
+    private var framedCorner: CGFloat { framing?.markSize == nil ? 0 : mediaCard.zoomRestingCornerRadius }
+
     /// Places the picture's card inside the window, for a window of `size`,
     /// from covering it (`fit == 0`, the tile) to fitted in it (`fit == 1`,
     /// the page). A no-op for a filling flight, where the two are one view.
@@ -374,12 +378,14 @@ struct ZoomFlight {
         // The card's own still is the page's fallback for a shape it has not
         // measured and a backdrop it has not rendered — a cold open's page has
         // neither yet, and the tile's cover is the same picture.
-        let framing = destination?.zoomPageFraming(
-            sourcePicture: (card.zoomCoverSurface as? UIImageView)?.image
-        )
+        let words = source.zoomTakesPageOfWords ? destination?.zoomWordsGround() : nil
+        let framing = words.flatMap { .words(on: $0, over: card.zoomRestingFace, size: sourceFrame.size) }
+            ?? destination?.zoomPageFraming(sourcePicture: (card.zoomCoverSurface as? UIImageView)?.image)
         let window = framing.map { ZoomPageWindowCard(media: card, framing: $0, frame: pageFrame) }
         window?.accessibilityElementsHidden = true
         window?.rimWidths = (sourceFrame.width, pageFrame.width)
+        window?.sizes = (sourceFrame.size, pageFrame.size)
+        if words != nil { window?.words = destination }
         let fittedMedia: CGRect = framing.map {
             // #2748: a page with a picture area lands the picture there.
             if $0.pictureArea != nil {
@@ -566,6 +572,7 @@ struct ZoomFlight {
     /// re-attached before it settled.
     func poseAtSource(at landing: CGRect) {
         card.frame = landing
+        (card as? ZoomPageWindowCard)?.sizes?.source = landing.size
         card.setZoomCornerRadius(card.zoomRestingCornerRadius)
         ZoomFlightOutline.posed(card)
         // A page window's picture is the WHOLE window at this end — the
@@ -576,7 +583,7 @@ struct ZoomFlight {
         // Square inside a window (#2773): the window is the outline, rounded
         // at the tile's corner here, and a picture rounded on its own read as
         // a second card inside the first — its bottom corners above the bar.
-        if isFramed { mediaCard.setZoomCornerRadius(0) }
+        if isFramed { mediaCard.setZoomCornerRadius(framedCorner) }
         // The thumbnail end is the source's OWN picture, whole. Set
         // unconditionally, like every other channel in this pose, so a flight
         // that was caught and released mid-blend still lands on the exact twin
@@ -610,7 +617,7 @@ struct ZoomFlight {
         // the page's backdrop: the page's own composition.
         let media = mediaRect(inWindowOfSize: pageFrame.size, fit: 1)
         placeMedia(media)
-        if isFramed { mediaCard.setZoomCornerRadius(0) }
+        if isFramed { mediaCard.setZoomCornerRadius(framedCorner) }
         // The full-screen end is the PAGE's picture — the one the card was
         // handed as its departure operand. A card with no second picture reads
         // this as the no-op it is.
@@ -665,7 +672,7 @@ struct ZoomFlight {
         // below states — the morph toward the tile belongs to the release.
         let media = mediaRect(inWindowOfSize: card.bounds.size, fit: 1)
         placeMedia(media)
-        if isFramed { mediaCard.setZoomCornerRadius(0) }
+        if isFramed { mediaCard.setZoomCornerRadius(framedCorner) }
         // Still the page, so still the page's picture. A held card is the thing
         // being decided about rather than a thing on its way home — the same
         // reasoning that keeps the page's ASPECT here instead of morphing it
@@ -782,7 +789,7 @@ struct ZoomFlight {
         if let framing, isFramed {
             media = framing.interpolatedMediaRect(from: startSize, to: landing.size, progress: t)
             placeMedia(media)
-            mediaCard.setZoomCornerRadius(0)
+            mediaCard.setZoomCornerRadius(framedCorner)
         }
         // The blend belongs to every card, with a live surface or without one.
         mediaCard.setZoomContentBlend(t)

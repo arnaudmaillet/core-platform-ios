@@ -118,6 +118,44 @@ struct SnapDismissalKindTests {
         #expect(feed([text("t")]).zoomDismissalKind == .card)
     }
 
+    /// Out of a source that takes pages of words (#3229, the map), a text page
+    /// flies home; the next opening says it again, so a reused screen never
+    /// keeps the answer.
+    @Test func aTextPageFliesOnlyToASourceThatTakesWords() {
+        let feed = feed([text("t"), media("m")])
+        #expect(feed.zoomWordsGround() == nil && feed.zoomDismissalKind == .card)
+        feed.zoomSourceTakesWords(true, opensOnWords: true)
+        #expect(feed.zoomDismissalKind == .hero)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            #expect(feed.zoomWordsGround()?.resolvedColor(with: traits) == feed.textPageFloor.resolvedColor(with: traits))
+        }
+        // Asked of the page on screen, as the kind is.
+        page(feed, to: 1)
+        #expect(feed.zoomDismissalKind == .hero && feed.zoomWordsGround() == nil, "a photo flew as words")
+        page(feed, to: 0)
+        feed.zoomSourceTakesWords(false, opensOnWords: false)
+        #expect(feed.zoomDismissalKind == .card && feed.zoomWordsGround() == nil)
+    }
+
+    /// The live page rides the flight, shows what the window says of it, and
+    /// is given back whole.
+    @Test func aTextPageRidesTheFlight() throws {
+        let feed = feed([text("t")])
+        feed.zoomSourceTakesWords(true, opensOnWords: true)
+        #expect(!feed.setZoomWordsOpacity(0.5), "a page rode before any flight")
+        feed.setZoomDismissState(ZoomDismissState(
+            progress: 0.5, card: CGRect(x: 60, y: 200, width: 200, height: 400), cornerRadius: 30, isSettling: false
+        ))
+        let cell = try #require(feed.activeSnapCell)
+        #expect(cell.pageGrab.carriesWords && cell.isLiveGrab)
+        #expect(feed.setZoomWordsOpacity(0.5))
+        #expect(cell.debugStageAlphas.allSatisfy { abs($0 - 0.5) < 0.001 }, "\(cell.debugStageAlphas)")
+        feed.zoomTransitionDidEnd()
+        #expect(!cell.pageGrab.carriesWords && !cell.isLiveGrab)
+        #expect(cell.debugStageAlphas.allSatisfy { $0 == 1 })
+    }
+
     /// ⚠️ THE ANSWER FOLLOWS THE PAGE, NOT THE OPENING.
     ///
     /// The defect this pins is the reported one: open a media post, scroll down

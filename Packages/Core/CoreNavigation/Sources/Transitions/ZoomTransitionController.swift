@@ -131,6 +131,7 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
         // activates its first page — the only point early enough for it to
         // suppress its own playback for the duration of the flight.
         if presents {
+            destination.zoomSourceTakesWords(source.zoomTakesPageOfWords, opensOnWords: source.zoomOpensOnWords)
             destination.zoomTransitionWillBegin(
                 flyingLivePlayer: source.zoomFlightCarriesLivePlayer
             )
