@@ -165,7 +165,7 @@ final class SnapZoomDestination {
         case .fitBlack:
             return ZoomPageFraming(mediaAspect: aspect, backdrop: .black, pictureArea: area)
         case .fitBlurred:
-            let backdrop = drawn?.backdrop ?? sourcePicture.flatMap(MediaBackdrop.blurred)
+            let backdrop = drawn?.backdrop ?? sourcePicture.flatMap { MediaBackdrop.blurred($0) }
             return ZoomPageFraming(
                 mediaAspect: aspect, backdrop: backdrop.map { .picture($0) } ?? .black, pictureArea: area
             )

@@ -57,9 +57,9 @@ extension VideoRenderView: LiveBackdropFrameSource {
 ///   nobody can see detail in. Last resort, never needed.
 /// - **This one: reduce the frame the pipeline already has.** No decode, no
 ///   seek and no second output: VideoToolbox scales the frame to
-///   `MediaBackdrop.reducedLongSide` pixels (the hardware scaler on a device),
+///   `MediaBackdrop.reducedSize` (the hardware scaler on a device),
 ///   and `MediaBackdrop.finish` blurs and darkens that tiny picture exactly as
-///   it does a poster's. The page composites one 40-pixel image, as it did for
+///   it does a poster's. The page composites one tiny image, as it did for
 ///   the still.
 ///
 /// ⚠️ THE SAME LOOK, BY CONSTRUCTION: the still and the live band share their
@@ -99,6 +99,11 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
     public static let isEnabledByProcess: Bool =
         !DebugFlags.isOn("-still-video-backdrop")
 
+    /// How far the frames are blurred (#3228): the host's still has the same.
+    public var strength: MediaBackdrop.Strength = .band {
+        didSet { if strength != oldValue { forgetFrames() } }
+    }
+
     private weak var target: UIImageView?
     /// ⚠️ ONE BAND, TWO FRAMINGS (#3012): the media page's bar stands on a
     /// mirror of the picture — this band's picture, flipped under the strip
@@ -130,8 +135,8 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
     }
 
     /// The frame reducer, off the main thread. Injectable for tests.
-    var reduce: @Sendable (CVPixelBuffer) -> UIImage? = { buffer in
-        BackdropFrameReducer.shared.backdrop(from: buffer)
+    var reduce: @Sendable (CVPixelBuffer, MediaBackdrop.Strength) -> UIImage? = { buffer, strength in
+        BackdropFrameReducer.shared.backdrop(from: buffer, strength)
     }
 
     /// Frames being reduced.
@@ -240,10 +245,10 @@ public final class LiveMediaBackdrop: VideoFrameCompanion {
         inFlight.insert(frame)
         let generation = generation
         let box = FrameBox(buffer: buffer)
-        let reduce = reduce
+        let (reduce, strength) = (reduce, strength)
         let started = CACurrentMediaTime()
         BackdropFrameReducer.queue.async { [weak self] in
-            let result = ImageBox(image: reduce(box.buffer))
+            let result = ImageBox(image: reduce(box.buffer, strength))
             let cost = CACurrentMediaTime() - started
             Task { @MainActor in
                 self?.deliver(result.image, for: frame, generation: generation, cost: cost)
@@ -381,18 +386,18 @@ final class BackdropFrameReducer: @unchecked Sendable {
 
     /// The finished band for `buffer`, or nil when it cannot be converted.
     /// Call on `queue` only (tests call it synchronously, which is the same).
-    func backdrop(from buffer: CVPixelBuffer) -> UIImage? {
-        guard let reduced = reduce(buffer) else { return nil }
-        return MediaBackdrop.finish(reduced: reduced)
+    func backdrop(from buffer: CVPixelBuffer, _ strength: MediaBackdrop.Strength = .band) -> UIImage? {
+        guard let reduced = reduce(buffer, strength) else { return nil }
+        return MediaBackdrop.finish(reduced: reduced, strength)
     }
 
     /// The frame at `MediaBackdrop.reducedSize`, area-averaged, as an 8-bit
     /// BGRA picture — the same thing the still path's `.high` context draw
     /// produces from a poster.
-    func reduce(_ buffer: CVPixelBuffer) -> CGImage? {
+    func reduce(_ buffer: CVPixelBuffer, _ strength: MediaBackdrop.Strength) -> CGImage? {
         let size = MediaBackdrop.reducedSize(for: CGSize(
             width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)
-        ))
+        ), strength)
         guard let session = session ?? makeSession(),
               let destination = makeDestination(size),
               VTPixelTransferSessionTransferImage(session, from: buffer, to: destination) == noErr

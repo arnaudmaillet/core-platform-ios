@@ -294,9 +294,6 @@ extension SnapBarGround {
         /// clip); the others are stills (`neighbours`).
         private(set) var slots = PageSlots()
         private(set) var neighbours: [Int: UIImageView] = [:]
-        /// The blurred stills, by page, kept while their source picture is
-        /// the same: a page's cover lands once, the strip is set often.
-        private var blurred: [Int: (source: ObjectIdentifier, image: UIImage)] = [:]
         /// The pictures pages the viewer has left were showing, already
         /// blurred (`hold`): they win over the covers until the post changes.
         private var held: [Int: UIImage] = [:]
@@ -312,7 +309,11 @@ extension SnapBarGround {
         /// A collection's pages: their pictures (nil: none yet, or fitted on
         /// black), the one in front of the viewer, and the distance between
         /// two pages. No pages: a single picture, the mirror as before.
-        func setPages(_ covers: [UIImage?], current: Int, stride: CGFloat) {
+        /// `strength`: how far each page's picture is blurred.
+        func setPages(
+            _ covers: [UIImage?], current: Int, stride: CGFloat,
+            strength: (Int) -> MediaBackdrop.Strength = { _ in .band }
+        ) {
             let first = covers.first.flatMap { $0.map(ObjectIdentifier.init) }
             if covers.count != slots.count || first != firstCover {
                 held.removeAll()
@@ -321,14 +322,9 @@ extension SnapBarGround {
             var stills: [Int: UIImage] = [:]
             for (page, cover) in covers.enumerated() where page != current {
                 if let kept = held[page] { stills[page] = kept; continue }
-                guard let cover else { blurred[page] = nil; continue }
-                let id = ObjectIdentifier(cover)
-                if let kept = blurred[page], kept.source == id { stills[page] = kept.image; continue }
-                guard let image = MediaBackdrop.blurred(cover) else { continue }
-                blurred[page] = (id, image)
-                stills[page] = image
+                // Blurred once per picture (`MediaBackdrop`): the strip is set often.
+                stills[page] = cover.flatMap { MediaBackdrop.blurred($0, strength(page)) }
             }
-            blurred = blurred.filter { $0.key < covers.count && $0.key != current }
             slots.count = covers.count
             slots.current = current
             slots.stride = stride

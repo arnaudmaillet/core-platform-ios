@@ -2,7 +2,7 @@ import CoreModels
 import MediaCore
 import MediaCoreFixtures
 import MediaPlayback
-import PostGrid
+@testable import PostGrid
 import Testing
 import UIKit
 @testable import Feed
@@ -60,7 +60,7 @@ struct SnapLiveBackdropTests {
         card.setDeclaredAspect(CGSize(width: 9, height: 16))
         card.setPoster(Self.image(CGSize(width: 90, height: 160)))
         let mirror = UIImageView()
-        card.setBarMirror(mirror)
+        card.setBarMirror(mirror, area: Self.area)
         #expect(card.framing == .fill)
         #expect(mirror.image != nil, "the mirror has no picture before the clip plays")
         #expect(card.backdropImage == nil, "a filling clip drew a band behind its picture")
@@ -74,7 +74,7 @@ struct SnapLiveBackdropTests {
     @Test func aPhotosMirrorIsTheBlurredPhotoAndBlackBandsReflectNothing() {
         let card = SnapMediaCardView()
         let mirror = UIImageView()
-        card.setBarMirror(mirror)
+        card.setBarMirror(mirror, area: Self.area)
         card.configure(kind: .image)
         card.setImage(Self.image(CGSize(width: 90, height: 160)))
         #expect(card.framing == .fill)
@@ -83,6 +83,21 @@ struct SnapLiveBackdropTests {
         card.setImage(Self.image(CGSize(width: 160, height: 90)))
         #expect(card.framing == .fitBlack)
         #expect(mirror.image == nil, "black bands reflected a picture")
+    }
+
+    /// ⚠️ TWO STRENGTHS (#3228): the reflection of a picture that fills the page
+    /// is light, 12 pt on screen; a fitted picture's keeps the strong blur of the
+    /// band it carries on. The clip's frames are blurred as its still is.
+    @Test func aFillingPicturesReflectionIsLightAndAFittedOnesIsTheBands() throws {
+        let light = MediaBackdrop.Strength.reflection(filling: Self.area)
+        for (size, strength) in [(CGSize(width: 90, height: 160), light), (CGSize(width: 160, height: 200), .band)] {
+            let card = SnapMediaCardView(), mirror = UIImageView()
+            card.configure(kind: .image)
+            card.setImage(Self.image(size))
+            card.setBarMirror(mirror, area: Self.area)
+            #expect(mirror.image?.size == MediaBackdrop.reducedSize(for: size, strength), "\(size)")
+            #expect(card.debugLiveBackdrop.strength == strength, "\(size)")
+        }
     }
 
     /// Reduce Motion or Low Power: the still, whatever the cell says.
@@ -167,6 +182,8 @@ struct SnapLiveBackdropTests {
         #expect(!photoFirst.debugLiveBackdrop.isRunning)
     }
 
+    private static let area = CGSize(width: 440, height: 860)
+
     /// A collection, its first page hosting the watched surface, its bar's
     /// mirror attached. The caller holds the mirror: the band holds it weakly,
     /// as the bar's ground owns it in the app.
@@ -180,7 +197,7 @@ struct SnapLiveBackdropTests {
             GalleryPost.MediaPage(thumbnailURL: URL(string: "mock://thumb-1"), videoURL: nil),
         ]
         card.showCollection(pages, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()))
-        card.setBarMirror(mirror)
+        card.setBarMirror(mirror, area: Self.area)
         card.hostRenderViewOnCurrentPage()
         return card
     }

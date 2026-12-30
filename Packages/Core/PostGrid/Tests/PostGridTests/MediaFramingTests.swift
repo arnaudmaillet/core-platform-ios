@@ -82,6 +82,50 @@ struct MediaFramingTests {
         #expect(released == nil, "the backdrop memo kept the full-size picture alive")
     }
 
+    // MARK: - The bar's reflection (#3228)
+
+    /// 12 pt on screen whatever the picture's shape: the width of a hard edge
+    /// once blurred, read back in points. A wide picture is enlarged three times
+    /// more to fill the same area, and must not come out three times softer.
+    @Test(arguments: [CGSize(width: 1080, height: 1920), CGSize(width: 1920, height: 1080)])
+    func aReflectionsBlurIsTheSameOnScreenForEveryShape(size: CGSize) throws {
+        let area = CGSize(width: 440, height: 860)
+        let edge = Self.picture(size) { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: size.width / 2, y: 0, width: size.width / 2, height: size.height))
+        }
+        let blur = try #require(MediaBackdrop.blurred(edge, .reflection(filling: area)))
+        let pixels = try #require(blur.cgImage)
+        let fill: CGFloat = max(area.width / size.width, area.height / size.height)
+        let pointsPerPixel: CGFloat = size.width * fill / CGFloat(pixels.width)
+        var row: [Double] = []
+        for x in 0..<pixels.width { row.append(try #require(Self.pixel(blur, x: x, y: pixels.height / 2)).r) }
+        let white: Double = try #require(row.last)
+        // The edge's slope is the blur's own bell: its variance, in pixels.
+        var mean = 0.0, square = 0.0
+        for x in 1..<row.count {
+            let slope: Double = (row[x] - row[x - 1]) / white
+            mean += Double(x) * slope
+            square += Double(x * x) * slope
+        }
+        let sigma = CGFloat((square - mean * mean).squareRoot()) * pointsPerPixel
+        #expect(abs(sigma - MediaBackdrop.reflectionBlur) < 1.5, "\(sigma) pt")
+    }
+
+    /// The band around a fitted picture keeps its strong blur, and the two never
+    /// answer for each other.
+    @Test func theBandAndTheReflectionOfAPictureAreTwoRenditions() throws {
+        let picture = Self.solid(.blue, CGSize(width: 900, height: 1600))
+        let reflection = MediaBackdrop.Strength.reflection(filling: CGSize(width: 440, height: 860))
+        let band = try #require(MediaBackdrop.blurred(picture))
+        let light = try #require(MediaBackdrop.blurred(picture, reflection))
+        #expect(band.size.height == CGFloat(MediaBackdrop.reducedLongSide))
+        #expect(light.size.height > band.size.height * 2)
+        #expect(MediaBackdrop.blurred(picture) === band && MediaBackdrop.blurred(picture, reflection) === light)
+        let wider = try #require(MediaBackdrop.blurred(picture, .reflection(filling: CGSize(width: 880, height: 860))))
+        #expect(wider.size.height > light.size.height, "another area's reflection was served")
+    }
+
     // MARK: - The carousel's pages
 
     @Test func aCardCarouselFillsEveryPageWhateverItsShape() {
@@ -226,12 +270,16 @@ struct MediaFramingTests {
     }
 
     private static func solid(_ colour: UIColor, _ size: CGSize) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+        picture(size) { context in
             colour.setFill()
             context.fill(CGRect(origin: .zero, size: size))
         }
+    }
+
+    private static func picture(_ size: CGSize, _ draw: (UIGraphicsImageRendererContext) -> Void) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image(actions: draw)
     }
 
     private static func pixel(_ image: UIImage, x: Int, y: Int) -> (r: Double, g: Double, b: Double)? {

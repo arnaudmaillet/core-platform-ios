@@ -38,6 +38,7 @@ struct ImageCachesOutsidePipelineGuardTests {
         "SnapBarGround.swift:stills": "a local: the bar mirror's blurred pages of one `setPages` pass (#3012)",
         // Memos keyed weakly by the picture they were drawn from.
         "MediaFraming.swift:cache": "blurred 40 px backdrops, held only while their picture lives",
+        "MediaFraming.swift:reflections": "the bar's reflections (#3228), about 120 px, held only while their picture lives",
     ]
 
     /// `NSCache<`, `NSMapTable<UIImage, UIImage>`, and a `var`/`let` typed or
