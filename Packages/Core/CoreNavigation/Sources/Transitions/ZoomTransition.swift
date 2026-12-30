@@ -128,6 +128,21 @@ public protocol ZoomTransitionSource: ZoomArrivalLiveMediaProviding {
     /// Default `true` — what every source did before this was asked.
     var zoomFlightCarriesLivePlayer: Bool { get }
 
+    /// Whether a page of WORDS flies out of this source and back into it, as a
+    /// picture's does (#3229). Asked at each flight, and told to the
+    /// destination as it is presented (`zoomSourceTakesWords`), which then
+    /// closes its text pages through the hero too.
+    ///
+    /// Default false: a page of words opens and closes with the stack's own
+    /// push (#3019), and a flight is a picture's.
+    ///
+    /// ⚠️ A REQUIREMENT, for the reason `zoomLiveMediaSurfaceIfReady` gives.
+    var zoomTakesPageOfWords: Bool { get }
+
+    /// Whether the page this source opens is one of words — known here before
+    /// the destination holds its post (#2723). Default false.
+    var zoomOpensOnWords: Bool { get }
+
     /// The view the depth cue should recede, when it is not the presenter's
     /// whole view.
     ///
@@ -231,6 +246,8 @@ public enum HeroLanding: Sendable, Equatable {
 public extension ZoomTransitionSource {
     func zoomLiveMediaSurfaceIfReady() -> UIView? { nil }
     var zoomFlightCarriesLivePlayer: Bool { true }
+    var zoomTakesPageOfWords: Bool { false }
+    var zoomOpensOnWords: Bool { false }
     var zoomPresenterDepthView: UIView? { nil }
     func zoomSourceWillStageDismissal() {}
     func zoomSourceDidAbandonDismissal() {}
@@ -506,6 +523,29 @@ public protocol ZoomTransitionDestination: FlightDestination, ZoomArrivalLiveMed
     /// the grab is released. Default is nothing.
     func setZoomDismissState(_ state: ZoomDismissState)
 
+    /// The flight about to be staged leaves a source that takes pages of words
+    /// or not (`ZoomTransitionSource.zoomTakesPageOfWords`, #3229). Said on
+    /// EVERY hero present, before the destination is laid out: a reused screen
+    /// must not keep its last visit's answer. When it does, a page of words
+    /// answers `.hero` to `zoomDismissalKind`: one question, and every driver
+    /// that asks it agrees. `opensOnWords`: what the first page will be.
+    func zoomSourceTakesWords(_ takes: Bool, opensOnWords: Bool)
+
+    /// The ground of the page this flight carries, when that page is WORDS;
+    /// nil for a picture's. Asked only for a source that takes them. The
+    /// flight is then a window of this ground, and the live page rides over
+    /// it (`setZoomDismissState`, on every leg).
+    func zoomWordsGround() -> UIColor?
+
+    /// How much of the riding page of words shows, 0…1, from the window's
+    /// drawn size (`ZoomWordsBlend`): said every frame of the flight. Answers
+    /// whether a page is riding — false while there is none to show yet.
+    func setZoomWordsOpacity(_ opacity: CGFloat) -> Bool
+
+    /// The same opacity over a whole present, as one animation of the riding
+    /// page's layers; nil takes it off, a finger having caught the flight.
+    func animateZoomWords(_ fade: CAKeyframeAnimation?)
+
     /// Whether a grab moves this destination's LIVE page, its whole interface
     /// on it, following the card (`setZoomDismissState`) — rather than flying
     /// a replica (#1915, as Instagram, TikTok and Douyin do). Then the grab
@@ -645,6 +685,10 @@ public extension ZoomTransitionDestination {
     func zoomTransitionWillDepart() {}
     func zoomPrepareForPresentation(in bounds: CGRect) {}
     func setZoomDismissState(_ state: ZoomDismissState) {}
+    func zoomSourceTakesWords(_ takes: Bool, opensOnWords: Bool) {}
+    func zoomWordsGround() -> UIColor? { nil }
+    func setZoomWordsOpacity(_ opacity: CGFloat) -> Bool { false }
+    func animateZoomWords(_ fade: CAKeyframeAnimation?) {}
     @discardableResult
     func zoomParkLiveMediaForHandoff() -> Bool { false }
 }

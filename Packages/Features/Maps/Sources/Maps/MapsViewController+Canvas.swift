@@ -247,7 +247,10 @@ extension MapsViewController: MapCanvasDelegate {
             // No stack to push onto: the window has nowhere to open, so the
             // feed is presented instead — the same concession the plain push
             // already made.
-            presentSnapFeed(postIDs: postIDs, from: .marker(annotation), thumbnail: thumbnail)
+            presentSnapFeed(
+                postIDs: postIDs, from: .marker(annotation), thumbnail: thumbnail,
+                opening: MapMarkerPresentation.openingPage(face: face)
+            )
         }
     }
 
@@ -296,7 +299,7 @@ extension MapsViewController: MapCanvasDelegate {
     }
 
     /// The hero session's ONE close-out per ending (`HeroPushSession.Ending`).
-    private func heroSessionDidClose(_ ending: HeroPushSession.Ending, source: MapPinZoomSource) {
+    func heroSessionDidClose(_ ending: HeroPushSession.Ending, source: MapPinZoomSource) {
         activeSession = nil
         barsStack.alpha = 1
         switch ending {
@@ -329,7 +332,7 @@ extension MapsViewController: MapCanvasDelegate {
     }
 
     /// An interactive close the viewer abandoned: the feed is staying.
-    private func heroDismissalCancelled() {
+    func heroDismissalCancelled() {
         // The feed is STAYING, so the gate does not reopen — it goes back to
         // `.open`, which is what `committed: false` means.
         openGate.dismissalBegan()
@@ -356,7 +359,8 @@ extension MapsViewController: MapCanvasDelegate {
     /// stories) — one source and one card for every map hero. It flies its
     /// still; the touch-down warm only starts the page's video sooner (#2610).
     func makePinZoomSource(
-        from anchor: MapHeroAnchor, thumbnail: UIImage?, leaving feedVC: UIViewController, liveView: UIView? = nil
+        from anchor: MapHeroAnchor, thumbnail: UIImage?, leaving feedVC: UIViewController?, liveView: UIView? = nil,
+        opening: SnapFeedOpeningPage = .media
     ) -> MapPinZoomSource {
         MapPinZoomSource(
             canvas: canvas,
@@ -379,7 +383,8 @@ extension MapsViewController: MapCanvasDelegate {
             },
             // The person in front's row face for the stories (#2934); a map
             // face's reader comes home to that face.
-            landing: { [weak self] in self?.readerLanding() }
+            landing: { [weak self] in self?.readerLanding() },
+            opensOnWords: opening == .text
         )
     }
 
@@ -396,18 +401,23 @@ extension MapsViewController: MapCanvasDelegate {
     /// The map's hero into the reader (`HeroPushSession`): from a tapped
     /// face, or from a row face for the stories (#2934) with `pagePicture`,
     /// the opened post's cover the card dissolves into.
-    func presentSnapFeed(postIDs: [PostID], from anchor: MapHeroAnchor, thumbnail: UIImage?, pagePicture: URL? = nil) {
+    func presentSnapFeed(
+        postIDs: [PostID], from anchor: MapHeroAnchor, thumbnail: UIImage?, pagePicture: URL? = nil,
+        opening: SnapFeedOpeningPage = .media
+    ) {
         // The page about to open joins the player its touch-down started
         // (#646); any other post's warm has nothing to hand over. The marker
         // flies its still: its warm starts the page sooner.
         // The heard face's post (#2769): the page joins ITS player — picture
         // and sound carry on, no restart — and the card flies its live
         // picture. Any touch-down warm then ends unopened.
-        let liveView = heardFace.isHeard(postIDs.first) ? heardFace.current?.playback.makeLiveView() : nil
+        // A page of words joins no player (#3229), as when it is pushed.
+        let played = opening == .text ? nil : postIDs.first
+        let liveView = heardFace.isHeard(played) ? heardFace.current?.playback.makeLiveView() : nil
         // Its player is kept for the face: the reader closes home to it,
         // live (#2926).
-        let heard = heardFace.takeForOpen(postIDs.first)
-        let warm = touchDownWarm.takeForOpen(heard == nil ? postIDs.first : nil)
+        let heard = heardFace.takeForOpen(played)
+        let warm = touchDownWarm.takeForOpen(heard == nil ? played : nil)
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
             print(String(format: "[zoom-live] %.3f open: warm=%@ heard=%@", CACurrentMediaTime(),
@@ -431,7 +441,9 @@ extension MapsViewController: MapCanvasDelegate {
             presentFeedPlainly(feedVC)
             return
         }
-        let source = makePinZoomSource(from: anchor, thumbnail: thumbnail, leaving: feedVC, liveView: liveView)
+        let source = makePinZoomSource(
+            from: anchor, thumbnail: thumbnail, leaving: feedVC, liveView: liveView, opening: opening
+        )
         // A row face is not the post: the card dissolves into the page's
         // picture, from memory or as soon as it loads.
         if let url = pagePicture,

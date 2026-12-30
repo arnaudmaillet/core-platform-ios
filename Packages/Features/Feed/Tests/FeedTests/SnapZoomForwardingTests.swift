@@ -71,6 +71,13 @@ struct SnapZoomForwardingTests {
         return all
     }
 
+    /// The screen's own forwards: its file, and those of a page of words
+    /// (#3229), beside the collaborator's answers.
+    static func screenLines() throws -> [String] {
+        try lines("Features/Feed/Sources/Feed/Snap/SnapFeedViewController.swift")
+            + lines("Features/Feed/Sources/Feed/Snap/SnapZoomDestination+Words.swift")
+    }
+
     @Test func theProtocolsAreReadable() throws {
         let all = try Self.allRequirements()
         // A parse that finds nothing would pass every test below.
@@ -83,7 +90,7 @@ struct SnapZoomForwardingTests {
     /// protocol's own signature — a different label or type would be a new
     /// member, and the default would still answer.
     @Test func theScreenDeclaresEveryRequirement() throws {
-        let screen = try Self.lines("Features/Feed/Sources/Feed/Snap/SnapFeedViewController.swift")
+        let screen = try Self.screenLines()
             .map { $0.trimmingCharacters(in: .whitespaces) }
         for (name, declaration) in try Self.allRequirements() where !Self.leftToDefault.contains(name) {
             let expected = "public " + declaration
@@ -94,7 +101,7 @@ struct SnapZoomForwardingTests {
 
     /// …and every one not answered in place hands over to the collaborator.
     @Test func everyOtherRequirementForwards() throws {
-        let screen = try Self.lines("Features/Feed/Sources/Feed/Snap/SnapFeedViewController.swift")
+        let screen = try Self.screenLines()
         for (name, declaration) in try Self.allRequirements()
         where !Self.answeredInPlace.contains(name) && !Self.leftToDefault.contains(name) {
             let expected = "public " + declaration

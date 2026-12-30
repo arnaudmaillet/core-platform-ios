@@ -19,14 +19,10 @@ import UIKit
 /// What changes is that the card gets a second face for the departure end and
 /// dissolves it away on the way home.
 ///
-/// ⚠️ TWO CASES, because the map only ever asks about two. The product rule has
-/// a third — a TEXT page dissolving its flat ground into a marker — and it is
-/// not here because nothing on this surface can produce it: a settled text page
-/// reports `zoomDismissalKind == .card`, both zoom grabs refuse on that before
-/// they look at an axis, and the close is claimed by
-/// `attachCardCloseAlongsideFlight` and flown to the place gallery instead.
-/// Verified, not assumed — `-zoom-blend-log` stays silent for every text page
-/// in a cluster, while `[card-close]` reports the drag that actually ran.
+/// ⚠️ TWO CASES. A TEXT page has no picture, so it is `none` here: it closes
+/// as a card with the native pop, or — behind `-map-text-hero` (#3229) — rides
+/// the flight itself, its words leaving over the marker's face
+/// (`ZoomWordsBlend`).
 enum MapReturnCover: Equatable {
     /// Nothing to reconcile: the card already is what the viewer is leaving.
     /// The flight stays the plain hero it has always been — no second layer, no

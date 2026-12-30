@@ -88,6 +88,11 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// at 56 would jump a size the instant the card replaced it.
     private var side: CGFloat { anchor.marker == nil ? MapRowCell.faceSide : face.side }
 
+    /// The map's faces take a page of words, both ways (#3229,
+    /// `MapMarkerPresentation.fliesWords`), read once at the tap.
+    let zoomTakesPageOfWords: Bool
+    let zoomOpensOnWords: Bool
+
     /// - Parameters:
     ///   - anchor: the tapped face (its coordinate anchors the hero and lets
     ///     a dismiss re-find it after the map pans), or a row face.
@@ -107,8 +112,12 @@ final class MapPinZoomSource: ZoomTransitionSource {
         dress: MapMarkerDress = .neutral,
         departureCover: ((MapHeroAnchor) -> MapReturnCover)? = nil,
         awaitDepartureCover: ((MapHeroAnchor, @escaping (MapReturnCover) -> Void) -> Void)? = nil,
-        landing: (() -> MapHeroAnchor?)? = nil
+        landing: (() -> MapHeroAnchor?)? = nil,
+        opensOnWords: Bool = false,
+        takesWords: Bool = MapMarkerPresentation.fliesWords
     ) {
+        zoomOpensOnWords = opensOnWords
+        zoomTakesPageOfWords = takesWords
         self.landing = landing
         self.canvas = canvas
         self.row = row
@@ -264,6 +273,8 @@ final class MapPinZoomSource: ZoomTransitionSource {
             card.setPreviewSheet(nil)
             card.imageView.image = still
         }
+        // A text post's face is the faces' own drawing (#3229), not the card's.
+        if let words = (canvas as? MapboxCanvas)?.wordsPicture(for: annotation) { card.wearWords(words) }
     }
 
     /// A row face's twin (#2934): its person's picture on the row's disc,

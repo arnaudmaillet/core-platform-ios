@@ -107,4 +107,19 @@ extension MapFacesModel {
             open: record.markEase.open
         )
     }
+
+    /// Where `record`'s icon is drawn on its face now, over the face's square,
+    /// from its top left (#3071): whole, or making room for its cut. The
+    /// shader's own read (`MapFaceIconRoom`), for a picture drawn off it.
+    func iconRoom(of record: MapFaceRecord) -> CGRect {
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let half = record.drawn.scale * largestDiameter / 2
+        let cut = markDiameter(of: record)
+        guard cut > 0, half > 0 else { return whole }
+        let scale = MapFaceIconRoom.scale(
+            cutTop: MapFaceIconRoom.cutTop(diameter: cut, half: half, halfHeight: half)
+        )
+        let centre = 0.5 + MapFaceIconRoom.shift(scale: scale) / 2
+        return CGRect(x: 0.5 - scale / 2, y: centre - scale / 2, width: scale, height: scale)
+    }
 }

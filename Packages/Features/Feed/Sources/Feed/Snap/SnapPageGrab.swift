@@ -61,6 +61,10 @@ final class SnapPageGrab {
     /// whole interface rides it, untouched until the release commits — not
     /// the engaged thread, which recedes with the finger.
     private(set) var isLiveGrab = false
+    /// The page riding is one of WORDS (#3229): its whole face is the page, on
+    /// its own ground, and how much of it shows is the window's to say
+    /// (`setWordsOpacity`), never this file's.
+    private(set) var carriesWords = false
     /// The grab's current mapping of page onto card — the scale, and the rect
     /// it is mapping onto — held so a layout pass cannot be the last word on
     /// where the page is.
@@ -81,8 +85,9 @@ final class SnapPageGrab {
     /// - The page takes no touch while held: the grab owns the finger.
     /// - The interface does not reflow under its transform: its insets are
     ///   the frozen ones (`applyChromeInsets`), never the stage's safe area.
-    func beginLiveGrab() {
+    func beginLiveGrab(ofWords: Bool = false) {
         guard !isEngagedDismissing else { return }
+        carriesWords = ofWords
         isEngagedDismissing = true
         isLiveGrab = true
         // ⚠️ THE PAGE KEEPS ITS PICTURE HERE (#3003). This runs in the very
@@ -95,6 +100,8 @@ final class SnapPageGrab {
         alphaForMaskedReveal = mediaCard.alpha
         groundForMaskedReveal = contentView.backgroundColor
         contentView.backgroundColor = .clear
+        // Ground and words are one block: they shrink and fade together.
+        if ofWords { pageStage.backgroundColor = groundForMaskedReveal }
         restingAlphas = dismissalTravellers.map(\.alpha)
         stages.forEach { $0.isUserInteractionEnabled = false }
     }
@@ -113,7 +120,7 @@ final class SnapPageGrab {
     /// picture is away (`markRide`). Not the picture's alpha instead: a
     /// surface reads its own alpha to say whether it is showing frames.
     func handMediaToCard() {
-        guard isLiveGrab else { return }
+        guard isLiveGrab, !carriesWords else { return }
         mediaCard.alpha = 0
         if markRide == nil { markRide = PausedMarkRide(lifting: mediaCard) }
     }
@@ -142,8 +149,10 @@ final class SnapPageGrab {
         // it is the page, held. It fades only on the release's way home, in
         // its spring — `t` is 1 there, and 0 on a cancel's.
         let fade = isLiveGrab ? (settling ? t : 0) : t
-        for (view, resting) in zip(dismissalTravellers, restingAlphas) {
-            view.alpha = resting * (1 - fade)
+        if !carriesWords {
+            for (view, resting) in zip(dismissalTravellers, restingAlphas) {
+                view.alpha = resting * (1 - fade)
+            }
         }
         guard state.card.width > 0, state.card.height > 0 else { return }
         // ⚠️ THE PAGE OVERHANGS THE CARD BY A HAIR, and this is the answer to a
@@ -230,7 +239,12 @@ final class SnapPageGrab {
         // gesture, which is the comments and the wash sitting visibly behind
         // the photograph. The release is the one time it should spring, and
         // that is what `settling` says.
-        let centre = CGPoint(x: card.midX, y: card.midY)
+        //
+        // A page of words keeps its HEAD in the window (#3229): it is read from
+        // the top, and a source is far less tall than a page.
+        let centre = CGPoint(
+            x: card.midX, y: carriesWords ? card.minY + fill * contentView.bounds.height / 2 : card.midY
+        )
         // ⚠️ A HELD STATE DROPS WHAT A RELEASE LEFT IN FLIGHT (#2362). A grab
         // during a cancel's spring catches the card where it is and says so
         // here, as a held state, mid-spring: the stages and the window still
@@ -278,6 +292,26 @@ final class SnapPageGrab {
         #endif
     }
 
+    /// How much of a riding page of words shows (#3229), from the window's
+    /// drawn size: said each frame, never animated.
+    func setWordsOpacity(_ opacity: CGFloat) {
+        guard isEngagedDismissing, carriesWords else { return }
+        // A post rendered again mid-flight paints its cell's ground back.
+        contentView.backgroundColor = .clear
+        for (view, resting) in zip(dismissalTravellers, restingAlphas) { view.alpha = resting * opacity }
+    }
+
+    /// The same over a whole present, on the render server; nil takes it off.
+    func animateWords(_ fade: CAKeyframeAnimation?) {
+        guard isEngagedDismissing, carriesWords else { return }
+        for (view, resting) in zip(dismissalTravellers, restingAlphas) {
+            view.layer.removeAnimation(forKey: "words")
+            guard let own = fade?.copy() as? CAKeyframeAnimation else { continue }
+            own.values = (own.values as? [CGFloat])?.map { $0 * resting }
+            view.layer.add(own, forKey: "words")
+        }
+    }
+
     /// The views the grab moves and fades: the two stages, the whole page —
     /// its media already handed to the card (#1915).
     var dismissalTravellers: [UIView] { stages }
@@ -316,6 +350,10 @@ final class SnapPageGrab {
         if isLiveGrab {
             isLiveGrab = false
             stages.forEach { $0.isUserInteractionEnabled = true }
+        }
+        if carriesWords {
+            carriesWords = false
+            pageStage.backgroundColor = nil
         }
         // The wash comes back with everything else: an abandoned grab returns
         // to a page that has to be readable again.

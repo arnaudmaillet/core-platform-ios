@@ -46,6 +46,9 @@ struct SnapFlightPhase {
     /// A dismissing grab is moving the live page (`setZoomDismissState`): the
     /// floors stay clear and the page stays visible until it is put back.
     var isEngagedDismissalActive = false
+    /// The source this screen flew out of takes pages of words (#3229): its
+    /// text pages fly home too. Re-stated on every present, hero or push.
+    var sourceTakesWords = false
     /// The inert page-chrome replica riding in the hero transition's flying
     /// card. Held weakly for the duration of a flight so a post that hydrates
     /// mid-flight (cold tap) can still fill in the replica's labels; the card

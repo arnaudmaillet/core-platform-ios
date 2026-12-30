@@ -7,9 +7,14 @@ import Testing
 /// "hero" for words — no window growing out of a row or a tile, no picture of
 /// a tile's words flown through the zoom.
 ///
+/// ⚠️ THE MAP IS THE ONE EXCEPTION, behind `-map-text-hero` and off by default
+/// (#3229, the owner 2026-12-29): there the live page rides the hero every
+/// picture flies through. One rule decides it, below; lists and grids keep the
+/// push, and no window or flight of its own comes back.
+///
 /// - The two opening rules say so in code: the feed's seam flies a post only
-///   when it is not text (`SnapFeedOpening.flies`), and the map flies only a
-///   media face (`MapMarkerPresentation`).
+///   when it is not text (`SnapFeedOpening.flies`), and the map flies a media
+///   face, or a text post under its switch (`MapMarkerPresentation`).
 /// - No source under `App/` or `Packages/` (tests excluded) brings back the
 ///   text window (`RevealTransition` and its origin, geometry, animators,
 ///   stand-ins and landings), the map's text flight (#2952's
@@ -36,8 +41,13 @@ struct TextPostOpeningGuardTests {
         ),
         (
             "Packages/Features/Maps/Sources/Maps/Transition/MapMarkerPresentation.swift",
-            "face == .media ? .hero : .plainPush",
-            "the map flies a face that is not media (`MapMarkerPresentation`)"
+            "face == .media || fliesWords ? .hero : .plainPush",
+            "the map flies a face that is not media without its switch (`MapMarkerPresentation`)"
+        ),
+        (
+            "Packages/Features/Maps/Sources/Maps/Transition/MapMarkerPresentation.swift",
+            "static var fliesWords: Bool { DebugFlags.isOn(\"-map-text-hero\") }",
+            "the map's text posts fly without `-map-text-hero` (#3229)"
         ),
     ]
 

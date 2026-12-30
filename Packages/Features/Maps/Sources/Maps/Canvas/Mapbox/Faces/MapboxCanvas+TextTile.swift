@@ -20,6 +20,31 @@ extension MapboxCanvas {
         return faces.textTile(of: id)
     }
 
+    /// The picture a text post's face shows — its bubble (#2925), or its tile
+    /// while it is heard (#2952) — for a hero's twin of it (#3229). Nil for a
+    /// media post's.
+    ///
+    /// ⚠️ WITH THE ROOM ITS BADGE TAKES (#3071): the face draws its icon smaller
+    /// and higher over an author's mark, so a twin wearing the icon whole
+    /// jumped as the face took over (the owner's device, 2026-12-30).
+    func wordsPicture(for marker: any MapMarker) -> UIImage? {
+        guard (marker as? MapAnnotation)?.pin.isText == true, let card = markerCard(for: marker) else { return nil }
+        if let id = store.id(of: marker), let tile = faces.textTilePicture(of: id) { return tile }
+        guard let mark = MapFacePicture.bubble(card: card).draw() else { return nil }
+        let ground = faceRimColor.cgColor
+        let room = store.id(of: marker).flatMap { faces.model.records[$0] }
+            .map(faces.model.iconRoom(of:)) ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        return MapFacePicture.square(side: mark.width) { context, rect in
+            context.setFillColor(ground)
+            context.fill(rect)
+            // Up is up here: `room` counts from the top.
+            context.draw(mark, in: CGRect(
+                x: rect.width * room.minX, y: rect.height * (1 - room.maxY),
+                width: rect.width * room.width, height: rect.height * room.height
+            ))
+        }.map { UIImage(cgImage: $0) }
+    }
+
     /// What VoiceOver reads of the tile with the post (#2925's reading):
     /// the lines it shows.
     func shownTileWords(for marker: any MapMarker) -> String? {

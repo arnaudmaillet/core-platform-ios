@@ -74,6 +74,42 @@ struct MapFaceIconRoomTests {
         }
     }
 
+    /// The twin of a text post's face draws its icon in the face's own room
+    /// (#3229): whole with no badge, smaller and higher over one — or the
+    /// emote jumped as the face took over from the flight.
+    @Test func aFacesTwinDrawsItsIconInTheSameRoom() throws {
+        func face(badged: Bool) throws -> (model: MapFacesModel, record: MapFaceRecord) {
+            var model = MapFacesModel(placement: .map)
+            model.upsert(id: "a", coordinate: PlacementFixtures.paris.coordinate, priority: .init(rank: .friend),
+                         isLocked: false, shape: .circle)
+            model.setPicture(cell: 1, aspect: .square, for: "a", at: 0)
+            model.setBubble(true, for: "a")
+            if badged {
+                model.setBadge(7, for: "a")
+                model.setBadged(true, for: "a")
+            }
+            let entry = PlacementEntry(id: "a", tier: .large, offset: .zero)
+            model.apply(PlacementLayout(entries: [entry], region: .world, considered: 1), at: 0)
+            model.step(at: 5)
+            model.stepMarks(at: 5)
+            model.stepMarks(at: 6)
+            return (model, try #require(model.records["a"]))
+        }
+        let plain = try face(badged: false)
+        #expect(plain.model.iconRoom(of: plain.record) == CGRect(x: 0, y: 0, width: 1, height: 1))
+
+        let badged = try face(badged: true)
+        let cut = badged.model.markDiameter(of: badged.record)
+        try #require(cut > 0, "the face wears no badge: the test proves nothing")
+        let half = badged.record.drawn.scale * badged.model.largestDiameter / 2
+        let scale = MapFaceIconRoom.scale(cutTop: MapFaceIconRoom.cutTop(diameter: cut, half: half, halfHeight: half))
+        let room = badged.model.iconRoom(of: badged.record)
+        #expect(scale < 1 && abs(room.width - scale) < 1e-9 && abs(room.height - scale) < 1e-9)
+        #expect(abs(room.midX - 0.5) < 1e-9)
+        // The room's own shift is over half the face.
+        #expect(abs((room.midY - 0.5) * 2 - MapFaceIconRoom.shift(scale: scale)) < 1e-9 && room.midY < 0.5)
+    }
+
     /// No badge: whole, where it was. A badge closing gives the room back
     /// little by little, never at once.
     @Test func itFollowsTheCutWithoutAJump() {

@@ -316,6 +316,12 @@ public protocol ZoomFlightCard: UIView {
     /// viewer reads, the window is. Defaults to nil.
     var zoomRestingRim: ZoomRestingRim? { get }
 
+    /// What the card is at rest, for a page of words (#3229): a picture that
+    /// fills it, or a mark on a ground. Defaults to a picture.
+    ///
+    /// ⚠️ A REQUIREMENT, for the reason `setZoomContentBlend` gives.
+    var zoomRestingFace: ZoomRestingFace { get }
+
     /// The outline the card rests on at its source when it is not a rounded
     /// rectangle (#2949): a map face's tile. The flight tends to it all the
     /// way (`ZoomFlightOutline`) and lands on it pixel for pixel. Nil — the
@@ -370,6 +376,7 @@ public extension ZoomFlightCard {
     func zoomCardDidEnterPageWindow() {}
     func zoomSourceShowsUnderCard(_ shows: Bool) {}
     var zoomRestingRim: ZoomRestingRim? { nil }
+    var zoomRestingFace: ZoomRestingFace { .picture }
     var zoomRestingOutline: ZoomRestingOutline? { nil }
     func applyZoomOutline(_ corner: ZoomOutlineCorner?) {
         ZoomOutlineLayers.mask(self, corner: corner)

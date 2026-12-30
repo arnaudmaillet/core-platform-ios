@@ -35,6 +35,17 @@ struct MapMarkerPresentationTests {
         #expect(MapMarkerPresentation(face: .media, reducesMotion: false) == .hero)
     }
 
+    /// `-map-text-hero` (#3229): every face flies, but under Reduce Motion.
+    /// Off, the tests above: nothing changes.
+    @Test("With the switch, a text post flies as a photo does")
+    func withTheSwitchTextFlies() {
+        for face in PinCardView.Face.allCases {
+            #expect(MapMarkerPresentation(face: face, fliesWords: true) == .hero, "\(face)")
+            #expect(MapMarkerPresentation(face: face, fliesWords: false) == (face == .media ? .hero : .plainPush))
+            #expect(MapMarkerPresentation(face: face, reducesMotion: true, fliesWords: true) == .plainPush)
+        }
+    }
+
     /// The control. Without it, "always reveal" would pass the test above and
     /// silently delete the map's hero flight.
     @Test("A media marker still flies")

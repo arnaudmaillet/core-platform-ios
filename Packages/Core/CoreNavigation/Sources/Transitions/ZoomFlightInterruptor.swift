@@ -100,6 +100,12 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
     }
     #endif
 
+    /// Caught: the fades of a page of words follow the window from here.
+    override func pause() {
+        (flightCard() as? ZoomPageWindowCard)?.stopOpeningFades()
+        super.pause()
+    }
+
     override func startInteractiveTransition(_ transitionContext: any UIViewControllerContextTransitioning) {
         super.startInteractiveTransition(transitionContext)
         let container = transitionContext.containerView
@@ -237,7 +243,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
                     translation: translation,
                     railDelta: CGPoint(x: rail.x - railOrigin.x, y: rail.y - railOrigin.y)
                 )
-                card.transform = CGAffineTransform(translationX: offset.x, y: offset.y)
+                Self.float(card, by: CGAffineTransform(translationX: offset.x, y: offset.y))
                 #if DEBUG
                 dragEventCount += 1
                 if dragEventCount % 12 == 1,
@@ -384,6 +390,13 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
         return min(max(towardEnd ? 1 - elapsed : elapsed, 0.001), 1)
     }
 
+    /// Moves the card on the free channel — and with it the live page of words
+    /// riding over it (#3229), a view of its own above the card.
+    private static func float(_ card: UIView, by offset: CGAffineTransform) {
+        card.transform = offset
+        ((card as? ZoomPageWindowCard)?.words as? UIViewController)?.viewIfLoaded?.transform = offset
+    }
+
     /// Brings the free channel's offset home alongside the percent driver's
     /// continuation — the same duration and curve (`HeroTiming`), so the 2D
     /// float and the rail converge on the tile as one settle, and the card's
@@ -403,7 +416,7 @@ final class ZoomFlightInterruptor: UIPercentDrivenInteractiveTransition {
         let home = HeroTiming.animator(leg, initialVelocity: ZoomFlightGrabHandoff.freeChannelReturnVelocity(
             offset: CGPoint(x: offset.tx, y: offset.ty), handVelocity: velocity
         ))
-        home.addAnimations { card.transform = .identity }
+        home.addAnimations { Self.float(card, by: .identity) }
         home.startAnimation()
     }
 

@@ -73,6 +73,10 @@ public enum DebugFlags {
              detail: "A small button on the map switches the base map's look live: Mapbox's styles, Standard's "
                 + "themes and lights, our palette's steps, a Studio URL; a label names the choice (#2932)",
              appliesAtLaunch: false),
+        Flag(argument: "-map-text-hero", title: "Map: text posts through the hero",
+             detail: "A text post opened on the map grows out of its marker and goes back into it, as a photo does, "
+                + "instead of the push from the right; the row's text stories too (#3229)",
+             appliesAtLaunch: false),
         Flag(argument: "-trigger-button", title: "Debug button: toasts and notifications",
              detail: "A small button over every screen, to drag where it is out of the way. Its menu fires the app's "
                 + "toasts and local notifications on the screen under test, now or after a delay (#3223)",

@@ -94,6 +94,7 @@ extension SnapFeedAssembly {
         beneath: ((UIViewController) -> UIViewController)? = nil
     ) {
         (destination as? SnapFeedViewController)?.zoomOwnsInteractiveDismissal = true
+        (destination as? SnapFeedViewController)?.flight.sourceTakesWords = false
 
         // This builder is a struct and `UINavigationController.delegate` is
         // weak, so nothing here would otherwise keep the dismissal alive to see

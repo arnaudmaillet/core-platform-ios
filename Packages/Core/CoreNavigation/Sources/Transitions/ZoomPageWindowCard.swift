@@ -58,6 +58,15 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     /// is measured against (`ZoomFlight.build` sets it).
     var rimWidths: (tile: CGFloat, page: CGFloat)?
     private var rimLink: CADisplayLink?
+    /// The page of words riding over this window (#3229): told how much of it
+    /// shows, from the window's drawn size. Nil for a page with a picture.
+    weak var words: (any ZoomTransitionDestination)?
+    /// The live page is on the screen over this window — false until it has
+    /// something to show (a cold open).
+    private(set) var wordsAreRiding = false
+    /// The window's size at the source and at the page: what its drawn size
+    /// is measured between (`ZoomWordsBlend.share`).
+    var sizes: (source: CGSize, page: CGSize)?
 
     init(media: any ZoomFlightCard, framing: ZoomPageFraming, frame: CGRect) {
         self.media = media
@@ -70,7 +79,7 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         isUserInteractionEnabled = false
         // Black under everything, so a backdrop picture that has not been
         // decoded yet shows the band colour a landscape page shows, not a hole.
-        backgroundColor = .black
+        backgroundColor = ground
         backdropView.frame = bounds
         backdropView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         if framing.pictureArea != nil {
@@ -85,7 +94,7 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         }
         backdropView.contentMode = .scaleAspectFill
         backdropView.clipsToBounds = true
-        backdropView.backgroundColor = .black
+        backdropView.backgroundColor = ground
         if case .picture(let image) = framing.backdrop { backdropView.image = image }
         addSubview(backdropView)
         media.autoresizingMask = []
@@ -134,7 +143,7 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         super.didMoveToWindow()
         rimLink?.invalidate()
         rimLink = nil
-        guard window != nil, !rimView.isHidden, rimWidths != nil else { return }
+        guard window != nil, (!rimView.isHidden && rimWidths != nil) || words != nil else { return }
         let link = CADisplayLink(target: ZoomRimLinkTarget(self), selector: #selector(ZoomRimLinkTarget.tick))
         link.add(to: .main, forMode: .common)
         rimLink = link
@@ -142,8 +151,54 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     }
 
     fileprivate func rimTick() {
-        updateRim(width: (layer.presentation() ?? layer).frame.width)
+        let drawn = layer.presentation() ?? layer
+        updateRim(width: drawn.frame.width)
+        fadeWords(at: drawn.bounds.size)
     }
+
+    // MARK: - A page of words (#3229)
+
+    /// The window's own colour under everything: the page's ground for a page
+    /// of words, else the black the page shows round a picture.
+    private var ground: UIColor {
+        if case .ground(let color) = framing.backdrop { color } else { .black }
+    }
+
+    /// The words and the source's face for a window drawn at `size`
+    /// (`ZoomWordsBlend`). Never animated: it is set again each frame.
+    func fadeWords(at size: CGSize) {
+        guard let words, let sizes else { return }
+        let face = media.zoomRestingFace
+        let share = ZoomWordsBlend.share(of: size, source: sizes.source, page: sizes.page)
+        UIView.performWithoutAnimation {
+            wordsAreRiding = words.setZoomWordsOpacity(ZoomWordsBlend.words(at: share, over: face))
+            media.alpha = ZoomWordsBlend.face(at: share, face)
+        }
+    }
+
+    /// The fades of a present, handed to the render server with the flight.
+    ///
+    /// ⚠️ THE FRAMES AFTER A TAP ARE THE BUSIEST the main thread has: the page
+    /// is laid out in them, the flight already moving. A fade written by the
+    /// display link alone came 2 to 5 frames late — the mark stood alone in a
+    /// large empty window, then the words all at once. The link still writes
+    /// the same values underneath, so a flight caught mid-air
+    /// (`stopOpeningFades`) goes on from its size.
+    func startOpeningFades() {
+        guard let words else { return }
+        let face = media.zoomRestingFace
+        media.layer.add(ZoomWordsBlend.opening { ZoomWordsBlend.face(at: $0, face) }, forKey: Self.openingFade)
+        words.animateZoomWords(ZoomWordsBlend.opening { ZoomWordsBlend.words(at: $0, over: face) })
+    }
+
+    /// The present is no longer on its curve: a finger caught it.
+    func stopOpeningFades() {
+        guard media.layer.animation(forKey: Self.openingFade) != nil else { return }
+        media.layer.removeAnimation(forKey: Self.openingFade)
+        words?.animateZoomWords(nil)
+    }
+
+    private static let openingFade = "zoom.words.opening"
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -176,9 +231,12 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
     /// take-off, #3003), the window's black grounds would be the flash: clear
     /// until the frame-0 gate hides the source.
     func zoomSourceShowsUnderCard(_ shows: Bool) {
-        backgroundColor = shows ? .clear : .black
-        backdropView.backgroundColor = shows ? .clear : .black
-        backdropView.isHidden = shows
+        // A page of words has no surface to wait for (#3229): its ground is
+        // drawn from the first frame, or the window takes off clear.
+        let clear = shows && words == nil
+        backgroundColor = clear ? .clear : ground
+        backdropView.backgroundColor = clear ? .clear : ground
+        backdropView.isHidden = clear
         media.zoomSourceShowsUnderCard(shows)
     }
     func fadeInAdoptedLiveMedia(over duration: TimeInterval) { media.fadeInAdoptedLiveMedia(over: duration) }
@@ -195,6 +253,7 @@ final class ZoomPageWindowCard: UIView, ZoomFlightCard {
         media.prepareZoomStillMediaForFlight(destinationSize: destinationSize)
     }
     var zoomRestingRim: ZoomRestingRim? { media.zoomRestingRim }
+    var zoomRestingFace: ZoomRestingFace { media.zoomRestingFace }
     var zoomRestingOutline: ZoomRestingOutline? { media.zoomRestingOutline }
 
     /// The WINDOW is the outline (#2949): it wears the mask, and its rim
