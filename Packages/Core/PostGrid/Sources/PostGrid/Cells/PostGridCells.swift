@@ -332,7 +332,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// The amount a plain tap on the like chip stakes. Set with `onStake`.
     public var stakeTapAmount = WalletStore.Policy.defaultStakeAmount
     var baseReactionCount: Int64?
-    var viewerStake = 0
+    var viewerLike = ViewerLike()
     /// What `configure` drew — `postLikeCount`, `showLikeCount`.
     var configuredReactionCount: Int64?
     /// Whether this post is saved. Set by the host from whatever owns the pile;
@@ -425,8 +425,6 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// ink: glyph and count in the line's one ink (`PostCardPillView.ink`).
     /// The app's one button since #934 (`PostCardAction`).
     let likesAction = makeLikesAction()
-    /// Its double, for as long as something holds it (`makeLikeTwin`).
-    weak var likeTwin: AppIconButton?
     let commentsAction = PostCardAction.make(symbol: ActionSymbol.comments, label: "Comments")
     /// Whether the likes keep their heart with no count: a staking card's
     /// like is a door even before the post has a number.
@@ -1013,7 +1011,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         // previous post must not tint the next one's heart.
         onStake = nil
         stakeMenu = nil
-        viewerStake = 0
+        viewerLike = ViewerLike()
         // Concealment is per-FLIGHT state and must not ride a recycled cell to
         // whatever post it is bound to next — see `setHeroConcealed`.
         card.alpha = 1
@@ -1060,6 +1058,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     override public func layoutSubviews() {
         super.layoutSubviews()
         layoutRowChrome()
+        fitReactions()
     }
 
     private func layoutRowChrome() {
@@ -1076,8 +1075,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         bottomRule.isHidden = !row || rowSeparators.bottom == .none
         topRule.frame = frame(y: -offset - hairline / 2)
         bottomRule.frame = frame(y: bounds.height + offset - hairline / 2)
-        // The wash spans the row and half the gap either side, so two
-        // neighbours' washes would meet on their hairline.
+        // Half the gap either side: two neighbours' washes meet on their hairline.
         pressWash.frame = bounds.insetBy(dx: -bleed, dy: -offset)
     }
 

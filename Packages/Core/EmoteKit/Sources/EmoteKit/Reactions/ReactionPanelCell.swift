@@ -10,6 +10,13 @@ final class ReactionPanelCell: UICollectionViewCell {
     static let reuseID = "ReactionPanelCell"
     let slot = ReactionRailSlot()
     private var rail: ReactionRailLayout?
+    /// VoiceOver's actions besides the tap (#3216).
+    var repeatActions: (() -> [UIAccessibilityCustomAction])?
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { repeatActions?() }
+        set { _ = newValue }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)

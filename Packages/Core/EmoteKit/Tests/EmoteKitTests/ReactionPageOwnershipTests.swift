@@ -30,7 +30,7 @@ struct ReactionPageOwnershipTests {
         let scroller = UIView(frame: stage.window.bounds)
         let aside = UIView(frame: stage.window.bounds)
         [aside, scroller].forEach(screen.addSubview)
-        stage.window.addSubview(screen)
+        stage.screen.view.addSubview(screen)
         scroller.addSubview(stage.row)
         let pans = [stage.heart, stage.row, scroller, screen].map { view in
             let pan = PagePan()
@@ -49,17 +49,15 @@ struct ReactionPageOwnershipTests {
         #expect(stage.overlay.followedFinger === finger, "the rail lost its finger")
     }
 
-    /// While the press's finger is down, another one drags nothing and its tap
-    /// closes nothing; once it is up, the next touch does.
-    @Test func aSecondFingerDoesNothing() {
+    /// While the press's finger is down, another one drags nothing; once it is
+    /// up, the next touch does.
+    @Test func aSecondFingerDragsNothing() {
         let stage = Stage(.high)
         defer { stage.close() }
         let finger = HeldFinger(y: 220)
         stage.open(finger: finger)
         let host = stage.overlay.host
         #expect(host.canDrag?(true, false) == false && host.canDrag?(false, false) == false)
-        stage.overlay.debugTapOutside()
-        #expect(stage.overlay.isPresented, "the second finger's tap closed it")
         finger.isDown = false
         stage.overlay.fingerChanged(finger)
         #expect(host.canDrag?(true, false) == true && host.canDrag?(false, false) == true)
@@ -82,6 +80,7 @@ struct ReactionPageOwnershipTests {
         let window = AppWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
         let page = UIViewController(), stack = UINavigationController(rootViewController: UIViewController())
         let tabs = PageTabsHost(stack, UIViewController())
+        ReactionRailOverlay.debugStandsInTheWindow = true
         window.rootViewController = tabs
         window.isHidden = false
         defer { window.isHidden = true }

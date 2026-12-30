@@ -418,7 +418,7 @@ struct SnapLayoutsTests {
         let payload = SnapShortcutRailView.payload(for: PostID("p1"))
         try #require(payload.count >= 5)
         let counts = [payload[1].id: 5, payload[2].id: 5, payload[4].id: 9]
-        let ordered = SnapQuickComment.ordered(Array(payload.prefix(5))) { counts[$0.id] ?? 0 }
+        let ordered = ReactionPool.ordered(Array(payload.prefix(5))) { counts[$0.id] ?? 0 }
         #expect(ordered.map(\.id) == [payload[4], payload[1], payload[2], payload[0], payload[3]].map(\.id))
         #expect(payload.contains { $0.id == Self.heart }, "the wheel has no ❤️ to be the like")
         let emotes = SnapQuickComment.emotes(for: PostID("p1"))

@@ -73,7 +73,7 @@ public enum PostShelfOrigins {
             restingOverlay: hasMedia ? { [weak shelf] in
                 let size = shelf.flatMap { $0.cardFrame(for: id, in: $0)?.size } ?? tappedSize
                 return PostShelfMediaCardCell.makeOverlay(
-                    for: shelf?.livePost(tapped) ?? tapped, restingSize: size, imagePipeline: shelf?.imagePipeline,
+                    for: shelf?.drawnPost(tapped) ?? tapped, restingSize: size, imagePipeline: shelf?.imagePipeline,
                     viewerStake: shelf?.cardStake(for: tapped) ?? 0
                 )
             } : nil,
@@ -81,5 +81,19 @@ public enum PostShelfOrigins {
                 RowOrigins.stageClose(page: page, then: closeStaged) { shelf?.bringCardIntoView(id) }
             }
         )
+    }
+}
+
+extension PostShelfSection {
+    /// `post` with its live like count (#896), as a seeded feed wants it.
+    func livePost(_ post: GalleryPost) -> GalleryPost {
+        staking?.liveCopy(of: post) ?? post
+    }
+
+    /// `post` with the number its card draws (#896, #3216) — for a card's
+    /// flight, its stand-ins, its resting overlay and its lifted preview, a
+    /// reaction made in the feed included.
+    func drawnPost(_ post: GalleryPost) -> GalleryPost {
+        staking?.drawnCopy(of: post) ?? post
     }
 }

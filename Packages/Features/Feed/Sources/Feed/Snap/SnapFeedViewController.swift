@@ -299,7 +299,7 @@ final class SnapFeedViewController: UIViewController {
     /// out (`SnapChromeThemeLender`). Built on first use; building it does nothing else.
     private(set) lazy var chromeThemeLender = makeChromeThemeLender()
     /// The ♥'s reaction rail (#3077, `SnapReactionRail`). Built on first use.
-    private(set) lazy var reactionRail = SnapReactionRail.simulated(host: self)
+    private(set) lazy var reactionRail = SnapReactionRail.simulated(host: self, stakes: stakes)
     /// #2651's bars: the top bar alone, and the comments' doors (`SnapLayoutBars`).
     private(set) lazy var layoutBars = SnapLayoutBars(host: self)
     /// The sound sheet: its sections and tiles, what it covers and pauses,

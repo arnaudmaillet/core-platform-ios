@@ -2,56 +2,81 @@ import CoreGraphics
 import DesignSystem
 import Foundation
 
-/// THE ONE PACE OF THE REACTION RAIL (#3088, the owner 2026-12-22: « un
-/// spring homogène et net, comme TikTok ou Instagram »): every movement of
-/// it — the rail, the library, the ♥ it carries, the caption it covers —
-/// opening and closing, on one critically damped spring at the app's sheet
-/// pace.
+/// THE ONE PACE OF THE REACTION RAIL (#3088, #3216): every movement of it — the
+/// library's growth and its way back, the ♥ under the bubble, the caption it
+/// covers — on one family of springs. The bubble's own opening and closing are
+/// iOS's (`ReactionPopover`); what goes along with them follows here.
 ///
-/// ⚠️ THE NUMBERS ARE A SURFACE'S (`MotionPace`, #3140), the sheets' own:
-/// open 0.2 s, close 0.16 s. What is the rail's alone is `interfaceSpan`: the
-/// page's caption over the first 30 % of an opening and the last 30 % of a close.
+/// ⚠️ ITS OWN NUMBERS, NOT A SURFACE'S (`MotionPace`): iOS's own menu's,
+/// measured on films of it (2026-12-30, 60 fps), the look the owner asked for.
 ///
-/// - **One spring, no bounce**, its response set so it is 99 % of the way at
-///   the leg's duration (`response(for:)`): off its mark at once, 84 % at
-///   half, no visible tail. Core Animation's springs (the rail's unfurl) and
-///   the overlay's own (`ReactionMotion`) are the same curve.
+/// - **Opening**: 83 % of the way in 0.1 s, a touch past its place (`bounce`),
+///   at rest by 0.3 s.
+/// - **Closing**: the page comes back in 0.18 s, as the bubble reaches the ♥.
+/// - **`response(for:)`** brings a spring (`ReactionMotion`) to rest at the
+///   leg's duration.
 /// - **Shares of the way, not of the time**: what fades along a leg fades
 ///   over a share of the movement (`ReactionPresence`), so a finger driving
 ///   it, or a release carrying its speed, keeps every part in step.
+/// - **Reduce Motion**: UIKit's bubble keeps to it by itself; ours, no bounce
+///   and no push of the ♥.
 public enum ReactionPace {
-    /// From the press to rest.
-    public static let open: TimeInterval = MotionPace.duration(of: .surface, .arriving)
-    /// From the release (or the tap) to home.
-    public static let close: TimeInterval = MotionPace.duration(of: .surface, .leaving)
+    /// From the press to rest; the rail growing into the library too.
+    public static let open: TimeInterval = 0.27
+    /// How far past its place an opening goes, as a spring's bounce.
+    public static let bounce: CGFloat = 0.25
+    /// From the tap to home, into the ♥, out of the rail or of the library.
+    public static let close: TimeInterval = 0.18
+    /// The library folding back into the rail, on a spring.
+    public static let fold: TimeInterval = 0.24
+    /// iOS's closing, as its own menu ends (the owner, 2026-12-30: « exactement la
+    /// même chose que le natif »; both filmed side by side): the glass clears on the
+    /// way but stays a drop, narrows to the ♥'s size, and only then goes. The ♥ shows
+    /// through it before that. ⚠️ Gone sooner, it goes while still wide; left to
+    /// UIKit, a ring of glass stays round the ♥.
+    static let glassClears: (after: TimeInterval, over: TimeInterval, to: CGFloat) = (0.03, 0.12, 0.6)
+    static let heartComes: TimeInterval = 0.18
+    static let lands: TimeInterval = 0.21
+    static let glassGoes: TimeInterval = 0.08
+    /// The ♥ comes in a little off its place, as pushed by the drop, and goes to it.
+    static let heartPushed: CGFloat = 6
+    static let heartRises: TimeInterval = 0.25
+    /// After a reaction that closes the rail, once its pop has peaked and settled.
+    static let reactCloseDelay: TimeInterval = 0.24
     /// The share of the way over which the page's interface fades.
     public static let interfaceSpan: CGFloat = 0.3
 
     /// The spring's response (Core Animation's perceptual duration) that
-    /// brings it 99 % of the way in `duration`.
-    public static func response(for duration: TimeInterval) -> TimeInterval {
-        MotionPace.springDuration(settlingIn: duration)
+    /// brings it 99 % of the way, for good, in `duration`.
+    public static func response(for duration: TimeInterval, bounce: CGFloat = 0) -> TimeInterval {
+        MotionPace.springDuration(settlingIn: duration, bounce: bounce)
     }
-
-    public static var openResponse: TimeInterval { response(for: open) }
-    public static var closeResponse: TimeInterval { response(for: close) }
 }
 
-/// A critically damped spring from `from`, moving at `velocity` (units a
+/// A spring from `from`, moving at `velocity` (units a
 /// second), to `to`: the closed form, so a spring taken over mid-way goes on
 /// from where it stands at the speed it had (`value(at:)`, `velocity(at:)`).
-struct ReactionSpringCurve: Equatable, Sendable {
+struct ReactionSpringCurve: Equatable {
     let from: CGFloat
     let to: CGFloat
     let velocity: CGFloat
     let response: TimeInterval
+    /// 0, critically damped; past it, it goes beyond `to` and comes back.
+    var bounce: CGFloat = 0
 
+    private var damping: Double { Double(1 - bounce) }
     private var omega: Double { 2 * Double.pi / max(0.001, response) }
 
     /// `time` seconds in.
     func value(at time: TimeInterval) -> CGFloat {
         let time = max(0, time)
         let offset = Double(from - to)
+        if bounce > 0 {
+            let swing = omega * (1 - damping * damping).squareRoot()
+            let side = (Double(velocity) + damping * omega * offset) / swing
+            let wave = offset * cos(swing * time) + side * sin(swing * time)
+            return to + CGFloat(wave * exp(-damping * omega * time))
+        }
         let slope = Double(velocity) + omega * offset
         return to + CGFloat((offset + slope * time) * exp(-omega * time))
     }
@@ -60,6 +85,13 @@ struct ReactionSpringCurve: Equatable, Sendable {
     func velocity(at time: TimeInterval) -> CGFloat {
         let time = max(0, time)
         let offset = Double(from - to)
+        if bounce > 0 {
+            let swing = omega * (1 - damping * damping).squareRoot()
+            let side = (Double(velocity) + damping * omega * offset) / swing
+            let turn = damping * omega * side + swing * offset
+            let wave = Double(velocity) * cos(swing * time) - turn * sin(swing * time)
+            return CGFloat(wave * exp(-damping * omega * time))
+        }
         let slope = Double(velocity) + omega * offset
         return CGFloat((slope - omega * (offset + slope * time)) * exp(-omega * time))
     }
@@ -72,27 +104,14 @@ struct ReactionSpringCurve: Equatable, Sendable {
 }
 
 /// What the overlay shows at `presence` (#3088): 0 the post on its page, 1
-/// the rail up. One share drives them all, so opening, closing and a finger's
-/// swipe back are one movement, and every frame shows the rail or what it
-/// covers — never neither.
+/// the rail up. One share drives them all, so an opening turned round is one
+/// movement.
 ///
 /// | share of the way | opening (0 → 1) | closing (1 → 0) |
 /// |---|---|---|
 /// | what gives way under the rail (a caption) | out over the first 30 % | in over the last 30 % |
-/// | the rail | in from 5 % to 55 % | out from 55 % to 5 % |
+/// | what dims round it on a media page (#3216) | to 35 %, all along | back to whole, all along |
 enum ReactionPresence {
-    /// Where the rail fades, in shares: gone by `railGone`, whole from
-    /// `railWhole`. It overlaps the caption's span, so the rail is still
-    /// there as the caption starts to show.
-    static let railGone: CGFloat = 0.05
-    static let railWhole: CGFloat = 0.55
-    /// Closed from the library, one movement folds it and takes the rail home:
-    /// the share of it, at its end, over which the presence goes. The card is
-    /// the rail again, or nearly, by the time it fades.
-    static let leavingSpan: CGFloat = 0.25
-    /// How far the rail slides along with the finger that sends it home.
-    static let railSlide: CGFloat = 40
-
     /// An eased step of `value` (0…1, clamped).
     static func ramp(_ value: CGFloat) -> CGFloat {
         let clamped = min(max(value, 0), 1)
@@ -104,19 +123,12 @@ enum ReactionPresence {
         1 - ramp(presence / ReactionPace.interfaceSpan)
     }
 
-    /// The presence, `left` of the way still to go from the library to the
-    /// page.
-    static func leaving(_ left: CGFloat) -> CGFloat { min(max(left / leavingSpan, 0), 1) }
+    /// How much still shows of what a post draws round its rail (#3216), the
+    /// rail up: enough to read where one is, not to look like a control.
+    static let dimmed: CGFloat = 0.35
 
-    static func railAlpha(_ presence: CGFloat) -> CGFloat {
-        ramp((presence - railGone) / (railWhole - railGone))
-    }
-
-    /// How far the rail has slid at `presence` under a finger that caught it
-    /// at `start`: from where it stood, so the catch never jumps.
-    static func railSlid(_ presence: CGFloat, from start: CGFloat) -> CGFloat {
-        max(0, start - presence) * railSlide
-    }
+    /// What dims round the rail: 1 whole, `dimmed` once it is up.
+    static func surroundings(_ presence: CGFloat) -> CGFloat { 1 - (1 - dimmed) * ramp(presence) }
 
     /// `from` to `to`, `share` of the way.
     static func mix(_ from: CGRect, _ to: CGRect, _ share: CGFloat) -> CGRect {

@@ -88,6 +88,7 @@ final class PostShelfMediaCardCell: UICollectionViewCell {
 
     func configure(with post: GalleryPost, imagePipeline: ImagePipeline) {
         self.post = post
+        postLikeCount = post.reactionCount
         contentView.backgroundColor = PostGridTileCell.fillColor(for: post)
         // Its like reads the viewer's stake once a host binds the card
         // (`PostCardStaking.bindReadout`); unstaked until then.
@@ -122,16 +123,15 @@ final class PostShelfMediaCardCell: UICollectionViewCell {
 
     /// The post's live count (`PostCardStaking`, #896) — kept on the post
     /// too, which the flight's copy of the overlay is built from.
-    func showLikeCount(_ count: Int64) {
+    func showLikeCount(_ likes: Int64, besideLikes: Int64) {
+        let count = likes + besideLikes
         guard var post, let shown = post.reactionCount, shown != count else { return }
         post.reactionCount = count
         self.post = post
         overlay?.setLikeCount(count)
     }
 
-    var postLikeCount: Int64? {
-        post?.reactionCount
-    }
+    private(set) var postLikeCount: Int64?
 
     #if DEBUG
     /// The heart closing the card's author line.

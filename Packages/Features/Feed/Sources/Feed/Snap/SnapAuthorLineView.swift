@@ -224,6 +224,13 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         NSLayoutConstraint.activate(actionConstraints)
     }
 
+    /// The line as far as it shows while the reaction rail is up (#3216), all
+    /// but the ♥ and its total.
+    func dimBesideTheHeart(_ opacity: CGFloat) {
+        stack.alpha = opacity
+        actions?.dimBesideTheHeart(opacity)
+    }
+
     // MARK: - What is seen of it, and the words' room (#3157)
 
     /// What the line's box keeps over its highest ink and under its lowest,
@@ -351,7 +358,9 @@ final class SnapAuthorLineView: UIView, AuthorFollowDrawing, AuthorContextDrawin
         identity.accessibilityLabel = contextLine.spokenIdentity(name: nameLabel.name, spokenAge: spokenAge)
         var elements: [Any] = [identity]
         if face.showsBadge { elements.append(followBadge) }
-        elements += actions?.actionElements ?? []
+        // The group, not its elements: their frames are in ITS space, and here
+        // they would be read in the line's, over the author (#3216).
+        if let actions { elements.append(actions) }
         accessibilityElements = elements
     }
 

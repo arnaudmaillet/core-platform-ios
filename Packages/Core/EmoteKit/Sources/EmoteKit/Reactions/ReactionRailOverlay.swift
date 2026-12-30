@@ -19,40 +19,34 @@ import UIKit
 ///   └───────────────────────────────┘
 /// ```
 ///
-/// - **In the window**, over everything: no page change, no swipe, no back
-///   reaches the page while it is up. The press's own finger is the one touch
-///   the page already had: it is taken from every recogniser of the page as
-///   the rail opens (`takeHeldTouch(for:)`).
+/// - **In iOS's own popover** (#3216, `ReactionPopover`): UIKit takes the ♥ into
+///   the bubble and gives it back, and closes it on a tap outside. The press's
+///   own finger is taken from every recogniser of the page as the rail opens
+///   (`takeHeldTouch(for:)`).
 /// - **It never outlives its page** (`ReactionPageWatch`): popped, covered,
 ///   left for another tab or hidden with the app, the rail is gone at once.
 /// - **Its look follows the pressed control's**: dark over the media page,
 ///   which is always dark; the text page's Light or Dark Mode.
 /// - **Where everything stands** is one pure rule (`RailPlacement`), settled
 ///   at the opening: the rail, the library, the way it grows.
-/// - **The ♥ stays in its row**, but under a library that grows down over it:
-///   then it goes with the library's foot, its count with it
-///   (`ReactionCarriedView`), and the page's own is hidden meanwhile.
 /// - **What the rail covers may fade** (`Source.yielding`, a caption;
-///   `Source.covered`, the lines
-///   of a text right under it), and comes back as it leaves. Nothing else of
-///   the page changes.
-/// - **One pace** (#3088, `ReactionPace`, the app's sheet pace): every part
-///   is a function of one share on one spring (`presence`,
-///   `ReactionPresence`): open in 0.2 s, closed in 0.16 s, and taken over by
-///   a finger at any frame.
+///   `Source.covered`, the lines of a text right under it), and what a media
+///   post draws round it dims (`Source.dimming`), until it leaves.
 /// - **❤️ is the page's like** (the owner, 2026-12-21): handed among the
 ///   items (`ReactionRailItem.isLike`), first; its tap — on the rail, or on
 ///   any ❤️ in the panel — goes to `onSelect` like any (the host likes) and
 ///   closes like any; `setLike` keeps its count and tint the page's.
-/// - **The library** (#3078, `showsExpandButton`): the rail grows into the
+/// - **The library** (#3078, `showsExpandButton`): the bubble grows into the
 ///   emote keyboard's panel, its row the first row (`+Panel`), by a swipe the
-///   way the arrow points — in step with the finger, the long press's own
-///   included (`+Drag`) — or by the arrow's tap; the other way, back to the
-///   rail, then to the post.
-/// - **Closing**: a tap outside the rail or the library, VoiceOver's escape,
-///   a reaction (`onSelect`, then the close once its pop has played), or
-///   the swipe back. From the library it is the opening played back, on one
-///   spring (`foldAway`).
+///   way the arrow points, the long press's own included (`+Drag`), or by the
+///   arrow's tap; the other way, back to the rail, and past it iOS's own closing.
+/// - **What the viewer gives** (#3216, `onTap`, `+Repeat`): a tap gives an
+///   emote or takes it back, a long press repeats it, and everything stays
+///   open; the rail, the library and the page's button read one state, the
+///   host's (`ViewerReactions`). Without it, a reaction closes the rail
+///   (`onSelect`).
+/// - **Closing**: a tap outside, VoiceOver's escape, a reaction (`onSelect`,
+///   then the close once its pop has played), or the swipe back.
 @MainActor
 public final class ReactionRailOverlay {
     /// The panel's first section: the post's reactions (#3078).
@@ -63,6 +57,16 @@ public final class ReactionRailOverlay {
     /// A tap on an emote, on the rail or in the panel: the reaction,
     /// counted already.
     public var onSelect: ((ReactionRailItem) -> Void)?
+    /// The viewer's tap on an emote, on the rail or in the library, for a post
+    /// that takes several (#3216): what they have given it after the tap, or
+    /// nil for one that gave nothing (a guest's). Nothing closes.
+    public var onTap: ((Emote) -> ViewerReactions?)?
+    /// Their long press: the emote so many times (`+Repeat`).
+    public var onRepeat: ((Emote, Int) -> ViewerReactions?)?
+    var repeats = RepeatState()
+    /// What the viewer has given the post, as the last tap left it (#3216): an
+    /// emote of the library that is not in the rail's row included.
+    public private(set) var given = ViewerReactions.none
     /// The overlay is gone (closed by any path).
     public var onDismiss: (() -> Void)?
     /// The arrow, and the drag into the full panel (#3078).
@@ -76,30 +80,33 @@ public final class ReactionRailOverlay {
     public internal(set) var isExpanded = false
 
     public let rail: ReactionRailView
-    let carried = ReactionCarriedView()
     let arrow = ReactionArrowView()
+    /// What the bubble holds: the rail, the library, the arrow.
     let host = ReactionRailOverlayView()
+    /// Over the bubble, in the window: the repeats and the hint, which pass its
+    /// edges.
+    let front = UIView()
     let engine: EmoteEngine
     /// Where a pick in the panel is remembered, as the keyboard's are.
     let recents: EmoteRecents
     /// The panel's height: the keyboard's.
     var heights: EmoteKeyboardHeight = .shared
     var isClosing = false
-    /// A close a new drag may still catch.
-    var closeIsCatchable = false
-    /// Reduce Motion, as it stood when the rail opened: fades, no travel.
+    /// Reduce Motion, as it stood when the rail opened.
     var motionReduced = false
 
-    /// THE share everything shows (#3088): 0 the post on its page, 1 the
-    /// rail up (`render`).
+    /// How far the page has given way: 0 whole, 1 the rail up.
     let presence = ReactionMotion(value: 0)
-    /// The full panel's growth: 0 the rail, 1 the library (`+Panel`).
+    /// 0 the rail, 1 the library: how far the bubble has grown.
     let panelShare = ReactionMotion(value: 0)
-    /// The way home from the library (`foldAway`): 1 where the close found it,
-    /// 0 the post on its page; both shares follow it.
-    let leaving = ReactionMotion(value: 0)
-    /// Where the close found the shares.
-    private var left = ReactionDrag.Shares(panel: 0, presence: 0)
+    var grown: CGFloat { panelShare.value }
+    var bubble: (any ReactionBubble)?
+    private var heart: ReactionPopoverHeart?
+    /// A bubble home already, which UIKit has not let go of yet.
+    private var departing: (bubble: any ReactionBubble, heart: ReactionPopoverHeart?)?
+    private var landing: Task<Void, Never>?
+    private let outside = ReactionOutsideTap()
+    weak var window: UIWindow?
     /// Where everything stands, settled when the rail opened.
     var placement: RailPlacement?
     /// The rail's way into the library: its first row's place is known once
@@ -108,10 +115,8 @@ public final class ReactionRailOverlay {
     /// The page's views under the rail, and the alpha each had.
     private var yielding: [(view: UIView, alpha: CGFloat)] = []
     private weak var covered: UIView?
-    private var pageControl: PageControl?
+    private var dimming: (@MainActor (CGFloat) -> Void)?
     private let pageWatch = ReactionPageWatch()
-    /// Where a finger caught the presence: the rail slides with it from there.
-    var slideStart: CGFloat?
 
     /// The card the rail grows into, built once and kept for the next
     /// opening (`+Panel`).
@@ -133,13 +138,9 @@ public final class ReactionRailOverlay {
         self.engine = engine
         self.recents = recents
         rail = ReactionRailView(engine: engine)
-        [carried, rail, arrow].forEach(host.addSubview)
-        host.controls = [rail, arrow]
-        host.onTapOutside = { [weak self] in
-            // Another finger's, the press's still down: nothing.
-            guard let self, followedFinger == nil else { return }
-            dismiss()
-        }
+        [rail, arrow].forEach(host.addSubview)
+        host.onLayout = { [weak self] in self?.layoutStage() }
+        front.isUserInteractionEnabled = false
         host.onEscape = { [weak self] in self?.dismiss() }
         host.onPan = { [weak self] pan in self?.panChanged(pan) }
         host.onFinger = { [weak self] finger in self?.fingerChanged(finger) }
@@ -148,45 +149,58 @@ public final class ReactionRailOverlay {
             guard let self, followedFinger == nil else { return false }
             return canDrag(down: down, onCard: onCard)
         }
+        host.canHold = { [weak self] in self?.canHold(at: $0) == true }
+        host.onHold = { [weak self] in self?.holdChanged($0, at: $1) }
+        rail.repeatActions = { [weak self] in self?.repeatActions(of: $0) ?? [] }
         rail.onSelect = { [weak self] index in self?.select(index) }
         arrow.onTap = { [weak self] in self?.arrowTapped() }
-        presence.onChange = { [weak self] _ in self?.render() }
-        panelShare.onChange = { [weak self] _ in self?.render() }
-        leaving.onChange = { [weak self] left in self?.foldedAway(left) }
-        carried.onResize = { [weak self] in self?.carriedResized() }
+        presence.onChange = { [weak self] in self?.yieldPage($0) }
+        panelShare.onChange = { [weak self] in self?.growBubble($0) }
+        outside.onTap = { [weak self] in self?.dismiss() }
+        outside.bubble = { [weak self] in
+            guard let self, let placement else { return .null }
+            return isExpanded ? growth?.card(grown) ?? placement.rail : placement.rail
+        }
     }
 
-    /// The rail of `items` on `source`'s row, in `window`.
-    public func present(_ items: [ReactionRailItem], from source: Source, in window: UIWindow) {
+    /// The rail of `items` on `source`'s row, in `window`; `given`, what the
+    /// viewer gave the post, where it takes several (`onTap`).
+    public func present(
+        _ items: [ReactionRailItem], given: ViewerReactions = .none, from source: Source, in window: UIWindow
+    ) {
         guard !isPresented else { return }
-        // A close cut short: its panel and the page go back now.
-        leaving.stop()
-        putCardAway()
-        restorePage()
         // From here the press's finger drives the rail and nothing else.
         if let finger = source.finger, finger.state == .began || finger.state == .changed {
             source.view.takeHeldTouch(for: finger)
         }
+        // A close cut short: its panel and the page go back now.
+        if bubble != nil { land(animated: false, telling: false) }
+        // Over a bubble UIKit is still taking home, it opens at once.
+        guard let screen = Self.screen(of: source.view),
+              screen.presentedViewController == nil || screen.presentedViewController === departing?.bubble
+        else { return }
+        departing?.heart?.remove()
+        departing = nil
         isPresented = true
+        self.given = given
+        self.window = window
         isClosing = false
-        closeIsCatchable = false
         isExpanded = false
-        drag = nil
-        slideStart = nil
         motionReduced = reducesMotion()
-        host.frame = window.bounds
         // The pressed control's look, as it stands now (a just-set override
         // reaches its traits at their next update).
         source.view.updateTraitsIfNeeded()
-        host.overrideUserInterfaceStyle = source.view.traitCollection.userInterfaceStyle
-        // And the ground it stands on, which the window does not know.
-        host.traitOverrides[ScreenGroundTrait.self] = source.view.traitCollection[ScreenGroundTrait.self]
-        window.addSubview(host)
+        let style = source.view.traitCollection.userInterfaceStyle
+        front.frame = window.bounds
+        for view in [host, front] {
+            view.overrideUserInterfaceStyle = style
+            // And the ground it stands on, which the bubble does not know.
+            view.traitOverrides[ScreenGroundTrait.self] = source.view.traitCollection[ScreenGroundTrait.self]
+        }
         let width = window.bounds.width - 2 * ReactionRailLayout.screenMargin
-        rail.configure(items: items, showsExpand: showsExpandButton, availableWidth: width)
-        pageControl = source.carrying
-        carried.control = source.carrying?.twin
-        showGiven()
+        rail.configure(
+            items: items, showsExpand: showsExpandButton, availableWidth: width, keepsCountLine: onTap != nil
+        )
         let placement = place(source, in: window)
         self.placement = placement
         growth = ReactionPanelGrowth(
@@ -194,22 +208,52 @@ public final class ReactionRailOverlay {
         )
         yielding = source.yielding.map { ($0, $0.alpha) }
         covered = source.covered
+        dimming = source.dimming
         arrow.isHidden = !showsExpandButton
-        // From where the share stands: 0 from the page, or a close caught
-        // on its way home turning round.
-        render()
-        let pressedX = source.view.convert(source.glyph, to: nil).midX
-        let arrowMoment = rail.playUnfurl(from: pressedX - placement.rail.minX, reducesMotion: motionReduced)
-        arrow.dematerialise()
-        arrow.materialise(after: arrowMoment)
+        host.frame = CGRect(origin: .zero, size: placement.rail.size)
+        host.layoutIfNeeded()
+        raise(from: source, on: screen, at: placement.rail, style: style, in: window)
+        window.addGestureRecognizer(outside)
         presence.run(to: 1, duration: ReactionPace.open)
         if showsExpandButton {
             if let finger = source.finger { follow(finger) }
             warmPanelArt()
             schedulePanelPreparation()
         }
+        // Its own popover is on by now, and is no leaving.
         pageWatch.watch(source.view, in: window) { [weak self] in self?.pageLeft() }
         UIAccessibility.post(notification: .screenChanged, argument: rail.accessibilityElements?.first)
+    }
+
+    /// The bubble out of the page's ♥, at `frame`.
+    private func raise(
+        from source: Source, on screen: UIViewController, at frame: CGRect, style: UIUserInterfaceStyle,
+        in window: UIWindow
+    ) {
+        let bubble = makeBubble(in: window)
+        bubble.onWillClose = { [weak self] in self?.leaving() }
+        bubble.onDidClose = { [weak self, weak bubble] in bubble.map { self?.departed($0) } }
+        heart = source.heart.map { ReactionPopoverHeart($0, over: screen.view, style: style) }
+        heart?.wearGlass()
+        self.bubble = bubble
+        bubble.rise(at: frame, from: heart?.item ?? source.view, on: screen, in: window, style: style)
+        arrow.materialise(after: ReactionPace.open)
+        DispatchQueue.main.asyncAfter(deadline: .now() + ReactionPace.open) { [weak self] in
+            guard let self, isPresented, self.bubble === bubble else { return }
+            window.addSubview(front)
+        }
+    }
+
+    private func makeBubble(in window: UIWindow) -> any ReactionBubble {
+        #if DEBUG
+        if Self.debugStandsInTheWindow { return ReactionPlainBubble(stage: host) }
+        #endif
+        return ReactionPopover(stage: host)
+    }
+
+    /// The nearest screen holding `view`.
+    private static func screen(of view: UIView) -> UIViewController? {
+        sequence(first: view as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
     }
 
     /// The one rule, asked for this window and this rail.
@@ -220,106 +264,80 @@ public final class ReactionRailOverlay {
             screenSize: window.screen.bounds.size, bottomInset: window.safeAreaInsets.bottom
         )
         return RailPlacement(
-            carried: source.carrying.map { _ in carried.home(over: source.view.convert(source.glyph, to: nil)) },
-            isMirrored: source.view.effectiveUserInterfaceLayoutDirection == .rightToLeft,
             row: source.row ?? source.view.convert(source.view.bounds, to: nil),
             railSize: rail.railSize, panelHeight: library,
             room: CGRect(x: window.bounds.minX, y: room.minY, width: window.bounds.width, height: room.height)
         )
     }
 
-    // MARK: - Every part, from the shares
+    // MARK: - The bubble's content and the page round it
 
-    /// Every part where the shares say: what gives way on the page, the ♥, the
-    /// rail, the panel, the arrow.
-    func render() {
-        guard let placement else { return }
-        let share = presence.value
-        let shown = motionReduced ? share : ReactionPresence.railAlpha(share)
-        for row in yielding { row.view.alpha = row.alpha * ReactionPresence.interface(share) }
-        // The rail's band and no more: over its top, the lines stay whole.
-        if let covered {
-            covered.showPart(covered.convert(placement.rail, from: nil), opacity: ReactionPresence.interface(share))
-        }
-        // Along with a finger that sends it home, the way it goes.
-        let slid = motionReduced
-            ? 0 : -placement.direction.sign * (slideStart.map { ReactionPresence.railSlid(share, from: $0) } ?? 0)
-        rail.frame = placement.rail.offsetBy(dx: 0, dy: slid)
-        renderCarried(placement, share: share)
-        renderPanel(shown: shown, slid: slid)
-        renderArrow(placement, shown: shown, slid: slid)
+    /// What the bubble holds, at the size it has: UIKit lays it out inside its
+    /// own animation, so everything goes with its edges.
+    func layoutStage() {
+        guard placement != nil else { return }
+        rail.frame = CGRect(origin: .zero, size: rail.railSize)
+        poseCard()
+        poseArrow()
     }
 
-    /// The ♥ and its count under the library's foot, or in their row: the
-    /// page's own, or these, never both. Reduce Motion: it fades out at one place and in at the
-    /// other, and out again with the library.
-    private func renderCarried(_ placement: RailPlacement, share: CGFloat) {
-        let way = isExpanded ? panelShare.value * (motionReduced ? share : 1) : 0
-        guard let path = placement.carried, way > 0 else {
-            carried.isHidden = true
-            pageControl?.show(1)
-            return
+    /// The bubble `share` of the way to the library.
+    private func growBubble(_ share: CGFloat) {
+        guard isPresented, isExpanded, let growth, let window else { return }
+        bubble?.move(to: growth.card(share), in: window)
+        layoutStage()
+    }
+
+    /// The page round the rail, as far as it has given way.
+    private func yieldPage(_ share: CGFloat) {
+        for row in yielding { row.view.alpha = row.alpha * ReactionPresence.interface(share) }
+        dimming?(ReactionPresence.surroundings(share))
+        // Under the bubble and no more: over its top, the lines stay whole.
+        if let covered, let placement {
+            covered.showPart(covered.convert(placement.rail, from: nil), opacity: ReactionPresence.interface(share))
         }
-        carried.isHidden = false
-        carried.frame = path.frame(motionReduced ? 1 : way)
-        carried.pose(motionReduced ? 1 : way)
-        carried.alpha = motionReduced ? ReactionPresence.ramp(2 * way - 1) : 1
-        pageControl?.show(motionReduced ? 1 - ReactionPresence.ramp(2 * way) : 0)
     }
 
     /// The page's views as they were.
     private func restorePage() {
+        presence.stop()
         for row in yielding { row.view.alpha = row.alpha }
         yielding = []
         covered?.showPart(.zero, opacity: 1)
         covered = nil
-        carried.isHidden = true
-        carried.control = nil
-        pageControl?.show(1)
-        pageControl = nil
-    }
-
-    /// The carried count changed: its capsule follows, from the card's edge.
-    private func carriedResized() {
-        placement?.carry(width: carried.size.width)
-        guard !carried.isHidden, ![presence, panelShare, leaving].contains(where: \.isRunning) else { return }
-        UIView.animate(
-            springDuration: AppControl.Metrics.resizeDuration, bounce: AppControl.Metrics.resizeBounce,
-            options: [.allowUserInteraction, .beginFromCurrentState]
-        ) {
-            self.render()
-            self.carried.layoutIfNeeded()
-        }
-    }
-
-    /// The emote the viewer gave (`given`, or the rail's) in the place of the
-    /// carried ♥, unless they like the post.
-    private func showGiven(_ given: ReactionRailItem? = nil) {
-        let mine = rail.items.contains { $0.isLike && $0.isMine } ? nil : given ?? rail.items.first(where: \.isMine)
-        guard let mine, mine.isMine, !mine.isLike else {
-            carried.content = nil
-            return
-        }
-        let tile = EmoteTileView()
-        tile.playsAsContent = true
-        tile.configure(mine.emote, engine: engine, prefersAnimation: true)
-        carried.content = tile
+        dimming?(1)
+        dimming = nil
     }
 
     /// ❤️ as the page's like stands now: the post's like count and whether
     /// the viewer likes it (the host's, after its like and whenever it moves).
-    public func setLike(count: Int?, isMine: Bool) {
+    public func setLike(count: Int?, isMine: Bool) { setLike(count: count, times: isMine ? 1 : 0) }
+
+    /// ❤️ given `times` (#3216), `count` holding them.
+    public func setLike(count: Int?, times: Int) {
         guard isPresented else { return }
-        rail.setLike(count: count, isMine: isMine)
-        card?.picker.setLike(count: count, isMine: isMine)
-        showGiven()
+        rail.setLike(count: count, times: times)
+        card?.picker.setLike(count: count, times: times)
     }
 
     private func select(_ index: Int) {
-        guard isPresented, !isClosing, !isExpanded, drag == nil,
-              let item = rail.react(at: index, reducesMotion: reducesMotion(), toggles: togglesReactions)
+        guard isPresented, !isClosing, !isExpanded else { return }
+        if let onTap {
+            guard rail.items.indices.contains(index) else { return }
+            tap(rail.items[index].emote, on: rail.slots[index].tile, onTap)
+            return
+        }
+        guard let item = rail.react(at: index, reducesMotion: reducesMotion(), toggles: togglesReactions)
         else { return }
         reacted(item)
+    }
+
+    /// The viewer's reactions, on the rail and in the library alike.
+    func show(_ reactions: ViewerReactions) {
+        given = reactions
+        let animated = !reducesMotion()
+        rail.show(reactions, animated: animated)
+        card?.picker.show(reactions, animated: animated)
     }
 
     /// A reaction given, on the rail or in the panel: told, then the close
@@ -327,120 +345,129 @@ public final class ReactionRailOverlay {
     func reacted(_ item: ReactionRailItem) {
         isClosing = true
         stopFollowingFinger()
-        if !item.isLike { showGiven(item) }
         onSelect?(item)
-        DispatchQueue.main.asyncAfter(deadline: .now() + ReactionRailUnfurl.reactCloseDelay) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + ReactionPace.reactCloseDelay) { [weak self] in
             self?.close(animated: true)
         }
     }
 
-    /// Closes it, on the close's pace: the rail fades where it stands, the
-    /// library folds back into it on the way (`foldAway`), and what gave way
-    /// comes back; at once when not `animated`. A drag may catch it.
+    /// Closes it: the bubble goes back into the page's ♥, and what gave way comes
+    /// back; at once when not `animated`.
     public func dismiss(animated: Bool = true) {
         guard isPresented, !isClosing else { return }
-        isClosing = true
-        close(animated: animated, catchable: true)
+        close(animated: animated)
     }
 
     /// The page is no longer the one on show: gone at once, a close under way
     /// included.
     func pageLeft() {
-        guard host.superview != nil else { return }
-        guard !isPresented else { return close(animated: false) }
-        presence.set(0)
-        finishClose()
+        guard let bubble else { return }
+        leaving()
+        land(animated: false)
+        if !bubble.close(animated: false, completion: { [weak self] in self?.departed(bubble) }), !bubble.isUp {
+            departed(bubble)
+        }
     }
 
-    /// The way home: from where the share stands, at `velocity` (a swipe's
-    /// release; the share's own speed when nil, so a close caught mid-lift
-    /// turns round at the speed it had); `catchable`, the next drag may take it
-    /// over, all but after a reaction.
-    func close(animated: Bool, velocity: CGFloat? = nil, catchable: Bool = false) {
+    func close(animated: Bool) {
+        guard isPresented, let bubble else { return }
+        leaving()
+        guard bubble.close(animated: animated, completion: { [weak self] in self?.departed(bubble) })
+        else { return departed(bubble) }
+        if !animated { land(animated: false) }
+    }
+
+    /// The bubble starts home, whoever sent it: the ♥ it goes back into is the
+    /// page's as it stands now, what was given in it.
+    private func leaving() {
         guard isPresented else { return }
         isPresented = false
         isClosing = true
-        closeIsCatchable = catchable && animated
+        // Its own popover leaving is no page's.
+        pageWatch.stop()
+        outside.view?.removeGestureRecognizer(outside)
         stopFollowingFinger()
         drag = nil
-        let growing = panelShare.velocity
         panelShare.stop()
+        endRepeating()
+        hideHint()
         panelPreparation?.cancel()
         // The panel's art no one will see now: what is baked stays baked.
         panelPrefetch.cancelAll()
-        guard animated else {
-            presence.set(0)
-            finishClose()
-            return
-        }
-        guard !isExpanded || panelShare.value == 0 || motionReduced else { return foldAway(at: growing) }
-        presence.run(to: 0, duration: ReactionPace.close, velocity: velocity) { [weak self] in
-            self?.finishClose()
-        }
-    }
-
-    /// Closed from the library, whole or part grown (#3215, the owner): it
-    /// folds back the way it opened, the ♥ with its foot, and the rail leaves
-    /// at the end of that same movement — one spring, not a fold and then a
-    /// fade. `speed`, the library's share's as the close found it.
-    private func foldAway(at speed: CGFloat) {
-        left = ReactionDrag.Shares(panel: panelShare.value, presence: presence.value)
-        presence.stop()
-        // Posed first: the card at 1 gives a folding grid its scroll back.
-        leaving.set(1)
-        beginFold()
-        card?.isFolding = true
-        leaving.run(to: 0, duration: ReactionPace.close, velocity: speed / left.panel) { [weak self] in
-            self?.finishClose()
+        heart?.refresh()
+        presence.run(to: 0, duration: ReactionPace.close)
+        heart?.clear()
+        let homeward = isExpanded ? growth?.card(grown) ?? .null : placement?.rail ?? .null
+        landing = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(ReactionPace.heartComes))
+            guard !Task.isCancelled, let self, !isPresented else { return }
+            heart?.comeBack(from: homeward, moving: !motionReduced)
+            try? await Task.sleep(for: .seconds(ReactionPace.lands - ReactionPace.heartComes))
+            guard !Task.isCancelled else { return }
+            land(animated: true)
         }
     }
 
-    private func foldedAway(_ share: CGFloat) {
-        let present = left.presence * ReactionPresence.leaving(share)
-        if present != presence.value { presence.set(present) }
-        panelShare.set(min(1, left.panel * share))
-    }
-
-    /// Home: the overlay off the window, the page as it was.
-    private func finishClose() {
-        guard !isPresented else { return }
-        leaving.stop()
-        pageWatch.stop()
-        host.removeFromSuperview()
+    /// Home, as far as anyone sees: the page is as it was. Not `telling` for a
+    /// close an opening cuts short: the host has gone on to the new one.
+    private func land(animated: Bool, telling: Bool = true) {
+        guard !isPresented, let bubble else { return }
+        landing?.cancel()
+        heart?.land(bubble.container, animated: animated)
+        departing = (bubble, heart)
+        self.bubble = nil
+        heart = nil
+        front.removeFromSuperview()
+        arrow.dematerialise()
         putCardAway()
         restorePage()
-        slideStart = nil
         isClosing = false
-        closeIsCatchable = false
         isExpanded = false
-        onDismiss?()
+        // ⚠️ Closed from the library too, the next opening starts at the rail: left
+        // at 1, it took no swipe and its arrow pointed back.
+        panelShare.set(0)
+        if telling { onDismiss?() }
+    }
+
+    /// UIKit has let go of `bubble`.
+    private func departed(_ bubble: any ReactionBubble) {
+        if self.bubble === bubble { land(animated: true) }
+        guard let gone = departing, gone.bubble === bubble else { return }
+        departing = nil
+        // Once its glass has gone, had it still to go.
+        DispatchQueue.main.asyncAfter(deadline: .now() + ReactionPace.glassGoes) { gone.heart?.remove() }
+        host.removeFromSuperview()
     }
 
     #if DEBUG
-    /// How many times the panel opened. Tests.
+    /// The rail straight in the window, with no popover: a package's test host never
+    /// completes a presentation. Tests, once and for all of a process.
+    public static var debugStandsInTheWindow = false
     public internal(set) var debugExpansions = 0
+    /// How far the page has given way. Tests.
+    public var debugPresence: CGFloat { presence.value }
+    /// Everything at its end at once, a close included. Tests.
+    public func debugSettle() {
+        [panelShare, presence].forEach { $0.debugSettle() }
+        if isPresented { window?.addSubview(front) } else { land(animated: false) }
+        (departing?.bubble as? ReactionPlainBubble)?.letGo()
+    }
+    /// The motions' clock, held by a test, and one frame of each. Tests.
+    func debugHoldClock(_ clock: @escaping () -> CFTimeInterval) {
+        [presence, panelShare].forEach { $0.clock = clock }
+    }
+    func debugTick() { [presence, panelShare].forEach { $0.tick() } }
+    /// Whether a tap at `point` (the window's space) is one outside. Tests.
+    func debugIsOutside(_ point: CGPoint) -> Bool { isPresented && outside.bubble?().contains(point) == false }
+    /// The recogniser of a tap outside, while the window has it. Tests.
+    var debugOutsideTap: UIGestureRecognizer? { outside.view == nil ? nil : outside }
     /// A tap outside the rail, as a finger's. Tests, the demo.
-    public func debugTapOutside() { host.onTapOutside?() }
+    public func debugTapOutside() { dismiss() }
     /// VoiceOver's escape. Tests.
     public func debugEscape() -> Bool { host.accessibilityPerformEscape() }
     public var debugHost: UIView { host }
-    /// The share on show (0 the page, 1 the rail up). Tests.
-    public var debugPresence: CGFloat { presence.value }
-    /// Every motion put at its end at once, its completion run. Tests.
-    public func debugSettle() {
-        for motion in [leaving, panelShare, presence] { motion.debugSettle() }
-    }
-    /// The motions' clock, held by a test, and one frame of each. Tests.
-    public func debugHoldClock(_ clock: @escaping () -> CFTimeInterval) {
-        for motion in [presence, panelShare, leaving] { motion.clock = clock }
-    }
-    public func debugTick() {
-        for motion in [presence, panelShare, leaving] { motion.tick() }
-    }
     /// Where everything was settled to stand. Tests.
     public var debugPlacement: RailPlacement? { placement }
-    /// The ♥ carried under the library and the arrow, as they stand. Tests.
-    public var debugCarried: UIView { carried }
     var debugPageWatch: ReactionPageWatch { pageWatch }
     public var debugArrow: UIView { arrow }
     /// The arrow's point: 1 up, −1 down. Tests.

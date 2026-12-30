@@ -32,8 +32,13 @@ import Testing
 /// numbers with no decimal point. It holds the habit, not a proof.
 struct MotionPaceGuardTests {
     /// The contract, and the ways in that need a number of their own: the
-    /// hero's curve, and a toast's share of the time it takes today.
-    static let contracts = ["Foundation/MotionPace.swift", "Transitions/HeroTiming.swift", "Components/ToastPace.swift"]
+    /// hero's curve, a toast's share of the time it takes today, and the
+    /// reaction rail, which keeps to iOS's own popover (the owner, 2026-12-30,
+    /// #3216).
+    static let contracts = [
+        "Foundation/MotionPace.swift", "Transitions/HeroTiming.swift", "Components/ToastPace.swift",
+        "Reactions/ReactionPace.swift",
+    ]
 
     /// Path fragment → why its motion is its own (the issue's "what stays out").
     static let ownMotion: [String: String] = [
@@ -86,8 +91,7 @@ struct MotionPaceGuardTests {
         "Packages/Core/EmoteKit/Sources/EmoteKit/Picker/EmoteTileView.swift": 1,
         "Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionPanelCell.swift": 1,
         "Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionRailSlot.swift": 1,
-        "Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionRailUnfurl.swift": 2,
-        "Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionRailView+Unfurl.swift": 1,
+        "Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionRailView.swift": 1,
         "Packages/Core/HeroPage/Sources/HeroPage/HeroBannerView.swift": 2,
         "Packages/Core/HeroPage/Sources/HeroPage/HeroHeaderView.swift": 1,
         "Packages/Core/MediaCore/Sources/MediaCore/LaunchCurtain.swift": 1,

@@ -64,6 +64,10 @@ public final class EmotePickerView: UIInputView {
     let embedding: EmotePanelEmbedding?
     /// The embedding's first section: a post's reactions with their counts.
     var leading: [ReactionRailItem] = []
+    /// What the viewer gave the post, on the tiles of every section (#3216).
+    var given = ViewerReactions.none
+    /// What VoiceOver may do with an emote besides its tap (#3216).
+    var repeatActions: ((Emote) -> [UIAccessibilityCustomAction])?
     /// The magnifier: back to the keyboard, with a search started.
     var onSearch: (() -> Void)?
     /// Delete, as the keyboard's key does it.
@@ -236,6 +240,8 @@ public final class EmotePickerView: UIInputView {
             sections[indexPath.section].emotes[indexPath.item], engine: engine,
             prefersAnimation: true, playing: playback.dressesPlaying, asContent: true
         )
+        cell.showGiven(given, animated: false)
+        if let repeatActions, let emote = cell.tile.emote { cell.repeatActions = { repeatActions(emote) } }
     }
 
     // MARK: - Height

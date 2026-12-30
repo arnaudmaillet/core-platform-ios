@@ -2,21 +2,21 @@ import CoreModels
 import EmoteKit
 
 /// Counts FAKE until the backend sends them (#2651): one number per (post,
-/// emote) — the quick composer's emote order (`SnapQuickComment.emotes`) —
-/// or per (post, key) — the ☆'s and ↗'s counts on the author line
+/// emote) — a post's reactions (`SimulatedPostReactions`) and the quick
+/// composer's emote order (`SnapQuickComment.emotes`) — or per (post, key) — the ☆'s and ↗'s counts on the author line
 /// (`SnapPageFooter`) —, the same at every opening, a mix of none, a few and
 /// many.
-enum FakeEmoteCounts {
+public enum FakeEmoteCounts {
     /// The count `emote` shows on `post`: 0 (hidden) for about a third,
     /// then tens, hundreds, thousands, tens of thousands.
-    static func count(for emote: Emote, on post: PostID) -> Int {
+    public static func count(for emote: Emote, on post: PostID) -> Int {
         count(key: emote.id, on: post)
     }
 
     /// A count for `key` on `post`, by the same rule: an emote's id, or the
     /// author line's "save" and "share" (#3044) until the server sends them.
     // FAKE until backend#1005 (the save count, and what a share counts).
-    static func count(key: String, on post: PostID) -> Int {
+    public static func count(key: String, on post: PostID) -> Int {
         let hash = seed("\(post.rawValue)|\(key)")
         let value = Int(truncatingIfNeeded: (hash >> 8) & 0xFFFF)
         switch hash % 10 {

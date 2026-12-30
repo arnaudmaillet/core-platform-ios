@@ -1,7 +1,11 @@
+import CoreModels
 import CoreStorage
+import EmoteKit
+import EntityStore
 import Feed
 import Foundation
 import LaunchArguments
+import PostGrid
 
 // The likes (#3095, epic #3094): what every ♥ of the app gives through. The
 // ONE place that turns the economy's switch into a like: a stake from the
@@ -10,6 +14,27 @@ import LaunchArguments
 extension AppContainer {
     func makeLikes() -> any WalletStaking {
         Economy.isOn ? walletStore : makeClassicLikes()
+    }
+
+    /// The viewer's reactions to posts (#3216), on simulated ones
+    /// (`SimulatedPostReactions`). Nil with `-economy`: a like is a stake then,
+    /// and a post takes no other reaction.
+    func makePostReactions() -> PostReactions? {
+        guard !Economy.isOn else { return nil }
+        let reactions = PostReactions(
+            source: SimulatedPostReactions(
+                catalog: .shared, recents: .shared,
+                // A post no one liked is a new one, whose numbers start at 0
+                // (#3108), never a stand-in's thousands.
+                isNew: { [weak entityStore, likes] post in
+                    guard let known = entityStore?.post(post)?.likeCount else { return false }
+                    return known <= Int64(likes.boostTotal(forTarget: post.rawValue))
+                }
+            ),
+            likes: likes, scope: storageScope
+        )
+        reactions.onRefused = { [likesGivenBack] _ in likesGivenBack.send(LikesGivenBack.reactionMessage) }
+        return reactions
     }
 
     /// The free likes, with an outbox and a sender of their own: a like taken

@@ -667,6 +667,8 @@ final class AppContainer {
     /// What every ♥ gives through (#3095, `AppContainer+Likes`): the wallet
     /// with `-economy`, free likes while the economy is paused.
     private(set) lazy var likes: any WalletStaking = makeLikes()
+    /// What the viewer has given each post (#3216), one copy for every surface.
+    private(set) lazy var postReactions: PostReactions? = makePostReactions()
 
     /// Reads the member's wallet from the server at the moments it can have
     /// moved (#1098); started once, from the scene.

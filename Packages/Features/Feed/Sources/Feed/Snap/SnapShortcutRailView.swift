@@ -2,6 +2,7 @@ import CoreModels
 import CoreStorage
 import DesignSystem
 import EmoteKit
+import PostGrid
 import ThreadKit
 import UIKit
 
@@ -638,23 +639,13 @@ final class SnapShortcutRailView: UIScrollView {
         reactionPool(in: catalog)
     }
 
-    /// Reaction-shaped emotes only — the wheel reads as "react", not "menu":
-    /// Noto only (#2099). The first three hold the slots the house reactions
-    /// had (laugh, blush, LMAO → 😆 😳 🤣; 😂 is already the last), then
-    /// the Noto counterparts of the SF Symbols that held these slots while
-    /// the payload was a placeholder. 19 deep, so the wheel always has plenty
-    /// to discover past the resting window.
-    static let reactionIDs = [
-        "noto:1f606", "noto:1f633", "noto:1f923",
-        "noto:2764_fe0f", "noto:1f525", "noto:1f44f", "noto:1f60a", "noto:26a1",
-        "noto:2b50", "noto:1f389", "noto:1f44d", "noto:2728", "noto:1f44b",
-        "noto:1f440", "noto:1f451", "noto:1f3c6", "noto:1f388", "noto:1f382",
-        "noto:1f602",
-    ]
+    /// The emotes a post is reacted to with (`ReactionPool`): 19 deep, so the
+    /// wheel always has plenty to discover past the resting window.
+    static let reactionIDs = ReactionPool.ids
 
     /// `reactionIDs` resolved in `catalog`; an id it does not ship is left out.
     static func reactionPool(in catalog: EmoteCatalog = .shared) -> [Emote] {
-        reactionIDs.compactMap { catalog.emote(id: $0) }
+        ReactionPool.emotes(in: catalog)
     }
 
     /// One shortcut: a `UIButton` (so the cell's tap arbitration sees a

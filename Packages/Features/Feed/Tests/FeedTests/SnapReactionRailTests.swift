@@ -95,6 +95,7 @@ struct SnapReactionRailTests {
     }
 
     private func hosting(_ body: (UIWindow) async throws -> Void) async rethrows {
+        ReactionRailOverlay.debugStandsInTheWindow = true
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
         window.isHidden = false
         defer {
@@ -319,7 +320,7 @@ struct SnapReactionRailTests {
     // MARK: - The long presses
 
     /// The media page's ♥: a hold at the card actions' time that takes the
-    /// finger (no like on the lift), VoiceOver's "React", and the rail for
+    /// finger (no like on the lift), VoiceOver's "Choose a reaction", and the rail for
     /// the page's post.
     @Test func theMediaPagesHeartHoldOpensTheRailForItsPost() async throws {
         try await hosting { window in
@@ -334,7 +335,7 @@ struct SnapReactionRailTests {
             #expect(hold.minimumPressDuration == AppControl.Metrics.holdDuration)
             #expect(hold.cancelsTouchesInView, "the lift after the hold still likes")
             let like = try #require(group.actionElements.first { $0.action == .like })
-            #expect(like.accessibilityCustomActions?.map(\.name) == ["React"])
+            #expect(like.accessibilityCustomActions?.map(\.name) == ["Choose a reaction"])
             #expect(group.likeHoldFinger === hold, "the hold's finger is not the one the panel follows")
             var actions: [SnapAuthorLineActions.Action] = []
             let page = group.onAction
@@ -353,10 +354,17 @@ struct SnapReactionRailTests {
             overlay.debugSettle()
             let line = chrome.actionColumn.authorLine
             #expect(line.alpha == 1 && chrome.captionLabel.alpha == 0 && chrome.mediaPageBar.alpha == strip)
+            // The ♥ is in the bubble, and the rest of the post's interface dims
+            // (#3216); the strip's own opacity is not touched.
+            let lineActions = try #require(line.actions)
+            let shown = SnapAuthorLineActions.Action.allCases.map { lineActions.debugButton($0)?.alpha ?? 0 }
+            #expect(shown[0] == 0 && shown.dropFirst().allSatisfy { abs($0 - 0.35) < 0.001 })
+            #expect(chrome.mediaPageBar.layer.mask != nil && abs(chrome.subtitleView.alpha - 0.35) < 0.001)
+            #expect(abs(chrome.commentTicker.alpha - 0.35 * SnapBandRest.restingOpacity) < 0.001)
             let row = line.convert(line.bounds, to: nil)
             let placed = try #require(overlay.debugPlacement)
             #expect(abs(row.minY - placed.rail.maxY - RailPlacement.gap) < 0.01, "the rail is not over the ♥'s row")
-            #expect(placed.direction == .up && placed.carried == nil, "the ♥ leaves its row")
+            #expect(placed.direction == .up)
             // ❤️: the post's like count, and its tap the author line's ♥'s.
             let heart = try #require(overlay.rail.likeIndex)
             #expect(overlay.rail.items[heart].count == 3 && !overlay.rail.items[heart].isMine)
@@ -365,6 +373,9 @@ struct SnapReactionRailTests {
             feed.reactionRail.close(animated: false)
             #expect(await settle { !feed.reactionRail.isOpen })
             #expect(await settle { chrome.captionLabel.alpha == 1 }, "the caption did not come back")
+            #expect(SnapAuthorLineActions.Action.allCases.allSatisfy { lineActions.debugButton($0)?.alpha == 1 })
+            #expect(chrome.mediaPageBar.layer.mask == nil && chrome.subtitleView.alpha == 1)
+            #expect(abs(chrome.commentTicker.alpha - SnapBandRest.restingOpacity) < 0.001, "the band did not come back")
         }
     }
 
@@ -393,7 +404,7 @@ struct SnapReactionRailTests {
             // (#3215).
             let overlay = try #require(feed.reactionRail.debugOverlay)
             overlay.debugSettle()
-            #expect(cell.card.actionRow.alpha == 1 && cell.card.alpha == 1 && cell.card.likeOpacity == 1)
+            #expect(cell.card.actionRow.alpha == 1 && cell.card.alpha == 1 && cell.card.likeOpacity == 0)
             let row = cell.card.actionRow.convert(cell.card.actionRow.bounds, to: nil)
             let placed = try #require(overlay.debugPlacement)
             #expect(abs(row.minY - placed.rail.maxY - RailPlacement.gap) < 0.01, "the rail is not over the ♥'s row")
@@ -406,9 +417,9 @@ struct SnapReactionRailTests {
     }
 
     /// High on the page, the library opens down over the row: the card's own ♥
-    /// and count are hidden while they go under the library's foot, the same
-    /// number, live, and are back with the close.
-    @Test func theTextPagesHeartIsCarriedUnderTheLibrary() async throws {
+    /// and count are in the bubble meanwhile, and are back with the close, the
+    /// count as it stands by then.
+    @Test func theTextPagesHeartIsBackWithTheClose() async throws {
         try await hosting { window in
             let feed = makeFeed([model("t", media: false)], in: window)
             let cell = TextPageCardCell(frame: CGRect(x: 16, y: 80, width: 408, height: 200))
@@ -424,19 +435,17 @@ struct SnapReactionRailTests {
             let hold = try #require(cell.card.onLikeHold)
             hold()
             let overlay = try #require(feed.reactionRail.debugOverlay)
-            #expect(overlay.debugPlacement?.carried != nil, "guard: it opens down")
-            #expect(cell.card.likeOpacity == 1)
+            #expect(overlay.debugPlacement?.direction == .down, "guard: it opens down")
+            #expect(cell.card.likeOpacity == 0, "two ♥")
             overlay.expand()
             overlay.debugSettle()
-            #expect(cell.card.likeOpacity == 0 && !overlay.debugCarried.isHidden, "two ♥, or none")
-            let twin = try #require(overlay.debugCarried.subviews.lazy.compactMap { $0 as? AppIconButton }.first)
-            #expect(twin.content.count == 3 && !twin.isSelected)
             post.reactionCount = 4
             cell.card.updateCounts(from: post)
-            #expect(twin.content.count == 4, "not the row's number")
+            #expect(cell.card.likeOpacity == 0, "a new count brought it back")
             overlay.dismiss()
             overlay.debugSettle()
             #expect(cell.card.likeOpacity == 1 && !feed.reactionRail.isOpen, "the ♥ did not come back")
+            #expect((cell.card.likeHoldSource as? AppIconButton)?.content.count == 4)
         }
     }
 

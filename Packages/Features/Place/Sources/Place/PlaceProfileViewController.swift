@@ -462,7 +462,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         identity: PlaceIdentity? = nil,
         imagePipeline: ImagePipeline,
         videoPlayback: VideoPlaybackController?,
-        wallet: (any WalletStaking)? = nil,
+        wallet: (any WalletStaking)? = nil, reactions: PostReactions? = nil,
         makeWalletSheet: (@MainActor () -> UIViewController)? = nil,
         showsBalance: Bool = true,
         entities: (any EntityReading & EntityWriting)? = nil,
@@ -537,7 +537,7 @@ final class PlaceProfileViewController: HeroPageViewController<PlaceProfileTab> 
         lead.listTitle = "Recent"
         // The list and the row draw the same cards For You does, and their
         // like chips stake the same way.
-        let staking = wallet.map { PostCardStaking(wallet: $0, entities: entities, saves: bookmarks) }
+        let staking = wallet.map { PostCardStaking(wallet: $0, reactions: reactions, entities: entities, saves: bookmarks) }
         activityPage.staking = staking
         shelf.staking = staking
     }

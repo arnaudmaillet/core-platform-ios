@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import EmoteKit
 import PostGrid
 import UIKit
@@ -10,34 +11,44 @@ import UIKit
 /// 2026-12-21): its count and tint the page's like, its tap the ♥'s own.
 extension SnapFeedViewController: SnapReactionRailHost {
     /// The media page's ♥ held: the rail over the author's row, which stays;
-    /// the caption under it gives way. The hold's finger, still down, may drag
+    /// the caption under it gives way and the rest of the post's interface dims
+    /// (#3216). The hold's finger, still down, may drag
     /// the panel open (#3078).
     func openReactionRail(for id: PostID, from group: SnapAuthorLineActions) {
         let chrome = sequence(first: group as UIView, next: \.superview).lazy.compactMap { $0 as? SnapChromeView }.first
         let line = chrome?.actionColumn.authorLine
         let source = ReactionRailOverlay.Source(
-            view: group, finger: group.likeHoldFinger, glyph: group.likeGlyphRect,
+            view: group, finger: group.likeHoldFinger,
             row: line.map { $0.convert($0.bounds, to: nil) },
             room: reactionRoom(floor: chrome.flatMap(Self.pageStripTop)),
-            yielding: [chrome?.captionLabel].compactMap { $0 }
+            yielding: [chrome?.captionLabel].compactMap { $0 },
+            dimming: { [weak chrome] in chrome?.dimBesideTheHeart($0) },
+            heart: .init(
+                in: group, rect: { [weak group] in group?.likeRect ?? .zero },
+                show: { [weak group] in group?.likeOpacity = $0 }
+            )
         )
         reactionRail.open(for: id, from: source) { [weak group] in group?.like() }
     }
 
     /// The card's ♥ held, on a text page or in the comments sheet: the rail
     /// over its row of actions, on the last lines of the text, which fade under
-    /// it. A library that opens down over the row takes the ♥ and its count
-    /// with it, so the chip's own is hidden meanwhile.
+    /// it. The bubble takes the chip in, so it is hidden meanwhile.
     func openReactionRail(for id: PostID, from card: PostGridListRowCell) {
-        let (chip, glyph) = card.likeHoldSource
+        let chip = card.likeHoldSource
         let row = card.actionRow.convert(card.actionRow.bounds, to: nil)
         // The sheet's own composer, else the page's toolbar.
         let composer = isTextPage(id) ? nil : commentsPanel(for: id)?.composeBar
         let floor = composer.flatMap { bar in bar.superview?.convert(CGPoint(x: 0, y: bar.occupiedMinY), to: nil).y }
         let source = ReactionRailOverlay.Source(
-            view: chip, finger: card.likeHoldFinger, glyph: glyph, row: row,
+            view: chip, finger: card.likeHoldFinger, row: row,
             room: reactionRoom(floor: floor), covered: card.textAboveActions,
-            carrying: .init(twin: card.makeLikeTwin()) { [weak card] opacity in card?.likeOpacity = opacity }
+            heart: .init(
+                in: chip, rect: { [weak chip] in
+                    (chip as? AppIconButton).map { $0.bounds.union($0.glyphStandIn?.frame ?? $0.bounds) } ?? .zero
+                },
+                show: { [weak card] in card?.likeOpacity = $0 }
+            )
         )
         reactionRail.open(for: id, from: source) { [weak card] in card?.like() }
     }
@@ -59,9 +70,8 @@ extension SnapFeedViewController: SnapReactionRailHost {
         return strip.convert(strip.bounds, to: nil).minY
     }
 
-    /// The post's like as both pages' ♥ draw it: the store's live count
-    /// (`visibleLikeCount`, #896) and the viewer's stake on it, which fills
-    /// the heart.
+    /// The post's like as both pages know it: the store's live count
+    /// (`visibleLikeCount`, #896) and the viewer's stake on it.
     func likeState(for id: PostID) -> SnapReactionRail.LikeState {
         let count = modelsByID[id].flatMap { viewModel.visibleLikeCount(for: $0) }.map { Int(clamping: $0) }
         return SnapReactionRail.LikeState(count: count, liked: (stakes?.total(on: id) ?? 0) > 0)

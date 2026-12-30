@@ -1,4 +1,5 @@
 import DesignSystem
+import EmoteKit
 import MediaCore
 import PostSurfaces
 import ThreadKit
@@ -74,6 +75,7 @@ final class SnapChromeActionColumn {
     /// The post's like count — `configure`'s, then the live one
     /// (`setPostLikeCount`), the viewer's stake in it.
     private var postLikeCount: Int64?
+    private var besideLikes: Int64 = 0
     /// The SOUND bubble (#671), under the like pill on the field line, beside
     /// the caption and the page strip — see `SnapActionColumn`. Media chrome,
     /// like the pill (`applySoundVisibility`).
@@ -590,6 +592,7 @@ final class SnapChromeActionColumn {
     func reset() {
         boostButton.isHidden = true
         boostButton.setSpentTotal(0)
+        setReactions(nil, besideLikes: 0, animated: false)
         postLikeCount = nil
         applyLikeBadge(animated: false)
         soundFace = nil
@@ -626,7 +629,16 @@ final class SnapChromeActionColumn {
         applyLikeBadge(animated: false)
     }
 
+    /// What the viewer has given the post, in its ♥'s place, and what the count
+    /// under it adds to the likes (#3216).
+    func setReactions(_ given: ViewerReactions?, besideLikes: Int64, animated: Bool) {
+        self.besideLikes = besideLikes
+        SnapPageFooter.installed(in: host)?.actionGroup.setReactions(given, animated: animated)
+        applyLikeBadge(animated: animated)
+    }
 
+    /// The number a ♥ of the page draws: every reaction, `likes` among them.
+    func drawnCount(likes: Int64?) -> Int64? { likes.map { $0 + besideLikes } }
 
     /// The badge's count: the post's, the viewer's stake included (product
     /// decision 2026-10-08) — and included ONCE, by the store the count
@@ -636,8 +648,9 @@ final class SnapChromeActionColumn {
     private func applyLikeBadge(animated: Bool) {
         // Drawn by the pill itself, under its heart (#692) — and by the emote
         // variant's heart in its stead (#2651).
-        boostButton.setLikeCount(postLikeCount)
-        SnapPageFooter.installed(in: host)?.setLikeCount(postLikeCount)
+        let count = drawnCount(likes: postLikeCount)
+        boostButton.setLikeCount(count)
+        SnapPageFooter.installed(in: host)?.setLikeCount(count)
     }
 
     /// The anchor's wallet context: what the balance can still afford and

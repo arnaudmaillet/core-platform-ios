@@ -634,14 +634,14 @@ final public class PostGridPageView: UIView {
     /// what the tile wore and lands wearing what the tile will — and nil for a
     /// tile too small to wear any, which flies its corner count as before.
     func restingOverlay(for postID: PostID) -> UIView? {
-        if tileWearsInfo(postID), let post = post(for: postID),
+        if tileWearsInfo(postID), let post = drawnPost(for: postID),
            let size = cell(for: postID)?.bounds.size ?? slotSize(of: postID) {
             return PostGridTileCell.makeInfoOverlay(
                 for: post, restingSize: size, imagePipeline: imagePipeline,
                 viewerStake: viewerStake(on: postID)
             )
         }
-        guard drawsAsPairedCard(postID), let post = post(for: postID) else { return nil }
+        guard drawsAsPairedCard(postID), let post = drawnPost(for: postID) else { return nil }
         let size = cell(for: postID)?.bounds.size ?? slotSize(of: postID)
         return PostShelfMediaCardCell.makeOverlay(
             for: post, restingSize: size, imagePipeline: imagePipeline,
@@ -2746,8 +2746,7 @@ final public class PostGridPageView: UIView {
 
     /// The post behind an id, for a flight card that must configure itself
     /// from the model rather than from a cell that may not be realized.
-    /// With its live like count (#896): what the flight, the close's
-    /// stand-in and a seeded feed draw is what the bound card draws.
+    /// With its live like count (#896), as a seeded feed wants it.
     public func post(for postID: PostID) -> GalleryPost? {
         posts.first { $0.id == postID }.map { staking?.liveCopy(of: $0) ?? $0 }
     }
@@ -3012,7 +3011,7 @@ final public class PostGridPageView: UIView {
             switch visible.contains(path) ? collectionView.cellForItem(at: path) : nil {
             case let row as PostGridListRowCell: row.updateCounts(from: posts[index])
             case let tile as PostGridTileCell: tile.updateCounts(from: posts[index])
-            case let row as PostHistoryRowCell: row.updateCounts(from: posts[index])
+            case let row as PostHistoryRowCell: row.updateCounts(from: staking?.drawnCopy(of: posts[index]) ?? posts[index])
             default: reconfigured.append(path)
             }
         }
@@ -3689,6 +3688,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
             withReuseIdentifier: PostHistoryRowCell.reuseID, for: indexPath
         ) as! PostHistoryRowCell
         cell.configure(with: post, viewedAt: viewedAt[post.id], imagePipeline: imagePipeline)
+        staking?.bindCount(cell, to: post.id)
         if post.authorID != nil, onAuthorTapped != nil {
             // A person beside content (#2145, #2594): a tap pushes the
             // profile — the host's route, never this page's.
@@ -3918,7 +3918,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         let width = max(0, bounds.width - LeadRowMetrics.sideMargin * 2)
         let pipeline = imagePipeline
         let pool = videoPool
-        let comments = post.kind == .text ? topComments?(post.id) ?? [] : []
+        let comments = post.kind == .text ? topComments?(post.id) ?? [] : [], drawn = drawnPost(for: post.id) ?? post
         // The band in small says the card's line (#3036).
         let authorContext = (collectionView.cellForItem(at: indexPath) as? PostGridListRowCell)?.authorContextLine
             ?? authorMarks?.contextLine(for: post.authorID) ?? .handle
@@ -3926,7 +3926,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
             identifier: post.id.rawValue as NSString,
             previewProvider: {
                 PostPreviewViewController(
-                    post: post, imagePipeline: pipeline, width: width, videoPlayback: pool, comments: comments,
+                    post: drawn, imagePipeline: pipeline, width: width, videoPlayback: pool, comments: comments,
                     authorContext: authorContext
                 )
             },

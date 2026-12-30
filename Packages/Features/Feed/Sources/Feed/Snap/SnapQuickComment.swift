@@ -3,6 +3,7 @@ import CoreNavigation
 import DesignSystem
 import EmoteKit
 import MediaCore
+import PostGrid
 import ThreadKit
 import UIKit
 
@@ -94,21 +95,12 @@ final class SnapQuickComment {
     /// first, no ❤️ (the page's ♥ is the like).
     static func emotes(for id: PostID) -> [Emote] {
         let offered = SnapShortcutRailView.payload(for: id).filter { $0.id != heartID }
-        return ordered(offered) { FakeEmoteCounts.count(for: $0, on: id) }
+        return ReactionPool.ordered(offered) { FakeEmoteCounts.count(for: $0, on: id) }
     }
 
     /// The like's emote, the wheel's ❤️ (`SnapShortcutRailView.reactionIDs`):
     /// left out, the like is the page's ♥.
-    static let heartID = "noto:2764_fe0f"
-
-    /// `emotes` by count, the most counted first; ties (the zeros included)
-    /// keep the wheel's order — a stable sort.
-    static func ordered(_ emotes: [Emote], by count: (Emote) -> Int) -> [Emote] {
-        emotes.enumerated()
-            .map { (index: $0.offset, emote: $0.element, count: count($0.element)) }
-            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.index < $1.index }
-            .map(\.emote)
-    }
+    static let heartID = ViewerReactions.heartID
 
     /// The viewer's face on the composer's avatar (#2913): the one already
     /// resolved this session at once, then the provider's answer.

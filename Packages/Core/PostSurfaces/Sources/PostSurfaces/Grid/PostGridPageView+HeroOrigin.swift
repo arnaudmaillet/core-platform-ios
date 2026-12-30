@@ -1,3 +1,4 @@
+import CoreModels
 import DesignSystem
 import MediaPlayback
 import PostGrid
@@ -78,6 +79,7 @@ extension PostGridPageView {
             restingOverlay: { [weak self] in self?.restingOverlay(for: id) },
             // A tile's heart flies red once the viewer has staked.
             viewerStake: { [weak self] in self?.viewerStake(on: id) ?? 0 },
+            drawnCount: { [weak self] in self?.drawnPost(for: id)?.reactionCount },
             // Pinned since the tap; pinned again in case a refused push or a
             // cancelled close handed the inset back meanwhile.
             willStageDismissal: { [weak self] in
@@ -93,5 +95,11 @@ extension PostGridPageView {
             currentCover: { [weak self] in self?.heroAppearance(for: id)?.cover },
             continuation: continuation
         )
+    }
+
+    /// `post(for:)` with the number its tile draws (#3216): for a copy of the
+    /// tile, never to hand to a feed.
+    func drawnPost(for id: PostID) -> GalleryPost? {
+        posts.first { $0.id == id }.map { staking?.drawnCopy(of: $0) ?? $0 }
     }
 }

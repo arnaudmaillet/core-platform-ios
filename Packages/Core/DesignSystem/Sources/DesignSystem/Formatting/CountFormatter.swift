@@ -41,6 +41,15 @@ public enum CountFormatter {
         compactString(for: Int64(value))
     }
 
+    /// `compactString` in words, for VoiceOver, which spells "74K" as letters:
+    /// "74 thousand", "1.2 million", "493".
+    public static func spokenString(for value: Int64) -> String {
+        let short = compactString(for: value)
+        let units: [Character: String] = ["K": "thousand", "M": "million", "B": "billion"]
+        guard let last = short.last, let unit = units[last] else { return short }
+        return short.dropLast() + " " + unit
+    }
+
     /// One decimal place, truncated, with a trailing ".0" dropped so 1,000
     /// reads "1K" rather than "1.0K" — and none from 10 of the unit up:
     /// 12,900 reads "12K".

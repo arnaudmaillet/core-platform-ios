@@ -52,6 +52,7 @@ struct ScreenGroundGuardTests {
         "SignInSheetContainer": "a sheet",
         "OverSheetFeedHost": "a clear host over a sheet: the reader it pushes declares its own",
         "ProfileSwitcherMenuController": "a menu over the screen",
+        "ReactionPopover": "a popover: the reaction rail's bubble, on iOS's own glass (#3216)",
         "PostPreviewViewController": "a context menu's preview",
         "PassThroughRootController": "the root of a window over the app's (the toasts', the debug button's): no ground",
         // DEBUG only: benches and catalogues, in their own window or sheet.

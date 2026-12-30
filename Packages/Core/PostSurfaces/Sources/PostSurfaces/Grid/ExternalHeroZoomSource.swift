@@ -140,8 +140,10 @@ final public class ExternalHeroZoomSource: ZoomTransitionSource {
     public var zoomSourceIsOnScreen: Bool { origin.isOnScreen() }
 
     public func makeZoomFlightCard() -> any ZoomFlightCard {
+        var drawn = origin.post
+        if let count = origin.drawnCount?() { drawn.reactionCount = count }
         let card = PostGridFlightCard(
-            post: origin.post,
+            post: drawn,
             // A close lands on what the origin draws NOW (#1332): a row kept
             // the carousel page the post left it on, whichever post the
             // viewer closes from.

@@ -174,6 +174,9 @@ public struct SnapFeedHeroOrigin {
     /// brick. Read when the card is built — open and close alike. 0: the
     /// readout's white heart.
     public let viewerStake: () -> Int
+    /// The number the source draws by that heart NOW: the post's reactions, all
+    /// together (#3216). `nil`: `post`'s own like count, as of the tap.
+    public let drawnCount: (() -> Int64?)?
     /// Last chance to move before a CLOSE measures where it lands, called as
     /// the flight home is staged and before `frame` is asked for it.
     ///
@@ -238,6 +241,7 @@ public struct SnapFeedHeroOrigin {
         returnLandingIsReady: (() -> Bool)? = nil,
         restingOverlay: (() -> UIView?)? = nil,
         viewerStake: @escaping () -> Int = { 0 },
+        drawnCount: (() -> Int64?)? = nil,
         willStageDismissal: @escaping () -> Void = {},
         mediaPage: Int? = nil,
         followMediaPage: ((PostID, Int) -> Void)? = nil,
@@ -267,6 +271,7 @@ public struct SnapFeedHeroOrigin {
         self.returnLandingIsReady = returnLandingIsReady
         self.restingOverlay = restingOverlay
         self.viewerStake = viewerStake
+        self.drawnCount = drawnCount
         self.willStageDismissal = willStageDismissal
         self.mediaPage = mediaPage
         self.followMediaPage = followMediaPage

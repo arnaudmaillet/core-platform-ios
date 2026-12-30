@@ -8,10 +8,8 @@ import Foundation
 extension SnapReactionRail {
     /// What follows the hold: `react`, `like` (❤️, the page's like),
     /// `close` (the default), `stay` on the rail, `scroll` (#3086: the row to
-    /// its end, then back, then the close); a drag toward the library
-    /// (#3215), in points per finger: `drag` (all the way, then back),
-    /// `dragturn` (turned round halfway); `home` (away from it, off the rail),
-    /// `homehalf` (short of halfway, and back); `expand` (the arrow's tap,
+    /// its end, then back, then the close); a swipe toward the library
+    /// (#3215), then back: `drag`; `home` (away from it, off the rail); `expand` (the arrow's tap,
     /// then its tap again), `library` (stays grown), `librarylow` (its grid
     /// scrolled, then folded by the arrow), `panelreact`, `panellike` (a pick
     /// in it).
@@ -20,18 +18,13 @@ extension SnapReactionRail {
         let like = overlay.rail.likeIndex
         // The first emote that is not ❤️, and ❤️.
         let emote = like == 0 ? 1 : 0
-        let way = max(120, (overlay.debugPlacement?.panel.height ?? 0) - (overlay.debugPlacement?.rail.height ?? 0))
         switch step {
         case "drag":
-            after(1.0) { overlay.debugScriptDrag(way, over: 0.8) }
-            after(3.2) { overlay.debugScriptDrag(-way, over: 0.8) }
+            after(1.0) { overlay.debugSwipe(140) }
+            after(3.2) { overlay.debugSwipe(-300) }
             after(5.4) { overlay.debugTapOutside() }
-        case "dragturn":
-            after(1.0) { overlay.debugScriptDrag(way * 0.1, through: way * 0.55, over: 0.8) }
-            after(4.0) { overlay.debugTapOutside() }
-        case "home", "homehalf":
-            after(1.2) { overlay.debugScriptDrag(step == "home" ? -220 : -60, over: 0.45) }
-            if step == "homehalf" { after(2.6) { overlay.debugTapOutside() } }
+        case "home":
+            after(1.2) { overlay.debugSwipe(-60) }
         case "library":
             after(0.8) { overlay.expand() }
         case "expand":

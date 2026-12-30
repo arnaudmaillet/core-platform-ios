@@ -105,7 +105,24 @@ extension EmotePickerView {
         (cell as? ReactionPanelCell)?.configure(
             leading[indexPath.item], rail: embedding.rail, engine: engine, font: ReactionRailView.countFont()
         )
+        if let cell = cell as? ReactionPanelCell, let repeatActions {
+            let emote = leading[indexPath.item].emote
+            cell.repeatActions = { repeatActions(emote) }
+        }
         return cell
+    }
+
+    /// The emote at `point` (the panel's space) and its art; nil off the tiles
+    /// and under the section bar.
+    func emote(at point: CGPoint) -> (emote: Emote, tile: UIView)? {
+        guard bounds.contains(point), !(showsBar && sectionBarGlass.frame.contains(point)) else { return nil }
+        for cell in collectionView.visibleCells where cell.convert(cell.bounds, to: self).contains(point) {
+            guard let path = collectionView.indexPath(for: cell), let tile = tile(at: path),
+                  sections.indices.contains(path.section),
+                  sections[path.section].emotes.indices.contains(path.item) else { continue }
+            return (sections[path.section].emotes[path.item], tile)
+        }
+        return nil
     }
 
     /// The grid as the rail cuts it: `rail.slotCount` columns of
@@ -158,13 +175,36 @@ extension EmotePickerView {
 
     /// The first section's ❤️ as the page's like stands (#3077): the post's
     /// like count, and whether the viewer likes it.
-    func setLike(count: Int?, isMine: Bool) {
+    func setLike(count: Int?, times: Int) {
         guard let index = leading.firstIndex(where: \.isLike) else { return }
-        let item = leading[index].liked(count: count, isMine: isMine)
+        let item = leading[index].liked(count: count, times: times)
         guard item != leading[index] else { return }
         leading[index] = item
         let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? ReactionPanelCell
         cell?.apply(item, animated: window != nil)
+    }
+
+    /// The viewer's reactions as they stand (#3216), wherever the panel shows
+    /// an emote they gave: the first section's count, tint and badge, and the
+    /// tint and badge of every other tile on screen.
+    func show(_ reactions: ViewerReactions, animated: Bool) {
+        given = reactions
+        for (index, item) in leading.enumerated() {
+            let next = item.given(reactions.times(item.emote.id))
+            guard next != item else { continue }
+            leading[index] = next
+            let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? ReactionPanelCell
+            cell?.apply(next, animated: animated)
+        }
+        for case let cell as EmoteTileCell in collectionView.visibleCells {
+            cell.showGiven(reactions, animated: animated)
+        }
+    }
+
+    /// The emote's art at `indexPath`, while it is on screen.
+    func tile(at indexPath: IndexPath) -> UIView? {
+        let cell = collectionView.cellForItem(at: indexPath)
+        return (cell as? ReactionPanelCell)?.slot.tile ?? (cell as? EmoteTileCell)?.tile
     }
 
     /// The tap's reaction on the tile at `indexPath`, as on the rail: its
@@ -270,8 +310,8 @@ extension EmotePickerView {
         showsBar = shows
         let glass = sectionBarGlass
         glass.isUserInteractionEnabled = shows
-        let effect = UIGlassEffect(style: .regular)
-        effect.isInteractive = true
+        // Frosted: the library is glass (#3216).
+        let effect = UIBlurEffect(style: .systemThinMaterial)
         let change = {
             glass.effect = shows ? effect : nil
             glass.contentView.alpha = shows ? 1 : 0

@@ -11,7 +11,7 @@ import UIKit
 /// first row (#3086: the same scrolling row, scrolled as far), in one
 /// movement; its bar and the arrow in its corner; a tap in it reacts once and
 /// closes; a tap outside closes; the arrow and a pull past the grid's end fold
-/// it back into the rail; Reduce Motion cross-fades.
+/// it back into the rail; Reduce Motion fades one into the other.
 @MainActor
 @Suite(.serialized, .sharesMainThread)
 struct ReactionPanelTests {
@@ -31,7 +31,8 @@ struct ReactionPanelTests {
         rail.debugScrollRow(to: 4 * rail.layout.pitch)
         let before = stage.railEmotes
         let shown = before.indices.filter {
-            before[$0].minX >= rail.frame.minX && before[$0].maxX <= rail.frame.minX + rail.rowViewport.maxX
+            before[$0].minX >= stage.railFrame.minX
+                && before[$0].maxX <= stage.railFrame.minX + rail.rowViewport.maxX
         }
         overlay.debugDrag(by: 0.01 * page.opening)
         #expect(overlay.isExpanded && !rail.debugDrawsRow, "the rail still draws under the card")
@@ -66,11 +67,12 @@ struct ReactionPanelTests {
         stage.overlay.expand()
         stage.overlay.debugSettle()
         let card = try #require(stage.overlay.debugPanelCurrentFrame)
-        #expect(card == stage.overlay.debugPanelFrame)
+        let grown = try #require(stage.overlay.debugPanelFrame)
+        #expect(abs(card.minY - grown.minY) < 0.01 && abs(card.maxY - grown.maxY) < 0.01)
         let glass = try #require(stage.overlay.debugPanel?.sectionBarGlass)
         let bar = glass.convert(glass.bounds, to: stage.window)
-        let arrow = stage.overlay.debugArrow.frame
-        #expect(arrow.size == CGSize(width: 44, height: 44) && abs(bar.height - 44) < 0.01)
+        let arrow = stage.arrowFrame
+        #expect(abs(arrow.width - 44) < 0.01 && abs(arrow.height - 44) < 0.01 && abs(bar.height - 44) < 0.01)
         let gaps = [
             bar.minX - card.minX, arrow.minX - bar.maxX, card.maxX - arrow.maxX, card.maxY - arrow.maxY,
             card.maxY - bar.maxY
@@ -79,7 +81,7 @@ struct ReactionPanelTests {
         #expect(ReactionPanelGrowth.cornerRadius == CGFloat(30))
     }
 
-    /// The bar comes last, wears no glass before, and goes on the way back.
+    /// The bar comes last, wears no ground before, and goes on the way back.
     @Test func theBarComesLast() throws {
         let stage = Stage()
         defer { stage.close() }
@@ -91,7 +93,7 @@ struct ReactionPanelTests {
         #expect(!picker.showsBar && picker.sectionBarGlass.effect == nil)
         #expect(!picker.sectionBarGlass.isUserInteractionEnabled, "a bar not shown takes the touch")
         overlay.debugDrag(by: -travel * 0.9)
-        #expect(picker.showsBar && picker.sectionBarGlass.effect is UIGlassEffect)
+        #expect(picker.showsBar && picker.sectionBarGlass.effect is UIBlurEffect)
         // It rides the card's foot meanwhile.
         let card = try #require(overlay.debugPanelCurrentFrame)
         let bar = picker.sectionBarGlass.convert(picker.sectionBarGlass.bounds, to: stage.window)
@@ -218,7 +220,8 @@ struct ReactionPanelTests {
         stage.overlay.expand()
         stage.overlay.debugSettle()
         let card = stage.overlay.debugPanelFrame ?? .zero
-        #expect(stage.hit(card.midX, card.minY - 20) === stage.overlay.debugHost)
+        #expect(stage.overlay.debugIsOutside(CGPoint(x: card.midX, y: card.minY - 20)))
+        #expect(!stage.overlay.debugIsOutside(CGPoint(x: card.midX, y: card.midY)))
         #expect(stage.hit(card.midX, card.midY)?.isDescendant(of: stage.overlay.debugPanel ?? UIView()) == true)
         #expect(stage.hit(card.maxX - 30, card.maxY - 30) === stage.overlay.arrow.button)
         stage.overlay.debugTapOutside()
@@ -313,33 +316,29 @@ struct ReactionPanelTests {
         overlay.debugTapArrow()
         overlay.debugSettle()
         #expect(!overlay.isExpanded && overlay.isPresented && !overlay.rail.accessibilityElementsHidden)
-        #expect(arrow.accessibilityLabel == "All emotes" && overlay.debugHost.accessibilityViewIsModal)
+        #expect(arrow.accessibilityLabel == "All emotes")
         overlay.expand()
         overlay.debugSettle()
         #expect(overlay.debugEscape() && !overlay.isPresented, "the escape did not close")
     }
 
-    /// Reduce Motion: nothing travels. The rail cross-fades into the library
-    /// where it ends, and the arrow is at one place or the other, never
-    /// between, out of sight as it changes.
-    @Test func reduceMotionCrossFadesInPlace() throws {
+    /// Reduce Motion: the arrow has the library there at once, and the rail back,
+    /// one fading into the other; under a finger the edge still follows it.
+    @Test func reduceMotionGrowsAndFoldsAtOnce() throws {
         let stage = Stage(reducesMotion: true)
         defer { stage.close() }
         stage.open()
         let overlay = stage.overlay
-        let growth = try #require(overlay.growth)
-        let rest = overlay.debugArrow.frame
-        for share: CGFloat in [0.2, 0.49, 0.51, 0.8] {
-            overlay.debugDrag(by: -growth.travel * share)
-            #expect(overlay.debugPanelCurrentFrame == overlay.debugPanelFrame, "the card grew")
-            #expect(abs(overlay.rail.alpha - (1 - share)) < 0.001 && overlay.rail.debugDrawsRow)
-            #expect(overlay.debugArrow.frame == (share < 0.5 ? rest : growth.arrow(1)), "\(share): the arrow travelled")
-            #expect(overlay.debugArrowApex == (share < 0.5 ? 1 : -1))
-            if abs(share - 0.5) < 0.02 { #expect(overlay.debugArrow.alpha < 0.05, "it jumped in sight") }
-        }
+        overlay.debugHoldClock { 100 }
+        overlay.debugTapArrow()
+        #expect(overlay.isExpanded && overlay.grown == 1 && overlay.panelShare.target == nil, "it travels")
+        overlay.debugTapArrow()
+        #expect(!overlay.isExpanded && overlay.grown == 0 && overlay.rail.debugDrawsRow)
+        let travel = try #require(overlay.growth?.travel)
+        overlay.debugDrag(by: -travel * 0.4)
+        #expect(abs(overlay.grown - 0.4) < 0.001)
         overlay.debugEndDrag()
-        overlay.debugSettle()
-        #expect(overlay.rail.alpha == 0 && overlay.debugArrow.alpha == 1)
+        #expect(overlay.grown == 1 && overlay.isExpanded)
     }
 
     /// The rail's opening asks for the panel's first screen of art at once
@@ -375,7 +374,7 @@ struct ReactionPanelTests {
         #expect(stage.overlay.debugArrow.isHidden)
         #expect(!stage.overlay.canDrag(down: false) && stage.overlay.canDrag(down: true))
         stage.overlay.debugDrag(by: -200)
-        #expect(!stage.overlay.isExpanded && !stage.overlay.debugIsDragging)
+        #expect(!stage.overlay.isExpanded && stage.overlay.drag == nil)
     }
 
     // MARK: - ❤️, the page's like (#3077)
@@ -416,7 +415,7 @@ struct ReactionPanelTests {
         #expect(await settle { dismissed == 1 }, "the like did not close the panel")
     }
 
-    /// In Dark Mode the platter stands out of what the pressed ♥ stands on:
+    /// In Dark Mode the hint's ground stands out of what the pressed ♥ stands on:
     /// a page, or a sheet, whose own ground is the page's platter's grey.
     @Test(arguments: [ScreenGround.content, .media, nil]) func thePlatterStandsOutOfItsGround(_ ground: ScreenGround?) {
         let stage = Stage()

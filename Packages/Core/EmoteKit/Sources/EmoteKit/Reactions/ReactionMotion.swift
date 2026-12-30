@@ -22,6 +22,7 @@ final class ReactionMotion {
     private(set) var value: CGFloat
     private var curve: ReactionSpringCurve?
     private var start: CFTimeInterval = 0
+    private var waits = false
     private var link: CADisplayLink?
     private var completion: (() -> Void)?
 
@@ -36,28 +37,42 @@ final class ReactionMotion {
     /// Its speed now (0 at rest), in shares a second.
     var velocity: CGFloat { curve?.velocity(at: clock() - start) ?? 0 }
 
-    /// Springs from where it stands to `target`, 99 % there in `duration`
-    /// (`ReactionPace.response(for:)`), at `velocity` (its own speed when
+    /// Springs from where it stands to `target`, at rest in `duration`
+    /// (`ReactionPace.response(for:)`), with `bounce`, at `velocity` (its own speed when
     /// nil); `completion` once there.
     ///
-    /// ⚠️ NEVER PAST ITS TARGET: a speed toward it larger than the spring
+    /// ⚠️ NEVER PAST ITS TARGET BUT BY ITS `bounce`: a speed toward it larger than the spring
     /// can stop in the distance left (a fast finger let go near the end)
     /// would carry it past, and a share past 1 or 0 throws every part out;
     /// it is capped there. A speed away from it — a close catching a lift —
     /// is kept: the turn carries it on.
     func run(
-        to target: CGFloat, duration: TimeInterval, velocity: CGFloat? = nil, completion: (() -> Void)? = nil
+        to target: CGFloat, duration: TimeInterval, bounce: CGFloat = 0, velocity: CGFloat? = nil,
+        completion: (() -> Void)? = nil
     ) {
         let now = clock()
         let current = curve?.value(at: now - start) ?? value
-        let response = ReactionPace.response(for: duration)
+        let response = ReactionPace.response(for: duration, bounce: bounce)
         let speed = Self.capped(
             velocity ?? curve?.velocity(at: now - start) ?? 0, from: current, to: target, response: response
         )
+        start(
+            ReactionSpringCurve(from: current, to: target, velocity: speed, response: response, bounce: bounce),
+            from: current, at: now, completion: completion
+        )
+    }
+
+    /// ⚠️ ITS TIME COUNTS FROM ITS FIRST FRAME (`waits`): an opening builds the
+    /// rail on the main thread first, and a clock started before that would throw
+    /// the first frames, the ones that show where it comes from.
+    private func start(
+        _ curve: ReactionSpringCurve, from current: CGFloat, at now: CFTimeInterval, completion: (() -> Void)?
+    ) {
         invalidate()
         value = current
-        curve = ReactionSpringCurve(from: current, to: target, velocity: speed, response: response)
+        self.curve = curve
         start = now
+        waits = true
         self.completion = completion
         let link = CADisplayLink(target: Tick(self), selector: #selector(Tick.fire))
         link.add(to: .main, forMode: .common)
@@ -90,7 +105,13 @@ final class ReactionMotion {
     /// settled.
     func tick() {
         guard let curve else { return }
-        let elapsed = clock() - start
+        let now = clock()
+        if waits {
+            waits = false
+            // One frame in: it moves at once.
+            start = max(start, now - 1 / 60)
+        }
+        let elapsed = now - start
         guard !curve.isSettled(at: elapsed) else {
             let done = completion
             invalidate()

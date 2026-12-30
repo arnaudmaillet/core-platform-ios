@@ -37,6 +37,9 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
         /// The app's one wallet, the same the map's toolbar shows, and the
         /// same sheet its badge opens.
         public var wallet: any WalletStaking
+        /// What the viewer has given each post (#3216), the app's one copy. Nil
+        /// while a like costs a point: a post takes no reactions then.
+        public var reactions: PostReactions?
         public var makeWalletSheet: @MainActor () -> UIViewController
         /// Whether the viewer is shown a balance at all (a guest is not).
         public var showsBalance: @MainActor () -> Bool
@@ -62,6 +65,7 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
             imagePipeline: ImagePipeline,
             videoPlayback: VideoPlaybackController,
             wallet: any WalletStaking,
+            reactions: PostReactions?,
             makeWalletSheet: @escaping @MainActor () -> UIViewController,
             showsBalance: @escaping @MainActor () -> Bool,
             entities: any EntityReading & EntityWriting,
@@ -78,6 +82,7 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
             self.imagePipeline = imagePipeline
             self.videoPlayback = videoPlayback
             self.wallet = wallet
+            self.reactions = reactions
             self.makeWalletSheet = makeWalletSheet
             self.showsBalance = showsBalance
             self.entities = entities
@@ -96,6 +101,7 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
     private let imagePipeline: ImagePipeline
     private let videoPlayback: VideoPlaybackController
     private let wallet: any WalletStaking
+    private let reactions: PostReactions?
     private let makeWalletSheet: @MainActor () -> UIViewController
     private let showsBalance: @MainActor () -> Bool
     private let entities: any EntityReading & EntityWriting
@@ -119,6 +125,7 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
         imagePipeline = dependencies.imagePipeline
         videoPlayback = dependencies.videoPlayback
         wallet = dependencies.wallet
+        reactions = dependencies.reactions
         makeWalletSheet = dependencies.makeWalletSheet
         showsBalance = dependencies.showsBalance
         entities = dependencies.entities
@@ -142,7 +149,7 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
             // The same balance the map's toolbar shows, and the same sheet it
             // opens — one wallet instance app-wide, because `WalletStore`'s
             // change post is scoped to the instance.
-            wallet: wallet,
+            wallet: wallet, reactions: reactions,
             makeWalletSheet: makeWalletSheet,
             showsBalance: showsBalance(),
             entities: entities,
@@ -181,7 +188,7 @@ public final class PlaceFeatureBuilder: PlaceFeatureBuilding {
         gallery.authorMarks = authorMarks
         // The titles' pushes — For You's own pushed screens, with the header
         // they wear there (`PushedScreenHeader`).
-        let staking = PostCardStaking(wallet: wallet, entities: entities, saves: bookmarks)
+        let staking = PostCardStaking(wallet: wallet, reactions: reactions, entities: entities, saves: bookmarks)
         let openHero: (UIViewController, SnapFeedHeroOrigin, [PostID]) -> Void = { [feed] presenter, origin, ids in
             feed.presentSnapFeedHero(postIDs: ids, from: presenter, origin: origin)
         }

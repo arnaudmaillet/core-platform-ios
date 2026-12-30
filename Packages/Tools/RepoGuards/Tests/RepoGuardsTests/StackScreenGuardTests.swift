@@ -70,6 +70,7 @@ struct StackScreenGuardTests {
         "AppButtonCatalogViewController": "a DEBUG sheet",
         "IconLabViewController": "a DEBUG sheet, the dashboard's Icon lab (#2877)",
         "SnapCommentsSheetViewController": "a sheet",
+        "ReactionPopover": "a popover: the reaction rail's bubble (#3216)",
         "ConversationEditViewController": "a sheet: a group's or a channel's editing sheet (#2237)",
         "PassThroughRootController": "the root of a window over the app's: the toasts', the debug button's",
         // Neither.

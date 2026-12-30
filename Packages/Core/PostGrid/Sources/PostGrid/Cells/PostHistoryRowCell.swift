@@ -345,7 +345,7 @@ public final class PostHistoryRowCell: UICollectionViewListCell {
     private var squareSide: NSLayoutConstraint?
     private var titleHeight: NSLayoutConstraint?
     private var avatarSide: NSLayoutConstraint?
-    private var post: GalleryPost?
+    private(set) var post: GalleryPost?
     var viewedAt: Date? { didSet { MinuteClock.shared.follow(self) } } // alive: `timeDidTick`
     /// The width the trailing values were last decided for.
     var wrapWidth: CGFloat = -1

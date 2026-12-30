@@ -103,6 +103,7 @@ extension AppContainer {
             // own accessor below — the container outlives every screen.
             makeProfileSwitcher: { [unowned self] in self.profileFeature.makeProfileSwitcher() },
             wallet: likes,
+            reactions: postReactions,
             // The SAME sheet the map's badge presents — one claim surface,
             // reachable from wherever the balance is showing.
             makeWalletSheet: walletSheetMaker,

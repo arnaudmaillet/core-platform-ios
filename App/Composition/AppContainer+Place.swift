@@ -27,6 +27,7 @@ extension AppContainer {
             // The same balance the map's toolbar shows under the page, and the
             // same sheet: one wallet instance app-wide.
             wallet: likes,
+            reactions: postReactions,
             makeWalletSheet: { [unowned self] in self.makeWalletSheet() },
             showsBalance: showsBalance,
             entities: entityStore,

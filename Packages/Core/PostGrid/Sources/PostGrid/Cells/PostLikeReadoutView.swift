@@ -15,8 +15,10 @@ public protocol PostCardLikeReadout: UIView, StakeTotalShowing {
     /// The post's like count as the app knows it now — a realtime tick, the
     /// feed's fresher read, the viewer's own stake (`WalletStakeLikes`).
     /// Replaces a number the card draws; never makes one appear on a card
-    /// without one, nor on a post whose author hides it.
-    func showLikeCount(_ count: Int64)
+    /// without one, nor on a post whose author hides it. `besideLikes`: the
+    /// post's other reactions, drawn with them as one number (#3216,
+    /// `PostReactions.besideLikes`).
+    func showLikeCount(_ count: Int64, besideLikes: Int64)
     /// The count the card's post carried when it was configured — what a
     /// grid tells the store about a post no feed has loaded. Nil when the
     /// card draws none.
@@ -52,6 +54,7 @@ public final class PostLikeReadoutView: UIView, PostCardLikeReadout {
     let metric: PostMetricLabel
     private var count: Int64?
     private(set) var viewerStake = 0
+    private var besideLikes: Int64 = 0
 
     /// - Parameter font: the count's type — the author line's on a Following
     ///   card, so the heart reads as part of the line it closes.
@@ -94,8 +97,9 @@ public final class PostLikeReadoutView: UIView, PostCardLikeReadout {
         apply()
     }
 
-    public func showLikeCount(_ count: Int64) {
-        guard self.count != nil, self.count != count else { return }
+    public func showLikeCount(_ count: Int64, besideLikes: Int64) {
+        guard self.count != nil, self.count != count || self.besideLikes != besideLikes else { return }
+        self.besideLikes = besideLikes
         setCount(count)
     }
 
@@ -108,7 +112,7 @@ public final class PostLikeReadoutView: UIView, PostCardLikeReadout {
     }
 
     private func apply() {
-        metric.set(count)
+        metric.set(count.map { $0 + besideLikes })
         isHidden = count == nil
         let staked = viewerStake > 0
         metric.setGlyph(

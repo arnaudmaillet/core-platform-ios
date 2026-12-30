@@ -1,20 +1,25 @@
+import DesignSystem
 import UIKit
 
-/// The overlay's view, over the window: a tap outside the rail and the
-/// library closes; a vertical drag opens the library or goes back, the way
+/// What the bubble holds (`ReactionPopover`): the rail, the library, the arrow. A
+/// vertical swipe opens the library or goes back, the way
 /// `RailPlacement.Direction` says — on the library too, once its grid is at
-/// the end it goes back from (`cardPan`); VoiceOver stays inside it and its
-/// escape closes.
+/// the end it goes back from (`cardPan`); a long press on an emote repeats it
+/// (`hold`, #3216). A tap outside is `ReactionOutsideTap`'s, and closes.
 @MainActor
 final class ReactionRailOverlayView: UIView, UIGestureRecognizerDelegate {
-    var onTapOutside: (() -> Void)?
+    /// Laid out: the bubble has a new size.
+    var onLayout: (() -> Void)?
     var onEscape: (() -> Void)?
     var onPan: ((UIPanGestureRecognizer) -> Void)?
     /// The press's own recogniser moved (`ReactionRailOverlay.follow`).
     var onFinger: ((UIGestureRecognizer) -> Void)?
     /// Whether a drag may start now, down or up; `onCard`, over the grid.
     var canDrag: ((_ down: Bool, _ onCard: Bool) -> Bool)?
-    private let tap = UITapGestureRecognizer()
+    /// Whether a long press at a point is an emote's, and its way (#3216).
+    var canHold: ((CGPoint) -> Bool)?
+    var onHold: ((UIGestureRecognizer.State, CGPoint) -> Void)?
+    let hold = UILongPressGestureRecognizer()
     let pan = UIPanGestureRecognizer()
     /// The drag on the library itself, its grid at its end.
     let cardPan = UIPanGestureRecognizer()
@@ -22,28 +27,30 @@ final class ReactionRailOverlayView: UIView, UIGestureRecognizerDelegate {
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "reaction-rail.overlay"
-        accessibilityViewIsModal = true
-        tap.addTarget(self, action: #selector(tapped))
-        tap.delegate = self
-        addGestureRecognizer(tap)
         for recogniser in [pan, cardPan] {
             recogniser.addTarget(self, action: #selector(panned(_:)))
             recogniser.delegate = self
             recogniser.maximumNumberOfTouches = 1
         }
         addGestureRecognizer(pan)
+        hold.minimumPressDuration = AppControl.Metrics.holdDuration
+        hold.addTarget(self, action: #selector(held(_:)))
+        hold.delegate = self
+        addGestureRecognizer(hold)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    @objc private func tapped() { onTapOutside?() }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
+    }
+
     @objc private func panned(_ pan: UIPanGestureRecognizer) { onPan?(pan) }
+    @objc private func held(_ hold: UILongPressGestureRecognizer) { onHold?(hold.state, hold.location(in: self)) }
     @objc func fingerChanged(_ finger: UIGestureRecognizer) { onFinger?(finger) }
 
-    /// What takes its own taps: the rail and the arrow (a drag may start on
-    /// them).
-    var controls: [UIView] = []
     /// The library, whose touches are its own but for `cardPan`.
     weak var card: UIView? {
         didSet {
@@ -54,9 +61,8 @@ final class ReactionRailOverlayView: UIView, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard gestureRecognizer !== cardPan, let view = touch.view else { return true }
+        guard gestureRecognizer !== cardPan, gestureRecognizer !== hold, let view = touch.view else { return true }
         if let card, view.isDescendant(of: card) { return false }
-        if gestureRecognizer === tap { return !controls.contains { view.isDescendant(of: $0) } }
         return true
     }
 
@@ -66,11 +72,12 @@ final class ReactionRailOverlayView: UIView, UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        gestureRecognizer === cardPan
+        gestureRecognizer === cardPan && otherGestureRecognizer !== hold
     }
 
     /// A drag more vertical than sideways, the way it may go.
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === hold { return canHold?(hold.location(in: self)) == true }
         guard let recogniser = gestureRecognizer as? UIPanGestureRecognizer,
               recogniser === pan || recogniser === cardPan
         else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
