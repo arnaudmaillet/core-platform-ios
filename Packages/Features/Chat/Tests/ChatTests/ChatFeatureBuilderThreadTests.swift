@@ -1,7 +1,10 @@
 import CoreModels
+import CoreNavigation
 import CoreStorage
+import DesignSystem
 import Foundation
 import Testing
+import Transitions
 import UIKit
 @testable import Chat
 
@@ -36,5 +39,29 @@ struct ChatFeatureBuilderThreadTests {
         )
         let screen = try #require(built as? ConversationThreadViewController)
         #expect(screen.prefill == "https://example.test/p/1")
+    }
+
+    /// The map flies a channel's thread out of its marker (#3229) — and only
+    /// that one: every other thread, a channel's own from a card included,
+    /// stays a pushed screen that UIKit's back leaves. The tab bar, the
+    /// playback and the stack's swipe all read it off the type.
+    @Test func onlyTheMapsChannelIsAFlightsDestination() throws {
+        let builder = ChatFeatureBuilder(dependencies: .testing(repository: Stub()))
+        let opening = ChannelOpening(channel: ChannelEmbed(conversationID: ConversationID("ch-1"), name: "Film"))
+        let flown = try #require(
+            builder.makeFlownChannelViewController(opening: opening) as? ConversationThreadViewController
+        )
+        #expect((flown as Any) is any ZoomTransitionDestination)
+        #expect(flown.leaving == .ownGesture)
+        #expect(!flown.hidesBottomBarWhenPushed && (flown as? any FlightDestination)?.concealsAppTabBar == true)
+
+        for pushed in [
+            builder.makeChannelViewController(opening: opening),
+            builder.makeConversationViewController(for: ConversationID("ch-1")),
+        ] {
+            let thread = try #require(pushed as? ConversationThreadViewController)
+            #expect(!((thread as Any) is any FlightDestination))
+            #expect(thread.leaving == .nativeBack && thread.hidesBottomBarWhenPushed)
+        }
     }
 }

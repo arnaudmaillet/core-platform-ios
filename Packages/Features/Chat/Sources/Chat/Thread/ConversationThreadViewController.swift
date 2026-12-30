@@ -26,7 +26,7 @@ import VoiceKitUI
 ///
 /// Chat drives it through `ConversationThreadDriving`; nothing here knows what
 /// a `ChatMessage` is.
-final class ConversationThreadViewController: UIViewController {
+class ConversationThreadViewController: UIViewController {
     enum Section: Hashable {
         /// Loading, failed or empty — no day to pin.
         case main
@@ -329,7 +329,7 @@ final class ConversationThreadViewController: UIViewController {
     private(set) var pendingFlashID: String?
     private var lastPreviewSize: CGSize = .zero
 
-    init(
+    required init(
         driver: any ConversationThreadDriving,
         mode: ConversationThreadMode,
         prefill: String,
@@ -1111,7 +1111,7 @@ final class ConversationThreadViewController: UIViewController {
                 driver.refresh()
             }
         )
-        if composeBar.superview === view { view.insertSubview(statusView, belowSubview: composeBar) }
+        if composeBar.isDescendant(of: view) { view.insertSubview(statusView, belowSubview: composeBar) }
         statusView.isHidden = false
     }
 
@@ -1154,7 +1154,7 @@ final class ConversationThreadViewController: UIViewController {
             )
             // Beneath the composer, which stays live on a failure: its taps
             // are never the empty state's.
-            if composeBar.superview === view { view.insertSubview(statusView, belowSubview: composeBar) }
+            if composeBar.isDescendant(of: view) { view.insertSubview(statusView, belowSubview: composeBar) }
             statusView.isHidden = hasRenderedContent
         case .content(let messages):
             statusView.isHidden = true

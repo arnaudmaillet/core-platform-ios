@@ -57,5 +57,6 @@ extension ConversationThreadViewController: SwipeStageHosting {
 // MARK: - How it is left (#1144)
 
 extension ConversationThreadViewController: StackScreen {
-    var leaving: ScreenLeaving { .nativeBack }
+    /// Natively, but for the one the hero flew in (#3229).
+    var leaving: ScreenLeaving { self is any FlightDestination ? .ownGesture : .nativeBack }
 }

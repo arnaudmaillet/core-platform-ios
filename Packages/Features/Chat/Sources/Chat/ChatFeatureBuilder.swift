@@ -629,9 +629,20 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         makeConversationViewController(target: .existing(opening.channel.conversationID), channelOpening: opening)
     }
 
+    /// The same thread for the map's hero (#3229): a flight's destination.
+    public func makeFlownChannelViewController(opening: ChannelOpening) -> UIViewController {
+        let thread = makeConversationViewController(
+            target: .existing(opening.channel.conversationID), channelOpening: opening,
+            screen: ChannelFlownThreadViewController.self
+        )
+        thread.hidesBottomBarWhenPushed = false
+        return thread
+    }
+
     func makeConversationViewController(
         target: ConversationTarget, prefill: String = "", openingMessageID: String? = nil,
-        channelOpening: ChannelOpening? = nil
+        channelOpening: ChannelOpening? = nil,
+        screen: ConversationThreadViewController.Type = ConversationThreadViewController.self
     ) -> UIViewController {
         let viewModel = ConversationViewModel(
             target: target,
@@ -657,7 +668,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         // a list without it.
         viewModel.onDidResolveConversation = { [catalog] _ in catalog.refresh() }
         return makeThreadScreen(
-            viewModel, mode: .full, prefill: prefill, openingMessageID: openingMessageID, channelOpening: channelOpening
+            viewModel, mode: .full, prefill: prefill, openingMessageID: openingMessageID, channelOpening: channelOpening,
+            screen: screen
         )
     }
 
@@ -672,7 +684,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         mode: ConversationThreadMode,
         prefill: String,
         openingMessageID: String? = nil,
-        channelOpening: ChannelOpening? = nil
+        channelOpening: ChannelOpening? = nil,
+        screen: ConversationThreadViewController.Type = ConversationThreadViewController.self
     ) -> UIViewController {
         let driver = ConversationThreadDriver(
             viewModel: viewModel,
@@ -688,7 +701,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         )
         driver.openingMessageID = openingMessageID
         driver.channelOpening = channelOpening
-        return ConversationThreadViewController(
+        return screen.init(
             driver: driver,
             mode: mode,
             prefill: prefill,
