@@ -60,6 +60,8 @@ let package = Package(
                 "CoreContracts",
                 "CoreModels",
                 "CoreNavigation",
+                // A channel flown out of its marker on the map (#3229).
+                .product(name: "Transitions", package: "CoreNavigation"),
                 "CoreNetworking",
                 "CoreStorage",
                 "CacheKit",

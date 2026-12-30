@@ -118,6 +118,8 @@ final class MapsViewController: UIViewController {
     let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
     /// Opens a channel's own thread from its showcase's pin (#3053).
     let openChannel: (ChannelOpening) -> Void
+    /// The same thread, to fly out of the pin (#3229); nil without channels.
+    let makeChannel: ((ChannelOpening) -> UIViewController)?
     /// Opens a favourite place's page (the row's long press, the sheet's):
     /// the app's `.place` route, injected like `openProfile`.
     /// With a date, the page lists the posts published from then on: the
@@ -366,6 +368,7 @@ final class MapsViewController: UIViewController {
         openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
         openChannel: @escaping (ChannelOpening) -> Void = { _ in },
+        makeChannel: ((ChannelOpening) -> UIViewController)? = nil,
         openPlace: @escaping (PlaceLink, _ since: Date?) -> Void = { _, _ in },
         authorPosts: any MapAuthorPostLocating = MapAuthorPostsUnavailable(),
         countryAccess: (any CountryAccess)? = nil,
@@ -403,6 +406,7 @@ final class MapsViewController: UIViewController {
         self.openProfile = openProfile
         self.openConversation = openConversation
         self.openChannel = openChannel
+        self.makeChannel = makeChannel
         self.openPlace = openPlace
         self.authorPosts = authorPosts
         self.canvas = canvas

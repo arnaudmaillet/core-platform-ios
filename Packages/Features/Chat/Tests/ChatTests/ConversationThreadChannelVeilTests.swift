@@ -4,6 +4,7 @@ import DesignSystem
 import MediaCore
 import MediaCoreFixtures
 import Testing
+import Transitions
 import UIKit
 @testable import Chat
 
@@ -92,6 +93,58 @@ struct ConversationThreadChannelVeilTests {
         #expect(Driver.group(identity: group, rowTitle: "Hike", faces: []).channelCard == nil)
         group = ConversationIdentity(kind: .group, name: "Hike", visibility: .listedOnRequest, viewerState: .none)
         #expect(Driver.group(identity: group, rowTitle: "Hike", faces: []).channelCard == nil)
+    }
+
+    // MARK: - Flown out of its marker (#3229)
+
+    /// A pull down closes it only while it is veiled: a history that can be
+    /// read scrolls under the finger.
+    @Test func aPullDownClosesOnlyAVeiledChannel() throws {
+        for (state, visibility, closes) in [
+            (.requested, .listedOnRequest, true), (.none, .listedOnRequest, true), (.banned, .listedOnRequest, true),
+            (.none, .public, false), (.subscriber, .listedOnRequest, false), (.owner, .public, false),
+        ] as [(ConversationViewerState, ConversationVisibility, Bool)] {
+            let (screen, _, window) = makeScreen(
+                card: Driver.channel(identity: identity(state, visibility)),
+                screen: ChannelFlownThreadViewController.self
+            )
+            defer { window.isHidden = true }
+            let flown = try #require(screen as? ChannelFlownThreadViewController)
+            #expect(flown.zoomVerticalDismissalPermitted(at: .zero, in: flown.view) == closes, "\(state) \(visibility)")
+        }
+    }
+
+    /// It rides the flight as one block, its veil with it, and is itself again
+    /// after: whole, under the finger, let in as any other.
+    @Test func aFlownChannelRidesAndComesBack() throws {
+        let (screen, driver, window) = makeScreen(
+            card: Driver.channel(identity: identity(.requested)), screen: ChannelFlownThreadViewController.self
+        )
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let flown = try #require(screen as? ChannelFlownThreadViewController)
+        try #require(flown.view.bounds.size == window.bounds.size)
+        let veil = try #require(flown.debugChannelVeil)
+        let resting = (veil: veil.frame, stream: flown.collectionView.frame)
+        #expect(flown.zoomWordsGround() == flown.view.backgroundColor && flown.zoomWordsGround() != nil)
+        #expect(!flown.setZoomWordsOpacity(0.5), "the thread rode before any flight")
+
+        flown.setZoomDismissState(ZoomDismissState(
+            progress: 0.5, card: CGRect(x: 60, y: 200, width: 200, height: 400), cornerRadius: 30, isSettling: false
+        ))
+        flown.setZoomContentHidden(true)
+        #expect(flown.view.alpha == 1, "the page that flies was hidden")
+        #expect(flown.setZoomWordsOpacity(0.5) && abs(flown.view.alpha - 0.5) < 0.001)
+        flown.view.layoutIfNeeded()
+        #expect(veil.frame == resting.veil && flown.collectionView.frame == resting.stream, "laid out again in flight")
+
+        flown.zoomTransitionDidEnd()
+        #expect(flown.view.alpha == 1 && flown.view.mask == nil)
+        let touched = try #require(flown.view.hitTest(CGPoint(x: 195, y: 420), with: nil))
+        #expect(touched.isDescendant(of: flown.view) && touched !== flown.view)
+        // Let in: the veil leaves the stage it stands on.
+        driver.change(to: Driver.channel(identity: identity(.subscriber)))
+        #expect(flown.group?.channelCard == nil)
     }
 
     // MARK: - The placeholders
@@ -266,10 +319,11 @@ struct ConversationThreadChannelVeilTests {
 
     private func makeScreen(
         card group: ConversationThreadGroup, size: CGSize = CGSize(width: 390, height: 844),
-        category: UIContentSizeCategory = .large
+        category: UIContentSizeCategory = .large,
+        screen type: ConversationThreadViewController.Type = ConversationThreadViewController.self
     ) -> (ConversationThreadViewController, VeilDriver, UIWindow) {
         let driver = VeilDriver(group: group)
-        let screen = ConversationThreadViewController(
+        let screen = type.init(
             driver: driver, mode: .full, prefill: "", imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
             presence: SectionPresenceStore(scope: StorageScope()),
             voicePlayed: VoicePlayedStore(scope: StorageScope())

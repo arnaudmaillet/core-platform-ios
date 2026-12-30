@@ -53,6 +53,9 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// the channel's own thread, not the post about it. Injected for the
         /// same reason as `openProfile`: Maps knows nothing of Messages.
         public var openChannel: (ChannelOpening) -> Void
+        /// That same thread, for the map to fly out of the pin (#3229). For
+        /// a member: a guest goes through `openChannel`, which asks them in.
+        public var makeChannel: (ChannelOpening) -> UIViewController
         /// Fires the app's place page for a favourite place (the row's long
         /// press, #2703). Injected for the same reason as
         /// `openProfile`. With a date, the page lists the posts published
@@ -147,6 +150,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             openProfile: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openConversation: @escaping (ProfileID, ProfileIdentityStub?) -> Void,
             openChannel: @escaping (ChannelOpening) -> Void,
+            makeChannel: @escaping (ChannelOpening) -> UIViewController,
             openPlace: @escaping (PlaceLink, _ since: Date?) -> Void,
             placeCounting: any MapPlaceCounting,
             authorPosts: any MapAuthorPostLocating,
@@ -182,6 +186,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             self.openProfile = openProfile
             self.openConversation = openConversation
             self.openChannel = openChannel
+            self.makeChannel = makeChannel
             self.openPlace = openPlace
             self.placeCounting = placeCounting
             self.authorPosts = authorPosts
@@ -215,6 +220,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     private let openProfile: (ProfileID, ProfileIdentityStub?) -> Void
     private let openConversation: (ProfileID, ProfileIdentityStub?) -> Void
     private let openChannel: (ChannelOpening) -> Void
+    private let makeChannel: (ChannelOpening) -> UIViewController
     private let openPlace: (PlaceLink, _ since: Date?) -> Void
     private let placeCounting: any MapPlaceCounting
     private let authorPosts: any MapAuthorPostLocating
@@ -288,6 +294,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         self.openProfile = dependencies.openProfile
         self.openConversation = dependencies.openConversation
         self.openChannel = dependencies.openChannel
+        self.makeChannel = dependencies.makeChannel
         self.openPlace = dependencies.openPlace
         self.placeCounting = dependencies.placeCounting
         self.authorPosts = dependencies.authorPosts
@@ -432,6 +439,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             openProfile: openProfile,
             openConversation: openConversation,
             openChannel: openChannel,
+            makeChannel: makeChannel,
             openPlace: openPlace,
             authorPosts: authorPosts,
             countryAccess: countryAccess,

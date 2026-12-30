@@ -1,5 +1,6 @@
 import CacheKit
 import Connect
+import ChatInterface
 import CoreContracts
 import CoreModels
 import CoreNavigation
@@ -132,6 +133,9 @@ extension AppContainer {
             // A showcase's pin opens the channel itself (#3053).
             openChannel: { [unowned self] opening in
                 self.router.route(to: .channel(opening))
+            },
+            makeChannel: { [unowned self] opening in
+                self.chatFeature.makeFlownChannelViewController(opening: opening)
             },
             openPlace: { [unowned self] link, since in
                 self.router.route(to: .place(link, since: since))

@@ -28,6 +28,10 @@ public protocol ChatFeatureBuilding {
     /// viewer's joining waits for an admin, the showcase's author's words on
     /// its card.
     func makeChannelViewController(opening: ChannelOpening) -> UIViewController
+    /// The same thread as a hero's destination (`ZoomTransitionDestination`,
+    /// #3229), for the map to fly out of the channel's marker. Pushed by that
+    /// flight and by nothing else: it is closed by the flight's own gestures.
+    func makeFlownChannelViewController(opening: ChannelOpening) -> UIViewController
 
     /// A DM thread with `profileID`, opened *before* it is known whether a
     /// conversation exists — the thread finds or creates one underneath itself
@@ -90,6 +94,11 @@ extension ChatFeatureBuilding {
     /// No channels: the conversation, as any other.
     public func makeChannelViewController(opening: ChannelOpening) -> UIViewController {
         makeConversationViewController(for: opening.channel.conversationID)
+    }
+
+    /// No channels: the conversation, which does not fly.
+    public func makeFlownChannelViewController(opening: ChannelOpening) -> UIViewController {
+        makeChannelViewController(opening: opening)
     }
 
     /// The ordinary case: a thread with an empty composer.
