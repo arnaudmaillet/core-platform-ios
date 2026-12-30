@@ -96,11 +96,30 @@ open class AppIconButton: AppControl {
     /// 2026-11-06).
     public var followsContentSize = true
 
-    /// How much of the symbol shows, its count left as it is: 0 while
-    /// something else stands in its place (the viewer's emote, in the like
-    /// carried under the reaction library, #3215). A mask, so it holds for whatever draws the symbol —
-    /// the image, the points heart, an animated icon — through any refresh.
-    public var glyphOpacity: CGFloat = 1 { didSet { if glyphOpacity != oldValue { maskGlyph() } } }
+    /// The count in words, for VoiceOver ("74 thousand reactions"). Nil: its
+    /// digits.
+    public var spokenCount: ((Int?) -> String?)? { didSet { refresh() } }
+
+    /// A view in the symbol's place, its count left as it is: the viewer's
+    /// reactions in a post's ♥ (#3216). The symbol is still laid out, clear, and
+    /// its own animation does not play; the view stands on its centre at its own
+    /// size, held off the count (`standInGap`).
+    public var glyphStandIn: UIView? {
+        didSet {
+            guard glyphStandIn !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let glyphStandIn {
+                stopIcon()
+                addSubview(glyphStandIn)
+            }
+            refresh()
+            setNeedsLayout()
+            standInWidth = 0
+            superview?.setNeedsLayout()
+        }
+    }
+    /// The stand-in's width as last placed.
+    private var standInWidth: CGFloat = 0
 
     // MARK: - Init
 
@@ -148,7 +167,26 @@ open class AppIconButton: AppControl {
             likesHeart.frame = imageView.convert(imageView.bounds, to: self)
             bringSubviewToFront(likesHeart)
         }
-        if glyphOpacity < 1 { maskGlyph() }
+        placeStandIn()
+    }
+
+    /// Centred on the symbol, but never nearer the count than the gap.
+    private func placeStandIn() {
+        guard let glyphStandIn, let imageView else { return }
+        let glyph = imageView.convert(imageView.bounds, to: self)
+        let width = glyphStandIn.intrinsicContentSize.width, half = width / 2
+        if width != standInWidth {
+            standInWidth = width
+            // It may pass the button: what holds the button sizes itself to it.
+            superview?.setNeedsLayout()
+        }
+        var x = glyph.midX
+        if content.count != nil, let titleLabel, !titleLabel.bounds.isEmpty {
+            let count = titleLabel.convert(titleLabel.bounds, to: self)
+            x = count.midX > glyph.midX
+                ? min(x, count.minX - Self.standInGap - half) : max(x, count.maxX + Self.standInGap + half)
+        }
+        glyphStandIn.center = CGPoint(x: x, y: glyph.midY)
     }
 
     /// The size the button takes for `content`, resolved now — not at the
@@ -314,7 +352,7 @@ open class AppIconButton: AppControl {
     override open func refreshAccessibility() {
         super.refreshAccessibility()
         isAccessibilityElement = true
-        accessibilityValue = content.count.map(String.init)
+        accessibilityValue = spokenCount?(content.count) ?? content.count.map(String.init)
         largeContentTitle = content.text ?? accessibilityLabel
         largeContentImage = UIImage.symbol(named: content.symbol)
     }
@@ -389,9 +427,9 @@ open class AppIconButton: AppControl {
         if isSelected, style == .glyph, let selectedTint {
             config.imageColorTransformer = UIConfigurationColorTransformer { _ in selectedTint }
         }
-        if showsLikesHeart {
-            // The gradient heart draws it (`likesHeart`); the button's own
-            // glyph only holds the place.
+        if showsLikesHeart || glyphStandIn != nil {
+            // The gradient heart draws it (`likesHeart`), or the view in its
+            // place; the button's own glyph only holds the place.
             config.imageColorTransformer = UIConfigurationColorTransformer { _ in .clear }
         }
         config.cornerStyle = .capsule
@@ -468,9 +506,6 @@ open class AppIconButton: AppControl {
 }
 
 private extension AppIconButton {
-    /// The button but for its symbol, and the symbol as far as it shows.
-    func maskGlyph() {
-        guard let imageView else { return }
-        showPart(imageView.convert(imageView.bounds, to: self).insetBy(dx: -2, dy: -2), opacity: glyphOpacity)
-    }
+    /// The least air between the view in the symbol's place and the count.
+    static var standInGap: CGFloat { 1 }
 }

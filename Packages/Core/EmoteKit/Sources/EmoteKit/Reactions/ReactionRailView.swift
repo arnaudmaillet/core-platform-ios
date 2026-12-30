@@ -2,13 +2,13 @@ import DesignSystem
 import UIKit
 
 /// The reaction rail (#3077, epic #3075): Telegram's capsule of emotes, with
-/// our one difference, a count under each emote. Its numbers and its timeline
-/// are `ReactionRailLayout` and `ReactionRailUnfurl`; where it stands,
-/// `RailPlacement` (#3215: on the pressed ♥'s row).
+/// our one difference, a count under each emote. Its numbers are
+/// `ReactionRailLayout`; where it stands, `RailPlacement` (#3215: over the
+/// pressed ♥'s row).
 ///
-/// - **Over the page as it is** (#3215): nothing behind it is blurred nor
-///   dimmed, so its platter is a plain fill, all but opaque — white, a dark
-///   grey in the dark, over a media page always — and its shadow lifts it.
+/// - **Over the page as it is** (#3215): what is round it is neither blurred
+///   nor dimmed; it has no ground of its own, it stands in the overlay's bubble
+///   (`ReactionPopover`, iOS's glass).
 /// - **The emotes** are the emote panel's own tiles (`EmoteTileView`,
 ///   playing as in the keyboard), so the rail grows into the panel (#3078)
 ///   with the same art in place.
@@ -26,10 +26,8 @@ import UIKit
 ///   (`setLike`), and its tap is the host's like, whose own feedback plays.
 @MainActor
 public final class ReactionRailView: UIView {
-    /// The platter's fill, the carried ♥'s and the library's too: opaque, as
-    /// they stand on a post's text, which read through at 97 % (#3215). One step
-    /// above a dark sheet's ground, which is this very grey (filmed in the
-    /// comments sheet, #3215: a rail with no platter).
+    /// The ground of the words over an emote (`ReactionHoldHint`): one step above
+    /// a dark sheet's own, which is this very grey (#3215).
     public static let platterFill = ScreenGroundRule.current.sheetSurface(UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 0.17, alpha: 1) : .white
     })
@@ -39,23 +37,19 @@ public final class ReactionRailView: UIView {
 
     /// A tap on emote `index` (`items[index]`, already counted).
     public var onSelect: ((Int) -> Void)?
+    /// What VoiceOver may do with an emote besides its tap (#3216).
+    var repeatActions: ((Emote) -> [UIAccessibilityCustomAction])?
     public private(set) var items: [ReactionRailItem] = []
     public private(set) var layout = ReactionRailLayout(
         emoteCount: 0, showsExpand: false, countLineHeight: nil, availableWidth: 0
     )
 
     private let engine: EmoteEngine
-    let shadowCapsule = CALayer()
-    private let platter = UIView()
-    let platterMask = CALayer()
     /// The emotes, clipped by the capsule.
-    private let content = UIView()
-    let contentMask = CALayer()
+    let content = UIView()
     /// The row of emotes, scrolling sideways under the capsule (#3086).
     let row = ReactionRailRow()
     private(set) var slots: [ReactionRailSlot] = []
-    /// The time the unfurl counts from. Tests stop it.
-    var clock: () -> CFTimeInterval = CACurrentMediaTime
 
     /// The count's caption: 11 pt semibold, the author line's, scaled with
     /// the app's text size up to 14 pt (a capsule's fixed chrome).
@@ -65,22 +59,17 @@ public final class ReactionRailView: UIView {
         )
     }
 
+    /// The words over an emote, once (`ReactionHoldHint`), capped alike.
+    static func hintFont() -> UIFont {
+        UIFont.scaledSystemFont(ofSize: 13, weight: .semibold, relativeTo: .footnote, maximumPointSize: 17)
+    }
+
     public init(engine: EmoteEngine) {
         self.engine = engine
         super.init(frame: .zero)
         accessibilityIdentifier = "reaction-rail"
-        shadowCapsule.shadowColor = UIColor.black.cgColor
-        shadowCapsule.shadowOpacity = Self.shadowOpacity
-        shadowCapsule.shadowRadius = Self.shadowRadius
-        shadowCapsule.shadowOffset = Self.shadowOffset
-        layer.addSublayer(shadowCapsule)
-        platter.backgroundColor = Self.platterFill
-        platter.isUserInteractionEnabled = false
-        platterMask.backgroundColor = UIColor.black.cgColor
-        platter.layer.mask = platterMask
-        addSubview(platter)
-        contentMask.backgroundColor = UIColor.black.cgColor
-        content.layer.mask = contentMask
+        content.clipsToBounds = true
+        content.layer.cornerCurve = .circular
         addSubview(content)
         content.addSubview(row)
     }
@@ -92,11 +81,15 @@ public final class ReactionRailView: UIView {
 
     /// The rail's emotes, all of them, in one row that scrolls sideways
     /// (#3086), a column kept for the arrow when `showsExpand`, the capsule
-    /// `availableWidth` wide; the row back at its start.
-    public func configure(items: [ReactionRailItem], showsExpand: Bool, availableWidth: CGFloat) {
+    /// `availableWidth` wide; the row back at its start. `keepsCountLine`: the
+    /// line under the emotes even with no count yet, for a rail that stays open
+    /// while its counts move (#3216).
+    public func configure(
+        items: [ReactionRailItem], showsExpand: Bool, availableWidth: CGFloat, keepsCountLine: Bool = false
+    ) {
         self.items = items
         let font = Self.countFont()
-        let hasCounts = self.items.contains { ($0.count ?? 0) > 0 }
+        let hasCounts = keepsCountLine || self.items.contains { ($0.count ?? 0) > 0 }
         layout = ReactionRailLayout(
             emoteCount: self.items.count, showsExpand: showsExpand,
             countLineHeight: hasCounts ? ceil(font.lineHeight) : nil, availableWidth: availableWidth
@@ -110,6 +103,7 @@ public final class ReactionRailView: UIView {
             // ⚠️ `.touchUpInside`: a plain control never sends
             // `.primaryActionTriggered` (see the type's doc).
             slot.addAction(UIAction { [weak self] _ in self?.select(index) }, for: ReactionRailSlot.tapEvent)
+            slot.repeatActions = { [weak self] in self?.repeatActions?(item.emote) ?? [] }
             row.addSubview(slot)
             return slot
         }
@@ -129,8 +123,6 @@ public final class ReactionRailView: UIView {
     private func setDrawsRow(_ draws: Bool) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        platter.isHidden = !draws
-        shadowCapsule.isHidden = !draws
         content.isHidden = !draws
         CATransaction.commit()
         accessibilityElementsHidden = !draws
@@ -180,14 +172,35 @@ public final class ReactionRailView: UIView {
         return item
     }
 
+    /// A tap's pop (`ComposerReactionRail`'s): 1 → 1.35 → 0.92 → 1 over
+    /// 0.32 s — on the rail and in the panel (#3078).
+    static func reactPop() -> CAKeyframeAnimation {
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = [1, 1.35, 0.92, 1]
+        pop.keyTimes = [0, 0.35, 0.7, 1]
+        pop.duration = 0.32
+        return pop
+    }
+
+    /// The viewer's reactions as they stand (#3216): each emote's tint, badge
+    /// and count.
+    func show(_ reactions: ViewerReactions, animated: Bool) {
+        for (index, item) in items.enumerated() where slots.indices.contains(index) {
+            let next = item.given(reactions.times(item.emote.id))
+            guard next != item else { continue }
+            items[index] = next
+            slots[index].apply(next, animated: animated)
+        }
+    }
+
     /// The slot of ❤️, the page's like, if the rail shows it.
     public var likeIndex: Int? { items.firstIndex(where: \.isLike) }
 
     /// ❤️ as the page's like stands now (#3077): the post's like count and
     /// whether the viewer likes it, the tint faded in or out.
-    public func setLike(count: Int?, isMine: Bool) {
+    public func setLike(count: Int?, times: Int) {
         guard let index = likeIndex, slots.indices.contains(index) else { return }
-        let item = items[index].liked(count: count, isMine: isMine)
+        let item = items[index].liked(count: count, times: times)
         guard item != items[index] else { return }
         items[index] = item
         slots[index].apply(item, animated: window != nil)
@@ -199,25 +212,14 @@ public final class ReactionRailView: UIView {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layoutShapes()
         layoutSlots()
         CATransaction.commit()
     }
 
-    private func layoutShapes() {
-        platter.frame = bounds
-        content.frame = bounds
-        for shape in [platterMask, contentMask] {
-            shape.frame = bounds
-            shape.cornerRadius = layout.cornerRadius
-            shape.cornerCurve = .circular
-        }
-        shadowCapsule.frame = bounds
-        shadowCapsule.shadowPath = ReactionRailShape.rounded(bounds, radius: layout.cornerRadius)
-    }
-
     /// The row under the whole capsule, the slots on it.
     private func layoutSlots() {
+        content.frame = bounds
+        content.layer.cornerRadius = min(bounds.width, bounds.height) / 2
         row.frame = bounds
         row.contentSize = CGSize(width: layout.rowContentWidth, height: bounds.height)
         for (index, slot) in slots.enumerated() {
@@ -255,7 +257,7 @@ public final class ReactionRailView: UIView {
     public func debugSlot(_ index: Int) -> UIView { slots[index] }
     public func debugEmoteFrame(_ index: Int) -> CGRect { slots[index].convert(slots[index].tile.frame, to: self) }
     /// Whether the rail still draws its row (not yet yielded to the card). Tests.
-    public var debugDrawsRow: Bool { !platter.isHidden && !content.isHidden }
+    public var debugDrawsRow: Bool { !content.isHidden }
     /// The view a finger at `point` (the rail's space) lands on. Tests.
     public func debugHit(at point: CGPoint) -> UIView? { hitTest(point, with: nil) }
     #endif

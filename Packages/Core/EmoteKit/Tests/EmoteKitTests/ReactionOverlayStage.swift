@@ -8,6 +8,9 @@ import UIKit
 /// A window with a page under the reaction rail: a caption, a row of actions
 /// with its ♥ and a text field's bar, the row low (the library opens up) or
 /// high (it opens down). Taken down by `close`.
+///
+/// ⚠️ A package's test host never completes a presentation: the rail stands in the
+/// window itself (`ReactionPlainBubble`), at the frames the popover is given.
 @MainActor
 final class ReactionOverlayStage {
     /// Where the ♥'s row stands: over the bar, or under a short text.
@@ -56,6 +59,7 @@ final class ReactionOverlayStage {
     static let room = CGRect(x: 0, y: 62, width: 440, height: 800)
 
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+    let screen = UIViewController()
     let row: UIView
     /// What the rail covers, over the row.
     let caption: UIView
@@ -63,24 +67,22 @@ final class ReactionOverlayStage {
     let text: UIView
     /// How much of the page's own ♥ and count shows.
     private(set) var glyphShown: CGFloat = 1
-    /// The page's double of them, as its last opening handed it; `likes`, its
-    /// content.
-    private(set) var twin: AppIconButton?
-    var likes = AppIconButton.Content(symbol: "heart", count: 493)
+    /// How much of the rest of the post's interface shows.
+    private(set) var surroundings: CGFloat = 1
     let heart = UIView(frame: CGRect(x: 229, y: 0, width: 44, height: 40))
     let field = UIButton(frame: CGRect(x: 16, y: 870, width: 340, height: 44))
     let overlay: ReactionRailOverlay
 
     init(_ page: Page = .low, reducesMotion: Bool = false, engine: EmoteEngine = ReactionOverlayStage.engine) {
+        ReactionRailOverlay.debugStandsInTheWindow = true
+        window.rootViewController = screen
         window.isHidden = false
+        screen.view.frame = window.bounds
         row = UIView(frame: CGRect(x: 16, y: page.rowMinY, width: 408, height: 40))
         caption = UIView(frame: CGRect(x: 16, y: page.rowMinY - 48, width: 300, height: 40))
         text = UIView(frame: CGRect(x: 16, y: page.rowMinY - 120, width: 408, height: 112))
         row.addSubview(heart)
-        window.addSubview(text)
-        window.addSubview(caption)
-        window.addSubview(row)
-        window.addSubview(field)
+        [text, caption, row, field].forEach(screen.view.addSubview)
         overlay = ReactionRailOverlay(engine: engine, recents: Self.scratchRecents())
         overlay.showsExpandButton = true
         overlay.heights = Self.scratchHeights()
@@ -91,12 +93,14 @@ final class ReactionOverlayStage {
     func open(
         _ items: [ReactionRailItem] = reactions(8), settled: Bool = true, finger: UIGestureRecognizer? = nil
     ) {
-        let twin = AppIconButton(style: .glyph, content: likes, dims: false)
-        self.twin = twin
         let source = ReactionRailOverlay.Source(
-            view: heart, finger: finger, glyph: CGRect(x: 10, y: 8, width: 24, height: 24),
-            row: row.convert(row.bounds, to: nil), room: Self.room, yielding: [caption], covered: text,
-            carrying: .init(twin: twin) { [weak self] in self?.glyphShown = $0 }
+            view: heart, finger: finger, row: row.convert(row.bounds, to: nil), room: Self.room,
+            yielding: [caption], covered: text,
+            dimming: { [weak self] in self?.surroundings = $0 },
+            heart: .init(
+                in: heart, rect: { CGRect(x: 10, y: 8, width: 24, height: 24) },
+                show: { [weak self] in self?.glyphShown = $0 }
+            )
         )
         overlay.present(items, from: source, in: window)
         if settled { overlay.debugSettle() }
@@ -104,9 +108,19 @@ final class ReactionOverlayStage {
 
     func close() {
         overlay.dismiss(animated: false)
+        overlay.debugSettle()
+        window.rootViewController = nil
         window.subviews.forEach { $0.removeFromSuperview() }
         window.isHidden = true
     }
+
+    /// `view` where it stands in the window.
+    func frame(of view: UIView) -> CGRect { view.convert(view.bounds, to: nil) }
+    var railFrame: CGRect { frame(of: overlay.rail) }
+    var arrowFrame: CGRect { frame(of: overlay.debugArrow) }
+
+    /// `point` of the window as the overlay's own recognisers read it.
+    func inBubble(_ point: CGPoint) -> CGPoint { overlay.host.convert(point, from: nil) }
 
     /// The emotes' squares on the rail, in the window's space.
     var railEmotes: [CGRect] {

@@ -30,6 +30,9 @@ public protocol PostCaptionEditShowing: AnyObject {
 /// tile, which draws a count but no heart, binds its count alone
 /// (`bindCount`).
 ///
+/// Where a post takes up to three reactions (#3216, `reactions`), that count is
+/// everyone's reactions, and the viewer's stand in the ♥'s place on the row.
+///
 /// And the SAVE glyph of every bound row: the store's saved fact is written
 /// by the app's one `PostBookmarkStore`, so a save made in the feed, on
 /// another surface's card or on the post page re-draws the row's glyph here.
@@ -49,6 +52,7 @@ public final class PostCardStaking {
     /// Where a bound row's save glyph reads its answer back.
     private let saves: PostBookmarkStore
     private var entityObservation: EntityObservation?
+    private var reactionsObservation: StoreObservation?
     /// Which post each bound card shows, for its count and save glyph — keyed
     /// by the CELL, weakly: a row is recycled onto another post, and keyed by
     /// post it would stay listed under the one it no longer draws.
@@ -62,6 +66,8 @@ public final class PostCardStaking {
         self.init(wallet: wallet, entities: nil, saves: saves)
     }
 
+    /// - Parameter reactions: the viewer's reactions (#3216), the app's one
+    ///   copy. Nil: a like is a like.
     /// - Parameter entities: where the cards' counts come from. Nil: each
     ///   card keeps the count its post was configured with.
     /// - Parameter saves: the pile whose answers a bound row's save glyph
@@ -69,15 +75,20 @@ public final class PostCardStaking {
     ///   (#2376).
     public init(
         wallet: any WalletStaking,
+        reactions: PostReactions? = nil,
         entities: (any PostEntityReading & PostEntityWriting)?,
         saves: PostBookmarkStore
     ) {
-        stakes = StakeSession(wallet: wallet)
+        stakes = StakeSession(wallet: wallet, reactions: reactions)
         self.entities = entities
         self.saves = saves
         entityObservation = entities?.observePosts { [weak self] change in
             self?.refreshCounts(change)
             self?.announceCaptionEdits(change)
+        }
+        // A stake control draws its number with its ♥ (`showReactions`).
+        reactionsObservation = reactions?.changes.observeOnMain { [weak self] post in
+            self?.refreshCounts(.some([post]), readoutsOnly: true)
         }
     }
 
@@ -129,12 +140,19 @@ public final class PostCardStaking {
     /// the store learns the card's count if it knew none, and the card
     /// draws the store's.
     private func showLiveCount(on readout: any PostCardLikeReadout, for postID: PostID) {
-        guard let entities else { return }
+        guard let entities else {
+            if let carried = readout.postLikeCount {
+                readout.showLikeCount(carried, besideLikes: stakes.besideLikes(on: postID))
+            }
+            return
+        }
         (readout as? any PostStandingShowing)?.showStanding(entities.post(postID)?.standing, of: postID)
         if let carried = readout.postLikeCount {
             entities.mergeCounts([postID: PostCounts(likes: carried)], tier: .recent, freshness: .ifUnknown)
         }
-        if let live = entities.post(postID)?.likeCount { readout.showLikeCount(live) }
+        if let live = entities.post(postID)?.likeCount {
+            readout.showLikeCount(live, besideLikes: stakes.besideLikes(on: postID))
+        }
     }
 
     // MARK: - Caption edits (#3109)
@@ -173,25 +191,35 @@ public final class PostCardStaking {
     /// The store moved: every bound card of a changed post draws its count,
     /// and every bound row its save glyph (a viewer change, `.everything`,
     /// re-reads them all).
-    private func refreshCounts(_ change: EntityChange<PostID>) {
+    private func refreshCounts(_ change: EntityChange<PostID>, readoutsOnly: Bool = false) {
         guard let entities else { return }
         for table in [cells, countCells] {
             let enumerator = table.keyEnumerator()
             while let cell = enumerator.nextObject() as? any PostCardLikeReadout {
                 guard let key = table.object(forKey: cell) as String? else { continue }
                 let postID = PostID(key)
-                guard change.contains(postID) else { continue }
-                if let live = entities.post(postID)?.likeCount { cell.showLikeCount(live) }
+                guard change.contains(postID), !readoutsOnly || !(cell is any StakeControl) else { continue }
+                if let live = entities.post(postID)?.likeCount {
+                    cell.showLikeCount(live, besideLikes: stakes.besideLikes(on: postID))
+                }
                 (cell as? any PostStandingShowing)?.showStanding(entities.post(postID)?.standing, of: postID)
                 if let row = cell as? PostGridListRowCell { row.isBookmarked = saves.isSaved(key) }
             }
         }
     }
 
-    /// `post` with its live like count — for a copy of a card (a flight's
-    /// card, a close's stand-in), which must draw the number the bound card
-    /// draws, or the count changes in the landing frame. `post` itself when
-    /// the store knows no count, or the card draws none.
+    /// `post` with the number a bound card draws, for a COPY of one (a
+    /// flight's card, a close's stand-in, a lifted preview), or the count
+    /// changes in the landing frame. To draw, never to hand on: its count is
+    /// every reaction (#3216), not the likes.
+    public func drawnCopy(of post: GalleryPost) -> GalleryPost {
+        var copy = liveCopy(of: post)
+        copy.reactionCount = stakes.displayedCount(on: post.id, likes: copy.reactionCount)
+        return copy
+    }
+
+    /// `post` with its live like count. `post` itself when the store knows no
+    /// count, or the card draws none.
     public func liveCopy(of post: GalleryPost) -> GalleryPost {
         guard let entities, post.reactionCount != nil,
               let live = entities.post(post.id)?.likeCount else { return post }

@@ -3,28 +3,47 @@ import Foundation
 import Testing
 @testable import EmoteKit
 
-/// The reaction rail's one pace (#3088, the owner: one homogeneous, sharp
-/// spring, the app's sheet pace): open in 0.2 s, closed in 0.16 s, the page's
-/// row back over the last 30 % of the way home, and never a frame with neither
-/// the rail nor that row. The growth into the library (#3215), read off one
-/// share. And the drag's model: one line from the post to the rail to the
-/// library, finished or given back at the release.
+/// The reaction rail's one pace (#3088), iOS's own menu's since the owner chose
+/// it (#3216): a touch past its place as it opens, none as it closes, the page back
+/// as the bubble reaches the ♥. The growth into the library (#3215), read off one
+/// share. And the drag's model: the bubble's edge under the finger, finished or given
+/// back at the release.
 @Suite(.sharesMainThread)
 struct ReactionPaceTests {
     // MARK: - The pace
 
-    /// The sheet pace's numbers (`SheetPace`, #3018): 0.2 s open, 0.16 s
-    /// closed, the interface over 30 %.
-    @Test func theNumbersAreTheSheetPaces() {
-        #expect(ReactionPace.open == 0.2 && ReactionPace.close == 0.16)
-        #expect(ReactionPace.interfaceSpan == 0.3)
-        #expect(ReactionRailUnfurl.capsuleResponse == ReactionPace.openResponse, "the rail unfurls on another spring")
+    /// It leaves sooner than it comes, and folds in between. The end of iOS's
+    /// closing in its order: the glass clears, the ♥ shows, the drop goes, the page
+    /// whole before it.
+    @Test func itLeavesSoonerThanItComes() {
+        #expect(ReactionPace.close < ReactionPace.fold && ReactionPace.fold < ReactionPace.open)
+        let clears = ReactionPace.glassClears
+        #expect(clears.after + clears.over < ReactionPace.heartComes && clears.to > 0, "no drop left to see")
+        #expect(ReactionPace.close <= ReactionPace.heartComes && ReactionPace.heartComes < ReactionPace.lands)
     }
 
-    /// One spring, no bounce: 99 % of the way at the leg's duration, never
-    /// past it, more than four fifths at half.
-    @Test func eachLegIsNinetyNinePercentThereAtItsDuration() {
-        for duration in [ReactionPace.open, ReactionPace.close] {
+    /// Opening, it goes a touch past its place — a few points on a phone's
+    /// width — and is back to rest at its duration. Its speed is its slope.
+    @Test func anOpeningGoesATouchPastItsPlace() {
+        let response = ReactionPace.response(for: ReactionPace.open, bounce: ReactionPace.bounce)
+        let spring = ReactionSpringCurve(from: 0, to: 1, velocity: 0, response: response, bounce: ReactionPace.bounce)
+        let values = (0...120).map { spring.value(at: Double($0) / 240) }
+        let top = values.max() ?? 0
+        #expect(top > 1.005 && top < 1.03, "\(top)")
+        for time in stride(from: ReactionPace.open, to: 1, by: 0.02) {
+            #expect(abs(spring.value(at: time) - 1) < 0.0105, "still moving at \(time) s")
+        }
+        for time in stride(from: 0.01, to: 0.4, by: 0.03) {
+            let slope = (spring.value(at: time + 0.0005) - spring.value(at: time - 0.0005)) / 0.001
+            #expect(abs(slope - spring.velocity(at: time)) < 0.01, "\(time) s")
+        }
+        #expect(spring.isSettled(at: 1) && spring.velocity(at: 0) == 0)
+    }
+
+    /// A close has no bounce: 99 % of the way at its duration, never past it,
+    /// more than four fifths at half.
+    @Test func eachCloseIsNinetyNinePercentThereAtItsDuration() {
+        for duration in [ReactionPace.fold, ReactionPace.close] {
             let spring = ReactionSpringCurve(
                 from: 0, to: 1, velocity: 0, response: ReactionPace.response(for: duration)
             )
@@ -42,10 +61,11 @@ struct ReactionPaceTests {
     /// Taken over mid-way, a spring goes on from where it stands at the
     /// speed it had: no jump, no lost speed.
     @Test func aSpringTakenOverGoesOnFromWhereItStandsAtItsSpeed() {
-        let lift = ReactionSpringCurve(from: 0, to: 1, velocity: 0, response: ReactionPace.openResponse)
+        let lift = ReactionSpringCurve(from: 0, to: 1, velocity: 0, response: ReactionPace.response(for: ReactionPace.open))
         let turn = 0.03
         let home = ReactionSpringCurve(
-            from: lift.value(at: turn), to: 0, velocity: lift.velocity(at: turn), response: ReactionPace.closeResponse
+            from: lift.value(at: turn), to: 0, velocity: lift.velocity(at: turn),
+            response: ReactionPace.response(for: ReactionPace.close)
         )
         #expect(abs(home.value(at: 0) - lift.value(at: turn)) < 0.0001)
         #expect(abs(home.velocity(at: 0) - lift.velocity(at: turn)) < 0.0001)
@@ -53,41 +73,17 @@ struct ReactionPaceTests {
         #expect(home.isSettled(at: 1) && abs(home.value(at: 1)) < 0.001)
     }
 
-    // MARK: - The way back
+    // MARK: - The page
 
-    /// Every frame of a close at 120 Hz — shares on the close's spring —
-    /// shows the rail or what it covers on the page, which starts coming
-    /// back before 90 % of the way and over more
-    /// than half the close; the rail is gone by 0.12 s (it faded over
-    /// 0.18 s before).
-    @Test func theWayBackNeverShowsNeitherTheRailNorTheInterface() throws {
-        let close = ReactionSpringCurve(from: 1, to: 0, velocity: 0, response: ReactionPace.closeResponse)
-        var interfaceStart: TimeInterval?
-        var railGone: TimeInterval?
-        for frame in 0...40 {
-            let time = Double(frame) / 120
-            let share = close.value(at: time)
-            let rail = ReactionPresence.railAlpha(share)
-            let interface = ReactionPresence.interface(share)
-            #expect(rail + interface > 0.25, "frame \(frame): rail \(rail), interface \(interface)")
-            if interface > 0, interfaceStart == nil { interfaceStart = time }
-            if rail == 0, railGone == nil { railGone = time }
-        }
-        let start = try #require(interfaceStart)
-        let landed = ReactionRailUnfurl.time(toReach: 0.9, response: ReactionPace.closeResponse)
-        #expect(start < landed, "the interface waits for the landing: \(start) s against \(landed) s")
-        #expect(ReactionPace.close - start > ReactionPace.close * 0.5, "the interface pops in")
-        #expect(try #require(railGone) < 0.12, "the rail leaves late")
-    }
-
-    /// The page's row is whole at home and gone while the rail is up; the
-    /// rail slides from where the finger caught it, never jumping.
-    @Test func thePartsFollowTheShare() {
-        #expect(ReactionPresence.interface(0) == 1 && ReactionPresence.interface(0.3) == 0)
-        #expect(abs(ReactionPresence.interface(0.15) - 0.5) < 0.001)
-        #expect(ReactionPresence.railAlpha(1) == 1 && ReactionPresence.railAlpha(0.05) == 0)
-        #expect(ReactionPresence.railSlid(0.7, from: 0.7) == 0 && ReactionPresence.railSlid(1, from: 1) == 0)
-        #expect(abs(ReactionPresence.railSlid(0.2, from: 0.7) - ReactionPresence.railSlide / 2) < 0.001)
+    /// What the rail covers is whole at home and gone while the rail is up; what is
+    /// round it dims to 35 %, never away.
+    @Test func thePageFollowsTheShare() {
+        #expect(ReactionPresence.interface(0) == 1 && ReactionPresence.interface(ReactionPace.interfaceSpan) == 0)
+        #expect(abs(ReactionPresence.interface(ReactionPace.interfaceSpan / 2) - 0.5) < 0.001)
+        #expect(ReactionPresence.surroundings(0) == 1)
+        #expect(abs(ReactionPresence.surroundings(1) - ReactionPresence.dimmed) < 0.001)
+        let dims = (0...20).map { ReactionPresence.surroundings(CGFloat($0) / 20) }
+        #expect(zip(dims, dims.dropFirst()).allSatisfy { $0 >= $1 })
     }
 
     // MARK: - The growth into the library (#3215)
@@ -142,47 +138,32 @@ struct ReactionPaceTests {
 
     // MARK: - The drag's model
 
-    private let drag = ReactionDrag(panelTravel: 200, dimension: 956)
-
-    /// One line, 1:1 both ways: from the rail to the library, back through
-    /// the rail, and on home.
-    @Test func theFingerMovesAlongOneLine() {
-        let rail = ReactionDrag.Shares(panel: 0, presence: 1)
-        let home = drag.postTravel
-        #expect(abs(home - 239) < 0.001)
-        #expect(drag.shares(from: rail, travel: 50) == .init(panel: 0.25, presence: 1))
-        #expect(drag.shares(from: rail, travel: 900) == .init(panel: 1, presence: 1), "past the library")
-        #expect(drag.shares(from: rail, travel: -home / 4) == .init(panel: 0, presence: 0.75))
-        let library = ReactionDrag.Shares(panel: 1, presence: 1)
-        #expect(drag.shares(from: library, travel: -50) == .init(panel: 0.75, presence: 1))
-        #expect(drag.shares(from: library, travel: -200 - home / 2) == .init(panel: 0, presence: 0.5))
-        let caught = ReactionDrag.Shares(panel: 0, presence: 0.4)
-        #expect(drag.shares(from: caught, travel: home * 0.6) == rail, "a close caught did not come back")
-        let without = ReactionDrag(panelTravel: 0, dimension: 956)
-        #expect(without.shares(from: rail, travel: 100) == rail, "a library opened with none offered")
+    /// 1:1 both ways, no further than the library nor the rail, from wherever it
+    /// was caught.
+    @Test func theFingerMovesTheEdge() {
+        let rail = ReactionDrag(panelTravel: 200, start: 0), library = ReactionDrag(panelTravel: 200, start: 1)
+        #expect(rail.share(at: 50) == 0.25 && rail.share(at: 900) == 1 && rail.share(at: -20) == 0)
+        #expect(library.share(at: -50) == 0.75 && library.share(at: -900) == 0 && library.share(at: 20) == 1)
+        #expect(abs(ReactionDrag(panelTravel: 200, start: 0.4).share(at: 40) - 0.6) < 0.001)
+        #expect(ReactionDrag(panelTravel: 0, start: 0).share(at: 100) == 0, "a library opened with none offered")
     }
 
     /// From the rail a quarter of the way opens the library; from the
-    /// library, half. Home under half way. A flick decides either; a wobble's
-    /// speed nothing.
+    /// library, half. A flick decides either; a wobble's speed nothing.
     @Test func theReleaseFinishesPastItsShareOrOnAFlick() {
-        let rail = ReactionDrag.Shares(panel: 0, presence: 1)
-        let library = ReactionDrag.Shares(panel: 1, presence: 1)
-        func panel(
-            _ share: CGFloat, from start: ReactionDrag.Shares, travel: CGFloat, velocity: CGFloat = 0
-        ) -> CGFloat {
-            drag.release(.init(panel: share, presence: 1), from: start, travel: travel, velocity: velocity).panel
-        }
-        #expect(panel(0.2, from: rail, travel: 40) == 0 && panel(0.3, from: rail, travel: 60) == 1)
-        #expect(panel(0.6, from: library, travel: -80) == 1 && panel(0.4, from: library, travel: -120) == 0)
-        #expect(panel(0.1, from: rail, travel: 20, velocity: 900) == 1, "a flick did not open it")
-        #expect(panel(0.9, from: library, travel: -20, velocity: -900) == 0, "a flick did not close it")
-        #expect(panel(0.02, from: rail, travel: 4, velocity: 3_000) == 0, "a wobble opened it")
-        func presence(_ share: CGFloat, travel: CGFloat, velocity: CGFloat = 0) -> CGFloat {
-            drag.release(.init(panel: 0, presence: share), from: rail, travel: travel, velocity: velocity).presence
-        }
-        #expect(presence(0.6, travel: -90) == 1 && presence(0.4, travel: -140) == 0)
-        #expect(presence(0.6, travel: -90, velocity: -900) == 0 && presence(0.4, travel: -140, velocity: 900) == 1)
-        #expect(drag.shareVelocity(-239, panel: false) == -1 && drag.shareVelocity(100, panel: true) == 0.5)
+        let rail = ReactionDrag(panelTravel: 200, start: 0), library = ReactionDrag(panelTravel: 200, start: 1)
+        #expect(!rail.opens(at: 40, velocity: 0) && rail.opens(at: 60, velocity: 0))
+        #expect(library.opens(at: -80, velocity: 0) && !library.opens(at: -120, velocity: 0))
+        #expect(rail.opens(at: 20, velocity: 900), "a flick did not open it")
+        #expect(!library.opens(at: -20, velocity: -900), "a flick did not close it")
+        #expect(!rail.opens(at: 4, velocity: 3_000), "a wobble opened it")
+        #expect(rail.shareVelocity(100) == 0.5)
+    }
+
+    /// iOS's own closing 32 pt past the rail, wherever the drag began.
+    @Test func pastTheRailItCloses() {
+        let rail = ReactionDrag(panelTravel: 200, start: 0), library = ReactionDrag(panelTravel: 200, start: 1)
+        #expect(!rail.closes(at: -31) && rail.closes(at: -32) && !rail.closes(at: 300))
+        #expect(!library.closes(at: -231) && library.closes(at: -232))
     }
 }

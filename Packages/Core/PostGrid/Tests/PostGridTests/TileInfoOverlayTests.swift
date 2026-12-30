@@ -115,12 +115,12 @@ struct TileInfoOverlayTests {
         let large = tile(Self.large)
         _ = try #require(large.debugInfoOverlay)
         #expect(large.debugShowsCornerLikes == false)
-        large.showLikeCount(1_201)
+        large.showLikeCount(1_201, besideLikes: 0)
         #expect(large.debugShowsCornerLikes == false, "the like drew a second heart in the corner")
         large.setViewerStake(1)
         #expect(large.debugShowsCornerLikes == false)
         let small = tile(Self.small)
-        small.showLikeCount(1_201)
+        small.showLikeCount(1_201, besideLikes: 0)
         #expect(small.debugShowsCornerLikes, "a tile without words keeps its corner count")
     }
 

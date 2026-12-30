@@ -30,8 +30,9 @@ public extension AppIconButton {
 }
 
 extension AppIconButton {
-    /// The viewer's tap.
+    /// The viewer's tap. Nothing while another view stands for the symbol.
     func playIcon() {
+        guard glyphStandIn == nil else { return }
         if animatedIcon == nil, let tapMotion {
             animatedIcon = AnimatedButtonIcon(
                 tapMotion.symbol, role: tapMotion.role, on: self, configuration: drawnConfiguration, restInk: .label

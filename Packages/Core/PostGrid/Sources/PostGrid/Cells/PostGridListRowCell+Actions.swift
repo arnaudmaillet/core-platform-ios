@@ -109,7 +109,7 @@ extension PostGridListRowCell {
     /// flight card, the post page and the feed draw one number.
     public func setViewerStake(_ total: Int) {
         guard total != viewerStake else { return }
-        viewerStake = total
+        viewerLike.total = total
         applyReactionCount(animated: true)
     }
 
@@ -159,27 +159,30 @@ extension PostGridListRowCell {
 
     public var postLikeCount: Int64? { configuredReactionCount }
 
-    public func showLikeCount(_ count: Int64) {
-        guard baseReactionCount != nil, baseReactionCount != count else { return }
+    public func showLikeCount(_ count: Int64, besideLikes: Int64) {
+        guard let base = baseReactionCount, base != count || besideLikes != viewerLike.besideLikes else { return }
         baseReactionCount = count
+        viewerLike.besideLikes = besideLikes
         applyReactionCount(animated: true)
     }
 
     #if DEBUG
-    /// The like count the card draws — nil while it draws none.
-    public var debugReactionCount: Int64? { baseReactionCount }
+    /// The number the card's ♥ draws — nil while it draws none.
+    public var debugReactionCount: Int64? { baseReactionCount.map { $0 + viewerLike.besideLikes } }
+    /// What stands in the ♥'s place (#3216): nil for the ♥ itself.
+    public var debugReactionsView: ViewerReactionsView? { likesAction.glyphStandIn as? ViewerReactionsView }
     #endif
 
     /// The like chip's long press (#3077: the text page's reaction rail),
     /// nil for none: the chip's own hold (`AppControl.onHold`) — `held`, the
-    /// finger taken, no like on the lift — and VoiceOver's "React". Only on
+    /// finger taken, no like on the lift — and VoiceOver's "Choose a reaction". Only on
     /// a chip that stakes; a recycled row drops it with its stake.
     public var onLikeHold: (() -> Void)? {
         get { likesAction.onHold }
         set {
             likesAction.onHold = newValue
             likesAction.accessibilityCustomActions = newValue.map { hold in
-                [UIAccessibilityCustomAction(name: "React") { _ in
+                [UIAccessibilityCustomAction(name: ViewerReactions.railActionName) { _ in
                     hold()
                     return true
                 }]
@@ -193,14 +196,8 @@ extension PostGridListRowCell {
         likesAction.sendActions(for: .primaryActionTriggered)
     }
 
-    /// What the reaction rail opens on (#3077): the like chip, and its glyph,
-    /// in the chip's own space.
-    public var likeHoldSource: (view: UIView, anchor: CGRect) {
-        let glyph = likesAction.imageView
-            .map { $0.convert($0.bounds, to: likesAction) }
-            .flatMap { $0.isEmpty ? nil : $0 }
-        return (likesAction, glyph ?? likesAction.bounds)
-    }
+    /// What the reaction rail opens on (#3077): the like chip.
+    public var likeHoldSource: UIView { likesAction }
 
     /// The row of actions, the like chip's: the reaction rail stands over it
     /// (#3215).
@@ -217,20 +214,8 @@ extension PostGridListRowCell {
         PostCardAction.make(symbol: ActionSymbol.like, label: "Likes", selectedTint: LikesSymbol.tint)
     }
 
-    /// A second like chip, for the reaction library to carry down (#3215):
-    /// its symbol, count and like are the row's, set with them
-    /// (`applyReactionCount`) for as long as the caller holds it.
-    public func makeLikeTwin() -> AppIconButton {
-        let twin = Self.makeLikesAction()
-        twin.animate(onStake == nil ? nil : .heart)
-        twin.accessibilityLabel = likesAction.accessibilityLabel
-        likeTwin = twin
-        applyReactionCount(animated: false)
-        return twin
-    }
-
-    /// How much of the row's own like chip shows, its double out: 0 or 1, or
-    /// between under Reduce Motion.
+    /// How much of the like chip shows: 0 while the reaction rail's bubble has
+    /// its picture (#3216).
     public var likeOpacity: CGFloat {
         get { likesAction.alpha }
         set { likesAction.alpha = newValue }
@@ -249,8 +234,10 @@ extension PostGridListRowCell {
         // touch is the card's, and opens the post.
         likesAction.isUserInteractionEnabled = stakes
         likesAction.holdFreezesScrolling = stakes
-        // One like per viewer (#3084): "Like", selected when liked (`AppControl`).
-        let label = ReactionToggle.isOn ? "Like" : "Like, stakes \(StakeMenu.likes(stakeTapAmount))"
+        // One like per viewer (#3084): "Like", selected when liked (`AppControl`);
+        // up to three reactions (#3216): "React", and what they are.
+        let label = viewerLike.given != nil ? "React"
+            : ReactionToggle.isOn ? "Like" : "Like, stakes \(StakeMenu.likes(stakeTapAmount))"
         likesAction.accessibilityLabel = stakes ? label : "Likes"
         applyReactionCount(animated: false)
         // A count-less post's heart may have just appeared at the line's end,
@@ -278,14 +265,13 @@ extension PostGridListRowCell {
         let staked = viewerStake > 0
         let content = AppIconButton.Content(
             symbol: staked ? LikesSymbol.glyph : ActionSymbol.like,
-            count: Self.drawnCount(baseReactionCount)
+            count: Self.drawnCount(baseReactionCount.map { $0 + viewerLike.besideLikes })
         )
-        for button in [likesAction, likeTwin].compactMap({ $0 }) {
-            let animates = animated && actionsAnimate && button.window != nil && !button.isHidden
-            button.iconSubject = boundPostID
-            button.setContent(content, animated: animates)
-            button.setSelected(staked, animated: animates)
-        }
+        let animates = animated && actionsAnimate && likesAction.window != nil && !likesAction.isHidden
+        likesAction.iconSubject = boundPostID
+        likesAction.setContent(content, animated: animates)
+        likesAction.setSelected(staked, animated: animates)
+        applyReactions(animated: animates)
         likesAction.isHidden = baseReactionCount == nil && !likesKeepsGlyph
     }
 
@@ -296,6 +282,8 @@ extension PostGridListRowCell {
             .init(symbol: ActionSymbol.comments, count: Self.drawnCount(count)), animated: animates
         )
         commentsAction.isHidden = count == nil
+        // The viewer's emotes stand clear of it (`fitReactions`).
+        if likesAction.glyphStandIn != nil { setNeedsLayout() }
     }
 
     /// The number a count's slot writes: none at zero, the glyph alone in its

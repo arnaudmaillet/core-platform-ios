@@ -39,10 +39,15 @@ struct ReactionRailViewTests {
     /// the end.
     private func hosting(_ body: (UIWindow, UIView) async throws -> Void) async rethrows {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+        let screen = UIViewController()
+        ReactionRailOverlay.debugStandsInTheWindow = true
+        window.rootViewController = screen
         window.isHidden = false
+        screen.view.frame = window.bounds
         let source = UIView(frame: CGRect(x: 245, y: 760, width: 44, height: 44))
-        window.addSubview(source)
+        screen.view.addSubview(source)
         defer {
+            window.rootViewController = nil
             window.subviews.forEach { $0.removeFromSuperview() }
             window.isHidden = true
         }
@@ -132,8 +137,7 @@ struct ReactionRailViewTests {
         try await hosting { window, source in
             overlay.present(items(emotes), from: .init(view: source), in: window)
             #expect(overlay.isPresented)
-            #expect(overlay.debugHost.superview === window)
-            let rail = overlay.rail.frame
+            let rail = overlay.rail.convert(overlay.rail.bounds, to: nil)
             #expect(rail.minX == 16 && rail.maxX == 424, "the rail is not the screen's width")
             overlay.rail.debugTap(1)
             overlay.rail.debugTap(1)
@@ -142,7 +146,8 @@ struct ReactionRailViewTests {
             #expect(reactions.first?.count == 13 && reactions.first?.isMine == true)
             // Then it closes on its own, once the pop has played.
             #expect(await settle { dismissed == 1 }, "the reaction did not close the rail")
-            #expect(!overlay.isPresented && overlay.debugHost.superview == nil)
+            #expect(!overlay.isPresented)
+            #expect(await settle { overlay.debugHost.superview == nil }, "the bubble stayed")
         }
     }
 
@@ -162,7 +167,6 @@ struct ReactionRailViewTests {
             #expect(overlay.debugEscape())
             #expect(!overlay.isPresented, "the escape did not close")
             #expect(selected == 0)
-            #expect(overlay.debugHost.accessibilityViewIsModal)
         }
     }
 
@@ -200,7 +204,7 @@ struct ReactionRailViewTests {
         let slot = rail.slots[index]
         #expect(slot.accessibilityLabel == "Like", "❤️ is not read as the like")
         #expect(slot.accessibilityValue == "309" && slot.accessibilityTraits.contains(.selected))
-        rail.setLike(count: 1_250, isMine: false)
+        rail.setLike(count: 1_250, times: 0)
         #expect(rail.debugCountText(index) == "1.2K")
         #expect(!slot.accessibilityTraits.contains(.selected), "the tint stayed after the like went")
         let tapped = rail.react(at: index, reducesMotion: true)

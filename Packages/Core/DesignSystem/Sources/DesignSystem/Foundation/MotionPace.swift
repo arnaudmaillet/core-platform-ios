@@ -26,8 +26,9 @@ import Foundation
 ///   damping.
 ///
 /// THE WAYS IN STAY, and read their numbers here: a sheet (`SheetPace`,
-/// `adoptSheet()`), the hero (`HeroTiming`), the reaction rail
-/// (`ReactionPace`), what appears and goes (`AppearMotion`).
+/// `adoptSheet()`), the hero (`HeroTiming`), what appears and goes
+/// (`AppearMotion`). The reaction rail stands in iOS's own popover and keeps to
+/// its time (`ReactionPace`, #3216).
 ///
 /// ⚠️ NEVER UIKIT'S OWN ANIMATIONS: bars, keyboard, menus, push. None of them
 /// goes faster inside a shorter animation (filmed, #3140), and a window's

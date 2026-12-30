@@ -1951,8 +1951,8 @@ public final class CommentsInputBar: UIView {
         applyBoostFace()
         applyLikeBadge(animated: false)
     }
-
-
+    /// The post's other reactions, in the count drawn (#3216).
+    var besideLikes: Int64 = 0 { didSet { applyBoostFace() } }
     /// The stake's height: the like PILL with the like face (#669), the
     /// square bubble with the receipt face.
     private var stakeHeight: NSLayoutConstraint!
@@ -1994,14 +1994,14 @@ public final class CommentsInputBar: UIView {
             // on the light panel, white over dimmed media — and the points'
             // red fill once staked (#680), over the count, one even gap apart
             // (#692: the count is the pill's own title).
-            let count = boostPostLikeCount
+            let count = boostPostLikeCount.map { $0 + besideLikes }
             let shows = showsStake && visibilityMenu == nil
             if let base = boostButton.configuration {
                 boostButton.configuration = SnapActionColumn.likeConfiguration(
                     base, staked: total > 0, count: shows ? count : nil, ink: .label
                 )
             }
-            SnapActionColumn.readLike(boostButton, count: boostPostLikeCount, staked: total, chargesLikes: chargesLikes)
+            SnapActionColumn.readLike(boostButton, count: count, staked: total, chargesLikes: chargesLikes)
             return
         }
         boostButton.accessibilityLabel = "Boost post"

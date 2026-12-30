@@ -2,6 +2,7 @@ import CoreModels
 import CoreNavigation
 import CoreStorage
 import DesignSystem
+import EmoteKit
 import Testing
 import UIKit
 @testable import PostGrid
@@ -414,6 +415,14 @@ final class RecordingControl: UIView, StakeControl {
     }
 
     var calls: [Call] = []
+    /// The viewer's reactions and the count's rest, as last told (#3216).
+    var reactions: ViewerReactions?
+    var besideLikes: Int64 = 0
+
+    func showReactions(_ given: ViewerReactions, besideLikes: Int64, animated: Bool) {
+        reactions = given
+        self.besideLikes = besideLikes
+    }
 
     func showStake(total: Int, state: StakeMenu.State, animated: Bool) {
         calls.append(.show(total: total, undoable: state.undoable, animated: animated))

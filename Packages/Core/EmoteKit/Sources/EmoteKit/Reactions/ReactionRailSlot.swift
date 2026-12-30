@@ -3,8 +3,9 @@ import UIKit
 
 /// One emote of the reaction rail (#3077): its art — the emote panel's own
 /// tile (`EmoteTileView`), playing as in the keyboard — its count under it,
-/// and the reacted tint behind both when the viewer gave it. The whole slot
-/// is its tap (#2665's rule: the emote and its count).
+/// the reacted tint behind both when the viewer gave it, and from twice on how
+/// many times on its corner (`ReactionTimesBadge`, #3216). The whole slot is its
+/// tap (#2665's rule: the emote and its count).
 @MainActor
 final class ReactionRailSlot: UIControl {
     /// ⚠️ THE EVENT A FINGER'S TAP SENDS IT: `.touchUpInside`. A plain
@@ -25,7 +26,15 @@ final class ReactionRailSlot: UIControl {
     let countLabel = UILabel()
     /// The reacted tint.
     let mine = UIView()
+    let badge = ReactionTimesBadge()
     private(set) var item: ReactionRailItem?
+    /// VoiceOver's actions besides the tap, as they stand when it asks.
+    var repeatActions: (() -> [UIAccessibilityCustomAction])?
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { repeatActions?() }
+        set { _ = newValue }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -41,6 +50,7 @@ final class ReactionRailSlot: UIControl {
         countLabel.adjustsFontForContentSizeCategory = false
         countLabel.isUserInteractionEnabled = false
         addSubview(countLabel)
+        addSubview(badge)
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
@@ -74,9 +84,11 @@ final class ReactionRailSlot: UIControl {
         } else {
             mine.isHidden = !showsMine
         }
+        badge.show(item.times)
         // ❤️ is the page's like (#3077): read as the page's ♥ is.
         accessibilityLabel = item.isLike ? Self.likeLabel : item.emote.name
-        accessibilityValue = countLabel.text
+        let given = item.times > 1 ? "given \(ViewerReactions.timesSpoken(item.times))" : nil
+        accessibilityValue = [countLabel.text, given].compactMap { $0 }.joined(separator: ", ").nonEmpty
         accessibilityTraits = item.isMine ? [.button, .selected] : .button
     }
 
@@ -93,5 +105,22 @@ final class ReactionRailSlot: UIControl {
         countLabel.isHidden = countFrame == nil
         mine.frame = layout.mineFrame(index).offsetBy(dx: dx, dy: 0)
         mine.layer.cornerRadius = layout.mineCornerRadius
+        placeBadge()
     }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        placeBadge()
+    }
+
+    /// On the emote as it stands: its digits may have changed its width.
+    private func placeBadge() {
+        let side = ReactionRailLayout.emoteSide
+        let emote = CGRect(x: tile.center.x - side / 2, y: tile.center.y - side / 2, width: side, height: side)
+        badge.place(on: emote, mirrored: effectiveUserInterfaceLayoutDirection == .rightToLeft)
+    }
+}
+
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
 }

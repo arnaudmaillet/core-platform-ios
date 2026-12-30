@@ -52,6 +52,17 @@ public final class EmoteTileView: UIView {
     public private(set) var emote: Emote?
     private weak var engine: EmoteEngine?
     private var prefersAnimation = false
+    /// The art's poster frame, for one that cuts its shape out of another or
+    /// draws it several times (#3216, `EmoteCut`); nil until the art is there,
+    /// worked out when first asked for.
+    var still: CGImage? {
+        if drawnStill == nil { drawnStill = dressed.flatMap { $0.art.picture(ofFrame: $0.poster) } }
+        return drawnStill
+    }
+    private var drawnStill: CGImage?
+    private var dressed: (art: AnimatedIconArt, poster: Int)?
+    /// Told as the art comes.
+    var onArt: (() -> Void)?
     /// What holds the square while the art is on its way (#987).
     let skeleton = EmoteSkeleton()
 
@@ -191,9 +202,13 @@ public final class EmoteTileView: UIView {
     /// Dresses the art still on its poster frame, and plays it from there if
     /// the owner wants it moving.
     private func present(_ art: AnimatedIconArt, motion: EmoteEngine.Motion) {
-        player.setArt(art, phase: posterFrame(of: art), paused: true)
+        let poster = posterFrame(of: art)
+        player.setArt(art, phase: poster, paused: true)
         player.isHidden = false
         isShowingArt = true
+        dressed = (art, poster)
+        drawnStill = nil
+        onArt?()
         // Over a skeleton, the arrival every emote place plays (#1071): the
         // bounce this tile introduced (#731), now shared.
         skeleton.reveal(player)
@@ -292,6 +307,8 @@ public final class EmoteTileView: UIView {
         skeleton.hide()
         player.setArt(nil)
         player.isHidden = true
+        dressed = nil
+        drawnStill = nil
         isShowingArt = false
         artMoves = false
         releaseSlot()
@@ -331,6 +348,17 @@ final class EmoteTileCell: UICollectionViewCell {
     let tile = EmoteTileView()
     /// The press: behind the tile, rounded, invisible at rest.
     let pressPlate = CAShapeLayer()
+    /// What the viewer gave the post of this emote (#3216, the reaction
+    /// library): the rail's tint and badge, made for the first tile that needs
+    /// them.
+    private(set) var givenMark: EmoteGivenMark?
+    /// VoiceOver's actions besides the tap (#3216).
+    var repeatActions: (() -> [UIAccessibilityCustomAction])?
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { repeatActions?() }
+        set { _ = newValue }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -370,6 +398,16 @@ final class EmoteTileCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         tile.reset()
+        givenMark?.show(0, on: self, animated: false)
+    }
+
+    /// The viewer's reactions to the post, on the emote they are of.
+    func showGiven(_ reactions: ViewerReactions, animated: Bool) {
+        let times = tile.emote.map { reactions.times($0.id) } ?? 0
+        guard times > 0 || givenMark != nil else { return }
+        let mark = givenMark ?? EmoteGivenMark()
+        givenMark = mark
+        mark.show(times, on: self, animated: animated)
     }
 
     override var isHighlighted: Bool {

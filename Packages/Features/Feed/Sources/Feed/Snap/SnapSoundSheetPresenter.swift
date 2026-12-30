@@ -24,6 +24,7 @@ protocol SnapSoundSheetPresenterHost: UIViewController {
     var collectionView: UICollectionView! { get }
     var imagePipeline: ImagePipeline { get }
     var bookmarks: PostBookmarkStore { get }
+    var stakes: StakeSession? { get }
     var activeSnapCell: SnapFeedCell? { get }
     var soundPlayback: SnapSoundPlayback { get }
     var postOpenWarm: PostOpenWarm? { get }
@@ -206,12 +207,14 @@ final class SnapSoundSheetPresenter {
         )
         var seen = Set<PostID>()
         let ids = dealt.sections.flatMap(\.all).filter { seen.insert($0).inserted }
-        let tiles = ids.map { id in
+        let tiles = ids.map { [stakes = host.stakes] id in
             let post = known(id)
+            // The number every surface shows (#3216).
+            let total = stakes.map { $0.displayedCount(on: id, likes: post?.likes) } ?? post?.likes
             return SoundSheetViewController.Tile(
                 postID: id, thumbnailURL: post?.thumbnailURL, caption: post?.caption,
                 isOriginal: id == dealt.original, isLoaded: post != nil,
-                likeCount: post?.likes, videoURL: post?.video,
+                likeCount: total, videoURL: post?.video,
                 // The post as the repository has it — author included — for
                 // the standard tile's words (#1280).
                 post: galleryPost?(id)

@@ -1,4 +1,5 @@
 import DesignSystem
+import EmoteKit
 import UIKit
 
 /// A control that wears one post's stake and spends on it (#2532): the feed
@@ -14,6 +15,10 @@ public protocol StakeControl: AnyObject {
     /// now (balance, undoable tally, shots). `animated` for the viewer's own
     /// stake or undo; a change made elsewhere is drawn at once.
     func showStake(total: Int, state: StakeMenu.State, animated: Bool)
+    /// What the viewer has given the post (#3216), drawn in the ♥'s place, and
+    /// what its count adds to the post's likes (`PostReactions.besideLikes`).
+    /// Called before `showStake`, and never while a like costs a point.
+    func showReactions(_ given: ViewerReactions, besideLikes: Int64, animated: Bool)
     /// The stake landed: the "+N", in what the wallet spent.
     func playStakeSpend(_ amount: Int)
     /// An undo gave likes back: the "−N", in what came back.
@@ -26,6 +31,7 @@ public protocol StakeControl: AnyObject {
 }
 
 public extension StakeControl {
+    func showReactions(_ given: ViewerReactions, besideLikes: Int64, animated: Bool) {}
     func playLike() {}
 }
 

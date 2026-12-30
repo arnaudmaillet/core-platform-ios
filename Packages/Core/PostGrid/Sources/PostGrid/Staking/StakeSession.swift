@@ -2,6 +2,7 @@ import CoreModels
 import CoreNavigation
 import CoreStorage
 import DesignSystem
+import EmoteKit
 import LaunchArguments
 import UIKit
 
@@ -37,6 +38,10 @@ import UIKit
 ///   `ClassicLikeStore` in the wallet's place. The rule above holds and a
 ///   like is free: no "+1", no menu, no toast but the one that says a like
 ///   cannot be saved yet (`.unavailable`, the fleet until backend#1013).
+/// - **Up to three reactions** (#3216, `reactions`): the ♥ shows what the
+///   viewer gave, ❤️ or emotes, and its count is everyone's reactions. A tap
+///   gives ❤️ or takes everything back, the like through this same path
+///   (`StakeSession+Reactions`).
 ///
 /// The receipts play on the control that asked when it still shows the post,
 /// else on one that does. Every toast of a burst rises from the screen of the
@@ -48,7 +53,15 @@ import UIKit
 /// through the wallet directly.
 @MainActor
 public final class StakeSession {
-    private let wallet: any WalletStaking
+    let wallet: any WalletStaking
+    /// What the viewer has given each post (#3216), the app's one copy; nil
+    /// while a like costs a point.
+    public let reactions: PostReactions?
+    /// What a tap took back from a post, for the next one to put back: as long
+    /// as the surface lives, and for the account that took it back
+    /// (`PostReactions.viewer`).
+    var takenBack: [PostID: (given: ViewerReactions, viewer: Int)] = [:]
+    private var reactionsObservation: StoreObservation?
     /// The controls and readouts, keyed by the object, weakly: a cell is
     /// recycled onto another post and simply bound again.
     private let controls = NSMapTable<AnyObject, NSString>.weakToStrongObjects()
@@ -72,12 +85,18 @@ public final class StakeSession {
 
     /// `togglesLike` nil: always when a like is free, else as
     /// `-reaction-toggle` says.
-    public init(wallet: any WalletStaking, togglesLike: Bool? = nil) {
+    public init(wallet: any WalletStaking, reactions: PostReactions? = nil, togglesLike: Bool? = nil) {
         self.wallet = wallet
+        self.reactions = reactions
         self.togglesLike = togglesLike ?? (!wallet.chargesLikes || ReactionToggle.holdsWithStakes)
         walletObservation = wallet.changes.observeOnMain { [weak self] in
             guard let self, !self.isMovingWallet else { return }
             self.redrawAll()
+        }
+        reactionsObservation = reactions?.changes.observeOnMain { [weak self] post in
+            guard let self else { return }
+            self.redraw(post.rawValue, animated: true)
+            self.onChange?()
         }
     }
 
@@ -87,7 +106,7 @@ public final class StakeSession {
     public func bind(_ control: any StakeControl, to post: PostID) {
         readouts.removeObject(forKey: control)
         controls.setObject(post.rawValue as NSString, forKey: control)
-        control.showStake(total: total(on: post), state: menuState(for: post), animated: false)
+        draw(control, on: post, animated: false)
     }
 
     /// `readout` wears `post`'s total from now on, and is drawn at once.
@@ -105,10 +124,20 @@ public final class StakeSession {
 
     // MARK: - Reading
 
-    /// What the viewer has staked on `post`, from the wallet's ledger.
+    /// What the viewer has staked on `post`, from the wallet's ledger; how
+    /// many reactions they gave it, where a post takes them (#3216).
     public func total(on post: PostID) -> Int {
-        wallet.boostTotal(forTarget: post.rawValue)
+        reactions?.given(on: post).count ?? wallet.boostTotal(forTarget: post.rawValue)
     }
+
+    /// The number a ♥ of `post` draws, `likes` being its like count: all its
+    /// reactions, where it takes them (#3216). Nil likes: no number.
+    public func displayedCount(on post: PostID, likes: Int64?) -> Int64? {
+        likes.map { $0 + besideLikes(on: post) }
+    }
+
+    /// What that number adds to the likes.
+    public func besideLikes(on post: PostID) -> Int64 { reactions?.besideLikes(on: post) ?? 0 }
 
     /// What the stake menu offers on `post` now.
     public func menuState(for post: PostID) -> StakeMenu.State {
@@ -161,6 +190,7 @@ public final class StakeSession {
     ) {
         if case .likes(let amount) = spend, amount <= 0 { return }
         if togglesLike, case .likes = spend {
+            if reactions != nil { return tapReactions(on: post, from: source, lands: lands) }
             return MemberGates.toggle(.like, from: source, isOn: { [weak self] in (self?.total(on: post) ?? 0) > 0 }, flip: {
                 [weak self, weak source] in
                 guard let self, let source, lands() else { return }
@@ -230,7 +260,7 @@ public final class StakeSession {
     /// The server takes no free like yet (#3095, backend#1013): the control
     /// shakes, and the screen says why — a heart that filled would promise a
     /// like nothing saves.
-    private func refuseUnsavable(on control: (any StakeControl)?, from source: UIResponder) {
+    func refuseUnsavable(on control: (any StakeControl)?, from source: UIResponder) {
         Haptics.play(.error)
         control?.playStakeRefusal()
         LikesUnavailable.say(from: source)
@@ -272,7 +302,7 @@ public final class StakeSession {
 
     /// The burst still open on `key`. A burst with nothing undoable whose
     /// toast has gone (a shot alone) has ended.
-    private func liveBurst(on key: String) -> StakeBurst? {
+    func liveBurst(on key: String) -> StakeBurst? {
         guard let burst = bursts[key] else { return nil }
         if burst.undoable == 0, !burst.hasToast {
             bursts[key] = nil
@@ -281,7 +311,16 @@ public final class StakeSession {
         return burst
     }
 
-    private func openBurst(on key: String) -> StakeBurst {
+    /// The burst on `key` with nothing left to send nor to undo: its likes were
+    /// taken back.
+    func dropBurst(on key: String) {
+        guard let burst = bursts.removeValue(forKey: key) else { return }
+        burst.undoable = 0
+        burst.invalidateToasts()
+        StakeMenu.closeUndoToast(burst.toast)
+    }
+
+    func openBurst(on key: String) -> StakeBurst {
         let burst = StakeBurst(post: key, wallet: wallet)
         bursts[key] = burst
         return burst
@@ -325,7 +364,7 @@ public final class StakeSession {
 
     /// The control that plays a receipt on `key`: `source` when it is a
     /// control still showing the post, else one that shows it.
-    private func receiptControl(on key: String, preferring source: UIResponder) -> (any StakeControl)? {
+    func receiptControl(on key: String, preferring source: UIResponder) -> (any StakeControl)? {
         if let control = source as? any StakeControl, isBound(control, to: key) { return control }
         return firstControl(on: key)
     }
@@ -348,24 +387,26 @@ public final class StakeSession {
         return found
     }
 
+    private func draw(_ control: any StakeControl, on post: PostID, animated: Bool) {
+        if let reactions {
+            control.showReactions(
+                reactions.given(on: post), besideLikes: reactions.besideLikes(on: post), animated: animated
+            )
+        }
+        control.showStake(total: total(on: post), state: menuState(for: post), animated: animated)
+    }
+
     /// Every control and readout bound to `key` reads the wallet back.
     private func redraw(_ key: String, animated: Bool) {
         let post = PostID(key)
-        let total = total(on: post)
-        let state = menuState(for: post)
-        for bound in boundControls() where bound.key == key {
-            bound.control.showStake(total: total, state: state, animated: animated)
-        }
+        for bound in boundControls() where bound.key == key { draw(bound.control, on: post, animated: animated) }
         redrawReadouts { $0 == key }
     }
 
     /// The wallet moved (a stake elsewhere, a refund, a pack): everything
     /// bound reads it back.
     private func redrawAll() {
-        for bound in boundControls() {
-            let post = PostID(bound.key)
-            bound.control.showStake(total: total(on: post), state: menuState(for: post), animated: false)
-        }
+        for bound in boundControls() { draw(bound.control, on: PostID(bound.key), animated: false) }
         redrawReadouts { _ in true }
         onChange?()
     }
@@ -374,18 +415,18 @@ public final class StakeSession {
         let enumerator = readouts.keyEnumerator()
         while let readout = enumerator.nextObject() as? any StakeTotalShowing {
             guard let key = readouts.object(forKey: readout) as String?, includes(key) else { continue }
-            readout.showStakeTotal(wallet.boostTotal(forTarget: key))
+            readout.showStakeTotal(total(on: PostID(key)))
         }
     }
 
-    private func movingWallet<Value>(_ body: () -> Value) -> Value {
+    func movingWallet<Value>(_ body: () -> Value) -> Value {
         isMovingWallet = true
         defer { isMovingWallet = false }
         return body()
     }
 
     /// `-wallet-log`: one line per stake, refusal and undo, on every surface.
-    private func log(_ line: @autoclosure () -> String) {
+    func log(_ line: @autoclosure () -> String) {
         #if DEBUG
         guard LaunchArgument.walletLog.isPassed() else { return }
         print("[wallet] \(line()) balance=\(wallet.balance) shots=\(wallet.stakeShots)")
@@ -420,14 +461,9 @@ extension StakeSession {
     /// take-back reaches yet (backend#1012) stays: the control shakes, as a
     /// refused stake does.
     private func takeBackLike(on key: String, from source: UIResponder) {
-        switch movingWallet({ wallet.takeBackStake(on: key) }) {
+        switch takeBackHeldLike(on: key) {
         case .takenBack(let likes):
-            if let burst = bursts[key] {
-                burst.undoable = 0
-                burst.invalidateToasts()
-                StakeMenu.closeUndoToast(burst.toast)
-                bursts[key] = nil
-            }
+            dropBurst(on: key)
             Haptics.play(.takeBack)
             redraw(key, animated: true)
             log("like TAKEN BACK post=\(key) likes=\(likes)")
@@ -442,6 +478,11 @@ extension StakeSession {
             redraw(key, animated: false)
         }
         onChange?()
+    }
+
+    /// The wallet's own take-back, its echo ignored; the caller draws.
+    func takeBackHeldLike(on key: String) -> WalletTakeBack {
+        movingWallet { wallet.takeBackStake(on: key) }
     }
 }
 

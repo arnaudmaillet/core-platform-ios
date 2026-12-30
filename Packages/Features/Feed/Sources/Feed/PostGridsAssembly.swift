@@ -20,6 +20,7 @@ struct PostGridsAssembly {
     private let imagePipeline: ImagePipeline
     private let videoPlayback: VideoPlaybackController?
     private let wallet: (any WalletStaking)?
+    private let reactions: PostReactions?
     private let makeWalletSheet: (@MainActor () -> UIViewController)?
     private let entities: any EntityReading & EntityWriting
     private let unavailablePosts: UnavailablePosts
@@ -43,6 +44,7 @@ struct PostGridsAssembly {
         imagePipeline = dependencies.imagePipeline
         videoPlayback = dependencies.videoPlayback
         wallet = dependencies.wallet
+        reactions = dependencies.reactions
         makeWalletSheet = dependencies.makeWalletSheet
         entities = dependencies.entities
         unavailablePosts = dependencies.unavailablePosts
@@ -123,7 +125,9 @@ struct PostGridsAssembly {
         }
         // The results draw their posts' live counts, and their like chips
         // stake from the app's one wallet (#896) — For You's cards' binding.
-        let staking = wallet.map { PostCardStaking(wallet: $0, entities: entities, saves: bookmarks) }
+        let staking = wallet.map {
+            PostCardStaking(wallet: $0, reactions: reactions, entities: entities, saves: bookmarks)
+        }
         surface.staking = staking
         // …their menus offer the post's notifications (#2715)…
         surface.commentFollows = dependencies.commentFollows

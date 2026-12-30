@@ -13,7 +13,7 @@ protocol SnapReactionRailHost: UIViewController {
     /// The emote given to the post, as the quick composer's rail gives it
     /// (`FeedViewModel.react`: posted as a comment).
     func react(_ text: String, to id: PostID)
-    /// The post's like as the page's ♥ draws it: its live count and whether
+    /// The post's like as the page knows it: its live like count and whether
     /// the viewer likes it (a stake on it).
     func likeState(for id: PostID) -> SnapReactionRail.LikeState
     var pagerScrollLock: SnapPagerScrollLock { get }
@@ -25,11 +25,22 @@ protocol SnapReactionRailHost: UIViewController {
 /// EmoteKit): the post's emotes with a count under each
 /// (`PostReactionSource`).
 ///
-/// - **The post stays as it is** (#3215): nothing of it moves, blurs or dims,
-///   and its clip plays on; only a caption the rail covers fades
-///   (`ReactionRailOverlay.Source.yielding`). The rail is the screen's width,
+/// - **The post stays as it is** (#3215): nothing of it moves or blurs, and its
+///   clip plays on; a caption the rail covers fades
+///   (`ReactionRailOverlay.Source.yielding`), and a media post's interface dims
+///   but for the ♥ (`Source.dimming`, #3216). The rail is the screen's width,
 ///   one row that scrolls sideways: ❤️, every emote counted at least once,
 ///   then the fillers.
+/// - **A tap gives an emote or takes it back, a long press repeats it** (#3216,
+///   `stakes.reactions`): ❤️ and every emote, up to ×3, three reactions a post at
+///   most (`ViewerReactions`). The rail
+///   and its library stay open and every surface shows the draft; whatever
+///   closes them sends it, once and only when it changed
+///   (`StakeSession.sendReactions`). A guest's first tap is the member gate,
+///   which closes the rail; that one reaction is given once they signed up.
+///
+/// While a like costs a point (`-economy`), what follows stands instead:
+///
 /// - **A tap reacts**: the count one more with the pop and a tick, then the
 ///   rail closes; the reaction goes the page's way (the emote posted as a
 ///   comment), behind the member gate.
@@ -66,6 +77,9 @@ final class SnapReactionRail {
     let source: any PostReactionSource
     private let engine: EmoteEngine
     private let recents: EmoteRecents
+    /// Where the viewer's reactions are given (#3216), when the post takes up to
+    /// three.
+    private let stakes: StakeSession?
     private var overlay: ReactionRailOverlay?
     /// The post the rail is up for.
     private(set) var postID: PostID?
@@ -75,24 +89,29 @@ final class SnapReactionRail {
     /// One reaction per emote per viewer, given and taken back by the same
     /// tap, and posted as no comment (#3084, `ReactionToggle`).
     let togglesReactions: Bool
+    /// Where the hint "Hold to give 2 or 3" is remembered once said. Nil: never said.
+    private let hints: UserDefaults?
 
     init(
         host: any SnapReactionRailHost, source: any PostReactionSource, engine: EmoteEngine, recents: EmoteRecents,
-        togglesReactions: Bool = ReactionToggle.isOn
+        togglesReactions: Bool = ReactionToggle.isOn, stakes: StakeSession? = nil, hints: UserDefaults? = nil
     ) {
         self.host = host
+        self.hints = hints
+        self.stakes = stakes?.reactions == nil ? nil : stakes
         self.source = source
         self.engine = engine
         self.recents = recents
         self.togglesReactions = togglesReactions
     }
 
-    /// The rail on today's simulated data (`SimulatedPostReactions`), the
-    /// app's emotes and the viewer's recents.
-    static func simulated(host: any SnapReactionRailHost) -> SnapReactionRail {
+    /// The rail on the app's emotes and the viewer's recents, giving through
+    /// `stakes`; on simulated data of its own (`SimulatedPostReactions`) while a
+    /// like costs a point.
+    static func simulated(host: any SnapReactionRailHost, stakes: StakeSession?) -> SnapReactionRail {
         SnapReactionRail(
             host: host, source: SimulatedPostReactions(catalog: .shared, recents: .shared), engine: .shared,
-            recents: .shared
+            recents: .shared, stakes: stakes, hints: .standard
         )
     }
 
@@ -114,13 +133,20 @@ final class SnapReactionRail {
     /// finger, its row — whose own tap is `liking`.
     func open(for post: PostID, from source: ReactionRailOverlay.Source, liking: @escaping () -> Void) {
         guard !isOpen, let window = source.view.window ?? host.view.window else { return }
+        // A close this opening cuts short tells no one.
+        settle()
         let overlay = self.overlay ?? makeOverlay()
         self.overlay = overlay
         postID = post
         self.liking = liking
         overlay.reducesMotion = reducesMotion
         host.pagerScrollLock.hold(.reactionRail)
-        overlay.present(items(for: post, columns: columns(in: window)), from: source, in: window)
+        overlay.present(
+            items(for: post, columns: columns(in: window)), given: stakes?.reactions?.given(on: post) ?? .none,
+            from: source, in: window
+        )
+        // Nothing opens over another presentation: nothing is held for it.
+        guard overlay.isPresented else { return settle() }
         #if DEBUG
         debugOpenings.append(post)
         #endif
@@ -135,6 +161,10 @@ final class SnapReactionRail {
     /// the post was given, most counted first; then, short of `columns` in
     /// all — the panel's row on show at once — the fillers.
     func items(for post: PostID, columns: Int) -> [ReactionRailItem] {
+        if let reactions = stakes?.reactions {
+            let likes = host.likeState(for: post).count.map(Int64.init)
+            return reactions.row(for: post, likes: likes, columns: columns, catalog: engine.catalog)
+        }
         guard let like = likeItem(for: post) else { return source.reactions(for: post, filling: columns) }
         return [like] + source.reactions(for: post, filling: columns - 1)
     }
@@ -156,7 +186,14 @@ final class SnapReactionRail {
     func likeChanged(on post: PostID) {
         guard isOpen, post == postID else { return }
         let state = host.likeState(for: post)
-        overlay?.setLike(count: state.count, isMine: state.liked)
+        guard let reactions = stakes?.reactions else {
+            overlay?.setLike(count: state.count, isMine: state.liked)
+            return
+        }
+        overlay?.setLike(
+            count: state.count.map { Int(clamping: reactions.hearts(on: post, likes: Int64($0))) },
+            times: reactions.given(on: post).times(ViewerReactions.heartID)
+        )
     }
 
     private func makeOverlay() -> ReactionRailOverlay {
@@ -164,13 +201,45 @@ final class SnapReactionRail {
         overlay.showsExpandButton = true
         overlay.togglesReactions = togglesReactions
         overlay.onSelect = { [weak self] item in self?.reacted(with: item) }
-        overlay.onDismiss = { [weak self] in
-            guard let self else { return }
-            postID = nil
-            liking = nil
-            host.pagerScrollLock.release(.reactionRail)
+        if stakes != nil {
+            overlay.onTap = { [weak self] emote in self?.give(emote) { $0.tapped(emote.id) } }
+            overlay.onRepeat = { [weak self] emote, times in
+                self?.give(emote) { $0.giving(emote.id, times: times) }
+            }
+            if let hints { overlay.saysHoldOnce(in: hints) }
         }
+        overlay.onDismiss = { [weak self] in self?.settle() }
         return overlay
+    }
+
+    /// The rail is gone, whatever closed it: what it holds is given, and the
+    /// pager is let go.
+    private func settle() {
+        guard let post = postID else { return }
+        postID = nil
+        liking = nil
+        host.pagerScrollLock.release(.reactionRail)
+        stakes?.sendReactions(on: post, from: host)
+    }
+
+    /// A tap on `emote`, or its long press: the draft, shown everywhere. Nil for
+    /// a guest's.
+    private func give(_ emote: Emote, _ change: @escaping (ViewerReactions) -> ViewerReactions) -> ViewerReactions? {
+        guard let post = postID, let stakes, let reactions = stakes.reactions else { return nil }
+        guard !MemberGates.isGuest(host) else {
+            close()
+            MemberGates.perform(.like, from: host) { [weak host] in
+                // They meant to give it, not to take back what the account
+                // they signed in to had given already.
+                guard let host, reactions.given(on: post).times(emote.id) == 0 else { return }
+                stakes.draftReactions(change(reactions.given(on: post)), on: post)
+                stakes.sendReactions(on: post, from: host)
+            }
+            return nil
+        }
+        let given = change(reactions.given(on: post))
+        stakes.draftReactions(given, on: post)
+        return given
     }
 
     /// A tap on the rail: the reaction, the page's way — a guest meets the

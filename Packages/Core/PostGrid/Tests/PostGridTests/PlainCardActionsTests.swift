@@ -58,24 +58,23 @@ struct PlainCardActionsTests {
         action.content.symbol ?? ""
     }
 
-    // MARK: - The like's double
+    // MARK: - The like in the rail's bubble
 
-    /// The like the reaction library carries down (#3215) is the row's:
-    /// the same symbol, count, ink and like, then and as they change; hiding
-    /// the row's leaves it whole.
-    @Test func theLikesDoubleIsTheRows() throws {
+    /// Hidden while iOS's bubble holds it (#3216), a refresh does not bring it back;
+    /// the row's other actions stay.
+    @Test func theLikeHiddenForTheBubbleStaysHidden() throws {
         let cell = row()
-        let own = try #require(actions(in: cell).last)
-        let twin = cell.makeLikeTwin()
-        #expect(twin !== own && twin.content == own.content && twin.content.count == 160)
-        #expect(twin.inkColor == own.inkColor && twin.symbolPointSize == own.symbolPointSize)
-        #expect(twin.accessibilityLabel == own.accessibilityLabel && twin.accessibilityValue == "160")
-        cell.updateCounts(from: Self.post(reactions: 161))
-        #expect(twin.content == own.content && twin.content.count == 161, "two numbers")
-        cell.setViewerStake(1)
-        #expect(own.isSelected && twin.isSelected && twin.content == own.content, "the like is not on both")
+        let line = actions(in: cell)
+        let own = try #require(line.last)
+        #expect(cell.likeHoldSource === own)
         cell.likeOpacity = 0
-        #expect(own.alpha == 0 && twin.alpha == 1)
+        cell.updateCounts(from: Self.post(reactions: 161))
+        cell.setViewerStake(1)
+        cell.layoutIfNeeded()
+        #expect(own.alpha == 0 && own.content.count == 161 && own.isSelected)
+        #expect(line.dropLast().allSatisfy { $0.alpha == 1 })
+        cell.likeOpacity = 1
+        #expect(own.alpha == 1)
     }
 
     // MARK: - No container
@@ -269,7 +268,7 @@ struct PlainCardActionsTests {
 
     /// The like chip's long press is the host's (#3077, the text page's
     /// reaction rail): the chip's own hold takes the finger and calls it,
-    /// VoiceOver offers it as "React", and a row whose stake goes (a
+    /// VoiceOver offers it as "Choose a reaction", and a row whose stake goes (a
     /// recycled one) drops it.
     @Test func theLikesHoldIsTheHostsAndARowWithoutAStakeDropsIt() throws {
         let cell = row()
@@ -278,11 +277,11 @@ struct PlainCardActionsTests {
         let likes = try #require(actions(in: cell).last)
         #expect(likes.debugHoldRecognizer?.cancelsTouchesInView == true, "the lift after the hold still likes")
         let react = try #require(likes.accessibilityCustomActions?.first)
-        #expect(react.name == "React")
+        #expect(react.name == "Choose a reaction")
         _ = react.actionHandler?(react)
         likes.debugHold(liftInside: false)
         #expect(held == 2)
-        #expect(cell.likeHoldSource.view === likes)
+        #expect(cell.likeHoldSource === likes)
         cell.onStake = nil
         #expect(cell.onLikeHold == nil, "a row without a stake kept the hold")
         #expect(likes.accessibilityCustomActions == nil)
@@ -344,7 +343,7 @@ struct PlainCardActionsTests {
         cell.setViewerStake(0)
         #expect(glyph(of: likes) == AppSymbol.like.rawValue && !likes.isSelected)
         #expect(likes.events.isEmpty, "the heart moved without a tap")
-        cell.showLikeCount(161)
+        cell.showLikeCount(161, besideLikes: 0)
         #expect(likes.events.contains(.countRoll(up: true)))
     }
 

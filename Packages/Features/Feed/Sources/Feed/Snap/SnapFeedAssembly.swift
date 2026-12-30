@@ -31,6 +31,7 @@ struct SnapFeedAssembly {
     /// comments bar). One instance app-wide — `WalletStore`'s change post is
     /// scoped to the instance. Nil leaves the boost buttons inert.
     private let wallet: (any WalletStaking)?
+    private let reactions: PostReactions?
     /// Vends the wallet/claim sheet for the feed header's balance badge —
     /// injected because the sheet is shell-owned (it is the same one the
     /// map's badge presents, and the two must never diverge). Nil leaves
@@ -108,6 +109,7 @@ struct SnapFeedAssembly {
         imagePipeline = dependencies.imagePipeline
         videoPlayback = dependencies.videoPlayback
         wallet = dependencies.wallet
+        reactions = dependencies.reactions
         makeWalletSheet = dependencies.makeWalletSheet
         showsBalance = dependencies.showsBalance
         reporting = dependencies.reporting
@@ -278,7 +280,7 @@ struct SnapFeedAssembly {
         let wallet = wallet
         let makeWalletSheet = makeWalletSheet
         // One session for the page and the comments panels it embeds (#2532).
-        let stakes = wallet.map { StakeSession(wallet: $0) }
+        let stakes = wallet.map { StakeSession(wallet: $0, reactions: reactions) }
         let makePanel = comments.makePanelFactory(sharing: stakes)
         let feed = SnapFeedViewController(
             viewModel: viewModel,

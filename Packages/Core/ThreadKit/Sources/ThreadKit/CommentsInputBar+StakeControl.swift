@@ -1,4 +1,5 @@
 import DesignSystem
+import EmoteKit
 import PostGrid
 import UIKit
 
@@ -6,6 +7,12 @@ import UIKit
 /// and the menu's state, and plays the receipts. The bar builds its own menu
 /// from that state when it is pressed (`currentBoostMenuActions`).
 extension CommentsInputBar: StakeControl {
+    /// The bubble's heart is filled by any reaction (#3216); its count is all of
+    /// them.
+    public func showReactions(_ given: ViewerReactions, besideLikes: Int64, animated: Bool) {
+        self.besideLikes = besideLikes
+    }
+
     public func showStake(total: Int, state: StakeMenu.State, animated: Bool) {
         chargesLikes = state.chargesLikes
         setBoostTotal(total, animated: animated)

@@ -29,6 +29,16 @@ final class SnapBandRest: NSObject, UIGestureRecognizerDelegate {
     private var restTimer: Timer?
     /// Whether the band is at full now.
     private(set) var isAwake = false
+    /// How much of it shows besides, 1 whole: less while the reaction rail is
+    /// up (#3216).
+    var dimming: CGFloat = 1 {
+        didSet {
+            guard dimming != oldValue else { return }
+            band?.layer.removeAnimation(forKey: "opacity")
+            band?.alpha = opacity
+        }
+    }
+    private var opacity: CGFloat { (isAwake ? 1 : Self.restingOpacity) * dimming }
 
     init(band: UIView) {
         self.band = band
@@ -58,7 +68,7 @@ final class SnapBandRest: NSObject, UIGestureRecognizerDelegate {
         restTimer = nil
         guard !isAwake else { return }
         isAwake = true
-        fade(to: 1, duration: Self.wakeFade)
+        fade(duration: Self.wakeFade)
     }
 
     /// Back to rest after the wake.
@@ -75,15 +85,16 @@ final class SnapBandRest: NSObject, UIGestureRecognizerDelegate {
         restTimer = nil
         isAwake = false
         if animated {
-            fade(to: Self.restingOpacity, duration: Self.restFade)
+            fade(duration: Self.restFade)
         } else {
             band?.layer.removeAnimation(forKey: "opacity")
-            band?.alpha = Self.restingOpacity
+            band?.alpha = opacity
         }
     }
 
-    private func fade(to alpha: CGFloat, duration: TimeInterval) {
+    private func fade(duration: TimeInterval) {
         guard let band else { return }
+        let alpha = opacity
         // A fade, not a motion: kept under Reduce Motion.
         UIView.animate(
             withDuration: duration, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]

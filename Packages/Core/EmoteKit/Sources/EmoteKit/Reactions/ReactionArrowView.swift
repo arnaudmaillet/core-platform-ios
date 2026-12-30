@@ -1,8 +1,9 @@
 import DesignSystem
 import UIKit
 
-/// The arrow of the reaction rail and of its library (#3215): ONE bubble of
-/// glass all along, over both. On the rail it stands over the row's end and
+/// The arrow of the reaction rail and of its library (#3215): ONE frosted
+/// bubble all along, over both, which are glass (#3216: glass on glass loses its
+/// edge). On the rail it stands over the row's end and
 /// points where the library opens; it rides the library's corner as it grows
 /// and ends beside the categories, folded the other way.
 ///
@@ -40,6 +41,7 @@ final class ReactionArrowView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         glass.cornerConfiguration = .capsule()
+        glass.clipsToBounds = true
         addSubview(glass)
         glyph.isUserInteractionEnabled = false
         glyph.alpha = 0
@@ -109,8 +111,7 @@ final class ReactionArrowView: UIView {
         guard window != nil, !isHidden, !wearsGlass else { return }
         wearsGlass = true
         layoutIfNeeded()
-        let effect = UIGlassEffect(style: .regular)
-        effect.isInteractive = true
+        let effect = UIBlurEffect(style: .systemThinMaterial)
         UIView.animate(
             withDuration: MotionPace.duration(of: .element, .arriving), delay: 0,
             options: [.curveEaseOut, .allowUserInteraction]
@@ -120,14 +121,22 @@ final class ReactionArrowView: UIView {
         }
     }
 
-    /// The glass gone at once, and a materialising on its way called off.
-    func dematerialise() {
+    /// The glass gone, at once or as it came, and a materialising on its way
+    /// called off.
+    func dematerialise(animated: Bool = false) {
         pendingGlassChange?.cancel()
         pendingGlassChange = nil
         guard wearsGlass else { return }
         wearsGlass = false
-        glass.effect = nil
-        glyph.alpha = 0
+        let change = {
+            self.glass.effect = nil
+            self.glyph.alpha = 0
+        }
+        guard animated, window != nil else { return change() }
+        UIView.animate(
+            withDuration: MotionPace.duration(of: .feedback, .leaving), delay: 0,
+            options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState], animations: change
+        )
     }
 
     #if DEBUG

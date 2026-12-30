@@ -2,13 +2,10 @@ import CoreGraphics
 import Testing
 @testable import EmoteKit
 
-/// The reaction rail's numbers and timeline (#3077), held to the owner's
-/// Telegram recording (2026-12-21, measured at 3× on a 440 pt phone): 45 pt
-/// capsule, 30 pt emotes about every 44 pt, a chevron at the end (a 34 pt
-/// glass button since #3088); a critically damped unfurl from the pressed ♥
-/// (#3215: no tail), the emotes popping as its edge reaches them, the chevron
-/// last. Since #3086 the rail is the screen's width, one row that scrolls
-/// sideways.
+/// The reaction rail's numbers (#3077), held to the owner's Telegram recording
+/// (2026-12-21, measured at 3× on a 440 pt phone): 45 pt capsule, 30 pt emotes
+/// about every 44 pt, a chevron at the end (a 34 pt button since #3088). Since
+/// #3086 the rail is the screen's width, one row that scrolls sideways.
 @Suite(.sharesMainThread)
 struct ReactionRailLayoutTests {
     private static let wide: CGFloat = 440 - 2 * ReactionRailLayout.screenMargin
@@ -158,35 +155,5 @@ struct ReactionRailLayoutTests {
     @Test func twoRailsOfOneCutShareThePanel() {
         #expect(Self.layout(7, chevron: true).sharesCut(with: Self.layout(19, chevron: true)))
         #expect(!Self.layout(7, chevron: true).sharesCut(with: Self.layout(7, chevron: true, countLine: 14)))
-    }
-
-    /// The capsule's spring is the rail's pace (#3088), still close to
-    /// the recording's widths (normalised: 0.33 at 33 ms, 0.47 at 50 ms,
-    /// 0.78 at 100 ms, 0.95 at 150 ms), a little sharper; the rail settled
-    /// within the opening, from the press.
-    @Test func theUnfurlRunsOnThePaceNearTheRecordedWidths() {
-        let response = ReactionRailUnfurl.capsuleResponse
-        for (time, measured) in [(0.033, 0.33), (0.05, 0.47), (0.1, 0.78), (0.15, 0.95)] {
-            let progress = ReactionRailUnfurl.progress(at: time, response: response)
-            #expect(abs(progress - measured) < 0.08, "\(time) s: \(progress), filmed \(measured)")
-        }
-        let settled = ReactionRailUnfurl.capsuleDelay + ReactionRailUnfurl.time(toReach: 0.98, response: response)
-        #expect(settled <= ReactionPace.open, "the capsule settles after the opening: \(settled) s")
-        let half = ReactionRailUnfurl.time(toReach: 0.5, response: response)
-        #expect(abs(ReactionRailUnfurl.progress(at: half, response: response) - 0.5) < 0.001)
-    }
-
-    /// The emotes pop as the widening edge reaches them: nearest the pressed
-    /// ♥ first, outward on each side, the chevron last.
-    @Test func theEmotesPopFromThePressedHeartOutwardAndTheChevronLast() {
-        let layout = Self.layout(7, chevron: true)
-        let delays = ReactionRailUnfurl.popDelays(layout: layout, origin: 121.3)
-        #expect(delays.count == layout.slotCount)
-        #expect(delays[2] == 0, "the emote under the ♥ is not there at once")
-        #expect(delays[3] > 0 && delays[3] < delays[4] && delays[4] < delays[5] && delays[5] < delays[6])
-        #expect(delays[1] < delays[0])
-        let chevron = layout.slotCount - 1
-        #expect(delays[chevron] > delays.dropLast().max() ?? 0, "the chevron is not last")
-        #expect(delays[chevron] < 0.25, "the chevron came later than the recording's")
     }
 }

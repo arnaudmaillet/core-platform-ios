@@ -528,19 +528,27 @@ public final class PostGridTileCell: UICollectionViewCell {
 
     /// Takes `post`'s counter and nothing else — see the list row's.
     public func updateCounts(from post: GalleryPost) {
-        likes.set(post.reactionCount)
-        infoOverlay?.setLikeCount(post.reactionCount)
+        let count = post.reactionCount.map { $0 + besideLikes }
+        likes.set(count)
+        infoOverlay?.setLikeCount(count)
         applyCornerLikes()
     }
 
     /// What `configure` drew — `postLikeCount`.
     private var configuredLikeCount: Int64?
+    /// The post's other reactions, in the number drawn (#3216).
+    private var besideLikes: Int64 = 0
 
     public var postLikeCount: Int64? {
         configuredLikeCount
     }
 
-    public func showLikeCount(_ count: Int64) {
+    public func showLikeCount(_ likes: Int64, besideLikes: Int64) {
+        self.besideLikes = besideLikes
+        drawLikeCount(likes + besideLikes)
+    }
+
+    private func drawLikeCount(_ count: Int64) {
         guard var post = infoPost, let shown = post.reactionCount, shown != count else { return }
         // Kept on the post too: the words' overlay is rebuilt from it when
         // the tile changes size.
@@ -706,6 +714,7 @@ public final class PostGridTileCell: UICollectionViewCell {
 
         likes.set(post.reactionCount)
         configuredLikeCount = post.reactionCount
+        besideLikes = 0
 
         // The words: a new post is a new overlay, whatever the variant.
         removeInfoOverlay()

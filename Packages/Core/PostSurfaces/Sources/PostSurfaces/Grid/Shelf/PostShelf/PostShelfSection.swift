@@ -294,13 +294,6 @@ final public class PostShelfSection: UIView {
         return { [weak self] in self?.onCardRepostRequested?(post) }
     }
 
-    /// `post` with its live like count (#896) — for a card's flight, its
-    /// stand-ins and its resting overlay, which must draw the number the
-    /// bound card draws, a like made in the feed included.
-    func livePost(_ post: GalleryPost) -> GalleryPost {
-        staking?.liveCopy(of: post) ?? post
-    }
-
     /// What the viewer has staked on `post` — what a COPY of its card (a
     /// flight's furniture, a close's stand-in) draws its heart from.
     func cardStake(for post: GalleryPost) -> Int {
@@ -1024,13 +1017,14 @@ final public class PostShelfSection: UIView {
         let width = max(0, bounds.width - LeadRowMetrics.sideMargin * 2)
         let pipeline = imagePipeline
         let pool = videoPool
+        let drawn = drawnPost(post)
         let comments = post.kind == .text ? topComments?(post.id) ?? [] : []
         // The band in small says the card's line (#3036).
         let authorContext = textCardCell(for: post.id)?.authorContextLine
             ?? authorMarks?.contextLine(for: post.authorID) ?? .handle
         return {
             PostPreviewViewController(
-                post: post, imagePipeline: pipeline, width: width, videoPlayback: pool, comments: comments,
+                post: drawn, imagePipeline: pipeline, width: width, videoPlayback: pool, comments: comments,
                 authorContext: authorContext
             )
         }

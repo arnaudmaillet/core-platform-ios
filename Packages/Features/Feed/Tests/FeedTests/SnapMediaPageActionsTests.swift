@@ -212,10 +212,16 @@ struct SnapMediaPageActionsTests {
             #expect(group.hitTest(button.center, with: nil) === button)
         }
         let elements = line.accessibilityElements ?? []
-        #expect(elements.count == 5)
+        #expect(elements.count == 3)
         #expect(elements[1] as? SnapAuthorFollowBadge === line.followBadge)
-        let labels = elements.dropFirst(2).compactMap { ($0 as? NSObject)?.accessibilityLabel }
-        #expect(labels == ["Like", "Save", "Share"])
+        #expect(elements.last as? Actions === group)
+        #expect(group.actionElements.map(\.accessibilityLabel) == ["Like", "Save", "Share"])
+        for element in group.actionElements {
+            let button = try #require(group.debugButton(element.action))
+            let icon = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: group)
+            #expect(element.accessibilityFrameInContainerSpace.contains(icon), "\(element.action) is spoken elsewhere")
+            #expect(element.accessibilityContainer as? UIView === group)
+        }
         #expect((group.accessibilityElements ?? []).count == 3, "the group reads more than ♥ ☆ ↗")
     }
 

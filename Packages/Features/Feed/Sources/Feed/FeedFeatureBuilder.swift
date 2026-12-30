@@ -51,6 +51,9 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         /// The viewer's point balance, shared with every surface that shows
         /// or spends it. Nil (a test): the boost buttons are inert.
         public var wallet: (any WalletStaking)?
+        /// What the viewer has given each post (#3216), the app's one copy. Nil
+        /// while a like costs a point: a post takes no reactions then.
+        public var reactions: PostReactions?
         /// The wallet/claim sheet the balance badge opens: the shell's, the
         /// map's own. Nil (a test): the badge is display-only.
         public var makeWalletSheet: (@MainActor () -> UIViewController)?
@@ -117,6 +120,7 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
             videoPlayback: VideoPlaybackController?,
             makeProfileSwitcher: @escaping @MainActor () -> (any ProfileSwitcherPresenting)?,
             wallet: (any WalletStaking)?,
+            reactions: PostReactions?,
             makeWalletSheet: (@MainActor () -> UIViewController)?,
             showsBalance: @escaping @MainActor () -> Bool,
             reporting: (any ContentReporting)?,
@@ -148,6 +152,7 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
             self.videoPlayback = videoPlayback
             self.makeProfileSwitcher = makeProfileSwitcher
             self.wallet = wallet
+            self.reactions = reactions
             self.makeWalletSheet = makeWalletSheet
             self.showsBalance = showsBalance
             self.reporting = reporting

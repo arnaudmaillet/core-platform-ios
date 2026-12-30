@@ -42,6 +42,7 @@ extension FeedFeatureBuilder.Dependencies {
             videoPlayback: videoPlayback,
             makeProfileSwitcher: { nil },
             wallet: nil,
+            reactions: nil,
             makeWalletSheet: nil,
             showsBalance: { true },
             reporting: nil,

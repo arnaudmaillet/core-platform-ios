@@ -89,7 +89,7 @@ public final class StakeReceipt {
     /// The refusal's head-shake, in points, and its length.
     static let shakeValues: [CGFloat] = [0, -7, 6, -4, 3, -1, 0]
     static let shakeDuration: CFTimeInterval = 0.4
-    static let shakeKey = "stakeReceipt.denied"
+    public static let shakeKey = "stakeReceipt.denied"
 
     /// A spend landed: "+N" born above the control, rising and dissolving.
     public func spend(_ amount: Int) {
@@ -115,7 +115,7 @@ public final class StakeReceipt {
     }
 
     /// Additive, so the shake composes with a press still springing back.
-    static func shake(_ anchor: UIView) {
+    public static func shake(_ anchor: UIView) {
         guard !anchor.isHidden else { return }
         let shake = CAKeyframeAnimation(keyPath: "transform.translation.x")
         shake.isAdditive = true

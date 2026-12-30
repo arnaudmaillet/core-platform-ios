@@ -73,10 +73,15 @@ struct ReactionRailToggleTests {
         overlay.onSelect = { told.append($0) }
         overlay.onDismiss = { dismissed += 1 }
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+        let screen = UIViewController()
+        ReactionRailOverlay.debugStandsInTheWindow = true
+        window.rootViewController = screen
         window.isHidden = false
+        screen.view.frame = window.bounds
         let source = UIView(frame: CGRect(x: 245, y: 760, width: 44, height: 44))
-        window.addSubview(source)
+        screen.view.addSubview(source)
         defer {
+            window.rootViewController = nil
             window.subviews.forEach { $0.removeFromSuperview() }
             window.isHidden = true
         }

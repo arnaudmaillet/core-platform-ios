@@ -2,6 +2,7 @@ import CoreModels
 import CoreStorage
 import EmoteKit
 import Foundation
+import PostGrid
 import Testing
 @testable import Feed
 
@@ -128,7 +129,7 @@ struct SimulatedReactionToggleTests {
 
     @Test func aSecondTapTakesTheEmoteBackAndSeveralAreHeld() throws {
         let source = self.source()
-        let pool = source.pool
+        let pool = ReactionPool.emotes(in: .shared).filter { $0.id != SnapQuickComment.heartID }
         let post = PostID("p")
         func item(_ emote: Emote) -> ReactionRailItem? {
             source.reactions(for: post, filling: 8).first { $0.emote == emote }

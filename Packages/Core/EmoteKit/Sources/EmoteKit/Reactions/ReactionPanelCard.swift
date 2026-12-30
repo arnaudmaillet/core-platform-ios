@@ -1,8 +1,9 @@
+import DesignSystem
 import UIKit
 
-/// The card the reaction rail grows into (#3078): the rail's own platter —
-/// its fill, its shadow — holding the emote keyboard's panel
-/// (`EmotePickerView`, embedded), whose first row is the rail's emotes.
+/// The card the reaction rail grows into (#3078), in the rail's own bubble
+/// (`ReactionPopover`): the emote keyboard's panel (`EmotePickerView`,
+/// embedded), whose first row is the rail's emotes, clipped to it.
 ///
 /// The panel keeps its final size and the card's edges reveal it as it grows
 /// (`pose`), a function of the share alone, both ways. No emote is animated on
@@ -10,8 +11,8 @@ import UIKit
 @MainActor
 final class ReactionPanelCard: UIView {
     let picker: EmotePickerView
+    /// The card's edges, round all it holds.
     private let platter = UIView()
-    private var cornerRadius: CGFloat = 0
     /// The library is folding by itself, no finger on it: the bar goes first.
     var isFolding = false
     /// The grid as it was scrolled when the card began to fold, over the grid
@@ -22,14 +23,11 @@ final class ReactionPanelCard: UIView {
         self.picker = picker
         super.init(frame: .zero)
         accessibilityIdentifier = "reaction-panel"
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = ReactionRailView.shadowOpacity
-        layer.shadowRadius = ReactionRailView.shadowRadius
-        layer.shadowOffset = ReactionRailView.shadowOffset
-        platter.backgroundColor = ReactionRailView.platterFill
-        platter.layer.cornerCurve = .circular
         platter.clipsToBounds = true
         addSubview(platter)
+        // `pose` alone sizes it: resized along with the card, its grid would lay
+        // out again at each frame.
+        picker.autoresizingMask = []
         platter.addSubview(picker)
     }
 
@@ -39,20 +37,18 @@ final class ReactionPanelCard: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         platter.frame = bounds
-        platter.layer.cornerRadius = cornerRadius
-        layer.shadowPath = ReactionRailShape.rounded(bounds, radius: cornerRadius)
     }
 
-    /// The card, `share` of the way through `growth`, moved `slid` points
-    /// down.
-    func pose(_ growth: ReactionPanelGrowth, share: CGFloat, slid: CGFloat = 0) {
+    /// The library, `share` of the way through `growth`, in the bubble as it
+    /// stands at `body`.
+    func pose(_ growth: ReactionPanelGrowth, share: CGFloat, body: CGRect) {
         let card = growth.card(share)
         let top = growth.panelTop(share) - card.minY
-        cornerRadius = growth.cornerRadius(share)
-        frame = card.offsetBy(dx: 0, dy: slid)
-        picker.frame = CGRect(x: 0, y: top, width: growth.panel.width, height: growth.panel.height)
+        frame = body
+        let whole = growth.panel.size
+        picker.frame = CGRect(origin: CGPoint(x: 0, y: top), size: whole)
         picker.setTitleAlpha(growth.titleAlpha(share))
-        picker.rideBar(by: card.height - (top + growth.panel.height))
+        picker.rideBar(by: card.height - (top + whole.height))
         picker.showBar(ReactionPanelGrowth.showsBar(share, shown: picker.showsBar, folding: isFolding))
         picker.sectionBarGlass.isHidden = share < ReactionPanelGrowth.barGone
         fadeScrolledGrid(share)

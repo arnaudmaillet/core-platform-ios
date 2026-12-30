@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import EmoteKit
 
-/// The arrow of the rail and of the library (#3215): one bubble of glass, the
+/// The arrow of the rail and of the library (#3215): one frosted bubble, the
 /// app's own chevron in it, whose point comes down through a flat line to the
 /// other side; its glass materialises on the window at its moment.
 @MainActor
@@ -74,7 +74,7 @@ struct ReactionArrowTests {
         let moment = try #require(arrow.pendingGlassChange, "no materialising at its moment")
         moment.perform()
         moment.cancel()
-        #expect(arrow.wearsGlass && arrow.glass.effect is UIGlassEffect && arrow.debugGlyph.alpha == 1)
+        #expect(arrow.wearsGlass && arrow.glass.effect is UIBlurEffect && arrow.debugGlyph.alpha == 1)
         arrow.materialise(after: 0.15)
         arrow.removeFromSuperview()
         #expect(!arrow.wearsGlass && arrow.glass.effect == nil, "the glass stayed off the window")

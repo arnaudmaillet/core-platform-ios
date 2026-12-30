@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import EmoteKit
 import PostGrid
 import UIKit
 
@@ -22,11 +23,14 @@ import UIKit
 ///   targets may overlap, and the slot whose centre is nearer takes the touch.
 /// - **The icons are controls** (#2777, role 1): outline at rest, filled when
 ///   on — the like's pink, the saved gold.
+/// - **The viewer's reactions stand in the ♥'s place** (#3216,
+///   `ViewerReactionsView`), a line wider than it when there are two or three;
+///   its count is everyone's.
 /// - **VoiceOver** reads ♥ ☆ ↗, after the author and Follow; with one like
 ///   per viewer (#3084, `likeReadsAsToggle`), ♥ is "Like", a toggle,
 ///   selected when liked.
 /// - **The ♥'s long press** is the reaction rail (#3077, `onLikeHold`): no
-///   stake menu since #3076; VoiceOver offers it as "React". The rail's ❤️
+///   stake menu since #3076; VoiceOver offers it as "Choose a reaction". The rail's ❤️
 ///   is this ♥: its tap is this one's (`like()`).
 final class SnapAuthorLineActions: UIView {
     enum Action: Int, CaseIterable {
@@ -59,6 +63,8 @@ final class SnapAuthorLineActions: UIView {
         let baseline = (countHeight - countFont.lineHeight) / 2 + countFont.ascender
         return (top + iconSide + countGap + baseline) / 2
     }
+    /// Between a line of reactions and the star, at least.
+    static let reactionsClearance: CGFloat = 4
     /// The smallest a tap's target is, each way.
     static let minimumTarget: CGFloat = 44
 
@@ -86,6 +92,10 @@ final class SnapAuthorLineActions: UIView {
     private var counts: [Action: Int] = [:]
     private var isLiked = false
     private var isSaved = false
+    /// What the viewer has given the post (#3216). Nil: a like is a like.
+    private var given: ViewerReactions?
+    /// Their emotes, over the ♥'s square. Nil for the ♥ itself.
+    private(set) var reactionsView: ViewerReactionsView?
     /// ♥ and ☆ play their passage when tapped (#3179): each made by its first tap.
     private(set) var icons: [Action: AnimatedButtonIcon] = [:]
     /// The post the actions are of: another one never sees the last's motion.
@@ -150,8 +160,57 @@ final class SnapAuthorLineActions: UIView {
     func setLiked(_ liked: Bool) {
         guard liked != isLiked else { return }
         isLiked = liked
+        guard reactionsView == nil else { return applyGlyph(.like, animated: false) }
         let moves = icons[.like]?.show(isOn: liked, of: subject) == true
         applyGlyph(.like, animated: !moves)
+    }
+
+    /// What the viewer has given the post, in the ♥'s place: their emotes, or
+    /// its own two faces for nothing and for ❤️ once.
+    func setReactions(_ given: ViewerReactions?, animated: Bool) {
+        guard given != self.given else { return }
+        self.given = given
+        if let given, ViewerReactionsView.standsIn(for: given) {
+            let view = reactionsView ?? ViewerReactionsView(layout: .mediaPage)
+            if reactionsView == nil {
+                icons[.like]?.stop()
+                buttons[.like]?.addSubview(view)
+                reactionsView = view
+            }
+            view.reducesMotion = reducesMotion
+            view.room = reactionsRoom
+            view.show(given, animated: animated && window != nil)
+            isLiked = true
+            placeReactions()
+            applyGlyph(.like, animated: false)
+        } else if let view = reactionsView {
+            view.removeFromSuperview()
+            reactionsView = nil
+            isLiked = given?.isEmpty == false
+            applyGlyph(.like, animated: false)
+        } else {
+            updateAccessibility()
+        }
+    }
+
+    private func placeReactions() {
+        guard let view = reactionsView, let button = buttons[.like] else { return }
+        view.room = reactionsRoom
+        view.center = CGPoint(x: button.bounds.midX, y: button.bounds.midY)
+    }
+
+    /// What the reactions may take across, centred on the ♥: up to the star.
+    private var reactionsRoom: CGFloat {
+        2 * (slotPitch - Self.iconInkWidth / 2 - Self.reactionsClearance)
+    }
+
+    /// ☆ and ↗ as far as they show while the reaction rail is up (#3216); the ♥
+    /// and its total stay whole, they show what is given.
+    func dimBesideTheHeart(_ opacity: CGFloat) {
+        for action in Action.allCases where action != .like {
+            buttons[action]?.alpha = opacity
+            countLabels[action]?.alpha = opacity
+        }
     }
 
     func setSaved(_ saved: Bool) {
@@ -203,6 +262,7 @@ final class SnapAuthorLineActions: UIView {
                 x: centre - pitch / 2, y: iconY + Self.iconSide + Self.countGap, width: pitch, height: Self.countHeight
             )
         }
+        placeReactions()
         updateAccessibility()
     }
 
@@ -238,7 +298,8 @@ final class SnapAuthorLineActions: UIView {
         let coloured = (action == .like && isLiked) || (action == .save && isSaved)
         face.symbolContentTransition = animated && !coloured && !reducesMotion()
             ? UISymbolContentTransition(.replace) : nil
-        face.image = Self.image(for: action, liked: isLiked, saved: isSaved)
+        face.image = action == .like && reactionsView != nil
+            ? nil : Self.image(for: action, liked: isLiked, saved: isSaved)
         button.configuration = face
         updateAccessibility()
     }
@@ -248,6 +309,8 @@ final class SnapAuthorLineActions: UIView {
     private func playIcon(of action: Action) {
         let (symbol, colour, isOn): (AnimatedIcon.Symbol, UIColor, Bool)
         switch action {
+        // The viewer's emotes are no ♥ to animate (#3216).
+        case .like where reactionsView != nil: return
         case .like: (symbol, colour, isOn) = (.heart, LikesSymbol.tint, isLiked)
         case .save: (symbol, colour, isOn) = (.star, SaveStar.tint, isSaved)
         default: return
@@ -300,6 +363,27 @@ final class SnapAuthorLineActions: UIView {
         )
     }
 
+    /// The heart, or the viewer's reactions in its place, and its count: what the
+    /// rail's bubble comes out of (#3216).
+    var likeRect: CGRect {
+        let square = likeGlyphRect
+        let label = countLabels[.like]
+        let icon = reactionsView.map { $0.convert($0.bounds, to: self) } ?? square.insetBy(dx: -2, dy: 0)
+        let width = max(icon.width, label?.intrinsicContentSize.width ?? 0).rounded(.up)
+        let foot = label?.text == nil ? square.maxY : label?.frame.maxY ?? square.maxY
+        let top = min(square.minY, icon.minY)
+        return CGRect(x: square.midX - width / 2, y: top, width: width, height: foot - top)
+    }
+
+    /// How much of them shows.
+    var likeOpacity: CGFloat {
+        get { buttons[.like]?.alpha ?? 1 }
+        set {
+            buttons[.like]?.alpha = newValue
+            countLabels[.like]?.alpha = newValue
+        }
+    }
+
     /// The heart's hold: its finger, still down once the rail opened, drags
     /// the full panel open (#3078).
     var likeHoldFinger: UIGestureRecognizer { likeHold }
@@ -317,16 +401,19 @@ final class SnapAuthorLineActions: UIView {
         for element in actionElements {
             let action = element.action
             let toggles = action == .like && likeReadsAsToggle
-            element.accessibilityLabel = toggles ? "Like" : Self.label(for: action, liked: isLiked, saved: isSaved)
+            let reacts = action == .like ? given : nil
+            element.accessibilityLabel = reacts != nil
+                ? "React" : toggles ? "Like" : Self.label(for: action, liked: isLiked, saved: isSaved)
             element.accessibilityTraits = toggles && isLiked ? [.button, .selected] : .button
-            element.accessibilityValue = counts[action].flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil }
+            element.accessibilityValue = reacts.map { $0.spoken(total: counts[action]) }
+                ?? counts[action].flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil }
             element.accessibilityFrameInContainerSpace = CGRect(
                 x: restCentre(of: action) - target / 2, y: (bounds.midY - height / 2).rounded(),
                 width: target, height: height
             )
             // The long press, for VoiceOver (#3077).
             element.accessibilityCustomActions = action == .like ? onLikeHold.map { hold in
-                [UIAccessibilityCustomAction(name: "React") { _ in
+                [UIAccessibilityCustomAction(name: ViewerReactions.railActionName) { _ in
                     hold()
                     return true
                 }]

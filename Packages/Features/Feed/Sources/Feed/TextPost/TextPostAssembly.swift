@@ -24,6 +24,7 @@ struct TextPostAssembly {
     private let imagePipeline: ImagePipeline
     private let makeProfileSwitcher: @MainActor () -> (any ProfileSwitcherPresenting)?
     private let wallet: (any WalletStaking)?
+    private let reactions: PostReactions?
     private let makeWalletSheet: (@MainActor () -> UIViewController)?
     private let entities: any EntityReading & EntityWriting
     private let unavailablePosts: UnavailablePosts
@@ -43,6 +44,7 @@ struct TextPostAssembly {
         imagePipeline = dependencies.imagePipeline
         makeProfileSwitcher = dependencies.makeProfileSwitcher
         wallet = dependencies.wallet
+        reactions = dependencies.reactions
         makeWalletSheet = dependencies.makeWalletSheet
         entities = dependencies.entities
         unavailablePosts = dependencies.unavailablePosts
@@ -138,7 +140,7 @@ struct TextPostAssembly {
             threadChrome: true,
             imagePipeline: imagePipeline,
             makeProfileSwitcher: makeProfileSwitcher,
-            stakes: wallet.map { .own(StakeSession(wallet: $0)) },
+            stakes: wallet.map { .own(StakeSession(wallet: $0, reactions: reactions)) },
             viewerEvents: unavailablePosts.viewerEvents
         )
         let composer = TextPostComposerViewController(

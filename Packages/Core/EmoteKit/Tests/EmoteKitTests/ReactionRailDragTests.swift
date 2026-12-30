@@ -3,9 +3,10 @@ import UIKit
 @testable import EmoteKit
 
 /// The rail over the ♥'s row and the finger on it (#3215), over a window: the
-/// page stays as it is but for the caption the rail covers; a drag runs along
-/// one line, both ways, whichever way the library opens; the long press's
-/// finger picks nothing; and the rail's tap, as a finger's reaches it (#3088's
+/// page stays as it is but for the caption the rail covers and the ♥ the bubble takes
+/// in; a drag moves the bubble's edge both ways, whichever way the library opens, and
+/// closes it past the rail (#3216); the long press's finger picks nothing; and the
+/// rail's tap, as a finger's reaches it (#3088's
 /// bug: the slots answered an event UIKit never sends a plain control).
 @MainActor
 @Suite(.serialized, .sharesMainThread)
@@ -20,8 +21,8 @@ struct ReactionRailDragTests {
 
     // MARK: - Over the row
 
-    /// The rail right over the ♥'s row, which stays as it is, its ♥ and its
-    /// alpha included; what it covers gives way and comes back with the alpha
+    /// The rail right over the ♥'s row, which stays as it is but for its ♥, in the
+    /// bubble meanwhile; what it covers gives way and comes back with the alpha
     /// it had; nothing else of the page touched.
     @Test(arguments: Stage.Page.allCases) func theRailStandsOverTheRowAndThePageStays(_ page: Stage.Page) async {
         let stage = Stage(page)
@@ -29,53 +30,45 @@ struct ReactionRailDragTests {
         stage.caption.alpha = 0.8
         stage.row.alpha = 0.9
         stage.open()
-        let rail = stage.overlay.rail
-        #expect(rail.frame.minX == 16 && rail.frame.maxX == 424 && rail.alpha == 1)
-        #expect(abs(stage.row.frame.minY - rail.frame.maxY - RailPlacement.gap) < 0.01, "the rail is not over the row")
-        #expect(abs(stage.row.alpha - 0.9) < 0.001 && stage.glyphShown == 1, "the ♥'s row gave way")
-        #expect(stage.overlay.debugCarried.isHidden, "a second ♥ over the page")
+        let rail = stage.railFrame
+        #expect(abs(rail.minX - 16) < 0.01 && abs(rail.maxX - 424) < 0.01)
+        #expect(abs(stage.row.frame.minY - rail.maxY - RailPlacement.gap) < 0.01, "the rail is not over the row")
+        #expect(abs(stage.row.alpha - 0.9) < 0.001, "the ♥'s row gave way")
+        #expect(stage.glyphShown == 0, "a second ♥ on the page")
         #expect(stage.caption.alpha == 0, "the caption shows round the rail")
         #expect(stage.field.alpha == 1 && stage.window.alpha == 1 && stage.overlay.debugHost.backgroundColor == nil)
-        #expect(!stage.overlay.debugHost.subviews.contains { $0 is UIVisualEffectView }, "a blur over the page")
         stage.overlay.debugTapOutside()
         #expect(await settle { stage.overlay.debugHost.superview == nil }, "the close never ended")
         #expect(abs(stage.caption.alpha - 0.8) < 0.001, "the caption did not come back as it was")
+        #expect(await settle { stage.glyphShown == 1 }, "the ♥ did not come back")
     }
 
-    /// Opened again over a close cut short, the page still comes back whole.
-    @Test func aCloseCutShortByAnOpeningLeavesThePageWhole() {
+    /// A tap on the page's ♥, on its field, anywhere off the bubble, is one outside,
+    /// from the opening's first frame, the library's edges once it is up; it wins
+    /// over the page's own taps, and the page has them back with the close.
+    @Test func aTapOffTheBubbleIsTheOverlays() throws {
         let stage = Stage()
         defer { stage.close() }
-        stage.open()
-        stage.overlay.dismiss()
-        stage.open()
-        #expect(stage.caption.alpha == 0)
-        stage.overlay.dismiss(animated: false)
-        #expect(stage.caption.alpha == 1)
-    }
-
-    /// A tap on the page's ♥ while the rail or the library is up is a tap
-    /// outside: it only closes.
-    @Test func aTapOnThePagesHeartIsTheOverlays() {
-        let stage = Stage()
-        defer { stage.close() }
-        let heart = stage.heart.convert(stage.heart.bounds, to: nil)
-        #expect(stage.hit(heart.midX, heart.midY) === stage.heart, "guard: the ♥ is reachable")
-        stage.open()
-        #expect(stage.hit(heart.midX, heart.midY) === stage.overlay.debugHost)
-    }
-
-    /// A tap on the page's field while the rail is up is the overlay's: it
-    /// closes, and the field hears nothing.
-    @Test func theFieldUnderTheOverlayTakesNoTouch() {
-        let stage = Stage()
-        defer { stage.close() }
-        #expect(stage.hit(100, 890) === stage.field, "guard: the field is reachable")
-        stage.open()
-        #expect(stage.hit(100, 890) === stage.overlay.debugHost)
-        stage.overlay.expand()
-        stage.overlay.debugSettle()
-        #expect(stage.hit(100, 890) === stage.overlay.debugHost)
+        let overlay = stage.overlay
+        let heart = stage.frame(of: stage.heart), field = stage.frame(of: stage.field)
+        #expect(!overlay.debugIsOutside(CGPoint(x: heart.midX, y: heart.midY)) && overlay.debugOutsideTap == nil)
+        stage.open(settled: false)
+        let tap = try #require(overlay.debugOutsideTap, "a tap as it opens reaches the page")
+        #expect(tap.view === stage.window)
+        for place in [heart, field] {
+            #expect(overlay.debugIsOutside(CGPoint(x: place.midX, y: place.midY)))
+        }
+        let rail = stage.railFrame
+        #expect(!overlay.debugIsOutside(CGPoint(x: rail.midX, y: rail.midY)))
+        #expect(tap.delegate?.gestureRecognizer?(tap, shouldBeRequiredToFailBy: UITapGestureRecognizer()) == true)
+        #expect(tap.delegate?.gestureRecognizer?(tap, shouldBeRequiredToFailBy: UIPanGestureRecognizer()) == false)
+        let over = CGPoint(x: rail.midX, y: rail.minY - 60)
+        #expect(overlay.debugIsOutside(over))
+        overlay.expand()
+        overlay.debugSettle()
+        #expect(!overlay.debugIsOutside(over), "a tap on the library closes it")
+        overlay.dismiss()
+        #expect(overlay.debugOutsideTap == nil, "the page has no taps left")
     }
 
     // MARK: - The long press's own finger
@@ -89,22 +82,21 @@ struct ReactionRailDragTests {
             var picked = 0
             stage.overlay.onSelect = { _ in picked += 1 }
             stage.open()
-            let finger = HeldFinger(y: stage.overlay.rail.frame.midY)
+            let finger = HeldFinger(y: stage.railFrame.midY)
             stage.overlay.follow(finger)
             finger.y += wobble
             stage.overlay.fingerChanged(finger)
-            #expect(!stage.overlay.debugIsDragging && !stage.overlay.isExpanded, "\(wobble) pt is read as a drag")
+            #expect(stage.overlay.drag == nil && !stage.overlay.isExpanded, "\(wobble) pt is read as a drag")
             finger.isDown = false
             stage.overlay.fingerChanged(finger)
             stage.overlay.debugSettle()
             #expect(picked == 0 && stage.overlay.isPresented && !stage.overlay.isExpanded, "\(page), \(wobble) pt")
-            #expect(stage.overlay.debugPresence == 1 && !stage.overlay.debugIsDragging)
+            #expect(stage.overlay.debugPresence == 1 && stage.overlay.drag == nil)
         }
     }
 
-    /// Carrying on toward the library it opens it in step; the other way it
-    /// takes the rail home.
-    @Test(arguments: Stage.Page.allCases) func carryingOnItDrivesTheLine(_ page: Stage.Page) throws {
+    /// Carrying on toward the library it opens it in step, and back into the rail.
+    @Test(arguments: Stage.Page.allCases) func carryingOnItDrivesTheLibrary(_ page: Stage.Page) throws {
         let stage = Stage(page)
         defer { stage.close() }
         stage.open()
@@ -115,9 +107,9 @@ struct ReactionRailDragTests {
         let travel = try #require(stage.overlay.growth?.travel)
         #expect(stage.overlay.isExpanded)
         #expect(abs(stage.overlay.panelShare.value - 40 / travel) < 0.001, "not in step with the finger")
-        finger.y = 500 - 60 * page.opening
+        finger.y = 500 - 20 * page.opening
         stage.overlay.fingerChanged(finger)
-        #expect(stage.overlay.panelShare.value == 0 && stage.overlay.debugPresence < 1, "it did not go home")
+        #expect(stage.overlay.grown == 0 && stage.overlay.isPresented, "it did not come back")
         finger.y = 500 + 200 * page.opening
         stage.overlay.fingerChanged(finger)
         finger.isDown = false
@@ -156,8 +148,8 @@ struct ReactionRailDragTests {
         stage.open()
         let overlay = stage.overlay
         #expect(overlay.debugPlacement?.direction == (page == .low ? .up : .down))
-        let rest = overlay.rail.frame
-        let arrowRest = overlay.debugArrow.frame
+        let rest = stage.railFrame
+        let arrowRest = stage.arrowFrame
         #expect(overlay.debugArrowApex == -page.opening, "the arrow does not point where the library opens")
         let travel = try #require(overlay.growth?.travel)
         var apexes: [CGFloat] = []
@@ -176,109 +168,51 @@ struct ReactionRailDragTests {
         overlay.debugEndDrag(velocity: -900 * page.opening)
         overlay.debugSettle()
         #expect(!overlay.isExpanded && overlay.rail.debugDrawsRow)
-        #expect(Self.same(overlay.debugArrow.frame, arrowRest) && overlay.debugArrowApex == -page.opening)
+        #expect(Self.same(stage.arrowFrame, arrowRest) && overlay.debugArrowApex == -page.opening)
     }
 
-    /// Away from the library, the rail goes home with the finger, sliding its
-    /// way; short of halfway it comes back, past it, it closes.
-    @Test(arguments: Stage.Page.allCases) func awayFromTheLibraryItGoesHome(_ page: Stage.Page) async {
+    /// Away from the library the rail stays where it is under the finger, and 32 pt
+    /// on it closes, the finger still down; what is left of the drag moves nothing.
+    @Test(arguments: Stage.Page.allCases) func pastTheRailItClosesByItself(_ page: Stage.Page) async {
         let stage = Stage(page)
         defer { stage.close() }
         var dismissed = 0
         stage.overlay.onDismiss = { dismissed += 1 }
         stage.open()
         let overlay = stage.overlay
-        let rest = overlay.rail.frame
-        let home = stage.window.bounds.height * ReactionDrag.postShare
-        overlay.debugDrag(by: -home / 4 * page.opening)
-        #expect(abs(overlay.debugPresence - 0.75) < 0.001 && !overlay.isExpanded)
-        #expect((overlay.rail.frame.minY - rest.minY) * page.opening < 0, "the rail did not go the finger's way")
-        overlay.debugDrag(by: 0)
-        #expect(overlay.debugPresence == 1 && Self.same(overlay.rail.frame, rest) && overlay.rail.alpha == 1)
-        overlay.debugDrag(by: -home * 0.3 * page.opening)
+        let rest = stage.railFrame
+        overlay.debugDrag(by: -31 * page.opening)
+        #expect(overlay.isPresented && !overlay.isExpanded && Self.same(stage.railFrame, rest))
+        overlay.debugEndDrag(velocity: -900 * page.opening)
+        #expect(overlay.isPresented, "a flick on the rail closed it")
+        overlay.debugDrag(by: -33 * page.opening)
+        #expect(!overlay.isPresented && overlay.drag == nil)
+        overlay.debugDrag(by: -200 * page.opening)
         overlay.debugEndDrag()
-        #expect(await settle { overlay.debugPresence == 1 }, "it did not come back")
-        #expect(overlay.isPresented && Self.same(overlay.rail.frame, rest))
-        overlay.debugDrag(by: -home * 0.6 * page.opening)
-        overlay.debugEndDrag()
-        #expect(!overlay.isPresented, "past halfway it did not go home")
         #expect(await settle { dismissed == 1 }, "the way home never ended")
+        // The page's own ♥ takes its picture's place once that is home, a little later.
+        #expect(await settle { stage.glyphShown == 1 }, "the ♥ never came back")
         #expect(stage.caption.alpha == 1)
     }
 
-    /// A drag that took the rail away and brought it back leaves nothing of its
-    /// slide: closed by a tap after it, the rail, or the library that same drag
-    /// went on to, leaves from where it stands.
-    @Test(arguments: Stage.Page.allCases, [false, true])
-    func afterADragAwayAndBackTheCloseSlidesNothing(_ page: Stage.Page, _ onToTheLibrary: Bool) throws {
-        let stage = Stage(page)
-        defer { stage.close() }
-        var now = CACurrentMediaTime()
-        stage.overlay.debugHoldClock { now }
-        stage.open()
-        let overlay = stage.overlay
-        let rest = overlay.rail.frame
-        overlay.debugDrag(by: -60 * page.opening)
-        #expect(!Self.same(overlay.rail.frame, rest), "guard: the rail follows the finger")
-        overlay.debugDrag(by: onToTheLibrary ? (overlay.growth?.travel ?? 0) * page.opening : 0)
-        overlay.debugEndDrag()
-        overlay.debugSettle()
-        #expect(overlay.isExpanded == onToTheLibrary && overlay.debugPresence == 1, "guard: at rest")
-        overlay.debugTapOutside()
-        var leaving = 0
-        for _ in 0..<60 where overlay.debugHost.superview != nil {
-            now += 1 / 120
-            overlay.debugTick()
-            guard overlay.debugPresence > 0, overlay.debugPresence < 1 else { continue }
-            leaving += 1
-            #expect(Self.same(overlay.rail.frame, rest), "it slid to \(overlay.rail.frame.minY - rest.minY)")
-        }
-        #expect(leaving > 2, "guard: seen on its way home")
-    }
-
-    /// A flick finishes it from anywhere, and the next drag catches the way
-    /// home without a jump.
-    @Test func theNextDragCatchesTheWayHome() {
-        let stage = Stage()
-        defer { stage.close() }
-        var dismissed = 0
-        stage.overlay.onDismiss = { dismissed += 1 }
-        stage.open()
-        let overlay = stage.overlay
-        var now = CACurrentMediaTime()
-        overlay.debugHoldClock { now }
-        overlay.debugDrag(by: 30)
-        overlay.debugEndDrag(velocity: 1_200)
-        #expect(!overlay.isPresented, "a flick did not go home")
-        now += 0.03
-        overlay.debugTick()
-        let caught = overlay.debugPresence
-        let frame = overlay.rail.frame
-        #expect(caught > 0 && caught < 0.9, "guard: on its way home, \(caught)")
-        overlay.debugDrag(by: 0.01)
-        #expect(overlay.isPresented, "the drag did not catch the way home")
-        #expect(abs(overlay.debugPresence - caught) < 0.001 && Self.same(overlay.rail.frame, frame, within: 0.1))
-        overlay.debugDrag(by: -300)
-        overlay.debugEndDrag(velocity: 0)
-        overlay.debugSettle()
-        #expect(overlay.isPresented && overlay.debugPresence == 1 && dismissed == 0)
-    }
-
-    /// From the library, one drag folds it into the rail and then takes the
-    /// rail home.
-    @Test(arguments: Stage.Page.allCases) func fromTheLibraryOneDragGoesThroughTheRailAndHome(_ page: Stage.Page) {
+    /// From the library, one drag folds it into the rail, and further on closes the
+    /// rail.
+    @Test(arguments: Stage.Page.allCases)
+    func fromTheLibraryOneDragGoesThroughTheRailAndHome(_ page: Stage.Page) throws {
         let stage = Stage(page)
         defer { stage.close() }
         stage.open()
         let overlay = stage.overlay
+        let rest = stage.railFrame
         overlay.expand()
         overlay.debugSettle()
+        let travel = try #require(overlay.growth?.travel)
         overlay.debugDrag(by: -40 * page.opening)
-        #expect(overlay.isExpanded && overlay.debugPresence == 1 && overlay.panelShare.value < 1)
-        overlay.debugDrag(by: -(overlay.growth?.travel ?? 0) * page.opening - 80 * page.opening)
-        #expect(overlay.panelShare.value == 0 && overlay.debugPresence < 1, "past the rail it did not go on home")
-        overlay.debugEndDrag(velocity: -900 * page.opening)
-        #expect(!overlay.isPresented)
+        #expect(overlay.isExpanded && abs(overlay.grown - (1 - 40 / travel)) < 0.001)
+        overlay.debugDrag(by: -(travel + 20) * page.opening)
+        #expect(overlay.isPresented && overlay.grown == 0 && Self.same(overlay.debugPanelCurrentFrame, rest))
+        overlay.debugDrag(by: -(travel + 33) * page.opening)
+        #expect(!overlay.isPresented && !overlay.isExpanded && Self.same(stage.railFrame, rest), "not from the rail")
     }
 
     /// Every way back into the rail gives it its margin back (#3088, the
@@ -342,8 +276,9 @@ struct ReactionRailDragTests {
         }
         // The arrow's whole column is the arrow's.
         let column = rail.layout.expandColumn
-        for y in [rail.frame.minY + 1, rail.frame.midY, rail.frame.maxY - 1] {
-            #expect(stage.hit(rail.frame.minX + column.minX + 2, y) === overlay.arrow.button)
+        let frame = stage.railFrame
+        for y in [frame.minY + 1, frame.midY, frame.maxY - 1] {
+            #expect(stage.hit(frame.minX + column.minX + 2, y) === overlay.arrow.button)
         }
         let slot = try #require(rail.debugSlot(3) as? UIControl)
         var events: UIControl.Event = []

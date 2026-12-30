@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import PostGrid
 import PostSurfaces
 import ThreadKit
 import UIKit
@@ -78,7 +79,7 @@ enum SnapPageFooter {
             case .share: column?.onShareRequested?()
             }
         }
-        group.setCount(likeCount.map { Int(clamping: $0) }, for: .like)
+        group.setCount(column.drawnCount(likes: likeCount).map { Int(clamping: $0) }, for: .like)
         // Nobody has liked it yet: a post just out (#3108), whose numbers start
         // at 0, never a stand-in's thousands.
         let isNew = likeCount == 0

@@ -89,7 +89,9 @@ extension SnapFeedViewController {
             self?.performBoost(on: id, spend: .likes(amount), from: card)
         }
         stakes?.bind(card, to: id)
-        if let model = modelsByID[id], let count = viewModel.visibleLikeCount(for: model) { card.showLikeCount(count) }
+        if let model = modelsByID[id], let count = viewModel.visibleLikeCount(for: model) {
+            card.showLikeCount(count, besideLikes: stakes?.besideLikes(on: id) ?? 0)
+        }
         // ♥ held (#3077): the reaction rail over the card's chip.
         card.onLikeHold = { [weak self, weak card] in
             guard let self, let card else { return }

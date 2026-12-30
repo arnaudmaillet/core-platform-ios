@@ -705,6 +705,11 @@ final class SnapZoomDestination {
         chrome.setSlotSharesPost(host.slotSharesPost(model))
         // The replica's boost anchor wears the same face as the live one —
         // a boosted post must not flash back to the glyph mid-flight.
+        if let reactions = host.stakes?.reactions {
+            chrome.actionColumn.setReactions(
+                reactions.given(on: model.id), besideLikes: reactions.besideLikes(on: model.id), animated: false
+            )
+        }
         chrome.setBoostTotal(host.stakes?.total(on: model.id) ?? 0)
         #if DEBUG
         if LaunchArgument.zoomProfile.isPassed() {
