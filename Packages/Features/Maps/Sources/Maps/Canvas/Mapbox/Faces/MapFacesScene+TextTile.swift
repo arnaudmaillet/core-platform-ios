@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreModels
 import DesignSystem
 import QuartzCore
 import UIKit
@@ -12,17 +13,18 @@ import UIKit
 // growth (`MapTextTileFade`).
 
 /// A text post's words as the map knows them (#2952): the post's caption
-/// and whether it speaks — the voice panel's picture with it (#2205).
-struct MapTextTileSource {
+/// and its voice, whose panel the tile wears (#2205).
+///
+/// ⚠️ THE VOICE, NEVER THE PANEL'S PICTURE (#3238). A picture is a new one
+/// each time it is drawn, so no source was ever the same as the last, and
+/// every voice post's panel was drawn again at each batch of posts: 7.9 s of
+/// the main thread in a minute. The panel is drawn with the tile's words
+/// (`MapFacesScene.drawVoicePanel`), for the faces about to show them.
+struct MapTextTileSource: Equatable {
     let text: String
-    let hasVoice: Bool
-    /// The shared voice panel, drawn on the main thread (nil: none).
-    var panel: CGImage?
+    var voice: PostVoice?
 
-    func isSame(as other: MapTextTileSource?) -> Bool {
-        guard let other else { return false }
-        return text == other.text && hasVoice == other.hasVoice && panel === other.panel
-    }
+    var hasVoice: Bool { voice != nil }
 }
 
 /// The scene's tiles (#2952): the words by face, the tiles they make at the
@@ -70,7 +72,7 @@ struct MapFacesTextTiles {
 extension MapFacesScene {
     /// `id`'s words (nil: none known, or not a text post): its tile follows.
     func setTextTile(_ source: MapTextTileSource?, for id: String) {
-        guard !(source?.isSame(as: textTiles.sources[id]) ?? (textTiles.sources[id] == nil)) else { return }
+        guard source != textTiles.sources[id] else { return }
         textTiles.sources[id] = source
         refreshTextTiles(only: [id])
     }
@@ -162,7 +164,7 @@ extension MapFacesScene {
         let key = textTileKey(id, tile)
         guard !renderer.textTile.holds(key), textTiles.drawing.insert(key).inserted else { return }
         let art = textTileArt(tile)
-        let panel = textTiles.sources[id]?.panel.map(SendableImage.init)
+        let panel = voicePanel(of: id).map(SendableImage.init)
         Task { [weak self] in
             let pixels = await Task.detached(priority: .userInitiated) {
                 art.draw(panel: panel?.image).flatMap { MapTextTilePixels.of($0, key: key) }
@@ -172,6 +174,11 @@ extension MapFacesScene {
             // Drawn at once meanwhile (the growth began first): kept.
             if let pixels, !renderer.textTile.holds(key) { renderer.textTile.store(pixels) }
         }
+    }
+
+    /// The panel of `id`'s voice, drawn now (nil: no voice).
+    private func voicePanel(of id: String) -> CGImage? {
+        textTiles.sources[id]?.voice.flatMap { drawVoicePanel?($0) }
     }
 
     /// The picture's key: the face, its tile, the appearance and the scale.
@@ -200,7 +207,7 @@ extension MapFacesScene {
             }
         }
         #endif
-        guard let image = textTileArt(tile).draw(panel: textTiles.sources[id]?.panel),
+        guard let image = textTileArt(tile).draw(panel: voicePanel(of: id)),
               let pixels = MapTextTilePixels.of(image, key: key) else { return }
         renderer.textTile.store(pixels)
     }
@@ -209,7 +216,7 @@ extension MapFacesScene {
     /// samples its middle (`MapTextTileArt.faceShare`).
     func textTilePicture(of id: String) -> UIImage? {
         guard let tile = textTile(of: id),
-              let drawn = textTileArt(tile).draw(panel: textTiles.sources[id]?.panel) else { return nil }
+              let drawn = textTileArt(tile).draw(panel: voicePanel(of: id)) else { return nil }
         let whole = CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height)
         let margin = (1 - MapTextTileArt.faceShare) / 2
         let face = whole.insetBy(dx: whole.width * margin, dy: whole.height * margin)

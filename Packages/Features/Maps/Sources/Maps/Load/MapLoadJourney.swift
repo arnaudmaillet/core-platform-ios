@@ -66,6 +66,26 @@ enum MapLoadJourney {
     static let crowd: [Step] = [.visit(home, zoom: 11), .settle(seconds: 3)]
         + drags + zooms + drags + zooms + [.still(.quiet, seconds: 4)]
 
+    /// A lap round the globe (`-map-load-globe`, #3238): the globe filling
+    /// the screen, turned half-way round and back, with the time a viewful of
+    /// posts takes to come at each stop — then turned again WHILE they come.
+    /// The other laps never bring a viewful at once.
+    ///
+    /// ⚠️ NEITHER RIGHT OUT NOR FROM EUROPE: there the map asks for the whole
+    /// world at every stop, whose posts come once and never leave.
+    static let globe: [Step] = [.visit(globeStart, zoom: globeZoom), .settle(seconds: 2)]
+        + (0..<3).flatMap { _ in turn(-1) + turn(1) }
+    static let globeZoom = 2.2
+    static let globeStart = CLLocationCoordinate2D(latitude: 5, longitude: 20)
+
+    /// Half-way round, a rest, and the drags that meet the posts arriving.
+    private static func turn(_ way: Double) -> [Step] {
+        Array(repeating: .drag(CGVector(dx: way * 330, dy: 0), seconds: 0.4), count: 3) + [
+            .settle(seconds: 0.4), .drag(CGVector(dx: 0, dy: 60), seconds: 0.6), .settle(seconds: 1.5),
+            .drag(CGVector(dx: 0, dy: -60), seconds: 0.6), .settle(seconds: 1),
+        ]
+    }
+
     /// Four drags that come back where they began.
     static let drags: [Step] = [
         CGVector(dx: -220, dy: 60), CGVector(dx: 220, dy: -60), CGVector(dx: 80, dy: 300), CGVector(dx: -80, dy: -300),

@@ -9,6 +9,8 @@ import UIKit
 protocol MapboxMarkerStoreHost: AnyObject {
     /// What the feature dresses `marker` in.
     func dress(for marker: any MapMarker) -> MapMarkerDress
+    /// Where the map is looking: the arrivals nearest it are built first.
+    var arrivalsCentre: MapPoint { get }
     /// `markers` are drawn on the layer for the first time.
     func didFirstDraw(_ markers: [any MapMarker])
 }
@@ -22,6 +24,11 @@ protocol MapboxMarkerStoreHost: AnyObject {
 /// preview-sheet frame, author, icon, dress, voice and channel marks. The
 /// face drawn on the map is that view's picture, and the hero, the reveal and
 /// the top three read the same card (`markerCard(for:)`).
+///
+/// ## Built a few per frame
+/// A marker is an entry from the turn it arrives in; its view is built within
+/// a time per frame, the nearest the middle first (`MapMarkerArrivals`,
+/// #3238), or at once for whoever asks for it (`Entry.view`).
 ///
 /// ## Drawn when it has something to show, a few per frame
 /// - A marker joins the layer once it is dressed (`MapMarkerDressing`): a
@@ -39,10 +46,24 @@ protocol MapboxMarkerStoreHost: AnyObject {
 @MainActor
 final class MapboxMarkerStore {
     /// One marker on the map.
+    @MainActor
     final class Entry {
         let id: String
         let marker: any MapMarker
-        let view: any MapMotionMarker
+        /// Its view, once built. What only looks at the markers reads this
+        /// one: `view` builds it.
+        private(set) var builtView: (any MapMotionMarker)?
+        private let whenBuilt: @MainActor (Entry, MapMarkerView) -> Void
+        /// Its view, built now if it was still to be (#3238).
+        var view: any MapMotionMarker {
+            if let builtView { return builtView }
+            let view = MapMarkerView()
+            builtView = view
+            whenBuilt(self, view)
+            return view
+        }
+        /// The post and the dress its picture was last made from.
+        var shown: Shown?
         /// Whether its feature is in the source (it has been drawn once).
         var inSource = false
         /// The coordinate its feature carries.
@@ -54,11 +75,20 @@ final class MapboxMarkerStore {
         /// Watched until then.
         var watchUntil: CFTimeInterval = 0
 
-        init(id: String, marker: any MapMarker, view: any MapMotionMarker) {
+        init(
+            id: String, marker: any MapMarker, whenBuilt: @escaping @MainActor (Entry, MapMarkerView) -> Void
+        ) {
             self.id = id
             self.marker = marker
-            self.view = view
+            self.whenBuilt = whenBuilt
         }
+    }
+
+    /// What a marker was configured from: the same again, there is nothing to
+    /// draw again.
+    struct Shown: Equatable {
+        let pin: MapPin
+        let dress: MapMarkerDress
     }
 
     /// What a marker's picture is made of, compared by identity: a change
@@ -93,6 +123,15 @@ final class MapboxMarkerStore {
     private var idsByObject: [ObjectIdentifier: String] = [:]
     private var nextID = 0
     private var queue = MapMarkerRedrawQueue()
+    /// The markers whose view is still to be built.
+    private(set) var arrivals = MapMarkerArrivals()
+    /// The views of the markers that left, let go a few per frame as they came
+    /// (#3238): a viewful at once costs a frame too. A tenth of them when they
+    /// come faster than that: they hold their pictures, and never pile up.
+    private var leaving: [any MapMotionMarker] = []
+    private var letGoNow: Int { min(leaving.count, max(6, leaving.count / 10)) }
+    /// The time a frame's work is counted in (a test's own).
+    var clock: () -> CFTimeInterval = CACurrentMediaTime
     private var ticker: CADisplayLink?
     private var tick = 0
     private var newlyDrawn: [any MapMarker] = []
@@ -122,48 +161,74 @@ final class MapboxMarkerStore {
 
     func add(_ markers: [any MapMarker]) {
         for marker in markers where id(of: marker) == nil {
-            guard let view = Self.makeView(for: marker) else { continue }
+            guard marker is MapAnnotation else { continue }
             nextID += 1
-            let entry = Entry(id: "m\(nextID)", marker: marker, view: view)
+            let entry = Entry(id: "m\(nextID)", marker: marker) { [weak self] in self?.viewBuilt($1, of: $0) }
             entries[entry.id] = entry
             idsByObject[ObjectIdentifier(marker)] = entry.id
             order.append(entry.id)
-            (view as? any MapMarkerDressing)?.onPictureChange = { [weak self, id = entry.id] in self?.pictureChanged(id) }
-            (view as? MapMarkerView)?.onWholePicture = { [weak self, id = entry.id] in self?.wholePictureLanded(on: id) }
-            configure(entry)
+            arrivals.add(entry.id, at: MapPoint(marker.coordinate))
+            #if DEBUG || LOAD_SUITE
+            MapLoadBlock.came += 1
+            #endif
         }
         startTicking()
     }
 
+    /// `entry`'s view is there: dressed, and drawn once it has a picture.
+    private func viewBuilt(_ view: MapMarkerView, of entry: Entry) {
+        // Asked for before its turn: it has none any more.
+        arrivals.remove([entry.id])
+        view.onPictureChange = { [weak self, id = entry.id] in self?.pictureChanged(id) }
+        view.onWholePicture = { [weak self, id = entry.id] in self?.wholePictureLanded(on: id) }
+        configure(entry)
+        startTicking()
+    }
+
     /// Draws `marker` again from its model and dress, its feature moved if
-    /// its coordinate did.
+    /// its coordinate did. One drawn already, and the same, is left alone
+    /// (#3238): every answer from the server refreshes every marker it kept.
+    /// One whose view is still to be built is built from its model as it is.
     func refresh(_ marker: any MapMarker) {
-        guard let entry = entry(for: marker) else { return }
+        guard let entry = entry(for: marker), entry.builtView != nil, !isAsDrawn(entry) else { return }
         configure(entry)
         if entry.inSource { layer.update([feature(of: entry)]) }
         startTicking()
     }
 
+    /// Whether `entry`'s face is drawn from this very post and dress. A
+    /// channel's subscribers are read again each time: they change with no
+    /// change to its post.
+    private func isAsDrawn(_ entry: Entry) -> Bool {
+        guard entry.inSource, let pin = (entry.marker as? MapAnnotation)?.pin, pin.embed?.channel == nil,
+              let shown = entry.shown else { return false }
+        return shown == Shown(pin: pin, dress: dress(of: entry))
+    }
+
     /// The markers leave: their features and pictures go at once — Mapbox's
-    /// own leaving, no fade (the owner).
+    /// own leaving, no fade (the owner). ⚠️ THE ONES NEVER DRAWN TOO (#3238):
+    /// the screen hands the faces their words and their author's mark whether
+    /// they are drawn or not, and those of the posts that left while waiting
+    /// stayed for as long as the app ran.
     func remove(_ markers: [any MapMarker]) {
-        var drawn: [String] = []
         var gone: Set<String> = []
         for marker in markers {
             guard let id = id(of: marker), let entry = entries.removeValue(forKey: id) else { continue }
+            if let view = entry.builtView { leaving.append(view) }
             idsByObject[ObjectIdentifier(marker)] = nil
             gone.insert(id)
-            if entry.inSource { drawn.append(id) }
         }
         order.removeAll { gone.contains($0) }
         queue.remove(gone)
+        arrivals.remove(gone)
         pictures.remove(gone)
-        layer.remove(drawn)
+        layer.remove(Array(gone))
+        if !leaving.isEmpty { startTicking() }
     }
 
     /// The layer was (re)installed: every drawn marker goes back in it.
     func reinstall() {
-        for entry in entries.values {
+        for entry in entries.values where entry.builtView != nil {
             entry.inSource = false
             entry.fingerprint = nil
             queue.enqueue(entry.id)
@@ -179,7 +244,8 @@ final class MapboxMarkerStore {
     var heldCounts: [String: Int] {
         [
             "markers.entries": entries.count, "markers.order": order.count, "markers.byObject": idsByObject.count,
-            "markers.queued": queue.pending.count, "markers.link": ticker == nil ? 0 : 1,
+            "markers.queued": queue.pending.count, "markers.arriving": arrivals.count,
+            "markers.leaving": leaving.count, "markers.link": ticker == nil ? 0 : 1,
             "markers.sheets": heldSheets.count, "markers.sheetKB": heldSheets.kilobytes,
             "markers.covers": heldCovers.count, "markers.coverKB": heldCovers.kilobytes,
         ]
@@ -192,13 +258,19 @@ final class MapboxMarkerStore {
         Self.render(entry.view)
     }
 
+    private func dress(of entry: Entry) -> MapMarkerDress { host?.dress(for: entry.marker) ?? .neutral }
+
+    /// Whether `entry`'s marker is a locked country's, its view built or not.
+    func isLocked(_ entry: Entry) -> Bool { (entry.builtView?.card.dress ?? dress(of: entry)).isLocked }
+
     private func configure(_ entry: Entry) {
-        let dress = host?.dress(for: entry.marker) ?? .neutral
+        let dress = self.dress(of: entry)
         if let single = entry.marker as? MapAnnotation, let view = entry.view as? MapMarkerView {
             view.configure(
                 with: single.pin, dress: dress, imagePipeline: imagePipeline,
                 iconCatalog: iconCatalog, previewCatalog: previewCatalog
             )
+            entry.shown = Shown(pin: single.pin, dress: dress)
         }
         entry.watchUntil = CACurrentMediaTime() + Self.watchSeconds
         // Drawn again whatever the fingerprint says: the dress or the face can
@@ -216,16 +288,16 @@ final class MapboxMarkerStore {
 
     private func feature(of entry: Entry) -> Feature {
         let coordinate = entry.marker.coordinate
-        let sortKey = Self.sortKey(of: entry)
+        let sortKey = self.sortKey(of: entry)
         entry.drawnCoordinate = coordinate
         entry.drawnSortKey = sortKey
         return MapboxMarkerFeature.feature(id: entry.id, coordinate: coordinate, sortKey: sortKey)
     }
 
-    static func sortKey(of entry: Entry) -> Double {
+    func sortKey(of entry: Entry) -> Double {
         let pin = (entry.marker as? MapAnnotation)?.pin
         return MapboxMarkerFeature.sortKey(
-            isLocked: entry.view.card.dress.isLocked, likes: Int(clamping: pin?.likeCount ?? 0),
+            isLocked: isLocked(entry), likes: Int(clamping: pin?.likeCount ?? 0),
             published: pin?.publishedRank
         )
     }
@@ -251,21 +323,44 @@ final class MapboxMarkerStore {
     }
 
     func step(at now: CFTimeInterval) {
+        #if DEBUG || LOAD_SUITE
+        MapLoadBlock.measure { frame(at: now) }
+        #else
+        frame(at: now)
+        #endif
+    }
+
+    private func frame(at now: CFTimeInterval) {
         tick += 1
+        leaving.removeLast(letGoNow)
+        let hasBuilt = buildArrivals()
         // Every few frames, the watched markers whose picture changed queue.
         if tick % 4 == 0 { look(now: now) }
-        for id in queue.nextBatch() { draw(id) }
+        for id in queue.nextBatch(most: hasBuilt ? MapMarkerArrivals.drawsBeside : nil) { draw(id) }
         flushFirstDraws()
         let watching = entries.values.contains { $0.watchUntil > now || $0.fingerprint == nil }
-        if queue.isEmpty, !watching {
+        if arrivals.isEmpty, leaving.isEmpty, queue.isEmpty, !watching {
             ticker?.invalidate()
             ticker = nil
         }
     }
 
+    /// This frame's cards: one at least, no other once their time is spent.
+    /// Returns whether it built any.
+    private func buildArrivals() -> Bool {
+        guard !arrivals.isEmpty else { return false }
+        let started = clock(), centre = host?.arrivalsCentre
+        repeat {
+            guard let id = arrivals.next(near: centre) else { break }
+            _ = entries[id]?.view
+        } while clock() - started < MapMarkerArrivals.buildSeconds
+        return true
+    }
+
     private func look(now: CFTimeInterval) {
         for id in order {
-            guard let entry = entries[id], entry.watchUntil > now || entry.fingerprint == nil else { continue }
+            guard let entry = entries[id], entry.builtView != nil,
+                  entry.watchUntil > now || entry.fingerprint == nil else { continue }
             let print = Self.fingerprint(of: entry)
             guard print != entry.fingerprint else { continue }
             entry.fingerprint = print
@@ -288,7 +383,7 @@ final class MapboxMarkerStore {
             entry.inSource = true
             layer.add([feature(of: entry)], landing: lands(entry))
             newlyDrawn.append(entry.marker)
-        } else if entry.drawnSortKey != Self.sortKey(of: entry) {
+        } else if entry.drawnSortKey != sortKey(of: entry) {
             layer.update([feature(of: entry)])
         }
     }
@@ -308,11 +403,6 @@ final class MapboxMarkerStore {
     }
 
     // MARK: - Model views and their bitmaps
-
-    /// The view a marker is drawn from: a lone pin's `MapMarkerView`.
-    static func makeView(for marker: any MapMarker) -> (any MapMotionMarker)? {
-        marker is MapAnnotation ? MapMarkerView() : nil
-    }
 
     /// `view` drawn to a bitmap: its subviews (the card, its furniture) at
     /// rest, under the shadow its own layer wears, with `pad` of room on every

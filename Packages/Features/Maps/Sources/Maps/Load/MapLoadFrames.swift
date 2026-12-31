@@ -45,6 +45,11 @@ struct MapLoadLine: Codable, Equatable {
     var movingFPS: Double
     var movingWorst: Double
     var movingHitch: Double
+    /// The longest the posts that came or went held the main thread, in ms
+    /// (#3238, `MapLoadBlock`).
+    var postsBlock: Double
+    /// The posts that came during the minute.
+    var postsCame: Int
     /// The main thread's CPU, in ms each second, over the whole minute; the
     /// app's, in percent of a core, at its end.
     var mainThread: Double

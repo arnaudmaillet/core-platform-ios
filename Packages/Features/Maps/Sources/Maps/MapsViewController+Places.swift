@@ -18,8 +18,11 @@ struct MapPlacesState {
     var counting: any MapPlaceCounting = MapPlaceCountsUnavailable()
     /// The map scale the place scale was read at.
     var zoomScale: Double?
-    /// The counts asked for last: from when, and at what time.
-    var asked: (since: Date, at: Date)?
+    /// The counts asked for last: from when, by country or not, and at what
+    /// time.
+    var asked: (since: Date, isByCountry: Bool, at: Date)?
+    /// The countries counted as far back as the last widening (#3238).
+    var quiet: Set<String> = []
     var ask: Task<Void, Never>?
 }
 
@@ -123,13 +126,28 @@ extension MapsViewController {
     /// The counts for the period the map shows (#2980), asked again when it
     /// changed or they are old; `force`: now.
     func refreshPlaceCounts(force: Bool = false) {
-        let since = viewModel.shownSince
-        if !force, let asked = mvp.places.asked, asked.since == since,
+        // By country, the window's counts and the last widening's: which
+        // one a country says, `MapRecentWindow.byCountry` tells.
+        let window = viewModel.window, isByCountry = viewModel.isShownByCountry
+        let since = isByCountry ? window.since(step: 0) : viewModel.shownSince
+        if !force, let asked = mvp.places.asked, asked.since == since, asked.isByCountry == isByCountry,
            Date().timeIntervalSince(asked.at) < Self.placeCountsLifetime { return }
-        mvp.places.asked = (since, Date())
+        mvp.places.asked = (since, isByCountry, Date())
         mvp.places.ask?.cancel()
         mvp.places.ask = Task { [weak self, counting = mvp.places.counting] in
-            guard let counts = await counting.placeCounts(since: since), !Task.isCancelled, let self else { return }
+            var quiet: Set<String> = []
+            var counts: [PostPlaceCount]?
+            if isByCountry {
+                async let inWindow = counting.placeCounts(since: since)
+                async let further = counting.placeCounts(since: window.furthestSince)
+                if let recent = await inWindow, let older = await further {
+                    (counts, quiet) = MapRecentWindow.byCountry(recent: recent, older: older)
+                }
+            } else {
+                counts = await counting.placeCounts(since: since)
+            }
+            guard let counts, !Task.isCancelled, let self else { return }
+            mvp.places.quiet = quiet
             mvp.places.book.take(counts)
             groupFaces()
             guard let mapbox = canvas as? MapboxCanvas else { return }
@@ -141,7 +159,9 @@ extension MapsViewController {
     /// The count's tap: its place's page, on the posts it counted.
     func openCounted(_ area: PostPlaceArea) {
         guard openGate.canOpen, offerSheet == nil, let link = Self.placeLink(of: area) else { return }
-        openPlace(link, mvp.places.asked?.since)
+        let places = mvp.places
+        let since = places.quiet.contains(area.id) ? viewModel.window.furthestSince : places.asked?.since
+        openPlace(link, since)
     }
 
     /// `area`'s page: a country by its code, a city by its centre.

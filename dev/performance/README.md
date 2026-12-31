@@ -33,6 +33,10 @@ The images held follow the faces drawn too (#3166): `markers.sheets` and `marker
 
 On an iPhone, use the Release build below: it carries the mock's preview sheets and places (`LOAD_SUITE`), without which no marker wears a sheet and the figures are too low.
 
+## Round the globe
+
+`-map-load-globe 2` turns the globe half-way round and back for two minutes (#3238). Each stop brings a viewful of posts at once, which neither the crowd nor the journey does. Read `Longest turn given to posts coming or going` (`postsBlock`), beside `postsCame` in the line: a frame has 8.3 ms at 120 Hz. Run it a second time with `-voice-posts -channels`.
+
 ## Level 3: the endurance journey
 
 `-map-load-journey 15` plays the same lap once a minute through the map's own gesture and opening paths: pans and zooms over Paris, a rest on a clip, a rest on a post with no moving picture, a rest untouched, two posts opened and closed, one of ten cities. One JSON line a minute goes to the console and to `Documents/map-endurance`.

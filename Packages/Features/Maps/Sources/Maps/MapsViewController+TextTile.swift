@@ -10,30 +10,26 @@ import VoiceKitUI
 // (#2205) on top, under `-voice-posts` as every surface draws one.
 
 extension MapsViewController {
-    /// Every displayed text post's words, to its face.
-    func applyTextTiles() {
+    /// The words of the text posts among `markers`, to their faces.
+    func applyTextTiles(on markers: some Sequence<any MapMarker>) {
         guard let mapbox = canvas as? MapboxCanvas, let authors = mvp.postAuthors else { return }
-        for marker in displayed.values {
+        for marker in markers {
             guard let annotation = marker as? MapAnnotation, annotation.pin.isText else { continue }
             let post = authors.author(of: annotation.pin.postID)
             mapbox.setTextTile(post.flatMap { post in
-                Self.textTileSource(of: post, pin: annotation.pin, showsVoice: VoicePostDisplay.areDrawn) {
-                    voicePanelPicture($0)
-                }
+                Self.textTileSource(of: post, pin: annotation.pin, showsVoice: VoicePostDisplay.areDrawn)
             }, for: marker)
         }
     }
 
-    /// What `post`'s tile shows: its words, and its voice's panel when its
+    /// What `post`'s tile shows: its words, and its voice when its
     /// pin wears the voice's mark — the question every marker asks (#3045,
     /// `MapPin.wearsVoiceMark(showsVoice:)`, voice posts drawn or not); nil
-    /// with neither. `panel` draws the voice's panel. Pure but for it.
-    static func textTileSource(
-        of post: MapPostAuthor, pin: MapPin, showsVoice: Bool, panel: (PostVoice) -> CGImage?
-    ) -> MapTextTileSource? {
+    /// with neither. Pure.
+    static func textTileSource(of post: MapPostAuthor, pin: MapPin, showsVoice: Bool) -> MapTextTileSource? {
         let voice = pin.wearsVoiceMark(showsVoice: showsVoice) ? post.voice ?? pin.voice : nil
         guard voice != nil || !MapTextTile.paragraphs(of: post.caption).isEmpty else { return nil }
-        return MapTextTileSource(text: tileWords(post.caption), hasVoice: voice != nil, panel: voice.flatMap(panel))
+        return MapTextTileSource(text: tileWords(post.caption), voice: voice)
     }
 
     /// A caption as the tile writes it: each house emote's `:code:` as the
@@ -53,7 +49,7 @@ extension MapsViewController {
     /// The shared voice panel at rest (#2205), as a picture the tile's art
     /// draws: the same view a post's card shows, never bound to a player —
     /// the map plays the voice as the heard face's sound (#2952).
-    private func voicePanelPicture(_ voice: PostVoice) -> CGImage? {
+    func voicePanelPicture(_ voice: PostVoice) -> CGImage? {
         let rules = MapTextTile.Rules.shipped
         let width = CGFloat(MapTextTile.column(screenWidth: Double(view.bounds.width), rules: rules))
         guard width > 0 else { return nil }

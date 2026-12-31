@@ -27,7 +27,7 @@ extension MapboxMarkerStore {
 
     /// `id`'s view, if it is a media post's.
     private func media(_ id: String) -> MapMarkerView? {
-        guard let view = entry(id)?.view as? MapMarkerView, view.isMedia else { return nil }
+        guard let view = entry(id)?.builtView as? MapMarkerView, view.isMedia else { return nil }
         return view
     }
 

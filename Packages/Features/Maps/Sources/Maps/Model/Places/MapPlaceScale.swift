@@ -68,20 +68,39 @@ struct MapPlaceScale: Equatable, Sendable {
     /// as many as a ring holds (`PlacementRingTuning.faces`): they all stand
     /// at the place's centre. The others are in the place's count and its
     /// page. `pins`' order kept. Pure.
-    func shown(_ pins: [MapPin], author: (MapPin) -> String? = { _ in nil }) -> [MapPin] {
+    ///
+    /// `country`, given: where countries are named, every post of one stands
+    /// in its one ring too, so only its first `perCountry` are kept (#3238).
+    /// The globe held 220 markers for the 25 faces it showed.
+    func shown(
+        _ pins: [MapPin], author: (MapPin) -> String? = { _ in nil }, country: ((MapPin) -> String?)? = nil
+    ) -> [MapPin] {
         var standing: [String: [MapPin]] = [:]
         for pin in pins {
             guard let area = pin.area, shows(pin.level) else { continue }
             standing[area.id, default: []].append(pin)
         }
         var left: Set<PostID> = []
-        for posts in standing.values where posts.count > PlacementRingTuning.faces {
+        func keep(_ count: Int, of posts: [MapPin]) {
+            guard posts.count > count else { return }
             let ranked = posts.sorted(by: Self.leads)
-            let kept = Set(PlacementRings.choice(Array(ranked.indices)) { author(ranked[$0]) })
+            let kept = Set(PlacementRings.choice(Array(ranked.indices), count: count) { author(ranked[$0]) })
             for index in ranked.indices where !kept.contains(index) { left.insert(ranked[index].postID) }
         }
-        return pins.filter { shows($0.level) && !left.contains($0.postID) }
+        for posts in standing.values { keep(PlacementRingTuning.faces, of: posts) }
+        let shown = pins.filter { shows($0.level) && !left.contains($0.postID) }
+        guard naming == .countries, let country else { return shown }
+        var held: [String: [MapPin]] = [:]
+        for pin in shown {
+            if let country = country(pin) { held[country, default: []].append(pin) }
+        }
+        for posts in held.values { keep(Self.perCountry, of: posts) }
+        return shown.filter { !left.contains($0.postID) }
     }
+
+    /// The posts kept of a country: its ring's, and as many to take a free
+    /// seat, so that a post drawn stays when a better one comes (#2890).
+    static let perCountry = PlacementRingTuning.faces * 2
 
     private static func leads(_ pin: MapPin, _ other: MapPin) -> Bool {
         if pin.publishedRank != other.publishedRank { return pin.publishedRank ?? 0 > other.publishedRank ?? 0 }

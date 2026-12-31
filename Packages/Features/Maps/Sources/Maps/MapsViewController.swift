@@ -913,8 +913,10 @@ final class MapsViewController: UIViewController {
     /// Re-points and re-faces a marker already on the map for its pin's
     /// latest content.
     func update(_ annotation: any MapMarker, to pin: MapPin) {
+        let isChanged = (annotation as? MapAnnotation).map { $0.pin != pin } ?? true
         (annotation as? MapAnnotation)?.update(pin: pin)
         canvas.refreshMarker(annotation)
+        if isChanged { applyTextTiles(on: [annotation]) }
     }
 
     /// Screen points per map point at the current region — the projection the

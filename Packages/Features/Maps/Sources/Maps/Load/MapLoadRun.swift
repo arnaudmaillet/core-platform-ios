@@ -13,6 +13,8 @@ extension LaunchArgument {
     static let mapLoadJourney = LaunchArgument("-map-load-journey")
     /// `-map-load-crowd`: one lap over a full view, with `-maps-mock-posts`.
     static let mapLoadCrowd = LaunchArgument("-map-load-crowd")
+    /// `-map-load-globe <minutes>`: turns the whole globe (#3238).
+    static let mapLoadGlobe = LaunchArgument("-map-load-globe")
     /// `-map-load-label <name>`: the build's name, in the log and its file.
     static let mapLoadLabel = LaunchArgument("-map-load-label")
 }
@@ -21,16 +23,46 @@ extension MapsViewController {
     /// Plays the journey asked for on the launch line. How to run it and read
     /// it: `dev/performance/README.md`.
     func startLoadRunIfAsked() {
-        let minutes = LaunchArgument.mapLoadJourney.isPassed() ? LaunchArgument.mapLoadJourney.intValue() ?? 15 : nil
-        guard minutes != nil || LaunchArgument.mapLoadCrowd.isPassed(), let mapbox = canvas as? MapboxCanvas else {
-            return
-        }
+        let trip: MapLoadTrip
+        if LaunchArgument.mapLoadGlobe.isPassed() {
+            trip = .globe(minutes: max(1, LaunchArgument.mapLoadGlobe.intValue() ?? 2))
+        } else if LaunchArgument.mapLoadJourney.isPassed() {
+            trip = .journey(minutes: max(1, LaunchArgument.mapLoadJourney.intValue() ?? 15))
+        } else if LaunchArgument.mapLoadCrowd.isPassed() {
+            trip = .crowd
+        } else { return }
+        guard let mapbox = canvas as? MapboxCanvas else { return }
         Task { @MainActor [weak self, weak mapbox] in
             // The launch's own work: the first tiles, pins and sheets.
             try? await Task.sleep(for: .seconds(10))
             guard let self, let mapbox else { return }
             let run = MapLoadRun(screen: self, canvas: mapbox)
-            await run.play(laps: minutes.map { max(1, $0) })
+            await run.play(trip)
+        }
+    }
+}
+
+/// What the run plays.
+enum MapLoadTrip: Equatable {
+    /// The endurance journey, a lap a minute.
+    case journey(minutes: Int)
+    /// One lap over a full view.
+    case crowd
+    /// The whole globe turned (#3238), a lap a minute.
+    case globe(minutes: Int)
+
+    var laps: Int {
+        switch self {
+        case .journey(let minutes), .globe(let minutes): minutes
+        case .crowd: 1
+        }
+    }
+
+    func steps(of lap: Int) -> [MapLoadJourney.Step] {
+        switch self {
+        case .journey: MapLoadJourney.lap(lap)
+        case .crowd: MapLoadJourney.crowd
+        case .globe: MapLoadJourney.globe
         }
     }
 }
@@ -59,14 +91,13 @@ final class MapLoadRun {
         self.canvas = canvas
     }
 
-    /// `laps` minutes of the journey; nil: one lap over the crowd.
-    func play(laps: Int?) async {
+    func play(_ trip: MapLoadTrip) async {
         // The phone must not sleep: the run is watched by nobody.
         let slept = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = slept }
         log.begin()
-        for index in 0..<(laps ?? 1) {
+        for index in 0..<trip.laps {
             let started = CACurrentMediaTime()
             meter.beginLap()
             stillFPS = [:]
@@ -75,8 +106,9 @@ final class MapLoadRun {
             let frames = canvas?.faces.frameCount ?? 0
             let walked = canvas?.faces.model.work.walked ?? 0
             let blurred = canvas?.faces.renderer.backdropEncodes ?? 0
-            for step in laps == nil ? MapLoadJourney.crowd : MapLoadJourney.lap(index) { await play(step) }
-            if laps != nil { await wait(Self.lapSeconds - (CACurrentMediaTime() - started)) }
+            MapLoadBlock.take()
+            for step in trip.steps(of: index) { await play(step) }
+            if trip != .crowd { await wait(Self.lapSeconds - (CACurrentMediaTime() - started)) }
             var entry = line(minute: index + 1)
             if let faces = canvas?.faces, faces.frameCount > frames {
                 entry.frames = faces.frameCount - frames
@@ -93,9 +125,11 @@ final class MapLoadRun {
             moves.isEmpty ? 0 : moves.map(value).reduce(0, +) / Double(moves.count)
         }
         func worst(_ value: (MapFacesStats.Summary) -> Double) -> Double { moves.map(value).max() ?? 0 }
+        let posts = MapLoadBlock.take()
         return MapLoadLine(
             minute: minute, movingFPS: meter.moving.fps, movingWorst: meter.moving.worstHundredth,
-            movingHitch: meter.moving.hitch, mainThread: meter.mainThread, cpu: DebugSystemStats.cpuPercent() ?? 0,
+            movingHitch: meter.moving.hitch, postsBlock: posts.worst, postsCame: posts.came,
+            mainThread: meter.mainThread, cpu: DebugSystemStats.cpuPercent() ?? 0,
             gpuMean: mean(\.gpuMean), gpuP95: worst(\.gpuP95), facesMean: mean(\.cpuMean), facesP95: worst(\.cpuP95),
             placementP95: worst(\.placementP95), drawn: drawn, walked: 0, frames: 0, blurred: 0,
             stillClipFPS: stillFPS[.clip] ?? -1, stillQuietFPS: stillFPS[.quiet] ?? -1,

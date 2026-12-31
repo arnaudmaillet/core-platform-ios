@@ -41,7 +41,8 @@ struct MapLoadJourneyTests {
 
     /// A lap ends where it began, so the counts are read over the same faces.
     @Test func aLapComesHome() throws {
-        for steps in [MapLoadJourney.drags, MapLoadJourney.zooms] {
+        #expect(seconds(MapLoadJourney.globe) < 55, "the globe's lap must fit its minute")
+        for steps in [MapLoadJourney.drags, MapLoadJourney.zooms, MapLoadJourney.globe] {
             var (offset, zoom) = (CGVector.zero, 0.0)
             for step in steps {
                 if case .drag(let by, _) = step { offset = CGVector(dx: offset.dx + by.dx, dy: offset.dy + by.dy) }

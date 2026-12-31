@@ -45,23 +45,16 @@ struct MapVoicePostTests {
     @Test func theHeardTextTileWearsTheVoicePanelOnlyWhileVoicePostsAreDrawn() throws {
         let post = MapPostAuthor(profileID: ProfileID("u-1"), name: "Ana", handle: nil, avatarURL: nil,
                                  publishedAt: nil, caption: "Up on the ridge", voice: voice)
-        var panels = 0
-        let off = try #require(MapsViewController.textTileSource(of: post, pin: pin(), showsVoice: false) { _ in
-            panels += 1
-            return nil
-        })
-        #expect(!off.hasVoice && off.text == "Up on the ridge" && panels == 0,
+        let off = try #require(MapsViewController.textTileSource(of: post, pin: pin(), showsVoice: false))
+        #expect(!off.hasVoice && off.text == "Up on the ridge",
                 "voice posts off, the tile still wore the voice panel")
-        let on = try #require(MapsViewController.textTileSource(of: post, pin: pin(), showsVoice: true) { _ in
-            panels += 1
-            return nil
-        })
-        #expect(on.hasVoice && panels == 1)
+        let on = try #require(MapsViewController.textTileSource(of: post, pin: pin(), showsVoice: true))
+        #expect(on.voice == voice)
         // A voice alone, no words: nothing to show with voice posts off.
         var silent = post
         silent.caption = ""
-        #expect(MapsViewController.textTileSource(of: silent, pin: pin(), showsVoice: false) { _ in nil } == nil)
-        #expect(MapsViewController.textTileSource(of: silent, pin: pin(), showsVoice: true) { _ in nil }?.hasVoice
+        #expect(MapsViewController.textTileSource(of: silent, pin: pin(), showsVoice: false) == nil)
+        #expect(MapsViewController.textTileSource(of: silent, pin: pin(), showsVoice: true)?.hasVoice
             == true)
     }
 

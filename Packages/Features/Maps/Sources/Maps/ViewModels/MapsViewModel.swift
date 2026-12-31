@@ -60,6 +60,8 @@ public final class MapsViewModel {
     /// The period the last answer was for: the window's, or the widening a
     /// quiet view reached.
     private var shownPeriod: TimeInterval?
+    /// Whether each country reached as far back as it needed (#3238).
+    private(set) var isShownByCountry = false
     /// The earliest publication time of the posts shown now (#3103): what a
     /// place's count covers too.
     public var shownSince: Date {
@@ -184,6 +186,7 @@ public final class MapsViewModel {
         guard filter != activeFilter else { return }
         if filter != nil, activeFilter == nil { everyonePins = pins }
         activeFilter = filter
+        isShownByCountry = false
         let left = ahead.forget()
         var moved = false
         if filter != nil, !posts.isEmpty {
@@ -205,6 +208,7 @@ public final class MapsViewModel {
         let opened = MapRecentWindow(openedAt: date)
         guard opened != window else { return }
         window = opened
+        isShownByCountry = false
         answers.removeAll()
         if ahead.forget() { ahead.onChange?() }
         guard let viewport = lastViewport else { return }
@@ -261,7 +265,10 @@ public final class MapsViewModel {
         let writer = filter == nil ? localCache?.viewer : nil
         // A level already seen shows its faces at once; the query refreshes.
         if filter == nil, let seen = answers.pins(for: viewport) {
-            apply(decorate(seen))
+            let shown = turned(decorate(seen), over: viewport)
+            // The map may turn again before the server answers.
+            isShownByCountry = MapRecentWindow.isByCountry(viewport)
+            apply(shown)
         } else if justPublished?.awaited(on: .map).isEmpty == false {
             // The viewer's new post does not wait for the answer.
             apply(Array(pins.values))
@@ -324,8 +331,10 @@ public final class MapsViewModel {
             #endif
             self.justPublished?.answered(result.pins.map(\.postID), on: .map)
             self.shownPeriod = result.period
+            let shown = result.isByCountry ? self.turned(pins, over: viewport) : pins
+            self.isShownByCountry = result.isByCountry
             let moved = self.ahead.answered(viewport, pins: pins, atRest: atRest, self.aheadTerms)
-            if !self.apply(pins), moved { self.ahead.onChange?() }
+            if !self.apply(shown), moved { self.ahead.onChange?() }
             self.onTileCount?(result.tileCount)
             self.onAnswered?()
             await self.refineLikes(of: result.pins, for: viewport, writer: writer, generation: generation)
@@ -346,7 +355,21 @@ public final class MapsViewModel {
         #endif
         if let writer { localCache?.record(refined, in: viewport, as: writer) }
         if activeFilter == nil { answers.record(refined, for: viewport) }
-        apply(decorate(refined))
+        apply(turned(decorate(refined), over: viewport))
+    }
+
+    /// `found` over `viewport`, and in a country view the posts already there
+    /// outside it (#3238).
+    ///
+    /// ⚠️ A GLOBE THAT TURNS SENDS NO POST AWAY. The areas it asks for go from
+    /// a third of the world to all of it and back: the same posts left and
+    /// came at each swipe, about 1,200 cards a minute built again. What a
+    /// country shows no longer depends on the view (`MapRecentWindow
+    /// .byCountry`), so they are still right, and there when it comes back.
+    private func turned(_ found: [MapPin], over viewport: MapViewport) -> [MapPin] {
+        guard isShownByCountry, MapRecentWindow.isByCountry(viewport) else { return found }
+        let known = Set(found.map(\.postID))
+        return found + pins.values.filter { !viewport.contains($0) && !known.contains($0.postID) }
     }
 
     /// One more failed query in a row; reported when the run reaches the

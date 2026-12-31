@@ -229,6 +229,8 @@ final class MapFacesScene {
     }
     /// The text posts' tiles (#2952, `MapFacesScene+TextTile`).
     var textTiles = MapFacesTextTiles()
+    /// Draws a voice's panel as a tile wears it (#2205): the screen's answer.
+    var drawVoicePanel: ((PostVoice) -> CGImage?)?
     /// The places' names and the one count (#3103, `MapPlaceLabels`).
     var placeLabels = MapPlaceLabels()
     /// The size of the count under a face once heard: the canvas's answer.
@@ -271,9 +273,12 @@ final class MapFacesScene {
     func add(_ features: [Feature], landing: Bool = false) { take(features, landing: landing) }
     func update(_ features: [Feature]) { take(features) }
 
+    /// `ids` left the map, drawn or not: everything kept under them goes, and
+    /// the layout runs again if one of them had a face.
     func remove(_ ids: [String]) {
         let now = CACurrentMediaTime()
-        hold.touch(ids)
+        let drawn = ids.filter { model.records[$0] != nil }
+        hold.touch(drawn)
         for id in ids {
             model.remove(id, at: now)
             releasePictures(of: id)
@@ -288,7 +293,7 @@ final class MapFacesScene {
             textTiles.tiles[id] = nil
             bubbles.remove(id)
         }
-        dataChanged()
+        if !drawn.isEmpty { dataChanged() }
     }
 
     func setPicture(of entry: MapboxMarkerStore.Entry, render: () -> UIImage) throws {
@@ -368,7 +373,10 @@ final class MapFacesScene {
                 isLocked: isLocked,
                 shape: shapes[marker.id] ?? .circle, landing: arrival
             )
-            if isNew { model.setBubble(bubbles.contains(marker.id), for: marker.id) }
+            if isNew {
+                model.setBubble(bubbles.contains(marker.id), for: marker.id)
+                placeNew(marker.id)
+            }
             // Its words came first (#2952): its tile with it.
             if isNew, let tile = textTiles.tiles[marker.id] {
                 model.setTile(tile.placement, for: marker.id, at: CACurrentMediaTime())
@@ -392,10 +400,11 @@ final class MapFacesScene {
         // Circles and squares (#2648), two by two — not by `number % 4`,
         // which `addSynthetic` spends on Paris or the world.
         let shape: MapFaceShape = (number / 2) % 2 == 1 ? .square : .circle
-        model.upsert(
+        let isNew = model.upsert(
             id: id, coordinate: coordinate, priority: PlacementPriority(rank: .rest, score: likes), isLocked: false,
             shape: shape
         )
+        if isNew { placeNew(id) }
         pictures[id] = MapFacePicture(content: .swatch(hue: Double(number % 37) / 37, label: "\(number)"))
         pictureVersions[id] = 1
         dataChanged()
