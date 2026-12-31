@@ -199,11 +199,12 @@ struct EditPostTests {
         let model = await loaded(posts, entities: entities)
         let cell = NewPostCaptionCell(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
         cell.configure(text: model.caption) { model.type($0) }
-        #expect(cell.text == "With @ann")
+        let words = try #require(TypedInput("Caption", in: cell))
+        #expect(words.text == "With @ann")
+        #expect(cell.field.text == model.caption, "the link is what is sent")
         #expect(!model.hasChanges)
 
-        cell.field.plainText = "Still with @ann"
-        cell.textViewDidChange(cell.field)
+        words.type("Still with @ann")
         #expect(model.caption == "Still with \(Self.ann.link)")
         #expect(await model.save() == nil)
         #expect(posts.state.withLock { $0.updates.last?.caption } == "Still with \(Self.ann.link)")
@@ -299,9 +300,8 @@ struct EditPostTests {
             return Self.find(NewPostCaptionCell.self, in: sheet.view) != nil
         }
         let cell = try #require(Self.find(NewPostCaptionCell.self, in: sheet.view))
-        #expect(cell.text == "old")
-        cell.field.plainText = "new words"
-        cell.textViewDidChange(cell.field)
+        #expect(cell.field.text == "old")
+        try #require(TypedInput("Caption", in: cell)).type("new words")
         #expect(save.isEnabled)
         #expect(sheet.isModalInPresentation, "a pull would lose the words unasked")
         #expect(sheet.navigationItem.rightBarButtonItem === save, "the bar's item was rebuilt while typing")

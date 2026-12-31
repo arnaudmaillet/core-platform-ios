@@ -11,7 +11,10 @@ final class OTPVerificationViewController: UITableViewController {
     private static let codeLength = 6
 
     private let phoneDisplay: String
-    private let codeCell = TextFieldCell()
+    private let field = FormField(.init(
+        kind: .code(.digits(codeLength)), name: "Code", placeholder: "6-digit code", ground: .row
+    ))
+    private lazy var codeCell = FormFieldCell(field)
     private var hasSubmitted = false
 
     private lazy var verifyButton = BarItems.title(id: Self.verifyID, title: "Verify", prominent: true) { [weak self] in
@@ -44,40 +47,31 @@ final class OTPVerificationViewController: UITableViewController {
         setOwnTrailingBarItems([verifyButton], animated: false)
         verifyButton.isEnabled = false
 
-        let field = codeCell.textField
-        field.setPlaceholder("Code")
-        field.keyboardType = .numberPad
-        field.textContentType = .oneTimeCode
-        field.textAlignment = .center
-        field.addAction(UIAction { [weak self] _ in self?.codeChanged() }, for: .editingChanged)
+        field.onChange = { [weak self] _ in self?.codeChanged() }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        focusAlongTransition(codeCell.textField)
+        focusAlongTransition(field)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        codeCell.textField.becomeFirstResponder()
+        field.focus()
         #if DEBUG
         if let code = qaAutoVerify {
             qaAutoVerify = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                self?.codeCell.textField.text = code
+                self?.field.text = code
                 self?.codeChanged()
             }
         }
         #endif
     }
 
-    private var code: String {
-        String((codeCell.textField.text ?? "").filter(\.isNumber).prefix(Self.codeLength))
-    }
+    private var code: String { field.text }
 
     private func codeChanged() {
-        let code = code
-        codeCell.textField.text = code
         verifyButton.isEnabled = code.count == Self.codeLength
         if code.count == Self.codeLength {
             verifyTapped()
@@ -98,7 +92,7 @@ final class OTPVerificationViewController: UITableViewController {
     var debugVerifyIsBusy: Bool { ownTrailingBarItems.first?.customView != nil }
     /// Internal for tests: types `code` as the field would.
     func debugType(_ code: String) {
-        codeCell.textField.text = code
+        field.text = code
         codeChanged()
     }
     #endif

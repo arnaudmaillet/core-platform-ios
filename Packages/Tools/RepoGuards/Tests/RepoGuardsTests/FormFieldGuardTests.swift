@@ -20,7 +20,11 @@ struct FormFieldGuardTests {
     /// Path → how many inputs it may build, and why they are not a form's.
     static let exceptions: [String: (count: Int, reason: String)] = [
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/FormField/FormInputs.swift":
-            (2, "the shared field's own inputs"),
+            (1, "the shared field's own line"),
+        "Packages/Core/DesignSystem/Sources/DesignSystem/Components/FormField/FormLines.swift":
+            (1, "the shared field's own lines"),
+        "Packages/Core/EmoteKit/Sources/EmoteKit/Picker/EmoteFormField.swift":
+            (1, "the shared field's lines, with emotes in them (`FormField.emotes`)"),
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/SelectableTextOverlay.swift":
             (1, "text to read and select, never written"),
         "Packages/Core/EmoteKit/Sources/EmoteKit/EmoteTextView.swift":
@@ -39,9 +43,7 @@ struct FormFieldGuardTests {
 
     /// Path → how many inputs its form still builds itself.
     static let toMigrate: [String: Int] = [
-        // Sign-in, a new post's title and caption, the share sheet's note: last.
-        "Packages/Features/Auth/Sources/Auth/Views/CredentialTextField.swift": 1,
-        "Packages/Features/Upload/Sources/Upload/Views/NewPostCells.swift": 2,
+        // The share sheet's note: last, with the write bar's numbers (#3160).
         "Packages/Core/ShareSheet/Sources/ShareSheet/ShareSendSection.swift": 1,
     ]
 

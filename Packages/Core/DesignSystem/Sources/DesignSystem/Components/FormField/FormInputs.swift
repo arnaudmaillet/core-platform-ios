@@ -1,16 +1,20 @@
 import UIKit
 
-/// What `FormField` asks of the view that takes the typing.
+/// What `FormField` asks of the view that takes the typing: its own two, and
+/// EmoteKit's, whose words hold emotes (`FormField.emotes`).
 @MainActor
-protocol FormInput: UIView, UITextInput {
+public protocol FormInput: UIView, UITextInput {
+    /// The words as the screen reads and sets them.
     var words: String { get set }
     var takesTyping: Bool { get set }
     func ask(_ keyboard: FormField.Configuration.Keyboard)
+    func show(placeholder: String?)
 }
 
 /// One line, or a code.
 final class FormLineInput: UITextField, FormInput {
     private let kind: FormField.Configuration.Kind
+    private let isHeading: Bool
     /// Where a code's digits will go: one dot each, until it is typed.
     ///
     /// ⚠️ A layer no view owns animates its own changes: turned off, a dot goes
@@ -24,20 +28,19 @@ final class FormLineInput: UITextField, FormInput {
 
     init(_ configuration: FormField.Configuration) {
         kind = configuration.kind
+        isHeading = configuration.isHeading
         super.init(frame: .zero)
         borderStyle = .none
         setContentHuggingPriority(.defaultLow, for: .horizontal)
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         clearButtonMode = configuration.isCode ? .never : .whileEditing
-        if digits == nil {
-            setPlaceholder(configuration.placeholder)
-        } else {
+        show(placeholder: configuration.placeholder)
+        if digits != nil {
             // ⚠️ Digits are written from the left in every language, over their dots.
             semanticContentAttribute = .forceLeftToRight
             textAlignment = .left
             layer.addSublayer(dots)
         }
-        spokenPlaceholder = configuration.placeholder
         if configuration.isCode {
             // Under a narrow card's own room, at the largest text.
             codeWidth.priority = .defaultHigh
@@ -87,6 +90,11 @@ final class FormLineInput: UITextField, FormInput {
         smartInsertDeleteType = .no
     }
 
+    func show(placeholder: String?) {
+        if digits == nil { setPlaceholder(placeholder) }
+        spokenPlaceholder = placeholder
+    }
+
     /// The words UIKit's own placeholder would say: a code's is drawn as dots.
     private var spokenPlaceholder: String?
 
@@ -132,7 +140,7 @@ final class FormLineInput: UITextField, FormInput {
                 relativeTo: .title2, compatibleWith: traits
             )
         default:
-            font = .appFont(forTextStyle: .body, compatibleWith: traits)
+            font = .appFont(forTextStyle: isHeading ? .headline : .body, compatibleWith: traits)
         }
         self.font = font
         if letterSpacing > 0 { defaultTextAttributes[.kern] = letterSpacing }
@@ -186,119 +194,4 @@ final class FormLineInput: UITextField, FormInput {
 
     /// How many digits are still to type. Tests.
     var dotCount: Int { digits.map { $0 - min(words.count, $0) } ?? 0 }
-}
-
-/// Several lines: as tall as its words, down to its minimum, scrolling only
-/// once the screen gives it less than they need.
-final class FormLinesInput: UITextView, FormInput {
-    let placeholderLabel = UILabel()
-    private let minimumLines: Int
-    private lazy var fittedHeight = heightAnchor.constraint(equalToConstant: FormField.Metrics.minimumHeight)
-    private var fittedLength = 0
-    /// Its words have the height given for them. Between a letter and
-    /// `wordsChanged`, UIKit already tells that the caret moved.
-    var isFitted: Bool { textStorage.length == fittedLength }
-    /// The fingers on the words: the loupe's, a tap's.
-    func gestures(in states: Set<UIGestureRecognizer.State>) -> [UIGestureRecognizer] {
-        (gestureRecognizers ?? []).filter { states.contains($0.state) }
-    }
-
-    init(_ configuration: FormField.Configuration, minimumLines: Int) {
-        self.minimumLines = max(1, minimumLines)
-        super.init(frame: .zero, textContainer: nil)
-        backgroundColor = .clear
-        font = .appFont(forTextStyle: .body)
-        adjustsFontForContentSizeCategory = true
-        textContainer.lineFragmentPadding = 0
-        isScrollEnabled = false
-        for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
-            setContentCompressionResistancePriority(.fittingSizeLevel, for: axis)
-            setContentHuggingPriority(.fittingSizeLevel, for: axis)
-        }
-        // Under a screen's own limits, and before its words are cut: it then scrolls.
-        fittedHeight.priority = .defaultHigh - 10
-        let least = heightAnchor.constraint(greaterThanOrEqualToConstant: FormField.Metrics.minimumHeight)
-        least.priority = .required - 1
-        NSLayoutConstraint.activate([fittedHeight, least])
-
-        placeholderLabel.text = configuration.placeholder
-        placeholderLabel.font = font
-        placeholderLabel.adjustsFontForContentSizeCategory = true
-        placeholderLabel.textColor = PlaceholderInk.color(on: .page)
-        placeholderLabel.numberOfLines = 0
-        placeholderLabel.isAccessibilityElement = false
-        addSubview(placeholderLabel)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    var words: String {
-        get { text ?? "" }
-        set { text = newValue; wordsChanged() }
-    }
-
-    var takesTyping: Bool {
-        get { isEditable }
-        set {
-            isEditable = newValue
-            textColor = newValue ? .label : .secondaryLabel
-        }
-    }
-
-    func ask(_ keyboard: FormField.Configuration.Keyboard) {
-        keyboardType = keyboard.type
-        textContentType = keyboard.content
-        autocapitalizationType = keyboard.capitals
-        // Return is a new line.
-        guard !keyboard.corrects else { return }
-        autocorrectionType = .no
-        spellCheckingType = .no
-        smartDashesType = .no
-        smartQuotesType = .no
-        smartInsertDeleteType = .no
-    }
-
-    /// ⚠️ THE NEW HEIGHT IS LAID OUT BEFORE THE TURN ENDS: the text view would
-    /// otherwise scroll its first line away to show the caret, then grow.
-    func wordsChanged() {
-        placeholderLabel.isHidden = !words.isEmpty
-        setNeedsLayout()
-        fittedLength = textStorage.length
-        guard window != nil else { return }
-        let height = fittedHeight.constant
-        fit()
-        if fittedHeight.constant != height { FormField.layoutRoot(of: self).layoutIfNeeded() }
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        fit()
-        let top = textContainerInset.top
-        let width = bounds.width
-        let size = placeholderLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        placeholderLabel.frame = CGRect(x: 0, y: top, width: width, height: size.height)
-    }
-
-    private func fit() {
-        guard bounds.width > 0, let font else { return }
-        let line = font.lineHeight
-        let vertical = max(FormField.Metrics.verticalInset, (FormField.Metrics.minimumHeight - line) / 2)
-        let insets = UIEdgeInsets(top: vertical, left: 0, bottom: vertical, right: 0)
-        if textContainerInset != insets { textContainerInset = insets }
-        let words = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height.rounded(.up)
-        let least = (CGFloat(minimumLines) * line + 2 * vertical).rounded(.up)
-        let wanted = max(words, least, FormField.Metrics.minimumHeight)
-        guard abs(fittedHeight.constant - wanted) < 0.5 else {
-            // Its new height comes with the next pass: too early to say that
-            // the screen refuses it.
-            fittedHeight.constant = wanted
-            setNeedsLayout()
-            return
-        }
-        let overflows = words > bounds.height + 1
-        guard isScrollEnabled != overflows else { return }
-        isScrollEnabled = overflows
-        if !overflows { contentOffset = .zero }
-    }
 }

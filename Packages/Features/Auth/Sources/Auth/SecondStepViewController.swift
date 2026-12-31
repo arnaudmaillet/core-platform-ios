@@ -15,7 +15,14 @@ final class SecondStepViewController: SignUpStepViewController {
 
     var onSubmit: ((String) -> Void)?
     private(set) var mode: Mode = .authenticator
-    private let codeCell = TextFieldCell()
+    private let digitsField = FormField(.init(
+        kind: .code(.digits(6)), name: "Code", placeholder: "6-digit code", ground: .row
+    ))
+    private let backupField = FormField(.init(
+        kind: .code(.characters), name: "Backup code", placeholder: "xxxxx-xxxxx",
+        keyboard: .init(type: .asciiCapable, capitals: .none, corrects: false), ground: .row
+    ))
+    private var field: FormField { mode == .authenticator ? digitsField : backupField }
     private lazy var switchCell = makeLinkCell(title: Self.switchTitle(for: .authenticator))
 
     init() {
@@ -26,13 +33,11 @@ final class SecondStepViewController: SignUpStepViewController {
     }
 
     override func viewDidLoad() {
-        let field = codeCell.textField
-        field.textAlignment = .center
-        field.autocorrectionType = .no
-        field.accessibilityIdentifier = "signin.secondStep"
-        field.addAction(UIAction { [weak self] _ in self?.codeChanged() }, for: .editingChanged)
-        configureField(for: mode)
-        rows = [codeCell]
+        for field in [digitsField, backupField] {
+            field.inputIdentifier = "signin.secondStep"
+            field.onChange = { [weak self] _ in self?.codeChanged() }
+        }
+        rows = [FormFieldCell(digitsField, backupField)]
         trailingRows = [switchCell]
         onTrailingRowSelected = { [weak self] _ in self?.toggleMode() }
         super.viewDidLoad()
@@ -40,12 +45,12 @@ final class SecondStepViewController: SignUpStepViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        focusAlongTransition(codeCell.textField)
+        focusAlongTransition(field)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        codeCell.textField.becomeFirstResponder()
+        field.focus()
     }
 
     static let subtitle = "Enter the 6-digit code from your authenticator app, or one of your backup codes. A backup code works once."
@@ -74,12 +79,12 @@ final class SecondStepViewController: SignUpStepViewController {
         }
     }
 
-    private var code: String { Self.cleaned(codeCell.textField.text ?? "", mode: mode) }
+    private var code: String { Self.cleaned(field.text, mode: mode) }
 
     override var canContinue: Bool { Self.isComplete(code, mode: mode) }
 
     private func codeChanged() {
-        codeCell.textField.text = code
+        if field.text != code { field.text = code }
         refreshButton()
         // The app's six digits go on their own; a backup code waits for
         // Continue, so a typo can still be fixed.
@@ -93,37 +98,26 @@ final class SecondStepViewController: SignUpStepViewController {
 
     /// After a refusal: the field clears and takes the next attempt.
     func clearCode() {
-        codeCell.textField.text = ""
+        field.text = ""
         refreshButton()
-        codeCell.textField.becomeFirstResponder()
+        field.focus()
     }
 
+    override var codeField: FormField? { field }
+
     private func toggleMode() {
+        let left = field
         mode = mode == .authenticator ? .backupCode : .authenticator
-        configureField(for: mode)
-        codeCell.textField.text = ""
+        field.isHidden = false
+        // Before the other leaves: the keys change in place.
+        field.focus()
+        left.isHidden = true
+        left.text = ""
+        left.error = nil
         if var content = switchCell.contentConfiguration as? UIListContentConfiguration {
             content.text = Self.switchTitle(for: mode)
             switchCell.contentConfiguration = content
         }
         refreshButton()
-        codeCell.textField.reloadInputViews()
-        codeCell.textField.becomeFirstResponder()
-    }
-
-    private func configureField(for mode: Mode) {
-        let field = codeCell.textField
-        switch mode {
-        case .authenticator:
-            field.setPlaceholder("6-digit code")
-            field.keyboardType = .numberPad
-            field.textContentType = .oneTimeCode
-            field.autocapitalizationType = .none
-        case .backupCode:
-            field.setPlaceholder("xxxxx-xxxxx")
-            field.keyboardType = .asciiCapable
-            field.textContentType = nil
-            field.autocapitalizationType = .none
-        }
     }
 }

@@ -1,5 +1,6 @@
 import DesignSystem
 import Testing
+import TestSupport
 import UIKit
 @testable import Auth
 
@@ -223,19 +224,18 @@ struct AuthAppButtonTests {
 
     /// A step's primary button is an `AppButton`, gated while its input is
     /// invalid, held in its load while the call runs.
-    @Test func aStepsPrimaryButtonIsGatedWhileItsInputIsInvalid() {
+    @Test func aStepsPrimaryButtonIsGatedWhileItsInputIsInvalid() throws {
         let email = EmailEntryViewController()
         email.loadViewIfNeeded()
         #expect(email.primaryButton.size == .form)
         #expect(email.primaryButton.aspect == .pill(.prominent))
         #expect(!email.primaryButton.isEnabled, "Continue open on an empty address")
+        let address = try #require(TypedInput("Email", in: email.rows[0]))
 
-        email.debugEmailField.text = "not an address"
-        email.debugEmailField.sendActions(for: .editingChanged)
+        address.type("not an address")
         #expect(!email.primaryButton.isEnabled, "Continue open on an invalid address")
 
-        email.debugEmailField.text = "nina@example.com"
-        email.debugEmailField.sendActions(for: .editingChanged)
+        address.type("nina@example.com")
         #expect(email.primaryButton.isEnabled)
 
         email.setWorking(true)

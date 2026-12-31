@@ -14,7 +14,8 @@ let package = Package(
         .package(path: "../../Kit/CoreModels"),
         .package(path: "../../Core/CoreNetworking"),
         .package(path: "../../Core/CoreStorage"),
-        .package(path: "../../Core/DesignSystem")
+        .package(path: "../../Core/DesignSystem"),
+        .package(path: "../../Tools/TestSupport")
     ],
     targets: [
         .target(
@@ -35,6 +36,7 @@ let package = Package(
                 "Auth",
                 // The passkey authenticator's seam and its simulated one (#551).
                 "AuthInterface",
+                "TestSupport",
                 .product(name: "CoreNetworkingMocks", package: "CoreNetworking")
             ]
         )

@@ -133,11 +133,11 @@ extension UIViewController {
     /// rises in the same animation as the slide and the sheet's growth, and
     /// from one step to the next it hands over in place — never down and up
     /// again. A step's `viewDidAppear` focus stays the fallback.
-    func focusAlongTransition(_ field: UIResponder) {
+    func focusAlongTransition(_ field: FormField) {
         guard let coordinator = transitionCoordinator else { return }
         coordinator.animate(alongsideTransition: { [weak self] _ in
             self?.view.layoutIfNeeded()
-            field.becomeFirstResponder()
+            field.focus()
         })
     }
 }

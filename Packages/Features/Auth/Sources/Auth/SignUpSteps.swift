@@ -11,7 +11,13 @@ import UIKit
 /// proves the address, for an account that exists and one that doesn't yet.
 final class EmailEntryViewController: SignUpStepViewController {
     var onContinue: ((String) -> Void)?
-    private let emailCell = TextFieldCell()
+    private let field = FormField(.init(
+        name: "Email", placeholder: "Email",
+        keyboard: .init(
+            type: .emailAddress, content: .emailAddress, capitals: .none, corrects: false, returnKey: .go
+        ),
+        ground: .row
+    ))
 
     init() {
         super.init(
@@ -22,42 +28,31 @@ final class EmailEntryViewController: SignUpStepViewController {
     }
 
     override func viewDidLoad() {
-        let field = emailCell.textField
-        field.setPlaceholder("Email")
-        field.keyboardType = .emailAddress
-        field.textContentType = .emailAddress
-        field.autocapitalizationType = .none
-        field.autocorrectionType = .no
-        field.returnKeyType = .go
-        field.accessibilityIdentifier = "signup.email"
-        field.addAction(UIAction { [weak self] _ in self?.refreshButton() }, for: .editingChanged)
-        field.addAction(UIAction { [weak self] _ in self?.primaryTapped() }, for: .editingDidEndOnExit)
-        rows = [emailCell]
+        field.inputIdentifier = "signup.email"
+        field.onChange = { [weak self] _ in self?.refreshButton() }
+        field.onReturn = { [weak self] in self?.primaryTapped() }
+        rows = [FormFieldCell(field)]
         super.viewDidLoad()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        focusAlongTransition(emailCell.textField)
+        focusAlongTransition(field)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        emailCell.textField.becomeFirstResponder()
+        field.focus()
     }
 
     private var address: String? {
-        let raw = (emailCell.textField.text ?? "").trimmingCharacters(in: .whitespaces)
+        let raw = field.text.trimmingCharacters(in: .whitespaces)
         // An address, not a bare username: the code goes to a mailbox.
         guard raw.contains("@"), let normalized = EmailAddress.normalize(raw) else { return nil }
         return normalized
     }
 
     override var canContinue: Bool { address != nil }
-
-    #if DEBUG
-    var debugEmailField: UITextField { emailCell.textField }
-    #endif
 
     override func primaryTapped() {
         guard let address else { return }
@@ -73,7 +68,9 @@ final class VerificationCodeViewController: SignUpStepViewController {
     var onSubmit: ((String) -> Void)?
     var onResend: (() -> Void)?
     private static let length = 6
-    private let codeCell = TextFieldCell()
+    private let field = FormField(.init(
+        kind: .code(.digits(length)), name: "Code", placeholder: "6-digit code", ground: .row
+    ))
     private lazy var resendCell = makeLinkCell(title: "Resend Code")
     /// When a new code may be asked for. Readable inside the module so a test
     /// can check that a step coming back keeps its deadline (#784).
@@ -91,14 +88,9 @@ final class VerificationCodeViewController: SignUpStepViewController {
     }
 
     override func viewDidLoad() {
-        let field = codeCell.textField
-        field.setPlaceholder("6-digit code")
-        field.keyboardType = .numberPad
-        field.textContentType = .oneTimeCode
-        field.textAlignment = .center
-        field.accessibilityIdentifier = "signup.code"
-        field.addAction(UIAction { [weak self] _ in self?.codeChanged() }, for: .editingChanged)
-        rows = [codeCell]
+        field.inputIdentifier = "signup.code"
+        field.onChange = { [weak self] _ in self?.codeChanged() }
+        rows = [FormFieldCell(field)]
         trailingRows = [resendCell]
         onTrailingRowSelected = { [weak self] _ in self?.resendTapped() }
         super.viewDidLoad()
@@ -109,7 +101,7 @@ final class VerificationCodeViewController: SignUpStepViewController {
     /// time still left, which the stop below never touched.
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        focusAlongTransition(codeCell.textField)
+        focusAlongTransition(field)
         guard resendTimer?.isValid != true else { return }
         if resendAvailableAt > Date() {
             startResendCountdown()
@@ -120,7 +112,7 @@ final class VerificationCodeViewController: SignUpStepViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        codeCell.textField.becomeFirstResponder()
+        field.focus()
     }
 
     /// ⚠️ THE COUNTDOWN STOPS WHEN THE STEP LEAVES THE SCREEN (#784), popped
@@ -133,29 +125,26 @@ final class VerificationCodeViewController: SignUpStepViewController {
         resendTimer = nil
     }
 
-    private var code: String {
-        String((codeCell.textField.text ?? "").filter(\.isNumber).prefix(Self.length))
-    }
-
-    override var canContinue: Bool { code.count == Self.length }
+    override var canContinue: Bool { field.text.count == Self.length }
 
     private func codeChanged() {
-        codeCell.textField.text = code
         refreshButton()
         if canContinue { primaryTapped() }
     }
 
     override func primaryTapped() {
         guard canContinue else { return }
-        onSubmit?(code)
+        onSubmit?(field.text)
     }
 
     /// After a refusal: the field clears and takes the next attempt.
     func clearCode() {
-        codeCell.textField.text = ""
+        field.text = ""
         refreshButton()
-        codeCell.textField.becomeFirstResponder()
+        field.focus()
     }
+
+    override var codeField: FormField? { field }
 
     /// A new code is on its way: the countdown starts over.
     func codeResent(resendAfter: TimeInterval) {
@@ -294,9 +283,17 @@ final class ConsentViewController: SignUpStepViewController {
 final class ProfileSetupViewController: SignUpStepViewController {
     var onCreate: ((_ handle: String, _ displayName: String) -> Void)?
     private let setup: any AccountProfileSetup
-    private let handleCell = TextFieldCell()
-    private let nameCell = TextFieldCell()
-    private let statusCell = UITableViewCell()
+    private static let rule = "3–30 letters, numbers, dots or underscores"
+    /// What the check says of the name stands under it (#3185).
+    private let handleField = FormField(.init(
+        name: "Username", prefix: "@", placeholder: "username", helper: rule,
+        keyboard: .init(content: .username, capitals: .none, corrects: false, returnKey: .next), ground: .row
+    ))
+    private let nameField = FormField(.init(
+        name: "Name", placeholder: "Name (optional)",
+        keyboard: .init(content: .name, returnKey: .done), ground: .row
+    ))
+    private lazy var handleCell = FormFieldCell(handleField)
     private var check: HandleCheck?
     private var checking: Task<Void, Never>?
 
@@ -317,45 +314,27 @@ final class ProfileSetupViewController: SignUpStepViewController {
     }
 
     override func viewDidLoad() {
-        let handle = handleCell.textField
-        handle.setPlaceholder("username")
-        handle.autocapitalizationType = .none
-        handle.autocorrectionType = .no
-        handle.textContentType = .username
-        handle.accessibilityIdentifier = "signup.handle"
-        let at = UILabel()
-        at.text = "@"
-        at.textColor = .secondaryLabel
-        handle.leftView = at
-        handle.leftViewMode = .always
-        handle.addAction(UIAction { [weak self] _ in self?.handleChanged() }, for: .editingChanged)
-
-        let name = nameCell.textField
-        name.setPlaceholder("Name (optional)")
-        name.textContentType = .name
-        name.accessibilityIdentifier = "signup.name"
-        name.text = suggestedName
-
-        statusCell.selectionStyle = .none
-        statusCell.backgroundConfiguration = .clear()
-        rows = [handleCell, nameCell]
-        trailingRows = [statusCell]
+        handleField.inputIdentifier = "signup.handle"
+        handleField.onChange = { [weak self] _ in self?.handleChanged() }
+        handleField.onReturn = { [weak self] in self?.nameField.focus() }
+        nameField.inputIdentifier = "signup.name"
+        nameField.text = suggestedName ?? ""
+        rows = [handleCell, FormFieldCell(nameField)]
         super.viewDidLoad()
-        renderStatus()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        focusAlongTransition(handleCell.textField)
+        focusAlongTransition(handleField)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        handleCell.textField.becomeFirstResponder()
+        handleField.focus()
     }
 
     private var handle: String {
-        (handleCell.textField.text ?? "").trimmingCharacters(in: .whitespaces)
+        handleField.text.trimmingCharacters(in: .whitespaces)
     }
 
     override var canContinue: Bool {
@@ -368,7 +347,6 @@ final class ProfileSetupViewController: SignUpStepViewController {
     /// Asked a beat after the last keystroke, never for every letter.
     private func handleChanged() {
         check = nil
-        statusCell.accessoryView = nil
         renderStatus()
         refreshButton()
         checking?.cancel()
@@ -377,9 +355,9 @@ final class ProfileSetupViewController: SignUpStepViewController {
         checking = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, let self else { return }
-            // Asked (#1775): the status row wears the kit's loader, after
-            // its grace, until the answer.
-            statusCell.accessoryView = RowBusyView()
+            // Asked (#1775): the row wears the kit's loader, after its grace,
+            // until the answer.
+            handleCell.accessoryView = RowBusyView()
             let answer = await setup.checkHandle(typed)
             guard !Task.isCancelled, handle == typed else { return }
             check = answer
@@ -389,33 +367,24 @@ final class ProfileSetupViewController: SignUpStepViewController {
     }
 
     private func renderStatus() {
-        var content = UIListContentConfiguration.cell()
-        content.textProperties.font = .appFont(forTextStyle: .footnote)
-        content.textProperties.alignment = .center
+        handleCell.accessoryView = nil
+        handleField.helper = if case .unknown? = check { "Couldn\u{2019}t check this username right now" } else { Self.rule }
         switch check {
         case .available(let normalized):
-            content.text = "@\(normalized) is available"
-            content.textProperties.color = .systemGreen
+            handleField.confirmation = "@\(normalized) is available"
         case .taken:
-            content.text = "That username is taken"
-            content.textProperties.color = .systemRed
+            handleField.error = "That username is taken"
         case .invalid(let reason):
-            content.text = reason
-            content.textProperties.color = .systemRed
-        case .unknown:
-            content.text = "Couldn\u{2019}t check this username right now"
-            content.textProperties.color = .secondaryLabel
-        case nil:
-            content.text = "3–30 letters, numbers, dots or underscores"
-            content.textProperties.color = .secondaryLabel
+            handleField.error = reason
+        case .unknown, nil:
+            handleField.error = nil
+            handleField.confirmation = nil
         }
-        statusCell.contentConfiguration = content
-        if check != nil { statusCell.accessoryView = nil }
     }
 
     override func primaryTapped() {
         guard canContinue else { return }
-        let name = (nameCell.textField.text ?? "").trimmingCharacters(in: .whitespaces)
+        let name = nameField.text.trimmingCharacters(in: .whitespaces)
         onCreate?(handle, name)
     }
 

@@ -42,6 +42,9 @@ public enum AuthError: Error, Equatable, Sendable {
     /// no account any more.
     case passkeyRejected
 
+    /// The code itself is wrong: another one can be typed at once.
+    var isWrongCode: Bool { self == .invalidCode || self == .wrongSecondStepCode }
+
     static func secondStepFailure(_ error: ConnectError) -> AuthError {
         let message = error.message ?? ""
         if message.contains("AUT-5021") { return .secondStepExpired }

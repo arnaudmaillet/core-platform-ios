@@ -5,8 +5,6 @@ import UIKit
 /// typed in under the keyboard.
 public final class FormScrollView: UIScrollView {
     private var laidOutSize = CGSize.zero
-    /// Around the field when it is brought back.
-    private static let margin = Spacing.lg
     /// Swappable for tests: a page glides in a window with a scene only.
     var reducesMotion: () -> Bool = { MotionPreference.reducesMotion }
 
@@ -47,12 +45,26 @@ public final class FormScrollView: UIScrollView {
         if contentOffset != before { setNeedsLayout() }
     }
 
+    func reveal(_ field: FormField, animated: Bool) {
+        bringBack(field, animated: animated && !reducesMotion())
+    }
+
+    private func editedField(in view: UIView) -> FormField? {
+        if let field = view as? FormField { return field.isEditing ? field : nil }
+        return view.subviews.lazy.compactMap { self.editedField(in: $0) }.first
+    }
+}
+
+extension UIScrollView {
+    /// What must be seen of `field`, with a margin, in the room the keyboard
+    /// leaves: a form's page, or a list its row is in.
+    ///
     /// ⚠️ NOT `scrollRectToVisible`: it moves nothing in the pass where the
     /// keyboard has just shortened the page (iOS 27), the one that matters.
-    func reveal(_ field: FormField, animated: Bool) {
+    func bringBack(_ field: FormField, animated: Bool) {
         // Dragged by a finger, the page is the finger's.
         guard !isDragging else { return }
-        let rect = field.convert(field.essentialRect, to: self).insetBy(dx: 0, dy: -Self.margin)
+        let rect = field.convert(field.essentialRect, to: self).insetBy(dx: 0, dy: -Spacing.lg)
         let insets = adjustedContentInset
         // Its end over the keyboard; its beginning, when the page is shorter than it.
         var top = contentOffset.y
@@ -61,13 +73,6 @@ public final class FormScrollView: UIScrollView {
         top = min(top, contentSize.height + insets.bottom - bounds.height)
         top = max(top, -insets.top)
         guard abs(top - contentOffset.y) > 0.5 else { return }
-        setContentOffset(
-            CGPoint(x: contentOffset.x, y: top), animated: animated && !reducesMotion()
-        )
-    }
-
-    private func editedField(in view: UIView) -> FormField? {
-        if let field = view as? FormField { return field.isEditing ? field : nil }
-        return view.subviews.lazy.compactMap { self.editedField(in: $0) }.first
+        setContentOffset(CGPoint(x: contentOffset.x, y: top), animated: animated)
     }
 }
