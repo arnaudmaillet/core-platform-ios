@@ -132,8 +132,6 @@ enum MapEdgeZoomMotion {
     /// Each tick's length, thickness and ink ease toward the magnifier's
     /// target with this time constant (exponential smoothing).
     static let tickSmoothing: TimeInterval = 0.06
-    /// The tape fades this long after the zoom has settled.
-    static let hideDelay: TimeInterval = 0.6
     /// The longest frame the animation steps by (a hitch never jumps).
     static let maximumStep: TimeInterval = 1.0 / 30
 

@@ -24,7 +24,7 @@ the current rules.
   window around the thumb shows; the magnifier is centred on the thumb.
 - **The label**: the level's name in a `UIGlassEffect` capsule beside the thumb, 56 pt inboard.
 - **Release**: a 0.25 s glide carrying a flick (at most 1.5 levels); a lift without speed leaves the zoom where it is.
-  The tape leaves 0.6 s later.
+  The tape leaves at the lift, its name the thumb's last (#3237).
 - **Haptics**: `Haptic.tick` on each named stop crossed, `Haptic.boundary` once at either bound.
 - **VoiceOver**: one adjustable "Zoom" element; a swipe zooms one level; the value is the level's name.
 - **The hint**: one ~2 s glow along the right edge, once ever — after the viewer's third pinch to zoom since #2940 (no longer at the first run, which teaches the step alone).
@@ -51,7 +51,6 @@ the current rules.
 | `appearScale` / `disappearScale` | 0.9 / 0.92 | the label's scale coming in / leaving |
 | `nameSwapDuration` | 0.18 s | a name change: an in-place crossfade, chaining on interruption |
 | `tickSmoothing` | 60 ms | each tick's look eases toward the magnifier's |
-| `hideDelay` | 0.6 s | after the zoom settles |
 
 One display link steps it all from the values on screen, so a re-grab during the exit turns it round from where it is.
 Reduce Motion: fades only.
