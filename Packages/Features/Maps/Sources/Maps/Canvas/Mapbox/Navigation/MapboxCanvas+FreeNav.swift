@@ -52,7 +52,9 @@ import UIKit
 // A GLIDE MAY CURVE ONTO A POST (#3213):
 // at the lift, a post near the predicted stop takes the glide's end
 // (`MapGlideSteering`), and is the one heard. None there, everything above
-// as it is.
+// as it is. A short, brisk swipe goes to the first post in its direction
+// (#3235, `MapGlideRing`). The reticle leaves for the way to a post, and is
+// back under it at the rest, or at once if a finger lands.
 
 /// Free navigation's tunables.
 enum MapFreeNav {
@@ -178,6 +180,7 @@ extension MapboxCanvas {
         } else if !restedOnSteeredFace(), let id = lift?.id {
             correctLiftPick(id)
         }
+        faces.setReticleAway(false, after: focusIsFree ? 0 : MapReticleFade.settling)
     }
 
     /// The reticle at the focus spot: the free map's centre, as the chrome
@@ -256,6 +259,7 @@ extension MapboxCanvas {
 
     /// The glide is over or caught: the faces laid for the map as it is.
     private func freeNavGlideOver() {
+        faces.setReticleAway(false)
         if freeNavGlide.lift != nil { faces.freeArea = topThreeViewport }
         freeNavGlide.glideEnded()
     }

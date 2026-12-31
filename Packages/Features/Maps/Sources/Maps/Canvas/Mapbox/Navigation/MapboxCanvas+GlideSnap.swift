@@ -24,7 +24,7 @@ extension MapboxCanvas: MapGlideSteeringHost {
                     outline: candidate.outline
                 )
             },
-            under: { MapPoint(map.coordinate(for: $0)) }
+            under: { MapPoint(map.coordinate(for: $0)) }, visible: topThreeViewport
         )
     }
 
@@ -58,6 +58,7 @@ extension MapboxCanvas: MapGlideSteeringHost {
     /// The glide curves onto `glide`'s post: heard now if `hears`, the faces
     /// laid for the map as it will rest, its true point on the focus spot.
     func steer(along glide: MapSteeredGlide, hears: Bool) {
+        faces.setReticleAway(true)
         let coordinate = glide.point.coordinate
         let point = glidePoint(for: coordinate), spot = focusSpot
         let travel = CGVector(dx: spot.x - point.x, dy: spot.y - point.y)

@@ -49,6 +49,8 @@ struct MapGlideScene {
     var faces: [Face]
     /// What stands under a point of the view.
     let under: (CGPoint) -> MapPoint
+    /// The free map, in its view.
+    let visible: CGRect
 }
 
 /// A glide curved onto a post: where the camera's centre is at any time.
@@ -84,12 +86,17 @@ struct MapGlideDecision: Equatable {
     let radius: CGFloat
     /// The glide onto a post; nil: free.
     let steered: MapSteeredGlide?
+    /// A short swipe's ring chose the post (#3235).
+    let isRing: Bool
 
     /// The decision for a glide whose map runs at `speed` at the focus spot
     /// and would freely slide by `free` more. Pure.
+    ///
+    /// ⚠️ THE RING ONLY `atLift`: later, what is left of any big swipe falls
+    /// in it.
     init(
         speed velocity: CGVector, free: CGVector, scene: MapGlideScene, ground: MapGlideGround,
-        at time: TimeInterval
+        at time: TimeInterval, atLift: Bool
     ) {
         let spot = scene.under(scene.spot)
         let stop = ground.camera(for: free)
@@ -101,7 +108,12 @@ struct MapGlideDecision: Equatable {
             }
         }
         let speed = hypot(velocity.dx, velocity.dy)
-        guard speed > 0, let face = MapGlideSnap.pick(free: free, heading: velocity, among: faces),
+        let first = atLift ? MapGlideRing.pick(
+            free: free, heading: velocity, visible: scene.visible.offsetBy(dx: -scene.spot.x, dy: -scene.spot.y),
+            among: faces
+        ) : nil
+        isRing = first != nil
+        guard speed > 0, let face = first ?? MapGlideSnap.pick(free: free, heading: velocity, among: faces),
               let point = scene.faces.first(where: { $0.id == face.id })?.point else {
             steered = nil
             return
@@ -109,10 +121,12 @@ struct MapGlideDecision: Equatable {
         let heading = CGVector(dx: velocity.dx / speed, dy: velocity.dy / speed)
         let across = CGVector(dx: -heading.dy, dy: heading.dx)
         let way = MapGlideGround.way(from: spot, to: point)
-        steered = MapGlideArc(
-            speed: Double(speed), along: Double(face.travel.dx * heading.dx + face.travel.dy * heading.dy),
-            side: Double(face.travel.dx * across.dx + face.travel.dy * across.dy)
-        ).map { arc in
+        let along = Double(face.travel.dx * heading.dx + face.travel.dy * heading.dy)
+        let side = Double(face.travel.dx * across.dx + face.travel.dy * across.dy)
+        let arc = first == nil
+            ? MapGlideArc(speed: Double(speed), along: along, side: side)
+            : MapGlideArc(brisk: Double(speed), along: along, side: side)
+        steered = arc.map { arc in
             MapSteeredGlide(
                 id: face.id, point: point, arc: arc, start: time, from: scene.centre,
                 end: MapPoint(x: scene.centre.x + way.x, y: scene.centre.y + way.y),
@@ -191,7 +205,7 @@ final class MapGlideSteering: NSObject {
         forget()
         // The ground runs under the finger at the finger's own speed: the
         // arc leaves with it.
-        guard let decision = decide(release, at: release.time, runsUnder: { _ in release.finger }) else {
+        guard let decision = decide(release, at: release.time, atLift: true, runsUnder: { _ in release.finger }) else {
             return nil
         }
         // No post there, or none there yet? With so little to run, it is now
@@ -216,7 +230,8 @@ final class MapGlideSteering: NSObject {
         let faces = ahead
         undecided = nil
         ahead = nil
-        return decide(release, at: time, among: faces) { release.pull(height: $0.height) }.flatMap(settle)
+        return decide(release, at: time, atLift: false, among: faces) { release.pull(height: $0.height) }
+            .flatMap(settle)
     }
 
     /// Whether `release`'s glide has no more left to run than the circle is
@@ -231,7 +246,7 @@ final class MapGlideSteering: NSObject {
     /// `runsUnder` gives at the release's velocity then; among `faces`, or
     /// the scene's own.
     private func decide(
-        _ release: MapGlideRelease, at time: TimeInterval, among faces: [MapGlideScene.Face]? = nil,
+        _ release: MapGlideRelease, at time: TimeInterval, atLift: Bool, among faces: [MapGlideScene.Face]? = nil,
         runsUnder: (MapGlideScene) -> CGPoint
     ) -> MapGlideDecision? {
         guard var scene = host?.glideScene() else { return nil }
@@ -243,7 +258,7 @@ final class MapGlideSteering: NSObject {
         let pulled = MapGlideGround(at: release.pull(height: scene.height), under: scene.under)
         guard let speed = ground.slide(for: held.camera(for: velocity)),
               let free = ground.slide(for: pulled.camera(for: travel)) else { return nil }
-        return MapGlideDecision(speed: speed, free: free, scene: scene, ground: ground, at: time)
+        return MapGlideDecision(speed: speed, free: free, scene: scene, ground: ground, at: time, atLift: atLift)
     }
 
     private func settle(_ decision: MapGlideDecision) -> MapSteeredGlide? {

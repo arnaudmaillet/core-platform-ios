@@ -12,7 +12,7 @@ extension MapDebugOverlay {
         lastGlide = decision
         let what = decision.steered.map { glide in
             String(format: "onto %@, along %.0f aside %.0f in %.2f s", glide.id, glide.arc.along, glide.arc.side,
-                   glide.arc.duration)
+                   glide.arc.duration) + (decision.isRing ? ", a short swipe's" : "")
         } ?? "free"
         hub.record(.mode, String(format: "glide, circle %.0f pt: ", Double(decision.radius)) + what)
         view.redraw()

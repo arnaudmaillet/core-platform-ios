@@ -21,6 +21,8 @@ struct MapGlideSteeringTests {
         var posts: [(id: String, point: MapPoint)] = []
         var isLaid = true
         var isSteerable = true
+        /// Nothing: no short swipe's ring (#3235), unless a test shows the map.
+        var visible = CGRect.null
         /// The last look ahead asked for.
         private(set) var asked: (radius: CGFloat, stop: MapPoint, found: ([MapGlideScene.Face]) -> Void)?
         private(set) var said: [String] = []
@@ -42,7 +44,8 @@ struct MapGlideSteeringTests {
                 faces: posts.map {
                     MapGlideScene.Face(id: $0.id, point: $0.point, offset: .zero, outline: .circle(radius: 24))
                 },
-                under: { Self.ground(under: $0, centre: centre, perPoint: perPoint, tilt: tilt) }
+                under: { Self.ground(under: $0, centre: centre, perPoint: perPoint, tilt: tilt) },
+                visible: visible
             )
         }
 
@@ -107,6 +110,48 @@ struct MapGlideSteeringTests {
         #expect(glide.id == "post")
         #expect(abs(glide.arc.speed - 700) < 1e-3, "the finger's speed")
         #expect(abs(glide.arc.along - 190) < 1e-3 && abs(glide.arc.side - 30) < 1e-3, "\(glide.arc)")
+    }
+
+    /// A short swipe (#3235): the first post that way, not the one near its
+    /// stop; the next swipe goes on to the next one.
+    @Test func aShortSwipeGoesToTheFirstPostInItsDirection() throws {
+        let host = Host(), steering = steering(host)
+        host.visible = CGRect(x: 0, y: 100, width: 400, height: 600)
+        host.post("near its stop", 160, 5)
+        host.post("first", 70, 20)
+        let glide = try #require(steering.released(release(700)))
+        #expect(glide.id == "first" && glide.arc.rate == nil, "\(glide.arc)")
+        #expect(abs(glide.arc.speed - 700) < 1e-3, "the finger's speed")
+        steering.run(glide)
+        steering.tick(at: 20)
+        #expect(steering.takeArrival() == "first")
+        #expect(steering.released(release(700, at: 21))?.id == "near its stop", "not the one it is on")
+    }
+
+    /// Past the ring, or with no post on the screen that way: #3213's glide.
+    @Test func aBigSwipeAndOneTowardNoPostAreAsBefore() throws {
+        let host = Host(), steering = steering(host)
+        host.visible = CGRect(x: 0, y: 100, width: 400, height: 600)
+        host.post("first", 70)
+        host.post("near a big swipe's stop", 190)
+        // 830 pt/s run about 199 pt.
+        #expect(steering.released(release(830))?.id == "near a big swipe's stop")
+        host.posts = []
+        host.post("off the screen", 215)
+        let glide = try #require(steering.released(release(700)))
+        #expect(glide.id == "off the screen" && glide.arc.rate != nil)
+    }
+
+    /// Decided late, what a fling has left to run falls in the ring: it does
+    /// not turn into a short swipe.
+    @Test func aFlingDecidedLateNeverUsesTheRing() {
+        let host = Host(), steering = steering(host)
+        host.visible = CGRect(x: 0, y: 100, width: 400, height: 600)
+        host.isLaid = false
+        #expect(steering.released(release(2400)) == nil && steering.isUndecided)
+        // 0.35 s on, about 140 pt to run: a post on the way, far from the stop.
+        host.find("on the way", 40)
+        #expect(steering.lateDecision(at: 10.35) == nil && !steering.isUndecided)
     }
 
     @Test func withNoPostNearItsStopAGlideStaysFree() {
