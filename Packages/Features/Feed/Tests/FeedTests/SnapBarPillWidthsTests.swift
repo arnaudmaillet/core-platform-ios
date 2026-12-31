@@ -81,7 +81,7 @@ struct SnapBarPillWidthsTests {
         let day = try #require(feed.debugCommentsDayPill)
         #expect(sort.window != nil, "\(width)pt \(size.rawValue): the tabs were folded away")
         #expect(day.window != nil, "\(width)pt \(size.rawValue): the day was folded away")
-        let toolbar = (feed.toolbarItems ?? []).filter { $0.customView != nil }
+        let toolbar = (feed.toolbarComposer.readerBar.items ?? []).filter { $0.customView != nil }
         #expect(toolbar.contains { $0.identifier == SnapPageToolbar.ID.write }, "the bar has no field")
         for item in toolbar {
             #expect(item.customView?.window != nil,

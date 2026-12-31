@@ -95,31 +95,13 @@ public enum SnapActionColumn {
         2 * UIFont.appFont(forTextStyle: .body).lineHeight
     }
 
-    /// ⚠️ MEASURED: how far the floating toolbar's GLASS stands below the
-    /// bottom safe-area line — the safe area a screen with a toolbar reports
-    /// stops short of the bar's capsules by this much. The SAME 10pt on both
-    /// runtimes the app meets, whatever height the bubble draws (the line
-    /// moves with the bar):
-    /// - iOS 27, iPhone 18 Pro: the app's feed, `-dump-bars` — line 788, glass
-    ///   798…846 (48pt bubbles); the package test host's lone ⋯ — line 792,
-    ///   glass 802…846 (a 44pt bubble).
-    /// - iOS 26.2, iPhone 16e (CI): the package test host, read off the glass
-    ///   frame UIKit drew — 10pt, and the field 12pt (`glassGap`) above it.
-    /// Not published by UIKit; re-measure if the bar's metrics move —
-    /// `SnapActionColumnLayoutTests.theToolbarsGlassStandsWhereTheComposerExpectsIt`
-    /// reads it off a real bar on whichever runtime runs the suite, and fails
-    /// with the new number. ⚠️ Read the bubble's frame, never its centre less
-    /// 24: the 48pt that assumes is the app's bubble, not UIKit's only one —
-    /// that arithmetic read iOS 27's drop as 8 and iOS 26's as 10 and made a
-    /// per-OS difference out of nothing (#344, 2026-10-01).
+    /// How far the bottom bar's glass stands below the bottom safe-area line:
+    /// what UIKit leaves over its own toolbar (measured on iOS 26.2 and 27), kept
+    /// by the reader's (`SnapToolbarZone.height`, `SnapReaderBarTests`).
     ///
-    /// A CONSTANT, NOT A READING. The glass lives in a private floating-bar
-    /// container that UIKit lays out after the screen does, and fades in and
-    /// out with every push and hero flight; the feed hands its comments panel
-    /// the rest line (`setEngagedInsets`) before that bar exists. A composer
-    /// resting on the bar's live frame would land a frame late and move with
-    /// the bar's own transitions — the item-width feedback family
-    /// (`ios27-bar-item-width-traps`, `bar-item-wrapper-drift`).
+    /// A CONSTANT, NOT A READING: the feed hands its comments panel the rest line
+    /// (`setEngagedInsets`) before the bar stands, and the bar fades with every
+    /// push and flight.
     static let toolbarGlassDrop: CGFloat = 10
 
     /// ⚠️ THE ONE GAP between the composer's field and the toolbar's glass:

@@ -182,13 +182,6 @@ struct SnapActionColumnLayoutTests {
         screen.height - insets.bottom + SnapActionColumn.toolbarGlassDrop
     }
 
-    /// The glass bubble a toolbar item stands in, in `window`: its first
-    /// ancestor taller than the item (UIKit insets the item in its glass).
-    ///
-    /// ⚠️ READ OFF THE BAR, NEVER ASSUMED. The bubble's height is UIKit's:
-    /// 48pt in the app on iOS 27, 44pt for the same lone ⋯ in the package
-    /// test host — and a test that took the item's centre minus 24 read the
-    /// host's drop 2pt short and called the host unfaithful (it is not).
     /// The view UIKit made for a stock bar item (#1679) — its `view`, read
     /// the way UIKit's own tests do; nil before the bar hosts it. Tests only.
     static func hostedView(of item: UIBarButtonItem) -> UIView? {
@@ -196,60 +189,6 @@ struct SnapActionColumnLayoutTests {
         guard item.responds(to: selector) else { return nil }
         let view = item.perform(selector)?.takeUnretainedValue() as? UIView
         return view?.window == nil ? nil : view
-    }
-
-    static func glassFrame(of item: UIView, in window: UIWindow) -> CGRect? {
-        var node = item.superview
-        while let view = node, view !== window {
-            if view.bounds.height > item.bounds.height + 0.5 { return view.convert(view.bounds, to: window) }
-            node = view.superview
-        }
-        return nil
-    }
-
-    // MARK: - The toolbar's glass
-
-    /// ⚠️ THE ONE MEASURED NUMBER, CHECKED AGAINST A REAL BAR on whatever
-    /// runtime runs the suite. Every composer rests its input row `glassGap`
-    /// above the toolbar's glass, and where the glass begins under the
-    /// safe-area line is a per-OS constant (`SnapActionColumn.toolbarGlassDrop`)
-    /// — reading the private floating bar at runtime would put a frame of
-    /// UIKit's own layout into the composer's, a frame late, during every
-    /// push. This puts a toolbar in a window and reads the drop off the glass
-    /// UIKit actually drew; if UIKit moves its bar, this fails with the new
-    /// number, and the constant is what to update.
-    @Test func theToolbarsGlassStandsWhereTheComposerExpectsIt() async throws {
-        let screen = UIViewController()
-        // A 36pt probe in a custom-view item: where the BAR draws its glass
-        // does not depend on what the item holds.
-        let more = UIView()
-        more.translatesAutoresizingMaskIntoConstraints = false
-        let side = more.heightAnchor.constraint(equalToConstant: 36)
-        side.priority = .init(999)
-        let square = more.widthAnchor.constraint(equalTo: more.heightAnchor)
-        square.priority = .init(999)
-        NSLayoutConstraint.activate([side, square])
-        screen.toolbarItems = [.flexibleSpace(), UIBarButtonItem(customView: more)]
-        let nav = UINavigationController(rootViewController: screen)
-        nav.setToolbarHidden(false, animated: false)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.rootViewController = nav
-        window.isHidden = false
-        defer { window.isHidden = true }
-        for _ in 0..<30 {
-            nav.view.setNeedsLayout()
-            nav.view.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(more.window != nil, "the bar never hosted its item")
-
-        let safeLine = screen.view.convert(
-            CGPoint(x: 0, y: screen.view.bounds.height - screen.view.safeAreaInsets.bottom), to: window
-        ).y
-        let glass = try #require(Self.glassFrame(of: more, in: window), "no glass around the item")
-        let drop = glass.minY - safeLine
-        #expect(abs(drop - SnapActionColumn.toolbarGlassDrop) < 0.5,
-                "iOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion): the glass \(glass) starts \(drop)pt under the safe-area line \(safeLine), not \(SnapActionColumn.toolbarGlassDrop)")
     }
 
     // MARK: - The media layout

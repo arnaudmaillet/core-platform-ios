@@ -83,14 +83,12 @@ struct HeroPushHardeningFeedTests {
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
         nav.navigationBar.overrideUserInterfaceStyle = .dark   // lent for the visit
-        nav.toolbar.overrideUserInterfaceStyle = .dark
 
         feed.zoomTransitionWillDepart()
         feed.zoomTransitionDidEnd()
 
         #expect(nav.navigationBar.overrideUserInterfaceStyle == .unspecified,
                 "the presenter's header kept the feed's style")
-        #expect(nav.toolbar.overrideUserInterfaceStyle == .unspecified)
     }
 
     // MARK: - A grab keeps the bottom bar's style until it is decided (#1315)
@@ -100,22 +98,19 @@ struct HeroPushHardeningFeedTests {
     /// and after a cancel (filmed by the owner, 2026-10-17). Neither bar is
     /// handed back before a commit (#1325).
     @Test(arguments: [true, false])
-    func aGrabKeepsTheToolbarsStyleUntilItIsDecided(commits: Bool) {
+    func aGrabKeepsTheBarsStyleUntilItIsDecided(commits: Bool) {
         let feed = Self.feed()
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
         nav.navigationBar.overrideUserInterfaceStyle = .dark   // lent for the visit
-        nav.toolbar.overrideUserInterfaceStyle = .dark
 
         var decide: ((Bool) -> Void)?
         feed.handBackChromeTheme(interactive: true) { decide = $0 }
         // Both bars, the header too (#1325): it turned light over the media
         // page for the whole grab when it was handed back at the first frame.
         #expect(nav.navigationBar.overrideUserInterfaceStyle == .dark, "the header went light mid-grab")
-        #expect(nav.toolbar.overrideUserInterfaceStyle == .dark, "the bottom bar went light mid-grab")
 
         decide?(commits)
-        #expect(nav.toolbar.overrideUserInterfaceStyle == (commits ? .unspecified : .dark))
         #expect(nav.navigationBar.overrideUserInterfaceStyle == (commits ? .unspecified : .dark))
     }
 
@@ -137,13 +132,13 @@ struct HeroPushHardeningFeedTests {
     }
 
     /// An ordinary disappearance hands everything back at once.
-    @Test func aPlainDisappearanceHandsTheToolbarBackAtOnce() {
+    @Test func aPlainDisappearanceHandsTheBarBackAtOnce() {
         let feed = Self.feed()
         let nav = UINavigationController(rootViewController: UIViewController())
         nav.pushViewController(feed, animated: false)
-        nav.toolbar.overrideUserInterfaceStyle = .dark
+        nav.navigationBar.overrideUserInterfaceStyle = .dark
         feed.handBackChromeTheme(interactive: false) { _ in }
-        #expect(nav.toolbar.overrideUserInterfaceStyle == .unspecified)
+        #expect(nav.navigationBar.overrideUserInterfaceStyle == .unspecified)
     }
 
     // MARK: - A media page arrives under dark bars
@@ -167,7 +162,7 @@ struct HeroPushHardeningFeedTests {
         feed.beginAppearanceTransition(true, animated: true)
         defer { feed.endAppearanceTransition() }
         let expected: UIUserInterfaceStyle = media ? .dark : .unspecified
-        #expect(stack.nav.toolbar.overrideUserInterfaceStyle == expected, "the toolbar arrived in the wrong style")
+        #expect(feed.toolbarComposer.readerBar.overrideUserInterfaceStyle == expected, "the toolbar arrived in the wrong style")
         #expect(stack.nav.navigationBar.overrideUserInterfaceStyle == expected)
     }
 
@@ -199,7 +194,6 @@ struct HeroPushHardeningFeedTests {
         decide?(commits)
         let expected: UIUserInterfaceStyle = commits ? .unspecified : .dark
         #expect(stack.nav.navigationBar.overrideUserInterfaceStyle == expected, "the presenter's header kept the post's style")
-        #expect(stack.nav.toolbar.overrideUserInterfaceStyle == expected)
     }
 
     /// Once handed back, a late callback lends nothing (#1500): an appearance
@@ -219,7 +213,6 @@ struct HeroPushHardeningFeedTests {
         // A late "did appear" — the re-apply paths' shape.
         feed.viewDidAppear(false)
         #expect(stack.nav.navigationBar.overrideUserInterfaceStyle == .unspecified, "a late callback re-lent the style")
-        #expect(stack.nav.toolbar.overrideUserInterfaceStyle == .unspecified)
 
         // Appearing again lends it again.
         feed.beginAppearanceTransition(true, animated: false)

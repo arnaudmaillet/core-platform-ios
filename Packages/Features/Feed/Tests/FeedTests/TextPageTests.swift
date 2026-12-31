@@ -110,14 +110,14 @@ struct TextPageTests {
     private static let mediaPageItems = [SnapPageToolbar.ID.write, SnapPageToolbar.ID.read]
 
     private func identifiers(_ feed: SnapFeedViewController) -> [String] {
-        (feed.toolbarItems ?? []).compactMap(\.identifier)
+        (feed.toolbarComposer.readerBar.items ?? []).compactMap(\.identifier)
     }
 
     @Test func eachKindOfPageWearsItsToolbarAndNoBalance() throws {
         let feed = makeFeed([text("a"), media("b")])
         try settle(feed, on: 0)
         #expect(identifiers(feed) == Self.textPageItems, "a text page's toolbar: \(identifiers(feed))")
-        let field = feed.toolbarItems?[0].customView as? StretchedBarLabel
+        let field = feed.toolbarComposer.readerBar.items?[0].customView as? StretchedBarLabel
         #expect(field?.stretches == true && field?.title == "Add a comment…", "the field does not stretch")
         // The fade under it is the page's own (#2844): the bar names no list.
         #expect(feed.contentScrollView(for: .bottom) == nil, "the toolbar draws an edge of its own")

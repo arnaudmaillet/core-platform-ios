@@ -326,9 +326,9 @@ struct SnapPageRenderSpecTests {
         controller.viewDidAppear(false)
         window.layoutIfNeeded()
 
-        let items = (controller.toolbarItems ?? []).compactMap(\.customView)
+        let items = (controller.toolbarComposer.readerBar.items ?? []).compactMap(\.customView)
         #expect(items.count == 2, "a media page's toolbar holds \(items.count) view(s)")
-        #expect(!nav.isToolbarHidden, "a media page hid the stack's toolbar")
+        #expect(controller.toolbarComposer.readerBar.superview === nav.view, "a media page has no bar")
         try #require(items.contains { $0.window != nil }, "the bar hosted nothing")
         for item in items where item.window != nil {
             #expect(item.traitCollection.userInterfaceStyle == .dark,

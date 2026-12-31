@@ -252,7 +252,7 @@ final class SnapFeedViewController: UIViewController {
     private(set) lazy var zoomDestination = SnapZoomDestination(host: self)
     /// The bottom toolbar: its one set of items, their faces for the page in
     /// front and the bar's presence (`SnapToolbarComposer`), the only writer of
-    /// `toolbarItems`. Built on first use; building it does nothing else.
+    /// its items. Built on first use; building it does nothing else.
     private(set) lazy var toolbarComposer = SnapToolbarComposer(host: self)
     /// The page's toolbar items (`SnapPageToolbar`, #2844, #3090), which the composer hands over.
     private(set) lazy var pageToolbar = SnapPageToolbar(host: self)
@@ -704,8 +704,7 @@ final class SnapFeedViewController: UIViewController {
         // a feed pushed fresh has no active page until its first layout. Its
         // seed says what arrives, and what is unknown is media (`arrivalHasMedia`).
         applyChromeTheme(hasMedia: arrivalHasMedia)
-        // Again inside the push, once UIKit has hosted the toolbar's
-        // items: their glass container did not exist a moment ago.
+        // Again inside the push: the bars UIKit brings with it.
         transitionCoordinator?.animate(alongsideTransition: { [weak self] _ in
             guard let self else { return }
             self.applyChromeTheme(hasMedia: self.arrivalHasMedia)
@@ -768,10 +767,7 @@ final class SnapFeedViewController: UIViewController {
         }
     }
 
-    /// Laid out, its bar items hosted, before the push's first frame: the
-    /// toolbar's glass container now exists (`toolbarGlassHost`), and the
-    /// arriving page's theme reaches it here rather than at `viewDidAppear`
-    /// — filmed, a media post's toolbar flew in light for 0.3s without this.
+    /// Laid out, before the push's first frame: the arriving page's theme.
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         applyChromeTheme(hasMedia: arrivalHasMedia)
@@ -806,8 +802,6 @@ final class SnapFeedViewController: UIViewController {
         }
         hasAppeared = true
         deviceAppearanceWatch.observeDeviceAppearance()
-        // Again now that the toolbar's items are hosted: during a presentation
-        // their glass container may not have existed yet (`toolbarGlassHost`).
         applyChromeTheme(hasMedia: arrivalHasMedia)
         // The willAppear reconciliation's landing half — by now the bar's
         // containers are in the window and the walk-up reaches them.

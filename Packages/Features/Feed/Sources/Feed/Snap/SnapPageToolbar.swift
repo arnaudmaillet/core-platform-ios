@@ -30,8 +30,6 @@ protocol SnapPageToolbarHost: UIViewController {
     /// (#3020): the bar is handed the new run, animated, so UIKit morphs it
     /// (R3).
     func pageToolbarRunChanged()
-    /// The bar has just hosted one of the items: its glass exists (#3129).
-    func barGlassJoined()
 }
 
 /// The full-screen page's toolbar, for a text page and a media page alike
@@ -192,10 +190,8 @@ final class SnapPageToolbar: NSObject {
             self?.write()
         }
         made.label.accessibilityIdentifier = ID.write
-        made.label.onJoinedWindow = { [weak self] in
-            self?.viewerDidChange()
-            self?.host.barGlassJoined()
-        }
+        made.label.drawnScale = SnapReaderBar.fit
+        made.label.onJoinedWindow = { [weak self] in self?.viewerDidChange() }
         made.label.addGestureRecognizer(hold)
         return made.item
     }
@@ -257,8 +253,8 @@ final class SnapPageToolbar: NSObject {
             self?.read()
         }
         made.label.accessibilityIdentifier = ID.read
+        made.label.drawnScale = SnapReaderBar.fit
         made.label.animate(.openComments)
-        made.label.onJoinedWindow = { [weak self] in self?.host.barGlassJoined() }
         return made.item
     }
 

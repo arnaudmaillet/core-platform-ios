@@ -7,7 +7,6 @@ extension LaunchArgument {
     static let commentStreamsDelay = LaunchArgument("-comment-streams-delay")
     static let commentsLog = LaunchArgument("-comments-log")
     static let dismissLockLog = LaunchArgument("-dismiss-lock-log")
-    static let dockTrace = LaunchArgument("-dock-trace")
     static let dumpBars = LaunchArgument("-dump-bars")
     static let engageProfile = LaunchArgument("-engage-profile")
     static let feedColdOpen = LaunchArgument("-feed-cold-open")

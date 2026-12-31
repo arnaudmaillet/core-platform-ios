@@ -211,6 +211,16 @@ struct BarItemsTests {
         }
     }
 
+    /// In a bar drawn smaller (`SnapReaderBar`, #3160), laid out larger by as
+    /// much: the word is read at the app's size.
+    @Test func aLabelInABarDrawnSmallerKeepsItsWordsSize() {
+        let plain = StretchedBarLabel(title: "Save", ink: .label) {}
+        let drawn = StretchedBarLabel(title: "Save", ink: .label) {}
+        drawn.drawnScale = 0.8
+        #expect(abs(drawn.debugWordPointSize * 0.8 - plain.debugWordPointSize) < 0.5, "\(drawn.debugWordPointSize)")
+        #expect(abs(drawn.intrinsicContentSize.width * 0.8 - plain.intrinsicContentSize.width) < 2)
+    }
+
     /// A field (#3090): the stretched item, its placeholder leading in its
     /// ground's ink (#3136), its touches short of the edge a back swipe starts from.
     @Test func aFieldLeadsItsPlaceholderAndLeavesTheBackSwipesEdge() {

@@ -603,6 +603,38 @@ public final class StretchedBarLabel: UIView {
         trailing.sharedBy = self
     }
 
+    /// The scale its bar is drawn at (#3160): its words, its glyph and its margins
+    /// are laid out larger by as much, so they are drawn at their own size.
+    public var drawnScale: CGFloat = 1 {
+        didSet {
+            guard drawnScale != oldValue else { return }
+            applyDrawnScale()
+            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (label: StretchedBarLabel, _: UITraitCollection) in
+                label.applyDrawnScale()
+            }
+        }
+    }
+
+    private var textStyle: UIFont.TextStyle = .body
+    private var textWeight: UIFont.Weight = .semibold
+
+    /// The glyph's size at the viewer's text size, up to its own ceiling.
+    private var glyphSize: CGFloat { UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: traitCollection).pointSize }
+
+    private func applyDrawnScale() {
+        label.font = UIFont.scaledSystemFont(
+            ofSize: UIFont.defaultPointSize(for: textStyle) / drawnScale, weight: textWeight, relativeTo: textStyle
+        )
+        glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(
+            pointSize: glyphSize / drawnScale, weight: .regular, scale: .medium
+        )
+        content.spacing = Spacing.sm / drawnScale
+        leading.constant = Spacing.md / drawnScale
+        margins[0].constant = Spacing.md / drawnScale
+        margins[1].constant = -Spacing.md / drawnScale
+        invalidateIntrinsicContentSize()
+    }
+
     private weak var sharesWith: StretchedBarLabel?
     private weak var sharedBy: StretchedBarLabel?
     private var isSharing = false
@@ -749,6 +781,8 @@ public final class StretchedBarLabel: UIView {
         self.action = action
         self.isBusy = busy
         super.init(frame: .zero)
+        self.textStyle = textStyle
+        textWeight = weight
         // The word's and the glyph's alike, both sized from their traits.
         maximumContentSizeCategory = maximumTextSize
         label.text = title
@@ -836,7 +870,7 @@ public final class StretchedBarLabel: UIView {
     override public var intrinsicContentSize: CGSize {
         let fitted = content.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         // A glyph alone takes its round bubble (`minimumWidth`), no margins.
-        let margins = isGlyphAlone ? 0 : 2 * Spacing.md
+        let margins = isGlyphAlone ? 0 : 2 * Spacing.md / drawnScale
         let width = max(ceil(fitted.width) + margins, minimumWidth)
         return CGSize(width: min(width, maximumWidth ?? width), height: UIView.noIntrinsicMetric)
     }

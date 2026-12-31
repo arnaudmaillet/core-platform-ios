@@ -12,8 +12,7 @@ import UIKit
 /// What the full-screen feed's toolbar asks of its screen (#2387): the page
 /// in front, the viewer's saved pile, and whether a bar change may animate now.
 ///
-/// A view controller: the toolbar is its navigation controller's, and its
-/// items are the screen's `toolbarItems`.
+/// A view controller: the bar stands in its navigation controller's view.
 @MainActor
 protocol SnapToolbarComposerHost: UIViewController {
     /// The page the screen shows or is about to, and whether it is a media
@@ -34,7 +33,8 @@ protocol SnapToolbarComposerHost: UIViewController {
 /// and the bar's presence across pushes and pops. The bar is up on every page:
 /// nothing hides it from one to the next.
 ///
-/// ⚠️ THE ONLY WRITER OF THE SCREEN'S `toolbarItems`: the page in front has its
+/// ⚠️ THE ONLY WRITER OF THE BAR'S ITEMS (`SnapReaderBar`, the screen's own,
+/// #3160; the stack's toolbar stays hidden): the page in front has its
 /// run handed over when its list of items changes (`refreshPage`,
 /// `refreshRun`). Every other change is made IN PLACE, on the item that stays
 /// (bar contract, #2331).
@@ -51,9 +51,8 @@ final class SnapToolbarComposer {
         self.host = host
     }
 
-    /// The navigation controller whose toolbar this feed is showing — held
-    /// weakly across its own pop, when `navigationController` is already nil
-    /// but the toolbar bookkeeping must still be settled (`viewDidDisappear`).
+    /// The navigation controller the bar stands in, kept across the screen's own
+    /// pop: `navigationController` is already nil at `viewDidDisappear`.
     private weak var toolbarHost: UINavigationController?
     /// Whether the bar has items to show: once the view has loaded
     /// (`configureToolbarItems`), and never under `-no-toolbar`.
@@ -76,8 +75,11 @@ final class SnapToolbarComposer {
         // platter fewer — the lever is architectural, not the item count.
         if LaunchArgument.noToolbar.isPassed() { hasItems = false }
         #endif
-        host.toolbarItems = footerToolbarItems()
+        readerBar.setItems(footerToolbarItems(), animated: false)
     }
+
+    /// The screen's own bar (#3160).
+    let readerBar = SnapReaderBar(frame: CGRect(x: 0, y: 0, width: 400, height: SnapReaderBar.itemSide))
 
     /// Optimistic local toggle (no backend seam yet — see the set's comment);
     /// the star flips immediately, scoped to the acted-on post. `then`: once saved or unsaved, for a
@@ -112,133 +114,52 @@ final class SnapToolbarComposer {
 
     // MARK: - Toolbar visibility
 
-    /// The toolbar's push/pop choreography — UIKit's, through UIKit's API.
-    ///
-    /// ⚠️ NATIVE CHROME IS UIKIT'S (see `TabBarRevealPolicy`). This used to
-    /// show the bar unanimated and then fade its `alpha` 0 → 1 on the
-    /// transition coordinator, and the grab faded it 1 → 0 with the finger.
-    /// Both are gone: `setToolbarHidden(_:animated:)` is the whole of it, and
-    /// with a transition in flight UIKit animates the change alongside it, the
-    /// way it animates a navigation bar's items.
-    ///
-    /// ⚠️ THE GEOMETRY QUESTION the unanimated show used to answer: the bottom
-    /// safe area has to be final before a zoom present's `layoutIfNeeded`
-    /// bakes the flight replica's insets. UIKit's animated form commits the
-    /// toolbar's frame (and the safe area it implies) as a model value inside
-    /// its own animation block, so it is final before the transition lays
-    /// anything out — `-dock-trace` prints the safe area either side of the
-    /// call to prove it on a device.
+    /// The bar over the screen, with the page's items: it comes with the
+    /// transition bringing the screen in (`SnapReaderBar.show`). The stack's own
+    /// bar has nothing to show here, and leaves if the last screen had it.
     func presentToolbar() {
         guard let nav = host.navigationController else { return }
         toolbarHost = nav
-
-        // The stack's toolbar is shown by this screen alone, so configuring
-        // the shared instance here cannot fight another owner. Transparent
-        // for the same reason the navigation bar is: full-bleed media, no
-        // scroll-edge darkening, items carry their own legibility.
-        let appearance = UIToolbarAppearance()
-        appearance.configureWithTransparentBackground()
-        nav.toolbar.standardAppearance = appearance
-        nav.toolbar.compactAppearance = appearance
-        nav.toolbar.scrollEdgeAppearance = appearance
-        // The label's ink, white over a media page: the bar's look follows the
-        // page through its style alone (`SnapChromeThemeLender`), once.
-        nav.toolbar.tintColor = .label
-
         // The page the screen arrives on, whatever it left on (a kept screen
         // opens on another post).
         handOver(animated: false)
-        // Hidden only with nothing to show (`-no-toolbar`): every page has its
-        // items (#3090).
-        let hidden = (host.toolbarItems ?? []).isEmpty
-        holdToolbarZone()
-        guard nav.isToolbarHidden != hidden else { return }
-        #if DEBUG
-        let safeBefore = host.view.safeAreaInsets.bottom
-        #endif
-        nav.setToolbarHidden(hidden, animated: host.transitionCoordinator != nil)
-        #if DEBUG
-        if LaunchArgument.dockTrace.isPassed() {
-            host.view.layoutIfNeeded()
-            print("[dock] feed toolbar hidden=\(hidden) animated=\(host.transitionCoordinator != nil)"
-                + " safeB \(safeBefore) -> \(host.view.safeAreaInsets.bottom)"
-                + " alpha=\(nav.toolbar.alpha)")
+        if hasItems {
+            readerBar.stand(in: nav.view)
+            BarTouchGuard.declareBar(readerBar)
+            readerBar.show(true, with: host.transitionCoordinator)
         }
-        #endif
+        holdToolbarZone()
+        if !nav.isToolbarHidden { nav.setToolbarHidden(true, animated: host.transitionCoordinator != nil) }
     }
 
-    /// Keeps the bar's zone in the page's bottom safe area (`SnapToolbarZone`)
-    /// while the bar is up but UIKit has not given the zone yet: the bar's
-    /// inset lands a layout pass after the bar (86 → 34 → 86 pt, measured),
-    /// and a screen leaving over this one may have hidden it. The page's own
-    /// inset is what UIKit's leaves out. Called from every safe-area change,
-    /// so a bar shown or hidden by another screen is matched in the same
-    /// layout pass.
+    /// Keeps the bar's zone in the page's bottom safe area (`SnapToolbarZone`):
+    /// UIKit gives none for a bar of the screen's own, and a screen leaving over
+    /// this one may still show the stack's. The page's own inset is what UIKit's
+    /// leaves out. Called from every safe-area change.
     func holdToolbarZone() {
         guard let window = host.view.window else { return }
         let own = host.additionalSafeAreaInsets.bottom
-        let provided = host.view.safeAreaInsets.bottom - own
         let indicator = window.safeAreaInsets.bottom
-        let barUp = host.navigationController.map { !$0.isToolbarHidden } == true
-            && !(host.toolbarItems ?? []).isEmpty
-        if barUp, host.navigationController?.topViewController === host, host.transitionCoordinator == nil {
-            SnapToolbarZone.learn(provided: provided, indicator: indicator)
-        }
         let extra = SnapToolbarZone.extraInset(
-            reserving: hasItems,
-            provided: provided, indicator: indicator, zone: SnapToolbarZone.height
+            reserving: hasItems, provided: host.view.safeAreaInsets.bottom - own,
+            indicator: indicator, zone: SnapToolbarZone.height(indicator: indicator)
         )
-        #if DEBUG
-        if LaunchArgument.dockTrace.isPassed() {
-            print("[zone] hidden=\(host.navigationController?.isToolbarHidden ?? true)"
-                + " items=\(host.toolbarItems?.count ?? 0) safeB=\(host.view.safeAreaInsets.bottom)"
-                + " provided=\(provided) extra \(own) -> \(extra) zone=\(SnapToolbarZone.height)")
-        }
-        #endif
+        if readerBar.superview != nil, let nav = toolbarHost { readerBar.stand(in: nav.view) }
         guard abs(extra - own) > 0.5 else { return }
         host.additionalSafeAreaInsets.bottom = extra
     }
 
-    /// The exit leg: UIKit hides the toolbar, alongside whatever transition is
-    /// carrying the feed away (the percent-driven slide scrubs it with the
-    /// finger; the zoom pop runs it on the transition clock; the free-floating
-    /// grab runs it over the post-release remainder, exactly like the
-    /// navigation bar's own item cross-fade on that leg). A cancelled close
-    /// re-appears this screen, and `presentToolbar` puts it back the same way.
+    /// The exit leg: the bar goes with the transition carrying the feed away, at
+    /// once without one (a tab switch); a close given up puts it back.
     func concealToolbar() {
-        guard let nav = host.navigationController, !nav.isToolbarHidden else { return }
-        // Hand the bar over intact when the incoming screen is a toolbar
-        // owner too (the profile's filter tray): it adopts the shared
-        // instance and reconfigures it in its own viewWillAppear — hiding it
-        // here would fight that presentation, the flash this rule replaces.
-        if successorUsesToolbar(on: nav) { return }
-        // Instant paths (tab switch) have no transition to ride.
-        nav.setToolbarHidden(true, animated: host.transitionCoordinator != nil)
+        readerBar.show(false, with: host.transitionCoordinator)
     }
 
-    /// Deterministic backstop for the toolbar's hide, in the one callback
-    /// that fires only for *completed* disappearances. If the hide above was
-    /// undone or never ran, settle it here so the screen underneath can never
-    /// inherit a visible empty toolbar. Unanimated: nothing of this screen is
-    /// on display any more.
+    /// The screen is gone, not only covered by another tab: its bar goes too.
     func settleToolbarAfterDisappearance() {
         handedModel = nil
-        guard let nav = toolbarHost, !nav.isToolbarHidden,
-              nav.topViewController !== host else { return }
-        // Same handover rule as concealToolbar: a successor that shows its
-        // own toolbar owns the bar now — settling it hidden would strand
-        // that screen's chrome.
-        if successorUsesToolbar(on: nav) { return }
-        nav.setToolbarHidden(true, animated: false)
-    }
-
-    /// Whether the navigation stack's current top — the screen this feed is
-    /// disappearing underneath or popping back to — presents toolbar items of
-    /// its own. `topViewController` is already the successor by the time the
-    /// disappearance callbacks run.
-    private func successorUsesToolbar(on nav: UINavigationController) -> Bool {
-        guard let top = nav.topViewController, top !== host else { return false }
-        return top.toolbarItems?.isEmpty == false
+        guard let nav = toolbarHost, nav.topViewController !== host else { return }
+        readerBar.removeFromSuperview()
     }
 
     // MARK: - The page's own items (#2844, #3090)
@@ -281,8 +202,8 @@ final class SnapToolbarComposer {
 
     private func handOver(animated: Bool) {
         let items = footerToolbarItems()
-        guard !(host.toolbarItems ?? []).elementsEqual(items, by: ===) else { return }
-        host.setToolbarItems(items, animated: animated && host.canAnimateBarItems)
+        guard !(readerBar.items ?? []).elementsEqual(items, by: ===) else { return }
+        readerBar.setItems(items, animated: animated && host.canAnimateBarItems)
     }
 
     /// The page's items, none while the bar has nothing to show.
