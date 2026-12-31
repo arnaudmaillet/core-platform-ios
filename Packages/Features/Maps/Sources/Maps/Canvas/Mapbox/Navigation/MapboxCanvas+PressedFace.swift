@@ -53,6 +53,7 @@ extension MapboxCanvas {
         faces.holdLayout()
         edgeZoom?.interrupt()
         beginMoving()
+        faces.setReticleAway(true)
         let animator = mapView.camera.makeAnimator(
             duration: MapPressedFaceGlide.duration,
             timingParameters: ZoomFlightSpring.timing

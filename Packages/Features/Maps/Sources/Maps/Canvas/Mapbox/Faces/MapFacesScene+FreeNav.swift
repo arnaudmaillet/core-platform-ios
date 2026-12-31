@@ -65,6 +65,16 @@ extension MapFacesScene {
         setNeedsFrame()
     }
 
+    /// The reticle leaves while the map goes to a post, and comes back,
+    /// `delay` later (#3235).
+    func setReticleAway(_ away: Bool, after delay: TimeInterval = 0) {
+        var fade = reticleHandover.fade
+        fade.set(away: away, at: CACurrentMediaTime(), after: delay)
+        guard fade != reticleHandover.fade else { return }
+        reticleHandover.fade = fade
+        setNeedsFrame()
+    }
+
     /// The halo goes out (the map freed) or comes back.
     func freeNavHaloSuppressed(_ suppressed: Bool) {
         guard suppressed else {

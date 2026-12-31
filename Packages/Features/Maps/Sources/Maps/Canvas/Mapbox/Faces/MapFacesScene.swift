@@ -526,7 +526,8 @@ final class MapFacesScene {
             || haloHandoff != nil || haloQuietFade != nil || landing != nil
             || haloFade.isMoving(shown: haloIsShown)
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading || marksMoving
-            || reticleHandover.morph != nil || placeLabels.isMoving || levels.isFolding || !closingFlowers.isEmpty
+            || reticleHandover.isMoving(at: CACurrentMediaTime()) || placeLabels.isMoving || levels.isFolding
+            || !closingFlowers.isEmpty
     }
 
     /// The pace frames are asked for at: every display frame while

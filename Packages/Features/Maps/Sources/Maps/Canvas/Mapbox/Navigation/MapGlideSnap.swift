@@ -82,7 +82,7 @@ enum MapGlideSnap {
 
     /// The angle from `heading` to `travel`, in degrees; nil when it leads
     /// backwards or nowhere.
-    private static func turn(from heading: CGVector, to travel: CGVector) -> Double? {
+    static func turn(from heading: CGVector, to travel: CGVector) -> Double? {
         let ahead = Double(heading.dx * travel.dx + heading.dy * travel.dy)
         let aside = Double(heading.dx * travel.dy - heading.dy * travel.dx)
         guard ahead > 0 else { return nil }
@@ -91,7 +91,9 @@ enum MapGlideSnap {
 }
 
 /// The glide's one arc onto a post: it leaves at the finger's speed and
-/// direction, only ever slows down, and ends on the post.
+/// direction, never goes back, and ends on the post. A glide's (#3213) only
+/// ever slows down; a short swipe's (#3235) is brisk whatever the way, and may
+/// gain speed to reach a far post.
 ///
 /// ⚠️ NEVER AN OFFSET ADDED TO THE FREE GLIDE: a strong correction then slides
 /// the map backwards. It brakes harder or softer instead — its own decay
@@ -103,8 +105,8 @@ struct MapGlideArc: Equatable {
     /// How far the post stands along the swipe, and to its side, in points.
     let along: Double
     let side: Double
-    /// The speed's decay a second.
-    let rate: Double
+    /// The speed's decay a second; nil on a brisk arc.
+    let rate: Double?
     /// When it arrives, still at the stop speed: in seconds from the lift.
     let duration: TimeInterval
 
@@ -115,17 +117,38 @@ struct MapGlideArc: Equatable {
         self.speed = speed
         self.along = along
         self.side = side
-        rate = (speed - stop) / along
+        let rate = (speed - stop) / along
+        self.rate = rate
         duration = log(speed / stop) / rate
+    }
+
+    /// The brisk one: 0.36 s, up to 0.52 s for a post far on the screen, less
+    /// when the finger already goes faster than that — so it never overshoots
+    /// and comes back. Nil for a post not ahead.
+    init?(brisk speed: Double, along: Double, side: Double) {
+        guard speed > 0, along > 0 else { return nil }
+        self.speed = speed
+        self.along = along
+        self.side = side
+        rate = nil
+        duration = min(0.36 + 0.16 * min(1, along / 350), 2.5 * along / speed)
     }
 
     /// How far the map has slid `time` seconds after the lift: along the
     /// swipe, and to its side.
     func travelled(at time: TimeInterval) -> (along: Double, side: Double) {
         guard time < duration else { return (along, side) }
-        let done = speed * (1 - exp(-rate * max(time, 0))) / rate
+        let done = rate.map { speed * (1 - exp(-$0 * max(time, 0))) / $0 } ?? brisk(at: max(time, 0) / duration)
         let share = done / along
         return (done, side * share * share)
+    }
+
+    /// How far along at `share` of the time: the cubic from the finger's speed
+    /// to the one a glide stops at.
+    private func brisk(at share: Double) -> Double {
+        let left = 1 - share, stop = min(MapFreeNavGlide.mapboxStopSpeed, along / duration)
+        return speed * duration * share * left * left + along * share * share * (3 - 2 * share)
+            - stop * duration * share * share * left
     }
 }
 

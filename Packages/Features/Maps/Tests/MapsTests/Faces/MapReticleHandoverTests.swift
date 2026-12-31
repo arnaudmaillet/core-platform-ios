@@ -84,6 +84,58 @@ struct MapReticleHandoverTests {
         #expect(handover.reticleOpacity(at: 0.2) == 1)
     }
 
+    /// Out while the map goes to a post and back at the rest (#3235), from
+    /// where it stands: turned round half way, it never jumps.
+    @Test func theReticleLeavesForTheWayToAPost() {
+        var handover = MapReticleHandover()
+        #expect(handover.reticleOpacity(at: 0) == 1 && !handover.isMoving(at: 0))
+        handover.fade.set(away: true, at: 1)
+        #expect(handover.reticleOpacity(at: 1) == 1 && handover.isMoving(at: 1.05))
+        let half = handover.reticleOpacity(at: 1.06)
+        #expect(half > 0.3 && half < 0.7)
+        #expect(handover.reticleOpacity(at: 1 + MapReticleFade.duration) == 0 && !handover.isMoving(at: 1.2))
+        // Told again on the way: nothing starts over.
+        handover.fade.set(away: true, at: 1.3)
+        #expect(handover.reticleOpacity(at: 1.3) == 0)
+        handover.fade.set(away: false, at: 2)
+        #expect(handover.reticleOpacity(at: 2) == 0 && handover.reticleOpacity(at: 2.2) == 1)
+
+        var caught = MapReticleHandover()
+        caught.fade.set(away: true, at: 1)
+        caught.fade.set(away: false, at: 1.06)
+        #expect(abs(caught.reticleOpacity(at: 1.06) - half) < 1e-9, "a jump")
+        #expect(caught.reticleOpacity(at: 1.2) == 1)
+    }
+
+    /// At rest it waits for the post's face to settle over it; a finger
+    /// landing meanwhile brings it back at once.
+    @Test func atRestTheReticleComesBackOnceThePostHasSettled() {
+        var handover = MapReticleHandover()
+        handover.fade.set(away: true, at: 0)
+        handover.fade.set(away: false, at: 1, after: 0.4)
+        #expect(handover.reticleOpacity(at: 1.39) == 0 && handover.isMoving(at: 1.39), "its frames go on")
+        #expect(handover.reticleOpacity(at: 1.4 + MapReticleFade.duration) == 1)
+        // A second rest does not put it off.
+        var again = handover
+        again.fade.set(away: false, at: 1.2, after: 0.4)
+        #expect(again == handover)
+        handover.fade.set(away: false, at: 1.1)
+        #expect(handover.reticleOpacity(at: 1.1 + MapReticleFade.duration) == 1, "aiming without a reticle")
+    }
+
+    /// Away, the reticle has no ring to hand over: the post heard on the way
+    /// takes its halo as usual, and no ring comes late, once it is back.
+    @Test func noRingIsHandedOverWhileTheReticleIsAway() {
+        var handover = MapReticleHandover()
+        handover.fade.set(away: true, at: 0)
+        #expect(Self.run(&handover, from: 0.05, frames: 20).allSatisfy { $0 == nil } && handover.morph == nil)
+        handover.fade.set(away: false, at: 0.5)
+        #expect(Self.run(&handover, from: 0.5, frames: 30).allSatisfy { $0 == nil }, "a ring come late")
+        // Aimed at anew, the reticle there: it hands over again.
+        _ = Self.run(&handover, from: 2, frames: 1, aiming: true)
+        #expect(Self.run(&handover, from: 2.1, frames: 1).first == .began("a"))
+    }
+
     /// The reticle fades out as its ring leaves it and back in once the
     /// morph has ended; it is drawn above the faces while the viewer aims
     /// and till it has faded out, under them after — so it never jumps

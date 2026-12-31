@@ -172,7 +172,7 @@ struct MapGlideArcTests {
     @Test func aPostOnTheFreeStopChangesNothing() throws {
         let rate = -1000 * log(Double(MapFreeNav.glideDeceleration)), speed = 700.0
         let arc = try #require(MapGlideArc(speed: speed, along: (speed - 35) / rate, side: 0))
-        #expect(abs(arc.rate - rate) < 1e-9)
+        #expect(abs(try #require(arc.rate) - rate) < 1e-9)
     }
 
     @Test func thereIsNoArcToAPostBehindNorForAMapAlreadyStopped() {

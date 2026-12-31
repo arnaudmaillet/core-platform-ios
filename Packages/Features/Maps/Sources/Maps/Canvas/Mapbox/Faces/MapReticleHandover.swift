@@ -65,16 +65,49 @@ struct MapReticleMorph: Equatable {
     }
 }
 
+/// The reticle out while the map goes to a post (#3235, the owner 2026-12-31:
+/// it stood in front of the face coming under it), and back at the rest. Pure.
+struct MapReticleFade: Equatable {
+    static let duration = 0.12
+    /// At rest under a post, it waits this long before it comes back: the face
+    /// is still settling there, and showed the ring's edge.
+    static let settling = 0.4
+
+    private(set) var isAway = false
+    private var from = 1.0
+    private var start = -Double.infinity
+
+    /// From where it stands: turned round half way, it never jumps. A return
+    /// waiting for its `delay` gives way to a sooner one.
+    mutating func set(away: Bool, at now: Double, after delay: Double = 0) {
+        guard away != isAway || now + delay < start else { return }
+        from = opacity(at: now)
+        start = now + delay
+        isAway = away
+    }
+
+    func opacity(at now: Double) -> Double {
+        let end = isAway ? 0.0 : 1.0
+        guard isMoving(at: now) else { return end }
+        return from + (end - from) * MapReticleMorph.smooth((now - start) / Self.duration)
+    }
+
+    func isMoving(at now: Double) -> Bool { now - start < Self.duration }
+}
+
 /// When the ring hands over (#3073): once per new heard face, while the
 /// reticle shows; cancelled at once when the map moves again or the face
 /// stops being heard; none under Reduce Motion (the halo cross-fades in,
-/// the reticle stays). Pure, stepped each frame.
+/// the reticle stays), nor while the reticle is away (#3235): it has no ring
+/// to give. Pure, stepped each frame.
 struct MapReticleHandover: Equatable {
     /// The hand-over running, if one is.
     private(set) var morph: MapReticleMorph?
     /// The face the ring last went to: nothing plays again while it stays
     /// heard.
     private(set) var handedTo: String?
+    /// The reticle away while the map goes to a post.
+    var fade = MapReticleFade()
     private var landedNoted = false
 
     /// What a frame's step asks of the scene.
@@ -121,7 +154,7 @@ struct MapReticleHandover: Equatable {
         }
         guard halo != handedTo, haloShown else { return nil }
         handedTo = halo
-        guard !reduceMotion, onReticle else { return nil }
+        guard !reduceMotion, onReticle, fade.opacity(at: now) == 1 else { return nil }
         morph = MapReticleMorph(faceID: halo, start: now)
         landedNoted = false
         return .began(halo)
@@ -134,7 +167,12 @@ struct MapReticleHandover: Equatable {
     }
 
     /// The reticle's opacity at `now`, 0…1.
-    func reticleOpacity(at now: Double) -> Double { morph?.reticleOpacity(at: now) ?? 1 }
+    func reticleOpacity(at now: Double) -> Double {
+        (morph?.reticleOpacity(at: now) ?? 1) * fade.opacity(at: now)
+    }
+
+    /// Whether it still changes: frames to draw.
+    func isMoving(at now: Double) -> Bool { morph != nil || fade.isMoving(at: now) }
 
     /// Whether the reticle is drawn above the faces at `now`: while the
     /// viewer aims, and while a hand-over's reticle fades out.
