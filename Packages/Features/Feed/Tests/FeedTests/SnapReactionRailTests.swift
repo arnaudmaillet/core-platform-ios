@@ -368,12 +368,14 @@ struct SnapReactionRailTests {
             // ❤️: the post's like count, and its tap the author line's ♥'s.
             let heart = try #require(overlay.rail.likeIndex)
             #expect(overlay.rail.items[heart].count == 3 && !overlay.rail.items[heart].isMine)
+            // Its tap closes the rail by itself, and the ♥ is the last one back: a
+            // picture of it lands first, and it shows once that is still.
             overlay.rail.debugTap(heart)
             #expect(actions == [.like], "the rail's ❤️ is not the page's ♥")
-            feed.reactionRail.close(animated: false)
             #expect(await settle { !feed.reactionRail.isOpen })
             #expect(await settle { chrome.captionLabel.alpha == 1 }, "the caption did not come back")
-            #expect(SnapAuthorLineActions.Action.allCases.allSatisfy { lineActions.debugButton($0)?.alpha == 1 })
+            let shares = { SnapAuthorLineActions.Action.allCases.map { lineActions.debugButton($0)?.alpha ?? -1 } }
+            #expect(await settle { shares() == [1, 1, 1] }, "♥, ☆ and ↗ came back at \(shares())")
             #expect(chrome.mediaPageBar.layer.mask == nil && chrome.subtitleView.alpha == 1)
             #expect(abs(chrome.commentTicker.alpha - SnapBandRest.restingOpacity) < 0.001, "the band did not come back")
         }
@@ -411,7 +413,6 @@ struct SnapReactionRailTests {
             // ❤️'s tap is the chip's: one stake of its amount.
             overlay.rail.debugTap(try #require(overlay.rail.likeIndex))
             #expect(stakes == [cell.card.stakeTapAmount], "the rail's ❤️ is not the card's ♥")
-            feed.reactionRail.close(animated: false)
             #expect(await settle { !feed.reactionRail.isOpen })
         }
     }
