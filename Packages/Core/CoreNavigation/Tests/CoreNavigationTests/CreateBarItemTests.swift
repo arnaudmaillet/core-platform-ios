@@ -197,30 +197,19 @@ struct CreateBarItemTests {
         #expect(create.item.image != nil)
     }
 
-    /// The pink that covers what a menu closed early leaves in tinted glass:
-    /// in the light appearance only, where the glass is as opaque as it.
-    @Test func thePlusCarriesItsPinkInLightOnly() throws {
-        let light = try picture(.light), dark = try picture(.dark)
-        for image in [CreateBarPicture.image, light, dark] {
-            #expect(image.size == CGSize(width: 44, height: 44), "the bubble would grow with it: \(image.size)")
+    /// No pink of ours in the "+" (#3243): the bar draws its bubble, one shade
+    /// from its centre to its edge over any ground.
+    @Test func thePlusIsClearBesideItsStrokesInBothAppearances() throws {
+        let plus = try #require(make().0.item.image)
+        #expect(plus.renderingMode != .alwaysOriginal, "the bar's own ink")
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let drawn = UIGraphicsImageRenderer(size: plus.size).image { _ in
+                UITraitCollection(userInterfaceStyle: style).performAsCurrent { plus.draw(at: .zero) }
+            }
+            #expect(try alpha(of: drawn, x: 0.25, y: 0.25) == 0)
+            #expect(try alpha(of: drawn, x: 0.75, y: 0.75) == 0)
+            #expect(try alpha(of: drawn, x: 0.5, y: 0.5) > 0.9)
         }
-        #expect(light.renderingMode == .alwaysOriginal && dark.renderingMode == .alwaysOriginal)
-        #expect(light.size == dark.size && light.alignmentRectInsets == dark.alignmentRectInsets, "the plus must not move")
-        // Beside the plus, inside the leftover; then the bubble's own edge.
-        #expect(try alpha(of: light, x: 0.32, y: 0.32) > 0.99)
-        #expect(try alpha(of: dark, x: 0.32, y: 0.32) == 0)
-        #expect(try alpha(of: light, x: 0.5, y: 0.01) < 0.2, "an edge would show on the glass")
-        // The plus itself, in both.
-        #expect(try alpha(of: light, x: 0.5, y: 0.5) > 0.9)
-        #expect(try alpha(of: dark, x: 0.5, y: 0.5) > 0.9)
-    }
-
-    /// As a view in a window of that appearance gets it.
-    private func picture(_ style: UIUserInterfaceStyle) throws -> UIImage {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.overrideUserInterfaceStyle = style
-        window.updateTraitsIfNeeded()
-        return try #require(CreateBarPicture.image.imageAsset?.image(with: window.traitCollection))
     }
 
     private func alpha(of image: UIImage, x: CGFloat, y: CGFloat) throws -> CGFloat {
