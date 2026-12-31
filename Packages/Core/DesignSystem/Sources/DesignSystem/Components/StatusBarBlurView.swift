@@ -235,7 +235,7 @@ public final class StatusBarBlurView: UIView {
     // MARK: - View
 
     /// The empty scroll view whose top edge effect IS the blur.
-    let edgeScrollView: UIScrollView = InertEdgeScrollView()
+    let edgeScrollView = InertEdgeScrollView()
     private var hidesOtherEdges = false
 
     init() {
@@ -288,17 +288,12 @@ public final class StatusBarBlurView: UIView {
         if styleLender == nil, overrideUserInterfaceStyle != .unspecified {
             overrideUserInterfaceStyle = .unspecified
         }
-        edgeScrollView.frame = bounds
-        // "Scrolled" over empty content, so the effect shows (see above).
-        let size = CGSize(width: bounds.width, height: bounds.height * 3)
-        if edgeScrollView.contentSize != size { edgeScrollView.contentSize = size }
-        let offset = CGPoint(x: 0, y: bounds.height)
-        if edgeScrollView.contentOffset != offset { edgeScrollView.contentOffset = offset }
+        edgeScrollView.standScrolled(in: bounds)
     }
 }
 
 /// An empty scroll view that only exists to draw one edge effect: the top one
-/// here, the bottom one in `BottomEdgeBlurView`.
+/// here and in `SoftBarEdgeView`, the bottom one in `BottomEdgeBlurView`.
 ///
 /// ⚠️ `scrollsToTop = false` is load-bearing: when more than one on-screen
 /// scroll view answers the status-bar tap, NONE of them scrolls, and the
@@ -318,6 +313,16 @@ final class InertEdgeScrollView: UIScrollView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Fills `bounds`, "scrolled" over empty content three times as tall: at
+    /// rest at the top of its content the top effect stands at alpha 0.
+    func standScrolled(in bounds: CGRect) {
+        frame = bounds
+        let size = CGSize(width: bounds.width, height: bounds.height * 3)
+        if contentSize != size { contentSize = size }
+        let offset = CGPoint(x: 0, y: bounds.height)
+        if contentOffset != offset { contentOffset = offset }
+    }
 }
 
 /// A screen that states how strong the status band is over it (#2827, the

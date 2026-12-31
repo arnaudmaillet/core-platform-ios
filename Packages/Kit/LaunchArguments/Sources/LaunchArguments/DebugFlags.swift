@@ -77,6 +77,10 @@ public enum DebugFlags {
              detail: "A text post opened on the map grows out of its marker and goes back into it, as a photo does, "
                 + "instead of the push from the right; the row's text stories too (#3229)",
              appliesAtLaunch: false),
+        Flag(argument: "-map-place-outlined", title: "Map: outlined place name",
+             detail: "The place's name in the map's top bar wears the danmaku's outlined letters over a clear map, "
+                + "instead of UIKit's own title on its soft edge (#3240). Taken at the map's next rest",
+             appliesAtLaunch: false),
         Flag(argument: "-trigger-button", title: "Debug button: toasts and notifications",
              detail: "A small button over every screen, to drag where it is out of the way. Its menu fires the app's "
                 + "toasts and local notifications on the screen under test, now or after a delay (#3223)",

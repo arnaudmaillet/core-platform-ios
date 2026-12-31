@@ -93,7 +93,8 @@ final class HomeTabCoordinator: TabCoordinator {
         // inboard of the search went (#2336), and the tab bar's "+" came to
         // the bar (#2489): the header reads `[bell] … (search) (+)` (#3139), the location
         // button beside the bell while it has something to ask (#3241).
-        // ⚠️ NO TITLE IN THE BAR. "Maps" (the tab's name then; "Home" now)
+        // ⚠️ THE TAB'S NAME IS NOT IN THE BAR: the map writes its place there
+        // (#3240). "Maps" (the tab's name then; "Home" now)
         // was written here for a while (the controller is navigation-agnostic,
         // so the coordinator was the one place to write it); it went with For
         // You's on 2026-09-22 — the two roots' headers carry their controls and
@@ -101,6 +102,9 @@ final class HomeTabCoordinator: TabCoordinator {
         // The chevron on every screen pushed from here stays bare — see the
         // same line on the other roots for the widths it protects.
         mapViewController.navigationItem.backButtonDisplayMode = .minimal
+        // The title is the place's name (#3240), not where a long press on a
+        // chevron goes back to.
+        mapViewController.navigationItem.backButtonTitle = "Home"
         navigationController.viewControllers = [mapViewController]
         // The guest without location's way out leads the bar (#1907): it comes
         // and goes with the map's offer.

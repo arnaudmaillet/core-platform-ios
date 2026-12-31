@@ -8,15 +8,9 @@ struct MapArea: Equatable, Sendable {
 }
 
 /// Seams, not walls (#2927): a short place title when the reader
-/// or the map moves into a new neighbourhood or city — never a count, a
+/// moves into a new neighbourhood or city — never a count, a
 /// superlative or an urge, never a tap. Pure.
 enum MapSeam {
-    /// The neighbourhoods are named from this zoom on (the base map's own
-    /// labels show them from z12, #2921)…
-    static let neighbourhoodZoom = 12.0
-    /// …and the cities from this one.
-    static let cityZoom = 9.0
-
     /// The reader's title on the first post from `to` after one from `from`,
     /// `metres` apart: "→ Lyon" into another city, "→ Montmartre · 600 m"
     /// into another neighbourhood; nil in the same one, or unknown.
@@ -29,32 +23,6 @@ enum MapSeam {
         return nil
     }
 
-    /// The map's title when its centre came to rest in `to`, from `from`, at
-    /// `zoom`: the city's name into another city (a far cut, #2923), the
-    /// neighbourhood's into another neighbourhood; nil otherwise, or at a
-    /// zoom too wide for either.
-    static func mapTitle(from: MapArea?, to: MapArea?, zoom: Double) -> String? {
-        guard let from, let to else { return nil }
-        if zoom >= cityZoom, let city = to.city, let before = from.city, city != before { return city }
-        if zoom >= neighbourhoodZoom, let place = to.neighbourhood, place != from.neighbourhood { return place }
-        return nil
-    }
-
-    /// The map came to rest in `to` at `zoom`, having last named `from`: the
-    /// title, and the place it now stands in. The first rest names nothing.
-    /// A zoom too wide for a neighbourhood keeps the last one — zooming out
-    /// and back in where you were is not a crossing — and a zoom too wide
-    /// for a city keeps the city too, and so does a place the namer could
-    /// not name.
-    static func mapRest(from: MapArea?, to: MapArea, zoom: Double) -> (title: String?, now: MapArea) {
-        guard let from else { return (nil, to) }
-        let now = MapArea(
-            neighbourhood: zoom >= neighbourhoodZoom ? to.neighbourhood ?? from.neighbourhood : from.neighbourhood,
-            city: zoom >= cityZoom ? to.city ?? from.city : from.city
-        )
-        return (mapTitle(from: from, to: to, zoom: zoom), now)
-    }
-
     /// A distance as the title says it: "600 m" (to 100 m), "1.2 km", "12 km".
     static func distance(_ metres: Double) -> String {
         if metres < 950 { return "\(max(100, Int((metres / 100).rounded()) * 100)) m" }
@@ -65,7 +33,7 @@ enum MapSeam {
 }
 
 /// At most one title every 5 s, and of several due meanwhile the last only
-/// (#2927). One per stage: the map's, a reader's. Pure.
+/// (#2927). One per reader. Pure.
 struct MapSeamClock: Equatable {
     /// The least time between two titles.
     static let interval: TimeInterval = 5

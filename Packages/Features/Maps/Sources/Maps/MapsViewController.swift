@@ -798,7 +798,7 @@ final class MapsViewController: UIViewController {
         installMVPPeople()
         installPlaces()
         installAheadPosts()
-        installSeams()
+        showPlaceTitle()
         installFaceMenu()
         installSpaceInks()
         installUsage()
