@@ -17,22 +17,22 @@ import UIKit
 struct PostGridsAssembly {
     private let repository: any FeedProviding
     private let router: any Router
-    private let imagePipeline: ImagePipeline
-    private let videoPlayback: VideoPlaybackController?
+    let imagePipeline: ImagePipeline
+    let videoPlayback: VideoPlaybackController?
     private let wallet: (any WalletStaking)?
     private let reactions: PostReactions?
     private let makeWalletSheet: (@MainActor () -> UIViewController)?
     private let entities: any EntityReading & EntityWriting
-    private let unavailablePosts: UnavailablePosts
-    private let bookmarks: PostBookmarkStore
+    let unavailablePosts: UnavailablePosts
+    let bookmarks: PostBookmarkStore
     private let postCounters: (any PostCounterReading)?
     /// Read as each screen is built, for `balanceWallet`: the guest rule is
     /// written once, on `Dependencies`.
-    private let dependencies: FeedFeatureBuilder.Dependencies
+    let dependencies: FeedFeatureBuilder.Dependencies
     /// The builder's one warm and one author-mark binding (#2002, #2300).
-    private let postOpenWarm: PostOpenWarm?
+    let postOpenWarm: PostOpenWarm?
     private let authorMarks: PostAuthorMarks
-    private let snapFeed: SnapFeedAssembly
+    let snapFeed: SnapFeedAssembly
     private let heldPosts: FeedHeldPosts
 
     init(

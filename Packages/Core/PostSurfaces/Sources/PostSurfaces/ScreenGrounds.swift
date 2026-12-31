@@ -6,4 +6,5 @@ import UIKit
 // (`ScreenGroundRule`). `ScreenGroundGuardTests` lists a screen missing here.
 
 extension DiscoverGalleryViewController: GroundedScreen { public var ground: ScreenGround { .content } }
+extension MediaWallViewController: GroundedScreen { public var ground: ScreenGround { .content } }
 extension PushedPostListViewController: GroundedScreen { public var ground: ScreenGround { .content } }

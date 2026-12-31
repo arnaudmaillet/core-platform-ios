@@ -234,6 +234,10 @@ public protocol FeedFeatureBuilding: TextPostScreenBuilding {
     /// go. Posts render their posters here.
     func makePostSetSurface(style: PostSetSurfaceStyle) -> any PostSetSurface
 
+    /// The wall of media past the globe (#3244), over Discover's list for now.
+    /// Nil: this feed has none.
+    func makeMediaWall() -> UIViewController?
+
     /// The posts behind `ids`, for a surface that lists posts by id without
     /// being a feed — the wallet's stakes. Cached entries answer at once; the
     /// rest are fetched together. A post that cannot be loaded is simply
@@ -282,6 +286,10 @@ public protocol FeedPlaybackWarm: AnyObject {
     /// player be — so a warm whose post opened sees itself alone once the
     /// page has let go.
     func unmirror(from surface: UIView)
+}
+
+extension FeedFeatureBuilding {
+    public func makeMediaWall() -> UIViewController? { nil }
 }
 
 extension FeedFeatureBuilding {

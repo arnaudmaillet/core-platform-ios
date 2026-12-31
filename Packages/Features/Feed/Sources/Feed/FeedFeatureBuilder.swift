@@ -253,6 +253,8 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         GridVideoPlaybackCoordinator.allowsAutoplay = { MediaPlaybackPolicy.autoplays }
     }
 
+    public func makeMediaWall() -> UIViewController? { grids.makeMediaWall() }
+
     // The posts the app holds: `FeedHeldPosts`.
     public func galleryPosts(_ ids: [PostID]) async -> [PostID: GalleryPost] {
         await heldPosts.galleryPosts(ids)

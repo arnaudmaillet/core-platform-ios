@@ -127,6 +127,17 @@ Two fingers pan, pinch and rotate through Mapbox. **Every move of the viewer's f
 
 **Who takes a one-finger touch on the map (#2941), in order:** a double tap's second touch (within 0.35 s and 40 pt of a tap on the ground) is the quick zoom's — the edge zoom fails at its touch-down (`MapQuickZoomRecognizer.claims`), and Mapbox's pan waits for the quick zoom to fail, which a first touch does once slid 10 pt (`MapQuickZoomRule.tapSlop`), about where a pan begins anyway (`installFreeNav`); lifted at once it is the double tap's one level in. A first touch in the right strip: leftward within 8 pt is the tab exit; landing within 16 pt of the edge and staying within 20° of vertical for 12 pt is the edge zoom; anything else is the pan. Mapbox's pan, pinch and rotation wait for the edge zoom to fail. **A long press** (#2928, #2995): still for 0.5 s on a face, within 8 pt (`MapFaceMenuPress`), it brings the face onto the reticle and opens its menu — Hide this post, Show less like this, Fewer from <author>, Report, Block <author> (#3064, the owner's device check 2026-12-21, variant A: the menu beside the face "appears a bit anywhere and you don't really know which annotation it belongs to"). The haptic at the press; the camera glides 0.3 s on the hero's curve (`MapPressedFaceGlide`, `ZoomFlightSpring.timing`; Reduce Motion: a jump) so the face's true point stands on the focus spot, and the face is heard — halo, tether, sound (`MapboxCanvas.bringOntoReticle`); a face already on the reticle (its true point within the ring's 9 pt) moves nothing. Then the system's menu opens out of a clear strip 8 pt right under the face at its heard size, its speaker's seat included — over it only when the room under it, to the screen's safe area, is shorter than the menu's estimated height (Dynamic Type, small phones; `MapFaceMenuAnchor.menuHeight`), so it never opens over the face and always at the same place. After the menu the face stays heard: it is under the reticle. The face's tap is cancelled, as before. VoiceOver: the same verbs as the face's custom actions.
 
+### 2 bis. The wall of media (pushed from the map, #3244, behind `-media-wall`)
+
+`PostSurfaces/Grid/MediaWallViewController.swift`: `PostGridPageView` in both directions, moved by `PostGrid/Layout/MediaWallScroll.swift`. One way per drag, chosen at its start; an unclear diagonal goes up or down.
+
+| Slot | Does | Decided by | Equivalent | Flags |
+|---|---|---|---|---|
+| → L-edge | **Back**, a slow swipe too: from the strip, the table lets the full-surface pop begin | N edge pop, `swipeTable` | Chevron | `-media-wall` |
+| ← T-edge, ← in | The wall steps one or two columns to the right; at its side it comes back | O `MediaWallScroll` | VO scroll | same |
+| → in | The wall steps one or two columns to the left. Never back: the table blocks it | O `MediaWallScroll`, `swipeTable` | VO scroll | same |
+| ↑ in, ↓ in | Free scroll. No refresh | N | VO scroll | same |
+
 ### 3. Messages inbox (tab root)
 
 `Chat/Inbox/MessagesInboxViewController.swift`; a `HorizontalPagerView` of Chats · Requests · Suggestions with `reservesLeadingEdge = false` and `endPullTarget = makeTabSwitchPull()` (`:220-221`); exits `[.leading, .trailing]` (`:943`). No row swipe actions (refused on purpose, `ConversationListViewController.swift:23-26`; row actions are the long-press menu). Search mode covers the pager: horizontal drags do nothing there.

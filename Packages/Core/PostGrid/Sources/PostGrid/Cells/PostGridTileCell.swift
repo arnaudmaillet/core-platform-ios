@@ -465,6 +465,8 @@ public final class PostGridTileCell: UICollectionViewCell {
     /// side list, #1772): its picture's ground and its bone are the on-dark
     /// media ground — the tile's own bone, never a host's second one over it.
     public var groundsOnDark = false
+    /// The picture alone, no like count: the wall of media's tiles (#3244).
+    public var isBare = false { didSet { applyCornerLikes() } }
 
     /// Whether the cover's own bone shows now.
     public var showsCoverBone: Bool { media.coverSlot.showsBone }
@@ -677,7 +679,7 @@ public final class PostGridTileCell: UICollectionViewCell {
     /// the author line, as on a Following card, and two hearts on one tile
     /// would be one too many.
     private func applyCornerLikes() {
-        likes.isHidden = infoOverlay != nil
+        likes.isHidden = infoOverlay != nil || isBare
         countGradient.isHidden = likes.isHidden
     }
 
