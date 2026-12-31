@@ -36,8 +36,8 @@ enum MapGlideRing {
             let centre = CGPoint(x: face.offset.dx - face.travel.dx, y: face.offset.dy - face.travel.dy)
             guard way > onIt, visible.contains(centre),
                   let off = MapGlideSnap.turn(from: heading, to: face.travel), off <= turn else { continue }
-            let angle = off * .pi / 180
-            let cost = way * (cos(angle) + aside * sin(angle))
+            let angle = CGFloat(off) * .pi / 180
+            let cost: CGFloat = way * (cos(angle) + aside * sin(angle))
             if first.map({ cost < $0.cost }) ?? true { first = (face, cost) }
         }
         return first?.face
