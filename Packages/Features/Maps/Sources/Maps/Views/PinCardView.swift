@@ -90,7 +90,7 @@ final class PinCardView: UIView {
     /// on TOP (see `applyBlend`). BELOW the live surface: on a dismissal that
     /// surface is the departing page's moving picture and this its poster —
     /// burying the video under a still would fly a frozen frame all the way.
-    private let departureCoverView = UIImageView()
+    let departureCoverView = UIImageView()
     /// The still picture — `imageView` and, over it, `previewSheetView` — as
     /// ONE view the hero flight poses by transform (#539).
     ///
@@ -103,10 +103,12 @@ final class PinCardView: UIView {
     /// The text-only face, above the (empty) cover and below the ring. Hidden
     /// for every media pin, so a recycled view must be told which face to wear
     /// on every configure — see `setFace(_:)`.
-    private let textFaceView = PinTextFaceView()
+    /// BUILT WHEN A POST WEARS IT (#3238, `PinCardView+LateParts`).
+    var textFaceView: PinTextFaceView { builtTextFace ?? buildTextFace() }
+    var builtTextFace: PinTextFaceView?
     /// The animated-icon face, above the text face and below the ring. Hidden
     /// for every other face, so a recycled card must be told on every configure.
-    private let iconFaceView = AnimatedIconView()
+    let iconFaceView = AnimatedIconView()
     /// The baked media preview, over the cover and under the live video surface.
     ///
     /// UNDER the video on purpose: if a real decoder ever attaches to this
@@ -119,14 +121,9 @@ final class PinCardView: UIView {
     /// Live-preview surface above the image, hidden until playback attaches.
     /// ⚠️ SILENCED. This surface is a marker's, and a flight borrows it — it is
     /// never the page the viewer lands on, which keeps its own indicator.
-    let videoRenderView: VideoRenderView = {
-        let view = VideoRenderView()
-        view.suppressesCatchUpIndicator = true
-        // ⚠️ NO OPAQUE GROUND: the card's cover sits right under it, and is
-        // what shows until the layer draws (#2610: black take-off frames).
-        view.paintsOpaqueGround = false
-        return view
-    }()
+    /// BUILT AT ITS FIRST PLAYER (#3238): a marker's card has none, a flight's does.
+    var videoRenderView: VideoRenderView { builtVideoView ?? buildVideoView() }
+    var builtVideoView: VideoRenderView?
     /// Hosts a live surface DONATED by the other screen — the departing page's
     /// own moving picture, which a dismissal's card carries home.
     ///
@@ -199,7 +196,7 @@ final class PinCardView: UIView {
     /// its ground (a layer rounds its own background without masking), this
     /// view takes the same radius and does the masking, and the two are
     /// written together in `setCornerRadius`.
-    private let contentView = UIView()
+    let contentView = UIView()
     /// The marker's furniture, unclipped: the neutral ring and the corner
     /// badge. It is the flight's `zoomRestingChrome`, so both fade together as
     /// the card leaves the marker.
@@ -303,12 +300,6 @@ final class PinCardView: UIView {
         departureCoverView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         contentView.addSubview(departureCoverView)
 
-        videoRenderView.frame = bounds
-        videoRenderView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        videoRenderView.clipsToBounds = true
-        videoRenderView.isHidden = true
-        contentView.addSubview(videoRenderView)
-
         // Same z-position as the card's own surface — the two are alternatives,
         // never a stack — and above the departure still, which is only this
         // video's poster.
@@ -317,11 +308,6 @@ final class PinCardView: UIView {
         donatedMediaHost.clipsToBounds = true
         donatedMediaHost.isHidden = true
         contentView.addSubview(donatedMediaHost)
-
-        textFaceView.frame = bounds
-        textFaceView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        textFaceView.isHidden = true
-        contentView.addSubview(textFaceView)
 
         iconFaceView.frame = bounds
         // ⚠️ NO autoresizing mask: `layoutSubviews` centres it at marker size.
@@ -389,7 +375,7 @@ final class PinCardView: UIView {
         // zero anchor `center` would move their top-left corner instead. Nor
         // for `iconFaceView`, which `layoutIconFace` centres by hand.
         for child in [contentView, stillMediaHost, imageView, previewSheetView, departureCoverView,
-                      donatedMediaHost, textFaceView, videoRenderView, lockVeil] {
+                      donatedMediaHost, lockVeil] {
             child.layer.anchorPoint = .zero
             child.frame = bounds
         }
@@ -595,19 +581,19 @@ final class PinCardView: UIView {
     /// A voice post's marker (#2208): the text marker with the voice's mark —
     /// on a 44 pt disc, its mic alone (the mark's bars and length do not fit).
     func setVoiceMark(_ shown: Bool) {
-        textFaceView.setVoiceMark(shown)
+        (shown ? textFaceView : builtTextFace)?.setVoiceMark(shown)
     }
 
     /// A channel's showcase marker (#2216): the text marker with the embed's
     /// mark — on a 44 pt disc, the channel's megaphone alone, on the voice's
     /// plate (the mark's photo and name do not fit). It outranks a voice.
     func setChannelMark(_ shown: Bool) {
-        textFaceView.setChannelMark(shown)
+        (shown ? textFaceView : builtTextFace)?.setChannelMark(shown)
     }
 
     #if DEBUG
-    var debugWearsVoiceMark: Bool { textFaceView.wearsVoiceMark }
-    var debugWearsChannelMark: Bool { textFaceView.wearsChannelMark }
+    var debugWearsVoiceMark: Bool { builtTextFace?.wearsVoiceMark ?? false }
+    var debugWearsChannelMark: Bool { builtTextFace?.wearsChannelMark ?? false }
     #endif
 
     /// The author's face for a TEXT marker — see `PinTextFaceView.setAvatar`.
@@ -617,9 +603,9 @@ final class PinCardView: UIView {
             // Back to no face: a load in flight lands nowhere.
             faceSlotIfBuilt?.cancel()
             faceSlotIfBuilt?.begin(nil)
-            textFaceView.setAvatarPending(false)
+            builtTextFace?.setAvatarPending(false)
         }
-        textFaceView.setAvatar(image)
+        (image == nil ? builtTextFace : textFaceView)?.setAvatar(image)
     }
 
     // MARK: - The marker's pictures on the media slot (#1505)
@@ -679,7 +665,7 @@ final class PinCardView: UIView {
     /// The author face this card is wearing, so a flight can carry it
     /// (`MapPinZoomSource`). Reading it back rather than being told again is
     /// what keeps the flying card and the marker the same picture.
-    var textAvatar: UIImage? { textFaceView.avatarImage }
+    var textAvatar: UIImage? { builtTextFace?.avatarImage }
 
     func setFace(_ face: Face) {
         self.face = face
@@ -766,7 +752,7 @@ final class PinCardView: UIView {
         // 2026-10-21): no author's disc standing in, no skeleton — the marker
         // appears once its emote is there (`applyIconPresence`), and never if
         // it does not come. The disc is the TEXT face's alone.
-        textFaceView.isHidden = face != .text
+        (face == .text ? textFaceView : builtTextFace)?.isHidden = face != .text
         iconFaceView.isHidden = face != .icon
         applyIconPresence(awaiting: iconIsBare)
         // ⚠️ AN ICON'S FACE IS THE ICON, and the cover under it is not part of
@@ -816,7 +802,7 @@ final class PinCardView: UIView {
         // design) does the floor supply its own disc.
         let cardRadius = layer.cornerRadius
         let floorRadius = cardRadius > 0 ? cardRadius : min(bounds.width, bounds.height) / 2
-        textFaceView.floorCornerRadius = face == .text ? floorRadius : 0
+        builtTextFace?.floorCornerRadius = face == .text ? floorRadius : 0
         lockVeil.layer.cornerRadius = 0
         // The card's LIVE radius, not the face's constant: in a reveal window
         // that is the mask's, and asserting the face's would undo what
@@ -942,7 +928,7 @@ final class PinCardView: UIView {
     /// last frame at once — the nearest moment the sheet has.
     func syncPreviewToLiveMedia() {
         guard face == .media, let preview = wornPreview, case .sheet(let sheet) = preview.art,
-              let time = videoRenderView.displayedClipTime,
+              let time = builtVideoView?.displayedClipTime,
               let plan = Self.previewHold(videoTime: time, sheet: sheet) else { return }
         // A card held by the calm map plays on its clock again, so the lining up reads the clock.
         if holdsPreview, previewSheetView.isPaused { previewSheetView.setArt(preview.art, phase: preview.phase) }
@@ -1033,7 +1019,7 @@ final class PinCardView: UIView {
     #if DEBUG
     var presentedIconTick: Double? { iconFaceView.presentedTick ?? previewSheetView.presentedTick }
     /// The icon face's floor, read back for the tests that pin it.
-    var debugTextFaceIsVisible: Bool { !textFaceView.isHidden }
+    var debugTextFaceIsVisible: Bool { builtTextFace?.isHidden == false }
     /// The face worn, and whether it is standing on the floor.
     var debugFaceName: String {
         switch face {
@@ -1170,8 +1156,8 @@ final class PinCardView: UIView {
             // No second operand. Every channel back to its resting value, which
             // is the un-blended card exactly as it was.
             departureCoverView.alpha = 1
-            videoRenderView.alpha = 1
-            textFaceView.alpha = 1
+            builtVideoView?.alpha = 1
+            builtTextFace?.alpha = 1
             iconFaceView.alpha = dress.isLocked ? Self.lockedIconAlpha : 1
             return
         }
@@ -1181,15 +1167,15 @@ final class PinCardView: UIView {
             // is the half that fades. The live surface goes with it: on a
             // dismissal that surface is the departing page's picture and this
             // cover is its poster.
-            textFaceView.alpha = 1
+            builtTextFace?.alpha = 1
             departureCoverView.alpha = 1 - blend
-            videoRenderView.alpha = 1 - blend
+            builtVideoView?.alpha = 1 - blend
         case .text:
             // The marker's disc sits on top of the departure picture, so it is
             // the half that fades — in, as one opaque unit.
             departureCoverView.alpha = 1
-            videoRenderView.alpha = 1
-            textFaceView.alpha = blend
+            builtVideoView?.alpha = 1
+            builtTextFace?.alpha = blend
         case .icon:
             // Same law, same shape: the icon face is ONE unit and fades as one.
             //
@@ -1198,7 +1184,7 @@ final class PinCardView: UIView {
             // ground is precisely the two half-drawn overlays the note above
             // rules out. `AnimatedIconView` is a single view for this reason.
             departureCoverView.alpha = 1
-            videoRenderView.alpha = 1
+            builtVideoView?.alpha = 1
             // ⚠️ WHICHEVER UNIT IS ACTUALLY DRAWN is the one that fades. With
             // art that is the icon; standing on the floor it is the disc,
             // exactly as under `.text`. Fading only `iconFaceView` left a bare
@@ -1209,7 +1195,7 @@ final class PinCardView: UIView {
             // itself: what the viewer sees must be what the blend moves.
             // (A bare emote face draws nothing, #1504: the icon is the unit.)
             iconFaceView.alpha = blend
-            textFaceView.alpha = 1
+            builtTextFace?.alpha = 1
         }
     }
 
@@ -1430,7 +1416,7 @@ extension PinCardView: ZoomFlightCard {
         // reporting nil would make the retry think its adoption failed and
         // mirror again on the next tick, forever.
         if holdsAdoptedLiveMedia { return videoRenderView }
-        return videoRenderView.isHidden ? nil : videoRenderView
+        return builtVideoView?.isHidden == false ? builtVideoView : nil
     }
 
     /// The card's own render view while it carries nothing (#2033): a
@@ -1442,7 +1428,7 @@ extension PinCardView: ZoomFlightCard {
     }
 
     var zoomLiveMediaNativeSize: CGSize? {
-        (donatedSurface ?? videoRenderView).nativeVideoSize
+        (donatedSurface ?? builtVideoView)?.nativeVideoSize
     }
 
     /// The pin's own thumbnail — autoresized to the card, aspect-filled. On a
@@ -1450,16 +1436,16 @@ extension PinCardView: ZoomFlightCard {
     var zoomCoverSurface: UIView? { imageView }
 
     var zoomLiveMediaContentRect: CGRect? {
-        (donatedSurface ?? videoRenderView).debugVideoRect
+        (donatedSurface ?? builtVideoView)?.debugVideoRect
     }
 
     /// The whole media chain in one line, for `-grab-geometry` — see the probe
     /// in `ZoomFlight.poseFloating`. CoreNavigation cannot ask a
     /// `VideoRenderView` anything directly, so the card reports it.
     var zoomLiveMediaDebugState: String {
-        let surface: UIView? = donatedSurface ?? (videoRenderView.isHidden ? nil : videoRenderView)
+        let surface: UIView? = donatedSurface ?? (builtVideoView?.isHidden == false ? builtVideoView : nil)
         let host = donatedMediaHost
-        let native = (donatedSurface ?? videoRenderView).nativeVideoSize
+        let native = (donatedSurface ?? builtVideoView)?.nativeVideoSize
         return "host=\(NSCoder.string(for: host.bounds))"
             + " hostHidden=\(host.isHidden ? "Y" : "n")"
             + " surface=\(surface.map { NSCoder.string(for: $0.frame) } ?? "nil")"
@@ -1504,7 +1490,8 @@ extension PinCardView: ZoomFlightCard {
         if let donatedSurface, !donatedMediaHost.isHidden {
             return donatedSurface.isDrawingVisibly
         }
-        return videoRenderView.isHidden ? true : videoRenderView.isRenderingVisibly
+        guard let own = builtVideoView, !own.isHidden else { return true }
+        return own.isRenderingVisibly
     }
 
     /// Takes a surface the other screen is ALREADY rendering, in place of

@@ -69,6 +69,8 @@ struct PinCardBlendTests {
     /// two stay registered with each other by construction.
     @Test func theCardStacksItsLayersInTheContractedOrder() {
         let card = makeCard()
+        // The two a marker does without until one is asked for (#3238).
+        _ = (liveSurface(of: card), textFace(of: card))
         #expect(card.subviews == [card.debugContentView, card.debugChromeView])
         #expect(card.debugChromeView.subviews.first === card.ringView)
         let content = card.debugContentView.subviews

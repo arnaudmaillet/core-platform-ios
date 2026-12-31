@@ -117,6 +117,11 @@ final class MapboxMarkerStore {
     let previewCatalog: AnimatedIconCatalog?
     /// Which markers hold their pictures whole (#3166).
     var pictures = MapWholePictures()
+    /// The posts' stills, their markers' or not on the map any more (#3238).
+    var stills = MapMarkerStills()
+    let stillMaker = MapStillMaker()
+    /// The stills being made, by marker: one that leaves waits for none.
+    var stillTasks: [String: Task<Void, Never>] = [:]
     /// The markers, in the order they arrived.
     private(set) var order: [String] = []
     private(set) var entries: [String: Entry] = [:]
@@ -196,6 +201,18 @@ final class MapboxMarkerStore {
         startTicking()
     }
 
+    #if DEBUG
+    /// Every face again, its post unchanged: the icons' motion was forced
+    /// (`MapIconDebugHUD`), which `refresh` cannot see.
+    func redraw() {
+        for entry in entries.values where entry.builtView != nil {
+            entry.fingerprint = nil
+            queue.enqueue(entry.id)
+        }
+        startTicking()
+    }
+    #endif
+
     /// Whether `entry`'s face is drawn from this very post and dress. A
     /// channel's subscribers are read again each time: they change with no
     /// change to its post.
@@ -222,6 +239,7 @@ final class MapboxMarkerStore {
         queue.remove(gone)
         arrivals.remove(gone)
         pictures.remove(gone)
+        for id in gone { stillTasks.removeValue(forKey: id)?.cancel() }
         layer.remove(Array(gone))
         if !leaving.isEmpty { startTicking() }
     }
@@ -268,7 +286,7 @@ final class MapboxMarkerStore {
         if let single = entry.marker as? MapAnnotation, let view = entry.view as? MapMarkerView {
             view.configure(
                 with: single.pin, dress: dress, imagePipeline: imagePipeline,
-                iconCatalog: iconCatalog, previewCatalog: previewCatalog
+                iconCatalog: iconCatalog, previewCatalog: previewCatalog, still: stills.still(of: single.pin)
             )
             entry.shown = Shown(pin: single.pin, dress: dress)
         }
