@@ -191,7 +191,7 @@ struct SnapDeviceRound2Tests {
         let caret = text.caretRect(for: text.beginningOfDocument)
         let caretMid = text.convert(caret, to: field).midY
         #expect(abs(caretMid - field.bounds.midY) < 1, "caret at \(caretMid), field middle \(field.bounds.midY)")
-        #expect(abs(field.bounds.height - SnapActionColumn.bubbleSize) < 0.5)
+        #expect(abs(field.bounds.height - CommentsInputBar.Metrics.controlSize) < 0.5)
     }
 }
 

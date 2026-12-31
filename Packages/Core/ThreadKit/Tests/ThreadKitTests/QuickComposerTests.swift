@@ -258,7 +258,12 @@ struct QuickComposerTests {
         func standsOnTheField() -> Bool { abs(field().minY - ComposerAccessoryRow.gap - row.frame.maxY) < 0.5 }
         #expect(standsOnTheField(), "\(row.frame) over \(field())")
         #expect(rail.frame == row.bounds && rail.effect is UIGlassEffect)
-        #expect(rail.strip.emotes.count == 7 && rail.strip.debugTargetFrame(0).height >= 44)
+        #expect(rail.strip.emotes.count == 7)
+        // 44 pt under a finger round the 40 pt it draws.
+        let emote = rail.strip.convert(rail.strip.debugTargetFrame(0), to: row)
+        for y in [emote.midY, row.bounds.minY - 1.5, row.bounds.maxY + 1.5] {
+            #expect(row.hitTest(CGPoint(x: emote.midX, y: y), with: nil) is UIButton, "no emote under a finger at \(y)")
+        }
         #expect(rail.strip.touchesShouldCancel(in: UIButton()), "a drag begun on an emote would not scroll")
 
         let empty = field()

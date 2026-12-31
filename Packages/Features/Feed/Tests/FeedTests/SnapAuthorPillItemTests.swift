@@ -195,10 +195,6 @@ struct BubbleFaceSizeTests {
         #expect(abs(record.cover.center.y - record.bounds.midY) < 0.01)
     }
 
-    @Test func theComposersAvatarIsTheBubbleFaceSize() {
-        #expect(CommentsInputBar.Metrics.avatarDiameter == AvatarImageView.bubbleDiameter)
-    }
-
     /// The sound sheet's large record keeps the glass less its rim.
     @Test func aRecordWithoutACoverSideFillsItsRim() {
         let record = SoundRecordGlass()

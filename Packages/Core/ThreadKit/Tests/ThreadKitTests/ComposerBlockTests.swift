@@ -53,9 +53,20 @@ struct ComposerBlockTests {
         #expect(tools[0].maxX <= tools[1].minX && tools[1].maxX <= tools[2].minX + 0.5, "\(host): \(tools)")
         #expect(abs(tools[2].maxX - content.bounds.maxX) < 0.5, "\(host): \(tools)")
         for tool in tools {
-            #expect(min(tool.width, tool.height) >= 44, "\(host): \(tool) to touch")
+            #expect(abs(tool.height - ComposerBlock.toolsHeight) < 0.5, "\(host): \(tool)")
             #expect(abs(tool.maxY - content.bounds.maxY) < 0.5, "\(host): \(tool) is off the last line")
             #expect(bar.placeholderLabel.frame.maxY <= tool.minY + ComposerBlock.textFoot, "\(host): the words run over the tools")
+        }
+        // 44 pt under a finger, whatever is drawn: no tool takes another's.
+        bar.setProfileSwitch { _ in }
+        #expect(bar.blockTools.count == tools.count + max(0, bar.showsAttachmentsApart ? bar.configuration.attachments.count - 1 : 0))
+        for tool in bar.blockTools {
+            let middle = CGPoint(x: tool.midX, y: tool.midY)
+            let owner = bar.hitTest(middle, with: nil)
+            let reach = CGRect(x: tool.maxX - ComposerPlace.height / 2, y: tool.midY, width: 0, height: 0).insetBy(dx: -21.5, dy: -21.5)
+            for corner in [CGPoint(x: reach.minX, y: reach.minY), CGPoint(x: reach.maxX, y: reach.maxY)] {
+                #expect(bar.hitTest(corner, with: nil) === owner, "\(host): \(corner) is not \(tool)'s")
+            }
         }
     }
 

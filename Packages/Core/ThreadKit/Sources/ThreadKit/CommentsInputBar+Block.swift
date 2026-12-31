@@ -54,6 +54,8 @@ final class ComposerBlock {
     static let textFoot: CGFloat = 2
     /// The tools' line, each a square of it.
     @MainActor static var toolsHeight: CGFloat { CommentsInputBar.Metrics.controlSize }
+    /// From one tool to the next: a finger's width each.
+    @MainActor static var toolPitch: CGFloat { ComposerPlace.touchSide }
 }
 
 extension CommentsInputBar {
@@ -77,7 +79,7 @@ extension CommentsInputBar {
         block.block = [
             textHeight, firstLine,
             textView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -ComposerBlock.textEnd),
-            emoteButton.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Metrics.controlSize),
+            emoteButton.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -ComposerBlock.toolPitch),
             placeholderLabel.trailingAnchor.constraint(
                 lessThanOrEqualTo: content.trailingAnchor, constant: -ComposerBlock.textEnd
             ),
@@ -165,7 +167,8 @@ extension CommentsInputBar {
         let shows = apart && voiceDeleteButton.isHidden && voiceOverlay == nil
         for stack in [attachFirst, attachRow] { stack.alpha = shows ? 1 : 0 }
         attachButton.alpha = apart ? 0 : 1
-        leadingContentWidth.constant = Metrics.controlSize * (apart ? CGFloat(configuration.attachments.count) : 1)
+        let others = apart ? CGFloat(configuration.attachments.count - 1) : 0
+        leadingContentWidth.constant = Metrics.controlSize + others * ComposerBlock.toolPitch
     }
 
     /// The tools of the block and a take's strip share one line: what leaves is
@@ -197,6 +200,13 @@ extension CommentsInputBar {
         guard after != before else { return }
         UIView.performWithoutAnimation { tool.alpha = before }
         fadeTools(in: after > before) { tool.alpha = after }
+    }
+
+    /// The block's tools as laid out, in the bar: none under a take's strip.
+    var blockTools: [CGRect] {
+        guard writesInBlock, voiceOverlay == nil else { return [] }
+        let leading = showsAttachmentsApart ? attachFirst.arrangedSubviews + attachRow.arrangedSubviews : [leadingContent]
+        return (leading + [emoteButton, block.end]).map { $0.convert($0.bounds, to: self) }
     }
 
     /// The hold's disc before it grows and once it is back: the bubble's size, or

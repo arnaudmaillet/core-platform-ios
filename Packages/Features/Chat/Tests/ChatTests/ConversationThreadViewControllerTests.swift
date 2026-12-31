@@ -558,21 +558,20 @@ struct ConversationThreadViewControllerTests {
 
     /// A conversation has nothing to like: no stake bubble over the pin. The
     /// composer is the screen's bottom bar (#2677): no toolbar, and the input
-    /// row rests centred in the toolbar's zone over the home indicator, as
-    /// the media page's footer row (`composerRestingLift`).
+    /// row rests at the composer's own place (`ComposerPlace`).
     @Test func theComposerHasNoStakeAndRestsWhereTheToolbarWas() throws {
         let (screen, _, _, window) = makeScreen()
         let composer = try ComposerProbes.composerColumn(in: screen.view, space: window)
         #expect(composer.stake == nil, "a like bubble over a conversation's pin")
         #expect(ComposerProbes.button(composer.bar, "Boost post")?.isHidden == true)
         #expect(screen.navigationController?.isToolbarHidden == true, "a toolbar under the composer")
-        let bottomLine = screen.view.convert(
-            CGPoint(x: 0, y: screen.view.bounds.height - screen.view.safeAreaInsets.bottom), to: window
-        ).y
-        let lift = ConversationThreadViewController.composerRestingLift
-        #expect(abs(composer.field.maxY - (bottomLine - lift)) < 0.5,
-                "the field ends at \(composer.field.maxY), not \(lift) pt over the home indicator's line \(bottomLine)")
-        #expect(abs(lift - (SnapToolbarZone.height - CommentsInputBar.ownBubbleSide) / 2) < 0.01)
+        let foot = screen.view.convert(CGPoint(x: 0, y: screen.view.bounds.height), to: window).y
+        // A window with no scene may not have taken the screen in yet.
+        let hasIndicator = composer.bar.window.map { $0.safeAreaInsets.bottom > 0 } ?? true
+        let gap = ComposerPlace.restingBottom(hasIndicator: hasIndicator)
+        #expect(abs(composer.field.maxY - (foot - gap)) < 0.5,
+                "the field ends at \(composer.field.maxY), not \(gap) pt over the screen's foot \(foot)")
+        #expect(abs(composer.field.height - ComposerPlace.height) < 0.5)
         #expect(composer.bar.debugRailButton.isHidden, "no column slot: the row's own bubble acts")
         #expect(composer.bar.debugShowsRowAction)
     }

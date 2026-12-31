@@ -106,7 +106,7 @@ struct ConversationRowAttachmentsTests {
         #expect(plus.accessibilityLabel == "Add attachment" && plus.showsMenuAsPrimaryAction)
         #expect(plus.isDescendant(of: bar.leadingBubble.contentView), "the menu does not grow out of the glass")
         let frame = plus.convert(plus.bounds, to: bar)
-        #expect(frame.width >= 44 && frame.height >= 44 && abs(frame.minX) < 0.5, "\(frame)")
+        #expect(frame.size == bar.leadingBubble.bounds.size && abs(frame.minX) < 0.5, "\(frame)")
         #expect(abs(bar.inputRowView.frame.minX - (frame.maxX + Spacing.sm)) < 0.5)
         let rows = try #require(bar.debugAttachMenu).children.compactMap { $0 as? UIAction }
         #expect(rows.map(\.title) == ["Photo Library", "Camera"])

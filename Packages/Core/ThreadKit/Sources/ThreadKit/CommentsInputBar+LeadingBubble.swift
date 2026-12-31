@@ -29,9 +29,10 @@ extension CommentsInputBar {
         installLeadingCell(attachFirst)
         for stack in [attachFirst, attachRow] { stack.alpha = 0 }
         attachRow.translatesAutoresizingMaskIntoConstraints = false
+        attachRow.spacing = ComposerBlock.toolPitch - Metrics.controlSize
         leadingContent.addSubview(attachRow)
         NSLayoutConstraint.activate([
-            attachRow.leadingAnchor.constraint(equalTo: leadingCell.trailingAnchor),
+            attachRow.leadingAnchor.constraint(equalTo: leadingCell.trailingAnchor, constant: attachRow.spacing),
             attachRow.topAnchor.constraint(equalTo: leadingContent.topAnchor),
             attachRow.bottomAnchor.constraint(equalTo: leadingContent.bottomAnchor),
         ])

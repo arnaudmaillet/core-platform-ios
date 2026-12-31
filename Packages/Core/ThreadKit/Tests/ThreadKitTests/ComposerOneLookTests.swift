@@ -231,7 +231,8 @@ struct ComposerOneLookTests {
             #expect(emote.superview === bar.field.contentView && !emote.isHidden && emote.alpha == 1, "\(host), \(when)")
             #expect(abs(emote.frame.maxX - content.maxX) < 0.5 && abs(emote.frame.maxY - content.maxY) < 0.5,
                     "\(host), \(when): the emotes are not at the field's end: \(emote.frame) in \(content)")
-            #expect(min(emote.frame.width, emote.frame.height) >= 44, "\(host), \(when): \(emote.frame.size) to touch")
+            #expect(emote.frame.width >= ComposerPlace.touchSide && emote.frame.height >= ComposerPlace.height,
+                    "\(host), \(when): \(emote.frame.size) to touch")
             #expect(bar.textView.frame.maxX <= emote.frame.minX + 0.5, "\(host), \(when): the text runs under the emotes")
             let middle = emote.convert(CGPoint(x: emote.bounds.midX, y: emote.bounds.midY), to: bar)
             #expect(bar.hitTest(middle, with: nil) === emote, "\(host), \(when): the emotes lost their touch")

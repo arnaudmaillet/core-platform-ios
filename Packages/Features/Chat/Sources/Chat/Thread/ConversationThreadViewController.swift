@@ -681,22 +681,14 @@ class ConversationThreadViewController: UIViewController {
         returnButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(returnButton)
         // THE COMPOSER IS THE SCREEN'S BOTTOM BAR (#2677): no toolbar, so
-        // the input row rests centred in the toolbar's zone over the home
-        // indicator (`SnapToolbarZone`), where the bar's glass stood — the
-        // media page's footer line (#2651). The keyboard guide, measured from
+        // it stands at its own place (`ComposerPlace`). The keyboard guide, measured from
         // the screen's edge, lifts the input row alone the moment the keyboard
         // rises past it (`riseWithKeyboard`), its own action bubble with it.
         view.keyboardLayoutGuide.usesBottomSafeArea = false
         NSLayoutConstraint.activate([
-            composeBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.lg),
-            composeBar.trailingAnchor.constraint(
-                equalTo: view.trailingAnchor, constant: -SnapActionColumn.trailingInset
+            returnButton.centerXAnchor.constraint(
+                equalTo: composeBar.trailingAnchor, constant: -CommentsInputBar.ownBubbleSide / 2
             ),
-            composeBar.bottomAnchor.constraint(
-                equalTo: view.safeAreaLayoutGuide.bottomAnchor,
-                constant: -Self.composerRestingLift
-            ),
-            returnButton.trailingAnchor.constraint(equalTo: composeBar.trailingAnchor),
             returnButton.widthAnchor.constraint(equalToConstant: SnapActionColumn.bubbleSize),
             returnButton.heightAnchor.constraint(equalToConstant: SnapActionColumn.bubbleSize),
         ])
@@ -714,12 +706,9 @@ class ConversationThreadViewController: UIViewController {
             ),
         ]
         NSLayoutConstraint.activate(composerFoot)
+        composeBar.stand(in: view)
         composeBar.riseWithKeyboard(of: view.keyboardLayoutGuide)
     }
-
-    /// The input row's bottom over the home indicator's inset: centred in the
-    /// toolbar's zone, as the media page's footer row (#2651, #2677).
-    @MainActor static var composerRestingLift: CGFloat { SnapToolbarZone.composerRestingLift }
 
     /// The way back's foot, on the composer's input row (which the reader
     /// bar stands in for)…
@@ -1634,8 +1623,8 @@ class ConversationThreadViewController: UIViewController {
         view.addSubview(bar)
         bar.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.lg),
-            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
+            bar.leadingAnchor.constraint(equalTo: composeBar.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: composeBar.trailingAnchor),
             bar.bottomAnchor.constraint(equalTo: composeBar.bottomAnchor),
         ])
         readerBar = bar

@@ -31,8 +31,8 @@ import LaunchArguments
 /// (boost) bubble over it — is the ACTION COLUMN's two bubbles
 /// (`SnapActionColumn`): both the comment band's height, one md apart,
 /// standing exactly on the media layout's like pill and sound bubble. The
-/// slot rests on the field's line (#669), and the avatar, the field, the own
-/// bubble and the slot are one row of `SnapActionColumn.bubbleSize` (#680).
+/// slot rests on the field's line (#669). The avatar, the field and the own
+/// bubble are one row of `ComposerPlace.height` (#3160).
 /// The stake (a pill, #669) holds its station over the slot, and a growing
 /// field rises BESIDE it. Everything is INSIDE the bar's bounds at rest, so
 /// the bar's height (and `restingHeight(for:)`) include it and every host's
@@ -103,7 +103,9 @@ public final class CommentsInputBar: UIView {
     /// No column (a conversation, the comments sheet): no stake, no slot —
     /// whatever the column's faces were last set to.
     private func applyColumn() {
-        guard configuration.column == .none else { return }
+        railHeight.constant = hasColumn ? SnapActionColumn.bubbleSize : Metrics.controlSize
+        applySeat()
+        guard !hasColumn else { return }
         showsStake = false
         railFace = .noSlot
     }
@@ -636,9 +638,9 @@ public final class CommentsInputBar: UIView {
     /// bubble without — and the field grows beside the stake rather than
     /// under it.
     public static func restingHeight(
-        for category: UIContentSizeCategory, showsStake: Bool = true, likeFace: Bool = true
+        for category: UIContentSizeCategory, showsStake: Bool = true, likeFace: Bool = true, hasColumn: Bool = true
     ) -> CGFloat {
-        let bubble = SnapActionColumn.bubbleSize
+        let bubble = hasColumn ? SnapActionColumn.bubbleSize : Metrics.controlSize
         let column = bubble + (showsStake ? stakeSide(likeFace: likeFace) + SnapActionColumn.gap : 0)
         return max(column, restingInputRowHeight(for: category))
     }
@@ -717,19 +719,13 @@ public final class CommentsInputBar: UIView {
     enum Metrics {
         /// About five lines, then the field scrolls inside (#2913).
         static let maxLines: CGFloat = 5
-        /// The field's resting line, the avatar's side and the field's
-        /// trailing cap: the column's bubble (#680) — the avatar, the field
-        /// and the rail slot are ONE row, the comment band's height, so the
-        /// row reads as the media layout's sound bubble's line.
-        @MainActor static var controlSize: CGFloat { SnapActionColumn.bubbleSize }
-        /// The emote button's slot inside the field (#3160): the field's
-        /// trailing cap, a line-high square — more than UIKit's 44 pt target.
-        @MainActor static var emoteSlotWidth: CGFloat { controlSize }
-        /// The face sits INSET in its glass bubble, a ring of glass around it
-        /// — the sound bubble's cover, at the cover's size, so the row's two
-        /// ends read as one family of controls (the owner, 2026-10-08, #692):
-        /// the one bubble face size (`AvatarImageView.bubbleDiameter`).
-        @MainActor static var avatarDiameter: CGFloat { AvatarImageView.bubbleDiameter }
+        /// The field's resting line and the bubbles' side.
+        @MainActor static var controlSize: CGFloat { ComposerPlace.height }
+        /// The emote button's slot inside the field (#3160): a finger's width,
+        /// the glyph on the trailing cap's centre.
+        @MainActor static var emoteSlotWidth: CGFloat { ComposerPlace.touchSide }
+        /// The face, a ring of glass around it.
+        @MainActor static var avatarDiameter: CGFloat { ComposerPlace.faceDiameter }
     }
 
     /// The viewer's face, leading the bar where comments are written — the
@@ -767,7 +763,7 @@ public final class CommentsInputBar: UIView {
     let voiceDeleteButton: UIButton = {
         var configuration = UIButton.Configuration.plain()
         configuration.image = AppSymbol.trash.image()
-        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: ComposerPlace.binPointSize, weight: .semibold)
         configuration.baseForegroundColor = .label
         let button = UIButton(configuration: configuration)
         button.accessibilityLabel = "Delete recording"
@@ -844,7 +840,8 @@ public final class CommentsInputBar: UIView {
     private let restingInputRow = UILayoutGuide()
     /// The field's edge inside the column's width: `fieldTrailingInset`, set
     /// from the rise on every layout pass.
-    private var fieldTrailing: NSLayoutConstraint!
+    private var fieldTrailing, railHeight: NSLayoutConstraint!
+    var seat = ComposerSeat()
     /// The field's bottom held `Spacing.sm` over the keyboard's top — the
     /// host's guide (`riseWithKeyboard(of:)`), active while `tracksKeyboard`.
     private var keyboardCeiling: NSLayoutConstraint?
@@ -860,10 +857,9 @@ public final class CommentsInputBar: UIView {
     /// The row's glyphs — "+", the emotes, the microphone — at ONE POINT SIZE,
     /// the same at every text size, as a bar's. A step up, as the row's
     /// buttons draw theirs (a glass button scales its symbols to the large
-    /// scale) (the owner, 2026-11-07); 20 pt since 2026-11-08 (the owner:
-    /// larger).
+    /// scale) (the owner, 2026-11-07).
     static let rowGlyphConfiguration = UIImage.SymbolConfiguration(pointSize: rowGlyphPointSize, weight: .medium, scale: .large)
-    static let rowGlyphPointSize: CGFloat = 20
+    static let rowGlyphPointSize = ComposerPlace.glyphPointSize
     /// THE TOOLS IN THE FIELD: the emotes, and the block's others. Smaller and
     /// lighter than what is written: in black at the bubbles' size, four of them
     /// drew the eye before the words (the owner, 2026-12-26).
@@ -1076,12 +1072,12 @@ public final class CommentsInputBar: UIView {
         // The column: the slot (the rail button) rests on the bar's bottom —
         // the field's line — on the media layout's sound bubble; the stake
         // pill stands one `gap` over it, on the like pill. Both are the comment
-        // band's height (`SnapActionColumn.bubbleSize`) — read once, here,
-        // like the band reads its own at init. The stake holds its station
+        // band's height (`SnapActionColumn.bubbleSize`). The stake holds its station
         // over the slot: a growing field rises beside it, not under it. The
         // leading bubble opens the row — a comment says who is speaking before
         // it offers anything else — and rides with the field.
         let bubble = SnapActionColumn.bubbleSize
+        railHeight = railButton.heightAnchor.constraint(equalToConstant: bubble)
         fieldTrailing = field.trailingAnchor.constraint(
             equalTo: trailingAnchor, constant: -(Self.fieldTrailingInset(progress: 0) + Metrics.controlSize + Spacing.sm)
         )
@@ -1111,7 +1107,7 @@ public final class CommentsInputBar: UIView {
             railButton.trailingAnchor.constraint(equalTo: trailingAnchor),
             railButton.bottomAnchor.constraint(equalTo: bottomAnchor),
             railButton.widthAnchor.constraint(equalToConstant: bubble),
-            railButton.heightAnchor.constraint(equalToConstant: bubble),
+            railHeight,
             railButton.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
             boostButton.trailingAnchor.constraint(equalTo: trailingAnchor),
             boostButton.bottomAnchor.constraint(equalTo: railButton.topAnchor, constant: -SnapActionColumn.gap),
@@ -1206,10 +1202,11 @@ public final class CommentsInputBar: UIView {
     /// So are the emote and completion strips riding over it (#960).
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         if emotes.suggestionsContain(point, in: self) { return true }
-        if point.y >= field.frame.minY, point.y <= field.frame.maxY,
-           point.x >= bounds.minX - block.overhang.leading, point.x <= bounds.maxX + block.overhang.trailing {
-            return true
-        }
+        let row = ComposerPlace.reach(of: CGRect(
+            x: bounds.minX - block.overhang.leading, y: field.frame.minY,
+            width: bounds.width + block.overhang.leading + block.overhang.trailing, height: field.frame.height
+        ))
+        if row.contains(point) { return true }
         guard super.point(inside: point, with: event) else { return false }
         // A reserved column is the page's, drawn above: not the bar's touch.
         guard hostsActionColumn else { return false }
@@ -1484,6 +1481,7 @@ public final class CommentsInputBar: UIView {
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        applySeat()
         guard window != nil else { return }
         applyPlaceholder()
         applyGuestFace()

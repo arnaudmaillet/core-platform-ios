@@ -27,7 +27,7 @@ final class TrailingBubbleBar: UIToolbar {
     private(set) var worn: Worn?
 
     /// A bar's item is 48 pt, whatever its bar's height (measured on iOS 27.2);
-    /// the row's controls are 46: the bar is drawn at their size.
+    /// the row's are smaller (`ComposerPlace`): the bar is drawn at their size.
     static let itemSide: CGFloat = 48
     static let fit = CommentsInputBar.Metrics.controlSize / itemSide
     /// How wide UIKit swells the item's glass under a finger, as the row draws
