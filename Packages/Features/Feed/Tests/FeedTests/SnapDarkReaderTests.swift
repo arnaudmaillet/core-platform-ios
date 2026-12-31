@@ -47,11 +47,11 @@ struct SnapDarkReaderTests {
             let lent: UIUserInterfaceStyle = media || reader == .dark ? .dark : .unspecified
             let page = media ? "media" : "text"
             #expect(stack.nav.navigationBar.overrideUserInterfaceStyle == lent, "the top bar over a \(page) page")
-            #expect(stack.nav.toolbar.overrideUserInterfaceStyle == lent, "the toolbar over a \(page) page")
+            #expect(stack.bar.overrideUserInterfaceStyle == lent, "the toolbar over a \(page) page")
             #expect(stack.host.overrideUserInterfaceStyle == lent)
             guard lent == .dark else { continue }
             #expect(stack.nav.navigationBar.traitCollection.userInterfaceStyle == .dark)
-            #expect(stack.nav.toolbar.traitCollection.userInterfaceStyle == .dark)
+            #expect(stack.bar.traitCollection.userInterfaceStyle == .dark)
         }
     }
 
@@ -67,7 +67,7 @@ struct SnapDarkReaderTests {
         #expect(nav.navigationBar.overrideUserInterfaceStyle == .dark)
         feed.settledPageChrome.updateBarChrome(at: 1)
         #expect(nav.navigationBar.overrideUserInterfaceStyle == .dark, "the top bar turned at a text page")
-        #expect(nav.toolbar.overrideUserInterfaceStyle == .dark, "the toolbar turned at a text page")
+        #expect(feed.toolbarComposer.readerBar.overrideUserInterfaceStyle == .dark, "the toolbar turned at a text page")
         #expect(feed.overrideUserInterfaceStyle == .dark)
         withExtendedLifetime(screen.window) {}
     }
@@ -223,16 +223,19 @@ struct SnapDarkReaderTests {
         let nav: UINavigationController
         let host = Host()
         let lender: SnapChromeThemeLender
+        /// The screen's own bar.
+        let bar = UIToolbar()
 
         init(reader: SnapReaderTheme) {
             window.overrideUserInterfaceStyle = .light
             nav = UINavigationController(rootViewController: UIViewController())
-            nav.setToolbarHidden(false, animated: false)
             window.rootViewController = nav
             window.isHidden = false
             nav.pushViewController(host, animated: false)
             window.layoutIfNeeded()
             lender = SnapChromeThemeLender(host: host)
+            nav.view.addSubview(bar)
+            lender.ownBar = bar
             lender.readerTheme = reader
         }
     }

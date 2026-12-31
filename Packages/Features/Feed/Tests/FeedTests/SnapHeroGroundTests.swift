@@ -35,36 +35,14 @@ struct SnapHeroGroundTests {
         #expect(feed.zoomGround == .content)
     }
 
-    // MARK: - The toolbar's glass, made late
+    // MARK: - The screen's own bar
 
-    /// ⚠️ THE OWNER'S RECORDING (2026-12-23): UIKit hosted the toolbar's items
-    /// after every lend of the push, and the bar flew in LIGHT over a
-    /// photograph for 0.35 s. The glass takes the look as the item joins.
-    @Test func glassMadeAfterTheLendTakesItAtOnce() {
+    /// Glass its bar makes after the lend has the look at once.
+    @Test func theOwnBarsGlassTakesTheLookWheneverItIsMade() {
         let stack = Stack()
         stack.lender.applyChromeTheme(hasMedia: true)
-
-        let glass = stack.hostTheItem()
-        #expect(glass.traitCollection.userInterfaceStyle == .light, "the fixture's glass is not late")
-        stack.lender.extendToNewGlass()
-
-        // No layout pass between the two.
-        #expect(stack.item.traitCollection.userInterfaceStyle == .dark, "the toolbar's glass stayed light")
-    }
-
-    /// It takes what is LENT, never the page's: glass hosted while a swipe is
-    /// between two pages changes nothing, the settle alone does (#3090).
-    @Test func newGlassDecidesNothing() {
-        let stack = Stack()
-        stack.lender.extendToNewGlass()
-        #expect(stack.nav.navigationBar.overrideUserInterfaceStyle == .unspecified, "lent before anything was")
-
-        stack.lender.applyChromeTheme(hasMedia: true)
-        stack.lender.applyChromeTheme(hasMedia: false)
         stack.hostTheItem()
-        stack.lender.extendToNewGlass()
-        #expect(stack.nav.navigationBar.traitCollection.userInterfaceStyle == .light)
-        #expect(stack.item.traitCollection.userInterfaceStyle == .light)
+        #expect(stack.item.traitCollection.userInterfaceStyle == .dark)
     }
 
     // MARK: - The status bar
@@ -89,8 +67,8 @@ struct SnapHeroGroundTests {
 
     // MARK: - The way back
 
-    /// Handed back, every bar has the presenter's look in the same turn, its
-    /// glass included, and glass hosted after it is nobody's to dress.
+    /// Handed back, the stack's bar has the presenter's look in the same turn;
+    /// the screen's own leaves in the look it has, never lit for a frame (#3160).
     @Test func theBarsTurnBackAtOnceAndOnce() {
         let stack = Stack()
         stack.hostTheItem()
@@ -101,12 +79,8 @@ struct SnapHeroGroundTests {
 
         // No layout pass between the hand-back and the reads.
         #expect(stack.nav.navigationBar.traitCollection.userInterfaceStyle == .light)
-        #expect(stack.item.traitCollection.userInterfaceStyle == .light)
-        // The toolbar draws none of its items' glass, and UIKit refreshes its
-        // own trait later (iOS 27.2): what is ours is the override.
-        #expect(stack.nav.toolbar.overrideUserInterfaceStyle == .unspecified)
+        #expect(stack.item.traitCollection.userInterfaceStyle == .dark)
 
-        stack.lender.extendToNewGlass()
         // The close stages its flight after the chevron's hand-back.
         stack.lender.applyChromeTheme(hasMedia: true)
         #expect(stack.nav.navigationBar.overrideUserInterfaceStyle == .unspecified, "the leaving page lent again")
@@ -159,13 +133,14 @@ struct SnapHeroGroundTests {
         )
     }
 
-    /// A light stack whose screen has one toolbar item no bar has hosted yet.
+    /// A light stack whose screen has a bar of its own.
     @MainActor
     private final class Stack {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         let nav: UINavigationController
         let host = UIViewController()
         let item = UIView()
+        let bar = UIToolbar()
         let lender: SnapChromeThemeLender
 
         init() {
@@ -176,19 +151,11 @@ struct SnapHeroGroundTests {
             nav.pushViewController(host, animated: false)
             window.layoutIfNeeded()
             lender = SnapChromeThemeLender(host: host)
-            // The toolbar is hidden, so UIKit hosts nothing: the test does.
-            host.toolbarItems = [UIBarButtonItem(customView: item)]
+            nav.view.addSubview(bar)
+            lender.ownBar = bar
         }
 
-        /// UIKit's floating container, a sibling of the bars in the stack's
-        /// view, as it is made for a bar's items.
-        @discardableResult
-        func hostTheItem() -> UIView {
-            let glass = UIView(frame: CGRect(x: 0, y: 780, width: 402, height: 60))
-            glass.addSubview(item)
-            nav.view.addSubview(glass)
-            return glass
-        }
+        func hostTheItem() { bar.addSubview(item) }
     }
 }
 

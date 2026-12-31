@@ -649,11 +649,11 @@ struct SnapCommentsPresentationTests {
     /// a media post or on a text page, changes nothing in it.
     @Test func theCommentsNeverChangeTheToolbar() {
         let (_, feed) = Self.chromeHost()
-        let resting = feed.toolbarItems ?? []
+        let resting = feed.toolbarComposer.readerBar.items ?? []
         #expect(!resting.isEmpty)
         for (engaged, hasMedia) in [(true, true), (true, false), (false, true)] {
             feed.setEngagedChrome(engaged, hasMedia: hasMedia, animated: false)
-            #expect(feed.toolbarItems ?? [] == resting, "engaged \(engaged), media \(hasMedia)")
+            #expect(feed.toolbarComposer.readerBar.items ?? [] == resting, "engaged \(engaged), media \(hasMedia)")
         }
     }
 

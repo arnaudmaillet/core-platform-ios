@@ -56,13 +56,13 @@ struct ComposerPlaceTests {
         #expect(abs(bar.field.bounds.height - 40) < 0.5, "a line of draft moves the field")
     }
 
-    /// Square corners, no indicator: narrower margins, the toolbar's foot.
+    /// Square corners, no indicator: narrower margins, a low foot.
     @Test(arguments: [CGFloat(375), 320]) func aPhoneWithoutAnIndicatorKeepsItsRoomToWrite(_ width: CGFloat) {
         let (bar, window) = Self.stage(.commentsSheet, indicator: 0, width: width)
         defer { window.isHidden = true }
         let rest = Self.margins(bar, in: window)
         #expect(abs(rest.start - Spacing.lg) < 0.5 && abs(rest.end - Spacing.lg) < 0.5, "\(rest)")
-        #expect(abs(rest.foot - SnapToolbarZone.composerRestingLift) < 0.5, "\(rest)")
+        #expect(abs(rest.foot - Spacing.sm) < 0.5, "\(rest)")
         #expect(bar.field.frame.minX >= bar.leadingBubble.frame.maxX && bar.field.frame.width > 150)
     }
 

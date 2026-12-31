@@ -111,7 +111,7 @@ struct SnapLayoutsTests {
     }
 
     private static func toolbarIDs(_ feed: SnapFeedViewController) -> [String] {
-        (feed.toolbarItems ?? []).compactMap(\.identifier)
+        (feed.toolbarComposer.readerBar.items ?? []).compactMap(\.identifier)
     }
 
     private static func chrome(media: Bool = true) -> SnapChromeView {
@@ -179,16 +179,17 @@ struct SnapLayoutsTests {
 
     // MARK: - One bar on every page (#3090)
 
-    /// The stack's bar is up on a media page and on a text page alike, with
+    /// The screen's bar is up on a media page and on a text page alike, with
     /// the page's items; the field is on both, the jump out until it can be
     /// used (#3020).
-    @Test func everyPageShowsTheStacksBar() throws {
+    @Test func everyPageShowsItsBar() throws {
         for media in [true, false] {
             let screen = Self.screen(onScreen: true)
             let stack = try #require(screen.feed.navigationController)
             Self.settle(screen.feed, on: [Self.model(media: media)])
             screen.feed.toolbarComposer.presentToolbar()
-            #expect(!stack.isToolbarHidden, "media \(media): the bar is hidden")
+            #expect(screen.feed.toolbarComposer.readerBar.superview === stack.view, "media \(media): no bar")
+            #expect(stack.isToolbarHidden, "media \(media): two bars")
             let ids = Self.toolbarIDs(screen.feed)
             #expect(ids.contains(SnapPageToolbar.ID.write) && !ids.contains(SnapPageToolbar.ID.jump), "\(ids)")
             #expect(!media || ids == Self.mediaItems, "the media page's toolbar holds \(ids)")
@@ -210,8 +211,6 @@ struct SnapLayoutsTests {
     /// the same instances on both kinds (R3), and the page's bottom safe area
     /// never moves.
     @Test func aPageChangeNeverHidesTheBarNorMovesTheBottom() throws {
-        let zone = SnapToolbarZone.height
-        defer { SnapToolbarZone.height = zone }
         let screen = Self.screen(onScreen: true)
         let feed = screen.feed
         let stack = try #require(feed.navigationController)
@@ -223,7 +222,7 @@ struct SnapLayoutsTests {
         stack.view.layoutIfNeeded()
         let bottom = feed.view.safeAreaInsets.bottom
         #expect(bottom > (screen.window?.safeAreaInsets.bottom ?? 0), "the page holds no zone")
-        func item(_ id: String) -> UIBarButtonItem? { feed.toolbarItems?.first { $0.identifier == id } }
+        func item(_ id: String) -> UIBarButtonItem? { feed.toolbarComposer.readerBar.items?.first { $0.identifier == id } }
         let write = try #require(item(SnapPageToolbar.ID.write))
         let read = try #require(item(SnapPageToolbar.ID.read))
         let label = try #require(read.customView as? StretchedBarLabel)
@@ -237,7 +236,7 @@ struct SnapLayoutsTests {
             if let settled { feed.settledPageChrome.updateBarChrome(at: settled) }
             stack.view.layoutIfNeeded()
             let page = pages[handed].id.rawValue
-            #expect(!stack.isToolbarHidden, "\(page): the bar went")
+            #expect(feed.toolbarComposer.readerBar.superview === stack.view, "\(page): the bar went")
             #expect(item(SnapPageToolbar.ID.write) === write, "\(page): another field")
             #expect(abs(feed.view.safeAreaInsets.bottom - bottom) < 0.5, "\(page): the bottom moved")
             guard let count = pages[handed].cardMetrics?.comments, pages[handed].mediaURL != nil else { continue }
@@ -252,7 +251,7 @@ struct SnapLayoutsTests {
     @Test func theBarsLookTurnsAtTheSettle() throws {
         let screen = Self.screen(onScreen: true)
         let feed = screen.feed
-        let toolbar = try #require(feed.navigationController?.toolbar)
+        let toolbar = feed.toolbarComposer.readerBar
         let text = Self.model(id: "t", media: false), media = Self.model(id: "m")
         feed.seedProjection([text, media])
         feed.settledPageChrome.updateBarChrome(at: 0)
@@ -304,7 +303,7 @@ struct SnapLayoutsTests {
         let feed = Self.screen().feed
         Self.settle(feed, on: [Self.model(media: false)])
         #expect(!feed.ownTrailingBarItems.contains { $0.customView is SnapAuthorIdentityView })
-        #expect(!(feed.toolbarItems ?? []).contains { $0.customView is SnapAuthorIdentityView })
+        #expect(!(feed.toolbarComposer.readerBar.items ?? []).contains { $0.customView is SnapAuthorIdentityView })
     }
 
     /// One comment surface above the post's block (#2759, #3157): the band for
@@ -399,7 +398,7 @@ struct SnapLayoutsTests {
     @Test func theBarComposesAndOpensTheSheet() throws {
         let feed = Self.screen().feed
         Self.settle(feed, on: [Self.model(comments: 12)])
-        let read = try #require(feed.toolbarItems?.last?.customView as? StretchedBarLabel)
+        let read = try #require(feed.toolbarComposer.readerBar.items?.last?.customView as? StretchedBarLabel)
         #expect(read.title == "12")
         feed.pageToolbar.debugField?.debugTap()
         #expect(feed.layoutBars.debugCommentOpenings == [PostID("p1")])
@@ -621,7 +620,7 @@ struct SnapLayoutsTests {
         feed.toolbarComposer.presentToolbar()
         nav.view.layoutIfNeeded()
         feed.applyChromeTheme(hasMedia: feed.arrivalHasMedia)
-        #expect(nav.toolbar.overrideUserInterfaceStyle == .dark)
+        #expect(feed.toolbarComposer.readerBar.overrideUserInterfaceStyle == .dark)
         #expect(nav.navigationBar.overrideUserInterfaceStyle == .dark)
         #expect(feed.overrideUserInterfaceStyle == .dark)
         withExtendedLifetime(screen.window) {}

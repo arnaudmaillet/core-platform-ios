@@ -479,8 +479,7 @@ final class SnapSideListSession {
             if !nav.isNavigationBarHidden, bar.window != nil, !bar.isHidden {
                 top = max(top, bar.convert(bar.bounds, to: host.view).maxY)
             }
-            let toolbar = nav.toolbar!
-            if !nav.isToolbarHidden, toolbar.window != nil, !toolbar.isHidden {
+            if let toolbar = SnapReaderBar.standing(in: nav) {
                 bottom = max(bottom, host.view.bounds.maxY - toolbar.convert(toolbar.bounds, to: host.view).minY)
             }
         }

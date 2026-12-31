@@ -47,12 +47,10 @@ struct SnapStatusBarInkTests {
 
     // MARK: - Once landed
 
-    /// ⚠️ A LOOK IS LENT AGAIN ON A SETTLED PAGE: at each settle, and as
-    /// UIKit hosts glass late. Each used to say the white again.
+    /// ⚠️ A LOOK IS LENT AGAIN ON A SETTLED PAGE: at each settle. It used to say the white again.
     @Test func aLookLentAgainSaysNoInk() {
         let reader = Reader([Self.media("m")])
         reader.flyIn()
-        reader.feed.barGlassJoined()
         reader.feed.applyChromeTheme(hasMedia: true)
         #expect(reader.stack.told.isEmpty, "the settled page's ink was said again")
     }
@@ -156,7 +154,7 @@ struct SnapStatusBarInkTests {
         let reader = Reader([Self.media("m"), Self.text("t")])
         reader.flyIn()
         let answer = try #require(reader.stack.childForStatusBarStyle)
-        reader.feed.barGlassJoined()
+        reader.feed.applyChromeTheme(hasMedia: true)
         reader.land(on: 1)
         #expect(reader.feed.activePostID == PostID("t"), "the premise: the text page is settled")
         #expect(reader.stack.childForStatusBarStyle === answer, "a swipe asked again")

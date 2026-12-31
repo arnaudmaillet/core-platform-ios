@@ -154,15 +154,7 @@ final class SnapChromeThemeLender {
     /// Applied per settled page (`updateBarChrome`) and re-applied on
     /// appearance, since the bars are shared with whatever the feed pushes.
     ///
-    /// ⚠️ THE TOOLBAR'S GLASS IS NOT IN THE TOOLBAR. On iOS 26/27 the bottom
-    /// toolbar's item platters are hosted in a floating-bar container that is
-    /// a SIBLING of `UIToolbar`, directly under the navigation controller's
-    /// view (`-dump-bars` prints the chain). So the override on `toolbar`
-    /// never reached them: on a light device a photograph wore a dark
-    /// navigation bar over a LIGHT toolbar — grey glass, black glyphs — the
-    /// "not always dark on media" that was reported. The nav bar's platters
-    /// do live under `UINavigationBar`, which is why only the bottom half was
-    /// wrong. See `toolbarGlassHost` for where the style goes instead.
+    /// The bottom bar is the screen's own (`ownBar`), its glass inside it.
     func applyChromeTheme(hasMedia: Bool) {
         // ⚠️ NOTHING IS LENT ONCE THE SCREEN IS LEAVING OR GONE (#1500): a
         // page settling, the author pill re-hosted or an appearance callback
@@ -184,11 +176,6 @@ final class SnapChromeThemeLender {
             return
         }
         lentChromeNavigation = nav
-        let host = toolbarGlassHost()
-        if let previous = themedToolbarGlassHost, previous !== host {
-            previous.overrideUserInterfaceStyle = .unspecified
-        }
-        themedToolbarGlassHost = host
         // ⚠️ IN ONE FRAME, NEVER DISSOLVED (#3090, the owner: nothing blinks).
         // A cross-dissolve of a bar snapshots its glass, and the items' words
         // are not in the picture: they went blank for two frames at every
@@ -204,14 +191,16 @@ final class SnapChromeThemeLender {
         // `[🔔] [+ 🔍]` stayed light over the flying card and ‹ morphed out of
         // them light. `updateTraitsIfNeeded` hands the style down at once.
         nav.navigationBar.overrideUserInterfaceStyle = style
-        nav.toolbar.overrideUserInterfaceStyle = style
-        host?.overrideUserInterfaceStyle = style
+        // The screen's own, which leaves in the look it has.
+        ownBar?.overrideUserInterfaceStyle = style
+        ownBar?.updateTraitsIfNeeded()
         nav.navigationBar.updateTraitsIfNeeded()
-        nav.toolbar.updateTraitsIfNeeded()
-        host?.updateTraitsIfNeeded()
         self.host.overrideUserInterfaceStyle = style
         sayStatusBarInk()
     }
+
+    /// The screen's own bottom bar (`SnapReaderBar`).
+    weak var ownBar: UIView?
 
     /// Whether a flight is bringing the screen in now.
     var isFlyingIn: () -> Bool = { false }
@@ -242,17 +231,6 @@ final class SnapChromeThemeLender {
         }
     }
 
-    /// The look lent now, taken by glass UIKit made after the lend (#3129).
-    ///
-    /// ⚠️ NOTHING IS DECIDED HERE. The bar hosts an item on UIKit's schedule:
-    /// during a push, after every lend; at a settle, whenever the run
-    /// changes. Read again from the page, the look could turn between two
-    /// pages, a change of its own beside the settle's one (#3090).
-    func extendToNewGlass() {
-        guard let lentMedia else { return }
-        applyChromeTheme(hasMedia: lentMedia)
-    }
-
     /// What `applyChromeTheme` last lent for; nil once handed back.
     private var lentMedia: Bool?
 
@@ -260,42 +238,6 @@ final class SnapChromeThemeLender {
     /// items wear by their ground turns in the same frame as their glass
     /// (the field's placeholder, #3136).
     var onLend: ((_ hasMedia: Bool) -> Void)?
-
-    /// The view that hosts the toolbar items' glass: the ancestor of one of
-    /// this screen's own toolbar views that sits directly under the navigation
-    /// controller's view.
-    ///
-    /// Found by walking up from a view this screen owns, through public API
-    /// only, rather than by naming UIKit's private container. And NOT the
-    /// navigation controller itself, which was the first fix and is filmed
-    /// wrong: its override cascades into every controller in the stack, and
-    /// the For You list under an opening flight is ON SCREEN — the whole list
-    /// turned dark in the flight's first frames. The container holds the
-    /// toolbar and nothing else.
-    ///
-    /// Nil while no item has been hosted yet (early in a presentation); the
-    /// theme is extended there as one is (`extendToNewGlass`). If UIKit ever hosts
-    /// the items inside `UIToolbar` again, the walk lands on the toolbar,
-    /// which is overridden anyway.
-    ///
-    /// ⚠️ ANY hosted item, not the first: an item handed over in the same turn
-    /// as this runs is not in any window yet — when the attribution was a fresh
-    /// view per page, walking up from it found nothing, and the toolbar stayed
-    /// light after paging onto a photograph (filmed).
-    private func toolbarGlassHost() -> UIView? {
-        guard let root = host.navigationController?.view else { return themedToolbarGlassHost }
-        for item in host.toolbarItems ?? [] {
-            guard var view = item.customView else { continue }
-            while let parent = view.superview, parent !== root { view = parent }
-            if view.superview === root { return view }
-        }
-        // None hosted right now (a hand-over in flight): keep the one already
-        // found rather than dropping the style it carries.
-        return themedToolbarGlassHost
-    }
-
-    /// What `applyChromeTheme` styled, so the release hands back exactly that.
-    private weak var themedToolbarGlassHost: UIView?
 
     /// Hands the shared bars back before anything else uses them.
     ///
@@ -345,12 +287,8 @@ final class SnapChromeThemeLender {
         lentMedia = nil
         // Pushed down now, as it was lent (#2655): left to the bars' next
         // layout, each turned in a frame of its own (#3129).
-        let borrowed: [UIView?] = [themedToolbarGlassHost, nav?.toolbar, nav?.navigationBar]
-        for bar in borrowed {
-            bar?.overrideUserInterfaceStyle = .unspecified
-            bar?.updateTraitsIfNeeded()
-        }
-        themedToolbarGlassHost = nil
+        nav?.navigationBar.overrideUserInterfaceStyle = .unspecified
+        nav?.navigationBar.updateTraitsIfNeeded()
         host.overrideUserInterfaceStyle = .unspecified
         statusBarBlur?.returnStyle(from: host)
         styledBottomEdgeBlur?.returnStyle(from: host)

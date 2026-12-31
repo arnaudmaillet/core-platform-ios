@@ -9,6 +9,7 @@ extension SnapFeedViewController {
     func makeChromeThemeLender() -> SnapChromeThemeLender {
         let lender = SnapChromeThemeLender(host: self)
         lender.onLend = { [weak self] hasMedia in self?.pageToolbar.stand(on: hasMedia ? .media : .page) }
+        lender.ownBar = toolbarComposer.readerBar
         lender.isFlyingIn = { [weak self] in self?.flight.isAwaitingZoomPresentation == true }
         return lender
     }

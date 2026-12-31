@@ -192,5 +192,4 @@ extension SnapFeedViewController: SnapPageToolbarHost {
         pageToolbar.viewerDidChange()
     }
 
-    func barGlassJoined() { chromeThemeLender.extendToNewGlass() }
 }

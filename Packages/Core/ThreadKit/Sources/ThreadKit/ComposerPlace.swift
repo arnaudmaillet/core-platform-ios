@@ -41,12 +41,11 @@ public enum ComposerPlace {
 
     /// The sides. A phone with no home indicator has square corners: the
     /// narrower row would only cost it words.
-    static func restingSide(hasIndicator: Bool) -> CGFloat { hasIndicator ? restingMargin : Spacing.lg }
+    public static func restingSide(hasIndicator: Bool) -> CGFloat { hasIndicator ? restingMargin : Spacing.lg }
 
-    /// The row's foot over the screen's bottom. No home indicator: the feed's
-    /// toolbar's, centred in its zone.
-    static func restingBottom(hasIndicator: Bool) -> CGFloat {
-        hasIndicator ? restingMargin : SnapToolbarZone.composerRestingLift
+    /// The row's foot over the screen's bottom.
+    public static func restingBottom(hasIndicator: Bool) -> CGFloat {
+        hasIndicator ? restingMargin : Spacing.sm
     }
 }
 

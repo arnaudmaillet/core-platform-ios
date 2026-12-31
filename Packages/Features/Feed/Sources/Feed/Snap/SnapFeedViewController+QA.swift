@@ -53,7 +53,7 @@ extension SnapFeedViewController {
             }
             return chain.joined(separator: " -> ")
         }
-        for (index, item) in (toolbarItems ?? []).enumerated() where item.customView != nil {
+        for (index, item) in (toolbarComposer.readerBar.items ?? []).enumerated() where item.customView != nil {
             print("BARDUMP:CHAIN toolbarItem[\(index)]: " + chainDescription(from: item.customView))
         }
         print("BARDUMP:CHAIN navTrailing: " + chainDescription(from: navigationItem.rightBarButtonItem?.customView))

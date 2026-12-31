@@ -305,8 +305,8 @@ struct PlainPushDismissalTests {
         let indicator = try #require(feed.debugPullIndicator)
         #expect(indicator.direction == .up)
         // Pinned over the toolbar, whatever the lift: never riding behind it.
-        let toolbar = stack.nav.toolbar!
-        if !stack.nav.isToolbarHidden, toolbar.window != nil, toolbar.bounds.height > 0 {
+        let toolbar = feed.toolbarComposer.readerBar
+        if toolbar.window != nil {
             let toolbarTop = toolbar.convert(toolbar.bounds, to: feed.view).minY
             #expect(indicator.frame.maxY <= toolbarTop, "the indicator went behind the toolbar")
         }

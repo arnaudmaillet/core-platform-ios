@@ -202,7 +202,7 @@ final class PostDetailEngagedLayout {
     /// The toolbar's zone at the page's foot: the engaged bottom inset less
     /// the rows' breath over it.
     private var pagePocketZone: CGFloat {
-        guard let engaged = engagedStreamInsets else { return SnapToolbarZone.height }
+        guard let engaged = engagedStreamInsets else { return SnapToolbarZone.height(indicator: homeIndicator) }
         return max(0, engaged.bottom - engagedFooterClearance)
     }
 
@@ -315,14 +315,18 @@ final class PostDetailEngagedLayout {
     /// a page staged ahead is laid out before it is mounted, and its rows
     /// must end where they will once it is.
     private func toolbarFloor(_ bottomInset: CGFloat) -> CGFloat {
-        guard let page = host.feedPage else { return bottomInset }
-        let indicator = host.view.window?.safeAreaInsets.bottom ?? page.homeIndicator()
-        return Self.textPageFloor(bottomInset: bottomInset, indicator: indicator)
+        guard host.feedPage != nil else { return bottomInset }
+        return Self.textPageFloor(bottomInset: bottomInset, indicator: homeIndicator)
+    }
+
+    /// The window's, or the feed's while the page is off any window.
+    private var homeIndicator: CGFloat {
+        host.view.window?.safeAreaInsets.bottom ?? host.feedPage?.homeIndicator() ?? 0
     }
 
     /// A text page's floor in its feed: over the toolbar's zone.
     static func textPageFloor(bottomInset: CGFloat, indicator: CGFloat) -> CGFloat {
-        max(bottomInset, indicator + SnapToolbarZone.height)
+        max(bottomInset, indicator + SnapToolbarZone.height(indicator: indicator))
     }
 
     /// A text page's stream bottom inset in its feed: its floor and the

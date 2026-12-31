@@ -208,7 +208,7 @@ struct SnapUnavailablePostTests {
 
     /// The page's toolbar: its field and its read item.
     private func toolbarControls(_ feed: SnapFeedViewController) -> [StretchedBarLabel] {
-        (feed.toolbarItems ?? []).compactMap { $0.customView as? StretchedBarLabel }
+        (feed.toolbarComposer.readerBar.items ?? []).compactMap { $0.customView as? StretchedBarLabel }
     }
 
     /// AC1: the page whose post turns unavailable has no enabled like,

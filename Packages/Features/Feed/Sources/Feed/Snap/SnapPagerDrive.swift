@@ -462,8 +462,8 @@ final class SnapPagerDrive {
     private func pullChromeEdge(bottom: Bool) -> CGFloat? {
         guard let nav = host.navigationController else { return nil }
         if bottom {
-            guard !nav.isToolbarHidden, nav.toolbar.window != nil, nav.toolbar.bounds.height > 0 else { return nil }
-            return nav.toolbar.convert(nav.toolbar.bounds, to: host.pagerHostView).minY
+            guard let bar = SnapReaderBar.standing(in: nav) else { return nil }
+            return bar.convert(bar.bounds, to: host.pagerHostView).minY
         }
         return nav.navigationBar.convert(nav.navigationBar.bounds, to: host.pagerHostView).maxY
     }

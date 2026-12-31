@@ -49,8 +49,6 @@ struct SnapPageToolbarTests {
         }
         func openCommentsSheet(for id: PostID) { sheets.append(id) }
         func pageToolbarRunChanged() { runChanges += 1 }
-        var glassJoined = 0
-        func barGlassJoined() { glassJoined += 1 }
     }
 
     private static let text = Page(id: PostID("t"), isText: true)
@@ -95,22 +93,6 @@ struct SnapPageToolbarTests {
         _ = toolbar.items(for: Self.media)
         read.debugTap()
         #expect(read.debugGlyphMoves && screen.sheets == [PostID("m")])
-    }
-
-    /// Each item tells the screen the moment a bar has hosted it: its glass
-    /// exists from there, and takes the look already lent (#3129).
-    @Test func anItemTellsTheScreenWhenItsGlassExists() throws {
-        let screen = Screen()
-        let toolbar = SnapPageToolbar(host: screen)
-        let items = toolbar.items(for: Self.media)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        #expect(screen.glassJoined == 0)
-        window.addSubview(try label(ID.write, in: items))
-        #expect(screen.glassJoined == 1)
-        window.addSubview(try label(ID.read, in: items))
-        #expect(screen.glassJoined == 2)
-        try label(ID.write, in: items).removeFromSuperview()
-        #expect(screen.glassJoined == 2, "an item leaving is not glass")
     }
 
     /// The field reads as one: stretched, its placeholder leading; it leaves the screen's leading edge to the back swipe.
@@ -178,7 +160,7 @@ struct SnapPageToolbarTests {
 
     /// Reduce Transparency (#3147): UIKit then draws the stack's bottom band
     /// as an opaque strip over the screens. A field standing in the page was
-    /// cut in two by it; in the stack's own toolbar it is over the band.
+    /// cut in two by it; the screen's bar stands in the stack, over the band.
     @Test func theFieldStandsOverTheStacksBottomBand() async throws {
         let screen = Screen()
         let toolbar = SnapPageToolbar(host: screen)
@@ -189,8 +171,9 @@ struct SnapPageToolbarTests {
         defer { window.isHidden = true }
         let band = BottomEdgeBlurView.install(in: stack)
         let items = toolbar.items(for: Self.media)
-        screen.toolbarItems = items
-        stack.setToolbarHidden(false, animated: false)
+        let bar = SnapReaderBar()
+        bar.stand(in: stack.view)
+        bar.setItems(items, animated: false)
         let fields = [try label(ID.write, in: items), try label(ID.read, in: items)]
         for _ in 0..<100 where fields.contains(where: { $0.window == nil }) {
             window.layoutIfNeeded()

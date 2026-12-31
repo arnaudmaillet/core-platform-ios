@@ -23,7 +23,7 @@ struct SnapBarsDarkArrivalTests {
         // No layout pass between the lend and the reads.
         #expect(stack.nav.navigationBar.traitCollection.userInterfaceStyle == .dark,
                 "the navigation bar's glass waits for a layout to go dark")
-        #expect(stack.nav.toolbar.traitCollection.userInterfaceStyle == .dark,
+        #expect(stack.bar.traitCollection.userInterfaceStyle == .dark,
                 "the toolbar waits for a layout to go dark")
     }
 
@@ -34,7 +34,7 @@ struct SnapBarsDarkArrivalTests {
         stack.lender.applyChromeTheme(hasMedia: false)
 
         #expect(stack.nav.navigationBar.traitCollection.userInterfaceStyle == .light)
-        #expect(stack.nav.toolbar.traitCollection.userInterfaceStyle == .light)
+        #expect(stack.bar.traitCollection.userInterfaceStyle == .light)
     }
 
     // MARK: - Fixtures
@@ -45,16 +45,19 @@ struct SnapBarsDarkArrivalTests {
         let nav: UINavigationController
         let host = Host()
         let lender: SnapChromeThemeLender
+        /// The screen's own bar.
+        let bar = UIToolbar()
 
         init() {
             window.overrideUserInterfaceStyle = .light
             nav = UINavigationController(rootViewController: UIViewController())
-            nav.setToolbarHidden(false, animated: false)
             window.rootViewController = nav
             window.isHidden = false
             nav.pushViewController(host, animated: false)
             window.layoutIfNeeded()
             lender = SnapChromeThemeLender(host: host)
+            nav.view.addSubview(bar)
+            lender.ownBar = bar
         }
     }
 
