@@ -2,8 +2,8 @@ import DesignSystem
 import UIKit
 
 /// Screen 3 of the sign-in flow: phone entry for the SMS OTP sequence,
-/// Telegram-style — a ☎️ hero header, a country row over a split
-/// prefix/number row (national digits live-formatted with the country's
+/// Telegram-style — a ☎️ hero header, a country row over the number, its
+/// prefix first (national digits live-formatted with the country's
 /// zero-pattern placeholder), and a full-width Continue button. No
 /// password: Continue initiates the SMS dispatch and hands off to the
 /// verification sheet via the coordinator.
@@ -11,8 +11,11 @@ final class PhoneAuthViewController: AuthStepTableViewController {
     /// Fired with the E.164 token and the human-readable display form.
     var onSendCode: ((_ e164: String, _ display: String) -> Void)?
 
-    private let phoneCell = TextFieldCell()
-    private let prefixLabel = UILabel()
+    private let field = FormField(.init(
+        name: "Phone number", prefix: "",
+        keyboard: .init(type: .phonePad, content: .telephoneNumber, capitals: .none, corrects: false), ground: .row
+    ))
+    private lazy var phoneCell = FormFieldCell(field)
     private var country = CountryDialCode.deviceDefault
     private var hasAutofocused = false
 
@@ -71,33 +74,25 @@ final class PhoneAuthViewController: AuthStepTableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        let field = phoneCell.textField
-        field.keyboardType = .phonePad
-        field.textContentType = .telephoneNumber
-        field.leftViewMode = .always
-        field.addAction(UIAction { [weak self] _ in self?.digitsChanged() }, for: .editingChanged)
-
-        prefixLabel.font = .appFont(forTextStyle: .body)
-        prefixLabel.adjustsFontForContentSizeCategory = true
-
+        field.onChange = { [weak self] _ in self?.digitsChanged() }
         applyCountry(country)
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if !hasAutofocused { focusAlongTransition(phoneCell.textField) }
+        if !hasAutofocused { focusAlongTransition(field) }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if !hasAutofocused {
             hasAutofocused = true
-            phoneCell.textField.becomeFirstResponder()
+            field.focus()
         }
         #if DEBUG
         if let digits = qaAutoSend {
             qaAutoSend = nil
-            phoneCell.textField.text = digits
+            field.text = digits
             digitsChanged()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.continueTapped()
@@ -107,15 +102,15 @@ final class PhoneAuthViewController: AuthStepTableViewController {
     }
 
     private var nationalDigits: String {
-        String((phoneCell.textField.text ?? "").filter(\.isNumber).prefix(country.maxNationalDigits))
+        String(field.text.filter(\.isNumber).prefix(country.maxNationalDigits))
     }
 
     /// The live formatter: strip to digits, cap at the country's maximum
-    /// (malformed input can't accumulate), regroup. Programmatic `text`
-    /// assignment doesn't re-fire `editingChanged`, so this doesn't recurse.
+    /// (malformed input can't accumulate), regroup. Words the screen sets
+    /// are not told back (`FormField.onChange`), so this doesn't recurse.
     private func digitsChanged() {
         let digits = nationalDigits
-        phoneCell.textField.text = country.format(digits)
+        field.text = country.format(digits)
         continueButton.isEnabled = country.isValidNationalNumber(digits)
     }
 
@@ -132,36 +127,11 @@ final class PhoneAuthViewController: AuthStepTableViewController {
             }
         })
 
-        prefixLabel.text = selected.prefix
-        phoneCell.textField.leftView = makePrefixView()
+        field.prefix = selected.prefix
         // Telegram-style zero pattern ("0 00 00 00 00") from the country's
         // own grouping.
-        phoneCell.textField.setPlaceholder(selected.format(
-            String(repeating: "0", count: selected.maxNationalDigits)
-        ))
+        field.show(placeholder: selected.format(String(repeating: "0", count: selected.maxNationalDigits)))
         digitsChanged()
-    }
-
-    /// The fixed prefix segment: "+33" with a hairline divider before the
-    /// number, like Telegram's split row.
-    private func makePrefixView() -> UIView {
-        let container = UIView()
-        let divider = UIView()
-        divider.backgroundColor = .separator
-        prefixLabel.constrain(in: container) { parent in
-            prefixLabel.leadingAnchor.constraint(equalTo: parent.leadingAnchor)
-            prefixLabel.topAnchor.constraint(equalTo: parent.topAnchor)
-            prefixLabel.bottomAnchor.constraint(equalTo: parent.bottomAnchor)
-        }
-        divider.constrain(in: container) { parent in
-            divider.leadingAnchor.constraint(equalTo: prefixLabel.trailingAnchor, constant: Spacing.md)
-            divider.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -Spacing.md)
-            divider.widthAnchor.constraint(equalToConstant: 0.5)
-            divider.topAnchor.constraint(equalTo: parent.topAnchor, constant: -Spacing.xs)
-            divider.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: Spacing.xs)
-        }
-        container.frame.size = container.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        return container
     }
 
     private func continueTapped() {

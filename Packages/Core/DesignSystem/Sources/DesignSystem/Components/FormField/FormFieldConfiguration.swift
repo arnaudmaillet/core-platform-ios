@@ -10,8 +10,10 @@ extension FormField {
             /// One line, with a clear button while it is written.
             case line
             /// Several lines: `minimum` of them at rest, growing with the words,
-            /// then scrolling once the screen gives no more room.
-            case lines(minimum: Int = 1)
+            /// then scrolling once the screen gives no more room, or past
+            /// `maximum`. That one is counted at the standard text size: a
+            /// larger text scrolls sooner, and never pushes the rest away.
+            case lines(minimum: Int = 1, maximum: Int? = nil)
             /// A code: monospaced, centred, with a Paste button.
             case code(Code)
         }
@@ -70,6 +72,8 @@ extension FormField {
         /// What it is, for VoiceOver, and over the card with `showsName`.
         public var name: String
         public var showsName: Bool
+        /// The words head what follows them (a post's title): semibold.
+        public var isHeading: Bool
         /// Fixed letters before the typed text ("@").
         public var prefix: String?
         public var placeholder: String?
@@ -82,7 +86,8 @@ extension FormField {
         public var ground: Ground
 
         public init(
-            kind: Kind = .line, name: String, showsName: Bool = false, prefix: String? = nil,
+            kind: Kind = .line, name: String, showsName: Bool = false, isHeading: Bool = false,
+            prefix: String? = nil,
             placeholder: String? = nil, helper: String? = nil, limit: Int? = nil,
             longPaste: LongPaste = .refused,
             keyboard: Keyboard = Keyboard(), ground: Ground = .card
@@ -90,6 +95,7 @@ extension FormField {
             self.kind = kind
             self.name = name
             self.showsName = showsName
+            self.isHeading = isHeading
             self.prefix = prefix
             self.placeholder = placeholder
             self.helper = helper
@@ -133,7 +139,17 @@ extension FormField {
         static let verticalInset: CGFloat = 13
         static let codeVerticalInset: CGFloat = 11
         static let prefixGap: CGFloat = 2
+        /// After a prefix that ends as a word does ("+33"), which would read on.
+        static let wordPrefixGap: CGFloat = Spacing.sm
         static let footGap: CGFloat = Spacing.sm
+        /// In a row the message stands on the row too: close under the words,
+        /// in the room the row's height left there, then the row's own end.
+        static let rowFootGap: CGFloat = -Spacing.sm
+        static let rowFootEnd: CGFloat = Spacing.md
+        /// A line at the standard text size: what `lines(maximum:)` counts in.
+        static let standardLine: CGFloat = 22
+        /// The button in the corner of several lines, and its room.
+        static let cornerSide: CGFloat = 30
         static let nameGap: CGFloat = Spacing.sm
         static let codeSize: CGFloat = 28
         static let digitSpacing: CGFloat = 7

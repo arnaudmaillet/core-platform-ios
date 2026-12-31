@@ -109,7 +109,7 @@ final class EditPostViewController: UIViewController {
         // completion, its growth.
         let words = UICollectionView.CellRegistration<NewPostCaptionCell, Row> { [weak self] cell, _, _ in
             guard let self else { return }
-            cell.placeholder.text = model.face?.content == .text ? "Write something\u{2026}" : "Write a caption\u{2026}"
+            if model.face?.content == .text { cell.field.show(placeholder: "Write something\u{2026}") }
             cell.configure(text: model.caption) { [weak self] text in self?.model.type(text) }
         }
         let failure = UICollectionView.CellRegistration<UICollectionViewListCell, Row> { cell, _, _ in
@@ -187,7 +187,7 @@ final class EditPostViewController: UIViewController {
     /// ⚠️ NEVER A RECONFIGURE WHILE THE AUTHOR TYPES: the field is the source
     /// then, and re-reading it would move the caret.
     private func syncWords() {
-        guard let cell = wordsCell, cell.text != model.caption else { return }
+        guard let cell = wordsCell, cell.field.text != model.caption else { return }
         cell.configure(text: model.caption) { [weak self] text in self?.model.type(text) }
     }
 
@@ -239,7 +239,7 @@ final class EditPostViewController: UIViewController {
         list.layoutIfNeeded()
         guard let cell = wordsCell else { return }
         hasFocused = true
-        cell.beginEditing()
+        cell.field.focusAtEnd()
     }
 
     // MARK: - Leaving

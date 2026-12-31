@@ -38,11 +38,16 @@ public final class FormField: UIView {
     let message = UILabel()
     let count = UILabel()
     private(set) var pasteButton: UIButton?
+    private let prefixLabel = UILabel()
+    private lazy var prefixGap = input.leadingAnchor.constraint(equalTo: prefixLabel.trailingAnchor)
     private let foot = UIView()
     private lazy var frozenFoot = foot.heightAnchor.constraint(equalToConstant: 0)
     private lazy var footGap = message.topAnchor.constraint(equalTo: foot.topAnchor)
+    /// A row's: up into the words' own margin, and down to the row's end.
+    private lazy var footTop = foot.topAnchor.constraint(equalTo: ground.bottomAnchor)
+    private lazy var footEnd = bottomAnchor.constraint(equalTo: foot.bottomAnchor)
     private let events = FormFieldEvents()
-    private var gaveErrorWhileChanging = false
+    private var answeredWhileChanging = false
 
     /// Says an error aloud. A test listens.
     var announce: @MainActor (String) -> Void = { words in
@@ -52,18 +57,31 @@ public final class FormField: UIView {
         UIAccessibility.post(notification: .announcement, argument: spoken)
     }
 
-    public init(_ configuration: Configuration) {
-        self.configuration = configuration
-        input = if case .lines(let minimum) = configuration.kind {
-            FormLinesInput(configuration, minimumLines: minimum)
+    public convenience init(_ configuration: Configuration) {
+        if case .lines = configuration.kind {
+            self.init(configuration, input: FormLinesInput(configuration))
         } else {
-            FormLineInput(configuration)
+            self.init(configuration, input: FormLineInput(configuration))
         }
+    }
+
+    /// Several lines typed in a text view of another package (EmoteKit's), and
+    /// the button in their bottom corner. Screens ask for that package's own
+    /// field: `FormField.emotes`.
+    public convenience init(_ configuration: Configuration, lines: any FormLines, corner: UIView?) {
+        self.init(configuration, input: lines, corner: corner)
+    }
+
+    private init(_ configuration: Configuration, input: any FormInput, corner: UIView? = nil) {
+        self.configuration = configuration
+        self.input = input
         helper = configuration.helper
+        prefix = configuration.prefix
         super.init(frame: .zero)
         input.accessibilityLabel = configuration.name
         input.ask(configuration.resolvedKeyboard)
         layOut()
+        if let corner { layOutCorner(corner) }
         listen()
         refresh()
         showMessage(animated: false)
@@ -90,13 +108,36 @@ public final class FormField: UIView {
 
     /// What is wrong with the words, in the helper's place, or nil.
     public var error: String? {
-        didSet {
-            gaveErrorWhileChanging = true
-            guard error != oldValue else { return }
-            input.accessibilityHint = error
-            showMessage(animated: true)
-            if let error { announce(error) }
-        }
+        didSet { if error != oldValue { answered(error) } else { answeredWhileChanging = true } }
+    }
+
+    /// What was checked and is right ("@nora is available"), in the helper's
+    /// place too, under an error's. It leaves with the next change as well.
+    public var confirmation: String? {
+        didSet { if confirmation != oldValue { answered(confirmation) } else { answeredWhileChanging = true } }
+    }
+
+    private func answered(_ words: String?) {
+        answeredWhileChanging = true
+        input.accessibilityHint = error ?? confirmation
+        showMessage(animated: true)
+        if let words { announce(words) }
+    }
+
+    /// The letters before the words, when they change with a choice made
+    /// elsewhere (a country's "+33"). Declared with the field, or never.
+    public var prefix: String? {
+        didSet { if prefix != oldValue { showPrefix() } }
+    }
+
+    /// Another example than the declared one, when it changes with a choice
+    /// made elsewhere.
+    public func show(placeholder: String) { input.show(placeholder: placeholder) }
+
+    /// The input's own name: what a UI test looks for is the text field itself.
+    public var inputIdentifier: String? {
+        get { input.accessibilityIdentifier }
+        set { input.accessibilityIdentifier = newValue }
     }
 
     public var isEnabled: Bool {
@@ -113,6 +154,13 @@ public final class FormField: UIView {
     /// Puts the caret in it, and raises the keyboard.
     public func focus() { input.becomeFirstResponder() }
 
+    /// The same, the caret after the last word.
+    public func focusAtEnd() {
+        focus()
+        let end = input.endOfDocument
+        input.selectedTextRange = input.textRange(from: end, to: end)
+    }
+
     /// Takes the caret out of it.
     public func leave() { input.resignFirstResponder() }
 
@@ -127,8 +175,20 @@ public final class FormField: UIView {
             // ⚠️ `editingDidEndOnExit`, and not the delegate's return: UIKit then
             // takes the keyboard away by itself, unless the action moved it.
             line.addAction(UIAction { [weak self] _ in self?.onReturn?() }, for: .editingDidEndOnExit)
-        } else if let lines = input as? FormLinesInput {
+        } else if let lines = input as? any FormLines {
             lines.delegate = events
+            // A page has them at their height already (`wordsChanged`).
+            lines.fit.onScrollingHeight = { [weak self] in
+                guard let self, page == nil else { return }
+                // ⚠️ NEXT TURN: moved in the pass that grows its row, a list
+                // puts itself back where it was. The lines first: a long text
+                // pasted at once left them on their beginning.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, isEditing else { return }
+                    (input as? any FormLines)?.fit.showCaret()
+                    reveal(animated: false)
+                }
+            }
         }
     }
 
@@ -142,15 +202,17 @@ public final class FormField: UIView {
             if let limit = configuration.limit, kept.count > limit { kept = String(kept.prefix(limit)) }
             if kept != input.words { input.words = kept }
         }
-        (input as? FormLinesInput)?.wordsChanged()
+        (input as? any FormLines)?.fit.wordsChanged()
         // ⚠️ AFTER THE NEW HEIGHT IS LAID OUT, NEVER BEFORE: until then UIKit
         // answers the line above for the caret, or an empty rect at the top of
         // the text, and the line being written stayed under the keyboard.
         reveal(animated: false)
         refresh()
-        gaveErrorWhileChanging = false
+        answeredWhileChanging = false
         onChange?(text)
-        if !gaveErrorWhileChanging { error = nil }
+        guard !answeredWhileChanging else { return }
+        error = nil
+        confirmation = nil
     }
 
     /// Whether `replacement` goes in as it is. What fits of it is written here,
@@ -184,14 +246,14 @@ public final class FormField: UIView {
     /// moved under the finger, it would put the caret on a further line, which
     /// would move it again. The caret's line comes back once the finger lifts.
     func caretMoved() {
-        guard let lines = input as? FormLinesInput, lines.isFitted, lines.selectedTextRange?.isEmpty == true
+        guard let fit = (input as? any FormLines)?.fit, fit.isFitted, input.selectedTextRange?.isEmpty == true
         else { return }
-        let holds = lines.gestures(in: [.began, .changed])
+        let holds = fit.gestures(in: [.began, .changed])
         for hold in holds { hold.addTarget(self, action: #selector(caretCarried)) }
         guard holds.isEmpty else { return }
         // The tap that puts the caret here has the page gliding already; a
         // finger that lifts may move the caret once more.
-        reveal(animated: page?.isScrollAnimating == true || !lines.gestures(in: [.ended]).isEmpty)
+        reveal(animated: page?.isScrollAnimating == true || !fit.gestures(in: [.ended]).isEmpty)
     }
 
     @objc private func caretCarried(by hold: UIGestureRecognizer) {
@@ -199,7 +261,7 @@ public final class FormField: UIView {
         hold.removeTarget(self, action: #selector(caretCarried))
         // UIKit starts several with the loupe and drops the others at once.
         guard isEditing, input.selectedTextRange?.isEmpty == true,
-              (input as? FormLinesInput)?.gestures(in: [.began, .changed]).isEmpty == true
+              (input as? any FormLines)?.fit.gestures(in: [.began, .changed]).isEmpty == true
         else { return }
         reveal(animated: true)
     }
@@ -207,10 +269,12 @@ public final class FormField: UIView {
     // MARK: - Touches
 
     /// ⚠️ THE WHOLE CARD IS THE FIELD: a touch on its margins, its prefix or
-    /// beside a centred code is the input's.
+    /// beside a centred code is the input's. In a list the whole row is, its
+    /// message included.
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        return hit === ground && isEnabled ? input : hit
+        let isField = hit === ground || configuration.ground == .row && (hit === self || hit === foot)
+        return isField && isEnabled ? input : hit
     }
 }
 
@@ -239,10 +303,9 @@ extension FormField {
         NSLayoutConstraint.activate([
             ground.leadingAnchor.constraint(equalTo: leadingAnchor),
             ground.trailingAnchor.constraint(equalTo: trailingAnchor),
-            foot.topAnchor.constraint(equalTo: ground.bottomAnchor),
+            footTop, footEnd,
             foot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
             foot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
-            foot.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }
 
@@ -282,25 +345,44 @@ extension FormField {
         ])
         guard !configuration.isCode else { return layOutCode() }
         var leading = input.leadingAnchor.constraint(equalTo: ground.leadingAnchor, constant: inset)
-        if let words = configuration.prefix {
-            let prefix = UILabel()
-            prefix.text = words
-            prefix.font = .appFont(forTextStyle: .body)
-            prefix.adjustsFontForContentSizeCategory = true
-            prefix.textColor = .secondaryLabel
-            prefix.isAccessibilityElement = false
-            prefix.setContentHuggingPriority(.required, for: .horizontal)
-            prefix.setContentCompressionResistancePriority(.required, for: .horizontal)
-            prefix.translatesAutoresizingMaskIntoConstraints = false
-            ground.addSubview(prefix)
+        if configuration.prefix != nil {
+            prefixLabel.font = .appFont(forTextStyle: .body)
+            prefixLabel.adjustsFontForContentSizeCategory = true
+            prefixLabel.textColor = .secondaryLabel
+            prefixLabel.isAccessibilityElement = false
+            prefixLabel.setContentHuggingPriority(.required, for: .horizontal)
+            prefixLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+            prefixLabel.translatesAutoresizingMaskIntoConstraints = false
+            ground.addSubview(prefixLabel)
             NSLayoutConstraint.activate([
-                prefix.leadingAnchor.constraint(equalTo: ground.leadingAnchor, constant: inset),
-                prefix.centerYAnchor.constraint(equalTo: input.centerYAnchor),
+                prefixLabel.leadingAnchor.constraint(equalTo: ground.leadingAnchor, constant: inset),
+                prefixLabel.centerYAnchor.constraint(equalTo: input.centerYAnchor),
             ])
-            leading = input.leadingAnchor.constraint(equalTo: prefix.trailingAnchor, constant: Metrics.prefixGap)
+            leading = prefixGap
+            showPrefix()
         }
         NSLayoutConstraint.activate([
             leading, input.trailingAnchor.constraint(equalTo: ground.trailingAnchor, constant: -inset),
+        ])
+    }
+
+    private func showPrefix() {
+        prefixLabel.text = prefix
+        let endsAsAWord = prefix?.last.map { $0.isLetter || $0.isNumber } == true
+        prefixGap.constant = endsAsAWord ? Metrics.wordPrefixGap : Metrics.prefixGap
+    }
+
+    /// A button on the last line's end; the words wrap short of it.
+    private func layOutCorner(_ corner: UIView) {
+        corner.tintColor = .secondaryLabel
+        corner.translatesAutoresizingMaskIntoConstraints = false
+        ground.addSubview(corner)
+        (input as? any FormLines)?.fit.cornerWidth = Metrics.cornerSide
+        NSLayoutConstraint.activate([
+            corner.trailingAnchor.constraint(equalTo: input.trailingAnchor),
+            corner.bottomAnchor.constraint(equalTo: ground.bottomAnchor, constant: -Spacing.md),
+            corner.widthAnchor.constraint(equalToConstant: Metrics.cornerSide),
+            corner.heightAnchor.constraint(equalToConstant: Metrics.cornerSide),
         ])
     }
 
@@ -309,7 +391,7 @@ extension FormField {
         guard let line = input as? FormLineInput else { return }
         let paste = line.makePasteButton()
         pasteButton = paste
-        paste.configuration?.contentInsets.trailing = Metrics.inset
+        paste.configuration?.contentInsets.trailing = inset
         paste.setContentHuggingPriority(.required, for: .horizontal)
         paste.setContentCompressionResistancePriority(.required, for: .horizontal)
         paste.translatesAutoresizingMaskIntoConstraints = false
@@ -318,7 +400,7 @@ extension FormField {
             paste.trailingAnchor.constraint(equalTo: ground.trailingAnchor),
             paste.topAnchor.constraint(equalTo: ground.topAnchor),
             paste.bottomAnchor.constraint(equalTo: ground.bottomAnchor),
-            line.leadingAnchor.constraint(greaterThanOrEqualTo: ground.leadingAnchor, constant: Metrics.inset),
+            line.leadingAnchor.constraint(greaterThanOrEqualTo: ground.leadingAnchor, constant: inset),
             line.trailingAnchor.constraint(lessThanOrEqualTo: paste.leadingAnchor, constant: line.centreOffset),
         ])
         // In the middle, unless Paste leaves too little room there.
@@ -378,15 +460,31 @@ extension FormField {
         return root
     }
 
-    /// The error, else the helper. Opening, closing or changing under the
+    /// A row's height is its cell's to give again: told each time it changes.
+    static func resizeRow(of view: UIView) {
+        var above = view.superview
+        while let cell = above, !(cell is UIScrollView) {
+            if cell is UITableViewCell || cell is UICollectionViewCell { return cell.invalidateIntrinsicContentSize() }
+            above = cell.superview
+        }
+    }
+
+    /// The error, else the confirmation, else the helper. Opening, closing or changing under the
     /// viewer's eyes, it fades in while what is under it makes room; at once
     /// under Reduce Motion.
     private func showMessage(animated: Bool) {
-        let words = error ?? helper
+        let words = error ?? confirmation ?? helper
         let show = { [self] in
             message.text = words
-            message.textColor = error == nil ? .secondaryLabel : .systemRed
-            footGap.constant = words == nil && configuration.limit == nil ? 0 : Metrics.footGap
+            message.textColor = error != nil ? .systemRed : confirmation != nil ? .systemGreen : .secondaryLabel
+            let isOpen = words != nil || configuration.limit != nil
+            if configuration.ground == .row {
+                footTop.constant = isOpen ? Metrics.rowFootGap : 0
+                footEnd.constant = isOpen ? Metrics.rowFootEnd : 0
+                Self.resizeRow(of: self)
+            } else {
+                footGap.constant = isOpen ? Metrics.footGap : 0
+            }
         }
         guard animated, window != nil else { return show() }
         let root = Self.layoutRoot(of: self)
@@ -400,6 +498,7 @@ extension FormField {
         frozenFoot.isActive = false
         MotionPace.animate(.element, words == nil ? .leaving : .arriving, today: .ease(0.2)) { [self] in
             message.alpha = 1
+            Self.resizeRow(of: self)
             root.layoutIfNeeded()
             reveal(animated: false)
         }
@@ -410,7 +509,19 @@ extension FormField {
     /// Brings the field back over the keyboard while it is written in.
     func reveal(animated: Bool) {
         guard isEditing else { return }
-        page?.reveal(self, animated: animated)
+        if let page { return page.reveal(self, animated: animated) }
+        // In a list UIKit brings the caret back itself, until the lines scroll
+        // on their own: it then moves them, and no longer the list.
+        guard let lines = input as? any FormLines, lines.isScrollEnabled else { return }
+        var above = superview
+        while let view = above {
+            // ⚠️ THE LIST BY ITS CLASS: a table keeps a scroll view of its own
+            // between itself and its rows, which never scrolls.
+            if let list = view as? UIScrollView, list is UITableView || list is UICollectionView {
+                return list.bringBack(self, animated: animated)
+            }
+            above = view.superview
+        }
     }
 
     private var page: FormScrollView? {
@@ -425,9 +536,13 @@ extension FormField {
     /// What must be seen of it: the whole field and its message, or the caret
     /// of a long text.
     var essentialRect: CGRect {
-        guard input is FormLinesInput, let caret = input.selectedTextRange?.end else { return bounds }
-        let line = input.convert(input.caretRect(for: caret), to: self)
-        return line.isNull || line.isInfinite ? bounds : line
+        guard input is any FormLines, let caret = input.selectedTextRange?.end else { return bounds }
+        var line = input.convert(input.caretRect(for: caret), to: self)
+        guard !line.isNull, !line.isInfinite else { return bounds }
+        // Lines that scroll bring it to their edge a moment later.
+        let shown = input.convert(input.bounds, to: self)
+        line.origin.y = max(min(line.minY, shown.maxY - line.height), shown.minY)
+        return line
     }
 }
 

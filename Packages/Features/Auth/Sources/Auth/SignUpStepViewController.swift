@@ -128,9 +128,18 @@ class SignUpStepViewController: AuthStepTableViewController {
         primaryButton.isEnabled = canContinue
     }
 
+    /// The code the step asks for, when it asks for one.
+    var codeField: FormField? { nil }
+
+    /// A wrong code is said under its field (#3185), where the next one is
+    /// typed; everything else in an alert.
     func present(error: Error) {
         Haptics.play(.error)
         let message = (error as? AuthError).map(AuthMessages.message(for:)) ?? "Something went wrong. Try again."
+        if let codeField, let error = error as? AuthError, error.isWrongCode {
+            codeField.error = message
+            return
+        }
         let alert = UIAlertController(title: "Couldn\u{2019}t Continue", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)

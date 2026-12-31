@@ -182,6 +182,42 @@ struct FormFieldTests {
         #expect(field.error == nil)
     }
 
+    /// What was checked and is right: in the helper's place, said once, under
+    /// an error's, and gone with the next letter.
+    @Test func aConfirmationTakesTheHelpersPlaceUntilTheNextLetter() {
+        let field = FormField(.init(name: "Username", helper: "Letters and numbers."))
+        var said: [String] = []
+        field.announce = { said.append($0) }
+        field.confirmation = "@nora is available"
+        #expect(field.message.text == "@nora is available")
+        #expect(field.message.textColor == .systemGreen)
+        #expect(said == ["@nora is available"])
+        field.error = "Couldn't save."
+        #expect(field.message.text == "Couldn't save.")
+        #expect(field.message.textColor == .systemRed)
+        type("a", in: field)
+        #expect(field.error == nil)
+        #expect(field.confirmation == nil)
+        #expect(field.message.text == "Letters and numbers.")
+        #expect(field.message.textColor == .secondaryLabel)
+    }
+
+    /// A prefix that changes with a choice made elsewhere keeps its place, and
+    /// one that ends as a word does stands off the words.
+    @Test func aPrefixCanChange() throws {
+        onAPage(.init(name: "Phone number", prefix: "@", placeholder: "0")) { field, window in
+            for (prefix, gap) in [("+33", 8.0), ("+1", 8), ("@", 2)] {
+                field.prefix = prefix
+                window.layoutIfNeeded()
+                let label = Self.labels(in: field.ground).first { $0.text == prefix }
+                #expect(label != nil)
+                #expect(abs(Self.frame(field.input, in: field).minX - Self.frame(label, in: field).maxX - gap) < 1)
+            }
+            field.show(placeholder: "0 00 00")
+            #expect((field.input as? UITextField)?.accessibilityValue == "0 00 00")
+        }
+    }
+
     // MARK: - The keyboard
 
     @Test func theKeyboardIsTheOneAskedFor() throws {
@@ -325,10 +361,10 @@ struct FormFieldTests {
             let lines = try #require(field.input as? FormLinesInput)
             let rest = field.ground.frame.height
             #expect(rest >= 3 * Self.lineHeight(field) + 25)
-            #expect(!lines.placeholderLabel.isHidden)
-            #expect(abs(lines.placeholderLabel.frame.minY - lines.textContainerInset.top) < 0.5)
+            #expect(!lines.fit.placeholderLabel.isHidden)
+            #expect(abs(lines.fit.placeholderLabel.frame.minY - lines.textContainerInset.top) < 0.5)
             type("One", in: field)
-            #expect(lines.placeholderLabel.isHidden)
+            #expect(lines.fit.placeholderLabel.isHidden)
             #expect(field.ground.frame.height == rest)
             type(String(repeating: "\nAnother", count: 6), in: field)
             window.layoutIfNeeded()
@@ -343,6 +379,118 @@ struct FormFieldTests {
             #expect(field.ground.frame.height <= 100.5)
             #expect(lines.isScrollEnabled)
         }
+    }
+
+    /// Past its maximum it scrolls on its own, at any text size: the rest of
+    /// the form stays where it is.
+    @Test(arguments: [UIContentSizeCategory.large, .accessibilityLarge])
+    func aMaximumStopsTheGrowth(_ size: UIContentSizeCategory) throws {
+        try onAPage(.init(kind: .lines(minimum: 2, maximum: 6), name: "Caption"), size: size) { field, window in
+            let lines = try #require(field.input as? FormLinesInput)
+            let tallest = 6 * FormField.Metrics.standardLine + 2 * FormField.Metrics.verticalInset
+            type("One", in: field)
+            #expect(!lines.isScrollEnabled)
+            type(String(repeating: "\nAnother", count: 12), in: field)
+            window.layoutIfNeeded()
+            #expect(abs(field.ground.frame.height - tallest) < 0.5, "\(field.ground.frame.height)")
+            #expect(lines.isScrollEnabled)
+            field.text = "One"
+            window.layoutIfNeeded()
+            #expect(field.ground.frame.height < tallest)
+            #expect(!lines.isScrollEnabled)
+        }
+    }
+
+    /// A button in the corner: the words and the placeholder end before it.
+    @Test func theWordsWrapShortOfTheCorner() throws {
+        let configuration = Config(kind: .lines(minimum: 4), name: "Caption", placeholder: "Write", ground: .row)
+        let lines = FormLinesInput(configuration), corner = UIButton()
+        let field = FormField(configuration, lines: lines, corner: corner)
+        field.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+        field.layoutIfNeeded()
+        #expect(corner.frame.maxX == lines.frame.maxX)
+        #expect(lines.textContainerInset.right == corner.frame.width)
+        #expect(lines.convert(lines.fit.placeholderLabel.frame, to: field).maxX <= corner.frame.minX + 0.5)
+        #expect(field.hitTest(CGPoint(x: corner.frame.midX, y: corner.frame.midY), with: nil) === corner)
+    }
+
+    // MARK: - In a list
+
+    /// The message stands on the row, close under the words, and the row
+    /// grows for it, then gives the room back.
+    @Test func aRowGrowsForItsMessage() throws {
+        let field = FormField(.init(name: "Username", prefix: "@", ground: .row))
+        field.announce = { _ in }
+        let table = OneRowTable(field)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 700))
+        window.rootViewController = table
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // The list may round a row up by a point of its own.
+        let rest = table.rowHeight
+        #expect(rest >= 48 && rest < 50, "\(rest)")
+
+        field.error = "That username is taken"
+        window.layoutIfNeeded()
+        let line = field.message.font.lineHeight
+        #expect(table.rowHeight > rest + line - 1, "\(table.rowHeight)")
+        #expect(table.rowHeight < rest + line + Spacing.md, "\(table.rowHeight)")
+        let message = field.message.convert(field.message.bounds, to: field)
+        #expect(message.minX == 0, "on the words' line")
+        #expect(message.maxY <= field.bounds.maxY - 8)
+        #expect(field.hitTest(CGPoint(x: 200, y: message.midY), with: nil) === field.input, "the whole row is the field")
+
+        field.error = nil
+        window.layoutIfNeeded()
+        #expect(abs(table.rowHeight - rest) < 0.5, "\(table.rowHeight)")
+    }
+
+    /// Past its maximum a long text scrolls on its own; the list still brings
+    /// the line being written over the keyboard.
+    @Test func aRowThatScrollsKeepsItsCaretOverTheKeyboard() async throws {
+        let field = FormField(.init(kind: .lines(minimum: 4, maximum: 10), name: "Caption", ground: .row))
+        let table = OneRowTable(field)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 460))
+        window.rootViewController = table
+        window.isHidden = false
+        defer { window.isHidden = true }
+        // The keyboard's room.
+        table.tableView.contentInset.bottom = 260
+        window.layoutIfNeeded()
+        field.focus()
+        defer { field.leave() }
+        try #require(field.isEditing)
+        type("One", in: field)
+        type(String(repeating: "\nAnother", count: 20), in: field)
+        window.layoutIfNeeded()
+        let lines = try #require(field.input as? FormLinesInput)
+        #expect(lines.isScrollEnabled)
+        var end: CGRect { field.convert(field.essentialRect, to: window) }
+        // The list moves the turn after its row has grown.
+        var writes: Bool {
+            lines.bounds.insetBy(dx: 0, dy: -1).contains(lines.caretRect(for: lines.endOfDocument))
+        }
+        for _ in 0..<400 where end.maxY > 200 || !writes { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(end.maxY <= 200, "the caret's line ends at \(end.maxY)")
+        #expect(end.minY >= 0)
+        #expect(writes, "\(lines.caretRect(for: lines.endOfDocument)) in \(lines.bounds)")
+    }
+
+    private final class OneRowTable: UITableViewController {
+        private let cell = UITableViewCell()
+
+        init(_ field: FormField) {
+            super.init(style: .insetGrouped)
+            field.pin(to: cell.contentView)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+        var rowHeight: CGFloat { cell.frame.height }
+        override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
+        override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell { cell }
     }
 
     // MARK: - Touches

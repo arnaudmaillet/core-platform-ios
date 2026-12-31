@@ -502,10 +502,10 @@ final class NewPostViewController: UIViewController {
             // ⚠️ WRITTEN TO BOTH, AT THE SAME MOMENT. The draft is not a snapshot
             // taken on the way out — this screen can be torn down without a clean
             // transition, which is exactly the path that used to lose the text.
-            cell.configure(text: postTitle) { [weak self] text in
+            cell.configure(text: postTitle, onChange: { [weak self] text in
                 self?.postTitle = text
                 self?.draft.title = text
-            }
+            }, caption: { [weak self] in self?.list.visibleCells.lazy.compactMap { $0 as? NewPostCaptionCell }.first })
         }
         let caption = UICollectionView.CellRegistration<NewPostCaptionCell, Row> { [weak self] cell, _, _ in
             guard let self else { return }
