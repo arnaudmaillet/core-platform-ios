@@ -79,9 +79,10 @@ enum MapEdgeZoomAnchor: Equatable {
 ///   infinite past the bounds, where the zoom stops (no rubber band) and
 ///   the thumb's first move back zooms again; the level's name beside the
 ///   thumb.
-/// - **The release**: a short glide (0.25 s, at most 1.5 levels from a
-///   flick); the tape fades 0.6 s later. A lift
-///   without speed leaves the zoom where it is. Reduce Motion: no glide.
+/// - **The release**: the tape leaves at the lift (#3237), its name the
+///   thumb's last, while the zoom ends in a short glide (0.25 s, at most 1.5
+///   levels from a flick). A lift without speed leaves the zoom where it is.
+///   Reduce Motion: no glide.
 /// - **Haptics**: a tick on each named stop, a firmer one at either end
 ///   (`MapEdgeZoomDetents`).
 /// - **VoiceOver**: one adjustable "Zoom" element, a level per swipe: the
@@ -111,8 +112,6 @@ final class MapEdgeZoomController: NSObject {
     /// Where the hint and the pinches before it are recorded.
     private let hintDefaults: UserDefaults
 
-    /// The ruler fades this long after the zoom has settled.
-    static let hideDelay = MapEdgeZoomMotion.hideDelay
     /// A release this long after the last move carries nothing: the thumb
     /// had stopped.
     static let staleVelocity: TimeInterval = 0.1
@@ -128,8 +127,7 @@ final class MapEdgeZoomController: NSObject {
     private(set) var shownZoom: Double = 0
     private var velocity = 0.0
     private var lastSample: (time: TimeInterval, zoom: Double)?
-    private var glide: MapEdgeZoomGlide?
-    private var hideGeneration = 0
+    private(set) var glide: MapEdgeZoomGlide?
     /// Whether this controller holds the map moving: a grab, or a glide.
     private(set) var isMoving = false
     /// Where a VoiceOver step is heading while it glides: what its value
@@ -245,7 +243,6 @@ final class MapEdgeZoomController: NSObject {
         // A glide of the other zoom still holds the map: it rests first.
         if self.anchor != anchor { releaseMoving() }
         self.anchor = anchor
-        hideGeneration += 1
         let zoom = host.edgeZoomCurrent
         let grab = MapEdgeZoomTravel(startZoom: zoom, startY: y, bounds: host.edgeZoomBounds)
         travel = grab
@@ -276,15 +273,16 @@ final class MapEdgeZoomController: NSObject {
         show(zoom, limits: travel.limits)
     }
 
-    /// The thumb lifts: the zoom settles, the ruler fades a little later.
+    /// The thumb lifts: the ruler leaves, the zoom settles.
     func release(time: TimeInterval) {
         guard let travel else { return }
         self.travel = nil
         if let grabStart { onGrabEnded?(time - grabStart) }
         grabStart = nil
+        ruler.hide()
         let still = lastSample.map { time - $0.time > Self.staleVelocity } ?? true
         let target = travel.settleZoom(from: shownZoom, velocity: still ? 0 : velocity, reducesMotion: reducesMotion())
-        settle(to: target, limits: travel.limits, showsRuler: true)
+        settle(to: target, limits: travel.limits)
     }
 
     /// Another of the map's moves takes over (a pinch, a fly): the glide
@@ -293,15 +291,15 @@ final class MapEdgeZoomController: NSObject {
         guard glide != nil else { return }
         stopGlide()
         accessibilityTarget = nil
-        restAndHide(showsRuler: true)
+        rest()
     }
 
-    /// The zoom shown and applied: the bubble's name, the camera inside the
-    /// limits, the haptics.
+    /// The zoom shown and applied: the camera inside the limits, the haptics;
+    /// the ruler's name under the thumb alone, never in a glide.
     private func show(_ zoom: Double, limits: ClosedRange<Double>) {
         shownZoom = zoom
         host?.edgeZoomApply(min(max(zoom, limits.lowerBound), limits.upperBound), about: anchor?.point)
-        ruler.update(zoom: zoom, thumbY: thumbY)
+        if travel != nil { ruler.update(zoom: zoom, thumbY: thumbY) }
         for moment in detents?.moments(to: zoom) ?? [] {
             switch moment {
             case .stop: Haptics.play(.tick)
@@ -313,10 +311,10 @@ final class MapEdgeZoomController: NSObject {
     // MARK: - Settling
 
     /// Glides to `target` (Reduce Motion: there at once), then rests.
-    private func settle(to target: Double, limits: ClosedRange<Double>, showsRuler: Bool) {
+    private func settle(to target: Double, limits: ClosedRange<Double>) {
         guard !reducesMotion(), abs(target - shownZoom) > 1e-3 else {
             show(target, limits: limits)
-            restAndHide(showsRuler: showsRuler)
+            rest()
             return
         }
         let glide = MapEdgeZoomGlide(
@@ -327,7 +325,7 @@ final class MapEdgeZoomController: NSObject {
             guard done else { return }
             self.glide = nil
             accessibilityTarget = nil
-            restAndHide(showsRuler: showsRuler)
+            rest()
         }
         self.glide = glide
         glide.run(clock: clock)
@@ -338,16 +336,9 @@ final class MapEdgeZoomController: NSObject {
         glide = nil
     }
 
-    private func restAndHide(showsRuler: Bool) {
+    private func rest() {
         releaseMoving()
         detents = nil
-        guard showsRuler else { return }
-        hideGeneration += 1
-        let generation = hideGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.hideDelay) { [weak self] in
-            guard let self, generation == hideGeneration, travel == nil, glide == nil else { return }
-            ruler.hide()
-        }
     }
 
     private func holdMoving() {
@@ -380,7 +371,7 @@ final class MapEdgeZoomController: NSObject {
         shownZoom = current
         detents = nil
         holdMoving()
-        settle(to: target, limits: limits, showsRuler: false)
+        settle(to: target, limits: limits)
         if glide == nil { accessibilityTarget = nil }
     }
 }

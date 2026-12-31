@@ -354,6 +354,43 @@ struct MapEdgeZoomControllerTests {
         }
     }
 
+    /// #3237: the ruler leaves at the lift, its name the thumb's last, while
+    /// the glide runs on through another level; the map rests at its end.
+    @Test func theRulerLeavesAtTheLiftWhileTheZoomGlidesOn() throws {
+        var now: TimeInterval = 0
+        let host = EdgeZoomHostStandIn(zoom: 10.5)
+        let controller = MapEdgeZoomController(reducesMotion: { false }, clock: { now })
+        controller.host = host
+        controller.ruler.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        controller.ruler.layoutIfNeeded()
+        try withExtendedLifetime(host) {
+            controller.begin(atY: 400, time: 0)
+            for step in 1...6 {
+                now = Double(step) / 60
+                controller.move(toY: 400 + CGFloat(step) * 11, time: now)
+            }
+            #expect(controller.ruler.isShown, "the finger down")
+            let name = controller.ruler.bubbleText
+            controller.release(time: now)
+            let glide = try #require(controller.glide)
+            #expect(!controller.ruler.isShown && host.didRest == 0)
+            #expect(MapEdgeZoomScale.levelName(at: glide.to) != name, "the flick crosses a level")
+            now += glide.duration / 2
+            glide.tick()
+            #expect(host.didRest == 0 && !controller.ruler.isShown)
+            // A grab on the way brings the ruler back, and the map never rested.
+            controller.begin(atY: 500, time: now)
+            #expect(controller.ruler.isShown && controller.glide == nil && host.didRest == 0)
+            let back = controller.ruler.bubbleText
+            controller.move(toY: 511, time: now + 0.016)
+            controller.release(time: now + 0.016)
+            now += 1
+            try #require(controller.glide).tick()
+            #expect(host.didRest == 1 && !controller.isMoving && controller.glide == nil)
+            #expect(controller.ruler.bubbleText == back && !controller.ruler.isShown)
+        }
+    }
+
     /// The camera stays inside its bounds; the ruler shows the band.
     @Test func pastTheEndTheCameraHoldsAtItsBound() {
         let (controller, host) = controller(zoom: 17)
