@@ -28,7 +28,8 @@ final class HomeTabCoordinator: TabCoordinator {
     private let createItem: CreateBarItem
     /// The trailing group, handed to the bar only when its list changes (R3).
     private let trailingItems = BarItemStore()
-    /// The leading group: the bell, then the map's location arrow (#3162).
+    /// The leading group: the bell, then the map's location button while
+    /// location is not allowed (#3162, #3241).
     private let leadingItems = BarItemStore()
 
     /// The owner's house crossed by a road (#2617, `core.home`), in place of
@@ -90,7 +91,8 @@ final class HomeTabCoordinator: TabCoordinator {
         // tab now, and two entry points to one destination is one too many.
         // ⚠️ THE BELL MOVED TO THE LEADING EDGE. The balance that stood
         // inboard of the search went (#2336), and the tab bar's "+" came to
-        // the bar (#2489): the header reads `[bell] [arrow] … (search) (+)` (#3139, #3162).
+        // the bar (#2489): the header reads `[bell] … (search) (+)` (#3139), the location
+        // button beside the bell while it has something to ask (#3241).
         // ⚠️ NO TITLE IN THE BAR. "Maps" (the tab's name then; "Home" now)
         // was written here for a while (the controller is navigation-agnostic,
         // so the coordinator was the one place to write it); it went with For
@@ -105,13 +107,16 @@ final class HomeTabCoordinator: TabCoordinator {
         (mapViewController as? any GuestLocationOffering)?.onGuestLocationOfferChange = { [weak self] _ in
             self?.applyBarItems()
         }
+        (mapViewController as? any MapLocateItemProviding)?.onLocateItemChange = { [weak self] in
+            self?.applyBarItems()
+        }
         installBarItems()
         // No `-open-wallet` here any more: the map wears no badge (#2336); the
         // Profile tab's badge presents the sheet at launch (#2455).
     }
 
-    /// The header for the viewer now: a member's `[bell] [arrow] … (search) (+)`,
-    /// a guest's `[arrow] … (search) (Sign in)` (#1146, the owner 2026-10-14: no bell
+    /// The header for the viewer now: a member's `[bell] … (search) (+)`,
+    /// a guest's `… (search) (Sign in)` (#1146, the owner 2026-10-14: no bell
     /// for a guest; #2489: the "+" and Sign in). No balance for either
     /// (#2336). Run at start and on every sign-up and sign-out, so the items
     /// come and go without a relaunch.
@@ -150,10 +155,13 @@ final class HomeTabCoordinator: TabCoordinator {
             leading: leadingGroup(isMember: isMember, map: map), to: map.navigationItem,
             animated: map.viewIfLoaded?.window != nil
         )
+        // Said on every screen, so true on every screen.
+        let locates = (map as? any MapLocateItemProviding)?.locatesOnReselect == true
+        tab.accessibilityHint = locates ? "On the map, goes to where you are" : nil
     }
 
-    /// The bell at the edge, a member's alone, then the location arrow
-    /// (#3162), each in its own bubble. "Allow location" takes the arrow's
+    /// The bell at the edge, a member's alone, then the location button
+    /// (#3162) until location is allowed (#3241), each in its own bubble. "Allow location" takes the arrow's
     /// place while the map offers it to a guest (#1907): never both.
     private func leadingGroup(isMember: Bool, map: UIViewController) -> [UIBarButtonItem] {
         let bell = isMember ? [notificationsButtonItem] : []

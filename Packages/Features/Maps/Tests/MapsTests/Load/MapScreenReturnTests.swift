@@ -27,7 +27,8 @@ struct MapScreenReturnTests {
 
     static func screen(
         _ canvas: FakeMapCanvas, justPublished: JustPublishedPosts? = nil,
-        makeReader: @escaping @MainActor () -> UIViewController = { UIViewController() }
+        makeReader: @escaping @MainActor () -> UIViewController = { UIViewController() },
+        locator: (any CurrentCountryLocating)? = nil, homeTapNotice: MapHomeTapNotice? = nil
     ) throws -> MapsViewController {
         let home = MapLoadJourney.home
         let pins = MapLoadRig.field("home", around: home, zoom: 13, rows: 6, columns: 4)
@@ -43,7 +44,7 @@ struct MapScreenReturnTests {
             videoPlayback: VideoPlaybackController(source: NoClip(), poolSize: 1, capacity: 1),
             makeSnapFeed: { _, _ in makeReader() }, pushPlainSnapFeed: { _, _, _, _, _ in },
             prewarm: { _ in }, prewarmTextOpenings: { _ in }, openProfile: { _, _ in },
-            openConversation: { _, _ in }, canvas: canvas
+            openConversation: { _, _ in }, locator: locator, homeTapNotice: homeTapNotice, canvas: canvas
         )
     }
 

@@ -15,13 +15,13 @@ extension MapsViewController {
     // MARK: - Location (guest mode §3.1)
 
     /// The card while nothing is open and location isn't allowed — the one
-    /// thing that would open a country — and the bar's arrow (#3162).
+    /// thing that would open a country — and the bar's button (#3162).
     func updateLocationControls() {
         locationControls.apply(Self.locationControlsFace(
             permission: locator?.permission, guestLocked: isGuestLocked,
             hasNoOpenCountry: countryAccess?.hasNoOpenCountry
         ))
-        if let permission = locator?.permission { locateItem.apply(permission) }
+        applyLocationPermission()
     }
 
     /// The row's face. The guest without location's way out is the bar's
@@ -34,8 +34,8 @@ extension MapsViewController {
         return .card(permission)
     }
 
-    /// The bar's arrow, the card, or the guest's "Allow location": to where
-    /// the person is (#3162). It asks in context — the only place location is
+    /// The bar's button, the card, the guest's "Allow location" or a second
+    /// tap on Home (#3241): to where the person is (#3162). It asks in context — the only place location is
     /// ever asked for — or, once denied, opens Settings, the only place it
     /// can change.
     func locateTapped() {
@@ -72,12 +72,11 @@ extension MapsViewController {
             showCountry(code)
             return
         }
+        let frame = MapAuthorFlight.frame([place], size: view.bounds.size, insets: chromeInsets)
+        guard !MapLocateFlight.isThere(canvas.visibleRect, frame) else { return }
         // The face heard till now is left behind: the rest looks again.
         (canvas as? MapboxCanvas)?.focusNav.viewerMoved()
-        canvas.setVisibleRect(
-            MapAuthorFlight.frame([place], size: view.bounds.size, insets: chromeInsets),
-            motion: MapSelectionFollower.flight
-        )
+        canvas.setVisibleRect(frame, motion: MapSelectionFollower.flight)
     }
 
     /// Whether a viewer sees the locked guest showcase: a guest whose location
