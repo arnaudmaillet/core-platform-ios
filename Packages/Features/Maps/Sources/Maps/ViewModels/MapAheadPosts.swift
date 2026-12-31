@@ -123,6 +123,8 @@ final class MapAheadPosts {
         guard let screen else { return false }
         if screen.area.answers(near) { return !screen.mayBeCut }
         guard let around, around.area.answers(near), !isCut(around, against: screen) else { return false }
+        // Nor what a quiet country shows (#3238): each reaches back its own.
+        guard !MapRecentWindow.isByCountry(view) else { return false }
         // The ring holds the window's posts. A view with fewer than the floor
         // reaches further back, and shows some the ring does not hold.
         let there = Set((screen.pins + around.pins).filter { view.contains($0) }.map(\.postID))

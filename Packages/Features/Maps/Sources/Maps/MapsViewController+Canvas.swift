@@ -56,7 +56,7 @@ extension MapsViewController: MapCanvasDelegate {
         // Markers are drawn now → warm the visible posts so a tap opens
         // instantly.
         prewarmVisiblePosts()
-        peopleMarkersShown()
+        peopleMarkersShown(markers)
         #if DEBUG
         debugOpenFirstPinIfRequested(among: markers)
         #endif

@@ -220,11 +220,7 @@ extension MapFacesScene {
             var home: MapFaceHome?
             if let level { home = levels.home?(id, level) }
             guard record.place != home?.id || !record.stands(at: home?.centre) else { continue }
-            let to = home.map { MapFaceAnchor($0.centre) } ?? MapFaceAnchor(record.coordinate)
-            var shift: CGVector?
-            if let here = lastFrame?.screenPoint(record.anchor), let there = lastFrame?.screenPoint(to) {
-                shift = CGVector(dx: there.x - here.x, dy: there.y - here.y)
-            }
+            let shift = shift(of: record, to: home)
             guard model.regroup(id, place: home?.id, home: home?.centre, moved: shift) else { continue }
             changed.append(id)
             moved[id] = shift
@@ -247,6 +243,28 @@ extension MapFacesScene {
             lastLayout?.flowers[id] = nil
             lastLayout?.tethers.remove(id)
         }
+    }
+
+    /// How far on the screen `record`'s anchor goes to stand at `home`.
+    private func shift(of record: MapFaceRecord, to home: MapFaceHome?) -> CGVector? {
+        let to = home.map { MapFaceAnchor($0.centre) } ?? MapFaceAnchor(record.coordinate)
+        guard let here = lastFrame?.screenPoint(record.anchor),
+              let there = lastFrame?.screenPoint(to) else { return nil }
+        return CGVector(dx: there.x - here.x, dy: there.y - here.y)
+    }
+
+    /// The face `id` has just come: with its place at once.
+    ///
+    /// ⚠️ NEVER LEFT TO `regroupFaces` (#3238): that one moves the faces laid
+    /// already, and throws away the pass under way. Posts come a few at each
+    /// frame, so every pass was thrown away till the last had come, and a
+    /// viewful stayed empty for over a second. No layout holds this one yet.
+    func placeNew(_ id: String) {
+        guard !levels.isFolding, let level = levels.grouping.level, let record = model.records[id],
+              let home = levels.home?(id, level) else { return }
+        model.regroup(id, place: home.id, home: home.centre, moved: shift(of: record, to: home))
+        // Laid at the next pass, whatever layout an app's camera move held.
+        if hold.isHeld { hold.release(lastTopIDs: nil) }
     }
 
     /// The rings a pass reads: none in a street view.

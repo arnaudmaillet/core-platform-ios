@@ -41,6 +41,22 @@ struct MapFacesLevelsTests {
         rig.scene.setGrouping(MapFaceGrouping(level: level))
     }
 
+    /// Posts come a few at each frame (#3238): each has its place at once,
+    /// and none throws away the layout under way, or a viewful stays empty
+    /// till the last has come.
+    @Test func aPostThatComesLeavesTheLayoutUnderWay() async throws {
+        let rig = try Self.rig()
+        Self.show(.cities, on: rig)
+        #expect(await rig.rest())
+        let known = Set(rig.scene.model.records.keys), anchors = rig.scene.levels.anchors
+        rig.addFaces(MapLoadRig.field("late", around: Self.north, zoom: Self.zoom, rows: 1, columns: 3, spacing: 12))
+        let late = rig.scene.model.records.filter { !known.contains($0.key) }.values
+        #expect(late.count == 3 && late.allSatisfy { $0.place == "city-north" && $0.stands(at: Self.north) })
+        #expect(rig.scene.levels.anchors == anchors)
+        #expect(await rig.rest())
+        #expect(rig.scene.levels.anchors == anchors && Self.shown(rig) == ["city-north", "city-south"])
+    }
+
     @Test func aCityAndACountryNeverShowTogether() async throws {
         let rig = try Self.rig()
         #expect(await rig.rest())

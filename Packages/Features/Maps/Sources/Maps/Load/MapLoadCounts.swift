@@ -60,13 +60,13 @@ struct MapHeldImages {
 extension MapboxMarkerStore {
     /// The whole preview sheets the markers' cards wear.
     var heldSheets: MapHeldImages {
-        order.reduce(into: MapHeldImages()) { $0.add(entry($1)?.view.card.wornPreview?.art) }
+        order.reduce(into: MapHeldImages()) { $0.add(entry($1)?.builtView?.card.wornPreview?.art) }
     }
 
     /// The covers and authors' faces the markers' cards wear.
     var heldCovers: MapHeldImages {
         order.reduce(into: MapHeldImages()) { held, id in
-            let card = entry(id)?.view.card
+            let card = entry(id)?.builtView?.card
             held.add(card?.wholeCover?.cgImage)
             held.add(card?.textAvatar?.cgImage)
         }

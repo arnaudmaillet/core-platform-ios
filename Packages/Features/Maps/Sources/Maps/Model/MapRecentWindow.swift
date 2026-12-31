@@ -10,6 +10,9 @@ import Foundation
 ///   inside the window asks again further back, step by step (`widenings`),
 ///   until it does or the last step is reached: never an empty map where
 ///   posts exist. A busy view never widens.
+/// - **In a country view, each country has its own floor** (#3238,
+///   `MapRecentWindow+Countries`): what one shows never depends on which
+///   others the map frames.
 /// - **Two clocks** (#2938's rule 7). The window's edge is set ONCE, at the
 ///   visit's opening (`openedAt`): a post that crosses it while the viewer
 ///   looks stays till the next opening. Nothing appears, leaves or resizes

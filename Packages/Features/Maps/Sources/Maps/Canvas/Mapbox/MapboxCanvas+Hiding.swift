@@ -54,6 +54,8 @@ extension MapboxCanvas {
 // MARK: - The marker store's host
 
 extension MapboxCanvas: MapboxMarkerStoreHost {
+    var arrivalsCentre: MapPoint { MapPoint(map.cameraState.center) }
+
     func didFirstDraw(_ markers: [any MapMarker]) {
         // `-map-icon-hud-log`: each marker the layer draws, its face's post
         // and kind — what a capture centres the map on.

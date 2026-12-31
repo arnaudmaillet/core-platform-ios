@@ -47,6 +47,9 @@ final class MapLoadRig: MapFacesSceneHost, MapboxMarkerStoreHost {
         scene.host = self
         scene.installForTests()
         store.host = self
+        // No time passes: a frame builds every card waiting, so that a test
+        // reads the same counts at each run (`MapArrivalsTests` has a clock).
+        store.clock = { 0 }
     }
 
     // MARK: - The canvas's part
@@ -57,6 +60,7 @@ final class MapLoadRig: MapFacesSceneHost, MapboxMarkerStoreHost {
     func facesPaceChanged(_ pace: MapFacesRepaintPace) {}
     func facesDidLayOut() {}
     func dress(for marker: any MapMarker) -> MapMarkerDress { .neutral }
+    var arrivalsCentre: MapPoint { MapPoint(centre) }
     func didFirstDraw(_ markers: [any MapMarker]) {}
 
     /// `pins` as faces straight into the scene, no marker view behind them:
@@ -115,6 +119,7 @@ final class MapLoadRig: MapFacesSceneHost, MapboxMarkerStoreHost {
             let now = allDrawn ? CACurrentMediaTime() + MapboxMarkerStore.watchSeconds * 2 : waiting
             for _ in 0..<8 { frame(at: now) }
             return allDrawn && !scene.isAnimating && store.heldCounts["markers.queued"] == 0
+                && store.heldCounts["markers.leaving"] == 0
         }
     }
 

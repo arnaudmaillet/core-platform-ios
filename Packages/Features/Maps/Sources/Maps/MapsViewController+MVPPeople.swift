@@ -79,12 +79,15 @@ extension MapsViewController {
     /// The MVP's people, once (`configureMapView`).
     func installMVPPeople() {
         guard let mapbox = canvas as? MapboxCanvas else { return }
-        mvp.postAuthors?.onChange = { [weak self] _ in
-            self?.applyAuthorMarks()
+        mapbox.faces.drawVoicePanel = { [weak self] in self?.voicePanelPicture($0) }
+        mvp.postAuthors?.onChange = { [weak self] posts in
+            // The faces of those posts alone (#3238).
+            let markers = self?.markers(of: Set(posts)) ?? []
+            self?.applyAuthorMarks(on: markers)
             self?.ringAuthorsChanged()
             // Who posted what is known: the three again, at rest (#2939).
             (self?.canvas as? MapboxCanvas)?.topThreeFactsChanged()
-            self?.applyTextTiles()
+            self?.applyTextTiles(on: markers)
             (self?.canvas as? MapboxCanvas)?.accessibility.setNeedsRebuild()
         }
         mapbox.faceWords = { [weak self] marker, isHeard in self?.spokenWords(for: marker, isHeard: isHeard) }
@@ -114,12 +117,22 @@ extension MapsViewController {
         #endif
     }
 
-    /// Markers were drawn: their authors are asked for, and worn.
-    func peopleMarkersShown() {
+    /// `markers` were drawn for the first time: the authors of every post are
+    /// asked for (once each), and these faces wear the ones known (#3238: a
+    /// few come at each frame, and the others wear theirs).
+    func peopleMarkersShown(_ markers: [any MapMarker]) {
         guard let authors = mvp.postAuthors else { return }
         authors.want(displayed.values.compactMap { ($0 as? MapAnnotation)?.pin.postID })
-        applyAuthorMarks()
-        applyTextTiles()
+        applyAuthorMarks(on: markers)
+        applyTextTiles(on: markers)
+    }
+
+    /// The displayed markers of `posts`, `-maps-mock-density`'s copies too.
+    private func markers(of posts: Set<PostID>) -> [any MapMarker] {
+        displayed.values.filter { marker in
+            guard let pin = (marker as? MapAnnotation)?.pin else { return false }
+            return posts.contains(MapPostAuthors.base(of: pin.postID))
+        }
     }
 
     /// Whom the viewer knows changed: the marks and VoiceOver's words
@@ -131,9 +144,12 @@ extension MapsViewController {
 
     /// Every displayed face of someone the viewer knows wears their mark
     /// (`MapFaceAuthorMark`); a stranger's, none.
-    func applyAuthorMarks() {
+    func applyAuthorMarks() { applyAuthorMarks(on: displayed.values) }
+
+    /// The same, for `markers` alone.
+    private func applyAuthorMarks(on markers: some Sequence<any MapMarker>) {
         guard let mapbox = canvas as? MapboxCanvas, let authors = mvp.postAuthors else { return }
-        for marker in displayed.values {
+        for marker in markers {
             guard let annotation = marker as? MapAnnotation else { continue }
             guard let author = authors.author(of: annotation.pin.postID),
                   mvp.people.relation(of: author.profileID) != nil else {

@@ -71,12 +71,20 @@ extension MapboxCanvas {
     }
 }
 
+extension MapboxMarkerStore.Entry {
+    /// Whether its face may still come: its card is to be built, or its
+    /// picture is waited for.
+    func isOnItsWay(at now: CFTimeInterval) -> Bool {
+        !inSource && (builtView == nil || watchUntil > now)
+    }
+}
+
 extension MapboxMarkerStore {
     /// Whether a marker standing in `ground` still waits for its picture.
     func awaitsPicture(in ground: MapRect) -> Bool {
         let now = CACurrentMediaTime()
         return entries.values.contains { entry in
-            !entry.inSource && entry.watchUntil > now && ground.contains(MapPoint(entry.marker.coordinate))
+            entry.isOnItsWay(at: now) && ground.contains(MapPoint(entry.marker.coordinate))
         }
     }
 
@@ -86,15 +94,15 @@ extension MapboxMarkerStore {
     func glideCandidates() -> [PlacementAhead.Face] {
         let now = CACurrentMediaTime()
         return order.compactMap { id in
-            guard let entry = entry(id), entry.inSource || entry.watchUntil > now else { return nil }
+            guard let entry = entry(id), entry.inSource || entry.isOnItsWay(at: now) else { return nil }
             let pin = (entry.marker as? MapAnnotation)?.pin
             return PlacementAhead.Face(
                 candidate: PlacementCandidate(
                     id: id, anchor: MapPoint(entry.marker.coordinate),
-                    priority: PlacementPriority(rank: .rest, score: Self.sortKey(of: entry)),
+                    priority: PlacementPriority(rank: .rest, score: sortKey(of: entry)),
                     shape: MapFaceShape.of(isText: pin?.isText).outline
                 ),
-                opens: pin != nil && !entry.view.card.dress.isLocked
+                opens: pin != nil && !isLocked(entry)
             )
         }
     }

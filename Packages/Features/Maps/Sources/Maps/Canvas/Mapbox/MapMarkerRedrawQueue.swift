@@ -36,9 +36,10 @@ struct MapMarkerRedrawQueue: Equatable {
         pending.removeAll { ids.contains($0) }
     }
 
-    /// This frame's markers, oldest first, taken off the queue.
-    mutating func nextBatch() -> [String] {
-        let batch = Array(pending.prefix(budget))
+    /// This frame's markers, oldest first, taken off the queue: `most` of
+    /// them when the frame has other work (nil: the budget).
+    mutating func nextBatch(most: Int? = nil) -> [String] {
+        let batch = Array(pending.prefix(min(budget, most ?? budget)))
         pending.removeFirst(batch.count)
         waiting.subtract(batch)
         return batch

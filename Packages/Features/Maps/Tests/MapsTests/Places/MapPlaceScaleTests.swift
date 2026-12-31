@@ -79,6 +79,20 @@ struct MapPlaceScaleTests {
         #expect(Self.scale(0.05).shown(ten).isEmpty)
     }
 
+    /// Where countries are named, a country's one ring needs a few posts, not
+    /// all it holds (#3238); closer, or with one person's posts, all stay.
+    @Test func aCountryKeepsItsFirstPosts() {
+        let many = (0..<30).map { Self.pin("p\($0)", .neighbourhood, likes: Int64($0)) }
+        let sea = (0..<12).map { Self.pin("s\($0)", .precise) }
+        let country: (MapPin) -> String? = { $0.postID.rawValue.hasPrefix("p") ? "country:fr" : nil }
+        let wide = Self.scale(60).shown(many + sea, country: country).map(\.postID.rawValue)
+        let first = (22..<30).map { "p\($0)" }
+        #expect(wide == first + sea.map(\.postID.rawValue), "the most liked, and those of no country")
+        #expect(MapPlaceScale.perCountry == 8)
+        #expect(Self.scale(60).shown(many).count == 30)
+        #expect(Self.scale(14).shown(many, country: country).count == 30, "a city view")
+    }
+
     /// Fingers resting on a pinch at a threshold never blink the names.
     @Test func aThresholdIsLeftBelowWhereItIsTaken() {
         var scale = MapPlaceScale()

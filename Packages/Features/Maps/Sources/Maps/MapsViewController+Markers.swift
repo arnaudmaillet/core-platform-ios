@@ -98,12 +98,19 @@ extension MapsViewController {
         groupFaces()
         let ahead = aheadPins
         let known = (pins.values + ahead).sorted { $0.postID.rawValue < $1.postID.rawValue }
-        let ordered = mvp.places.scale.shown(correctedPins(known), author: authorID(of:))
+        // One person's posts are few, and looked for: all of them.
+        let country = viewModel.activeFilter == nil
+            ? { [self] in mvp.places.book.home(of: $0, naming: .countries)?.id } : nil
+        let ordered = mvp.places.scale.shown(correctedPins(known), author: authorID(of:), country: country)
         // The ceiling reads the bands from the same spans (#1907) — the map's
         // own posts', never those past its answer (#3213).
         let own = ahead.isEmpty ? ordered : ordered.filter { pins[$0.postID] != nil }
         depthClamp.spans = MapDepthClamp.spansByKind(of: own)
+        #if DEBUG || LOAD_SUITE
+        MapLoadBlock.measure { reconcile(ordered) }
+        #else
         reconcile(ordered)
+        #endif
     }
 
     /// Reconciles `ordered` against the markers on the map. See

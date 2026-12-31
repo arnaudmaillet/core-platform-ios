@@ -28,6 +28,9 @@ public struct TileResult: Sendable, Equatable {
     /// The period the pins were asked for (#2980, `MapRecentWindow`): the
     /// window, or the widening a quiet view reached. Nil: none asked.
     public var period: TimeInterval?
+    /// Each country reached as far back as it needed (`MapRecentWindow
+    /// .byCountry`): `period` is then the furthest of them.
+    public var isByCountry = false
 
     public init(pins: [MapPin], tileCount: Int) {
         self.pins = pins
@@ -85,6 +88,8 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     /// Every like count read so far, per post (#2758): the pins of a query
     /// wear them at once, before the counters answer.
     private var knownLikes: [String: Int64] = [:]
+    /// Each post's country, looked up once: the borders are 177 outlines.
+    private var countries: [PostID: String] = [:]
 
     public init(
         geoClient: any GeoDiscovery_V1_GeoDiscoveryServiceClientInterface,
@@ -102,7 +107,20 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
         _ viewport: MapViewport, filter: MapFilter?, window: MapRecentWindow?
     ) async throws -> TileResult {
         guard let window else { return try await query(viewport, filter: filter, since: nil) }
-        return try await window.answer { since in try await self.query(viewport, filter: filter, since: since) }
+        guard window.widens, MapRecentWindow.isByCountry(viewport) else {
+            return try await window.answer { since in try await self.query(viewport, filter: filter, since: since) }
+        }
+        let answers = try await window.recentAndOlder { since in
+            try await self.query(viewport, filter: filter, since: since)
+        }
+        return MapRecentWindow.byCountry(recent: answers.recent, older: answers.older) { country(of: $0) }
+    }
+
+    private func country(of pin: MapPin) -> String {
+        if let known = countries[pin.postID] { return known }
+        let country = MapRecentWindow.country(of: pin)
+        countries[pin.postID] = country
+        return country
     }
 
     /// One tile query: `viewport`'s pins under `filter`, published since

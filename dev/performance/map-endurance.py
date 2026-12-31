@@ -20,6 +20,7 @@ MEASURES = [
     ("movingFPS", "Frames a second while the map moves", "fps", True, 0),
     ("movingWorst", "Slowest 1 % of those frames", "ms", False, 1),
     ("movingHitch", "Time lost to late frames", "ms/s", False, 1),
+    ("postsBlock", "Longest turn given to posts coming or going", "ms", False, 1),
     ("mainThread", "Main thread, whole minute", "ms/s", False, 0),
     ("gpuMean", "GPU time a frame, map moving", "ms", False, 2),
     ("facesMean", "Faces' own code a frame", "ms", False, 2),
