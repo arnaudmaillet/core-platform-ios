@@ -48,8 +48,9 @@ extension PostGridPageView {
             hasHero: hero(for: id, in: host) != nil,
             cover: appearance?.cover,
             // The page that drew the thing knows what shape it drew: a brick,
-            // or a row's (or a paired card's) media.
-            style: appearance?.style == .listMedia ? .listMedia : .tile,
+            // or a row's (or a paired card's) media. A wall's tile shows no
+            // count, as a row's media (#3244).
+            style: wallScroll != nil || appearance?.style == .listMedia ? .listMedia : .tile,
             frame: { [weak self] space in self?.hero(for: id, in: space)?.frame },
             isOnScreen: { [weak self] in self?.isPostVisible(id) ?? false },
             setConcealed: { [weak self] concealed in self?.setHeroHidden(concealed, for: id) },
@@ -60,7 +61,8 @@ extension PostGridPageView {
             // A Rows row's square leaves and lands on its own outline — the
             // rounded tile's corner, on its circular curve (#2170). Nil
             // keeps the style's.
-            cornerRadius: rowSquareCornerRadius(for: id),
+            // A wall's tile is square (#3244).
+            cornerRadius: rowSquareCornerRadius(for: id) ?? (wallScroll == nil ? nil : tileCornerRadius),
             cornerCurve: rowSquareCornerRadius(for: id) == nil ? nil : AvatarShape.roundedTile.cornerCurve,
             // ⚠️ A CLOSE ONTO THE SAME POST CONTINUES ITS PLAYHEAD: the tile
             // takes the surface the card flew and the card waits for it.

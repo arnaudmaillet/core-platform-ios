@@ -57,6 +57,10 @@ final class MapMVPState {
     /// What the face menu grows out of (#2995): a clear strip along the
     /// pressed face's edge (`MapFaceMenuAnchor`).
     var faceMenuAnchor: MapFaceMenuAnchor?
+    #if DEBUG
+    /// The way to the wall of media (#3244), while `-media-wall` is on.
+    var mediaWall: MapMediaWallButton?
+    #endif
     /// The cities and countries named on the map (#3103).
     var places = MapPlacesState()
     /// The row's stories (#2934): each person's map posts as the row knows

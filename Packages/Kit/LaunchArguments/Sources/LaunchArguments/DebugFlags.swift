@@ -81,6 +81,10 @@ public enum DebugFlags {
              detail: "The place's name in the map's top bar wears the danmaku's outlined letters over a clear map, "
                 + "instead of UIKit's own title on its soft edge (#3240). Taken at the map's next rest",
              appliesAtLaunch: false),
+        Flag(argument: "-media-wall", title: "Map: the wall of media",
+             detail: "A small button on the map opens a wall of media: three columns, up and down freely, to the "
+                + "side by one or two columns. The way in from the globe comes later (#3244)",
+             appliesAtLaunch: false),
         Flag(argument: "-trigger-button", title: "Debug button: toasts and notifications",
              detail: "A small button over every screen, to drag where it is out of the way. Its menu fires the app's "
                 + "toasts and local notifications on the screen under test, now or after a delay (#3223)",

@@ -800,7 +800,8 @@ final public class PostGridPageView: UIView {
     /// channel the eye is most sensitive to, on the last frame of the close.
     public var tileCornerRadius: CGFloat {
         if style == .discover { return ChaoticSliceLayout.harmonisedCornerRadius }
-        return sliceLayout?.tileCornerRadius ?? PostGridTileCell.mosaicCornerRadius
+        return (collectionView.collectionViewLayout as? any PostGridTileRounding)?.tileCornerRadius
+            ?? PostGridTileCell.mosaicCornerRadius
     }
 
     /// Re-places every post against slot shapes that have just changed — a
@@ -847,9 +848,8 @@ final public class PostGridPageView: UIView {
     }
     public let style: Style
 
-    /// Whether this page draws its posts as ROWS (#2243): the vertical lists,
-    /// the list and Discover. A grid's tiles and History's rows are not
-    /// `PostGridListRowCell`s.
+    /// Whether this page draws its posts as ROWS (#2243): the list and Discover
+    /// (a grid's tiles and History's rows are not `PostGridListRowCell`s).
     var drawsRows: Bool { style == .list || style == .discover }
 
     /// Internal (not private) only for the +QA hooks.
@@ -895,15 +895,10 @@ final public class PostGridPageView: UIView {
         lookahead.setOnScreen(window != nil)
     }
 
-    /// The scroll view the host names to the bars (`setContentScrollView`) —
-    /// their scroll-edge treatment, and the tab bar's minimize on a screen
-    /// that arms one.
-    ///
-    /// ⚠️ NAMED FOR ITS JOB, not opened up. Reading an offset through this is
-    /// what `verticalOffset` is for; this exists because
-    /// `UIViewController.setContentScrollView(_:for:)` needs the object itself
-    /// and UIKit's own heuristic search does NOT find a scroll view nested in a
-    /// horizontal pager — measured on the For You tab (removed in #2453).
+    /// Moves the wall of media (#3244), which goes sideways as well.
+    var wallScroll: MediaWallScroll?
+    /// The scroll view the host names to the bars (`setContentScrollView`).
+    /// UIKit's own search does not find one nested in a horizontal pager.
     var minimizeScrollView: UIScrollView { collectionView }
     /// The centred "nothing here" block, shared with every other surface that
     /// has to say it. Hidden unless the page is genuinely empty or failed.
@@ -931,7 +926,7 @@ final public class PostGridPageView: UIView {
     /// clears: the flight is still in the air then.
     private var heroFlyingPostID: PostID?
     /// The inset to hand back when a flight ends; non-nil means frozen.
-    private var frozenContentInset: UIEdgeInsets?
+    private(set) var frozenContentInset: UIEdgeInsets?
     /// The post to bring clear of the chrome once this page is out of sight.
     /// Held as an ID rather than an index path because the corpus can change
     /// while the post is open — a page can land, or a lens can re-derive the
@@ -964,11 +959,11 @@ final public class PostGridPageView: UIView {
     /// - Parameters:
     ///   - bookmarks: the app's one saved pile (#2376), for the save control;
     ///     nil offers none.
-    ///   - withheldPosts: the app's one record of the posts this viewer may
-    ///     no longer see (#2048).
+    ///   - withheldPosts: the posts this viewer may no longer see (#2048).
+    ///   - gridLayout: a grid's own layout, instead of the mosaic (#3244).
     public init(
         imagePipeline: ImagePipeline, style: Style, videoPlayback: VideoPlaybackController? = nil,
-        bookmarks: PostBookmarkStore?, withheldPosts: UnavailablePosts
+        bookmarks: PostBookmarkStore?, withheldPosts: UnavailablePosts, gridLayout: UICollectionViewLayout? = nil
     ) {
         self.imagePipeline = imagePipeline
         self.bookmarks = bookmarks
@@ -988,7 +983,7 @@ final public class PostGridPageView: UIView {
         let headerHost = WeakPageBox()
         let layout: UICollectionViewLayout = switch style {
         case .grid:
-            ChaoticSliceLayout()
+            gridLayout ?? ChaoticSliceLayout()
         case .list:
             PostGridListLayout.layout(
                 hasHeader: { [headerHost] index in
@@ -1027,7 +1022,7 @@ final public class PostGridPageView: UIView {
                 }
             )
         }
-        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView = EdgeYieldingCollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(frame: .zero)
         headerHost.page = self
 
@@ -3655,8 +3650,8 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
                 withReuseIdentifier: PostGridTileCell.reuseID, for: indexPath
             ) as! PostGridTileCell
             cell.cornerRadius = tileCornerRadius
-            // A large tile wears its author and caption start when the page
-            // asks (`showsTileInfo`); the cell picks how much by its size.
+            cell.isBare = wallScroll != nil
+            // `showsTileInfo`: a large tile's author and caption start, by its size.
             cell.configure(with: post, imagePipeline: imagePipeline, showsInfo: showsTileInfo)
             #if DEBUG
             // `-gallery-tile-info-log`: which tile wears what — the flat
@@ -3756,9 +3751,11 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
 
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         captionSelection.end()
+        wallScroll?.willBeginDragging()
     }
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        wallScroll?.didScroll()
         #if DEBUG
         scrollStopTrace.didScroll(scrollView)
         #endif
@@ -3844,6 +3841,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         #if DEBUG
         scrollStopTrace.willEndDragging(velocity: velocity, target: targetContentOffset.pointee.y)
         #endif
+        wallScroll?.willEndDragging(velocity: velocity, target: targetContentOffset)
         guard !snapDetents.isEmpty else { return }
         let inset = scrollView.adjustedContentInset.top
         let target = targetContentOffset.pointee.y + inset
@@ -3859,6 +3857,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         #if DEBUG
         scrollStopTrace.didEndDragging(decelerate: decelerate, scrollView: scrollView)
         #endif
+        wallScroll?.didEndDragging(willDecelerate: decelerate)
         if !decelerate {
             updateAutoplay()
             lookahead.scrollViewDidEndScrolling()
@@ -3873,6 +3872,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
         #if DEBUG
         scrollStopTrace.didEndDecelerating()
         #endif
+        wallScroll?.didEndDecelerating()
         updateAutoplay()
         lookahead.scrollViewDidEndScrolling()
     }

@@ -802,6 +802,9 @@ final class MapsViewController: UIViewController {
         installFaceMenu()
         installSpaceInks()
         installUsage()
+        #if DEBUG
+        mvp.mediaWall?.attach(to: self)
+        #endif
     }
 
     // MARK: - The picture the viewer is leaving

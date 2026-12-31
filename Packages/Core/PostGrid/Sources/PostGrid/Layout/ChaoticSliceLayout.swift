@@ -150,7 +150,7 @@ public extension ChaoticSliceEngine {
 /// playback coordinator, all of which address items as `(item:, section: 0)`.
 /// A custom layout keeps the single-section addressing those depend on and
 /// leaves the hero and autoplay machinery untouched.
-public final class ChaoticSliceLayout: UICollectionViewLayout {
+public final class ChaoticSliceLayout: UICollectionViewLayout, PostGridTileRounding {
     /// Items per full slice — see `ChaoticSliceEngine.defaultCellsPerSlice`.
     public var cellsPerSlice: Int = ChaoticSliceEngine.defaultCellsPerSlice {
         didSet { if cellsPerSlice != oldValue { invalidateLayout() } }
