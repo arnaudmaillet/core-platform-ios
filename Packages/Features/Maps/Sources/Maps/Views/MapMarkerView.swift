@@ -157,6 +157,7 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
     func configure(
         with pin: MapPin, dress: MapMarkerDress = .neutral, imagePipeline: ImagePipeline,
         iconCatalog: (any AnimatedIconProviding)? = nil, previewCatalog: AnimatedIconCatalog? = nil,
+        still: CGImage? = nil,
         showsVoice: Bool = VoicePostDisplay.areDrawn, showsEmbed: Bool = PostEmbeds.areDrawn
     ) {
         self.imagePipeline = imagePipeline
@@ -188,6 +189,12 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
 
         iconTask?.cancel()
         returningPost = nil
+        // Seen on the map before: its picture at once, and the whole ones once its
+        // face is drawn (`MapMarkerStills`).
+        if let still, isMedia {
+            card.coverSlot.load(nil, pipeline: imagePipeline, item: pin.postID)
+            return keepStill(still)
+        }
         // ⚠️ THE COVER FIRST, before the preview sheet: a sheet's frame zero is
         // handed to the cover as a parked frame, which outranks the wire's
         // thumbnail still loading — and only within the item begun here.

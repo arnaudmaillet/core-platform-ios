@@ -767,7 +767,7 @@ extension MapsViewController {
         hud.onPolicyChange = { [weak self] in
             guard let self else { return }
             // Each marker's bitmap is drawn again (#2614).
-            for marker in self.canvas.markers { self.canvas.refreshMarker(marker) }
+            (self.canvas as? MapboxCanvas)?.store.redraw()
         }
         view.addSubview(hud)
         NSLayoutConstraint.activate([

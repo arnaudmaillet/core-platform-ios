@@ -114,6 +114,60 @@ final class MapWholePicturesTests {
         #expect(view.card.wholeCover != nil)
     }
 
+    // MARK: - Not made twice (#3238)
+
+    /// The map goes away and comes back: every post it finds again wears its
+    /// still at once, and not one still is made a second time.
+    @Test func aPostThatComesBackHasItsPictureAndMakesNone() async throws {
+        let rig = try rig(crowd(400))
+        #expect(await rests(rig))
+        let made = await rig.store.stillMaker.made
+        #expect(made > 0 && rig.store.stills.count > 0)
+        let known = Set(rig.ids.compactMap { rig.store.entry($0)?.view as? MapMarkerView }
+            .filter(\.wearsStill).compactMap { $0.representedPin?.postID })
+
+        rig.look(at: CLLocationCoordinate2D(latitude: -41, longitude: 174), zoom: 13)
+        for _ in 0..<4 { rig.frame() }
+        #expect(rig.ids.isEmpty, "the premise: they all left")
+        rig.look(at: Self.home, zoom: 13)
+        for post in known {
+            let id = try #require(rig.id(post))
+            let view = try #require(rig.store.entry(id)?.view as? MapMarkerView)
+            #expect(view.isDressed && view.wearsStill, "\(post) waits for a picture it had")
+        }
+        #expect(await rig.rest())
+        #expect(await settle { rig.store.stillTasks.isEmpty })
+        // Those that had never been reduced may be now.
+        let again = await rig.store.stillMaker.made - made
+        #expect(again <= 2 * (rig.ids.count - known.count), "\(again) stills for \(rig.ids.count - known.count) new ones")
+    }
+
+    /// A post that leaves takes its still's work with it.
+    @Test func aPostThatLeavesWaitsForNoStill() async throws {
+        let rig = try rig(crowd(400))
+        #expect(await settle { rig.frame(); return !rig.store.stillTasks.isEmpty }, "no still was ever asked for")
+        let asked = Array(rig.store.stillTasks.values)
+        rig.look(at: CLLocationCoordinate2D(latitude: -41, longitude: 174), zoom: 13)
+        #expect(rig.store.stillTasks.isEmpty)
+        #expect(!asked.contains { !$0.isCancelled })
+    }
+
+    @Test func theStillsKeptAreBoundedAndOfThePictureThePostHasNow() throws {
+        let still = try #require(picture(CGSize(width: 4, height: 4)).cgImage)
+        var stills = MapMarkerStills()
+        let posts = crowd(MapMarkerStills.most + 20)
+        for post in posts { stills.keep(still, of: post) }
+        #expect(stills.count == MapMarkerStills.most)
+        #expect(stills.still(of: posts[0]) == nil, "the oldest goes first")
+        let last = try #require(posts.last)
+        #expect(stills.still(of: last) === still)
+        let other = MapPin(
+            postID: last.postID, latitude: 0, longitude: 0, thumbnailURL: last.thumbnailURL, kind: .video,
+            previewSheetID: "another"
+        )
+        #expect(stills.still(of: other) == nil, "a picture it no longer has")
+    }
+
     /// The still is the picture its face shows: the same shape, an atlas
     /// cell's short side.
     @Test func aStillIsThePictureReduced() throws {

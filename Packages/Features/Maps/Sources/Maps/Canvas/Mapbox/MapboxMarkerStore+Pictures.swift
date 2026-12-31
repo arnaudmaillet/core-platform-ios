@@ -35,16 +35,25 @@ extension MapboxMarkerStore {
     /// and lets go of the rest — unless by then its face is drawn, it is a
     /// spare again, or it shows another picture.
     private func reduce(_ id: String) {
-        guard let cover = media(id)?.wholeCover else { return }
+        guard let marker = media(id), let pin = marker.representedPin, let cover = marker.wholeCover else { return }
+        // Reduced before: the same picture (#3238).
+        let isLast = !pin.hasPreviewSheet || marker.card.wornPreview != nil
+        if isLast, let still = stills.still(of: pin) { return keep(still, on: marker, id) }
         let whole = SendableImage(image: cover)
-        Task { [weak self] in
-            let still = await Task.detached(priority: .userInitiated) {
-                MapMarkerStill.made(of: whole.image).map(SendableImage.init)
-            }.value
-            guard let self, let still, let view = media(id), view.wholeCover === whole.image,
-                  !pictures.drawn.contains(id), !pictures.spares.contains(id) else { return }
-            view.keepStill(still.image)
-            layer.keepStill(still.image, of: id)
+        stillTasks[id]?.cancel()
+        stillTasks[id] = Task(priority: .utility) { [weak self, stillMaker] in
+            let still = await stillMaker.still(of: whole)
+            guard let self, !Task.isCancelled else { return }
+            stillTasks[id] = nil
+            guard let still, let view = media(id), view.wholeCover === whole.image else { return }
+            if isLast { stills.keep(still.image, of: pin) }
+            guard !pictures.drawn.contains(id), !pictures.spares.contains(id) else { return }
+            keep(still.image, on: view, id)
         }
+    }
+
+    private func keep(_ still: CGImage, on marker: MapMarkerView, _ id: String) {
+        marker.keepStill(still)
+        layer.keepStill(still, of: id)
     }
 }

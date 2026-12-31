@@ -346,7 +346,7 @@ final class MapIconDebugHUD: UIView {
     private var advancingSurfaces: Int {
         guard let canvas, let pool else { return 0 }
         return canvas.markers.compactMap { annotation -> VideoRenderView? in
-            (drawnView(for: annotation) as? MapMarkerView)?.card.videoRenderView
+            (drawnView(for: annotation) as? MapMarkerView)?.card.builtVideoView
         }.count { pool.isAdvancing(in: $0) }
     }
 

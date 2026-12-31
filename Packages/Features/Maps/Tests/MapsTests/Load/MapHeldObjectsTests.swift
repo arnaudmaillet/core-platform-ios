@@ -54,7 +54,12 @@ struct MapHeldObjectsTests {
         rig.scene.setHeard(nil)
         rig.look(at: cities[0], zoom: 13)
         #expect(await rig.rest(), "back on the first city, the map never came to rest")
-        #expect(Self.changes(start, rig.heldCounts) == [])
+        // A face that comes back is drawn from its small still (`MapMarkerStills`):
+        // of whole pictures the layer holds fewer than at first, never more.
+        let whole: Set = ["faces.images", "faces.imageKB"]
+        let end = rig.heldCounts
+        #expect(Self.changes(start.filter { !whole.contains($0.key) }, end.filter { !whole.contains($0.key) }) == [])
+        for key in whole { #expect((end[key] ?? 0) <= (start[key] ?? 0), "\(key)") }
     }
 
     /// A post that had lost its place (panned out of the layout's region, or
