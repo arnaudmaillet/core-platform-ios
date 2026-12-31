@@ -131,7 +131,7 @@ struct MapLocateBarItemTests {
         #expect(item.accessibilityLabel == "Use your location" && item.accessibilityHint == "Opens Settings")
         #expect(item.image == outline)
         arrow.apply(.allowed)
-        #expect(item.accessibilityLabel == "Go to where you are" && item.accessibilityHint == nil)
+        #expect(item.accessibilityHint == nil)
         #expect(item.image == outline, "the outline, allowed or not (the owner, 2026-12-27)")
         #expect(arrow.item === item)
     }

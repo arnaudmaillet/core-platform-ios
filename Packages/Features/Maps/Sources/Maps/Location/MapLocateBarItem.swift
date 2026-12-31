@@ -3,8 +3,8 @@ import DesignSystem
 import UIKit
 
 /// The map's location button in the top bar (#3162): `[bell] [locate] …`, a
-/// guest's alone at the leading edge. It takes the map to where the person is
-/// (`MapLocateFlight`).
+/// guest's alone at the leading edge, only while location is not allowed
+/// (#3241). It takes the map to where the person is (`MapLocateFlight`).
 ///
 /// One native item in a bubble of its own, the same instance for as long as
 /// the map lives (#1679, #2331). Its glyph is always the outline, allowed or
@@ -51,7 +51,7 @@ final class MapLocateBarItem {
     }
 
     private func applyWords() {
-        item.accessibilityLabel = permission == .allowed ? "Go to where you are" : "Use your location"
+        item.accessibilityLabel = "Use your location"
         item.accessibilityHint = permission == .denied ? "Opens Settings" : nil
     }
 

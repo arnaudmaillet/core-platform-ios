@@ -151,6 +151,7 @@ final class MapsViewController: UIViewController {
     /// "Your posts show at neighbourhood level", once per account (#2930).
     /// Nil: never said (tests, previews).
     let precisionNotice: MapPrecisionNotice?
+    let homeTapNotice: MapHomeTapNotice?
     /// The map is leaving (its tab, a push): the heard face stops at once.
     var isHeardSuspended = false
     /// Runaway guard: cap the sweep of visible posts warmed at once.
@@ -276,13 +277,16 @@ final class MapsViewController: UIViewController {
     /// The row above the filter bars: the "See posts around you" card while
     /// nothing is open (guest mode §3.1).
     let locationControls = MapLocationControlsView()
-    /// The location arrow the shell puts in the top bar (#3162).
+    /// The location button the shell puts in the top bar while location is
+    /// not allowed (#3162, #3241).
     lazy var locateItem = MapLocateBarItem(
         traits: { [weak self] in self?.navigationController?.navigationBar.traitCollection ?? .current },
         onTap: { [weak self] in self?.locateTapped() }
     )
     /// What a tap on it does: where the map goes, and what it waits for.
     lazy var locateFlight = makeLocateFlight()
+    /// Told when the button comes or goes (#3241).
+    var onLocateItemChange: (() -> Void)?
 
     // MARK: Guest location lock (#564)
 
@@ -378,10 +382,12 @@ final class MapsViewController: UIViewController {
         locator: (any CurrentCountryLocating)? = nil,
         soundChoice: SoundChoice? = nil,
         precisionNotice: MapPrecisionNotice? = nil,
+        homeTapNotice: MapHomeTapNotice? = nil,
         canvas: (any MapCanvas)? = nil
     ) {
         self.soundChoice = soundChoice
         self.precisionNotice = precisionNotice
+        self.homeTapNotice = homeTapNotice
         self.isMember = isMember
         self.locator = locator
         self.countryAccess = countryAccess
@@ -549,6 +555,8 @@ final class MapsViewController: UIViewController {
         // Where the viewer's posts show, said once (#2930).
         if isMember(), precisionNotice?.takeIfDue() == true {
             Feedback.info(MapPrecisionNotice.message, from: self, id: "map.precision")
+        } else {
+            sayHomeTapIfDue()
         }
         #if DEBUG
         debugOfferCountryIfRequested()
@@ -942,14 +950,6 @@ extension MapsViewController: GuestLocationOffering {
     var offersGuestLocation: Bool { isGuestLocked }
 
     func allowGuestLocation() { locateTapped() }
-}
-
-extension MapsViewController: MapLocateItemProviding {
-    var locateBarItem: UIBarButtonItem? {
-        guard let permission = locator?.permission else { return nil }
-        locateItem.apply(permission)
-        return locateItem.item
-    }
 }
 
 extension MapsViewController: MapViewerRefreshing {

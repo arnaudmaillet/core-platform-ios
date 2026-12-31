@@ -451,7 +451,8 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             // Members there still see no location controls without it.
             locator: locator,
             soundChoice: soundChoice,
-            precisionNotice: precisionNotice
+            precisionNotice: precisionNotice,
+            homeTapNotice: MapHomeTapNotice()
         )
         // The dock's and the rows' people open on their last list (#1776).
         map.peopleCache = peopleCache
