@@ -41,7 +41,7 @@ extension MapsViewController: MapCanvasDelegate {
         reconcileMarkersForSettle()
         flushPendingDiffs()
         scheduleQuery()
-        seamMapRested()
+        placeTitleRested()
     }
 
     func canvasDidMove(_ canvas: any MapCanvas) {

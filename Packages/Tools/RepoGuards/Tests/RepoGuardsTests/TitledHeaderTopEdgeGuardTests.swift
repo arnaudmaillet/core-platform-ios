@@ -123,6 +123,8 @@ struct TitledHeaderTopEdgeGuardTests {
     /// File name → why its soft top edge leaves the content in the fade
     /// (`prefersSoftTopEdge(keepsContentBelowFade: false)`, #2240).
     static let fadeClearanceOptOuts: [String: String] = [
+        "SoftBarEdgeView.swift":
+            "an empty scroll view that only draws the edge over the map (#3240): it has no content to rest anywhere",
         "PostDetailSheetEdges.swift":
             "the comments sheet's stream owns its top inset (its shapes, #2195, and the short stream's anchor re-assert it): a clearance under it would fight them every pass",
         "NotificationsViewController.swift":

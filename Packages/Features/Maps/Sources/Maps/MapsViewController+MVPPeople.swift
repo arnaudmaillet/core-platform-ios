@@ -41,12 +41,12 @@ final class MapMVPState {
     var isMinor: @MainActor () -> Bool = { false }
     /// Names the places at the seams (#2926, #2927).
     var areaNamer: (any MapAreaNaming)?
-    /// The map's seams (#2927): where it last rested, its title, its clock.
-    var mapArea: MapArea?
-    var mapClock = MapSeamClock()
-    var mapSeamTitle: MapSeamTitleView?
-    var mapSeamDue: DispatchWorkItem?
-    var seamAsk = 0
+    /// The place's name in the bar (#3240), the rest that last asked for one
+    /// and the last answered, and the edge the title stands on.
+    var placeTitle = MapPlaceTitle()
+    var placeAsk = 0
+    var placeAnswered = 0
+    var barEdge: SoftBarEdgeView?
     /// The face menu (#2928): the viewer's corrections, the report and the
     /// block, the people blocked this session, the press's delegate.
     var corrections: MapFaceCorrections?

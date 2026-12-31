@@ -94,6 +94,14 @@ public final class OutlinedLabel: UILabel {
         return CGSize(width: size.width + margin * 2, height: size.height + margin * 2)
     }
 
+    /// What a bar asks of its title view (#3240): the ink's margin too, or the
+    /// last letters give way to "…".
+    override public func sizeThatFits(_ size: CGSize) -> CGSize {
+        let margin = OutlinedText.inkMargin * 2
+        let text = super.sizeThatFits(CGSize(width: max(size.width - margin, 0), height: max(size.height - margin, 0)))
+        return CGSize(width: text.width + margin, height: text.height + margin)
+    }
+
     override public func drawText(in rect: CGRect) {
         let textRect = rect.insetBy(dx: OutlinedText.inkMargin, dy: OutlinedText.inkMargin)
         guard let context = UIGraphicsGetCurrentContext() else { return super.drawText(in: textRect) }
