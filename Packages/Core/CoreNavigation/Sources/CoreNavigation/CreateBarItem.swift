@@ -177,8 +177,9 @@ public final class CreateBarItem {
 
     static let createLabel = "Create"
     static let signInLabel = "Sign in"
-    /// The "+" the tab wore, over the pink of its own bubble.
-    static var plusImage: UIImage? { CreateBarPicture.image }
+    /// The plus alone: the bar draws its bubble. No pink of ours behind it
+    /// (#3243): the glass darkens with its ground, and a disc shows over space.
+    static var plusImage: UIImage? { UIImage.symbol(named: "core.plus") }
 
     /// A guest's Sign in: the owner's door IN OUTLINE, the arrow coming in
     /// (`core.login`) — the owner's choice of 2026-12-18 (#3013), which
