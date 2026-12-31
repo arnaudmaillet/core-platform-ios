@@ -186,7 +186,7 @@ struct CommentsInputBarFieldTests {
             let tag = "\(face) @\(category.rawValue)"
             let place = view.convert(view.bounds, to: bar)
             #expect(frame.insetBy(dx: -0.5, dy: -0.5).contains(place), "\(tag): \(place) leaves \(frame)")
-            #expect(abs(place.width - side) < 0.5 && abs(place.height - side) < 0.5, "\(tag): \(place.size)")
+            #expect(place.width > side - 0.5 && abs(place.height - side) < 0.5, "\(tag): \(place.size)")
             let glyphs = Self.descendants(of: view).filter {
                 !$0.isHidden && $0.alpha > 0.01 && ($0 is UIImageView || $0 is UIActivityIndicatorView)
             }
@@ -226,7 +226,7 @@ struct CommentsInputBarFieldTests {
     /// The narrowest screens and the largest text (#3160's table): the field is
     /// what the two bubbles leave, its text what the emote button leaves, and
     /// the placeholder is cut at its end, never over the button.
-    @Test(arguments: [(440, 249), (375, 184), (320, 129)], [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    @Test(arguments: [(440, 260), (375, 195), (320, 140)], [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
     func theTextHasTheRoomTheRowLeavesIt(width: (screen: CGFloat, text: CGFloat), category: UIContentSizeCategory) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width.screen, height: 844))
         window.traitOverrides.preferredContentSizeCategory = category

@@ -876,11 +876,11 @@ struct SnapCommentsPresentationTests {
         #expect(send.frame.minX >= field.frame.maxX)
         #expect(send.frame.maxX == bar.bounds.width)
 
-        // Every control keeps a full tap target. The input row shares the
-        // bar's bottom edge, the field growing away from it; the slot rests on
-        // the same line, and the avatar is the bubble's height (#680).
+        // The input row shares the bar's bottom edge, the field growing away
+        // from it; the slot rests on the same line, at the column's size, the
+        // avatar at the composer's (#3160).
         let bubble = SnapActionColumn.bubbleSize
-        #expect(abs(avatar.frame.height - bubble) < 0.5)
+        #expect(abs(avatar.frame.height - CommentsInputBar.Metrics.controlSize) < 0.5)
         #expect(abs(send.frame.height - bubble) < 0.5)
         #expect(abs(avatar.frame.maxY - bar.bounds.height) < 0.5)
         #expect(abs(field.frame.maxY - bar.bounds.height) < 0.5)
@@ -919,12 +919,11 @@ struct SnapCommentsPresentationTests {
         // never `layer.cornerRadius` + `clipsToBounds`.
         #expect(bubble.cornerConfiguration != nil)
         let face = try #require(Self.firstView(MonogramAvatarView.self, in: bubble))
-        // The column's bubble: avatar, field and rail slot are one row (#680).
-        #expect(abs(bubble.bounds.width - SnapActionColumn.bubbleSize) < 0.5)
+        // The composer's own height (#3160).
+        #expect(abs(bubble.bounds.width - CommentsInputBar.Metrics.controlSize) < 0.5)
         // ⚠️ INSET, like the sound bubble's cover (#692): a ring of glass
-        // around the face, which is the cover's size and centred: the one
-        // bubble face size (the owner, 2026-10-15).
-        #expect(abs(face.bounds.width - AvatarImageView.bubbleDiameter) < 0.5, "the face is not the bubble face size")
+        // around the face, centred.
+        #expect(abs(face.bounds.width - CommentsInputBar.Metrics.avatarDiameter) < 0.5, "the face is not the composer's")
         let centre = face.convert(CGPoint(x: face.bounds.midX, y: face.bounds.midY), to: bubble)
         #expect(abs(centre.x - bubble.bounds.midX) < 0.5 && abs(centre.y - bubble.bounds.midY) < 0.5)
 

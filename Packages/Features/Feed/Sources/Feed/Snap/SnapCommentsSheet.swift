@@ -1963,11 +1963,9 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     /// the sheet moved on UIKit's. Two fixed rules instead, set once:
     ///
     /// - UIKit raises a sheet so its resting height stands over the keys,
-    ///   its foot ~5 pt under their top (measured): the composer, at rest a
-    ///   home indicator and a breath over that foot, stood 35 pt over the
-    ///   keys. The keys now cover the home indicator, so the panel's foot
-    ///   drops by it, less the breath kept: the composer stands about
-    ///   `Spacing.sm` over the keys (the owner, 2026-11-03).
+    ///   its foot ~5 pt under their top (measured): the composer, at rest
+    ///   `composerRestingBottom` over that foot, stood too far over the keys.
+    ///   The panel's foot drops by it, less a breath (the owner, 2026-11-03).
     /// - A sheet too tall for that is held at the top of the screen, its top
     ///   on the window's top inset (measured): its panel ends where the
     ///   composer stands `Spacing.sm` over the keys from there.
@@ -1977,8 +1975,8 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     /// false for a sheet that rides on the keys, which the session moves.
     func followKeyboardDrag(to keyboardTop: CGFloat, restingAt restTop: CGFloat) -> Bool {
         guard isKeyboardUp, let window = view.window, let panelHeight, restingHeight > 0 else { return false }
-        let lowered = restingHeight + composerBottomInset - Spacing.sm
-        let heldAtRest = restTop + composerBottomInset - window.safeAreaInsets.top
+        let lowered = restingHeight + composerRestingBottom - 2 * Spacing.sm
+        let heldAtRest = restTop + composerRestingBottom - Spacing.sm - window.safeAreaInsets.top
         guard heldAtRest < lowered else { return false }
         let height = min(view.bounds.height, panelHeightOverKeyboard(at: max(restTop, keyboardTop), in: window, cap: false))
         let growth = height - panelHeight.constant
@@ -2010,8 +2008,8 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     private var keyboardDragEndGap: CGFloat?
 
     private func panelHeightOverKeyboard(at keyboardTop: CGFloat, in window: UIWindow, cap: Bool = true) -> CGFloat {
-        let lowered = restingHeight + composerBottomInset - Spacing.sm
-        let heldAtTop = keyboardTop + composerBottomInset - window.safeAreaInsets.top
+        let lowered = restingHeight + composerRestingBottom - 2 * Spacing.sm
+        let heldAtTop = keyboardTop + composerRestingBottom - Spacing.sm - window.safeAreaInsets.top
         return max(0, cap ? min(lowered, heldAtTop) : heldAtTop)
     }
 
@@ -2085,6 +2083,8 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
     /// safe area passes through 0, 34 and 23 pt as it rises (measured), and
     /// the composer rode each value — the sheet's content is frozen (#2087).
     var composerBottomInset: CGFloat = 0
+    /// The composer's foot over the sheet's, at rest (`ComposerPlace`).
+    private var composerRestingBottom: CGFloat { composerBottomInset > 0 ? ComposerPlace.restingMargin : Spacing.sm }
     /// What the panel was last given, so a pass that changes nothing moves
     /// nothing (`setEngagedInsets` puts the stream back at its top).
     private var appliedInsets: (top: CGFloat, bottom: CGFloat)?
@@ -2109,7 +2109,7 @@ final class SnapCommentsSheetViewController: UIViewController, UINavigationBarDe
         let measured = max(view.safeAreaInsets.top, barBottom)
         let barBottom = hasAppeared ? measured : max(measured, Self.settledBarBottom ?? 0)
         let top = barBottom + SnapCommentsLayout.streamTopBreath
-        let bottom = max(0, composerBottomInset + Spacing.sm - detail.composerRestingGap)
+        let bottom = max(0, composerRestingBottom - detail.composerRestingGap)
         if let applied = appliedInsets, abs(applied.top - top) < 0.5, abs(applied.bottom - bottom) < 0.5 { return }
         appliedInsets = (top, bottom)
         detail.setEngagedInsets(top: top, bottomInset: bottom)

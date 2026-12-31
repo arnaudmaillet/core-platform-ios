@@ -2,8 +2,8 @@ import UIKit
 
 /// The toolbar's zone in a full-screen page's bottom safe area, held by the
 /// page itself whenever UIKit does not give it (#2667). A conversation, which
-/// has no toolbar (#2677), centres its composer in the same zone: ThreadKit's,
-/// so both read one measure.
+/// has no toolbar (#2677), stands its composer at its own place
+/// (`ComposerPlace`), in this zone where there is no home indicator.
 ///
 /// The full-screen feed's bar is up on every page (#3090), but its zone comes
 /// a layout pass after the bar, and another screen may hide the shared bar as
@@ -22,12 +22,10 @@ public enum SnapToolbarZone {
     /// the first time a bar with items stands over the feed at rest.
     @MainActor public static var height: CGFloat = 52
 
-    /// A composer standing as the bottom bar, in the toolbar's place: its
-    /// input row's bottom over the home indicator's inset, centred in the
-    /// zone, where the feed's toolbar draws its items — the conversation's
-    /// (#2677) and a text post's page (#2704).
-    @MainActor public static var composerRestingLift: CGFloat {
-        (height - CommentsInputBar.ownBubbleSide) / 2
+    /// A composer's foot on a screen with no home indicator: centred in the
+    /// zone, where the feed's toolbar draws its items (`ComposerPlace`).
+    @MainActor static var composerRestingLift: CGFloat {
+        (height - ComposerPlace.height) / 2
     }
 
     /// The extra bottom inset a page needs for its safe area to hold the

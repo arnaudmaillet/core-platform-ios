@@ -117,15 +117,8 @@ final class PostDetailEngagedLayout {
             equalTo: host.view.safeAreaLayoutGuide.bottomAnchor, constant: -Spacing.sm
         )
         composeBottomDefault = bottom
-        NSLayoutConstraint.activate([
-            host.composeBar.leadingAnchor.constraint(equalTo: host.view.leadingAnchor, constant: Spacing.lg),
-            // The column's inset from the screen's edge, so the column stands
-            // on the media layout's bubbles.
-            host.composeBar.trailingAnchor.constraint(
-                equalTo: host.view.trailingAnchor, constant: -SnapActionColumn.trailingInset
-            ),
-            bottom,
-        ])
+        bottom.isActive = true
+        host.composeBar.standSides(in: host.view)
         host.composeBar.riseWithKeyboard(of: host.view.keyboardLayoutGuide)
     }
 
@@ -237,7 +230,9 @@ final class PostDetailEngagedLayout {
     /// The resting composer's height: its column as it stands — the slot
     /// alone once a media page folds its column (#1923).
     func restingComposerHeight(for category: UIContentSizeCategory) -> CGFloat {
-        CommentsInputBar.restingHeight(for: category, showsStake: host.composeBar.showsStake)
+        CommentsInputBar.restingHeight(
+            for: category, showsStake: host.composeBar.showsStake, hasColumn: host.composeBar.hasColumn
+        )
     }
 
     /// Between the resting composer's top and the last row resting above it:

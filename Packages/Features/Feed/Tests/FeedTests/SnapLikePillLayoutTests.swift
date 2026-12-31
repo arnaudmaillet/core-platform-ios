@@ -117,10 +117,9 @@ struct SnapLikePillLayoutTests {
         #expect(abs(bar.bounds.maxY - bar.debugRailButton.frame.maxY) < 0.5)
     }
 
-    /// ⚠️ ONE ROW (#680): at rest the field, its avatar and the rail slot are
-    /// all `bubbleSize` tall — the post's comments and the Messages thread
-    /// alike (one composer).
-    @Test func theFieldAndItsAvatarAreTheBubblesHeight() throws {
+    /// At rest the field and its avatar are the composer's height (#3160), the
+    /// rail slot the action column's.
+    @Test func theFieldAndItsAvatarAreTheComposersHeight() throws {
         let bar = CommentsInputBar()
         bar.railFace = .pin(isPinned: false)
         bar.onPageSwipe = { _, _, _ in }
@@ -133,9 +132,9 @@ struct SnapLikePillLayoutTests {
             bar.bottomAnchor.constraint(equalTo: host.bottomAnchor),
         ])
         host.layoutIfNeeded()
-        let side = SnapActionColumn.bubbleSize
+        let side = CommentsInputBar.Metrics.controlSize
         #expect(abs(bar.debugField.frame.height - side) < 0.5, "field \(bar.debugField.frame.height) vs \(side)")
         #expect(abs(bar.debugLeadingFrame.height - side) < 0.5, "leading bubble \(bar.debugLeadingFrame.height) vs \(side)")
-        #expect(abs(bar.debugRailButton.frame.height - side) < 0.5)
+        #expect(abs(bar.debugRailButton.frame.height - SnapActionColumn.bubbleSize) < 0.5)
     }
 }

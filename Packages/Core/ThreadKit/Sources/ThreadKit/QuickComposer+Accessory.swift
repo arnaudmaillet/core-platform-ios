@@ -101,9 +101,15 @@ final class ComposerAccessoryRow: UIView {
         noticeWords.frame = notice.bounds.insetBy(dx: Spacing.md, dy: 0)
     }
 
-    /// The capsules' touches only.
+    /// The capsules' touches only, a finger's width round them.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        failure == nil ? rail.frame.contains(point) : notice.frame.contains(point)
+        ComposerPlace.reach(of: failure == nil ? rail.frame : notice.frame).contains(point)
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let shown = failure == nil ? rail.frame : notice.frame
+        guard ComposerPlace.reach(of: shown).contains(point) else { return nil }
+        return super.hitTest(ComposerPlace.pull(point, into: shown), with: event)
     }
 
     /// A touch on a capsule's glass is the composer's: kept, never passed on

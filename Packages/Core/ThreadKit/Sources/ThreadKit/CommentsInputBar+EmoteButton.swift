@@ -29,7 +29,8 @@ extension CommentsInputBar {
             emote.widthAnchor.constraint(equalToConstant: Metrics.emoteSlotWidth),
             emote.heightAnchor.constraint(equalToConstant: Metrics.controlSize),
         ])
-        emote.configuration?.contentInsets = .zero
+        let past = Metrics.emoteSlotWidth - Metrics.controlSize
+        emote.configuration?.contentInsets = .init(top: 0, leading: past, bottom: 0, trailing: 0)
         emote.configuration?.symbolContentTransition = Self.fieldActionTransition
         emote.addAction(UIAction { [weak self] _ in self?.emoteButtonTapped() }, for: .primaryActionTriggered)
     }
