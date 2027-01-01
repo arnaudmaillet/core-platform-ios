@@ -62,7 +62,7 @@ extension MapFacesScene {
         // The top three lead (#2645).
         let decision = PlacementSchedule.decide(
             last: lastRun, camera: camera, dataVersion: indexVersion, topIDs: placedTops, keptID: glideChoice(),
-            config: model.placement, clearsChrome: !keepOut.isEmpty
+            floats: heardFloats, config: model.placement, clearsChrome: !keepOut.isEmpty
         )
         // The app moves the camera (#2863): no pass mid-animation, the
         // focus through the lens, the hold lifted at rest when its layout no
@@ -97,7 +97,8 @@ extension MapFacesScene {
         let region = camera.isGlobe
             ? MapRect.world : PlacementRegion.covering(visible: camera.visible, overscan: model.placement.overscan)
         lastRun = PlacementRun(
-            camera: camera, region: region, dataVersion: indexVersion, topIDs: placedTops, keptID: glideChoice()
+            camera: camera, region: region, dataVersion: indexVersion, topIDs: placedTops, keptID: glideChoice(),
+            floats: heardFloats
         )
         layoutBearing = frame.bearing
         let snapshot = placementSnapshot(frame, camera: camera, region: region)
@@ -173,7 +174,7 @@ extension MapFacesScene {
         let screen = CGRect(x: 0, y: 0, width: frame.width, height: frame.height)
             .insetBy(dx: -frame.width * model.placement.overscan, dy: -frame.height * model.placement.overscan)
         let culls = camera.isGlobe || camera.isTilted
-        return PlacementSnapshot(
+        var snapshot = PlacementSnapshot(
             index: next ?? index, region: region,
             // Each face at its size where it lands: smaller in the distance on
             // a tilted camera (#2668), as the shader draws it.
@@ -184,6 +185,8 @@ extension MapFacesScene {
             topIDs: placedTops, previous: next == nil ? restingLayout ?? lastLayout : nil, config: model.placement,
             rings: next == nil ? placementRings(frame) : rings, freeArea: freeArea, keptID: glideChoice()
         )
+        snapshot.floats = heardFloats
+        return snapshot
     }
 
     /// The camera's projection for one pass: each face at its size where it

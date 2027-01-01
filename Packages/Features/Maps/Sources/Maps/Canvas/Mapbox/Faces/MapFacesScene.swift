@@ -217,6 +217,12 @@ final class MapFacesScene {
     /// The free map, in the view's points: what the heard face keeps a
     /// margin inside (#2811). Nil: no edge shift.
     var freeArea: CGRect?
+    /// A finger is down with a face heard (#3249): it stays on its post, over
+    /// neighbours that do not move. Off: it drifts, and they make room.
+    var heardFloats = false {
+        didSet { if heardFloats != oldValue { setNeedsFrame() } }
+    }
+    var floatLift = MapFloatLift()
     /// The screen's chrome, each frame grown by its margin (#2921):
     /// no face is laid on one (`PlacementProjection.keepOut`). Empty: none.
     var keepOut: [CGRect] = []
@@ -488,7 +494,7 @@ final class MapFacesScene {
             halos[index].aspects.w = axis.y
         }
         // The halo over every other face, and its faces over it (#2814).
-        model.lifted = haloLift
+        model.lifted = liftOfFrame()
         let (instances, aboveHalo) = model.layeredInstances()
         var rate: Float = 0
         for instance in instances {

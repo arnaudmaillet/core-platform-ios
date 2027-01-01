@@ -39,6 +39,9 @@ enum PlacementTrigger: Sendable, Equatable {
     case topThreeChanged
     /// A glide chose the post it ends on (#3213), or let it go.
     case glideChoiceChanged
+    /// A finger took hold of the heard face's neighbours, or let them go
+    /// (#3249): they make room for it only with no finger down.
+    case floatChanged
     /// The zoom crossed a band (`PlacementConfig.zoomBandStep`).
     case zoomBandCrossed
     /// The map switched between the globe and the flat map.
@@ -88,6 +91,8 @@ struct PlacementRun: Sendable, Equatable {
     var topIDs: [String] = []
     /// The post a glide chose, placed before its neighbours (#3213).
     var keptID: String?
+    /// Whether the heard face floated over its neighbours (#3249).
+    var floats = false
 
     /// Whether the posts had their faces within `reach` points of `point` on
     /// the screen, `size` large, this pass ran on (#3213).
@@ -135,11 +140,12 @@ enum PlacementSchedule {
     /// anywhere but where the last pass ran runs one more pass there.
     static func decide(
         last: PlacementRun?, camera: PlacementCamera, dataVersion: Int, topIDs: [String] = [], keptID: String? = nil,
-        config: PlacementConfig = .default, clearsChrome: Bool = false
+        floats: Bool = false, config: PlacementConfig = .default, clearsChrome: Bool = false
     ) -> PlacementDecision {
         guard let last else { return .run(.firstPass) }
         if dataVersion != last.dataVersion { return .run(.dataChanged) }
         if let choice = choiceChanged(since: last, topIDs: topIDs, keptID: keptID) { return .run(choice) }
+        if floats != last.floats, !topIDs.isEmpty { return .run(.floatChanged) }
         if camera.isGlobe != last.camera.isGlobe || camera.isTilted != last.camera.isTilted {
             return .run(.projectionChanged)
         }

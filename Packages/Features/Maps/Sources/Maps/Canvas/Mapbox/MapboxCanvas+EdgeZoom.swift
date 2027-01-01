@@ -133,6 +133,7 @@ extension MapboxCanvas: MapEdgeZoomHost {
         countryLayer.onMapGesture?()
         // The viewer zooms the map: the faces are laid again (#2863).
         faces.releaseLayout()
+        livePreviewOver()
         // The quick zoom and the edge zoom free the map, as a pinch does: no
         // face heard on the move — but the edge zoom about the heard face
         // keeps it heard through the zoom and after it (#3066).

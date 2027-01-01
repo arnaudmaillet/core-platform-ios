@@ -96,7 +96,7 @@ enum MapFreeNav {
     static let flingRehearSpeed = min(tuned(LaunchArgument.mapFlingRehearSpeed, shipped: 500), flingSpeed)
 
     /// `shipped`, or in DEBUG `argument`'s value until the owner fixes it.
-    private static func tuned(_ argument: LaunchArgument, shipped: Double) -> Double {
+    static func tuned(_ argument: LaunchArgument, shipped: Double) -> Double {
         #if DEBUG
         return argument.doubleValue() ?? shipped
         #else
@@ -121,6 +121,7 @@ extension MapboxCanvas {
         mapView.gestures.options.panDecelerationFactor = MapFreeNav.glideDeceleration
         glideSteering.host = self
         faces.glideChoice = { [weak self] in self?.glideSteering.chosen }
+        livePreview.onLook = { [weak self] speed in self?.focusNav.looked(speed) }
         refreshFreeNavReticle()
         // The reticle's ring has become the heard face's halo (#3073): one
         // light tap — never under a finger (a long press hearing its face).
@@ -135,13 +136,33 @@ extension MapboxCanvas {
     }
 
     /// A gesture of the viewer's begins: a glide it interrupts is over.
-    func freeNavGestureBegan() {
+    func freeNavGestureBegan(_ type: GestureType) {
         freeNavGlideOver()
+        // One finger pans (#3249): an open preview stays, and looks follow.
+        guard type != .pan || !takeMapUnderFinger() else { return }
+        livePreviewOver()
+        focusNav.viewerMoved()
+    }
+
+    /// A finger has the map (#3249): the looks run, the heard face floats
+    /// over its neighbours. False with the flag off.
+    private func takeMapUnderFinger() -> Bool {
+        guard fingerWatch.fingers < 2, livePreview.begin() else { return false }
+        faces.heardFloats = true
+        return true
+    }
+
+    /// The finger lifted, or another gesture has the map: the heard face
+    /// drifts again, its neighbours make room.
+    func livePreviewOver() {
+        faces.heardFloats = false
+        livePreview.end()
     }
 
     /// A gesture of the viewer's ends: the pan's inertia, if it runs, is
     /// watched, and the post it will stop on is heard now.
     func freeNavGestureEnded(_ type: GestureType, willAnimate: Bool) {
+        livePreviewOver()
         guard type == .pan, willAnimate else { return }
         freeNavGlide.glideBegan()
         hearAtLift()
@@ -153,13 +174,14 @@ extension MapboxCanvas {
     func freeNavTouchedDown() {
         guard freeNavGlide.isGliding, movers > 0 else { return }
         freeNavGlideOver()
-        focusNav.viewerMoved()
+        if !takeMapUnderFinger() { focusNav.viewerMoved() }
         glideSteering.caught()
     }
 
     /// The last finger lifted (`lastFingerLifted`, the map at rest): a free
     /// map held under it rests now.
     func freeNavFingerLifted() {
+        if livePreview.takeRestLook(), !focusIsFree { focusNav.checkAtRest() }
         guard focusIsFree else { return }
         focusNav.mapRested()
     }
@@ -171,14 +193,19 @@ extension MapboxCanvas {
         if freeNavGlide.moveNoted, !freeNavGlide.stillNoted {
             MapFreeNavLog.still(freeNavGlide.isGliding ? "the glide's own end" : "at rest")
         }
-        let lift = freeNavGlide.lift
+        let lift = freeNavGlide.lift, looksOnce = livePreview.takeRestLook()
         freeNavGlide.rested()
         faces.freeArea = topThreeViewport
         if focusIsFree, fingerWatch.isDown {
             // Caught, or held still: nothing grows under the finger.
             focusNav.mapMoved()
-        } else if !restedOnSteeredFace(), let id = lift?.id {
-            correctLiftPick(id)
+        } else if !restedOnSteeredFace() {
+            if let id = lift?.id {
+                correctLiftPick(id)
+            } else if looksOnce, !focusIsFree {
+                // Let go with no glide, a preview open (#3249).
+                focusNav.checkAtRest()
+            }
         }
         faces.setReticleAway(false, after: focusIsFree ? 0 : MapReticleFade.settling)
     }
@@ -196,6 +223,11 @@ extension MapboxCanvas {
         guard let pan = mapView.gestures.panGestureRecognizer as? UIPanGestureRecognizer else { return }
         let released = pan.velocity(in: pan.view)
         let velocity = CGVector(dx: released.x, dy: released.y)
+        // Let go faster than a preview bears (#3249): it closes here, and the
+        // glide's own rules hear the next one.
+        if livePreview.owesRestLook, Double(hypot(velocity.dx, velocity.dy)) > MapFreeNav.liveCloseSpeed {
+            focusNav.viewerMoved()
+        }
         let fps = mapView.window?.windowScene?.screen.maximumFramesPerSecond ?? 60
         let release = MapGlideRelease(
             velocity: velocity, finger: pan.location(in: pan.view),
@@ -215,13 +247,20 @@ extension MapboxCanvas {
         // Not decided yet (#3213): nothing heard till it is, as a fling —
         // never one post, then a glide onto another.
         guard !MapFreeNavGlide.isFling(velocity), !glideSteering.isUndecided else {
+            if livePreview.owesRestLook { focusNav.keepThroughUndecidedLift(glide: glide) }
             freeNavGlide.flung(glide: glide, centre: centre, point: point)
             MapFreeNavLog.flung(velocity: velocity, glide: glide)
             return
         }
-        let id = focusNav.hopBackAtLift(glide: glide)
+        let id = heardWhereItStops(glide)
         freeNavGlide.heardAtLift(id, glide: glide, centre: centre, point: point)
         MapFreeNavLog.liftProjected(id, glide: glide)
+    }
+
+    /// The post heard where the glide will stop; one left open by the finger
+    /// (#3249) may keep its place.
+    private func heardWhereItStops(_ glide: CGVector) -> String? {
+        livePreview.owesRestLook ? focusNav.carryThroughLift(glide: glide) : focusNav.hopBackAtLift(glide: glide)
     }
 
     /// The glide its lift could not decide (#3213), if it can be now: onto its
@@ -241,7 +280,7 @@ extension MapboxCanvas {
         let remaining = remainingGlide(lift)
         faces.freeArea = topThreeViewport.offsetBy(dx: -remaining.dx, dy: -remaining.dy)
         // A fling already curved onto its post hears that one.
-        let id = steered.map { hearSteered($0) } ?? focusNav.hopBackAtLift(glide: remaining)
+        let id = steered.map { hearSteered($0) } ?? heardWhereItStops(remaining)
         freeNavGlide.heardOnSlowdown(id)
         MapFreeNavLog.slowed(id, speed: freeNavGlide.speed ?? 0, remaining: remaining)
     }
@@ -267,6 +306,7 @@ extension MapboxCanvas {
     /// Every camera change: the move's first, and the glide's speed.
     private func freeNavCameraChanged(_ state: CameraState) {
         guard movers > 0 else { return }
+        noteLiveMove(to: state.center)
         if !freeNavGlide.moveNoted, focusIsFree {
             freeNavGlide.moveNoted = true
             MapFreeNavLog.move()
@@ -292,5 +332,13 @@ extension MapboxCanvas {
             guard let self, freeNavGlide.isGliding, movers == 1 else { return }
             mapView.camera.cancelAnimations()
         }
+    }
+
+    /// The map's way on the screen since the last change, for the looks.
+    private func noteLiveMove(to centre: CLLocationCoordinate2D) {
+        defer { liveCentre = livePreview.isLooking ? centre : nil }
+        guard livePreview.isLooking, let last = liveCentre else { return }
+        let was = map.point(for: last), now = map.point(for: centre)
+        livePreview.moved(Double(hypot(was.x - now.x, was.y - now.y)))
     }
 }

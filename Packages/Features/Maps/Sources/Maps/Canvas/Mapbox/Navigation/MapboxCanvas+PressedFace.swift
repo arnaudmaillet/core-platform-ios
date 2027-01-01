@@ -36,6 +36,10 @@ extension MapboxCanvas {
     /// true point stands on the focus spot. `arrived` runs once it stands
     /// there: at once when it already did.
     func bringOntoReticle(_ id: String, arrived: @escaping @MainActor () -> Void) {
+        // The finger that presses may be looking too, a glide just caught
+        // (#3249): the next look would give this post up on its way.
+        livePreviewOver()
+        livePreview.cancel()
         guard let record = faces.model.records[id] else { return arrived() }
         // Heard now, unless it is already: its sound plays on.
         if focusIsFree || faces.topIDs.first != id { focusNav.hear(id) }
