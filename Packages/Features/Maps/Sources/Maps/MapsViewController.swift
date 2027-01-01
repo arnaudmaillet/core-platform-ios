@@ -84,7 +84,7 @@ final class MapsViewController: UIViewController {
     /// Internal (not private) only for the +QA hooks.
     var iconDebugHUD: MapIconDebugHUD?
     #endif
-    /// Builds the snap feed a pin/cluster tap expands into (reuses the Feed
+    /// Builds the snap feed a face's tap expands into (reuses the Feed
     /// feature via `FeedFeatureBuilding.makeSnapFeedViewController`), going
     /// on past its first posts (#2926).
     let makeSnapFeed: ([PostID], SnapFeedOnward?) -> UIViewController
@@ -315,7 +315,7 @@ final class MapsViewController: UIViewController {
     /// The usage measure (#2935): its recorder, set by the builder, and what
     /// the screen tracks between two events (`MapsViewController+Usage`).
     let usage = MapUsageScreen()
-    /// The raw pin model, updated from each diff. Clustering is computed from
+    /// The raw pin model, updated from each diff. The faces are packed from
     /// this: the map itself never holds raw pins, only the engine's markers, so
     /// the query/diff layer stays a pure model feed with no engine coupling.
     var pins: [PostID: MapPin] = [:]
@@ -332,7 +332,7 @@ final class MapsViewController: UIViewController {
     var movingQueries = MapMovingQueryPlan()
 
     /// True between `regionWillChange` and `regionDidChange` — i.e. while a
-    /// zoom/pan is animating. The cluster layout depends on the zoom level, so
+    /// zoom/pan is animating. The faces' layout depends on the zoom level, so
     /// it is recomputed on the settle, not mid-flight.
     var isRegionTransitioning = false
     /// A diff folded into the model during a transition still owes a layout;

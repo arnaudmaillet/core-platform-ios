@@ -96,7 +96,7 @@ final class MapPinZoomSource: ZoomTransitionSource {
     /// - Parameters:
     ///   - anchor: the tapped face (its coordinate anchors the hero and lets
     ///     a dismiss re-find it after the map pans), or a row face.
-    ///   - thumbnail: the pin's cover image to fly (nil for a cluster → a plain
+    ///   - thumbnail: the pin's cover image to fly (nil → a plain
     ///     square).
     ///   - face: which `PinCardView` face the marker was wearing — `.text`
     ///     flies the symbol, `.media` flies `thumbnail`.

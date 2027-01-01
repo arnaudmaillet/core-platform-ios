@@ -120,15 +120,12 @@ extension MapsViewController {
         target.reserveCapacity(ordered.count)
         var toAdd: [any MapMarker] = []
 
-        // One pin, one identity — reuse or reclaim by post id.
+        // One pin, one identity — reuse by post id.
         for pin in ordered {
             let id = Self.singleIdentity(pin.postID)
             target.insert(id)
             if let existing = displayed[id] {
                 update(existing, to: pin)
-            } else if let reclaimed = canvas.reclaimMarker(id) {
-                update(reclaimed, to: pin)
-                displayed[id] = reclaimed
             } else {
                 let annotation = MapAnnotation(pin: pin)
                 displayed[id] = annotation
@@ -136,12 +133,10 @@ extension MapsViewController {
             }
         }
 
-        // Departures: the still-shown markers no pin claimed. Hand them to
-        // the canvas, which removes them from the map. They leave `displayed`
-        // now — the canvas is their sole owner until then.
+        // Departures: the still-shown markers no pin claimed.
         let departing = displayed.filter { !target.contains($0.key) }
         for id in departing.keys { displayed[id] = nil }
-        canvas.removeMarkers(departing.map { (id: $0.key, marker: $0.value) })
+        canvas.removeMarkers(Array(departing.values))
 
         #if DEBUG
         MapChurnCounters.added += toAdd.count

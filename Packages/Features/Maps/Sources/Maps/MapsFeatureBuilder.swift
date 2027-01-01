@@ -23,7 +23,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
     /// (the shop and the country access are the mock's) or when the device
     /// store can't be opened.
     public struct Dependencies {
-        /// The tiles' pins and clusters.
+        /// The tiles' pins.
         public var repository: any GeoDiscoveryProviding
         /// Where the row reads its people, a page at a time (#2712): the
         /// follow graph paged on the device (`MapRowPeopleOverGraph`) until
@@ -37,7 +37,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// live pin previews, so the two surfaces never contend.
         public var videoPlayback: VideoPlaybackController
         /// Resolves the feed builder lazily, so the map can expand a
-        /// pin/cluster into the shared snap feed without the composition root
+        /// pin into the shared snap feed without the composition root
         /// ordering the two features.
         public var feedFeature: () -> any FeedFeatureBuilding
         /// Fires the app's profile destination for a person the map surfaces
@@ -70,7 +70,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
         /// `MapAuthorPostsUnavailable`.
         public var authorPosts: any MapAuthorPostLocating
         /// Whether tile responses are decorated with the DEBUG place catalog
-        /// (`MapMockPlaces`) — the semantic city/country clusters. The
+        /// (`MapMockPlaces`) — the cities and countries of the mock. The
         /// composition root passes its one `seedsMapPlaces` decision here AND
         /// to the mock backend's seeding, so the pins that arrive and the
         /// ladders they wear always agree; false keeps the pins
@@ -405,7 +405,7 @@ public struct MapsFeatureBuilder: MapsFeatureBuilding {
             iconCatalog: iconCatalog,
             previewCatalog: previewCatalog,
             videoPlayback: videoPlayback,
-            // A marker's or a cluster's posts are everything it has: the feed
+            // A marker's posts are everything it has: the feed
             // knows its last post is the end, and a swipe up there closes it
             // (#628).
             makeSnapFeed: { postIDs, onward in

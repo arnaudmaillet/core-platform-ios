@@ -28,7 +28,7 @@ extension MapsViewController: MapCanvasDelegate {
     }
 
     func canvasDidRest(_ canvas: any MapCanvas) {
-        // Settled. The zoom level changed, so re-lay-out the clusters now (with
+        // Settled. The zoom level changed, so lay the faces out now (with
         // the settled projection), fold in anything a mid-flight diff staged,
         // then request the next page.
         isRegionTransitioning = false
@@ -81,8 +81,8 @@ extension MapsViewController: MapCanvasDelegate {
         dress(for: marker)
     }
 
-    /// Opens a tapped marker's post(s) with the hero transition — a single pin
-    /// opens its post, a cluster opens all its members (their ids are already
+    /// Opens a tapped marker's post(s) with the hero transition — its post,
+    /// then those its face stands for (their ids are already
     /// held locally, no extra round-trip). The re-entrancy guard makes this
     /// safe to call from both the faces' tap and a programmatic
     /// `selectMarker`: whichever lands first wins, the other is a
@@ -255,8 +255,8 @@ extension MapsViewController: MapCanvasDelegate {
     }
 
     /// Everything the tapped marker stands for, in the order the feed should
-    /// page through it: one post for a lone pin, the WHOLE group for a cluster
-    /// with its representative first.
+    /// page through it: its own post first,
+    /// then those its face hides.
     ///
     /// The same answer whatever the posts are. A marker's posts are already
     /// held client-side, so a text post, a
@@ -519,19 +519,13 @@ extension MapsViewController: MapCanvasDelegate {
         // ⚠️ NOT pre-paying the destination's layout here, and the empty space
         // is deliberate.
         //
-        // For You calls `zoomPrepareForPresentation` before its own push, and
-        // the same call was added here for parity. It is the wrong trade on
-        // this screen: the map builds a FRESH feed on every tap
-        // (`makeSnapFeed`), so the layout it pre-pays is a cold one, and it
-        // runs synchronously — plus a `CATransaction.flush` — between the
-        // finger coming up and the flight starting. Reported as a long pause
-        // between tapping a marker and the animation beginning, which is worse
-        // than the frame pacing it was buying: a stall the viewer is waiting
-        // through beats one they are watching an animation through.
-        //
-        // The seam is left in place (`ZoomTransitionDestination`), because the
-        // measurement that would justify calling it — a cold feed laid out off
-        // the tap's critical path — is the thing to take before trying again.
+        // It was tried. It is the wrong trade on this screen: the map builds a
+        // FRESH feed on every tap (`makeSnapFeed`), so the layout is a cold
+        // one, and it runs synchronously between the finger coming up and the
+        // flight starting. Reported as a long pause between tapping a marker
+        // and the animation beginning, which is worse than the frame pacing it
+        // was buying: a stall the viewer is waiting through beats one they are
+        // watching an animation through.
 
         // The stack settled first, as the grid's: UIKit drops a push made in the
         // turn of one it has not laid out, and the tab bar's hide used to settle

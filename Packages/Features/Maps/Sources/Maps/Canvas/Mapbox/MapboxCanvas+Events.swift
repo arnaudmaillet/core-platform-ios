@@ -311,7 +311,7 @@ extension MapboxCanvas {
     }
 
     /// ⚠️ A REST THAT NEVER COMES IS A DEAD MAP: the pick, the query and the
-    /// clustering all wait for it. Should a gesture or an animation never
+    /// placement all wait for it. Should a gesture or an animation never
     /// report its end, a camera that has not moved for 2 s with nothing
     /// animating it is at rest.
     private func watchForLostRest() {

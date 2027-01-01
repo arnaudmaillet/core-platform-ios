@@ -1003,7 +1003,7 @@ final class SnapFeedViewController: UIViewController {
         // The COMMENT PANEL too, and this is the seam that makes staging work
         // without anyone doing inset arithmetic by hand.
         //
-        // `prepareForHeroPresentation` mounts the panel before the push, when
+        // The panel can be mounted before the push, when
         // this controller is not in a hierarchy and `view.safeAreaInsets` is
         // still zero — so the panel is placed against nothing. UIKit resolves
         // the real insets the moment the transition container adopts the view,
@@ -2084,16 +2084,6 @@ extension SnapFeedViewController: ZoomTransitionDestination {
 
     public var zoomDestinationMediaIsRendering: Bool {
         zoomDestination.zoomDestinationMediaIsRendering
-    }
-
-    public func zoomPrepareForPresentation(in bounds: CGRect) {
-        zoomDestination.zoomPrepareForPresentation(in: bounds)
-    }
-
-    /// Pays this page's first layout and raster before the flight
-    /// (`SnapZoomDestination.prepareForHeroPresentation`).
-    public func prepareForHeroPresentation(in bounds: CGRect) {
-        zoomDestination.prepareForHeroPresentation(in: bounds)
     }
 
     public func setZoomContentHidden(_ hidden: Bool) {

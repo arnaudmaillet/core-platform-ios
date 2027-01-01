@@ -6,8 +6,6 @@ import UIKit
 @MainActor
 protocol MapMotionMarker: UIView {
     var card: PinCardView { get }
-    /// Dresses its icon again for the device's motion policy.
-    func redressIcon()
 }
 
 /// The calm map: the map's motion (#2599, the owner, 2026-11-28: the map

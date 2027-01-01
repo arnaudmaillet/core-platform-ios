@@ -1387,8 +1387,8 @@ private let zoomSampleTick: @convention(c) (Int32) -> Void = { _ in
 /// mean to measure launch, or you will attribute one-time cost to the flight.
 /// And the per-push half is only reachable by not rebuilding the destination:
 /// everything above runs inside UIKit's bar transition, where nothing outside
-/// can pre-pay it (`prepareForHeroPresentation` tried, and its comment records
-/// what that cost).
+/// can pre-pay it (laying the bar's views out before the push was tried: the
+/// stall stayed, and the build took ~7 ms more).
 ///
 /// One caveat on the numbers: 54 of 79 samples in the window were the
 /// SOFTWARE H.264 codec on worker threads. The simulator has no hardware

@@ -119,9 +119,6 @@ struct MapRowStoryQueue {
         return taken
     }
 
-    /// Whether the row has anyone left to ask.
-    var hasPeopleLeft: Bool { nextPerson < after.count || !pending.isEmpty }
-
     /// Moves on to the next person with posts of the reader's kind; false
     /// at the end, or while waiting for someone.
     private mutating func advance(playable: (ProfileID) -> [MapAuthorPost]?) -> Bool {

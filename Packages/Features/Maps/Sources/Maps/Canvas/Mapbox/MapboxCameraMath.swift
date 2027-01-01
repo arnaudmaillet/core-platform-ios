@@ -8,7 +8,7 @@ import UIKit
 /// - **Zoom ↔ map points.** Mapbox draws the world `512 · 2^zoom` points wide
 ///   (512-point tiles), so a view `w` points wide at `zoom` shows
 ///   `w · worldSide / (512 · 2^zoom)` map points — the visible rect the
-///   clustering's scale is read from. At globe zoom that is the scale at the
+///   map's scale is read from. At globe zoom that is the scale at the
 ///   centre, which is where Mapbox keeps the globe continuous with the flat map.
 /// - **Zoom ↔ camera distance.** The depth ceiling and the QA camera speak in
 ///   metres of camera distance: the distance from which Mapbox's field of view

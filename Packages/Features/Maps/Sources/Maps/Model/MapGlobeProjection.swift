@@ -17,7 +17,7 @@ struct MapGlobeProjection: Sendable, Equatable {
     let center: CLLocationCoordinate2D
 
     /// The globe hands over to the flat map around this zoom on Mapbox: below
-    /// it the screen is curved and the clustering measures on the globe.
+    /// it the screen is curved and distances are measured on the globe.
     static let flatFromZoom: Double = 6
 
     /// Where the far side goes: well outside the world's square, so no pin

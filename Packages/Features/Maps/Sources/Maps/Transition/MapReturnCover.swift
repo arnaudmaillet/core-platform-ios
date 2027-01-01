@@ -9,7 +9,7 @@ import UIKit
 /// A hero card is the SOURCE's twin for the whole flight — the marker's own
 /// picture, scaled up to fill the screen and back down again. That is exactly
 /// right while the viewer dismisses the post they tapped, and wrong the moment
-/// they page: a marker's feed is the whole cluster, so by the third swipe the
+/// they page: a marker's feed goes on past its own post, so by the third swipe the
 /// card takes off wearing a photograph that has not been on screen for three
 /// posts, and the first frame of the dismissal is a cut to it.
 ///

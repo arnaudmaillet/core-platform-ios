@@ -873,8 +873,7 @@ public final class PostDetailViewModel {
         // A prefetched first page renders NOW, with no skeleton in between.
         //
         // This is the whole point of the cache being synchronous: the panel
-        // mounts inside a layout pass — during a hero flight, inside
-        // `prepareForHeroPresentation` — and anything it awaits is a skeleton
+        // mounts inside a layout pass, and anything it awaits is a skeleton
         // on screen. With the page already in hand the destination is
         // complete before the flight starts, so the transition carries real
         // comments rather than placeholders that swap after landing.

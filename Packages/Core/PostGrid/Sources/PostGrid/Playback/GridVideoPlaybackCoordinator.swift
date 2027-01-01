@@ -1180,11 +1180,6 @@ public final class GridVideoPlaybackCoordinator {
     /// short enough that a surface receiving nothing is.
     private static let staleFrameWindow: CFTimeInterval = 2.0 / 24.0
 
-    public func stopAll() {
-        for (id, cell) in loans { stop(id: id, cell: cell) }
-        for id in Array(strays.keys) { stopStray(id) }
-    }
-
     // MARK: - Internals
 
     private func start(_ candidate: Candidate) {

@@ -81,8 +81,8 @@ public extension GeoDiscoveryProviding {
 public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     private let geoClient: any GeoDiscovery_V1_GeoDiscoveryServiceClientInterface
     /// counter.v1, for the one engagement read the Radar path makes: each
-    /// pin's LIKE count, batch-fetched per tile query so a cluster can put
-    /// its most popular member's face forward. Optional — a caller without
+    /// pin's LIKE count, batch-fetched per tile query so the most
+    /// popular posts' faces come first. Optional — a caller without
     /// counters (tests, a future surface) still gets pins, at likeCount 0.
     private let counterClient: (any Counter_V1_CounterServiceClientInterface)?
     /// Every like count read so far, per post (#2758): the pins of a query
@@ -164,7 +164,7 @@ public actor GeoDiscoveryRepository: GeoDiscoveryProviding {
     /// the popularity signal the faces' sort key reads.
     ///
     /// This is the one deliberate exception to "engagement is hydrated on
-    /// tap": a cluster face has to be chosen BEFORE any tap, and one batch
+    /// tap": the faces have to be chosen BEFORE any tap, and one batch
     /// read per query, after its pins (#2758), is the whole cost. Fail-open like the rest
     /// of the Radar path — no client, an error, or a missing snapshot all
     /// leave 0, which only costs those pins their claim on a group's face.

@@ -71,7 +71,6 @@ struct ZoomExistentialDispatchTests {
         destination.zoomTransitionWillBegin(flyingLivePlayer: true)
         destination.zoomTransitionWillStartMedia(at: 1)
         destination.zoomTransitionWillDepart()
-        destination.zoomPrepareForPresentation(in: .zero)
         destination.setZoomDismissState(ZoomDismissState(
             progress: 0.5, card: .zero, cornerRadius: 1, isSettling: false
         ))
@@ -89,7 +88,7 @@ struct ZoomExistentialDispatchTests {
         #expect(spy.calls == [
             "kind", "contentReady", "ownsDismissal", "carriesLiveInterface", "concealsTabBar", "mediaRendering",
             "verticalPermitted", "horizontalPermitted", "mirror", "donate",
-            "reclaim", "adopt", "willBegin", "startMedia", "willDepart", "prepareForPresentation", "dismissState", "park",
+            "reclaim", "adopt", "willBegin", "startMedia", "willDepart", "dismissState", "park",
             "framing", "arrival", "cross", "ground", "wearGround",
             "sourceTakesWords", "wordsGround", "wordsOpacity", "animateWords",
         ])
@@ -192,7 +191,6 @@ private final class SpyDestination: NSObject, ZoomTransitionDestination {
     func zoomTransitionWillBegin(flyingLivePlayer: Bool) { calls.append("willBegin") }
     func zoomTransitionWillStartMedia(at seconds: TimeInterval) { calls.append("startMedia") }
     func zoomTransitionWillDepart() { calls.append("willDepart") }
-    func zoomPrepareForPresentation(in bounds: CGRect) { calls.append("prepareForPresentation") }
     func setZoomDismissState(_ state: ZoomDismissState) { calls.append("dismissState") }
     func zoomParkLiveMediaForHandoff() -> Bool { calls.append("park"); return true }
     let arrival = UIView()
