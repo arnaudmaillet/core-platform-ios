@@ -252,9 +252,6 @@ final public class SnapAuthorIdentityView: UIView {
             && model.avatarFrameID == renderedModel?.avatarFrameID
     }
 
-    /// The author on the pill, if one has been set with `setAuthor`.
-    public var shownAuthor: FeedItemDisplayModel? { renderedModel }
-
     /// The bucket the pill's face is decoded at: the pipeline's avatar size,
     /// a small bitmap decoded off the main thread (#894).
     ///
@@ -478,10 +475,4 @@ extension SnapAuthorIdentityView: PersonBarItem {
         get { onAuthorTapped }
         set { onAuthorTapped = newValue }
     }
-}
-
-/// Builds the person pill for another feature's bar (#1451), through the
-/// composition root.
-public enum PersonBarItems {
-    @MainActor public static func make() -> any PersonBarItem { SnapAuthorIdentityView() }
 }

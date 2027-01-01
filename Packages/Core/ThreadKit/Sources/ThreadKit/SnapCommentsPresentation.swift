@@ -120,14 +120,6 @@ public enum SnapCommentsLayout {
         topInset + streamTopBreath
     }
 
-    /// The caption bubble's corner radius: the app's MESSAGE-BUBBLE radius,
-    /// the one the chat transcript's bubbles were drawn with, rather than a
-    /// radius picked for this card. Applied via `cornerConfiguration` (see
-    /// `SnapGlassCardView`),
-    /// which is what gives it the continuous curve — a layer radius would
-    /// clip the material instead of shaping it.
-    public static let stripCardCornerRadius: CGFloat = 18
-
     // MARK: The chrome's frost bands
     //
     // A dissolving band under the nav chrome keeps the BARS legible where
@@ -209,16 +201,11 @@ public final class ProgressiveFrostView: UIVisualEffectView {
     /// corners (the keyboard's, #2087) keeps its ramp above it the same.
     /// Its mask takes three stops (`[clear, opaque, opaque]`).
     private let bottomHoldLength: CGFloat?
-    private let maskColors: [UIColor]
-    /// The ramp's strength (0…1): the mask's opacity scaled — the way to
-    /// fade the band, since an effect view's own alpha stops its blur.
-    private(set) var rampStrength: CGFloat = 1
 
     /// `maskColors`/`maskLocations` describe the mask's OPACITY ramp
     /// top→bottom: opaque = full material, clear = none.
     public init(maskColors: [UIColor], maskLocations: [NSNumber], topRampLength: CGFloat? = nil, bottomHoldLength: CGFloat? = nil) {
         fadeMask = GradientView(colors: maskColors, locations: maskLocations)
-        self.maskColors = maskColors
         self.topRampLength = topRampLength
         self.bottomHoldLength = bottomHoldLength
         super.init(effect: nil)
@@ -249,17 +236,6 @@ public final class ProgressiveFrostView: UIVisualEffectView {
     /// mute the media the layout exists to show.
     public func setVeilOpacity(_ opacity: CGFloat) {
         veil.alpha = min(max(0, opacity), 1)
-    }
-
-    /// Fades the whole band (#1527) by its mask, hidden at zero so a band at
-    /// rest costs nothing.
-    public func setRampStrength(_ strength: CGFloat) {
-        let clamped = min(max(0, strength), 1)
-        guard clamped != rampStrength || isHidden != (clamped == 0) else { return }
-        rampStrength = clamped
-        isHidden = clamped == 0
-        guard clamped > 0 else { return }
-        fadeMask.setColors(maskColors.map { $0.withAlphaComponent($0.cgColor.alpha * clamped) })
     }
 
     public override func layoutSubviews() {

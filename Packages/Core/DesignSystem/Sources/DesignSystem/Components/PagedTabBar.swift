@@ -54,9 +54,8 @@ import UIKit
 /// glass lens inside a glass capsule and the lens lost its edge entirely — the
 /// selected segment stopped reading as selected, which is the one thing this
 /// control exists to say. A tint has nothing to refract, so it separates
-/// cleanly from the glass behind it at any position. It also honours the house
-/// rule `GlassSegmentRow` documents, which the old blur-plus-glass pairing had
-/// to argue its way around.
+/// cleanly from the glass behind it at any position. It also keeps the house
+/// rule: one material, never two.
 ///
 /// `UIGlassContainerEffect` is NOT the backdrop to reach for: it is a
 /// *grouping* effect for sibling glass elements that should merge, and used as
@@ -83,8 +82,8 @@ import UIKit
 /// snaps: a tap animates the pager, which reports progress every frame, so
 /// taps and swipes drive the header through exactly the same path. The label
 /// pair exists so selection can change weight without re-measuring — segment
-/// widths are pinned to their SEMIBOLD size up front, the reflow trap
-/// `GlassSegmentRow` calls out.
+/// widths are pinned to their SEMIBOLD size up front, or the
+/// row would reflow at every change of selection.
 ///
 /// **The pill is grabbable**, and that is the one place the bar talks back:
 /// a touch that lands on the SELECTION PILL drags it, `onScrub` reports where
@@ -176,12 +175,11 @@ public final class PagedTabBar: UIControl {
             case .floating: true
             // TRUE, after measuring the alternative. The first cut assumed the
             // navigation bar composites its title view the way it composites a
-            // bar BUTTON item — through the system's own glass capsule, the
-            // rule `GlassSegmentRow` documents — and therefore rendered bare to
-            // avoid the double-bubble. It does not: bar items get a capsule,
+            // bar BUTTON item — through the system's own glass capsule — and
+            // therefore rendered bare, against the double-bubble. It does not: bar items get a capsule,
             // the title slot gets nothing, and scrolled content showed straight
-            // through the titles. See `-foryou-backdrop-off` for the A/B.
-            case .navigationTitle: !LaunchArgument.foryouBackdropOff.isPassed()
+            // through the titles.
+            case .navigationTitle: true
             // A flat track, as the native control's.
             case .segmentedControl: false
             }
@@ -437,8 +435,7 @@ public final class PagedTabBar: UIControl {
     /// `nonisolated` because owners read it to size the bar and to set
     /// `additionalSafeAreaInsets.top`, often from a nested constants type that
     /// carries no actor isolation of its own — a `UIView` subclass's statics
-    /// are `@MainActor` by inference and would be unreachable from there. The
-    /// same reason `InlineFilterTrayView.height` states it.
+    /// are `@MainActor` by inference and would be unreachable from there.
     public nonisolated static let height: CGFloat = Style.floating.height
 
     public let style: Style
@@ -818,14 +815,6 @@ public final class PagedTabBar: UIControl {
     /// `.instant` everywhere since #1748. In this mode `onScrub` and
     /// `onScrubEnd` are never called.
     public var pagerMode: PagerMode = .instant
-
-    /// The resting selection pill's fill. Defaults to the main tab bar's
-    /// selection grey; a bar drawn like a `UISegmentedControl` (the lens
-    /// bench) sets white.
-    public var selectionTint: UIColor {
-        get { pillLens.tint }
-        set { pillLens.tint = newValue }
-    }
 
     /// Whether a host answering `.valueChanged` should animate its pages —
     /// the one line every host's handler reads, so the mode lives here.
@@ -1222,7 +1211,7 @@ public final class PagedTabBar: UIControl {
 
     /// Materialized in-window, never in init: creating a real effect off
     /// screen stalls the render server on headless CI simulators (the same
-    /// rule `CommentsInputBar` and `SnapGlassCardView` follow).
+    /// rule `CommentsInputBar` follows).
     private func materializeEffects() {
         guard window != nil, style.carriesBackdrop, hosting.drawsBackdrop else { return }
         if capsule.effect == nil {
@@ -1553,39 +1542,6 @@ public final class PagedTabBar: UIControl {
         let index = min(max(selectedIndex, 0), segments.count - 1)
         guard segments.indices.contains(index) else { return nil }
         return (lens.frame, lensFrame(for: index))
-    }
-
-    /// Re-asserts the bar's appearance after an interactive transition.
-    ///
-    /// Interactive transitions rasterise and re-parent the views they carry,
-    /// and glass-hosted controls do not always come back whole — the observed
-    /// failure elsewhere in this app is a capsule that returns at full width
-    /// with only the selected title drawn. Nothing in our own code clears them,
-    /// so the repair cannot be "stop doing that"; it has to be "rebuild the
-    /// appearance once the transition is over". Idempotent and cheap, so hosts
-    /// call it on every completion including the ones that were fine.
-    ///
-    /// A plain method rather than a `TransitionRestorable` conformance: that
-    /// protocol lives in `PostGrid`, which depends on this module and cannot be
-    /// depended on from here.
-    public func restoreAfterTransition() {
-        alpha = 1
-        isHidden = false
-        transform = .identity
-        for view in [capsule, capsule.contentView, scroller, content, row] {
-            view.alpha = 1
-            view.isHidden = false
-            view.transform = .identity
-        }
-        for segment in segments {
-            segment.alpha = 1
-            segment.isHidden = false
-            segment.transform = .identity
-        }
-        invalidateIntrinsicContentSize()
-        setNeedsLayout()
-        layoutIfNeeded()
-        resolveSegmentsThenApplyProgress()
     }
 
     /// The size a segment's badge is actually drawing at — the pill whose

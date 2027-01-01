@@ -4,9 +4,7 @@ import Foundation
 /// Places posts into the chaotic layout's slots, matching each clip's shape to
 /// the block that crops it least.
 ///
-/// **What this replaces and why it still exists.** The mosaic had eight fixed
-/// slot shapes, so `PostGridMosaic.arrangedForMotion` could match media to
-/// bricks off a static table. A BSP tiling has no table: block shapes are
+/// **Why it reads the layout.** A BSP tiling has no table of slot shapes: they are
 /// generated, they differ per slice, and they depend on the slice's own aspect.
 /// The matching therefore reads the shapes the layout actually produced.
 ///

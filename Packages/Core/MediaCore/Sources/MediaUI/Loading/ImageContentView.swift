@@ -57,15 +57,6 @@ public final class ImageContentView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// How the picture (and its placeholder) fill the view.
-    public var imageContentMode: UIView.ContentMode {
-        get { imageView.contentMode }
-        set {
-            imageView.contentMode = newValue
-            placeholderView.contentMode = newValue
-        }
-    }
-
     /// The picture on show, nil while none has landed — what a hero would
     /// read as the still this view draws (hook 1).
     public var image: UIImage? { ladder.rung == .content ? imageView.image : nil }

@@ -460,13 +460,6 @@ public final class MockAuthService: @unchecked Sendable {
         }
     }
 
-    /// The last `StartGuestSession` request — what a guest's app sent
-    /// (attestation, country). For tests.
-    public var lastGuestSessionRequest: Auth_V1_StartGuestSessionRequest? {
-        lock.withLock { lastGuestRequest }
-    }
-    private var lastGuestRequest: Auth_V1_StartGuestSessionRequest?
-
     /// A guest's read pass (guest mode B1): `gt-…` tokens, refreshed like any
     /// session, never listed among the account's.
     private func startGuestSession(
@@ -476,7 +469,6 @@ public final class MockAuthService: @unchecked Sendable {
             return .failure(ConnectError(code: .invalidArgument, message: "device_id is required"))
         }
         return lock.withLock {
-            lastGuestRequest = request
             tokenCounter += 1
             let sessionID = "guest-sess-\(tokenCounter)"
             let refreshToken = "rt-\(tokenCounter)"

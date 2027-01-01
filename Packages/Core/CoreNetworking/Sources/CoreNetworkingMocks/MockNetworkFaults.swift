@@ -68,12 +68,6 @@ public final class MockNetworkFaults: @unchecked Sendable {
         }
     }
 
-    /// Ends a scheduled outage now (the shake sheet's Online).
-    public func cancelOutage() {
-        lock.withLock { outageWindow = nil }
-        announce()
-    }
-
     /// Back to a healthy network: no offline, no outage, no lost acks, no
     /// failed uploads.
     public func reset() {

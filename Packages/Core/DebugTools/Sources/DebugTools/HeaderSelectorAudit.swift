@@ -222,13 +222,6 @@ public final class HeaderSelectorAudit {
         return selector.convert(selector.bounds, to: window)
     }
 
-    /// Whether a selector is on screen yet — what the current-surface mode
-    /// waits for, so a slow load is not read as a missing capsule.
-    public var hasSelectorOnScreen: Bool {
-        guard let selector = locateSelector()?.bar else { return false }
-        return selector.window != nil && selector.bounds.width > 1
-    }
-
     /// Audits whichever navigation bar is currently on screen.
     public func audit(surface: String) -> Finding {
         var finding = Finding(surface: surface)

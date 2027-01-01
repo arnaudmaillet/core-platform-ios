@@ -239,7 +239,7 @@ final class MediaTextStyleBar: UIView {
             // apart, which is what the author saw. `.capsule()` asks UIKit for
             // the shape rather than stating a number, so a chip that grows with
             // Dynamic Type stays a pill instead of turning back into a
-            // rectangle; `InlineFilterTrayView` records the rest of the reason.
+            // rectangle; `GlassCapsule` records the rest of the reason.
             button.cornerConfiguration = .capsule()
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: Metrics.control).isActive = true
             button.addAction(UIAction { [weak self] _ in self?.choose(font) }, for: .touchUpInside)

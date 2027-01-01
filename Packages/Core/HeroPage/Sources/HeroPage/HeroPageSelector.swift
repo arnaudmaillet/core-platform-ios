@@ -229,12 +229,6 @@ public final class HeroPageSelector {
         headerRow.bringIntoView(bar.selectedIndex, animated: false)
     }
 
-    /// Shows the stack's toolbar for `screen` — a pushed screen's strip rides
-    /// the push or pop that brings it in.
-    public func showToolbar(for screen: UIViewController, animated: Bool) {
-        toolbar?.show(for: screen, animated: animated)
-    }
-
     /// Puts the toolbar away as `screen` leaves.
     public func hide(leaving screen: UIViewController, animated: Bool) {
         toolbar?.hide(leaving: screen, animated: animated)

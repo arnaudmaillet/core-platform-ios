@@ -84,7 +84,6 @@ Status colours stay the system's:
 
 ### Not the theme
 These sit in `BrandTheme.swift` only because they are hex. A theme change leaves them alone:
-- `BrandNeutrals`: the grouped page's light grey, where the brand's contrast is measured;
 - `BrandCosmetics`: the avatar frames' sweeps (gold, neon, aurora). A frame is a cosmetic item, the same object for everyone.
 
 ## The assets

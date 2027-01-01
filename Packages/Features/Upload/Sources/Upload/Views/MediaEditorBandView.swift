@@ -18,7 +18,7 @@ import UIKit
 ///
 /// ⚠️ **NO BACKGROUND, DELIBERATELY.** The canvas runs full-bleed underneath and
 /// the media is the subject; a plate here would cut the picture in two. This is
-/// the opposite choice from `InlineFilterTrayView`, which exists precisely to
+/// the opposite choice from `GlassCapsule`, which exists precisely to
 /// supply glass — do not reach for that one here.
 ///
 /// ⚠️ **THE GAP LIVES INSIDE THE BAND, AND THAT IS WHAT KEEPS AN EMPTY ONE

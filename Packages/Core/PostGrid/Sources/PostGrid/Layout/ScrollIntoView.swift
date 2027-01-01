@@ -105,8 +105,7 @@ public enum ScrollIntoView {
     /// under them for no reason they can name.
     ///
     /// Kept rather than deleted because the arithmetic is sound and a surface
-    /// may yet want it; do not reach for it on a landing without reading the
-    /// note on `PostGridPageView.revealPost` first.
+    /// may yet want it; do not reach for it on a landing.
     ///
     /// Clamped like its sibling, so a post near either end of the content
     /// settles as close to the middle as the content allows rather than
@@ -141,29 +140,6 @@ public enum ScrollIntoView {
         let clamped = min(max(targetY, minimumY), maximumY)
         guard abs(clamped - bounds.minY) > 0.5 else { return nil }
         return CGPoint(x: bounds.minX, y: clamped)
-    }
-
-    /// Centres `rect` NOW — same instant contract as `revealImmediately`, and
-    /// for the same reason: a landing measures the cell's rect as it stages, so
-    /// the move has to be finished before anything asks where the cell is.
-    @discardableResult
-    public static func centreImmediately(
-        _ rect: CGRect?,
-        in scrollView: UIScrollView,
-        occlusion: UIEdgeInsets? = nil,
-        padding: CGFloat = defaultPadding
-    ) -> Bool {
-        guard let rect, let offset = offset(
-            toCentre: rect,
-            bounds: scrollView.bounds,
-            contentInset: scrollView.adjustedContentInset,
-            occlusion: occlusion,
-            contentSize: scrollView.contentSize,
-            padding: padding
-        ) else { return false }
-        scrollView.setContentOffset(offset, animated: false)
-        scrollView.layoutIfNeeded()
-        return true
     }
 
     /// Reveals `rect` NOW — no animation, no waiting — and reports whether

@@ -405,15 +405,4 @@ public final class LoadingLadder {
             apply(view: entry.view, rung: .skeleton, visible: false)
         }
     }
-
-    // MARK: - Tests
-
-    /// The still a view is drawing now, for a hero that reads it (hook 1):
-    /// the content's image when it is an image view, else the preview's.
-    public var renderedPreview: UIImage? {
-        for rung in [Rung.content, .preview] where self.rung.map({ $0 >= rung }) ?? false {
-            if let image = (views[rung]?.view as? UIImageView)?.image { return image }
-        }
-        return nil
-    }
 }

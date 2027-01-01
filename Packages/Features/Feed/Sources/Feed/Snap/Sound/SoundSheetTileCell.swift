@@ -298,9 +298,6 @@ final class SoundSheetTileCell: UICollectionViewCell {
     }
     #endif
 
-    /// Whether the "Original" mark shows — what a test reads.
-    var showsOriginalBadge: Bool { !originalBadge.isHidden }
-
     /// Hides the tile while its post is in the air or open, so the card and
     /// the tile are never both on screen.
     func setConcealed(_ concealed: Bool) {

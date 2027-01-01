@@ -1634,20 +1634,6 @@ final class SnapFeedViewController: UIViewController {
         return face
     }
 
-    /// Every visible sound bubble, and the open panel's rail slot, after the
-    /// sound changed (#671).
-    private func refreshVisibleSoundFaces() {
-        for indexPath in collectionView.indexPathsForVisibleItems {
-            guard orderedIDs.indices.contains(indexPath.item),
-                  let model = modelsByID[orderedIDs[indexPath.item]],
-                  let cell = collectionView.cellForItem(at: indexPath) as? SnapFeedCell else { continue }
-            cell.setSoundFace(soundFace(for: model))
-            cell.setSlotSharesPost(slotSharesPost(model))
-        }
-        applyRailSlot(to: commentsContentVC)
-        applyRailSlot(to: previewRestingVC)
-    }
-
     /// Whether the page's slot is Share (#1999): a media page's. A text page's Share is its card's
     /// (#2704): its composer keeps no slot.
     func slotSharesPost(_ model: FeedItemDisplayModel) -> Bool {

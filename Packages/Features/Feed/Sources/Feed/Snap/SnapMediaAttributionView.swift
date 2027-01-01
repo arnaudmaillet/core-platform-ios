@@ -11,12 +11,9 @@ import UIKit
 /// toolbar — the bottom-bar sibling of `SnapAuthorIdentityView`, and built on
 /// the same contracts:
 ///
-/// - FIXED width in the snap feed (`setFixedWidth`, read off the toolbar by
-///   `SnapBarPillWidths`): the capsule never changes size from one post to
-///   the next, and a long name or sound truncates inside it. Elsewhere (a
-///   published text post's footer) it hugs its content under a small cap.
-///   Either way the `.flexibleSpace()` item next to it owns the spacer role
-///   natively.
+/// - It hugs its content under a small cap, and a long name or sound
+///   truncates inside it. The `.flexibleSpace()` item next to it owns the
+///   spacer role natively.
 /// - Rigidity flows one way: the cover is fixed (shared `bubbleDiameter`
 ///   circle), the labels compress first (749, one under UIKit's default), so
 ///   a long author name truncates instead of pushing the trailing actions.
@@ -30,15 +27,9 @@ final class SnapMediaAttributionView: UIView, TimeTicking {
     /// 36pt tall (the bar item wrapper's own height on iOS 26), so the system
     /// glass capsules read as one family top and bottom.
     private static let height: CGFloat = 36
-    /// The hugging cap, for a host that does not fix the width. The feed's
-    /// fixed width is the toolbar's own room (`SnapBarPillWidths` —
-    /// ⚠️ a toolbar short of room folds its trailing items into UIKit's own
-    /// `•••`, it does not truncate anything).
-    private static let defaultMaxWidth: CGFloat = 120
-    private var maxWidthConstraint: NSLayoutConstraint?
-    private var fixedWidthConstraint: NSLayoutConstraint?
-    /// The pill's width in FIXED mode; nil while it hugs its content.
-    private(set) var fixedWidth: CGFloat?
+    /// The hugging cap. ⚠️ A toolbar short of room folds its trailing items
+    /// into UIKit's own `•••`, it does not truncate anything.
+    private static let maxWidth: CGFloat = 120
 
     /// A tap on the pill — the feed opens the sound sheet. Nil keeps it a label.
     var onTap: (() -> Void)?
@@ -71,9 +62,8 @@ final class SnapMediaAttributionView: UIView, TimeTicking {
     /// Blurs one attribution out and the next in, inside the one toolbar item.
     private lazy var contentTransition: BarItemContentTransition = {
         let transition = BarItemContentTransition(host: self, content: contentView)
-        // Only a hugging pill has a new width to take.
         transition.remeasure = { [weak self] duration in
-            guard let self, self.fixedWidth == nil else { return }
+            guard let self else { return }
             BarItemRemeasure.run(self, duration: duration)
         }
         transition.didSettle = { [weak self] in self?.onContentSettled?() }
@@ -131,9 +121,7 @@ final class SnapMediaAttributionView: UIView, TimeTicking {
         let height = heightAnchor.constraint(equalToConstant: Self.height)
         height.priority = UILayoutPriority(999)
         height.isActive = true
-        let maxWidth = widthAnchor.constraint(lessThanOrEqualToConstant: Self.defaultMaxWidth)
-        maxWidth.isActive = true
-        maxWidthConstraint = maxWidth
+        widthAnchor.constraint(lessThanOrEqualToConstant: Self.maxWidth).isActive = true
 
         let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
         press.minimumPressDuration = 0
@@ -170,37 +158,6 @@ final class SnapMediaAttributionView: UIView, TimeTicking {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    /// Pins the pill to `width`, or lets it hug its content again with nil —
-    /// the author pill's `setFixedWidth`, same rules: set before the item is
-    /// handed over (the frame is written while there is no bar), and changed
-    /// on an installed pill only with the toolbar's own geometry, which asks
-    /// the bar for a pass. Returns whether anything changed.
-    @discardableResult
-    func setFixedWidth(_ width: CGFloat?) -> Bool {
-        guard width != fixedWidth else { return false }
-        fixedWidth = width
-        if let width {
-            if let fixedWidthConstraint {
-                fixedWidthConstraint.constant = width
-            } else {
-                // 999, never required — the bar-bubble doctrine.
-                let constraint = widthAnchor.constraint(equalToConstant: width)
-                constraint.priority = UILayoutPriority(999)
-                fixedWidthConstraint = constraint
-            }
-            fixedWidthConstraint?.isActive = true
-        } else {
-            fixedWidthConstraint?.isActive = false
-        }
-        maxWidthConstraint?.isActive = width == nil
-        if superview == nil {
-            frame.size = systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        } else {
-            BarItemRemeasure.run(self, duration: nil)
-        }
-        return true
-    }
 
     /// The SHADOW only — the identity pill's rule, for the same reason: the
     /// colours are semantic and come from the toolbar's theme.

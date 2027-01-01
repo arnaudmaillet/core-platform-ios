@@ -74,12 +74,6 @@ public final class DiscoverViewAllFooterView: UICollectionReusableView {
 
     public var onTap: (() -> Void)?
 
-    /// VoiceOver's hint — see `defaultAccessibilityHint`.
-    public var controlAccessibilityHint: String? {
-        get { button.accessibilityHint }
-        set { button.accessibilityHint = newValue }
-    }
-
     private let button = UIButton(configuration: .plain())
     /// The font and the control's top inset the configuration was built
     /// with — rebuilt only when either changes.

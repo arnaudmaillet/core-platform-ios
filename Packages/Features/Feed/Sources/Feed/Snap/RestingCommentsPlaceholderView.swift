@@ -236,13 +236,6 @@ final class RestingCommentsPlaceholderView: UIView {
     var debugHeldRowIDs: [String] { drawnIDs }
     #endif
 
-    /// Updates the stream's top inset once the cell knows its safe area.
-    func setSafeAreaTop(_ safeAreaTop: CGFloat) {
-        topInset.constant = SnapCommentsLayout.commentsTopInset(topInset: safeAreaTop)
-        card?.width = 0
-        setNeedsLayout()
-    }
-
     override func layoutSubviews() {
         scroll.frame = bounds
         pocket.frame = CGRect(x: 0, y: bounds.maxY - edgeZone, width: bounds.width, height: edgeZone)

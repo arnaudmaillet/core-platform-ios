@@ -196,14 +196,6 @@ extension BrandTheme {
     }
 }
 
-/// The raw neutrals the palette mixes with — not the brand, but hex all the
-/// same, so they live beside it (`RawHueGuardTests`).
-public enum BrandNeutrals {
-    /// The grouped page's light grey (`systemGroupedBackground` in the
-    /// light), where the brand's contrast is measured.
-    public static let pageLight: UInt32 = 0xF2F2F7
-}
-
 /// The avatar frames' sweeps (#943): COSMETICS, not the theme — the same
 /// object for everyone who sees it, whatever the brand. Here only because
 /// they are hex (`RawHueGuardTests`); a theme change leaves them alone.

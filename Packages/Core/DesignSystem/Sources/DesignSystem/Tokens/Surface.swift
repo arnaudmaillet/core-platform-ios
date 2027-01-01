@@ -133,14 +133,6 @@ public enum Surface {
         }.withRenderingMode(.alwaysTemplate)
     }
 
-    /// The same, round: a face's place.
-    public static func groundDisc(diameter: CGFloat) -> UIImage {
-        UIGraphicsImageRenderer(size: CGSize(width: diameter, height: diameter)).image { context in
-            UIColor.black.setFill()
-            context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: diameter, height: diameter))
-        }.withRenderingMode(.alwaysTemplate)
-    }
-
     /// A card's corner (#1494): the For You card's, every card of the app's.
     /// A CARD — a surface that holds content, lighter than its page — not a
     /// thumbnail or a media tile, whose corners are their own.

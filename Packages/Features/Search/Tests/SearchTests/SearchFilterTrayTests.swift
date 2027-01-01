@@ -561,8 +561,6 @@ struct SearchFilterTrayTests {
         #expect(labels == ["Posts", "Users"], "the segments VoiceOver reads: \(labels)")
         // ...shown, on a screen with the tab bar under it hidden...
         #expect(host.navigation.isToolbarHidden == false, "the toolbar never came up")
-        // ...and NOTHING floats over the screen either.
-        #expect(results?.view.subviews.contains { $0 is InlineFilterTrayView } != true)
     }
 
     /// ⚠️ NO ACCESSORY, AND NOTHING LEFT BEHIND (#881). The band was the tab bar

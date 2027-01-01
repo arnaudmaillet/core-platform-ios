@@ -707,65 +707,17 @@ public final class GridVideoPlaybackCoordinator {
     }
 
 
-    /// Hands the tile's running player off to whatever plays the same URL next
-    /// — the full-screen page the viewer just tapped into.
-    ///
-    /// The player keeps running while parked, so the destination adopts a live
-    /// item rather than opening a second one at zero. The cap is not lifted
-    /// here: the adopting caller states its own rung when it plays, and the
-    /// full-screen page asks for uncapped, so the ladder opens up as part of the
-    /// same handoff instead of as a separate step that could disagree with it.
-    ///
-    /// Returns whether a live player was actually handed over.
-    /// Hands the tile's already-rendering surface to a flight card and parks
-    /// the player behind it.
-    ///
-    /// The surface stays attached to the player, so the card displays a live
-    /// frame from the instant it is posed — no mirror, no new layer, no
-    /// readiness gap. Returns the donated view, or nil when the tile is not
-    /// playing.
-    public func donateLiveSurface(of id: PostID) -> VideoRenderView? {
-        // ⚠️ Only when the surface is showing what the viewer is looking at.
-        //
-        // "Playing" no longer means "this cell's picture is moving": a row keeps
-        // its player while the viewer pages onto a still of the same collection.
-        // Donating it there flew a clip the viewer had already paged past —
-        // reported as the hero animation taking the video as its window after a
-        // swipe. Declining falls through to the card's own cover, which is the
-        // current page's.
-        #if DEBUG
-        if LaunchArgument.zoomLiveLog.isPassed() {
-            let cell = loans[id]
-            print(String(format: "[zoom-live] %.3f grid donate ask %@ playing=%@ current=%@",
-                         CACurrentMediaTime(), id.rawValue,
-                         cell == nil ? "N" : "Y",
-                         (cell?.isRenderingCurrentMedia ?? false) ? "Y" : "N"))
-        }
-        #endif
-        guard let cell = loans[id], cell.isRenderingCurrentMedia,
-              let renderView = cell.loadedVideoRenderView,
-              pool.parkPlayback(from: renderView, keepingSurfaceAttached: true)
-        else { return nil }
-        let donated = cell.donateVideoRenderView()
-        cell.onReuse = nil
-        loans[id] = nil
-        playingURLs[id] = nil
-        uncappedIDs.remove(id)
-        startTasks.removeValue(forKey: id)?.cancel()
-        return donated
-    }
-
     /// Builds an ADDITIONAL surface showing `id`'s live playback, leaving the
     /// tile's own surface exactly where it is.
     ///
-    /// The N-surface replacement for `donateLiveSurface`, and the difference is
-    /// the whole of #83: nothing is transferred, nothing is parked, and the
+    /// The whole of #83: nothing is transferred, nothing is parked, and the
     /// tile keeps drawing for the entire flight. There is no moment at which
     /// some surface is waiting on a decode round-trip, because no binding
     /// changed. Returns nil when the tile is not playing.
     public func makeAttachedSurface(for id: PostID, url: URL) -> VideoRenderView? {
-        // Same rule as `donateLiveSurface`, for the same reason: a surface that
-        // is not showing the viewer's media must not be flown.
+        // A surface that is not showing the viewer's media must not be flown:
+        // a row keeps its player while the viewer pages onto a still of the
+        // same collection.
         #if DEBUG
         if LaunchArgument.zoomLiveLog.isPassed() {
             print(String(format: "[zoom-live] %.3f grid attach ask %@ playing=%@ current=%@",
@@ -1228,19 +1180,6 @@ public final class GridVideoPlaybackCoordinator {
     /// short enough that a surface receiving nothing is.
     private static let staleFrameWindow: CFTimeInterval = 2.0 / 24.0
 
-    /// Retires a parked player nobody adopted — a cancelled flight, or a
-    /// destination that never played it.
-    ///
-    /// Held off while a start is in flight, because that start is very likely
-    /// the claimant. `play` resolves asynchronously, so on a dismissal the
-    /// landing tile's start is still queued when the transition's clean-up
-    /// runs; sweeping there destroyed the very player the tile was about to
-    /// adopt, and the video restarted from zero on every return.
-    public func discardHandoff() {
-        guard startTasks.isEmpty else { return }
-        pool.discardParkedPlayback()
-    }
-
     public func stopAll() {
         for (id, cell) in loans { stop(id: id, cell: cell) }
         for id in Array(strays.keys) { stopStray(id) }
@@ -1309,7 +1248,7 @@ public final class GridVideoPlaybackCoordinator {
             if paused { pool.setPaused(true, in: renderView) }
             // A settled start removes its own entry. Left in place, the map
             // only ever shrank on stop/donate, so `startTasks.isEmpty` — the
-            // gate `discardHandoff` uses to tell "a claimant is still coming"
+            // way to tell "a claimant is still coming"
             // from "nobody is coming" — was false for the rest of the session
             // after the first tile ever played, and a stranded parked player
             // was never retired: it sat decoding, looping, invisible.
@@ -1532,13 +1471,6 @@ public final class GridVideoPlaybackCoordinator {
     }
     var uncapped: Set<PostID> { uncappedIDs }
 
-    /// Awaits every in-flight `play`, so a test can assert against attached
-    /// players without polling or sleeping.
-    func awaitPendingStarts() async {
-        let tasks = startTasks.values
-        startTasks.removeAll()
-        for task in tasks { await task.value }
-    }
     #endif
 }
 

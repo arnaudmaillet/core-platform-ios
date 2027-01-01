@@ -933,10 +933,4 @@ public final class SelectorAccessory {
         hostView.superview?.transform = .identity
         hostView.cancelCatchUp()
     }
-
-    /// The strip's content changed width — a badge appeared, a count grew.
-    public func contentWidthDidChange() {
-        hostView.invalidateIntrinsicContentSize()
-        hostView.setNeedsLayout()
-    }
 }

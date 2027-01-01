@@ -23,12 +23,6 @@ public enum HapticSound: Hashable, Sendable {
         case .systemVibration: "system vibration (kSystemSoundID_Vibrate)"
         }
     }
-
-    /// Plays only where the hardware has a Taptic Engine and Core Haptics.
-    public var needsCoreHaptics: Bool {
-        if case .pattern = self { return true }
-        return false
-    }
 }
 
 extension HapticRecipe {

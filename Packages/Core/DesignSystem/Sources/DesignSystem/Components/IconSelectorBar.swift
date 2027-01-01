@@ -517,8 +517,7 @@ public final class IconSelectorBar: UIView {
         for (index, button) in buttons.enumerated() {
             let item = items[index]
             let isSelected = index == selection
-            // Selection = the filled variant where the symbol has one, which is
-            // the rule `GlassSegmentRow` already follows.
+            // Selection = the filled variant where the symbol has one.
             let name = isSelected ? item.symbolName + ".fill" : item.symbolName
             let image = UIImage.symbol(named: name) ?? UIImage.symbol(named: item.symbolName)
             button.configuration?.setGlyphAlone(image)

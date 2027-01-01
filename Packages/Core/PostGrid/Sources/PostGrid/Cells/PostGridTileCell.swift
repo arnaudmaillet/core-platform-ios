@@ -176,19 +176,12 @@ public final class PostGridTileCell: UICollectionViewCell {
     private let countGradient = PostTileCountGradientView()
     /// Whether the counter wears the compact register now.
     public private(set) var isCompact = false
+
     /// The cover and the live surface over it (#1088): the cover's arrival
     /// on the loading ladder — a reconfigure cancelling the load in flight
     /// (#781), a parked frame outranking a late thumbnail — and the surface's
     /// plumbing shared with every other hero source. Readable inside the
     /// package so a test can ask what is in flight.
-    /// A stand-in's moving picture (#1294): over the cover, under the words —
-    /// a twin's, never a loan, so it bypasses `media`.
-    func installStandInLiveMedia(_ view: UIView) {
-        view.frame = contentView.bounds
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        contentView.insertSubview(view, aboveSubview: imageView)
-    }
-
     private(set) lazy var media: MediaSurface = {
         let media = MediaSurface(cover: imageView, in: contentView, coverSize: .full)
         media.debugLabel = "tile"

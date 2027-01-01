@@ -398,17 +398,8 @@ final class SnapCellPlayback: NSObject {
 
     /// How far from the asked-for moment a scrub's seek may land. Zero: frame
     /// accurate — see `seek(toFraction:)` for why a tolerant seek is what
-    /// made the picture jump. `-scrub-tolerance <seconds>` overrides it in a
-    /// debug build, for the A/B.
-    static let scrubSeekTolerance: Double = {
-        #if DEBUG
-        let arguments = ProcessInfo.processInfo.arguments
-        if let seconds = LaunchArgument.scrubTolerance.doubleValue(in: arguments) {
-            return seconds
-        }
-        #endif
-        return 0
-    }()
+    /// made the picture jump.
+    static let scrubSeekTolerance: Double = 0
 
     /// The bar asked for a moment of the clip: a tap on it, or a drag's
     /// release (`endScrub(at:)`).

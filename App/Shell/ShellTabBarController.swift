@@ -39,7 +39,7 @@ final class ShellTabBarController: UITabBarController, StakeShopOpening, MemberG
         super.viewDidLoad()
         // The selected tab is NEUTRAL (#1169, decided 2026-10-14): the label's
         // colour on the glass selection, the accent kept for what matters.
-        tabBar.tintColor = Palette.rules.selectedTabIsNeutral ? .label : Palette.tint
+        tabBar.tintColor = .label
         // One colour for every unread count (#1169) — the Messages selector's
         // and the inbox rows' too. `UITab` has no badge colour of its own:
         // the bar's item appearances carry it, on a copy of what UIKit set up

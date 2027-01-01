@@ -128,69 +128,14 @@ public enum Palette {
     /// selector's, the bell's dot, the inbox's unread pills, the profile
     /// switcher's counts (#2062: solid, never a gradient): the primary, the
     /// same in both appearances, under a white count (3.17:1, a bold count;
-    /// 6.01:1 with Increased Contrast). The `.red` rule compares the system red.
-    public static var counter: UIColor {
-        switch rules.counters {
-        case .accent: counterMark
-        case .red: .systemRed
-        }
-    }
-
-    /// The solid unread mark's colour.
-    static let counterMark = dynamic(theme.counter)
+    /// 6.01:1 with Increased Contrast).
+    public static let counter = dynamic(theme.counter)
 
     /// `@mentions`, `#hashtags` and links in text on a plain surface (#1174;
     /// a grey with no cast since #2062): set apart from the words by the
     /// semibold, never the accent, never the system blue. 6.4:1 on white,
     /// 5.8:1 on the grouped grey; 7.7:1 on the dark card.
     public static let entityInk = dynamic(theme.entityInk)
-
-    // MARK: - Rules (#1169)
-
-    /// How far the accent reaches (#1169, decided 2026-10-14: the UI is
-    /// neutral). The defaults are the decision; the DEBUG flags still
-    /// compare the two undecided ones on the device.
-    public struct Rules: Equatable, Sendable {
-        public enum Counters: String, Sendable { case accent, red }
-        public enum Ring: String, Sendable { case accent, gradient }
-
-        /// The selected tab in the label's colour, not the accent.
-        public var selectedTabIsNeutral = true
-        /// The solid unread marks: the primary (decided, #2062), or the
-        /// system red to compare.
-        public var counters = Counters.accent
-        /// The unseen-story ring: the signature gradient, violet → cyan
-        /// (decided 2026-10-14; the signature itself since #2282), or the
-        /// solid accent to compare.
-        public var storyRing = Ring.gradient
-
-        public init() {}
-    }
-
-    /// The rules the app runs. ⚠️ Written once at launch (`configure`)
-    /// before any UI exists; tests read `resolve`, never this.
-    nonisolated(unsafe) public static var rules = Rules()
-
-    /// The rule flags a DEBUG launch asks for: `-theme-tab accent|neutral`,
-    /// `-theme-counters accent|red`, `-theme-rings accent|gradient`.
-    public static func configure(arguments: [String]) {
-        rules = resolve(arguments: arguments)
-    }
-
-    /// What `configure` would set, without setting it — what a test reads.
-    public static func resolve(arguments: [String]) -> Rules {
-        func value(_ flag: String) -> String? {
-            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
-            return arguments[index + 1]
-        }
-        var configured = Rules()
-        if let tab = value("-theme-tab") { configured.selectedTabIsNeutral = tab != "accent" }
-        if let counters = value("-theme-counters").flatMap(Rules.Counters.init(rawValue:)) {
-            configured.counters = counters
-        }
-        if let ring = value("-theme-rings").flatMap(Rules.Ring.init(rawValue:)) { configured.storyRing = ring }
-        return configured
-    }
 
     // MARK: - The loader (#1329)
 

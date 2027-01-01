@@ -144,25 +144,6 @@ struct PinnedSectionBarBindingTests {
         #expect(items.count == 2 && items[0] === bell && items[1].title == "Yesterday")
     }
 
-    /// The tracker: the pinned value against the pin line, its index, told
-    /// only on a change, and nothing over a section the host does not name.
-    @Test func theTrackerTellsOnlyAChange() {
-        let tracker = PinnedSectionTracker<String>()
-        var told: [String?] = []
-        tracker.onChange = { told.append($0) }
-        let names: (Int) -> String? = { ["new", nil, "week"][$0] }
-        tracker.update(sectionTops: tops, pinLine: 0, value: names)
-        #expect(tracker.pinned == nil && told.isEmpty)
-        tracker.update(sectionTops: tops, pinLine: 300, value: names)
-        tracker.update(sectionTops: tops, pinLine: 350, value: names)
-        #expect(tracker.pinned == "new" && tracker.index == 0)
-        tracker.update(sectionTops: tops, pinLine: 700, value: names)
-        #expect(tracker.pinned == nil, "an unnamed section was named")
-        tracker.update(sectionTops: tops, pinLine: 1_300, value: names)
-        #expect(tracker.pinned == "week" && tracker.index == 2)
-        #expect(told == ["new", nil, "week"])
-    }
-
     /// Trailing: before the screen's own trailing items.
     @Test func trailingGoesBeforeTheScreensItems() throws {
         hosting { screen in

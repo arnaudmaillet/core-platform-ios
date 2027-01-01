@@ -46,9 +46,6 @@ public final class PagerEndPullTracker {
 
     public init() {}
 
-    /// Whether a pull is under way.
-    public var isPulling: Bool { pulling != nil }
-
     /// The offsets the scroll view rests between, on screen.
     static func bounds(of scrollView: UIScrollView) -> ClosedRange<CGFloat> {
         let low = -scrollView.adjustedContentInset.left
