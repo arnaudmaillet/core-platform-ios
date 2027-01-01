@@ -978,9 +978,7 @@ public final class CommentsInputBar: UIView {
                 let scope = KeyboardNotificationScope.window(of: note)
                 MainActor.assumeIsolated {
                     guard let self, self.hearsKeyboard(aimedAt: scope) else { return }
-                    self.setKeyboardTop(endFrame: nil)
-                    self.setKeyboardOpen(false)
-                    self.followKeys(open: false)
+                    self.keysWillLeave()
                 }
             },
         ])
