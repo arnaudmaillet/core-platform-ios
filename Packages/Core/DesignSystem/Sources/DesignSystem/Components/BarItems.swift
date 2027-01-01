@@ -933,10 +933,11 @@ extension StretchedBarLabel: LentField {
     /// ⚠️ A FINGER ON A BAR'S ITEM SWELLS IT ABOUT ITS CENTRE (#3170, read in the
     /// view tree on iOS 27.2, 2026-12-25): UIKit scales the glass's view by 4 % or
     /// so and moves its origin with it. Its own size, about the centre it is
-    /// drawn at, is where it stands once let go.
+    /// drawn at, is where it stands once let go: at the scale its bar is always
+    /// drawn at (`drawnScale`), which is no finger's.
     public var capsuleAtRest: CGRect? {
         guard let drawn = capsuleInWindow else { return nil }
-        let size = capsule.size
+        let size = capsule.size.applying(CGAffineTransform(scaleX: drawnScale, y: drawnScale))
         return CGRect(
             x: drawn.midX - size.width / 2, y: drawn.midY - size.height / 2, width: size.width, height: size.height
         )
@@ -950,7 +951,8 @@ extension StretchedBarLabel: LentField {
         let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         return LentFieldWords(
             text: title, font: label.font, ink: ink,
-            leading: rightToLeft ? capsule.maxX - words.maxX : words.minX - capsule.minX
+            leading: (rightToLeft ? capsule.maxX - words.maxX : words.minX - capsule.minX) * drawnScale,
+            scale: drawnScale
         )
     }
 }

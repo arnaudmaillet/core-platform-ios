@@ -46,6 +46,8 @@ final class FieldDocking {
     var isDocked: Bool { height != nil && hasOwnWords }
     /// How much further in the resting words start than the composer's.
     fileprivate var wordsShift: CGFloat = 0
+    /// The scale the resting words are drawn at (`LentFieldWords.scale`).
+    fileprivate var wordsScale: CGFloat = 1
     fileprivate var hasOwnWords = false
 }
 
@@ -59,6 +61,7 @@ extension CommentsInputBar {
         label.textColor = resting?.ink
         let own = Self.placeholderInset(padding: textView.textContainer.lineFragmentPadding)
         docking.wordsShift = resting.map { $0.leading - own } ?? 0
+        docking.wordsScale = resting?.scale ?? 1
         guard resting != nil, label.superview == nil else { return }
         label.isAccessibilityElement = false
         label.alpha = 0
@@ -75,8 +78,11 @@ extension CommentsInputBar {
         field.cornerConfiguration = .capsule(maximumRadius: height.map { max(Metrics.controlSize, $0) / 2 } ?? fieldCornerRadius)
         let side: CGFloat = effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1
         let shift = height == nil ? 0 : docking.wordsShift * side
-        docking.words.transform = CGAffineTransform(translationX: shift, y: 0)
-        placeholderLabel.transform = docking.words.transform
+        placeholderLabel.transform = CGAffineTransform(translationX: shift, y: 0)
+        // Scaled about their leading edge, which is where they are held.
+        let words = docking.words, scale = docking.wordsScale
+        let inwards = words.intrinsicContentSize.width * (1 - scale) / 2 * side
+        words.transform = CGAffineTransform(translationX: shift - inwards, y: 0).scaledBy(x: scale, y: scale)
         updateFieldHeight()
         setNeedsLayout()
     }

@@ -33,11 +33,16 @@ public struct LentFieldWords: Equatable {
     public var ink: UIColor
     /// From the capsule's leading edge to the words.
     public var leading: CGFloat
+    /// The scale `font` is drawn at. ⚠️ Not a smaller font in its place: a
+    /// font's letters stand closer the larger it is, and 19 pt drawn at 5/6
+    /// is 2 % narrower than 16 pt (the owner's recording, 2027-01-01).
+    public var scale: CGFloat
 
-    public init(text: String, font: UIFont, ink: UIColor, leading: CGFloat) {
+    public init(text: String, font: UIFont, ink: UIColor, leading: CGFloat, scale: CGFloat = 1) {
         self.text = text
         self.font = font
         self.ink = ink
         self.leading = leading
+        self.scale = scale
     }
 }
