@@ -2862,7 +2862,7 @@ final public class PostGridPageView: UIView {
     static func differOnlyInCounts(_ old: GalleryPost, _ new: GalleryPost) -> Bool {
         var recounted = new
         recounted.reactionCount = old.reactionCount
-        recounted.commentCount = old.commentCount
+        (recounted.commentCount, recounted.shareCount) = (old.commentCount, old.shareCount)
         return recounted == old
     }
 
@@ -3479,7 +3479,7 @@ extension PostGridPageView: UICollectionViewDataSource, UICollectionViewDelegate
             // takes no parent, so no client path publishes a repost yet.
             cell.onRepostTapped = repostHandler(for: post)
             // Share, the row's left group's last (#2441): the menu's sheet.
-            cell.onShareTapped = { [weak cell] in cell.map { PostMenuRows.presentShareSheet(for: post, from: $0.shareAnchor) } }
+            cell.onShareTapped = { [weak cell, weak staking] in cell.map { PostMenuRows.presentShareSheet(for: post, from: $0.shareAnchor, staking: staking) } }
             // The like chip stakes — see `PostCardStaking`.
             staking?.bind(cell, to: post.id)
             if let bookmarks {

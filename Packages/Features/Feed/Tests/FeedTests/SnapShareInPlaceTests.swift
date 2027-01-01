@@ -1,6 +1,7 @@
 import CoreModels
 import CoreNavigation
 import CoreStorage
+import EntityStore
 import Foundation
 import MediaCore
 import MediaCoreFixtures
@@ -190,6 +191,27 @@ struct SnapShareInPlaceTests {
         #expect(sharing.sends.last?.note == "Look")
         #expect(await settle { feed.postActions.debugLastToast?.message == "Sent to Tom" })
         #expect(feed.postActions.debugLastToast?.message == "Sent to Tom")
+        withExtendedLifetime(window) {}
+    }
+
+    /// Each person reached is one share (#3253): counted as it leaves, taken
+    /// back for the ones it missed, counted again once a Retry reaches them.
+    @Test func theShareCountFollowsWhoGotIt() async throws {
+        let sharing = Sharing(people: [Self.lena, Self.tom], failing: [Self.tom])
+        let (feed, window) = makeFeed(targeting: sharing, routes: Routes())
+        let id = PostID("a"), store = feed.viewModel.entities
+        store.mergeCounts([id: PostCounts(shares: 10)], tier: .recent, freshness: .fresh)
+        let sheet = try openSheet(feed)
+        sheet.qaTap(Self.lena)
+        sheet.qaTap(Self.tom)
+        try send(sheet, note: nil)
+        #expect(store.post(id)?.shareCount == 12, "at once, before the server answers")
+        try #require(await settle { feed.postActions.debugLastToast != nil }, "the send said nothing")
+        #expect(store.post(id)?.shareCount == 11)
+        let retry = try #require(feed.postActions.debugLastToast?.toast.action)
+        retry.handler()
+        try #require(await settle { feed.postActions.debugLastToast?.message == "Sent to Tom" })
+        #expect(store.post(id)?.shareCount == 12)
         withExtendedLifetime(window) {}
     }
 

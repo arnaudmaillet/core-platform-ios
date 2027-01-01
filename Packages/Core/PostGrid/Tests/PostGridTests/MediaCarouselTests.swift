@@ -634,7 +634,7 @@ struct CarouselChipsAreFixedTests {
         }
     }
 
-    /// The page indicator, on the closing line under the preview.
+    /// The page indicator, under the preview.
     private func indicator(in cell: PostGridListRowCell) -> MediaPageIndicatorView? {
         chips(in: cell).compactMap { $0 as? MediaPageIndicatorView }.first
     }
@@ -655,7 +655,7 @@ struct CarouselChipsAreFixedTests {
             .sorted { $0.convert($0.bounds, to: cell.contentView).minX < $1.convert($1.bounds, to: cell.contentView).minX }
     }
 
-    /// ⚠️ THE REQUIREMENT: the indicator belongs to the CARD's closing line,
+    /// ⚠️ THE REQUIREMENT: the indicator belongs to the CARD,
     /// not to what scrolls inside the preview, so paging must not move it.
     @Test func theIndicatorDoesNotTravelWithThePages() throws {
         let cell = row(pages: 4)
@@ -674,23 +674,6 @@ struct CarouselChipsAreFixedTests {
     @Test func onlyACollectionWearsAnIndicator() {
         #expect(indicator(in: row(pages: 1)) == nil)
         #expect(indicator(in: row(pages: 4)) != nil)
-    }
-
-    /// The indicator LEADS the closing line, under the preview, a pill tall,
-    /// with the counters closing the line after it.
-    @Test func theIndicatorLeadsTheClosingLine() throws {
-        let cell = row(pages: 4)
-        let preview = try #require(cell.mediaHeroRect)
-        let chip = try #require(indicatorFrame(in: cell))
-        #expect(chip.minY >= preview.maxY)
-        #expect(abs(chip.height - PostMetaPillView.height) < 0.5)
-        // An unauthored post's date leads the line; the indicator follows it
-        // in the leading half.
-        #expect(chip.minX >= PostGridListRowCell.captionInset - 0.5)
-        #expect(chip.midX < cell.bounds.midX)
-        for pill in counterPills(in: cell) {
-            #expect(pill.convert(pill.bounds, to: cell.contentView).minX > chip.maxX)
-        }
     }
 
     /// The indicator is a CONTROL: a drag across it asks for pages, one per dot
@@ -766,31 +749,19 @@ struct CarouselChipsAreFixedTests {
         )
     }
 
-    /// ⚠️ A COUNT IS NEVER CLIPPED, AND THE INDICATOR IS WHAT GIVES WAY.
-    /// Clipped, a count reads as a number the post has, and it is not one.
-    /// Measuring each chip against what it asks for UNCONSTRAINED is the part
-    /// that matters: a frame-order or gap assertion passes just as happily on
-    /// a row of ellipses.
-    @Test func theCountersAreNeverSqueezedAndTheIndicatorYields() throws {
-        let roomy = spaciousRow()
-        // Narrow enough that five dots no longer fit beside two six-figure
-        // counts and the date, wide enough that two still do. (262: the
-        // counters' glyphs grew on 2026-09-26 and 286 held; the plain actions
-        // of 2026-09-30 gave ~24pt back — still far narrower than any phone,
-        // an iPhone SE's card is ~343.)
-        let tight = spaciousRow(width: 262)
-        for cell in [roomy, tight] {
-            let line = counterPills(in: cell)
+    /// ⚠️ A COUNT IS NEVER CLIPPED: clipped, it reads as a number the post
+    /// has, and it is not one. Measured against what each asks for
+    /// UNCONSTRAINED, which a gap assertion passes on a row of ellipses. The
+    /// page dots take nothing from the line any more (#3253).
+    @Test func theCountersAreNeverSqueezed() {
+        for width in [CGFloat(390), 320, 262] {
+            let line = counterPills(in: spaciousRow(width: width))
             #expect(line.count == 2)
             for chip in line {
                 let wanted = chip.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
                 #expect(chip.bounds.width >= wanted - 0.5)
             }
         }
-        let roomyChip = try #require(indicator(in: roomy))
-        let tightChip = try #require(indicator(in: tight))
-        #expect(tightChip.bounds.width < roomyChip.bounds.width)
-        #expect(tightChip.bounds.width >= tightChip.minimumChipWidth - 0.5)
     }
 
     /// The preview holds NO furniture now: nothing sits over the pages but
@@ -801,18 +772,6 @@ struct CarouselChipsAreFixedTests {
         let carousel = try #require(cell.debugCarousel)
         let box = try #require(carousel.superview)
         #expect(box.subviews.allSatisfy { !($0 is PostMetaPillView) })
-    }
-
-    /// The closing line packs the counters at one gap each, trailing:
-    /// comments, then likes, the likes' box hung past the line's inset by
-    /// its own padding so its INK ends on the column.
-    @Test func theLinePacksItsCountersTrailing() {
-        let cell = spaciousRow()
-        let frames = counterPills(in: cell).map { $0.convert($0.bounds, to: cell.contentView) }
-        #expect(frames.count == 2)
-        #expect(abs((frames[1].minX - frames[0].maxX) - PostGridListRowCell.chipGap) < 0.5)
-        #expect(abs(cell.contentView.bounds.maxX - frames[1].maxX
-            - (PostGridListRowCell.actionLineInset - PostCardPillView.plainInsets.trailing)) < 0.5)
     }
 }
 

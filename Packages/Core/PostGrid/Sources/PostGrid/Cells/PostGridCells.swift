@@ -263,7 +263,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// Wired on BOTH the media overlay's chip and the closing line's, because
     /// which one a post wears depends on whether it happens to carry a
     /// photograph, and an affordance that comes and goes with that is not one.
-    public var onCommentsTapped: (() -> Void)?
+    public var onCommentsTapped: (() -> Void)? { didSet { syncCommentsAction() } }
 
     // MARK: - The hero flight: what hides while a twin is in the air, and the furniture's return — state here, behaviour in `PostGridListRowCell+Hero.swift`
     /// Whether a flight is currently standing in for this row's media.
@@ -307,7 +307,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
             syncClosingLine()
         }
     }
-    /// The closing row's share control, the left group's last (#2441). Nil hides it.
+    /// The closing row's share control. Nil hides it.
     public var onShareTapped: (() -> Void)? {
         didSet {
             shareAction.isHidden = onShareTapped == nil
@@ -338,7 +338,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// Whether this post is saved. Set by the host from whatever owns the pile;
     /// the control never decides for itself.
     public var isBookmarked: Bool = false {
-        didSet { applyBookmarkGlyph() }
+        didSet { applyBookmark() }
     }
 
     /// Makes this cell show `text` as its age.
@@ -441,9 +441,8 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// profile's own cards still say when. On a card with an identity the
     /// date is on the handle's line instead.
     private let closingAgeLabel = UILabel()
-    /// The closing row's actions with no count, each its own plain control,
-    /// leading the line: `[save][repost][share][pages] ······ [comments][likes]`
-    /// (#2441). One control per verb, so a hidden one closes its own slot.
+    /// The closing row's other actions, each its own plain control: one per
+    /// verb, so a hidden one closes its own slot.
     let repostAction = PostCardAction.make(symbol: ActionSymbol.repost, label: "Repost")
     let shareAction = PostCardAction.make(symbol: ActionSymbol.share, label: "Share")
     /// Saved, the star is the full-screen post's gold — the reference, the
@@ -455,7 +454,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// preview, not on the photograph, so the picture stays the star.
     /// Which page of a collection is showing. Always built — it is a chip in the
     /// same row as the other two and hides itself for a single-media post.
-    private let pageIndicator = MediaPageIndicatorView()
+    let pageIndicator = MediaPageIndicatorView()
     /// Built on first use: most posts have one piece of media.
     var carousel: MediaCarouselView?
 
@@ -508,13 +507,15 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     private var mediaClosesCard: NSLayoutConstraint!
     /// The give in the closing line, kept so the line can tell whether it is
     /// showing anything but this.
-    private let lineSpacer = UIView()
+    let lineSpacer = UIView()
     /// Active for text rows only: the line is the card's last thing. A media
     /// row ends at the preview instead — see `mediaClosesCard`.
     private var metaClosesCard: NSLayoutConstraint!
+    /// How the line's columns stand (#3253).
+    var closingLine = ClosingLineState()
     /// The line's two ends, hung by `syncClosingLine` — see `closingLineHang`.
-    private var metaLeading: NSLayoutConstraint!
-    private var metaTrailing: NSLayoutConstraint!
+    var metaLeading: NSLayoutConstraint!
+    var metaTrailing: NSLayoutConstraint!
     private var mediaConstraints: [NSLayoutConstraint] = []
 
     override public init(frame: CGRect) {
@@ -624,16 +625,13 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         spacer.setContentHuggingPriority(UILayoutPriority(1), for: .horizontal)
         // ⚠️ ONE CLOSING ROW, ON EVERY CARD, and it is where every control is:
         //
-        //     [save][repost][share][2h][pages] ·······  [comments][likes]
+        //     [save n]     [share n]     [comments n]     [likes n]
         //
-        // Two groups (#2441, `PostGridListRowCell+ClosingLineGroups`): the
-        // actions with no count lead, close together; the counted ones close
-        // the line in fixed slots. The header says who and when, the picture
-        // is a picture, and this row is the one place a finger goes, under the
-        // caption or the preview. The date leads only on a bare band's card,
-        // the indicator only on a collection, and the INDICATOR gives way
-        // first when the width runs out: a count never truncates. Card
-        // actions, not media pills: PLAIN, ink on the card's own fill.
+        // Four equal columns (#3253, `PostGridListRowCell+ClosingLineColumns`).
+        // The header says who and when, the picture is a picture, and this row
+        // is the one place a finger goes, under the caption or the preview.
+        // A count never truncates. Card actions, not media pills: PLAIN, ink
+        // on the card's own fill.
         likesAction.addAction(UIAction { [weak self] _ in
             guard let self, let onStake else { return }
             onStake(stakeTapAmount)
@@ -654,26 +652,15 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         closingAgeLabel.textColor = .secondaryLabel
         closingAgeLabel.setContentCompressionResistancePriority(.init(999), for: .horizontal)
         closingAgeLabel.isHidden = true
-        // A pill tall, like everything else on the line, and the first thing
-        // to yield: below the counts' 999 and above its own two-dot floor.
-        pageIndicator.setContentCompressionResistancePriority(.init(740), for: .horizontal)
-        pageIndicator.setContentHuggingPriority(.required, for: .horizontal)
-        let dotFloor = pageIndicator.widthAnchor.constraint(
-            greaterThanOrEqualToConstant: pageIndicator.minimumChipWidth
-        )
-        dotFloor.priority = UILayoutPriority(749)
-        let indicatorHeight = pageIndicator.heightAnchor.constraint(equalToConstant: PostMetaPillView.height)
-        indicatorHeight.priority = UILayoutPriority(999)
-        NSLayoutConstraint.activate([dotFloor, indicatorHeight])
         pageIndicator.isHidden = true
         let metaRow = UIStackView(
             arrangedSubviews: [
-                bookmarkAction, repostAction, shareAction, closingAgeLabel, pageIndicator,
+                bookmarkAction, repostAction, shareAction, closingAgeLabel,
                 spacer, commentsAction, likesAction
             ]
         )
         self.metaRow = metaRow
-        buildClosingLineGroups()
+        buildClosingLineColumns()
         metaRow.axis = .horizontal
         metaRow.alignment = .center
         // The chips' own gap: capsules side by side belong together more
@@ -730,6 +717,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
             mediaView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Self.mediaInset),
             mediaHeight
         ]
+        standPageDots()
         buildEmbedCard()
         buildSelectionMark()
     }
@@ -740,6 +728,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     /// with nothing on it is not drawn and not paid for: the caption or the
     /// preview closes the card instead.
     func syncClosingLine() {
+        commentsAction.isHidden = hidesComments
         let hasMedia = !mediaView.isHidden
         let isEmpty = metaRow.arrangedSubviews.allSatisfy { $0.isHidden || $0 === lineSpacer }
         metaRow.isHidden = isEmpty
@@ -777,6 +766,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         let hang = closingLineHang
         metaLeading.constant = column - hang.leading
         metaTrailing.constant = -(column - hang.trailing)
+        layOutColumns()
     }
 
     /// The closing line's column for a dress: where its first ink starts and
@@ -1058,6 +1048,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
     override public func layoutSubviews() {
         super.layoutSubviews()
         layoutRowChrome()
+        if closingLine.width != bounds.width { layOutColumns() }
         fitReactions()
     }
 
@@ -1167,6 +1158,7 @@ public final class PostGridListRowCell: UICollectionViewCell, UIGestureRecognize
         }
         baseReactionCount = post.reactionCount
         configuredReactionCount = post.reactionCount
+        closingLine.shares = post.shareCount
         applyReactionCount(animated: false)
         // A number the post does not have draws no action at all. A showcase
         // draws its count as any text post does (#3116).

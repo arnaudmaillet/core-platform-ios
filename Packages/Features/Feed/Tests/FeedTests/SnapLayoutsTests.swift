@@ -2,6 +2,7 @@ import CoreModels
 import CoreStorage
 import DesignSystem
 import EmoteKit
+import EntityStore
 import MediaCore
 import MediaCoreFixtures
 import PostGrid
@@ -40,13 +41,15 @@ struct SnapLayoutsTests {
     /// `wholePage`: the picture under the bar, as before #2748 made the
     /// picture area the default (`SnapMediaArea`).
     private static func screen(
-        onScreen: Bool = false, wholePage: Bool = false
+        onScreen: Bool = false, wholePage: Bool = false, wallet: WalletStore? = nil,
+        entities: EntityStore? = nil
     ) -> Screen {
         let graph = LayoutsFollowGraph()
         let feed = SnapFeedViewController(
-            viewModel: FeedViewModel(repository: LayoutsProvider(),
+            viewModel: FeedViewModel(repository: LayoutsProvider(), entities: entities,
                                      unavailablePosts: UnavailablePosts(viewerEvents: ViewerEvents())),
             imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
+            wallet: wallet,
             reporting: LayoutsReporter(),
             socialGraph: graph,
             followRelations: graph,
@@ -429,6 +432,52 @@ struct SnapLayoutsTests {
         #expect(footer.actionGroup.count(for: .like) == 1_000_000)
         footer.setLikeCount(1_240_000)
         #expect(footer.actionGroup.count(for: .like) == 1_240_000, "the live count did not reach the ♥")
+    }
+
+    /// A post the viewer already liked opens with its ♥ on, the first page a
+    /// cell shows included (#3253): it was pink in the list, empty here.
+    @Test func aLikedPostOpensWithItsHeartOn() throws {
+        let defaults = try #require(UserDefaults(suiteName: "liked-opens-\(UUID().uuidString)"))
+        let wallet = WalletStore(defaults: defaults, scope: StorageScope())
+        wallet.stake(.likes(1), on: "p1")
+        let screen = Self.screen(onScreen: true, wallet: wallet)
+        Self.settle(screen.feed, on: [Self.model(id: "p1"), Self.model(id: "p2")])
+        screen.feed.collectionView.layoutIfNeeded()
+        let cell = try #require(screen.feed.activeSnapCell)
+        let heart = try #require(SnapPageFooter.installed(in: cell.chrome)?.actionGroup.debugButton(.like))
+        #expect(heart.configuration?.image?.renderingMode == .alwaysOriginal, "liked, its ♥ is an outline")
+    }
+
+    /// ☆ and ↗ say in full screen what the post's card says in a list (#3253):
+    /// nothing more for the viewer's own first like, and the same numbers once
+    /// the real like count lands, a link's post having opened on 0.
+    @Test func theOutwardCountsFollowTheOthersLikes() throws {
+        let id = try #require((0..<200).map { PostID("p\($0)") }.first { id in
+            ["save", "share"].allSatisfy { FakeEmoteCounts.count(key: $0, on: id) > 1 }
+        })
+        let defaults = try #require(UserDefaults(suiteName: "outward-\(UUID().uuidString)"))
+        let scope = StorageScope(owner: .unscoped)
+        let wallet = WalletStore(defaults: defaults, scope: scope)
+        let entities = EntityStore()
+        entities.setLikeCount(0, for: id)
+        let bridge = WalletStakeLikes(wallet: wallet, entities: entities, scope: scope)
+        let feed = Self.screen(onScreen: true, wallet: wallet, entities: entities)
+        Self.settle(feed.feed, on: [Self.model(id: id.rawValue), Self.model(id: "other")])
+        feed.feed.collectionView.layoutIfNeeded()
+        let cell = try #require(feed.feed.activeSnapCell)
+        let group = try #require(SnapPageFooter.installed(in: cell.chrome)?.actionGroup)
+        #expect(group.count(for: .save) == 0 && group.count(for: .share) == 0)
+
+        _ = wallet.stake(.likes(1), on: id.rawValue)
+        feed.feed.postEntityChanged(id)
+        #expect(entities.post(id)?.likeCount == 1, "precondition: the like is counted")
+        #expect(group.count(for: .save) == 0 && group.count(for: .share) == 0, "the viewer's own like made them appear")
+
+        entities.setLikeCount(33_000, for: id)
+        feed.feed.postEntityChanged(id)
+        #expect(group.count(for: .save) == FakeEmoteCounts.count(key: "save", on: id))
+        #expect(group.count(for: .share) == FakeEmoteCounts.count(key: "share", on: id))
+        withExtendedLifetime(bridge) {}
     }
 
     /// The author line's ♥ opens no stake menu on a long press (#3076: the

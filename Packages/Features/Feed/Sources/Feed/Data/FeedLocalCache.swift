@@ -194,6 +194,7 @@ public final class FeedLocalCache: Sendable {
         /// timeline's.
         public let entry: FeedEntry
         public let commentCount: Int64?
+        public let shareCount: Int64?
     }
 
     /// The stored posts, most recently used first, at most `limit`: each with
@@ -220,7 +221,8 @@ public final class FeedLocalCache: Sendable {
             guard let likes = read?.likes ?? timeline?.likes else { return nil }
             return StoredPost(
                 entry: FeedEntry(post: post, author: author, likeCount: likes),
-                commentCount: read?.comments
+                commentCount: read?.comments,
+                shareCount: read?.shares
             )
         }
     }
@@ -300,7 +302,7 @@ public final class FeedLocalCache: Sendable {
             writes.append(write(EntityType.author, entry.author.id.rawValue, summaryView(from: entry.author), lifetime: LocalStorePolicy.profileLifetime))
             writes.append(write(EntityType.likes, id, snapshot(postID: id, likes: entry.likeCount, comments: nil), lifetime: LocalStorePolicy.counterLifetime))
             if let stored = counters[entry.post.id] {
-                writes.append(write(EntityType.counters, id, snapshot(postID: id, likes: stored.likes, comments: stored.comments), lifetime: LocalStorePolicy.counterLifetime))
+                writes.append(write(EntityType.counters, id, snapshot(postID: id, likes: stored.likes, comments: stored.comments, shares: stored.shares), lifetime: LocalStorePolicy.counterLifetime))
             }
         }
         return LocalListPage(
@@ -372,7 +374,9 @@ public final class FeedLocalCache: Sendable {
         )
     }
 
-    static func snapshot(postID: String, likes: Int64?, comments: Int64?) -> Counter_V1_CounterSnapshot {
+    static func snapshot(
+        postID: String, likes: Int64?, comments: Int64?, shares: Int64? = nil
+    ) -> Counter_V1_CounterSnapshot {
         var snapshot = Counter_V1_CounterSnapshot()
         var entity = Counter_V1_EntityRef()
         entity.entityType = .post
@@ -380,7 +384,7 @@ public final class FeedLocalCache: Sendable {
         snapshot.entity = entity
         // Absent and zero are different claims (`PostCounters`): a number the
         // server did not answer is not written.
-        for (metric, value) in [(Counter_V1_CounterMetric.like, likes), (.comment, comments)] {
+        for (metric, value) in [(Counter_V1_CounterMetric.like, likes), (.comment, comments), (.share, shares)] {
             guard let value else { continue }
             var counter = Counter_V1_CounterValue()
             counter.metric = metric
@@ -394,7 +398,8 @@ public final class FeedLocalCache: Sendable {
         guard entity.format == 1, let snapshot = try? Counter_V1_CounterSnapshot(serializedBytes: entity.payload) else { return nil }
         return PostCounters(
             likes: snapshot.values.first { $0.metric == .like }?.value,
-            comments: snapshot.values.first { $0.metric == .comment }?.value
+            comments: snapshot.values.first { $0.metric == .comment }?.value,
+            shares: snapshot.values.first { $0.metric == .share }?.value
         )
     }
 }

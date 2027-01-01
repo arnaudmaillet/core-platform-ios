@@ -454,7 +454,11 @@ open class AppIconButton: AppControl {
         // elsewhere is shown still.
         config.symbolContentTransition =
             reducesMotion() || symbolSwap == .scaleAndFade || hasOwnMotion ? nil : symbolTransition
-        if let text = content.text {
+        // On its slot's leading edge, a glyph stands where it does beside a
+        // count: UIKit narrows the insets of a button with no title at all,
+        // and moved it 3 pt (#3253).
+        let holdsEdge = contentHorizontalAlignment == .leading
+        if let text = content.text ?? (holdsEdge ? "\u{200B}" : nil) {
             config.attributedTitle = AttributedString(text, attributes: AttributeContainer([.font: font]))
         }
 

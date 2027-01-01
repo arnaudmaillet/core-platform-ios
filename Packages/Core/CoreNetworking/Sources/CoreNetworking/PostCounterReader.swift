@@ -1,7 +1,7 @@
 import CoreContracts
 import Foundation
 
-/// The two numbers the app reads from `counter.v1` about a post.
+/// The three numbers the app reads from `counter.v1` about a post.
 ///
 /// Views are not read any more (2026-09-30): no surface shows them — tiles,
 /// cards and the profile / place headers all count likes — so the metric is
@@ -14,10 +14,13 @@ import Foundation
 public struct PostCounters: Sendable, Equatable {
     public let likes: Int64?
     public let comments: Int64?
+    /// How many shared it (#3253). Nil until the server counts them.
+    public let shares: Int64?
 
-    public init(likes: Int64?, comments: Int64?) {
+    public init(likes: Int64?, comments: Int64?, shares: Int64? = nil) {
         self.likes = likes
         self.comments = comments
+        self.shares = shares
     }
 }
 
@@ -64,7 +67,7 @@ public struct PostCounterReader: PostCounterReading {
             entity.id = id
             return entity
         }
-        request.metrics = [.like, .comment]
+        request.metrics = [.like, .comment, .share]
         let response = await client.batchGetCounters(request: request, headers: [:])
         guard let snapshots = response.message?.snapshots else { return [:] }
         return Dictionary(
@@ -73,7 +76,8 @@ public struct PostCounterReader: PostCounterReading {
                     snapshot.entity.id,
                     PostCounters(
                         likes: snapshot.values.first { $0.metric == .like }?.value,
-                        comments: snapshot.values.first { $0.metric == .comment }?.value
+                        comments: snapshot.values.first { $0.metric == .comment }?.value,
+                        shares: snapshot.values.first { $0.metric == .share }?.value
                     )
                 )
             },

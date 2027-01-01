@@ -175,6 +175,9 @@ struct ProfileDiskRecord: Codable, Equatable {
         var authorAvatarURL: URL?
         var reactionCount: Int64?
         var commentCount: Int64?
+        /// Its shares (#3253); optional, so a row stored before it decodes
+        /// with none.
+        var shareCount: Int64?
         /// The caption's voice (#2206); optional, so a row stored before it
         /// decodes with none.
         var voice: PostVoice?
@@ -348,6 +351,7 @@ extension ProfileDiskRecord.Post {
         authorAvatarURL = post.authorAvatarURL
         reactionCount = post.reactionCount
         commentCount = post.commentCount
+        shareCount = post.shareCount
         voice = post.voice
         embed = post.embed
         allowsSaving = post.allowsSaving
@@ -380,6 +384,7 @@ extension ProfileDiskRecord.Post {
         post.voice = voice
         post.embed = embed
         post.allowsSaving = allowsSaving
+        post.shareCount = shareCount
         return post
     }
 }

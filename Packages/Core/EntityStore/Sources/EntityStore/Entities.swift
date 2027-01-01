@@ -13,7 +13,11 @@ public struct PostEntity: Sendable, Equatable {
     /// The post's like count: the server's, plus the points staked on it from
     /// this device since (`EntityStore.addLikes`).
     public var likeCount: Int64?
+    /// The post's comment count (#3253): the server's, plus the viewer's own
+    /// since (`EntityStore.addComments`).
     public var commentCount: Int64?
+    /// How many shared it (#3253), the same way.
+    public var shareCount: Int64?
     /// The caption its author gave it here, this session (#3109); nil for a
     /// post nobody edited. What a screen drawing its OWN copy of the post
     /// reads to know that copy is out of date.
@@ -65,10 +69,12 @@ public struct ProfileEntity: Sendable, Equatable {
 public struct PostCounts: Sendable, Equatable {
     public var likes: Int64?
     public var comments: Int64?
+    public var shares: Int64?
 
-    public init(likes: Int64? = nil, comments: Int64? = nil) {
+    public init(likes: Int64? = nil, comments: Int64? = nil, shares: Int64? = nil) {
         self.likes = likes
         self.comments = comments
+        self.shares = shares
     }
 }
 

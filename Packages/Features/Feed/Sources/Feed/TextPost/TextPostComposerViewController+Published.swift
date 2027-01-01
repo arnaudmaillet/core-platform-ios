@@ -56,7 +56,10 @@ extension TextPostComposerViewController {
 
     private func sharePublishedPost() {
         guard let post = publishedEntry?.post else { return }
-        PostMenuRows.presentShareSheet(of: post.id, caption: post.caption, from: view)
+        let entities = panel.viewModel.entities
+        PostMenuRows.presentShareSheet(of: post.id, caption: post.caption, from: view) {
+            entities.addShares(1, to: post.id)
+        }
     }
 
     private func openPublishedAuthor() {

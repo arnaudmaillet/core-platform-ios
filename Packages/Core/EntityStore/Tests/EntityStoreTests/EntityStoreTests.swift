@@ -43,6 +43,25 @@ struct EntityStoreTests {
         #expect(heard == 42)
     }
 
+    /// A comment sent and a share gone move their own count alone (#3253),
+    /// never under zero, and never invent one the store does not know.
+    @Test func aCommentAndAShareMoveTheirOwnCount() {
+        let store = EntityStore()
+        store.upsert([entry("p1", likes: 10)])
+        store.addShares(1, to: PostID("p1"))
+        #expect(store.post(PostID("p1"))?.shareCount == nil, "an unknown count is not one")
+        store.mergeCounts(
+            [PostID("p1"): PostCounts(comments: 4, shares: 7)], tier: .recent, freshness: .fresh
+        )
+        store.addComments(1, to: PostID("p1"))
+        store.addShares(2, to: PostID("p1"))
+        #expect(store.post(PostID("p1"))?.commentCount == 5)
+        #expect(store.post(PostID("p1"))?.shareCount == 9)
+        store.addShares(-20, to: PostID("p1"))
+        #expect(store.post(PostID("p1"))?.shareCount == 0)
+        #expect(store.post(PostID("p1"))?.likeCount == 10)
+    }
+
     @Test func aWriteThatChangesNothingCallsNoObserver() {
         let store = EntityStore()
         store.upsert([entry("p1", likes: 10)])

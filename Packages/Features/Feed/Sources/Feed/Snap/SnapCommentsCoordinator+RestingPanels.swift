@@ -169,7 +169,8 @@ extension SnapCommentsCoordinator {
     func standInToolbarState(for id: PostID) -> TextPageToolbarState? {
         guard let standIn = restingStaging.standIns[id], let model = host.modelsByID[id] else { return nil }
         let shown = standIn.placeholder.shownCommentCount + standIn.placeholder.boneRowCount
-        let total = max(standInCommentCount(for: id, model: model) ?? 0, model.cardMetrics?.comments ?? 0)
+        let held = Int64(host.viewModel.heldTopComments(for: id).count)
+        let total = max(standInCommentCount(for: id, model: model) ?? 0, held)
         let more = TextPageToolbarRule.more(total: total, shown: shown, hasMore: Int64(shown) < total)
         var state = TextPageToolbarState.resting
         state.moreCount = more.count
@@ -197,10 +198,11 @@ extension SnapCommentsCoordinator {
             ),
             edgeZone: PostDetailEngagedLayout.textPageFloor(bottomInset: safeArea.bottom, indicator: indicator),
             // The card the panel draws once its post is in: its handle, its
-            // date, and the count its Recent holds (the owner's device,
-            // 2026-12-12: the swap changed them).
+            // date, and the post's count (the owner's device, 2026-12-12: the
+            // swap changed them).
             post: host.viewModel.peekPost(id).map { GalleryPost(entry: $0) },
-            commentCount: standInCommentCount(for: id, model: model)
+            commentCount: standInCommentCount(for: id, model: model),
+            shareCount: host.viewModel.visibleShareCount(for: id)
         )
         return RestingCommentsPlaceholderView(
             model: model, imagePipeline: host.imagePipeline, safeAreaTop: safeArea.top,
@@ -208,11 +210,9 @@ extension SnapCommentsCoordinator {
         )
     }
 
-    /// The count the panel's card shows: what its Recent holds, the feed's
-    /// count until it holds any.
+    /// The count the panel's card shows: the post's counter (#3253).
     private func standInCommentCount(for id: PostID, model: FeedItemDisplayModel) -> Int64? {
-        let held = host.viewModel.heldTopComments(for: id).count
-        return held > 0 ? Int64(held) : model.cardMetrics?.comments
+        host.viewModel.visibleCommentCount(for: id, opener: model.cardMetrics?.comments)
     }
 
     private func heldOpening(for id: PostID, model: FeedItemDisplayModel) -> [CommentEntry] {

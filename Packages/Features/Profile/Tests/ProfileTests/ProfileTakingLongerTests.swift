@@ -68,8 +68,8 @@ struct ProfileTakingLongerTests {
         let make = TestGridPages.factory()
         let screen = ProfileViewController(
             viewModel: viewModel, imagePipeline: ImagePipeline(fetcher: PlaceholderImageFetcher()),
-            makeGridPage: { style, saves in
-                let page = make(style, saves)
+            makeGridPage: { style in
+                let page = make(style)
                 (page as? PostGridPageView)?.skeletonClock = time.clock
                 return page
             }, presence: SectionPresenceStore(scope: StorageScope()),

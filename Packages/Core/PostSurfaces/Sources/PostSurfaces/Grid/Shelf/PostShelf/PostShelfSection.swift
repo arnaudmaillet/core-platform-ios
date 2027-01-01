@@ -477,7 +477,7 @@ final public class PostShelfSection: UIView {
         // Captured by POST, never by index path — the list's rule: the row
         // can have changed by the time the finger arrives. Share as the list's (#2441).
         cell.onCommentsTapped = { [weak self] in self?.open(post.id) }
-        cell.onShareTapped = { [weak cell] in cell.map { PostMenuRows.presentShareSheet(for: post, from: $0.shareAnchor) } }
+        cell.onShareTapped = { [weak cell, weak staking] in cell.map { PostMenuRows.presentShareSheet(for: post, from: $0.shareAnchor, staking: staking) } }
         if let authorID = post.authorID {
             cell.onAuthorTapped = { [weak self] in self?.onCardAuthorTapped?(post) }
             cell.authorMenuActions = { [weak self, weak cell] in

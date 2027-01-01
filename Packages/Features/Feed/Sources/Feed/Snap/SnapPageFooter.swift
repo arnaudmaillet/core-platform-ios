@@ -34,12 +34,13 @@ enum SnapPageFooter {
     ///
     /// - Parameters:
     ///   - likeCount: the post's like count, the ♥'s.
+    ///   - othersLikes: those the viewer did not give, which ☆ and ↗ go by.
     ///   - shareCount: the post's share count when the server sends one.
     ///   - onLikeHold: the ♥'s long press (#3077), from the author line's
     ///     actions: the reaction rail.
     static func apply(
         to chrome: SnapChromeView, shows: Bool, model: FeedItemDisplayModel, likeCount: Int64?,
-        shareCount: Int64? = nil, onLikeHold: ((SnapAuthorLineActions) -> Void)? = nil
+        othersLikes: Int64?, shareCount: Int64? = nil, onLikeHold: ((SnapAuthorLineActions) -> Void)? = nil
     ) {
         let existing = installed(in: chrome)
         guard shows || existing != nil else { return }
@@ -51,7 +52,8 @@ enum SnapPageFooter {
         footer.setShowsActions(shows, column: chrome.actionColumn)
         footer.alignPageBar()
         guard shows else { return }
-        bindActions(of: footer.actionGroup, on: chrome, model: model, likeCount: likeCount, shareCount: shareCount)
+        bindActions(of: footer.actionGroup, on: chrome, model: model, likeCount: likeCount)
+        showOutwardCounts(othersLikes: othersLikes, shareCount: shareCount, of: model.id, in: chrome)
         let group = footer.actionGroup
         group.onLikeHold = onLikeHold.map { hold -> () -> Void in
             { [weak group] in
@@ -67,7 +69,7 @@ enum SnapPageFooter {
     /// real; ☆ and ↗ fake until the server sends them (↗ real when it does).
     private static func bindActions(
         of group: SnapAuthorLineActions, on chrome: SnapChromeView, model: FeedItemDisplayModel,
-        likeCount: Int64?, shareCount: Int64?
+        likeCount: Int64?
     ) {
         let pill = chrome.boostButton
         let column = chrome.actionColumn
@@ -80,23 +82,17 @@ enum SnapPageFooter {
             }
         }
         group.setCount(column.drawnCount(likes: likeCount).map { Int(clamping: $0) }, for: .like)
-        // Nobody has liked it yet: a post just out (#3108), whose numbers start
-        // at 0, never a stand-in's thousands.
-        let isNew = likeCount == 0
-        group.setCount(isNew ? 0 : saveCountShown(on: model.id), for: .save)
-        group.setCount(isNew ? Int(clamping: shareCount ?? 0) : shareCountShown(real: shareCount, on: model.id), for: .share)
     }
 
-    /// ☆'s count: FAKE until backend#1005 sends the post's save count;
-    /// stable per post.
-    static func saveCountShown(on post: PostID) -> Int {
-        FakeEmoteCounts.count(key: "save", on: post)
-    }
-
-    /// ↗'s count: the server's share count when it sends one, else FAKE
-    /// until backend#1005 confirms what a share counts; stable per post.
-    static func shareCountShown(real: Int64?, on post: PostID) -> Int {
-        real.map { Int(clamping: $0) } ?? FakeEmoteCounts.count(key: "share", on: post)
+    /// ☆'s count and ↗'s, now and whenever the store learns something of the
+    /// post: the same numbers as its card in a list (#3253). ☆ counts in
+    /// `setSaved`, the viewer's save in it.
+    static func showOutwardCounts(
+        othersLikes: Int64?, shareCount: Int64?, of post: PostID, in chrome: UIView
+    ) {
+        guard let group = installed(in: chrome)?.actionGroup, group.subject == post else { return }
+        group.setOthersSaves(PostOutwardCounts.saves(of: post, othersLikes: othersLikes, isSaved: false))
+        group.setCount(PostOutwardCounts.shares(of: post, othersLikes: othersLikes, real: shareCount), for: .share)
     }
 
     /// The footer `chrome` carries, if any.

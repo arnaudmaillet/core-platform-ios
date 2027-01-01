@@ -91,6 +91,7 @@ extension SnapFeedViewController {
         stakes?.bind(card, to: id)
         if let model = modelsByID[id], let count = viewModel.visibleLikeCount(for: model) {
             card.showLikeCount(count, besideLikes: stakes?.besideLikes(on: id) ?? 0)
+            card.showOthersLikes(stakes?.othersLikes(on: id, likes: count) ?? count)
         }
         // ♥ held (#3077): the reaction rail over the card's chip.
         card.onLikeHold = { [weak self, weak card] in

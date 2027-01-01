@@ -73,8 +73,8 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
         /// Flies a tapped gallery post into the feed's reader.
         public var openFeedHero: ([PostID], UIViewController, SnapFeedHeroOrigin) -> Void
         /// For You's grid page (#1273): the pages the profile's posts are
-        /// drawn on. `savesPosts` offers the save control.
-        public var makePostGridPage: (_ style: PostGridPageStyle, _ savesPosts: Bool) -> any PostGridPage
+        /// drawn on.
+        public var makePostGridPage: (_ style: PostGridPageStyle) -> any PostGridPage
         /// The channels a profile owns (#2232): Chat's read. Nil with
         /// `-channels` off (or nil answered): no profile has a Channels tab.
         public var makeProfileChannels: (@MainActor () -> (any ProfileChannelsProviding)?)?
@@ -133,7 +133,7 @@ public struct ProfileFeatureBuilder: ProfileFeatureBuilding {
             mapFavorites: any MapProfileFavoriting,
             unreadNotifications: @escaping @MainActor @Sendable (ProfileID) async -> Int?,
             openFeedHero: @escaping ([PostID], UIViewController, SnapFeedHeroOrigin) -> Void,
-            makePostGridPage: @escaping (_ style: PostGridPageStyle, _ savesPosts: Bool) -> any PostGridPage,
+            makePostGridPage: @escaping (_ style: PostGridPageStyle) -> any PostGridPage,
             makeProfileChannels: (@MainActor () -> (any ProfileChannelsProviding)?)?,
             makeChannelCreation: (@MainActor () -> UIViewController?)?,
             channelActions: ChannelEmbedActionsSource,

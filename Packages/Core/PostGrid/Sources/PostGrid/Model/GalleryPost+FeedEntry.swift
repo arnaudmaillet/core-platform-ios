@@ -69,6 +69,7 @@ public extension GalleryPost {
         words.voice = voice
         words.embed = embed
         words.allowsSaving = allowsSaving
+        words.shareCount = shareCount
         return words
     }
 
@@ -78,5 +79,6 @@ public extension GalleryPost {
         self.init(entry: entry)
         reactionCount = 0
         commentCount = 0
+        shareCount = 0
     }
 }

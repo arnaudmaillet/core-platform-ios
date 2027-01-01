@@ -107,6 +107,7 @@ final class SnapPostActions {
                 activityItems: [ShareItemSource(card: card, icon: image), image], applicationActivities: nil
             )
             activity.popoverPresentationController?.sourceView = screen.view
+            activity.onCompletion { [weak self] in self?.host.viewModel.countShares(1, of: id) }
             host.readerTheme.dress(activity)
             screen.present(activity, animated: true)
         }
@@ -131,7 +132,14 @@ final class SnapPostActions {
     /// stays on the post. A toast says who got it — or who didn't, with a
     /// Retry that sends to them alone.
     func send(_ post: SharedPost, note: String?, to targets: [ShareTarget], via sharing: any PostSharing) {
-        sharing.send(post, note: note, to: targets, from: host) { [weak self] message, toast, _ in
+        // One share a person, counted as it leaves (#3253); the ones it
+        // missed come off, and a Retry that reaches them counts them again.
+        let id = PostID(post.postID), counting = host.viewModel
+        var counted = targets.count
+        counting.countShares(counted, of: id)
+        sharing.send(post, note: note, to: targets, from: host) { [weak self, weak counting] message, toast, failed in
+            counting?.countShares(targets.count - failed.count - counted, of: id)
+            counted = targets.count - failed.count
             #if DEBUG
             self?.debugLastToast = (message, toast)
             #endif

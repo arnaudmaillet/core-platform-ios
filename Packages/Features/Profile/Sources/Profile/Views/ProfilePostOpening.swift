@@ -54,11 +54,9 @@ final class ProfilePostOpening {
 
     func pushMediaGallery() {
         guard host.navigationController?.transitionCoordinator == nil else { return }
-        let savesPosts = host.viewModel.bookmarks != nil
-        let makeGridPage = host.makeGridPage
         let gallery = ProfileMediaGalleryViewController(
-            handle: host.currentHandle, title: mediaGalleryTitle
-        ) { [makeGridPage] style in makeGridPage(style, savesPosts) }
+            handle: host.currentHandle, title: mediaGalleryTitle, makePage: host.makeGridPage
+        )
         // Bound to the app's store like the profile's own pages: a tile here
         // draws the live count, the caption its author just edited (#3109) and
         // what moderation imposes on the author's own post (#3112).

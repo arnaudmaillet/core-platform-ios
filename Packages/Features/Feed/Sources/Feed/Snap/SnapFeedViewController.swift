@@ -1190,7 +1190,6 @@ final class SnapFeedViewController: UIViewController {
                 cell.onRequestBoostUndo = { [weak self, weak cell] id in
                     self?.performBoostUndo(on: id, from: cell)
                 }
-                self.stakes?.bind(cell, to: id)
                 cell.onRequestCommentsPageDrive = { [weak self] phase, translation, velocity in
                     self?.pagerDrive.drivePageSwipe(phase, translation: translation, velocity: velocity)
                 }
@@ -1204,9 +1203,10 @@ final class SnapFeedViewController: UIViewController {
                     guard let id = cell?.representedPostID else { return }
                     self?.commentsPanel(for: id)?.scrollToStart(animated: true)
                 }
-                // A text page's like is its card's (#2704); the layout's column (#2651).
+                // A text page's like is its card's (#2704); the layout's column (#2651), then the ♥ in it.
                 cell.setLikeInCard(true)
                 self.applyColumnLayout(to: cell.chrome, for: model)
+                self.stakes?.bind(cell, to: id)
                 // The sound bubble's Share (#1999).
                 cell.onRequestShare = { [weak self] in self?.presentShareSheet(for: id) }
             }

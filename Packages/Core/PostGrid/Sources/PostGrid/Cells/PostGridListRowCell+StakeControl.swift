@@ -20,13 +20,36 @@ extension PostGridListRowCell: StakeControl {
         var given: ViewerReactions?
         /// The post's other reactions, drawn with its likes as one number.
         var besideLikes: Int64 = 0
+        /// The post's likes from anyone else, as the surface read them with
+        /// the count (`showOthersLikes`); nil on a card nothing binds.
+        var othersLikes: Int64?
     }
 
     var viewerStake: Int { viewerLike.total }
 
+    /// What ☆ and ↗ go by while the server counts neither
+    /// (`PostOutwardCounts`): told with the like count, never worked out from
+    /// it here, because the count and the viewer's own like reach the card one
+    /// after the other.
+    public func showOthersLikes(_ count: Int64) {
+        guard viewerLike.othersLikes != count else { return }
+        viewerLike.othersLikes = count
+        applySaveCount(animated: actionsAnimate && bookmarkAction.window != nil)
+        applyShareCount(animated: true)
+    }
+
+    /// The same, on a card nothing binds: from what it draws.
+    var othersLikes: Int64? {
+        if let told = viewerLike.othersLikes { return told }
+        let own = viewerLike.given.map { $0.hasHeart ? 1 : 0 } ?? viewerLike.total
+        return baseReactionCount.map { max(0, $0 - Int64(own)) }
+    }
+
     /// In one draw: the count and what stands in the ♥'s place change together.
     public func showReactions(_ given: ViewerReactions, besideLikes: Int64, animated: Bool) {
-        let like = ViewerLike(total: given.count, given: given, besideLikes: besideLikes)
+        let like = ViewerLike(
+            total: given.count, given: given, besideLikes: besideLikes, othersLikes: viewerLike.othersLikes
+        )
         guard like.given != viewerLike.given || besideLikes != viewerLike.besideLikes else { return }
         let isNew = viewerLike.given == nil
         viewerLike = like

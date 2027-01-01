@@ -2,6 +2,7 @@ import CoreModels
 import CoreStorage
 import DesignSystem
 import EmoteKit
+import EntityStore
 import MediaCore
 import MediaPlayback
 import MediaUI
@@ -166,6 +167,18 @@ extension PostGridListRowCell {
         applyReactionCount(animated: true)
     }
 
+    /// The post's live comments and shares (#3253), from the store as its
+    /// likes. What the store does not know stays as `configure` drew it.
+    public func showCounts(of post: PostEntity) {
+        if let comments = post.commentCount, comments != closingLine.comments {
+            applyCommentCount(comments, animated: true)
+        }
+        if let shares = post.shareCount, shares != closingLine.shares {
+            closingLine.shares = shares
+            applyShareCount(animated: true)
+        }
+    }
+
     #if DEBUG
     /// The number the card's ♥ draws — nil while it draws none.
     public var debugReactionCount: Int64? { baseReactionCount.map { $0 + viewerLike.besideLikes } }
@@ -252,7 +265,10 @@ extension PostGridListRowCell {
     /// re-dresses the whole card, media included, and re-measures it; a count
     /// is a capsule's text.
     public func updateCounts(from post: GalleryPost) {
+        // News of the likes: those of anyone else are told again, if ever.
+        if baseReactionCount != post.reactionCount { viewerLike.othersLikes = nil }
         baseReactionCount = post.reactionCount
+        closingLine.shares = post.shareCount
         applyReactionCount(animated: true)
         applyCommentCount(post.commentCount, animated: true)
     }
@@ -273,6 +289,9 @@ extension PostGridListRowCell {
         likesAction.setSelected(staked, animated: animates)
         applyReactions(animated: animates)
         likesAction.isHidden = baseReactionCount == nil && !likesKeepsGlyph
+        // A post just out starts at 0, and so do its other counts.
+        applySaveCount(animated: animated && actionsAnimate && bookmarkAction.window != nil)
+        applyShareCount(animated: animated)
     }
 
     /// The comment count, the same way; none hides the action.
@@ -281,7 +300,8 @@ extension PostGridListRowCell {
         commentsAction.setContent(
             .init(symbol: ActionSymbol.comments, count: Self.drawnCount(count)), animated: animates
         )
-        commentsAction.isHidden = count == nil
+        closingLine.comments = count
+        syncCommentsAction()
         // The viewer's emotes stand clear of it (`fitReactions`).
         if likesAction.glyphStandIn != nil { setNeedsLayout() }
     }
@@ -293,19 +313,10 @@ extension PostGridListRowCell {
         return Int(clamping: count)
     }
 
-
     /// The previous post's star, and its motion.
     func resetBookmark() {
         isBookmarked = false
         bookmarkAction.stopIcon()
-    }
-
-    func applyBookmarkGlyph() {
-        let animates = actionsAnimate && bookmarkAction.window != nil && !bookmarkAction.isHidden
-        bookmarkAction.iconSubject = boundPostID
-        bookmarkAction.setContent(.symbol(isBookmarked ? ActionSymbol.saved : ActionSymbol.save), animated: animates)
-        bookmarkAction.setSelected(isBookmarked, animated: animates)
-        bookmarkAction.accessibilityLabel = isBookmarked ? "Saved" : "Save"
     }
 
     /// Draws the band's "..." without wiring it — for a transition's stand-in

@@ -39,6 +39,24 @@ struct AppIconButtonTests {
         #expect(button.fittingSize(for: .symbol("qrcode")) == CGSize(width: 44, height: 44))
     }
 
+    /// On its slot's leading edge, a glyph stands at the same place with a
+    /// count and without (#3253): in a column, it never steps aside.
+    @Test func aLeadingGlyphStandsStillWithoutItsCount() throws {
+        func glyphEdge(_ count: Int?) throws -> CGFloat {
+            let button = glyph(AppIconButton.Content(symbol: "heart", count: count))
+            button.contentHorizontalAlignment = .leading
+            button.refresh()
+            let (window, _) = hosted(button)
+            button.layoutIfNeeded()
+            let image = try #require(button.imageView)
+            defer { withExtendedLifetime(window) {} }
+            return image.convert(image.bounds, to: button).minX
+        }
+        let alone = try glyphEdge(nil)
+        let counted = try glyphEdge(12)
+        #expect(abs(alone - counted) < 0.5)
+    }
+
     @Test func aGlyphHasNoGroundUntilButtonShapesAsksForOne() {
         let button = glyph(AppIconButton.Content(symbol: "heart", count: 12))
         button.buttonShapes = { false }

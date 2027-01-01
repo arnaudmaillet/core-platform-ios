@@ -85,9 +85,9 @@ final class RestingCommentsPlaceholderView: UIView {
         /// projects it (`GalleryPost(entry:)`): its handle and its
         /// date. Nil: the seed, as the panel draws it before its post lands.
         var post: GalleryPost?
-        /// The count the panel's card shows: the comments its Recent holds,
-        /// else the feed's.
+        /// The counts the panel's card shows: the post's counters (#3253).
         var commentCount: Int64?
+        var shareCount: Int64?
     }
 
     init(
@@ -160,6 +160,7 @@ final class RestingCommentsPlaceholderView: UIView {
         }
         post.reactionCount = model.cardMetrics?.reactions ?? model.likeCount
         post.commentCount = textCard.commentCount ?? 0
+        post.shareCount = textCard.shareCount
         #if DEBUG
         debugCardPost = post
         #endif

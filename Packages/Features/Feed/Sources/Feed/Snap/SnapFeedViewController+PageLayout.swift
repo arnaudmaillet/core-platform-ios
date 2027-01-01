@@ -19,6 +19,12 @@ extension SnapFeedViewController {
         ).size
     }
 
+    /// `model`'s likes but the viewer's own: what ☆ and ↗ go by while the
+    /// server counts neither (#3253).
+    func othersLikes(of model: FeedItemDisplayModel) -> Int64? {
+        viewModel.visibleLikeCount(for: model).map { stakes?.othersLikes(on: model.id, likes: $0) ?? $0 }
+    }
+
     /// The column and the footer for `model` (#2651): on a media page, the column's sound, the post's saved star
     /// and its tap, the author line with ♥ ☆ ↗ (#3044). The comment row is the
     /// stack's toolbar (`SnapPageToolbar`, #3090).
@@ -45,6 +51,7 @@ extension SnapFeedViewController {
         let id = model.id
         SnapPageFooter.apply(
             to: chrome, shows: footerShows, model: model, likeCount: viewModel.visibleLikeCount(for: model),
+            othersLikes: othersLikes(of: model), shareCount: viewModel.visibleShareCount(for: id),
             // ♥ held (#3077): the reaction rail.
             onLikeHold: { [weak self] group in self?.openReactionRail(for: id, from: group) }
         )

@@ -163,6 +163,7 @@ public final class EntityStore: Sendable {
                     if let comments = value.comments {
                         next.commentCount = Self.merge(comments, over: next.commentCount, freshness)
                     }
+                    if let shares = value.shares { next.shareCount = Self.merge(shares, over: next.shareCount, freshness) }
                     return next
                 }
                 if didChange { changed.insert(id) }
@@ -182,12 +183,21 @@ public final class EntityStore: Sendable {
     /// negative): the count moves at once, as the server's will once the
     /// stake is committed. Nothing for a post whose count is unknown — there
     /// is no number to move, and the next read brings one that includes it.
-    public func addLikes(_ delta: Int64, to id: PostID) {
+    public func addLikes(_ delta: Int64, to id: PostID) { add(delta, to: \.likeCount, of: id) }
+
+    /// The viewer's comment landed on the post, or was taken off it (#3253):
+    /// its count moves at once, by the same rule.
+    public func addComments(_ delta: Int64, to id: PostID) { add(delta, to: \.commentCount, of: id) }
+
+    /// The post left for someone, or a send came back (#3253): the same rule.
+    public func addShares(_ delta: Int64, to id: PostID) { add(delta, to: \.shareCount, of: id) }
+
+    private func add(_ delta: Int64, to counter: WritableKeyPath<PostEntity, Int64?>, of id: PostID) {
         guard delta != 0 else { return }
         let changed = writes.withLock { _ in
             writePost(id, tier: .recent) { current in
-                guard var next = current, let count = next.likeCount else { return current }
-                next.likeCount = max(0, count + delta)
+                guard var next = current, let count = next[keyPath: counter] else { return current }
+                next[keyPath: counter] = max(0, count + delta)
                 return next
             }
         }

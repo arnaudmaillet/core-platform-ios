@@ -127,6 +127,8 @@ public struct GalleryPost: Equatable, Sendable {
     public var authorAvatarURL: URL?
     public var reactionCount: Int64?
     public var commentCount: Int64?
+    /// How many shared it, nil while the server has not said (#3253).
+    public var shareCount: Int64?
     /// The caption's voice (#2206), when the projection carried it: a voice
     /// post stays `.text` — only its caption speaks.
     public var voice: PostVoice?
@@ -243,5 +245,17 @@ public struct GalleryPost: Equatable, Sendable {
     /// that never applied to them.
     public var hasPlayableVideo: Bool {
         kind == .video && videoURL != nil
+    }
+}
+
+public extension GalleryPost {
+    /// The post with the counters read for it: likes keep the post's own when
+    /// none came.
+    func counted(likes: Int64?, comments: Int64?, shares: Int64?) -> GalleryPost {
+        var copy = self
+        copy.reactionCount = likes ?? reactionCount
+        copy.commentCount = comments
+        copy.shareCount = shares
+        return copy
     }
 }

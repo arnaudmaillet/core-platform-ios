@@ -228,10 +228,7 @@ public actor DiscoverRepository: DiscoverProviding {
         return DiscoverPage(
             posts: page.posts.map { post in
                 guard let counts = counters[post.id] else { return post }
-                var decorated = post
-                decorated.reactionCount = counts.likes ?? post.reactionCount
-                decorated.commentCount = counts.comments
-                return decorated
+                return post.counted(likes: counts.likes, comments: counts.comments, shares: counts.shares)
             },
             nextPageToken: page.nextPageToken
         )

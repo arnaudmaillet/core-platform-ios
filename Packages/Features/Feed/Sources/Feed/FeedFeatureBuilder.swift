@@ -395,8 +395,8 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
     }
 
     // The grids the builder lends: `PostGridsAssembly`.
-    public func makePostGridPage(style: PostGridPageStyle, savesPosts: Bool) -> any PostGridPage {
-        grids.makePostGridPage(style: style, savesPosts: savesPosts)
+    public func makePostGridPage(style: PostGridPageStyle) -> any PostGridPage {
+        grids.makePostGridPage(style: style)
     }
 
     public func makePostSetSurface(style: PostSetSurfaceStyle) -> any PostSetSurface {
@@ -430,10 +430,7 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
             if !byPostID.isEmpty {
                 members = members.map { post in
                     guard let counts = byPostID[post.id.rawValue] else { return post }
-                    var decorated = post
-                    decorated.reactionCount = counts.likes ?? post.reactionCount
-                    decorated.commentCount = counts.comments
-                    return decorated
+                    return post.counted(likes: counts.likes, comments: counts.comments, shares: counts.shares)
                 }
             }
         }
