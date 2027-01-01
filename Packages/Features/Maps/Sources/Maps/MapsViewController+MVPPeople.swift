@@ -44,8 +44,16 @@ final class MapMVPState {
     /// The place's name in the bar (#3240), the rest that last asked for one
     /// and the last answered, and the edge the title stands on.
     var placeTitle = MapPlaceTitle()
+    /// What the name stands on; nil: not told yet.
+    var titleSide: MapSpace.Side?
     var placeAsk = 0
     var placeAnswered = 0
+    /// The name on the move: its last look, its last question, and whether one
+    /// is on its way.
+    var placeMovedAt: TimeInterval = 0
+    var placeAskedAt: TimeInterval = 0
+    var isPlaceMoving = false
+    var isAskingOnTheMove = false
     var barEdge: SoftBarEdgeView?
     /// The face menu (#2928): the viewer's corrections, the report and the
     /// block, the people blocked this session, the press's delegate.

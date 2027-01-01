@@ -37,6 +37,9 @@ final class MapLocateUITests: MapFingerTestCase {
     /// pulled down and a photo slid from the edge: both left the mark 49 pt
     /// too high, and the way back's button did not.
     func testNothingMovesRoundAPostOrAnotherTab() throws {
+        // The arrow is there only while location is not allowed (#3241), and
+        // another test may have allowed it.
+        XCUIApplication().resetAuthorizationStatus(for: .location)
         let app = open("48.8566,2.3522,0.6")
         defer { app.terminate() }
         func frames() -> [CGRect] {

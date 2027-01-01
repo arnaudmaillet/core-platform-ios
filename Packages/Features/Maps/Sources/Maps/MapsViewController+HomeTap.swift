@@ -29,6 +29,8 @@ extension MapsViewController: MapLocateItemProviding {
         guard let permission = locator?.permission, permission != locateItem.permission else { return }
         locateItem.apply(permission)
         onLocateItemChange?()
+        // One bubble more or less beside the name.
+        showPlaceTitle()
         sayHomeTapIfDue()
     }
 

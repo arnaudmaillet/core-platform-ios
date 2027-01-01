@@ -47,6 +47,7 @@ extension MapsViewController: MapCanvasDelegate {
     func canvasDidMove(_ canvas: any MapCanvas) {
         placesFollowCamera()
         queryWhileMoving()
+        placeTitleMoves()
     }
 
     func canvas(_ canvas: any MapCanvas, didShow markers: [any MapMarker]) {

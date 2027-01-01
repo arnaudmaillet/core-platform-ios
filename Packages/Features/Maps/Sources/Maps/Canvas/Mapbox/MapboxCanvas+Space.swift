@@ -71,6 +71,7 @@ extension MapsViewController {
         mapbox.space.onWorld = { [weak self] world in
             guard let self else { return }
             filterBar.follow(world, in: view)
+            placeTitleFollows(world)
         }
     }
 }

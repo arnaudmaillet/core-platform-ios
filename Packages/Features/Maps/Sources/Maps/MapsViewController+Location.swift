@@ -124,6 +124,8 @@ extension MapsViewController {
         }
         updateLocationControls()
         onGuestLocationOfferChange?(locked)
+        // "Allow location" came before the name, or left it its room.
+        showPlaceTitle()
         guard wasLocked, !locked else { return }
         // Unlocked: to where they are, as "Allow location" promised — asked
         // from the bar already, or allowed from Settings.
