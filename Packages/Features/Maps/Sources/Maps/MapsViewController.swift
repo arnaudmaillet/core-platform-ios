@@ -784,7 +784,6 @@ final class MapsViewController: UIViewController {
         // The engine's base style and markers are its own
         // (`MapboxCanvas.init`).
         canvas.delegate = self
-        canvas.showsCompass = true
         mapView.pin(to: view)
         #if DEBUG
         installChromeTrace()

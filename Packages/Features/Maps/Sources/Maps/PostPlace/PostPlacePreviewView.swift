@@ -48,7 +48,6 @@ final class PostPlacePreviewView: UIView {
         clipsToBounds = true
         canvas.view.isUserInteractionEnabled = false
         canvas.view.accessibilityElementsHidden = true
-        canvas.showsCompass = false
         canvas.view.pin(to: self)
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
         installCaption()

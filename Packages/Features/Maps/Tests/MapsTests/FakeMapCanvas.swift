@@ -20,7 +20,6 @@ final class FakeMapCanvas: MapMarkerHearing {
         centerCoordinateDistance: 1_000, pitch: 0, heading: 0
     )
     var minimumCameraDistance: Double?
-    var showsCompass = false
     private(set) var markers: [any MapMarker] = []
     var hidden: Set<ObjectIdentifier> = []
     private(set) var selected: [any MapMarker] = []

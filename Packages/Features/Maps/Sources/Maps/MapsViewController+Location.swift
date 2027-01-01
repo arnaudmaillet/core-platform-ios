@@ -99,7 +99,7 @@ extension MapsViewController {
     }
 
     /// Re-reads the lock and applies it: the veil, the world view, the map's
-    /// interaction, the pills and the compass. Unlocking fades the veil out
+    /// interaction and the pills. Unlocking fades the veil out
     /// and flies to where the viewer is once it is known.
     func updateGuestLock(animated: Bool) {
         let locked = Self.guestLocationLocked(
@@ -113,8 +113,6 @@ extension MapsViewController {
         let wasLocked = isGuestLocked
         isGuestLocked = locked
         applyMapInteraction()
-        // The guest moves the map now (#1907): the compass follows it.
-        canvas.showsCompass = true
         // They filter posts the guest cannot see.
         filterBar.isHidden = locked
         if locked {
