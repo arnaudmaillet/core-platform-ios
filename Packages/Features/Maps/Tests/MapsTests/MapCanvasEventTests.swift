@@ -38,7 +38,7 @@ struct MapCanvasEventTests {
         canvas.addMarkers([inside, outside])
         #expect(canvas.shows(inside))
         #expect(!canvas.shows(outside), "a marker off screen was shown")
-        canvas.removeMarkers([(id: "p:in", marker: inside)])
+        canvas.removeMarkers([inside])
         #expect(!canvas.holds(inside))
         #expect(!canvas.shows(inside), "a marker gone from the map was shown at its coordinate")
     }

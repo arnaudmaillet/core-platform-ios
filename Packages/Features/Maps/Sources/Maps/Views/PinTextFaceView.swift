@@ -6,7 +6,7 @@ import UIKit
 
 /// The face a text-only post's marker wears: a centred SF Symbol on a neutral
 /// ground. Deliberately built from the same square, ring and shadow as a media
-/// pin, so the hero flight's frame-0 handshake and the cluster grid's collision
+/// pin, so the hero flight's frame-0 handshake and the placement's collision
 /// size stay exactly as they were and only the *face* differs.
 ///
 /// The ground is OPAQUE, never a translucent tint: a marker sits on map tiles

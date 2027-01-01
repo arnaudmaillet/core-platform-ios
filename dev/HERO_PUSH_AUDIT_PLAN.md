@@ -232,6 +232,7 @@ A `TransitionPlaybackSession` object owning begin/end. The invariant above detec
   - `parkForHandoff` and its two tests.
 
   `zoomPrepareForPresentation` is now reached through `HeroPushSession.prepareDestination()`, and only For You calls it. It pays off only for a REUSED destination: a fresh feed pays a cold layout between the tap and the flight, which the map measured as a pause, so the builder and Maps keep not calling it, and say why.
+  *2027-01-01: removed (#2946); For You was its only caller and is gone.*
 - **4.1 Reduce Motion → native push** (`HeroMotionPolicy`, DEBUG `-hero-reduce-motion`). For You, the builder (Profile, Search, Discover, rows, place page tiles) and Maps open every post through their existing plain-push path: no flight, no reveal window. The place page closes with the stack's pop. "Prefer Cross-Fade Transitions" comes free with UIKit's push.
 - **4.2 Off-screen landing fades.** Tap-back and grab both fade card and shadow toward the centred fallback instead of landing an opaque pin, and hold nothing.
 - **4.3 Source rects sanitized** (`ZoomTransitionGeometry.sourceFrame`): NaN, infinite or empty → centred fallback, on all three legs and at grab release.

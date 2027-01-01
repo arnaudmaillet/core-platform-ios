@@ -37,7 +37,7 @@ extension MapsViewController {
     /// map has its opening region.
     func runDebugLaunchHooks() {
         // `-maps-wide-region`: open zoomed out far enough that the mock pins
-        // collapse into clusters — for screenshotting/driving cluster UI in
+        // pack into dots — for screenshotting them in
         // the sim, where pinch gestures can't be injected. Under dissolve
         // banding (~77 km diagonal) this is the CITY band.
         if LaunchArgument.mapsWideRegion.isPassed() {
@@ -139,7 +139,7 @@ extension MapsViewController {
         // the favourites ~2s in, while the map is on screen — the edit a
         // profile's menu makes from another screen. Pair with
         // `-maps-reset-favorites` for deterministic runs.
-        if let id = Self.debugArgumentValue("-maps-pin-favorite") {
+        if let id = Self.debugArgumentValue(LaunchArgument.mapsPinFavorite.name) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 guard let self else { return }
                 let isFavorite = favorites.toggle(.person(ProfileID(id)))
@@ -504,7 +504,7 @@ extension MapsViewController {
         let preferred: MapPin.Kind = wantsText ? .text : .video
         // The same pick at arm time and at fire time: by kind, then any pin
         // (media only). At fire time the post armed on is preferred, so a
-        // re-cluster that kept it does not swap the subject under the run.
+        // diff that kept it does not swap the subject under the run.
         let pick: @MainActor ([MapAnnotation]) -> MapAnnotation? = { annotations in
             annotations.first(where: { $0.pin.kind == preferred })
                 ?? (wantsText ? nil : annotations.first)
@@ -523,7 +523,7 @@ extension MapsViewController {
     ///
     /// ⚠️ RE-RESOLVED AT FIRE TIME, NEVER CAPTURED. The openers used to keep
     /// the annotation `didAdd` handed them and select it a second later. A
-    /// query response landing in that second re-clusters the map, the
+    /// query response landing in that second changes the map's markers, the
     /// captured object is no longer on the map (`canvas.markers`), the select is a
     /// no-op — and the one-shot latch (`didDebugOpenPin`) forbids a retry, so
     /// the run opened nothing and said nothing. This picks again from what is
@@ -665,7 +665,7 @@ extension MapsViewController {
     /// `-maps-zoom-sweep`: zooms the camera from a city out to the widest
     /// view the map allows and back in, one animated step every 2.5s, each
     /// step a settle — the path a pinch takes, filmable in the sim where a
-    /// pinch cannot be injected. Every settle runs the clustering, the query
+    /// pinch cannot be injected. Every settle runs the placement, the query
     /// and the country badges at that distance.
     ///
     /// 40 000 km is past the standard map's ~26 300 km clamp on purpose: the
@@ -707,7 +707,7 @@ extension MapsViewController {
     ///
     /// The static field is the EASY case. Every earlier measurement on this
     /// feature said the same thing — animation is nearly free and navigation is
-    /// what costs, because a pan re-runs clustering, re-reconciles annotations,
+    /// what costs, because a pan re-runs the placement, re-reconciles annotations,
     /// and re-attaches artwork to recycled views. Reporting "144 markers at
     /// 16.67 ms" while the map sat still would be reporting the wrong number.
     ///

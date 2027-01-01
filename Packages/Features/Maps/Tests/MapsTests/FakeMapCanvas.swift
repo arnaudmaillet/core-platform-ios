@@ -61,12 +61,10 @@ final class FakeMapCanvas: MapMarkerHearing {
 
     func addMarkers(_ markers: [any MapMarker]) { self.markers += markers }
 
-    func removeMarkers(_ leaving: [(id: String, marker: any MapMarker)]) {
-        markers.removeAll { marker in leaving.contains { $0.marker === marker } }
+    func removeMarkers(_ leaving: [any MapMarker]) {
+        markers.removeAll { marker in leaving.contains { $0 === marker } }
     }
 
-    var departingMarkers: [String: any MapMarker] { [:] }
-    func reclaimMarker(_ id: String) -> (any MapMarker)? { nil }
     func refreshMarker(_ marker: any MapMarker) { refreshed.append(marker) }
     private(set) var refreshed: [any MapMarker] = []
     func markerCard(for marker: any MapMarker) -> PinCardView? { nil }

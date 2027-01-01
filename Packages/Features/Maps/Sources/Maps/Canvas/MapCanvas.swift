@@ -3,7 +3,7 @@ import UIKit
 
 /// The map engine, as the map feature sees it (#2611, step 3 of the Mapbox
 /// epic #2607): what the Explore tab needs from whatever draws the map, and
-/// nothing more. The feature — the clustering, the banding, the viewport
+/// nothing more. The feature — the packing, the banding, the viewport
 /// query, the open gate and the transitions — reads only
 /// this; the engine sits behind it (`MapboxCanvas`, the only one since #2675).
 ///
@@ -57,20 +57,14 @@ protocol MapCanvas: AnyObject {
 
     // MARK: Markers
 
-    /// Every marker on the map, departing ones included.
+    /// Every marker on the map.
     var markers: [any MapMarker] { get }
     /// The markers inside `rect`.
     func markers(in rect: MapRect) -> [any MapMarker]
     /// Markers arrive (drawn once they have a picture).
     func addMarkers(_ markers: [any MapMarker])
-    /// Markers leave, each under the identity it was kept by: the engine may
-    /// see one out before it is gone (`departingMarkers`).
-    func removeMarkers(_ leaving: [(id: String, marker: any MapMarker)])
-    /// The markers still on their way out, by identity.
-    var departingMarkers: [String: any MapMarker] { get }
-    /// Takes a departing marker back, so a reconcile keeps it rather than
-    /// adding its twin; nil when nothing by that identity is leaving.
-    func reclaimMarker(_ id: String) -> (any MapMarker)?
+    /// Markers leave, at once.
+    func removeMarkers(_ markers: [any MapMarker])
     /// Draws `marker` again from its model and dress, after a reconcile
     /// changed them.
     func refreshMarker(_ marker: any MapMarker)
@@ -137,8 +131,8 @@ extension MapCanvas {
         holds(marker) && visibleRect.contains(MapPoint(marker.coordinate))
     }
 
-    /// Screen points per map point — the projection the clustering grids
-    /// in; 0 before the view has a size.
+    /// Screen points per map point — the projection's
+    /// scale; 0 before the view has a size.
     var zoomScale: Double {
         let width = visibleRect.width
         guard width > 0 else { return 0 }

@@ -263,56 +263,6 @@ final class SnapZoomDestination {
         return rendering
     }
 
-    /// The seam's name for `prepareForHeroPresentation`, so a presenter that
-    /// holds this screen as `any ZoomTransitionDestination` — which the map
-    /// does, since Maps depends on FeedInterface rather than Feed and cannot
-    /// name this type — can pre-pay the same layout For You pre-pays.
-    func zoomPrepareForPresentation(in bounds: CGRect) {
-        prepareForHeroPresentation(in: bounds)
-    }
-
-    /// Pays this page's first LAYOUT and RASTER before the flight instead of
-    /// inside it.
-    ///
-    /// The hero transition's build lays the destination out (`container
-    /// .layoutIfNeeded`), and the commit that follows draws its layer tree for
-    /// the first time — text, the rail's bubbles, the media card. Measured on
-    /// the present leg: ~55ms of build plus ~100ms before the first frame is
-    /// delivered, against ~50ms post-build on the dismiss leg, which flies
-    /// home to a grid already drawn. That difference is this page's first
-    /// raster, and while the card is flying it is a visible pause.
-    ///
-    /// It cannot be avoided — the pixels have to be produced once — but it can
-    /// be paid while NOTHING IS MOVING. Called just before the push, it lands
-    /// in the same frame as the tap, where a dropped frame costs nothing,
-    /// rather than in the first frames of the animation.
-    ///
-    /// `CATransaction.flush()` is the part that matters: `layoutIfNeeded`
-    /// settles geometry but does not draw, and `display()` is driven by a
-    /// commit. Flushing forces that commit now.
-    func prepareForHeroPresentation(in bounds: CGRect) {
-        host.view.frame = bounds
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        // The flush is cheap insurance rather than the mechanism: measured, it
-        // is the LAYOUT above that moves (build 54-75ms → 22ms). Parking the
-        // tree in the render hierarchy for one flush — so `display()` actually
-        // runs on it — was tried and measured identical, so the destination's
-        // view hierarchy is left alone.
-        CATransaction.flush()
-        // NOT here: pre-sizing the BAR's custom views. Bar items live on the
-        // navigation bar rather than in this view, so they are first measured
-        // inside `-[UINavigationBar _setItems:transition:]` — synchronously in
-        // the push, inside the flight's stack — which makes them look like the
-        // obvious next thing to pre-pay. Measured: laying them out and asking
-        // for their fitting size here left the stall unchanged (91-101 ms vs
-        // 85-108 ms) and added ~7 ms to the build. Their cost is not the
-        // MEASURING; it is iOS 26 materialising each platter's glass once the
-        // view is inside the bar's own effect host, which nothing outside the
-        // bar can trigger early. See `ZoomFlightProfiler` for the sampled
-        // attribution.
-    }
-
     /// Hides only the feed's own view: the navigation bar above it (owned by
     /// the wrapping navigation controller) keeps rendering natively while the
     /// flying card impersonates the page underneath it.

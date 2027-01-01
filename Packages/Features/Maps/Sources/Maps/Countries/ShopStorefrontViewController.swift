@@ -823,13 +823,6 @@ final class ShopShelfView: UIView, UIScrollViewDelegate {
     }
 
     #if DEBUG
-    func debugSnapTarget(projected: CGFloat, velocity: CGFloat) -> CGFloat {
-        layoutIfNeeded()
-        var target = CGPoint(x: projected, y: 0)
-        scrollViewWillEndDragging(row, withVelocity: CGPoint(x: velocity, y: 0), targetContentOffset: &target)
-        return target.x
-    }
-
     var debugIsVertical: Bool { stack.axis == .vertical }
     #endif
 }

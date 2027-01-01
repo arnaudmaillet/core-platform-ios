@@ -56,7 +56,6 @@ extension LaunchArgument {
     /// `-maps-edge-zoom-reveal-log`: the edge zoom rail's tick wave as drawn,
     /// logged after each show and hide (`[edge-zoom] reveal`).
     static let mapsEdgeZoomRevealLog = LaunchArgument("-maps-edge-zoom-reveal-log")
-    static let mapsFollowPlace = LaunchArgument("-maps-follow-place")
     static let mapsForceVideo = LaunchArgument("-maps-force-video")
     /// `-maps-hero-live-demo [delay]` (#2926): opens a video
     /// face that is not the heard one, then the heard face — the live
@@ -64,7 +63,6 @@ extension LaunchArgument {
     static let mapsHeroLiveDemo = LaunchArgument("-maps-hero-live-demo")
     static let mapsLogGate = LaunchArgument("-maps-log-gate")
     static let mapsLogSheets = LaunchArgument("-maps-log-sheets")
-    static let mapsLongTitles = LaunchArgument("-maps-long-titles")
     static let mapsNavDrag = LaunchArgument("-maps-nav-drag")
     static let mapsNavSweep = LaunchArgument("-maps-nav-sweep")
     static let mapsOfferCountry = LaunchArgument("-maps-offer-country")
@@ -95,7 +93,6 @@ extension LaunchArgument {
     static let mapsTraceChrome = LaunchArgument("-maps-trace-chrome")
     static let mapsWideRegion = LaunchArgument("-maps-wide-region")
     static let mapsZoomSweep = LaunchArgument("-maps-zoom-sweep")
-    static let noFocusPull = LaunchArgument("-no-focus-pull")
     static let openCountryShop = LaunchArgument("-open-country-shop")
     static let postPlace = LaunchArgument("-post-place")
     static let postPlaceCeiling = LaunchArgument("-post-place-ceiling")

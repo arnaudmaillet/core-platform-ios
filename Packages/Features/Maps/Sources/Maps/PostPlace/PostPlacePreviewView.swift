@@ -118,14 +118,12 @@ final class PostPlacePreviewView: UIView {
             wanted[id] == nil && (!keepingOthers || id == PostPlacePreviewSubject.postID)
         }
         for id in leaving.keys { markers[id] = nil }
-        var departures: [(id: String, marker: any MapMarker)] = []
-        for (id, marker) in leaving { departures.append((id: id.rawValue, marker: marker)) }
-        canvas.removeMarkers(departures)
+        canvas.removeMarkers(Array(leaving.values))
         var arriving: [any MapMarker] = []
         for (id, pin) in wanted {
             if let marker = markers[id], marker.pin == pin { continue }
             if let moved = markers.removeValue(forKey: id) {
-                canvas.removeMarkers([(id: id.rawValue, marker: moved)])
+                canvas.removeMarkers([moved])
             }
             let marker = MapAnnotation(pin: pin)
             markers[id] = marker

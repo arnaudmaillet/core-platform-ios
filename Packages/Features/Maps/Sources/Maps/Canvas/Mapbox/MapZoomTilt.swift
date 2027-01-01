@@ -63,7 +63,7 @@ protocol MapZoomTiltCamera: AnyObject {
 }
 
 /// Applies the rule after every camera change, whatever made it — a pinch,
-/// the edge zoom, a fly or an ease, an instant move, a cluster opening:
+/// the edge zoom, a fly or an ease, an instant move:
 /// one rule, so a zoom always has the same tilt.
 ///
 /// ⚠️ IT ONLY EVER SETS THE PITCH, never the zoom or the centre, so it cannot

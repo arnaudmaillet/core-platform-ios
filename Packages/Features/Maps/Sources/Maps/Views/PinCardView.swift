@@ -143,7 +143,7 @@ final class PinCardView: UIView {
     /// Whether this card was built FOR A TRANSITION and is therefore counted.
     ///
     /// ⚠️ A CENSUS OF EVERY `PinCardView` READS A WORKING MAP AS A LEAK. This
-    /// component is the resting face of every marker — pin, cluster and flight
+    /// component is the resting face of every marker — pin and flight
     /// card are one type by design — so a field of twelve markers is twelve
     /// live instances at rest and always will be. `ZoomDebugCensus.Key.pinCard`
     /// was declared for this and incremented nowhere, which left a map soak
@@ -495,9 +495,9 @@ final class PinCardView: UIView {
     /// Which face the card wears — and, with it, the marker's whole resting
     /// geometry.
     ///
-    /// Defined here, on the ONE component the pin, the cluster marker and the
-    /// hero's flying card all render, so a text post looks the same on all
-    /// three by construction rather than by three surfaces agreeing — the same
+    /// Defined here, on the ONE component the pin and the
+    /// hero's flying card both render, so a text post looks the same on
+    /// both by construction rather than by two surfaces agreeing — the same
     /// reason the radius, border and crop rules live here. A surface that wants
     /// a marker's size asks the face; nothing re-derives 56 or 44 locally.
     enum Face: Equatable, CaseIterable {
@@ -864,12 +864,6 @@ final class PinCardView: UIView {
 
     var debugIconPlaybackPolicy: AnimatedIconView.MotionPolicy? { iconFaceView.playbackPolicy }
 
-    /// Re-installs playback after anything that strips animations: a foreground
-    /// transition does, and so does a motion-policy change.
-    func reinstallIconPlayback() {
-        iconFaceView.reinstall()
-    }
-
     /// The baked preview this card is playing, with its phase. `nil` clears it.
     ///
     /// Phase comes from the pin's identity, so two markers showing the same clip
@@ -971,9 +965,6 @@ final class PinCardView: UIView {
     /// pictures that match, then sharpens, instead of ghosting a sharp picture
     /// over a soft one.
     func beginFocusPull() {
-        #if DEBUG
-        if LaunchArgument.noFocusPull.isPassed() { return }
-        #endif
         guard let start = sheetPixelsPerPoint() else { return }
         var duration = Self.focusPullDuration
         #if DEBUG
@@ -994,10 +985,6 @@ final class PinCardView: UIView {
               let pixels = sheet.sheet.cgImage, let rect = sheet.frameRects.first else { return nil }
         let cell = CGSize(width: CGFloat(pixels.width) * rect.width, height: CGFloat(pixels.height) * rect.height)
         return Self.sheetPixelsPerPoint(cell: cell, covering: videoRenderView.bounds.size)
-    }
-
-    func reinstallPreviewPlayback() {
-        previewSheetView.reinstall()
     }
 
     /// The calm map's holds (`MapCalmMotion`, #2599):

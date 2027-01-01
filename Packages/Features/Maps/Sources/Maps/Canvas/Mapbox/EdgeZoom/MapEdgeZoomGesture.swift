@@ -169,9 +169,6 @@ final class MapEdgeZoomRecognizer: UIGestureRecognizer {
         tracked?.location(in: view)
     }
 
-    /// When the tracked finger last moved.
-    var trackedTimestamp: TimeInterval? { tracked?.timestamp }
-
     override func reset() {
         super.reset()
         tracked = nil

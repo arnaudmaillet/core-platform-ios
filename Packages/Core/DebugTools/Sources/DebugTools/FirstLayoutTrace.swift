@@ -44,8 +44,7 @@ import UIKit
 /// call stack — which is the answer. Console and `Documents/first-layout.log`.
 ///
 /// ⚠️ A view's first pass OFF-window is not reported. It cannot be seen, and
-/// prewarmed screens (`prepareForHeroPresentation`, the snap feed's staged
-/// panels) lay out off-window on purpose.
+/// prewarmed screens (the snap feed's staged panels) lay out off-window on purpose.
 @MainActor
 public enum FirstLayoutTrace {
     private static var isInstalled = false

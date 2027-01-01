@@ -247,7 +247,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
     }
 
     /// The map points the view shows at the centre's scale — where the globe
-    /// and the flat map agree, and what the clustering grids in.
+    /// and the flat map agree.
     var visibleRect: MapRect {
         let state = map.cameraState
         return MapboxCameraMath.visibleRect(center: state.center, zoom: state.zoom, size: container.bounds.size)
@@ -364,18 +364,14 @@ final class MapboxCanvas: NSObject, MapCanvas {
     }
 
     /// Mapbox's own leaving: the features go at once, no pop-out (the owner).
-    func removeMarkers(_ leaving: [(id: String, marker: any MapMarker)]) {
-        for item in leaving {
-            guard let id = store.id(of: item.marker) else { continue }
+    func removeMarkers(_ markers: [any MapMarker]) {
+        for marker in markers {
+            guard let id = store.id(of: marker) else { continue }
             concealedIDs.remove(id)
         }
-        store.remove(leaving.map(\.marker))
+        store.remove(markers)
         accessibility.setNeedsRebuild()
     }
-
-    /// Nothing is ever on its way out: a feature leaves at once.
-    var departingMarkers: [String: any MapMarker] { [:] }
-    func reclaimMarker(_ id: String) -> (any MapMarker)? { nil }
 
     func refreshMarker(_ marker: any MapMarker) {
         store.refresh(marker)

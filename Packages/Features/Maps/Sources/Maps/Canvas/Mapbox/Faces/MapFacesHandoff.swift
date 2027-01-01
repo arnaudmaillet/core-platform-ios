@@ -422,9 +422,6 @@ struct MapHaloHandoff: Equatable {
         return uniforms
     }
 
-    /// A slot's corner in its radii, as the outline reads it: 1 the circle.
-    static func cornerInRadii(_ slot: MapFaceSlot) -> Double { MapHaloShape(slot).corner }
-
     static func smoothstep(_ edge0: Double, _ edge1: Double, _ value: Double) -> Double {
         let unit = min(1, max(0, (value - edge0) / (edge1 - edge0)))
         return unit * unit * (3 - 2 * unit)

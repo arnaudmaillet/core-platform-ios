@@ -87,61 +87,6 @@ public enum ScrollIntoView {
         return CGPoint(x: bounds.minX, y: clamped)
     }
 
-    /// The content offset that puts `rect` in the MIDDLE of the visible band,
-    /// or nil when it is already there.
-    ///
-    /// A different question from `offset(toReveal:)`: where revealing moves as
-    /// little as it can, this puts the item mid-band whether it needed moving
-    /// or not.
-    ///
-    /// ⚠️ NOTHING USES IT, AND A LANDING SHOULD NOT. It was written for
-    /// landings, on the reading that "just clears the chrome" delivers the post
-    /// the viewer was reading pinned to the bottom edge of the list. That was
-    /// right about the symptom and wrong about the cause: the row looked pinned
-    /// because the caller was passing a cover that UNDER-MEASURED the floating
-    /// tab bar, so "just clear" left it half behind the bar. Measured properly,
-    /// the minimum move clears the real bar with `defaultPadding` to spare —
-    /// and moving a card the viewer can already see whole is a list that shifts
-    /// under them for no reason they can name.
-    ///
-    /// Kept rather than deleted because the arithmetic is sound and a surface
-    /// may yet want it; do not reach for it on a landing.
-    ///
-    /// Clamped like its sibling, so a post near either end of the content
-    /// settles as close to the middle as the content allows rather than
-    /// rubber-banding to reach it. An item taller than the band cannot be
-    /// centred meaningfully and takes the reveal's own top-alignment.
-    public static func offset(
-        toCentre rect: CGRect,
-        bounds: CGRect,
-        contentInset: UIEdgeInsets,
-        occlusion: UIEdgeInsets? = nil,
-        contentSize: CGSize,
-        padding: CGFloat = defaultPadding
-    ) -> CGPoint? {
-        guard bounds.height > 0 else { return nil }
-        let cover = occlusion ?? contentInset
-        let visibleTop = cover.top
-        let visibleHeight = bounds.height - cover.top - cover.bottom
-        guard visibleHeight > 0 else { return nil }
-        guard rect.height <= visibleHeight - padding * 2 else {
-            return offset(
-                toReveal: rect, bounds: bounds, contentInset: contentInset,
-                occlusion: occlusion, contentSize: contentSize, padding: padding
-            )
-        }
-
-        let minimumY = -contentInset.top
-        let maximumY = max(minimumY, contentSize.height + contentInset.bottom - bounds.height)
-        // Where the band's own middle sits inside the viewport, so the item
-        // lands mid-BAND rather than mid-screen — on a surface whose chrome is
-        // not symmetrical the two are several tens of points apart.
-        let targetY = rect.midY - visibleTop - visibleHeight / 2
-        let clamped = min(max(targetY, minimumY), maximumY)
-        guard abs(clamped - bounds.minY) > 0.5 else { return nil }
-        return CGPoint(x: bounds.minX, y: clamped)
-    }
-
     /// Reveals `rect` NOW — no animation, no waiting — and reports whether
     /// anything moved.
     ///

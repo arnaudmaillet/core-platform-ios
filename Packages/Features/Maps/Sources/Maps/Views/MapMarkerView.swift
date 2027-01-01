@@ -277,12 +277,6 @@ final class MapMarkerView: UIView, MapMotionMarker, MapMarkerDressing {
     var debugWearsChannelMark: Bool { card.debugWearsChannelMark }
     #endif
 
-    /// Re-installs this marker's icon playback under the current motion policy.
-    func redressIcon() {
-        card.reinstallIconPlayback()
-        card.reinstallPreviewPlayback()
-    }
-
     /// The voice's mark on a text marker, and what VoiceOver adds for it
     /// (#2208) — nil takes both away.
     private func applyVoiceMark(_ voice: PostVoice?) {
