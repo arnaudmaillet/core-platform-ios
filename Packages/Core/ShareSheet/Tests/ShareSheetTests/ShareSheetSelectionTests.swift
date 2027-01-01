@@ -1,4 +1,5 @@
 import CoreModels
+import DesignSystem
 import MediaCore
 import Testing
 import UIKit
@@ -204,5 +205,67 @@ struct ShareSheetSelectionTests {
         #expect(section.debugSendLabel == "Send to 3")
         section.setCount(1)
         #expect(section.debugCountBadge == nil, "back to one: no number")
+    }
+
+    // MARK: - The row's size (#3185)
+
+    private func laidOut(_ section: ShareSendSection, at category: UIContentSizeCategory) {
+        section.traitOverrides.preferredContentSizeCategory = category
+        section.updateTraitsIfNeeded()
+        let size = section.systemLayoutSizeFitting(
+            CGSize(width: 375, height: 0),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+        )
+        section.frame = CGRect(origin: .zero, size: CGSize(width: 375, height: size.height))
+        section.layoutIfNeeded()
+    }
+
+    /// The write bar's 40 pt, the note and Send (the owner 2026-12-26); a
+    /// larger text grows both, on one line.
+    @Test func theNoteAndSendAreTheWriteBarsHeight() {
+        let section = ShareSendSection(margin: 16)
+        laidOut(section, at: .large)
+        #expect(abs(section.debugRow.note.height - WriteFieldSize.height) < 0.5, "\(section.debugRow.note)")
+        #expect(abs(section.debugRow.send.height - WriteFieldSize.height) < 0.5, "\(section.debugRow.send)")
+
+        laidOut(section, at: .accessibilityExtraExtraExtraLarge)
+        let row = section.debugRow
+        #expect(row.note.height > WriteFieldSize.height + 1, "the line is taller than 40 pt: \(row.note)")
+        #expect(abs(row.note.height - row.send.height) < 0.5, "Send as tall as the note's line")
+
+        laidOut(section, at: .large)
+        #expect(abs(section.debugRow.note.height - WriteFieldSize.height) < 0.5, "back to 40: \(section.debugRow.note)")
+    }
+
+    /// Two lines grow the note alone, Send on its bottom line; past three the
+    /// note scrolls.
+    @Test func aLongerNoteGrowsAloneToThreeLines() {
+        let section = ShareSendSection(margin: 16)
+        laidOut(section, at: .large)
+        section.debugType("one\ntwo")
+        laidOut(section, at: .large)
+        let two = section.debugRow
+        #expect(two.note.height > WriteFieldSize.height + 1 && abs(two.send.height - WriteFieldSize.height) < 0.5)
+        #expect(abs(two.note.maxY - two.send.maxY) < 0.5, "Send on the bottom line")
+        section.debugType("1\n2\n3")
+        laidOut(section, at: .large)
+        let three = section.debugRow.note.height
+        section.debugType("1\n2\n3\n4\n5")
+        laidOut(section, at: .large)
+        let five = section.debugRow.note.height
+        #expect(abs(five - three) < 1, "never past three lines: \(three), \(five)")
+    }
+
+    /// 40 pt under a finger's 44: just over or under the row is still it,
+    /// farther is not.
+    @Test func aTouchJustPastTheRowIsTheRows() throws {
+        let section = ShareSendSection(margin: 16)
+        laidOut(section, at: .large)
+        let send = section.debugRow.send
+        for y in [send.minY - 1.5, send.midY, send.maxY + 1.5] {
+            let hit = try #require(section.hitTest(CGPoint(x: send.midX, y: y), with: nil), "\(y)")
+            #expect(hit is AppButton || hit.superview is AppButton, "\(y): \(hit)")
+        }
+        #expect(section.hitTest(CGPoint(x: send.midX, y: send.maxY + 3), with: nil) == nil)
     }
 }

@@ -11,7 +11,6 @@ import Testing
 /// shared inputs: not by its initializer, not by a subclass, nor SwiftUI's.
 ///
 /// - `exceptions` are not forms: each says why.
-/// - `toMigrate` are the forms still on their own. Its numbers only go down.
 /// - Apple's search fields (`UISearchTextField`) and an alert's field
 ///   (`addTextField`) are the system's look: not read.
 ///
@@ -31,6 +30,8 @@ struct FormFieldGuardTests {
             (1, "the write bar's text view, with its emotes"),
         "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar.swift":
             (3, "the write bar: its field, and two that only measure a line"),
+        "Packages/Core/ShareSheet/Sources/ShareSheet/ShareSendSection.swift":
+            (1, "a message to a friend, at the write bar's height (`WriteFieldSize`)"),
         "Packages/Core/CoreNavigation/Sources/DebugDashboard/FrameRateOverlay.swift":
             (1, "a debug tool"),
         "Packages/Features/Auth/Sources/Auth/MethodSelectionViewController.swift":
@@ -39,12 +40,6 @@ struct FormFieldGuardTests {
             (1, "a licence, to read"),
         "Packages/Features/Upload/Sources/Upload/Views/MediaTextComposerView.swift":
             (1, "text drawn on a photo"),
-    ]
-
-    /// Path → how many inputs its form still builds itself.
-    static let toMigrate: [String: Int] = [
-        // The share sheet's note: last, with the write bar's numbers (#3160).
-        "Packages/Core/ShareSheet/Sources/ShareSheet/ShareSendSection.swift": 1,
     ]
 
     /// An input built, or a class made from one.
@@ -90,12 +85,12 @@ struct FormFieldGuardTests {
         #expect(!found.isEmpty, "the guard reads no source")
         var problems: [String] = []
         for (path, lines) in found {
-            let allowed = Self.exceptions[path]?.count ?? Self.toMigrate[path] ?? 0
+            let allowed = Self.exceptions[path]?.count ?? 0
             if lines.count > allowed {
                 problems.append("\(path): \(lines.count) built, \(allowed) allowed — declare a `FormField`: \(lines)")
             }
         }
-        for (path, count) in Self.toMigrate.merging(Self.exceptions.mapValues(\.count), uniquingKeysWith: { first, _ in first }) {
+        for (path, count) in Self.exceptions.mapValues(\.count) {
             let left = found[path]?.count ?? 0
             if left < count { problems.append("\(path): \(left) built, \(count) on the list — lower it, or remove it at 0") }
         }
