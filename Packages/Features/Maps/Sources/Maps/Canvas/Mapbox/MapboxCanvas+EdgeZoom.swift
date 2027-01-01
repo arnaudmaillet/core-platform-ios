@@ -27,10 +27,6 @@ extension MapboxCanvas {
         quickZoomDelegate.canvas = self
         controller.onGrabEnded = { [weak self] seconds in self?.onUsage?(.edgeZoomGrabbed(seconds: seconds)) }
         edgeZoom = controller
-        let ruler = controller.ruler
-        // The bubble names the angle once the map tilts (#2668, part 2).
-        ruler.tilt = { MapZoomTilt.pitch(atZoom: $0) }
-        ruler.logsReveal = LaunchArgument.mapsEdgeZoomRevealLog.isPassed()
         controller.install(over: container, gestureOn: mapView, holding: mapGestures)
         if LaunchArgument.mapsEdgeZoomDemo.isPassed() {
             let outward = LaunchArgument.mapsEdgeZoomDemo.value() == "out"

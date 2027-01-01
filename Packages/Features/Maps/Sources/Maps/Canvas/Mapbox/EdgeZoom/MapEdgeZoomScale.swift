@@ -21,8 +21,8 @@ import Foundation
 /// between them); the others are spaced about three levels apart, so the
 /// stops pass under the thumb evenly.
 enum MapEdgeZoomScale {
-    /// A named stop: a selection haptic and the label's word (its tick looks
-    /// like any other unless `markNamedStops`).
+    /// A named stop: a selection haptic and the label's word. Its tick looks
+    /// like any other.
     struct Stop: Equatable, Sendable {
         let name: String
         let zoom: Double
@@ -41,10 +41,9 @@ enum MapEdgeZoomScale {
         Stop(name: "Street", zoom: 16.5, symbol: AppSymbol.street),
     ]
 
-    /// The glyph of the level a label's words name ("Street 45°" is the
-    /// street's), or nil.
-    static func symbol(forText text: String) -> AppSymbol? {
-        stops.first { text == $0.name || text.hasPrefix($0.name + " ") }?.symbol
+    /// The glyph of the level called `name`, or nil.
+    static func symbol(ofLevel name: String) -> AppSymbol? {
+        stops.first { $0.name == name }?.symbol
     }
 
     /// The level's name at `zoom`: the nearest stop.
@@ -54,92 +53,16 @@ enum MapEdgeZoomScale {
         return best.name
     }
 
-    /// The bubble's words at `zoom`: the level's name, and once the map tilts
-    /// (#2668, part 2) its angle in whole degrees — "Street 45°".
-    static func levelText(at zoom: Double, tilt: Double) -> String {
-        let name = levelName(at: zoom)
-        let degrees = Int(tilt.rounded())
-        return degrees >= 1 ? "\(name) \(degrees)°" : name
-    }
-
     // MARK: - Ticks
 
-    enum TickKind: Equatable, Sendable {
-        case named
-        case whole
-        case half
-    }
+    /// From one tick to the next: half a level.
+    static let tickPitch = MapEdgeZoomTravel.pointsPerLevel / 2
 
-    struct Tick: Equatable, Sendable {
-        let zoom: Double
-        let kind: TickKind
-    }
-
-    /// A tick every half level across `range`, the named stops' ticks among
-    /// them (a stop between two half levels gets a tick of its own).
-    ///
-    /// `named`: where a named stop is drawn long; outside it, a stop is a
-    /// plain tick (the tape past the camera's bounds, #2668: a long tick
-    /// there would promise a level the zoom cannot reach).
-    static func ticks(
-        in range: ClosedRange<Double>, named: ClosedRange<Double> = -Double.infinity...Double.infinity
-    ) -> [Tick] {
-        var ticks: [Tick] = []
-        var zoom = (range.lowerBound * 2).rounded(.up) / 2
-        while zoom <= range.upperBound + 1e-9 {
-            let isWhole = abs(zoom - zoom.rounded()) < 1e-9
-            let kind: TickKind = isNamed(zoom) && named.contains(zoom) ? .named : isWhole ? .whole : .half
-            ticks.append(Tick(zoom: zoom, kind: kind))
-            zoom += 0.5
-        }
-        let onTicks = { (zoom: Double) in ticks.contains { abs($0.zoom - zoom) < 1e-9 } }
-        for stop in stops where range.contains(stop.zoom) && named.contains(stop.zoom) && !onTicks(stop.zoom) {
-            ticks.append(Tick(zoom: stop.zoom, kind: .named))
-        }
-        return ticks.sorted { $0.zoom < $1.zoom }
-    }
-
-    static func isNamed(_ zoom: Double) -> Bool {
-        stops.contains { abs($0.zoom - zoom) < 1e-9 }
-    }
-
-    // MARK: - The magnifier
-
-    /// The magnifier's falloff: a gaussian over the distance from the
-    /// thumb, `sigma` 26 pt — 0.16 at 50 pt, nothing past 80 (the
-    /// prototype's).
-    static let magnifierSigma: CGFloat = 26
-
-    /// How magnified a tick `distance` points from the thumb is, 0…1.
-    static func magnification(distance: CGFloat) -> CGFloat {
-        exp(-(distance * distance) / (2 * magnifierSigma * magnifierSigma))
-    }
-
-    /// A tick's look at `magnification`: longer, thicker, darker.
-    struct TickLook: Equatable {
-        let length: CGFloat
-        let width: CGFloat
-        let opacity: CGFloat
-    }
-
-    /// Every tick's look at rest (the owner on the device, part 2: uniform
-    /// ticks): half levels, whole levels and named stops alike — the stops
-    /// are carried by the glass label and the haptic. The magnifier is the
-    /// only variation.
-    static let restingTick = TickLook(length: 6, width: 1.5, opacity: 0.45)
-    /// A subtle marker on the named stops, off by default: the same length,
-    /// the ink this much darker when on.
-    static let markNamedStops = false
-    static let namedStopInk: CGFloat = 0.25
-
-    static func look(_ kind: TickKind, magnification: CGFloat, marksStops: Bool = markNamedStops) -> TickLook {
-        let rest = restingTick
-        let ink = rest.opacity + (marksStops && kind == .named ? namedStopInk : 0)
-        return TickLook(
-            length: rest.length + 16 * magnification, width: rest.width + 1.2 * magnification,
-            opacity: min(1, ink + 0.45 * magnification)
-        )
-    }
+    /// Every tick's look, whatever its zoom and its distance from the thumb
+    /// (#3264, the owner: an even row; to tune on the device).
+    static let tickLength: CGFloat = 8
+    static let tickWidth: CGFloat = 1.5
+    static let tickOpacity: CGFloat = 0.6
 }
 
 /// The thumb's travel, relative to the grab (#2668, the owner on the device,
@@ -200,20 +123,19 @@ struct MapEdgeZoomTravel: Equatable {
     }
 }
 
-/// The tape (#2668, the owner's relative model; "rendre le rail infini"):
-/// ticks every half level `MapEdgeZoomTravel.pointsPerLevel` apart, still on
-/// the screen through the whole grab — laid at touch-down with the zoom's
-/// tick under the thumb — so the thumb slides along it and the named stops
-/// pass beneath it. It is INFINITE: it runs on past the camera's bounds with
-/// the same ticks (the named stops there drawn as plain ticks), so it never
-/// shows an end; at a bound the zoom stops and the tape does not move. Only
-/// a window around the thumb shows, fading at its ends, inside the strip's
-/// band. The magnifier is centred on the thumb. Pure, for tests.
+/// The tape (#2668, the owner's relative model): ticks every half level,
+/// laid at touch-down with one under the thumb, and CARRIED BY THE THUMB (the
+/// owner on the device, 2027-01-01: "que la reglette bouge avec le doigt"): it
+/// moves by what the zoom moves, one level per
+/// `MapEdgeZoomTravel.pointsPerLevel`, so a tick stays under the thumb. At a
+/// bound the zoom stops, and the tape with it.
+///
+/// It has no end: the same ticks run over the strip's whole band, wherever the
+/// thumb is, fading at the band's ends. Pure, for tests.
 struct MapEdgeZoomTape: Equatable {
-    /// The window's half height around the thumb.
-    static let windowHalfHeight: CGFloat = 120
-    /// The window's ends fade over this much.
-    static let edgeFade: CGFloat = 36
+    /// The ticks fade over this much at the band's ends: short, so that they
+    /// read as one even row.
+    static let edgeFade: CGFloat = 24
 
     /// Where the tape was laid: the zoom at touch-down at the thumb's height.
     let originY: CGFloat
@@ -222,49 +144,37 @@ struct MapEdgeZoomTape: Equatable {
     let thumbY: CGFloat
     /// The zoom shown: the camera's (its name is the bubble's).
     let zoom: Double
-    /// The camera's bounds: the named stops are long only inside them.
-    let limits: ClosedRange<Double>
     /// The strip's band: no tick outside it.
     let band: ClosedRange<CGFloat>
 
-    /// Where the tick at `tickZoom` stands.
-    func y(of tickZoom: Double) -> CGFloat {
-        originY - CGFloat(tickZoom - originZoom) * MapEdgeZoomTravel.pointsPerLevel
-    }
-
-    /// The tape's value under the thumb (past the bounds too).
-    var valueUnderThumb: Double {
-        originZoom + Double((originY - thumbY) / MapEdgeZoomTravel.pointsPerLevel)
-    }
+    /// Where the tick laid under the thumb stands now.
+    private var laidY: CGFloat { originY - CGFloat(zoom - originZoom) * MapEdgeZoomTravel.pointsPerLevel }
 
     /// The same tape, the thumb at `thumbY` and the zoom at `zoom`.
     func moved(thumbY: CGFloat, zoom: Double) -> MapEdgeZoomTape {
-        MapEdgeZoomTape(
-            originY: originY, originZoom: originZoom, thumbY: thumbY, zoom: zoom, limits: limits, band: band
-        )
+        MapEdgeZoomTape(originY: originY, originZoom: originZoom, thumbY: thumbY, zoom: zoom, band: band)
     }
 
-    /// A tick in the window: where, how magnified, how faded at the ends.
+    /// A tick in the band: which one, where, how faded at the ends.
     struct Mark: Equatable {
-        let tick: MapEdgeZoomScale.Tick
+        /// Counted up from the tick laid under the thumb: the same one as it
+        /// moves.
+        let index: Int
         let y: CGFloat
-        let magnification: CGFloat
-        /// 1 inside the window, down to 0 at its ends.
+        /// 1 inside the band, down to 0 at its ends.
         let fade: CGFloat
     }
 
-    /// The ticks the window shows, bottom (low zoom) first.
+    /// The band's ticks, bottom first.
     func marks() -> [Mark] {
-        let span = Double(Self.windowHalfHeight / MapEdgeZoomTravel.pointsPerLevel)
-        let centre = valueUnderThumb
-        return MapEdgeZoomScale.ticks(in: (centre - span)...(centre + span), named: limits).compactMap { tick in
-            let height = self.y(of: tick.zoom)
-            let distance = height - thumbY
-            guard band.contains(height), abs(distance) <= Self.windowHalfHeight else { return nil }
-            let fade = min(1, max(0, (Self.windowHalfHeight - abs(distance)) / Self.edgeFade))
-            return Mark(
-                tick: tick, y: height, magnification: MapEdgeZoomScale.magnification(distance: distance), fade: fade
-            )
+        let pitch = MapEdgeZoomScale.tickPitch
+        let first = Int(((laidY - band.upperBound) / pitch).rounded(.up))
+        let last = Int(((laidY - band.lowerBound) / pitch).rounded(.down))
+        guard first <= last else { return [] }
+        return (first...last).map { index in
+            let height = laidY - CGFloat(index) * pitch
+            let inside = min(height - band.lowerBound, band.upperBound - height)
+            return Mark(index: index, y: height, fade: min(1, max(0, inside / Self.edgeFade)))
         }
     }
 }

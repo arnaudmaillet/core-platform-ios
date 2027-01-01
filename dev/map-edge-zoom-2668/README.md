@@ -16,13 +16,12 @@ the current rules.
   run together: the first to start wins.
 - **The relative model ("comme Snapchat")**: zoom = zoom at touch-down + (y0 − y) / 40 pt — one level per 40 pt from
   any grab height, up zooms in. Nothing jumps at touch-down. The zoom is applied about the centre of the visible map.
-- **The infinite tape, frozen at the bounds**: ticks every half level, 40 pt apart, longer at the named stops, laid at
-  touch-down with the zoom's tick under the thumb and still on screen for the whole grab; the thumb slides along it.
-  It runs on past the camera's bounds with the same ticks (named stops there are plain ticks), so it never shows an
-  end. At a bound (Mapbox's `cameraBounds`, maxZoom lowered by the depth ceiling of #1907) the zoom stops, the tape
-  does not move, the firm haptic plays once, and the thumb's first move back zooms again (no dead zone). Only a ±120 pt
-  window around the thumb shows; the magnifier is centred on the thumb.
-- **The label**: the level's name in a `UIGlassEffect` capsule beside the thumb, 56 pt inboard.
+- **The tape, carried by the finger**: a tick every half level, 20 pt apart, laid at touch-down with one under the
+  thumb, which takes them along: one level per 40 pt. It has no end; at the camera's bounds the zoom stops and the tape
+  with it, and the finger's first move back carries it again. After a flick it runs on with the zoom while it fades.
+- **An even row** (#3264): every tick is 8 × 1.5 pt at 60 % of its ink, wherever the thumb is. Over space the ticks
+  are white with no halo; over the map they keep the map's ink. Each tick changes alone, as the globe's edge passes it.
+- **The label**: the level's name alone (#3266: no angle, though the map still tilts) in a `UIGlassEffect` capsule beside the thumb, 56 pt inboard.
 - **Release**: a 0.25 s glide carrying a flick (at most 1.5 levels); a lift without speed leaves the zoom where it is.
   The tape leaves at the lift, its name the thumb's last (#3237).
 - **Haptics**: `Haptic.tick` on each named stop crossed, `Haptic.boundary` once at either bound.
@@ -46,16 +45,16 @@ the current rules.
 |---|---|---|
 | `labelFollowResponse` | 0.12 s | the label follows the thumb on a critically damped spring |
 | `widthResponse` | 0.2 s | the bubble's width springs to a new name's |
-| `appearResponse` | 0.2 s | the tape opens from the thumb to its window; the label grows and fades in |
-| `disappearResponse` | 0.25 s | the tape closes toward the thumb and fades; the label shrinks and fades |
+| `appearResponse` | 0.2 s | the label grows and fades in |
+| `disappearResponse` | 0.25 s | the label shrinks and fades |
 | `appearScale` / `disappearScale` | 0.9 / 0.92 | the label's scale coming in / leaving |
-| `nameSwapDuration` | 0.18 s | a name change: an in-place crossfade, chaining on interruption |
-| `tickSmoothing` | 60 ms | each tick's look eases toward the magnifier's |
+| `nameOutDuration`, then `nameInDuration` | 0.06 s, 0.12 s | a name change, in place: the old name has gone before the new one shows; names crossed meanwhile do not queue, the last one comes in |
+| `tickFade` | 0.2 s | the ticks fade in and out, all at once, at their own length |
 
 One display link steps it all from the values on screen, so a re-grab during the exit turns it round from where it is.
 Reduce Motion: fades only.
 
-## The owner's rounds (2026-12-02)
+## The owner's rounds (2026-12-02, then 2027-01-01)
 
 1. **First device try**: the full-range ruler (top of the strip = closest zoom, bottom = the globe) was not right. The
    owner chose, by question card, the **relative displacement** ("comme Snapchat").
@@ -65,23 +64,14 @@ Reduce Motion: fades only.
    tape opens and closes from the thumb, ticks ease — the **organic motion** pass.
 4. **The names superimpose in place**: the name change is a **pure crossfade**, no slide.
 5. **"C'est bon pour #2668 partie 1"**: validated on the device.
+6. **2027-01-01** (#3264, #3266): the magnifier around the thumb goes, every tick is the same; one name after the
+   other instead of the crossfade of round 4; no more degrees after "Neighbourhood" and "Street".
+7. **The same evening**: the ruler shows along the whole edge, and its ticks **fade in and out all at once**, at their
+   own length: no wave from the thumb, no growth, no bounce.
+8. **And then**: the finger **carries the ruler** instead of sliding along a still one; it stops with the zoom at a bound.
 
-## Captures
+## Filming it
 
-iOS simulator (iPhone 18 Pro), Debug build of this branch, 640 px. The simulator takes no injected touches, so each run
-plays a scripted grab with **`-maps-edge-zoom-demo [out]`**: about 5 s after the map is built, a grab mid-way down the
-right strip, a 135 pt slide up (or down with `out`) over 1.5 s, a 6 s hold, the release, logged as `[edge-zoom]` lines.
-Every run passed `-mock-auto-login -select-tab 0 -idle-calm-off -map-engine-mapbox -map-packed-markers` and the flag;
-the sea runs add `-maps-set-region 46.0,-6.0,3` (Bay of Biscay), the bound run `-maps-set-region 20,0,60`.
-
-| Still | What it shows | Log (held) |
-|---|---|---|
-| `city-light-in.jpg` | Paris, light: the tape under the thumb, the magnifier on the thumb, "Neighbourhood" | 11.62 → 14.99 |
-| `city-dark-in.jpg` | Paris, dark: the reversed ink (light ticks, dark halo) | 11.62 → 14.99 |
-| `sea-light-out.jpg` | Over the sea, light, zooming out: "Country" | 6.56 → 3.18 |
-| `sea-dark-in.jpg` | Over the open sea, dark, zooming in: "City" | 6.56 → 9.93 |
-| `bound-dark-out.jpg` | At the minimum zoom (0.77 on this view): the thumb slid on past the bound, the zoom held, the tape still and running on below — no end, no rubber band; "World" (the tiles had not drawn yet) | 2.24 → 0.77 |
-
-After each release the log reads `ruler_shown=0 moving=0`: the tape has left and the map is at rest. The haptics,
-the left edge, the pushed map, the pinch's exclusivity and VoiceOver cannot be shown here: they are the device's
-(where the owner validated part 1), and the tests cover their rules (`MapEdgeZoomTests`).
+The simulator takes no injected touches: **`-maps-edge-zoom-demo [out]`** plays a scripted grab about 5 s after the map
+is built — mid-way down the right strip, a 135 pt slide up (or down with `out`) over 1.5 s, a 6 s hold, the release —
+logged as `[edge-zoom]` lines. The captures of 2026-12-02 showed the magnified ruler and left with it (#3264).

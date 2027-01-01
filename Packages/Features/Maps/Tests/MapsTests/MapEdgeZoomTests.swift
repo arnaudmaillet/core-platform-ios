@@ -19,15 +19,14 @@ private let bounds: ClosedRange<Double> = 0...22
 
 struct MapEdgeZoomScaleTests {
     /// The label's glyph (#2693, the owner's family): World, Country, City
-    /// and Street have theirs, the tilt's degrees included; Region and
-    /// Neighbourhood show the name alone.
+    /// and Street have theirs; Region and Neighbourhood show the name alone.
     @Test func theNamedDepthsWearTheOwnersGlyphs() {
-        #expect(MapEdgeZoomScale.symbol(forText: "World") == .world)
-        #expect(MapEdgeZoomScale.symbol(forText: "Country") == .country)
-        #expect(MapEdgeZoomScale.symbol(forText: "City") == .city)
-        #expect(MapEdgeZoomScale.symbol(forText: "Street 45°") == .street)
-        #expect(MapEdgeZoomScale.symbol(forText: "Region") == nil)
-        #expect(MapEdgeZoomScale.symbol(forText: "Neighbourhood 12°") == nil)
+        #expect(MapEdgeZoomScale.symbol(ofLevel: "World") == .world)
+        #expect(MapEdgeZoomScale.symbol(ofLevel: "Country") == .country)
+        #expect(MapEdgeZoomScale.symbol(ofLevel: "City") == .city)
+        #expect(MapEdgeZoomScale.symbol(ofLevel: "Street") == .street)
+        #expect(MapEdgeZoomScale.symbol(ofLevel: "Region") == nil)
+        #expect(MapEdgeZoomScale.symbol(ofLevel: "Neighbourhood") == nil)
     }
 
     @Test func theNamedStopsSitAtTheirMapboxZoomsInOrder() {
@@ -45,48 +44,9 @@ struct MapEdgeZoomScaleTests {
         #expect(MapEdgeZoomScale.levelName(at: 22) == "Street")
     }
 
-    @Test func theRulerHasATickEveryHalfLevelLongerAtTheNamedStops() {
-        let ticks = MapEdgeZoomScale.ticks(in: 1...18)
-        #expect(ticks.count == 35)
-        #expect(zip(ticks, ticks.dropFirst()).allSatisfy { abs($1.zoom - $0.zoom - 0.5) < 1e-9 })
-        #expect(ticks.filter { $0.kind == .named }.map(\.zoom) == MapEdgeZoomScale.stops.map(\.zoom))
-        #expect(ticks.first { $0.zoom == 12 }?.kind == .whole)
-        #expect(ticks.first { $0.zoom == 12.5 }?.kind == .half)
-        // Uniform ticks: every kind shares one base length and ink.
-        let named = MapEdgeZoomScale.look(.named, magnification: 0)
-        let whole = MapEdgeZoomScale.look(.whole, magnification: 0)
-        let half = MapEdgeZoomScale.look(.half, magnification: 0)
-        #expect(!MapEdgeZoomScale.markNamedStops)
-        #expect(named == whole && whole == half && half == MapEdgeZoomScale.restingTick)
+    @Test func theRulerHasATickEveryHalfLevel() {
+        #expect(MapEdgeZoomScale.tickPitch == 20)
     }
-
-    /// The optional stop marker: the same length, a darker ink.
-    @Test func theStopMarkerDarkensTheNamedStopsWhenOn() {
-        let marked = MapEdgeZoomScale.look(.named, magnification: 0, marksStops: true)
-        let plain = MapEdgeZoomScale.look(.half, magnification: 0, marksStops: true)
-        #expect(marked.length == plain.length && marked.width == plain.width)
-        #expect(marked.opacity > plain.opacity)
-        #expect(MapEdgeZoomScale.look(.whole, magnification: 0, marksStops: true) == plain)
-    }
-
-    @Test func theMagnifierGrowsTheTicksAroundTheThumbOverAbout50Points() {
-        #expect(MapEdgeZoomScale.magnification(distance: 0) == 1)
-        #expect(MapEdgeZoomScale.magnification(distance: 50) < 0.2)
-        #expect(MapEdgeZoomScale.magnification(distance: -50) == MapEdgeZoomScale.magnification(distance: 50))
-        #expect(MapEdgeZoomScale.magnification(distance: 80) < 0.01)
-        let rest = MapEdgeZoomScale.look(.half, magnification: 0)
-        let magnified = MapEdgeZoomScale.look(.half, magnification: 1)
-        #expect(magnified.length > rest.length && magnified.width > rest.width && magnified.opacity > rest.opacity)
-        // On the uniform base, the magnifier is the only variation: it varies
-        // the same for every kind, smoothly with the distance.
-        for kind in [MapEdgeZoomScale.TickKind.named, .whole] {
-            #expect(MapEdgeZoomScale.look(kind, magnification: 0.6) == MapEdgeZoomScale.look(.half, magnification: 0.6))
-        }
-        let near = MapEdgeZoomScale.look(.half, magnification: MapEdgeZoomScale.magnification(distance: 10))
-        let far = MapEdgeZoomScale.look(.half, magnification: MapEdgeZoomScale.magnification(distance: 40))
-        #expect(near.length > far.length && far.length > rest.length)
-    }
-
 }
 
 struct MapEdgeZoomTravelTests {
@@ -168,65 +128,56 @@ struct MapEdgeZoomTravelTests {
     }
 }
 
-/// The tape: laid at touch-down with the zoom's tick under the thumb, still
-/// on screen, infinite past the bounds, a window that follows the finger.
+/// The tape: laid at touch-down with a tick under the thumb, which carries it
+/// along the whole band.
 struct MapEdgeZoomTapeTests {
-    private func tape(thumbY: CGFloat = 400, zoom: Double = 10.5, limits: ClosedRange<Double> = bounds)
-        -> MapEdgeZoomTape {
-        MapEdgeZoomTape(originY: 400, originZoom: 10.5, thumbY: thumbY, zoom: zoom, limits: limits, band: band)
+    private func tape(thumbY: CGFloat = 400, zoom: Double = 10.5) -> MapEdgeZoomTape {
+        MapEdgeZoomTape(originY: 400, originZoom: 10.5, thumbY: thumbY, zoom: zoom, band: band)
     }
 
-    @Test func theTapeIsLaidUnderTheThumbAndStaysStillAsItSlides() {
-        let laid = tape()
-        #expect(laid.y(of: 10.5) == 400)
-        #expect(laid.y(of: 11.5) == 360)
-        #expect(laid.y(of: 9.5) == 440)
-        let city = laid.marks().first { $0.tick.zoom == 10.5 }
-        #expect(city?.tick.kind == .named && city?.y == 400 && city?.magnification == 1)
-        // A level up: the thumb on 11.5's tick, the tape where it was.
-        let slid = laid.moved(thumbY: 360, zoom: 11.5)
-        #expect(slid.y(of: 10.5) == 400)
-        #expect(slid.valueUnderThumb == 11.5)
-        #expect(slid.marks().first { $0.magnification == 1 }?.tick.zoom == 11.5)
-    }
-
-    /// Only a window around the thumb shows, wherever the thumb is.
-    @Test func theWindowFollowsTheFinger() {
-        for thumb: CGFloat in [260, 400, 540] {
-            let marks = tape(thumbY: thumb).marks()
-            #expect(marks.count == 13, "at \(thumb): \(marks.count)")
-            #expect(marks.allSatisfy { abs($0.y - thumb) <= MapEdgeZoomTape.windowHalfHeight })
-            let under = tape(thumbY: thumb).valueUnderThumb
-            #expect(marks.first { abs($0.y - thumb) < 1e-9 }?.tick.zoom == under)
-            // Faded at the window's ends, whole near the thumb.
-            #expect(marks.first { abs($0.tick.zoom - (under - 3)) < 1e-9 }?.fade == 0)
-            #expect(marks.first { abs($0.tick.zoom - (under + 0.5)) < 1e-9 }?.fade == 1)
+    /// The owner on the device, 2027-01-01: the ruler moves with the finger.
+    @Test func theThumbCarriesTheTape() {
+        // A zoom between two half levels: a tick is under the thumb all the same.
+        var travel = MapEdgeZoomTravel(startZoom: 10.3, startY: 400, bounds: 0...22)
+        let laid = MapEdgeZoomTape(originY: 400, originZoom: 10.3, thumbY: 400, zoom: 10.3, band: band)
+        #expect(laid.marks().first { $0.index == 0 }?.y == 400)
+        for thumb: CGFloat in [393, 377, 340, 410, 455] {
+            let moved = laid.moved(thumbY: thumb, zoom: travel.move(toY: thumb))
+            guard let held = moved.marks().first(where: { $0.index == 0 }) else {
+                Issue.record("the thumb's tick is gone at \(thumb)")
+                return
+            }
+            #expect(abs(held.y - thumb) < 1e-6, "the tick slid off the thumb at \(thumb)")
         }
     }
 
-    /// ⚠️ INFINITE: past the camera's bounds the tape runs on with the same
-    /// ticks, so it never shows an end; a named stop there is a plain tick.
-    @Test func theTapeRunsOnPastTheBoundsWithNoEnd() {
-        let past = MapEdgeZoomTape(originY: 400, originZoom: 22, thumbY: 300, zoom: 22, limits: bounds, band: band)
-        let marks = past.marks()
-        #expect(marks.count == 13)
-        #expect(marks.map(\.tick.zoom).max() == 27.5)
-        #expect(marks.first { $0.tick.zoom == 25 }?.tick.kind == .whole)
-        #expect(marks.first { $0.tick.zoom == 24.5 }?.tick.kind == .half)
-        let below = MapEdgeZoomTape(originY: 400, originZoom: 0, thumbY: 500, zoom: 0, limits: bounds, band: band)
-        #expect(below.marks().map(\.tick.zoom).min() == -5.5)
-        // Under a depth ceiling, the stops above it are plain ticks.
-        let ceiling = MapEdgeZoomTape(
-            originY: 400, originZoom: 5.2, thumbY: 400, zoom: 5.2, limits: 0...5.2, band: band
-        )
-        #expect(ceiling.marks().first { $0.tick.zoom == 7 }?.tick.kind == .whole)
-        #expect(ceiling.marks().first { $0.tick.zoom == 4.5 }?.tick.kind == .named)
+    /// At a bound the zoom stops, and the tape with it; the first move back
+    /// carries it again.
+    @Test func theTapeStopsAtABoundWithTheZoom() throws {
+        var travel = MapEdgeZoomTravel(startZoom: 21, startY: 400, bounds: 0...22)
+        let laid = MapEdgeZoomTape(originY: 400, originZoom: 21, thumbY: 400, zoom: 21, band: band)
+        func heldY(_ thumb: CGFloat) throws -> CGFloat {
+            let moved = laid.moved(thumbY: thumb, zoom: travel.move(toY: thumb))
+            return try #require(moved.marks().first { $0.index == 0 }).y
+        }
+        let atTheBound = try heldY(360), past = try heldY(300), back = try heldY(310)
+        #expect(abs(atTheBound - 360) < 1e-6)
+        #expect(abs(past - 360) < 1e-6)
+        #expect(abs(back - 370) < 1e-6)
     }
 
-    @Test func theTapeStaysInsideTheBand() {
-        let marks = tape(thumbY: 150).marks()
-        #expect(marks.allSatisfy { band.contains($0.y) })
-        #expect(!marks.isEmpty)
+    /// The whole band, wherever the thumb is: the same even row, fading at its
+    /// two ends only.
+    @Test func theTapeFillsTheBandWhereverTheThumbIs() {
+        let inside = (band.lowerBound + 24)...(band.upperBound - 24)
+        for zoom in [-3, 0, 4.2, 10.5, 11.13, 22] {
+            let marks = tape(zoom: zoom).marks()
+            #expect((28...29).contains(marks.count), "\(marks.count) at \(zoom)")
+            #expect(marks.allSatisfy { band.contains($0.y) })
+            #expect(marks.filter { inside.contains($0.y) }.allSatisfy { $0.fade == 1 })
+            #expect(zip(marks, marks.dropFirst()).allSatisfy { abs($0.y - $1.y - MapEdgeZoomScale.tickPitch) < 1e-6 })
+            #expect((marks.first?.y ?? 0) > band.upperBound - 20 && (marks.last?.y ?? 999) < band.lowerBound + 20)
+        }
     }
 }
 
@@ -451,25 +402,25 @@ struct MapEdgeZoomControllerTests {
             #expect(abs(ruler.bubbleFrame.maxX - (402 - MapEdgeZoomRulerView.bubbleInset)) < 1e-6)
             #expect(abs(ruler.bubbleFrame.midY - 500) < 1e-6)
             #expect(ruler.bubbleFrame.height >= MapEdgeZoomRulerView.bubbleHeight)
-            // The magnifier on the thumb: the tick under it longest and darkest.
-            let under = ruler.tickInk(at: 10.5)
-            let away = ruler.tickInk(at: 12)
-            #expect((under?.frame.width ?? 0) > (away?.frame.width ?? 0))
-            #expect((under?.opacity ?? 0) > (away?.opacity ?? 0))
+            // An even row (#3264): under the thumb as away from it.
+            let under = ruler.tickInk(0)
+            let away = ruler.tickInk(3)
+            #expect(under?.frame.size == CGSize(width: MapEdgeZoomScale.tickLength, height: MapEdgeZoomScale.tickWidth))
+            #expect(under?.frame.size == away?.frame.size && under?.opacity == away?.opacity)
             #expect(under?.frame.maxX == 402 - MapEdgeZoomRulerView.edgeInset)
             #expect(abs((under?.frame.midY ?? 0) - 500) < 1e-6)
-            // The thumb moves up a level: the tape slides, the bubble follows.
+            // The thumb moves up a level: it takes the tape along, the bubble follows.
             controller.move(toY: 460, time: 0.1)
             ruler.settle()
-            #expect(abs((ruler.tickInk(at: 11.5)?.frame.midY ?? 0) - 460) < 1e-6)
-            #expect(abs((ruler.tickInk(at: 10.5)?.frame.midY ?? 0) - 500) < 1e-6)
+            #expect(abs((ruler.tickInk(0)?.frame.midY ?? 0) - 460) < 1e-6)
+            #expect(abs((ruler.tickInk(-2)?.frame.midY ?? 0) - 500) < 1e-6)
             #expect(abs(ruler.bubbleFrame.midY - 460) < 1e-6)
             #expect(ruler.tape?.zoom == 11.5)
         }
     }
 
-    /// At the bound the tape stays still under the sliding thumb, the end
-    /// plays once, and the first move back zooms again.
+    /// At the bound the tape stops and the thumb slides on, the end plays
+    /// once, and the first move back zooms again.
     @Test func atTheBoundTheTapeIsFrozenAndTheThumbsFirstMoveBackZooms() {
         let (controller, host) = controller(zoom: 21)
         let recorder = HapticRecorder()
@@ -487,18 +438,19 @@ struct MapEdgeZoomControllerTests {
                 #expect(recorder.played.filter { $0 == .boundary }.count == 1, "\(recorder.played)")
                 let ruler = controller.ruler
                 ruler.settle()
-                // The bound's tick where the thumb reached it; the tape runs on.
-                #expect(abs((ruler.tickInk(at: 22)?.frame.midY ?? 0) - 360) < 1e-6)
-                #expect(abs((ruler.tickInk(at: 23)?.frame.midY ?? 0) - 320) < 1e-6)
+                // The tick held stays where the thumb reached the bound.
+                #expect(abs((ruler.tickInk(0)?.frame.midY ?? 0) - 360) < 1e-6)
                 #expect(ruler.bubbleText == "Street")
                 now += 1
                 controller.move(toY: 310, time: now)
                 #expect(host.zoom == 21.75)
+                ruler.settle()
+                #expect(abs((ruler.tickInk(0)?.frame.midY ?? 0) - 370) < 1e-6)
                 now += 1
                 controller.move(toY: 300, time: now)
                 ruler.settle()
                 #expect(host.zoom == 22)
-                #expect(abs((ruler.tickInk(at: 22)?.frame.midY ?? 0) - 360) < 1e-6)
+                #expect(abs((ruler.tickInk(0)?.frame.midY ?? 0) - 360) < 1e-6)
             }
         }
         // A quarter of a level back re-arms it: reaching the bound again plays it again.
@@ -608,8 +560,8 @@ struct MapEdgeZoomMotionTests {
         #expect(spring.value == 1)
     }
 
-    @Test func theTicksEaseTowardTheirLook() {
-        let constant = MapEdgeZoomMotion.tickSmoothing
+    @Test func theBubblesScaleFloorEases() {
+        let constant = MapEdgeZoomMotion.scaleSmoothing
         let one = MapEdgeZoomMotion.smoothed(0, toward: 1, dt: constant, constant: constant)
         #expect(abs(one - (1 - exp(-1))) < 1e-9)
         var drawn: CGFloat = 0
@@ -619,28 +571,35 @@ struct MapEdgeZoomMotionTests {
         #expect(MapEdgeZoomMotion.smoothed(0, toward: 1, dt: 10, constant: constant) <= 1)
     }
 
-    /// The names superimpose in place: a pure crossfade, no slide. A
-    /// second change mid-way chains: what was arriving fades out from where
-    /// its opacity stood.
-    @Test func aNameChangeCrossfadesInPlaceAndChains() {
+    /// One name after the other (#3266): the old one has gone before the new
+    /// one shows, never two at once.
+    @Test func theOldNameLeavesBeforeTheNewOneShows() {
         var swap = MapEdgeZoomNameSwap(text: "City")
         swap.change(to: "Neighbourhood")
-        #expect(swap.incoming == .init(text: "Neighbourhood", alpha: 0))
-        #expect(swap.outgoing == [.init(text: "City", alpha: 1)])
-        swap.advance(MapEdgeZoomMotion.nameSwapDuration / 3)
-        let arriving = swap.incoming
-        let leaving = swap.outgoing.first?.alpha ?? 0
-        #expect(arriving.alpha > 0 && arriving.alpha < 1)
+        #expect(swap.outgoing == .init(text: "City", alpha: 1))
+        for _ in 0..<60 {
+            swap.advance(1.0 / 120)
+            #expect(swap.outgoing == nil || swap.incoming.alpha == 0)
+        }
+        #expect(swap.isSettled && swap.incoming == .init(text: "Neighbourhood", alpha: 1))
+    }
+
+    /// Names crossed while one leaves do not queue: the last one comes in.
+    /// Turned round, the leaving one comes back from where it is.
+    @Test func severalChangesEndOnTheLast() {
+        var swap = MapEdgeZoomNameSwap(text: "City")
+        swap.change(to: "Neighbourhood")
+        swap.advance(MapEdgeZoomMotion.nameOutDuration / 2)
+        let leaving = swap.outgoing?.alpha ?? 0
         #expect(leaving > 0 && leaving < 1)
         swap.change(to: "Street")
-        #expect(swap.outgoing.count == 2)
-        #expect(swap.outgoing.last == arriving)
-        #expect(swap.outgoing.first?.alpha == leaving)
+        #expect(swap.outgoing?.text == "City" && swap.outgoing?.alpha == leaving)
         #expect(swap.incoming == .init(text: "Street", alpha: 0))
-        swap.advance(MapEdgeZoomMotion.nameSwapDuration)
-        #expect(swap.isSettled)
-        #expect(swap.incoming == .init(text: "Street", alpha: 1))
-        #expect(swap.outgoing.isEmpty)
+        swap.change(to: "City")
+        #expect(swap.outgoing == nil && swap.incoming == .init(text: "City", alpha: leaving))
+        swap.change(to: "Street")
+        swap.advance(MapEdgeZoomMotion.nameOutDuration + MapEdgeZoomMotion.nameInDuration)
+        #expect(swap.isSettled && swap.incoming == .init(text: "Street", alpha: 1))
     }
 }
 
@@ -654,11 +613,11 @@ struct MapEdgeZoomRulerMotionTests {
     }
 
     private func tape(thumbY: CGFloat = 400, zoom: Double = 10.5) -> MapEdgeZoomTape {
-        MapEdgeZoomTape(originY: 400, originZoom: 10.5, thumbY: thumbY, zoom: zoom, limits: bounds, band: band)
+        MapEdgeZoomTape(originY: 400, originZoom: 10.5, thumbY: thumbY, zoom: zoom, band: band)
     }
 
     /// ⚠️ A RE-GRAB WHILE THE TAPE LEAVES turns it round from where it is:
-    /// its window, its opacity and the bubble's scale carry on, never from 0.
+    /// its ticks, its opacity and the bubble's scale carry on, never from 0.
     @Test func aRegrabDuringTheExitTurnsItRoundFromWhereItIs() {
         let ruler = ruler()
         ruler.show(tape: tape())
@@ -672,10 +631,7 @@ struct MapEdgeZoomRulerMotionTests {
         let scale = ruler.bubbleScale
         #expect(leaving > 0.1 && leaving < 0.95)
         #expect(scale < 1 && scale > MapEdgeZoomMotion.disappearScale)
-        // The ticks leave from the ends in: the ends already on their way
-        // (stretching before they shrink), the thumb's still whole.
-        #expect((ruler.reveals[15]?.length ?? 1) != 1)
-        #expect(ruler.reveals[21]?.length == 1 && ruler.reveals[21]?.opacity == 1)
+        #expect(ruler.reveal.value < 1)
         ruler.show(tape: tape())
         #expect(ruler.presence.value == leaving)
         #expect(abs(ruler.bubbleScale - scale) < 0.01)
@@ -708,233 +664,66 @@ struct MapEdgeZoomRulerMotionTests {
         #expect(still.bubbleScale == 1)
     }
 
-    /// Coming in, each tick fades in and grows on its own, a little later the
-    /// farther it is from the thumb: a wave from the centre out. Sampled
-    /// frame by frame as the display link steps it, the thumb handed over
-    /// every frame — ⚠️ THE WINDOW RECOMPUTED EACH FRAME MUST NOT RESET A
-    /// TICK'S TURN (the owner saw every tick move at once).
-    @Test func theTicksUnrollFromTheThumbAsAWave() {
-        let ruler = ruler()
+    /// The ticks fade in and out all at once, at their own length and width
+    /// (the owner on the device, 2027-01-01): nothing grows, slides or bounces.
+    @Test(arguments: [false, true])
+    func theTicksFadeTogetherAtTheirOwnLength(reducesMotion: Bool) {
+        let ruler = ruler(reducesMotion: reducesMotion)
+        let inside = (band.lowerBound + 24)...(band.upperBound - 24)
+        func opacity() -> Float? {
+            let drawn = ruler.marks.indices.filter { inside.contains(ruler.marks[$0].y) }.compactMap(ruler.drawnTick)
+            #expect(drawn.allSatisfy { $0.length == MapEdgeZoomScale.tickLength && $0.opacity == drawn[0].opacity })
+            return drawn.first?.opacity
+        }
         ruler.show(tape: tape())
-        // Zoom 10.5 under the thumb (key 21); the window's ends are ±3
-        // levels (keys 15 and 27), six tick steps (120 pt) away.
-        var time = 0.0
-        var endsStarted: Double?
-        while time < 0.6 {
+        var last: Float = 0
+        for _ in 0..<30 {
             ruler.advance(by: 1.0 / 120)
-            time += 1.0 / 120
-            // The controller hands the thumb over every frame: the window is
-            // recomputed each time.
             ruler.update(zoom: 10.5, thumbY: 400)
-            if endsStarted == nil, (ruler.reveals[15]?.value ?? 0) > 0 || (ruler.reveals[27]?.value ?? 0) > 0 {
-                endsStarted = time
-            }
-            if abs(time - 0.05) < 0.5 / 120 {
-                let centre = ruler.reveals[21]?.value ?? 0
-                #expect(centre > 0.5, "the thumb's tick, 0.05 s in: \(centre)")
-                #expect(ruler.reveals[15]?.value == 0 && ruler.reveals[27]?.value == 0)
-                #expect((ruler.reveals[19]?.value ?? 1) == 0, "two steps out waits ~88 ms")
-                // As drawn: the thumb's tick is there, nothing past one
-                // step out is (each tick fully transparent until its turn).
-                if let index = ruler.marks.firstIndex(where: { abs($0.y - 400) < 0.5 }),
-                   let drawn = ruler.drawnTick(index) {
-                    #expect(drawn.opacity > 0.3 && drawn.length > 0)
-                } else {
-                    Issue.record("the thumb's tick is not drawn at 0.05 s")
-                }
-                #expect(ruler.marks.allSatisfy { abs($0.y - 400) <= 20.5 }, "\(ruler.marks.map(\.y))")
-            }
+            guard let now = opacity() else { continue }
+            #expect(now >= last && ruler.marks.count == 29)
+            last = now
         }
-        // The ends move only once their turn (~0.2 s, give or take the jitter)
-        // has come.
-        let span = MapEdgeZoomMotion.tickAppearSpan
-        #expect((endsStarted ?? 0) >= span * (1 - MapEdgeZoomMotion.tickJitter) - 1e-9)
-        #expect((endsStarted ?? 1) < span * (1 + MapEdgeZoomMotion.tickJitter) + 0.02)
-        ruler.settle()
-        #expect(ruler.reveals.values.allSatisfy { $0.value == 1 && $0.length == 1 })
-    }
-
-    /// The ink leads the stroke: a tick's opacity starts at its turn, its
-    /// length a little later; the drawn tick is both.
-    @Test func aTicksOpacityLeadsItsLength() {
-        var reveal = MapEdgeZoomTickReveal(value: 0)
-        reveal.head(to: 1, after: 0)
-        reveal.step(0.015)
-        #expect(reveal.opacity > 0 && reveal.length == 0)
-        reveal.step(0.02)
-        #expect(reveal.length > 0)
-        let ruler = ruler()
-        ruler.show(tape: tape())
-        for _ in 0..<6 { ruler.advance(by: 1.0 / 120) }
-        guard let index = ruler.marks.firstIndex(where: { abs($0.y - 400) < 0.5 }),
-              let drawn = ruler.drawnTick(index), let tick = ruler.reveal(ofMark: index) else {
-            Issue.record("the thumb's tick is not drawn")
-            return
-        }
-        let mark = ruler.marks[index]
-        let look = MapEdgeZoomScale.look(mark.tick.kind, magnification: mark.magnification)
-        let expected = MapEdgeZoomRulerView.strokeLength(look.length, stroke: CGFloat(tick.length), wholeTick: false)
-        #expect(abs(drawn.length - expected) < 1.5)
-        #expect(abs(Double(drawn.opacity) - Double(look.opacity) * tick.opacity) < 0.05)
-        ruler.settle()
-        #expect(ruler.marks.count == 13)
-    }
-
-    /// A tick's length is flicked out past its rest — to ~1.5 × — then springs
-    /// back with one soft bounce and settles exactly on its length.
-    @Test func aTicksLengthIsFlickedOutThenSettles() {
-        #expect(abs(MapEdgeZoomMotion.kick(peak: 0.5, damping: 0.6) - 1.89) < 0.01)
-        var reveal = MapEdgeZoomTickReveal(value: 0)
-        reveal.head(to: 1, after: 0)
-        var peak = 0.0
-        var lowAfterPeak = 2.0
-        var secondHigh = 0.0
-        var steps = 0
-        while !reveal.isSettled, steps < 240 {
-            reveal.step(1.0 / 120)
-            if reveal.length > peak, lowAfterPeak > 1.5 {
-                peak = reveal.length
-            } else if peak > 1 {
-                lowAfterPeak = min(lowAfterPeak, reveal.length)
-                if reveal.length > lowAfterPeak + 1e-6 { secondHigh = max(secondHigh, reveal.length) }
-            }
-            steps += 1
-        }
-        #expect(abs(peak - MapEdgeZoomMotion.tickAppearOvershoot) < 0.05, "peak \(peak)")
-        #expect(lowAfterPeak > 0.93 && lowAfterPeak < 1, "one bounce: \(lowAfterPeak)")
-        #expect(secondHigh < 1.01, "no wobble: \(secondHigh)")
-        #expect(reveal.isSettled && reveal.length == 1 && reveal.opacity == 1)
-        #expect(steps < 120)
-    }
-
-    /// The flick lands on the resting part (6 → 9 pt), the magnifier's extra
-    /// on top; leaving's anticipation stretches the whole tick; the width
-    /// swells a little at the flick's peak.
-    @Test func theFlickTakesTheRestingTickAndTheMagnifierRidesOnTop() {
-        let base = MapEdgeZoomScale.restingTick.length
-        #expect(MapEdgeZoomRulerView.strokeLength(base, stroke: 0.5, wholeTick: false) == base * 0.5)
-        #expect(abs(MapEdgeZoomRulerView.strokeLength(base, stroke: 1.5, wholeTick: false) - base * 1.5) < 1e-9)
-        let magnified = MapEdgeZoomScale.look(.half, magnification: 1).length
-        #expect(abs(MapEdgeZoomRulerView.strokeLength(magnified, stroke: 1.5, wholeTick: false) - (magnified + base / 2)) < 1e-9)
-        #expect(abs(MapEdgeZoomRulerView.strokeLength(magnified, stroke: 1.03, wholeTick: true) - magnified * 1.03) < 1e-9)
-        let width = MapEdgeZoomScale.restingTick.width
-        #expect(MapEdgeZoomRulerView.strokeWidth(width, stroke: 0.7) == width)
-        let swollen = MapEdgeZoomRulerView.strokeWidth(width, stroke: CGFloat(MapEdgeZoomMotion.tickAppearOvershoot))
-        #expect(abs(swollen - width * CGFloat(1 + MapEdgeZoomMotion.tickRevealWidthBump)) < 1e-9)
-    }
-
-    /// The wave accelerates (each step's wait shorter than the last), and
-    /// each tick's variation is its own, stable and bounded.
-    @Test func theStaggerIsConcaveAndTheJitterStable() {
-        let delays = (0...6).map { MapEdgeZoomMotion.tickDelay(step: $0, order: .centreOut) }
-        #expect(delays[0] == 0 && abs(delays[6] - MapEdgeZoomMotion.tickAppearSpan) < 1e-9)
-        let intervals = zip(delays.dropFirst(), delays).map { $0 - $1 }
-        for (later, earlier) in zip(intervals.dropFirst(), intervals) { #expect(later < earlier) }
-        let leaving = (0...6).map {
-            MapEdgeZoomMotion.tickDelay(step: $0, order: .outsideIn, span: MapEdgeZoomMotion.tickDisappearSpan)
-        }
-        #expect(leaving[6] == 0 && abs(leaving[0] - MapEdgeZoomMotion.tickDisappearSpan) < 1e-9)
-        #expect(MapEdgeZoomMotion.appearOrder == .centreOut && MapEdgeZoomMotion.disappearOrder == .outsideIn)
-        let jitters = (10...40).map { MapEdgeZoomMotion.jitter(key: $0, salt: 0) }
-        #expect(jitters.allSatisfy { abs($0) <= 1 })
-        #expect(Set(jitters.map { ($0 * 1000).rounded() }).count > 20)
-        #expect(MapEdgeZoomMotion.jitter(key: 21, salt: 0) == MapEdgeZoomMotion.jitter(key: 21, salt: 0))
-        #expect(MapEdgeZoomMotion.jitter(key: 21, salt: 0) != MapEdgeZoomMotion.jitter(key: 21, salt: 1))
-    }
-
-    /// Leaving, a tick stretches a hair, then shrinks to 0 and fades, eased
-    /// in, with no bounce.
-    @Test func aLeavingTickStretchesThenShrinks() {
-        var reveal = MapEdgeZoomTickReveal(value: 1)
-        reveal.head(to: 0, after: 0)
-        var peak = 1.0
-        var time = 0.0
-        while time + 1.0 / 120 <= MapEdgeZoomMotion.tickAnticipationDuration + 1e-9 {
-            reveal.step(1.0 / 120)
-            time += 1.0 / 120
-            peak = max(peak, reveal.length)
-            #expect(reveal.opacity == 1)
-        }
-        #expect(peak > 1.02 && peak <= MapEdgeZoomMotion.tickAnticipation + 1e-9)
-        var last = reveal.length
-        while !reveal.isSettled, time < 1 {
-            reveal.step(1.0 / 120)
-            time += 1.0 / 120
-            #expect(reveal.length <= last + 1e-9)
-            last = reveal.length
-        }
-        #expect(reveal.length == 0 && reveal.opacity == 0)
-        let total = MapEdgeZoomMotion.tickAnticipationDuration + MapEdgeZoomMotion.tickShrinkDuration
-        #expect(abs(time - total) < 2.0 / 120)
-    }
-
-    /// Leaving, the inverse: the ends first, the thumb's tick last — the
-    /// rail folds back into the finger.
-    @Test func theTicksLeaveFromTheEndsIn() {
-        let ruler = ruler()
-        ruler.show(tape: tape())
-        ruler.settle()
+        #expect(ruler.reveal.value == 1 && abs(last - Float(MapEdgeZoomScale.tickOpacity)) < 1e-6)
         ruler.hide()
-        for _ in 0..<6 { ruler.advance(by: 1.0 / 120) }
-        #expect((ruler.reveals[15]?.length ?? 1) > 1 && (ruler.reveals[27]?.length ?? 1) > 1)
-        #expect(ruler.reveals[21]?.length == 1)
-        // The thumb's tick waits its turn (~0.16 s, give or take its jitter).
-        for _ in 0..<10 { ruler.advance(by: 1.0 / 120) }
-        #expect(ruler.reveals[21]?.length == 1)
-        #expect((ruler.reveals[15]?.opacity ?? 1) < 1)
-        for _ in 0..<12 { ruler.advance(by: 1.0 / 120) }
-        #expect((ruler.reveals[21]?.length ?? 1) != 1)
-        ruler.settle()
+        for _ in 0..<30 {
+            ruler.advance(by: 1.0 / 120)
+            guard let now = opacity() else { continue }
+            #expect(now <= last)
+            last = now
+        }
         #expect(ruler.marks.isEmpty)
     }
 
-    /// ⚠️ A RE-GRAB WHILE THE TICKS LEAVE turns every tick round from its
-    /// own length, velocity and opacity: none restarts from 0, none waits
-    /// again.
-    @Test func aRegrabTurnsEachTickRoundFromWhereItIs() {
-        var reveal = MapEdgeZoomTickReveal(value: 1)
-        reveal.head(to: 0, after: 0)
-        for _ in 0..<14 { reveal.step(1.0 / 120) }
-        let length = reveal.length
-        let speed = reveal.velocity
-        let opacity = reveal.opacity
-        #expect(length < 1 && length > 0 && speed < 0)
-        reveal.head(to: 1, after: 0.05)
-        #expect(reveal.length == length && reveal.velocity == speed && reveal.opacity == opacity)
-        // It carries the shrink's speed a moment (no jump), then grows back.
-        reveal.step(1.0 / 240)
-        #expect(abs(reveal.length - (length + speed / 240)) < 0.02)
-        #expect(reveal.opacity > opacity)
-        for _ in 0..<60 { reveal.step(1.0 / 120) }
-        #expect(reveal.length > length)
+    /// The fade is eased at both ends, and turns round from where it is.
+    @Test func theFadeIsEasedAndTurnsRoundInPlace() {
+        var fade = MapEdgeZoomFade()
+        fade.head(to: 1)
+        fade.step(MapEdgeZoomMotion.tickFade / 10)
+        #expect(fade.value > 0 && fade.value < 0.1)
+        fade.step(MapEdgeZoomMotion.tickFade * 0.6)
+        let before = fade.value
+        fade.head(to: 0)
+        #expect(fade.value == before && !fade.isSettled)
+        fade.step(MapEdgeZoomMotion.tickFade)
+        #expect(fade.value == 0 && fade.isSettled)
+    }
+
+    /// Each tick takes the ink of what it stands on (#3264): the globe's edge
+    /// crossing the row leaves the ticks over space white with no halo, the
+    /// ones over the map as they were.
+    @Test func eachTickIsInkedForItsOwnSideOfTheGlobesEdge() {
         let ruler = ruler()
         ruler.show(tape: tape())
         ruler.settle()
-        ruler.hide()
-        for _ in 0..<18 { ruler.advance(by: 1.0 / 120) }
-        let before = ruler.reveals
-        #expect(before.values.contains { $0.value > 0 && $0.value < 1 })
-        ruler.show(tape: tape())
-        ruler.advance(by: 1.0 / 120)
-        for (key, was) in before where was.value > 0 && was.value < 1 {
-            #expect((ruler.reveals[key]?.value ?? 0) > was.value, "tick \(key)")
-        }
-        ruler.settle()
-        #expect(ruler.reveals.values.allSatisfy { $0.value == 1 && $0.length == 1 })
-    }
-
-    /// Reduce Motion: fades only — every tick at once, at its full length.
-    @Test func reduceMotionFadesTheTicksAtTheirLength() {
-        let ruler = ruler(reducesMotion: true)
-        ruler.show(tape: tape())
-        ruler.advance(by: 1.0 / 120)
-        #expect((ruler.reveals[15]?.value ?? 0) > 0)
-        #expect(abs((ruler.reveals[15]?.value ?? 0) - (ruler.reveals[21]?.value ?? 1)) < 1e-9)
-        if let index = ruler.marks.firstIndex(where: { abs($0.y - 400) < 0.5 }), let drawn = ruler.drawnTick(index) {
-            let look = MapEdgeZoomScale.look(ruler.marks[index].tick.kind, magnification: ruler.marks[index].magnification)
-            #expect(abs(drawn.length - look.length) < 1.5)
-            #expect(drawn.opacity < 1)
-        }
+        let flat = ruler.tickSides
+        #expect(!flat.isEmpty && flat.allSatisfy { $0 == .map })
+        // The globe's foot at 400: the map above it, space below.
+        ruler.world = .globe(.init(centre: CGPoint(x: 201, y: -3_600), radius: 4_000))
+        let sides = ruler.tickSides
+        #expect(sides.first == .space && sides.last == .map, "low zooms stand lowest: \(sides)")
+        ruler.world = .flat
+        #expect(ruler.tickSides.allSatisfy { $0 == .map })
     }
 
     /// The bubble's width springs to the new name's instead of jumping.
