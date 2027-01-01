@@ -118,6 +118,41 @@ struct ComposerBlockTests {
         }
     }
 
+    /// ⚠️ A PAGE SWIPED BACK SAYS ITS KEYS LEAVE AS THE SWIPE STARTS (#3273): the
+    /// field keeps its shape until the swipe ends.
+    @Test func aSwipeBackNeverFoldsTheFieldUnderTheFinger() throws {
+        for host in Host.rows {
+            let stage = ComposerOneLookTests.stage(host)
+            defer { stage.tearDown() }
+            let bar = stage.bar, swipe = SwipeStub()
+            bar.textView.inputView = UIView(frame: .zero)
+            try #require(bar.textView.becomeFirstResponder())
+            bar.followKeys(open: true)
+            bar.setKeyboardOpen(true)
+            bar.draftText = "Hello"
+            stage.layout()
+            let open = bar.field.frame
+            bar.block.hostTransition = { _ in swipe }
+
+            bar.keysWillLeave()
+            stage.layout()
+            #expect(bar.writesInBlock && bar.isKeyboardOpen && bar.field.frame == open, "\(host): folded under the finger")
+            swipe.end(cancelled: true)
+            stage.layout()
+            #expect(bar.writesInBlock && bar.isKeyboardOpen && bar.field.frame == open, "\(host): a cancelled swipe folded it")
+
+            bar.keysWillLeave()
+            swipe.end(cancelled: false)
+            #expect(!bar.writesInBlock && !bar.isKeyboardOpen && bar.draftText == "Hello", "\(host): the page gone, still a block")
+
+            // The keys go with no page leaving: it folds at once.
+            bar.followKeys(open: true)
+            bar.block.hostTransition = { _ in nil }
+            bar.keysWillLeave()
+            #expect(!bar.writesInBlock, "\(host)")
+        }
+    }
+
     /// The attachments one by one where the row has its "+"; past what the line
     /// holds, "+" stays.
     @Test(arguments: [1, 2, 3, 4])
@@ -191,4 +226,50 @@ struct ComposerBlockTests {
         stage.layout()
         #expect(abs(bar.debugOwnBubbleFrame.midX - home.midX) < 0.5 && bar.block.end.alpha == 1)
     }
+}
+
+/// A back swipe's transition: under the finger until `end`.
+@MainActor
+private final class SwipeStub: NSObject, UIViewControllerTransitionCoordinator {
+    private var completions: [(any UIViewControllerTransitionCoordinatorContext) -> Void] = []
+
+    func end(cancelled: Bool) {
+        isCancelled = cancelled
+        let waiting = completions
+        completions = []
+        for completion in waiting { completion(self) }
+    }
+
+    func animate(
+        alongsideTransition animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+        completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?
+    ) -> Bool {
+        if let completion { completions.append(completion) }
+        return true
+    }
+
+    func animateAlongsideTransition(
+        in view: UIView?, animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+        completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?
+    ) -> Bool {
+        animate(alongsideTransition: animation, completion: completion)
+    }
+
+    func notifyWhenInteractionEnds(_ handler: @escaping (any UIViewControllerTransitionCoordinatorContext) -> Void) {}
+    func notifyWhenInteractionChanges(_ handler: @escaping (any UIViewControllerTransitionCoordinatorContext) -> Void) {}
+
+    private(set) var isCancelled = false
+    let isAnimated = true
+    let presentationStyle = UIModalPresentationStyle.none
+    let initiallyInteractive = true
+    let isInterruptible = true
+    let isInteractive = true
+    let transitionDuration: TimeInterval = 0.35
+    let percentComplete: CGFloat = 0
+    let completionVelocity: CGFloat = 1
+    let completionCurve = UIView.AnimationCurve.easeInOut
+    let containerView = UIView()
+    let targetTransform = CGAffineTransform.identity
+    func viewController(forKey key: UITransitionContextViewControllerKey) -> UIViewController? { nil }
+    func view(forKey key: UITransitionContextViewKey) -> UIView? { nil }
 }

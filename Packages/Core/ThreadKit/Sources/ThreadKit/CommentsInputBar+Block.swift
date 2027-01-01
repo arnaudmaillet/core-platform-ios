@@ -43,6 +43,12 @@ final class ComposerBlock {
     /// The microphone and the send, in the field.
     let end = ComposerBlockEnd()
 
+    /// The transition the bar's screen is in (injected by the tests).
+    var hostTransition: (UIView) -> UIViewControllerTransitionCoordinator? = { view in
+        sequence(first: view as UIResponder, next: \.next).lazy
+            .compactMap { $0 as? UIViewController }.first?.transitionCoordinator
+    }
+
     static let maxAttachments = 3
     static let cornerRadius: CGFloat = 24
     /// The block's margin on the screen's sides.
@@ -212,6 +218,27 @@ extension CommentsInputBar {
     /// The hold's disc before it grows and once it is back: the bubble's size, or
     /// the send's in the block.
     var restingDiscSide: CGFloat { writesInBlock ? ComposerBlockEnd.discSide : Metrics.controlSize }
+
+    /// UIKit says the keys leave.
+    ///
+    /// ⚠️ A PAGE SWIPED BACK SAYS SO AS THE SWIPE STARTS, the keys still whole
+    /// and following the page (#3273): folding there broke the field for as long
+    /// as the finger was down. It keeps its shape until the swipe ends: let go
+    /// back in place, nothing has changed; the page gone, it folds unseen.
+    func keysWillLeave() {
+        guard let swipe = block.hostTransition(self), swipe.isInteractive else { return keysLeft() }
+        swipe.animate(alongsideTransition: nil) { [weak self] context in
+            guard let self else { return }
+            guard context.isCancelled else { return UIView.performWithoutAnimation { self.keysLeft() } }
+            if !textView.isFirstResponder { keysLeft() }
+        }
+    }
+
+    private func keysLeft() {
+        setKeyboardTop(endFrame: nil)
+        setKeyboardOpen(false)
+        followKeys(open: false)
+    }
 
     /// The keys came for this field, or went. In their own animation, which
     /// UIKit posts their notification in.
