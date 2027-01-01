@@ -172,7 +172,6 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
         // up only with something in it.
         let shown = allTabs.filter { $0 == .format(.activity) }
         self.initialTabs = shown
-        let savesPosts = viewModel.bookmarks != nil
         // A tab's page is built the first time it is shown (#2125).
         // The Channels page draws its model (#2232); "Create a Channel" asks
         // the model, which this screen answers with the sheet.
@@ -188,7 +187,7 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
         let pager = ProfileGalleryPagerView(
             tabs: allTabs, shown: shown, makeChannelsPage: makeChannelsPage, presence: presence
         ) { style in
-            hostedPages(style, savesPosts)
+            hostedPages(style)
         }
         pager.presenceScreen = { [weak viewModel] in viewModel?.presenceScreen }
         galleryPager = pager

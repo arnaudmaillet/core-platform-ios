@@ -59,18 +59,17 @@ struct PostGridsAssembly {
 
     /// For You's own grid page, for a feature that hosts its own posts — the
     /// profile's pages (#1273, epic #1269): every media tile in the app is
-    /// For You's tile. `savesPosts`: whether its cards offer to save (the
-    /// viewer's own saved pile); false hides the control.
+    /// For You's tile, and every card saves a post (#3253).
     ///
     /// The composition root's, on the concrete builder: `FeedFeatureBuilding`
     /// no longer names the page, whose protocol needs PostGrid's cards
     /// (`PostCardStaking`), so FeedInterface stays clear of PostGrid (#2380).
     /// The profile and Chat receive it as a closure.
-    public func makePostGridPage(style: PostGridPageStyle, savesPosts: Bool) -> any PostGridPage {
+    public func makePostGridPage(style: PostGridPageStyle) -> any PostGridPage {
         // The app's one pool, the same instance For You's tabs borrow from.
         let page = PostGridPages.make(
             style: style, imagePipeline: imagePipeline, videoPlayback: videoPlayback,
-            bookmarks: savesPosts ? bookmarks : nil, withheldPosts: unavailablePosts,
+            bookmarks: bookmarks, withheldPosts: unavailablePosts,
             postOpenWarm: postOpenWarm
         )
         // A card's author band wears its relation mark (#2300).
@@ -108,10 +107,7 @@ struct PostGridsAssembly {
                 guard !byPostID.isEmpty else { return posts }
                 return posts.map { post in
                     guard let counts = byPostID[post.id.rawValue] else { return post }
-                    var decorated = post
-                    decorated.reactionCount = counts.likes ?? post.reactionCount
-                    decorated.commentCount = counts.comments
-                    return decorated
+                    return post.counted(likes: counts.likes, comments: counts.comments, shares: counts.shares)
                 }
             }
         )

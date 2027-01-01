@@ -753,8 +753,8 @@ public final class PostDetailViewModel {
             return false
         }
         comments = Self.inserting(entry, into: comments)
-        // The viewer's reply is one more in its thread's count (#637), or
-        // "View N more" would count it among the ones not shown.
+        if let postID, !entry.isHeld { entities.addComments(1, to: postID) }
+        // …and one more in its thread's (#637), or "View N more" would count it.
         if let parentID = entry.parentID,
            let parentIndex = comments.firstIndex(where: { $0.id == parentID }),
            let count = comments[parentIndex].replyCount {

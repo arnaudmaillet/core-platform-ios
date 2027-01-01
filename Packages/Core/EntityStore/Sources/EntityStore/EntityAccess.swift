@@ -42,6 +42,8 @@ public protocol PostEntityWriting: AnyObject, Sendable {
     func mergeCounts(_ counts: [PostID: PostCounts], tier: CacheTier, freshness: CountFreshness)
     func setLikeCount(_ count: Int64, for id: PostID)
     func addLikes(_ delta: Int64, to id: PostID)
+    func addComments(_ delta: Int64, to id: PostID)
+    func addShares(_ delta: Int64, to id: PostID)
     func replacePost(_ post: Post)
     func deletePost(_ id: PostID)
     func restorePost(_ id: PostID)

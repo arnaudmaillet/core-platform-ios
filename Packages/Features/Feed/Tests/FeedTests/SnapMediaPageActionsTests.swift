@@ -128,7 +128,7 @@ struct SnapMediaPageActionsTests {
     @Test func aPageWithoutTheFooterTakesTheActionsBack() {
         let (chrome, footer) = Self.page()
         chrome.setActionsOnAuthorLine(false)
-        SnapPageFooter.apply(to: chrome, shows: false, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
+        SnapPageFooter.apply(to: chrome, shows: false, model: Self.model(name: "Bruno", comments: 2), likeCount: nil, othersLikes: nil)
         chrome.layoutIfNeeded()
         #expect(footer.isHidden)
         #expect(chrome.actionColumn.authorLine.actions == nil)
@@ -136,7 +136,7 @@ struct SnapMediaPageActionsTests {
         #expect(abs(chrome.debugSoundStationFrame.width - SnapActionColumn.bubbleSize) < 0.5)
         // And back: the same group returns.
         chrome.setActionsOnAuthorLine(true)
-        SnapPageFooter.apply(to: chrome, shows: true, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
+        SnapPageFooter.apply(to: chrome, shows: true, model: Self.model(name: "Bruno", comments: 2), likeCount: nil, othersLikes: nil)
         #expect(chrome.actionColumn.authorLine.actions === footer.actionGroup)
     }
 
@@ -165,13 +165,22 @@ struct SnapMediaPageActionsTests {
         #expect(HapticRecorder.recording { heart.sendActions(for: .primaryActionTriggered) } == [.tick])
     }
 
-    /// ♥ counts for real; ☆ is fake and stable per post; ↗ is the server's
-    /// when it sends one, fake and stable otherwise.
-    @Test func theCountsAreRealWhereTheServerHasThem() {
+    /// ♥ counts for real; ☆ and ↗ read the one source a list's card reads
+    /// (#3253): stable per post, the viewer's save in it, the server's share
+    /// count when it sends one.
+    @Test func theCountsAreTheListsOwn() {
         let post = PostID("post-0042")
-        #expect(SnapPageFooter.saveCountShown(on: post) == SnapPageFooter.saveCountShown(on: post))
-        #expect(SnapPageFooter.shareCountShown(real: 87, on: post) == 87, "real when present")
-        #expect(SnapPageFooter.shareCountShown(real: nil, on: post) == SnapPageFooter.shareCountShown(real: nil, on: post))
+        let others = PostOutwardCounts.saves(of: post, othersLikes: 9, isSaved: false)
+        #expect(PostOutwardCounts.saves(of: post, othersLikes: 9, isSaved: true) == others + 1)
+        #expect(PostOutwardCounts.shares(of: post, othersLikes: 9, real: 87) == 87)
+        #expect(PostOutwardCounts.shares(of: post, othersLikes: 9) == PostOutwardCounts.shares(of: post, othersLikes: 9))
+        let saving = SnapAuthorLineActions()
+        saving.setOthersSaves(others)
+        #expect(saving.count(for: .save) == others)
+        saving.setSaved(true)
+        #expect(saving.count(for: .save) == others + 1)
+        saving.setSaved(false)
+        #expect(saving.count(for: .save) == others)
         let group = SnapAuthorLineActions()
         group.setCount(12_300, for: .like)
         #expect(group.count(for: .like) == 12_300)
@@ -280,7 +289,7 @@ struct SnapMediaPageActionsTests {
         let letters = chrome.layoutMarginsGuide.layoutFrame.maxY - SnapChromeGeometry.captionLettersAboveMargins()
         let fieldTop = chrome.layoutMarginsGuide.layoutFrame.maxY + SnapActionColumn.glassBelowMargins()
         #expect(abs((strip.midY - letters) - (fieldTop - strip.midY)) <= 1, "strip \(strip.midY), letters \(letters), field \(fieldTop)")
-        SnapPageFooter.apply(to: chrome, shows: false, model: Self.model(name: "Bruno", comments: 2), likeCount: nil)
+        SnapPageFooter.apply(to: chrome, shows: false, model: Self.model(name: "Bruno", comments: 2), likeCount: nil, othersLikes: nil)
         chrome.layoutIfNeeded()
         let own = SnapChromeGeometry.pageBarCenterOffset(breathApplied: true)
         #expect(abs(chrome.debugFrame(of: chrome.mediaPageBar).midY - (chrome.layoutMarginsGuide.layoutFrame.maxY + own)) < 0.5)
@@ -298,7 +307,7 @@ struct SnapMediaPageActionsTests {
         chrome.configure(with: model)
         chrome.actionColumn.authorLine.setAuthor(model, pipeline: nil)
         chrome.setActionsOnAuthorLine(true)
-        SnapPageFooter.apply(to: chrome, shows: true, model: model, likeCount: likes)
+        SnapPageFooter.apply(to: chrome, shows: true, model: model, likeCount: likes, othersLikes: likes)
         chrome.layoutIfNeeded()
         let footer = SnapPageFooter.installed(in: chrome)!
         footer.layoutIfNeeded()

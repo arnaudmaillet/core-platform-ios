@@ -226,6 +226,13 @@ public final class MockCommentService: @unchecked Sendable {
         limit <= 0 ? 5 : Int(min(limit, 10))
     }
 
+    /// Every comment and reply on a post, those awaiting its author's review
+    /// left out: what its counter says (#3253).
+    func total(on postID: String) -> Int64 {
+        let threads = store.comments(for: postID, seed: seedComments(for: postID)).filter { !$0.held }
+        return threads.reduce(Int64(threads.count)) { $0 + Int64(replies(to: $1.commentID, postID: postID).count) }
+    }
+
     private func replies(to commentID: String, postID: String) -> [Comment_V1_CommentView] {
         store.replies(for: commentID, postID: postID, seed: seedReplies(for: postID)[commentID] ?? [])
     }

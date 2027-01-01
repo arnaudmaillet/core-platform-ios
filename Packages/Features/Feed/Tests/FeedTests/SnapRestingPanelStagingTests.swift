@@ -1,5 +1,6 @@
 import CoreModels
 import CoreStorage
+import EntityStore
 import FeedInterface
 import MediaCore
 import MediaCoreFixtures
@@ -451,6 +452,7 @@ struct SnapRestingPanelStagingTests {
         let turns = Turns()
         turns.quiet = false
         let feed = feed([media("a"), counted("b", comments: 2)], panels: Panels(), turns: turns)
+        feed.viewModel.entities.mergeCounts([PostID("b"): PostCounts(shares: 164)], tier: .recent, freshness: .fresh)
         feed.debugWillDisplayCell(at: 1)
 
         let standIn = try #require(feed.debugPanelStaging.standIns[PostID("b")]?.placeholder)
@@ -460,6 +462,7 @@ struct SnapRestingPanelStagingTests {
         #expect(drawn.publishedAtMS == panels.publishedAtMS, "the stand-in dates its card otherwise")
         #expect(drawn.authorHandle == panels.authorHandle)
         #expect(drawn.commentCount == 2, "the stand-in's card has no count")
+        #expect(drawn.shareCount == 164, "↗ opened on a stand-in's number, then jumped (#3253)")
     }
 
     /// Its toolbar's read item is the panel's: the rule the stream follows, on

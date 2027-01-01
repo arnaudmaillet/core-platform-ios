@@ -160,7 +160,7 @@ final class PostDetailViewController: UIViewController {
     /// or what Recent holds once it holds more. Nil when neither knows.
     var postCommentCount: Int64? {
         let held = Int64(commentCount)
-        guard let known = knownCommentCount ?? seededCardMetrics?.comments else { return held > 0 ? held : nil }
+        guard let known = cardCommentCount else { return held > 0 ? held : nil }
         return max(known, held)
     }
 
@@ -750,9 +750,9 @@ final class PostDetailViewController: UIViewController {
     }
 
     private func renderEngagement(_ state: PostDetailViewModel.EngagementState) {
-        // The caption row carries the like count in its closing line, and it
-        // is a LIVE one: the viewer can like the post from the toolbar with
-        // that row on screen.
+        // The caption row's closing line carries LIVE counts: the viewer can
+        // like the post from the toolbar with that row on screen.
+        showLiveCounts()
         // ⚠️ ONLY ONCE THE POST HAS LANDED. The state starts at zero for every
         // screen, and a zero before the fetch is not a count — it is the
         // absence of one, and the row would assert "nobody liked this" over

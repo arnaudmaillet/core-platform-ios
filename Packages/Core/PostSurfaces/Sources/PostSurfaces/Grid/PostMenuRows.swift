@@ -61,9 +61,9 @@ public struct PostMenuRows {
         if let comment { rows.append(.comment(perform: comment)) }
         if let row = staking?.menuRow(for: id, from: anchor) { rows.append(row) }
         if offersShare {
-            rows.append(.share { [weak anchor] in
+            rows.append(.share { [weak anchor, weak staking] in
                 guard let anchor else { return }
-                Self.presentShareSheet(for: post, from: anchor)
+                Self.presentShareSheet(for: post, from: anchor, staking: staking)
             })
         }
         rows += Self.saveRows(for: post, anchor: anchor)
@@ -135,19 +135,34 @@ public struct PostMenuRows {
 
     /// The system share sheet with the post's words and its link — what the
     /// post screen shares (`SnapFeedViewController.presentShareSheet`).
-    static public func presentShareSheet(for post: GalleryPost, from anchor: UIView) {
-        presentShareSheet(of: post.id, caption: post.caption, from: anchor)
+    static public func presentShareSheet(for post: GalleryPost, from anchor: UIView, staking: PostCardStaking?) {
+        presentShareSheet(of: post.id, caption: post.caption, from: anchor) { [weak staking] in
+            staking?.countShare(of: post.id)
+        }
     }
 
     /// The same, for a page that holds its post's id and words (a text post's
-    /// own page, #3108).
-    static public func presentShareSheet(of id: PostID, caption: String, from anchor: UIView) {
+    /// own page, #3108). `onShared`: the post left, in an app or a message;
+    /// a sheet closed without a choice shared nothing.
+    static public func presentShareSheet(
+        of id: PostID, caption: String, from anchor: UIView, onShared: (@MainActor () -> Void)? = nil
+    ) {
         guard let host = screen(of: anchor) else { return }
         let items = shareItems(of: id, caption: caption)
         guard !items.isEmpty else { return }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = anchor
+        if let onShared { sheet.onCompletion(onShared) }
         host.present(sheet, animated: true)
+    }
+}
+
+public extension UIActivityViewController {
+    /// Calls `perform` when an activity went to its end, never on a cancel.
+    func onCompletion(_ perform: @escaping @MainActor () -> Void) {
+        completionWithItemsHandler = { _, completed, _, _ in
+            if completed { perform() }
+        }
     }
 }
 

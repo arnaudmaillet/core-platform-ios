@@ -60,6 +60,9 @@ public final class FeedViewModel {
     private let engagementProvider: (any EngagementProviding)?
     let commentsProvider: (any CommentsProviding)?
     private let realtime: (any FeedRealtimeSubscribing)?
+    /// The posts' counters, for one opened from anywhere but a list (#3253).
+    var postCounters: (any PostCounterReading)?
+    var countersAsked: Set<PostID> = []
     private let composedPosts: ComposedPostChannel?
     let router: (any Router)?
     private let now: @Sendable () -> Date
@@ -243,13 +246,6 @@ public final class FeedViewModel {
         return EngagementState(likeCount: entities.post(id)?.likeCount ?? own.likeCount, isLiked: own.isLiked)
     }
 
-    /// The like count `model`'s page draws: the post's live one (#896). What
-    /// a cell is configured with, so a page scrolled back to shows a like
-    /// placed meanwhile, here or elsewhere.
-    func visibleLikeCount(for model: FeedItemDisplayModel) -> Int64? {
-        entities.post(model.id)?.likeCount ?? model.likeCount
-    }
-
     /// Optimistic like: one point on the post (#676), shown at once, taken
     /// back if it does not land. A like is final — there is no unlike — so
     /// every like adds one. One in flight per post; extra taps are dropped.
@@ -415,6 +411,8 @@ public final class FeedViewModel {
     /// its streams go out with it up next. A post whose comments never
     /// loaded waits for its load, which carries it.
     func didPost(_ entry: CommentEntry, to id: PostID) {
+        // One the author has to approve first is not counted until then.
+        if !entry.isHeld { entities.addComments(1, to: id) }
         guard let entries = entriesByPost[id], !entries.contains(where: { $0.id == entry.id }) else { return }
         let joined = [entry] + entries
         entriesByPost[id] = joined
@@ -926,6 +924,7 @@ public final class FeedViewModel {
             engagement[id] = EngagementState(likeCount: entry.likeCount, isLiked: engagement[id]?.isLiked ?? false)
         }
         entities.upsert(entries, tier: .recent, counts: freshness)
+        readMissingCounters(of: entries.map(\.post.id))
     }
 
     private func build(_ entries: [FeedEntry]) async -> [FeedItemDisplayModel]? {

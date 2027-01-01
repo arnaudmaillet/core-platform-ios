@@ -92,6 +92,7 @@ final class SnapAuthorLineActions: UIView {
     private var counts: [Action: Int] = [:]
     private var isLiked = false
     private var isSaved = false
+    private var othersSaves = 0
     /// What the viewer has given the post (#3216). Nil: a like is a like.
     private var given: ViewerReactions?
     /// Their emotes, over the ♥'s square. Nil for the ♥ itself.
@@ -216,8 +217,15 @@ final class SnapAuthorLineActions: UIView {
     func setSaved(_ saved: Bool) {
         guard saved != isSaved else { return }
         isSaved = saved
+        setCount(othersSaves + (saved ? 1 : 0), for: .save)
         let moves = icons[.save]?.show(isOn: saved, of: subject) == true
         applyGlyph(.save, animated: !moves)
+    }
+
+    /// ☆'s count without the viewer's save, which `setSaved` adds (#3253).
+    func setOthersSaves(_ count: Int) {
+        othersSaves = count
+        setCount(count + (isSaved ? 1 : 0), for: .save)
     }
 
     /// `action`'s count, compact (12, 340, 1.2K), none at 0 or nil.

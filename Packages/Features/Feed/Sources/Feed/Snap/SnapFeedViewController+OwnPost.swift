@@ -28,8 +28,15 @@ extension SnapFeedViewController {
     /// fresher read, a decision reversed).
     func postEntityChanged(_ id: PostID) {
         refreshLikeCount(for: id)
+        // Its comment count, in the media page's bar (#3253).
+        pageToolbar.refresh(for: id)
         for case let cell as SnapFeedCell in collectionView.visibleCells where cell.representedPostID == id {
             showStanding(on: cell)
+            guard let model = modelsByID[id] else { continue }
+            SnapPageFooter.showOutwardCounts(
+                othersLikes: othersLikes(of: model), shareCount: viewModel.visibleShareCount(for: id),
+                of: id, in: cell.chrome
+            )
         }
         guard let panel = commentsPanel(for: id) else { return }
         for stream in panel.streams {

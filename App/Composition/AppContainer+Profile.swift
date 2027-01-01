@@ -185,8 +185,8 @@ extension AppContainer {
                 )
             },
             // The profile's pages are For You's own grid (#1273, epic #1269).
-            makePostGridPage: { [unowned self] style, savesPosts in
-                feedBuilder.makePostGridPage(style: style, savesPosts: savesPosts)
+            makePostGridPage: { [unowned self] style in
+                feedBuilder.makePostGridPage(style: style)
             },
             makeProfileChannels: makeProfileChannels,
             makeChannelCreation: makeChannelCreation,

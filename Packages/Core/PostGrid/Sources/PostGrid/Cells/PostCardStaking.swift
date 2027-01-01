@@ -142,7 +142,7 @@ public final class PostCardStaking {
     private func showLiveCount(on readout: any PostCardLikeReadout, for postID: PostID) {
         guard let entities else {
             if let carried = readout.postLikeCount {
-                readout.showLikeCount(carried, besideLikes: stakes.besideLikes(on: postID))
+                showLikes(carried, on: readout, for: postID)
             }
             return
         }
@@ -151,8 +151,17 @@ public final class PostCardStaking {
             entities.mergeCounts([postID: PostCounts(likes: carried)], tier: .recent, freshness: .ifUnknown)
         }
         if let live = entities.post(postID)?.likeCount {
-            readout.showLikeCount(live, besideLikes: stakes.besideLikes(on: postID))
+            showLikes(live, on: readout, for: postID)
         }
+        guard let row = readout as? PostGridListRowCell else { return }
+        let carried = PostCounts(comments: row.closingLine.comments, shares: row.closingLine.shares)
+        if carried != PostCounts() { entities.mergeCounts([postID: carried], tier: .recent, freshness: .ifUnknown) }
+        if let live = entities.post(postID) { row.showCounts(of: live) }
+    }
+
+    private func showLikes(_ count: Int64, on readout: any PostCardLikeReadout, for postID: PostID) {
+        readout.showLikeCount(count, besideLikes: stakes.besideLikes(on: postID))
+        (readout as? PostGridListRowCell)?.showOthersLikes(stakes.othersLikes(on: postID, likes: count))
     }
 
     // MARK: - Caption edits (#3109)
@@ -200,10 +209,12 @@ public final class PostCardStaking {
                 let postID = PostID(key)
                 guard change.contains(postID), !readoutsOnly || !(cell is any StakeControl) else { continue }
                 if let live = entities.post(postID)?.likeCount {
-                    cell.showLikeCount(live, besideLikes: stakes.besideLikes(on: postID))
+                    showLikes(live, on: cell, for: postID)
                 }
                 (cell as? any PostStandingShowing)?.showStanding(entities.post(postID)?.standing, of: postID)
-                if let row = cell as? PostGridListRowCell { row.isBookmarked = saves.isSaved(key) }
+                guard let row = cell as? PostGridListRowCell else { continue }
+                row.isBookmarked = saves.isSaved(key)
+                if let live = entities.post(postID) { row.showCounts(of: live) }
             }
         }
     }
@@ -218,15 +229,20 @@ public final class PostCardStaking {
         return copy
     }
 
-    /// `post` with its live like count. `post` itself when the store knows no
-    /// count, or the card draws none.
+    /// `post` with its live counts. Each stays the post's own where the store
+    /// knows none; a card that draws no like count draws none here.
     public func liveCopy(of post: GalleryPost) -> GalleryPost {
-        guard let entities, post.reactionCount != nil,
-              let live = entities.post(post.id)?.likeCount else { return post }
+        guard let live = entities?.post(post.id) else { return post }
         var copy = post
-        copy.reactionCount = live
+        if post.reactionCount != nil { copy.reactionCount = live.likeCount ?? post.reactionCount }
+        copy.commentCount = live.commentCount ?? post.commentCount
+        copy.shareCount = live.shareCount ?? post.shareCount
         return copy
     }
+
+    /// The viewer shared `postID` from a card: its count moves at once, on
+    /// every screen (#3253).
+    public func countShare(of postID: PostID) { entities?.addShares(1, to: postID) }
 
     /// What the viewer has staked on `postID` — the answer a bound row draws,
     /// for a copy that has no binding (a flight's card, a menu's row).

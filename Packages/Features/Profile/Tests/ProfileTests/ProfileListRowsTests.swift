@@ -60,7 +60,7 @@ struct ProfileListRowsTests {
     @Test func theProfilesListsOfferNoAuthorFollow() throws {
         let pipeline = ImagePipeline(fetcher: PlaceholderImageFetcher())
         let factory = TestGridPages.factory(imagePipeline: pipeline)
-        #expect(factory(.list, false).offersAuthorFollow, "another host's list lost its Follow")
+        #expect(factory(.list).offersAuthorFollow, "another host's list lost its Follow")
         let screen = ProfileViewController(
             viewModel: ProfileViewModel(repository: NoProfiles()),
             imagePipeline: pipeline,
@@ -69,8 +69,7 @@ struct ProfileListRowsTests {
         )
         screen.loadViewIfNeeded()
         for style in [PostGridPageStyle.list, .discover, .grid, .rows] {
-            #expect(!screen.makeGridPage(style, false).offersAuthorFollow, "\(style) offers the band's Follow")
-            #expect(!screen.makeGridPage(style, true).offersAuthorFollow, "\(style) (saves) offers the band's Follow")
+            #expect(!screen.makeGridPage(style).offersAuthorFollow, "\(style) offers the band's Follow")
         }
         let posts = try #require(screen.galleryPager.builtPage(for: .format(.activity)), "Posts was not built")
         #expect(!posts.offersAuthorFollow, "the Posts tab offers the band's Follow")

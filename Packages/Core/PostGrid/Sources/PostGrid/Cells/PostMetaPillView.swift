@@ -529,26 +529,7 @@ public enum PostCardAction {
               let configuration = button.configuration, let image = configuration.image else { return nil }
         let drawn = configuration.preferredSymbolConfigurationForImage
             .flatMap { image.applyingSymbolConfiguration($0) } ?? image
-        // A glyph in a box of fixed width (the left group's, #2441) is centred
-        // in that box, not in the width it would fit. Found by its identifier:
-        // UIKit's own content-size constraints are width equalities too.
-        let box = button.constraints.first { $0.identifier == fixedBoxID }?.constant
-            ?? button.fittingSize(for: button.content).width
+        let box = button.fittingSize(for: button.content).width
         return max((box - drawn.size.width) / 2, 0)
-    }
-
-    /// Names a glyph button's fixed box (`fixBox`).
-    static let fixedBoxID = "PostCardAction.fixedBox"
-
-    /// Gives a glyph-only button a box of `width`, its glyph centred in it:
-    /// wider than the glyph, so it no longer hugs it. `priority` below
-    /// required lets the box give a fraction of a point on a line too narrow
-    /// for everything, before something with a count clips.
-    static func fixBox(_ button: AppIconButton, width: CGFloat, priority: UILayoutPriority = .required) {
-        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let box = button.widthAnchor.constraint(equalToConstant: width)
-        box.identifier = fixedBoxID
-        box.priority = priority
-        box.isActive = true
     }
 }

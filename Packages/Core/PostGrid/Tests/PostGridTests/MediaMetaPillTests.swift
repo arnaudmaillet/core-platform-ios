@@ -145,10 +145,9 @@ struct MediaMetaPillPlacementTests {
         }
     }
 
-    /// The page indicator is on the closing line, LEADING it — with the
-    /// controls, before the counters — under the preview rather than on it,
-    /// and a pill tall like everything else on the line.
-    @Test func theIndicatorLeadsTheClosingLineUnderThePreview() throws {
+    /// The page dots stand alone in the gap under the preview, centred
+    /// (#3253): the closing line holds four counts and no room for them.
+    @Test func theIndicatorStandsBetweenThePreviewAndTheLine() throws {
         let cell = row(kind: .photo, pages: 3)
         let preview = try #require(cell.mediaHeroRect)
         func indicators(_ view: UIView) -> [MediaPageIndicatorView] {
@@ -159,63 +158,16 @@ struct MediaMetaPillPlacementTests {
             indicators(cell.contentView).first { isVisible($0, within: cell.contentView) }
         )
         let frame = chip.convert(chip.bounds, to: cell.contentView)
-        #expect(frame.minY >= preview.maxY)
-        #expect(abs(frame.height - PostMetaPillView.height) < 0.5)
-        // An unauthored post wears a bare band, so its date leads the line
-        // and the indicator follows it; both are in the leading half.
-        #expect(frame.minX >= PostGridListRowCell.captionInset - 0.5)
-        #expect(frame.midX < cell.bounds.midX)
+        #expect(abs(frame.midX - cell.contentView.bounds.midX) < 0.5)
+        #expect(frame.midY > preview.maxY)
         for pill in visiblePills(in: cell) where !(pill is MediaPageIndicatorView) {
-            let counter = pill.convert(pill.bounds, to: cell.contentView)
-            #expect(counter.minX > frame.maxX)
-            #expect(abs(counter.midY - frame.midY) < 0.5)
+            #expect(pill.convert(pill.bounds, to: cell.contentView).minY > frame.midY)
         }
     }
 
-    /// ⚠️ THE INDICATOR YIELDS FIRST. On a narrow card the counts keep their
-    /// full width and the run of dots shortens; a clipped count is a wrong
-    /// count, a shorter run of dots still says "there is more".
-    @Test func theIndicatorGivesWayBeforeTheCounts() throws {
-        // A RECENT date, so the bare band's line carries "1h" rather than a
-        // full 1970 date that would fill the row on its own and put every
-        // chip below its floor — nothing to measure then.
-        let ninetyMinutesAgo = Int64(Date().timeIntervalSince1970 * 1000) - 90 * 60 * 1000
-        let wide = row(
-            kind: .photo, reactions: 1_600_000, comments: 128_000, pages: 12, width: 390,
-            publishedAtMS: ninetyMinutesAgo
-        )
-        // Narrow enough that five dots no longer fit beside two six-figure
-        // counts, wide enough that two still do. (262: the counters' glyphs
-        // grew to the controls' size on 2026-09-26, ~16pt more of the line,
-        // and 286 held; the plain actions of 2026-09-30 gave ~24pt back —
-        // 8pt less padding per counter and an 8pt hang at the end. Still far
-        // narrower than any phone, an iPhone SE's card is ~343.)
-        let narrow = row(
-            kind: .photo, reactions: 1_600_000, comments: 128_000, pages: 12, width: 262,
-            publishedAtMS: ninetyMinutesAgo
-        )
-        func indicator(_ cell: PostGridListRowCell) -> MediaPageIndicatorView? {
-            func walk(_ view: UIView) -> [MediaPageIndicatorView] {
-                if let chip = view as? MediaPageIndicatorView { return [chip] }
-                return view.subviews.flatMap(walk)
-            }
-            return walk(cell.contentView).first
-        }
-        let wideChip = try #require(indicator(wide))
-        let narrowChip = try #require(indicator(narrow))
-        #expect(narrowChip.bounds.width < wideChip.bounds.width)
-        #expect(narrowChip.bounds.width >= narrowChip.minimumChipWidth - 0.5)
-        for pill in visiblePills(in: narrow) where !(pill is MediaPageIndicatorView) {
-            let wanted = pill.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
-            #expect(pill.bounds.width >= wanted - 0.5)
-        }
-    }
-
-    /// The indicator keeps its capsule — a painted card fill — while the
-    /// actions beside it went plain (2026-09-30): it is a scrubber, and the
-    /// capsule is its track. It draws its dots in the card's ink — white dots
-    /// on a light capsule would be no dots at all.
-    @Test func theIndicatorWearsTheCardsFillAndInk() throws {
+    /// The dots stand bare on the card, in its ink (#3253): white dots on a
+    /// light card would be no dots at all.
+    @Test func theIndicatorStandsBareInTheCardsInk() throws {
         let cell = row(kind: .photo, pages: 3)
         func indicators(_ view: UIView) -> [MediaPageIndicatorView] {
             if let chip = view as? MediaPageIndicatorView { return [chip] }
@@ -224,7 +176,7 @@ struct MediaMetaPillPlacementTests {
         let chip = try #require(indicators(cell.contentView).first)
         let counter = try #require(visiblePills(in: cell).first { !($0 is MediaPageIndicatorView) })
         #expect((counter as? AppIconButton)?.currentGround == nil, "an action draws no ground")
-        #expect(chip.contentView.backgroundColor == .tertiarySystemFill)
+        #expect(chip.contentView.backgroundColor == .clear)
         func dots(_ view: UIView) -> [UIView] {
             let own = view.subviews.filter { $0.layer.cornerRadius == MediaPageIndicatorView.dotDiameter / 2 && $0.bounds.width > 0 }
             return own + view.subviews.flatMap(dots)
@@ -321,8 +273,8 @@ struct MediaMetaPillContentTests {
         #expect(visiblePills(in: cell).count == 3)
         cell.onRepostTapped = {}
         #expect(visiblePills(in: cell).count == 4)
-        // The two glyph-only controls: save and repost.
-        #expect(visiblePills(in: cell).filter { ($0 as? AppIconButton)?.content.count == nil }.count == 2)
+        // Repost alone has no count (#3253).
+        #expect(visiblePills(in: cell).filter { ($0 as? AppIconButton)?.content.count == nil }.count == 1)
     }
 
     /// The rule, tested where it lives rather than only through a cell.

@@ -107,6 +107,40 @@ struct CardLiveCountTests {
         withExtendedLifetime(bridge) {}
     }
 
+    /// The viewer's first like of a post nobody liked brings no stand-in's
+    /// thousands beside ☆ and ↗ (#3253), nor does taking it back; somebody
+    /// else's likes, known later than the card, do.
+    @Test func onlyTheOthersLikesBringTheStandIns() throws {
+        let id = try #require((0..<200).map { PostID("p\($0)") }.first { id in
+            ["save", "share"].allSatisfy { FakeEmoteCounts.count(key: $0, on: id) > 1 }
+        })
+        let scope = StorageScope(owner: .unscoped)
+        let wallet = WalletStore(defaults: Self.defaults(), scope: scope)
+        let entities = EntityStore()
+        let bridge = WalletStakeLikes(wallet: wallet, entities: entities, scope: scope)
+        let staking = PostCardStaking(wallet: wallet, entities: entities,
+        saves: PostBookmarkStore(scope: StorageScope()))
+        let card = row(Self.post(id.rawValue, likes: 0))
+        card.onBookmarkTapped = {}
+        card.onShareTapped = {}
+        staking.bind(card, to: id)
+        var outward: [Int?] { card.debugColumns.prefix(2).map(\.content.count) }
+        #expect(outward == [nil, nil])
+
+        _ = wallet.stake(.likes(1), on: id.rawValue)
+        #expect(card.debugReactionCount == 1)
+        #expect(outward == [nil, nil], "the viewer's own like made them appear")
+        // The same card, bound again with the like in its count.
+        staking.bind(card, to: id)
+        #expect(outward == [nil, nil])
+        _ = wallet.undoBoost(targetID: id.rawValue, amount: 1)
+        #expect(outward == [nil, nil])
+
+        entities.setLikeCount(33_000, for: id)
+        #expect(outward == ["save", "share"].map { FakeEmoteCounts.count(key: $0, on: id) })
+        withExtendedLifetime(bridge) {}
+    }
+
     /// A recycled tile shows another post: a change to the first one leaves
     /// it alone.
     @Test func aRecycledTileFollowsItsNewPost() {

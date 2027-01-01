@@ -139,6 +139,12 @@ public final class StakeSession {
     /// What that number adds to the likes.
     public func besideLikes(on post: PostID) -> Int64 { reactions?.besideLikes(on: post) ?? 0 }
 
+    /// Of `likes`, `post`'s like count, the ones the viewer did not give: what
+    /// the numbers that stand in for the server's go by (`PostOutwardCounts`).
+    public func othersLikes(on post: PostID, likes: Int64) -> Int64 {
+        max(0, likes - Int64(wallet.boostTotal(forTarget: post.rawValue)))
+    }
+
     /// What the stake menu offers on `post` now.
     public func menuState(for post: PostID) -> StakeMenu.State {
         StakeMenu.State(

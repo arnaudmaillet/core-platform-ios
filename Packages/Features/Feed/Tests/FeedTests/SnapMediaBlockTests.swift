@@ -100,7 +100,7 @@ struct SnapMediaBlockTests {
             let model = model(caption: caption, name: name, handle: handle)
             chrome.configure(with: model)
             chrome.setActionsOnAuthorLine(true)
-            SnapPageFooter.apply(to: chrome, shows: true, model: model, likeCount: 197)
+            SnapPageFooter.apply(to: chrome, shows: true, model: model, likeCount: 197, othersLikes: 197)
             let line = chrome.actionColumn.authorLine
             for (action, count) in zip(Actions.Action.allCases, counts) { line.actions?.setCount(count, for: action) }
             line.setAuthor(model, pipeline: nil)

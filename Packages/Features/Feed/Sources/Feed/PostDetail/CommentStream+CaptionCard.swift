@@ -1,4 +1,5 @@
 import CoreModels
+import EntityStore
 import PostGrid
 import ThreadKit
 import UIKit
@@ -41,6 +42,7 @@ extension CommentStream {
         if post.caption.allSatisfy(\.isWhitespace) { post.caption = "" }
         post.reactionCount = host.captionLikeCount ?? post.reactionCount
         post.commentCount = host.cardCommentCount
+        post.shareCount = host.viewModel.livePost?.shareCount ?? post.shareCount
         return (post, seededAge)
     }
 
@@ -73,11 +75,16 @@ extension CommentStream {
 }
 
 extension PostDetailViewController {
-    /// The card's 💬 (#2704): what Recent holds once it has loaded, the
-    /// opener's count until then — the page's own rule for the bubble that
-    /// opens the comments sheet (`SnapFeedViewController.commentCount(for:)`).
-    var cardCommentCount: Int64 {
-        if recent.commentsLoaded || commentCount > 0 { return Int64(commentCount) }
-        return knownCommentCount ?? seededCardMetrics?.comments ?? 0
+    /// The card's 💬: the post's counter (#3253), the opener's until the store
+    /// knows it, never how many comments are loaded. Nil while nobody has said.
+    var cardCommentCount: Int64? {
+        viewModel.livePost?.commentCount ?? knownCommentCount ?? seededCardMetrics?.comments
+    }
+
+    /// The store moved (#3253): the card on screen draws its comments and
+    /// shares again, as a list's card does.
+    func showLiveCounts() {
+        guard let live = viewModel.livePost else { return }
+        streams.forEach { $0.captionCardOnScreen?.showCounts(of: live) }
     }
 }

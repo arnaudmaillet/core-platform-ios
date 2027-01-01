@@ -6,6 +6,9 @@ import ThreadKit
 /// loads is read through the edit (`show`), and an edit made while it is up
 /// redraws it.
 extension PostDetailViewModel {
+    /// The post in the store, its counts live (#3253); nil while unknown.
+    var livePost: PostEntity? { postID.flatMap { entities.post($0) } }
+
     func showEditedCaption() {
         guard case .content(let model) = phase,
               let edit = entities.post(model.postID)?.captionEdit,

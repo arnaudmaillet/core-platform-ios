@@ -239,6 +239,7 @@ public struct MockBackend: Sendable {
             hidesAuthor: hiddenFromReaders
         )
         commentService.register(on: bff)
+        counterStore.servedComments = { [commentService] in commentService.total(on: $0) }
         // A followed post's grouped row names its newest commenters (#2715).
         notificationService.followedPostComments = { [commentService] postID, viewer in
             commentService.newestComments(

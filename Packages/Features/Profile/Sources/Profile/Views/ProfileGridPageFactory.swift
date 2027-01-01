@@ -1,8 +1,8 @@
 import PostGrid
 
-/// Builds For You's grid page in a style — `savesPosts` offers the save
-/// control (#1273).
-typealias ProfileGridPageFactory = (_ style: PostGridPageStyle, _ savesPosts: Bool) -> any PostGridPage
+/// Builds For You's grid page in a style (#1273): on every profile, its
+/// cards save a post as any list's do (#3253).
+typealias ProfileGridPageFactory = (_ style: PostGridPageStyle) -> any PostGridPage
 
 /// The post lists a profile hosts: its tabs, its media gallery, any list
 /// inside the profile page, the person's own or someone else's.
@@ -17,8 +17,8 @@ enum ProfilePostLists {
     /// A text post's page opened from the profile is another page: its
     /// card keeps its Follow (the owner, 2026-11-28).
     static func withoutAuthorFollow(_ make: @escaping ProfileGridPageFactory) -> ProfileGridPageFactory {
-        { style, savesPosts in
-            let page = make(style, savesPosts)
+        { style in
+            let page = make(style)
             page.offersAuthorFollow = false
             return page
         }

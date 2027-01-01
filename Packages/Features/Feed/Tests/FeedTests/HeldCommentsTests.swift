@@ -3,6 +3,7 @@ import CoreContracts
 import CoreModels
 import CoreNetworking
 import CoreNetworkingMocks
+import EntityStore
 import Foundation
 import Testing
 @testable import Feed
@@ -46,7 +47,7 @@ private actor HeldCommentsFake: CommentsProviding, HeldCommentReviewing {
     func addComment(
         _ body: String, to postID: PostID, parentID: String?, commentID: String
     ) async throws -> CommentEntry {
-        throw ReviewError()
+        comment(commentID, held: body == "held")
     }
     func viewerIdentity() async -> ViewerIdentity? {
         ViewerIdentity(name: "Me", avatarURL: nil, profileID: viewer, handle: "me")
@@ -91,6 +92,27 @@ struct HeldCommentsTests {
             try? await Task.sleep(for: .milliseconds(5))
         }
         return condition()
+    }
+
+    /// The page's own composer (#3253): a comment the post's author has to
+    /// approve first does not move the post's count; one shown at once does.
+    @Test(arguments: [("held", 7), ("open", 8)] as [(String, Int64)])
+    func aHeldCommentIsNotCounted(body: String, count: Int64) async {
+        let store = EntityStore(), id = PostID("post-1")
+        let fake = HeldCommentsFake(entries: [comment("c-open")], viewer: ProfileID("prof-9"))
+        let viewModel = PostDetailViewModel(
+            postID: id, repository: OnePostProvider(post(by: "prof-1")), commentsProvider: fake, entities: store
+        )
+        var shown = 0
+        viewModel.onCommentsChange = { if case .loaded(let models) = $0 { shown = models.count } }
+        viewModel.viewDidLoad()
+        #expect(await settle { shown == 1 })
+        store.mergeCounts([id: PostCounts(comments: 7)], tier: .recent, freshness: .fresh)
+        var landed = false
+        viewModel.onCommentPosted = { _ in landed = true }
+        viewModel.submitComment(body)
+        #expect(await settle { landed })
+        #expect(store.post(id)?.commentCount == count)
     }
 
     private func makeViewModel(

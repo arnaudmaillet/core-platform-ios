@@ -23,10 +23,10 @@ enum TestGridPages {
         imagePipeline: ImagePipeline? = nil, videoPlayback: VideoPlaybackController? = nil
     ) -> ProfileGridPageFactory {
         let pipeline = imagePipeline ?? ImagePipeline(fetcher: SilentFetcher())
-        return { style, savesPosts in
+        return { style in
             PostGridPages.make(
                 style: style, imagePipeline: pipeline, videoPlayback: videoPlayback,
-                bookmarks: savesPosts ? PostBookmarkStore(scope: StorageScope()) : nil,
+                bookmarks: PostBookmarkStore(scope: StorageScope()),
                 withheldPosts: UnavailablePosts(viewerEvents: ViewerEvents())
             )
         }
@@ -34,10 +34,8 @@ enum TestGridPages {
 
     /// The pager's maker, which takes the style alone.
     static func pageMaker(
-        imagePipeline: ImagePipeline? = nil, videoPlayback: VideoPlaybackController? = nil,
-        savesPosts: Bool = false
+        imagePipeline: ImagePipeline? = nil, videoPlayback: VideoPlaybackController? = nil
     ) -> (PostGridPageStyle) -> any PostGridPage {
-        let make = factory(imagePipeline: imagePipeline, videoPlayback: videoPlayback)
-        return { make($0, savesPosts) }
+        factory(imagePipeline: imagePipeline, videoPlayback: videoPlayback)
     }
 }

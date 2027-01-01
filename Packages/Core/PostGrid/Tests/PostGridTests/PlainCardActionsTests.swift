@@ -80,7 +80,7 @@ struct PlainCardActionsTests {
     // MARK: - No container
 
     /// ⚠️ NO GROUND on any action — neither a material nor a painted fill —
-    /// while the page indicator, a scrubber, keeps its capsule.
+    /// nor on the page dots, which left the line (#3253).
     @Test func noActionDrawsAContainer() throws {
         let cell = row(kind: .photo)
         let line = actions(in: cell)
@@ -92,7 +92,7 @@ struct PlainCardActionsTests {
         }
     }
 
-    @Test func thePageIndicatorKeepsItsCapsule() throws {
+    @Test func thePageDotsDrawNoCapsule() throws {
         let cell = PostGridListRowCell(frame: CGRect(x: 0, y: 0, width: 370, height: 200))
         let page = GalleryPost.MediaPage(thumbnailURL: URL(string: "mock://photo/1"))
         cell.configure(
@@ -104,7 +104,7 @@ struct PlainCardActionsTests {
         )
         size(cell)
         let indicator = try #require(walk(cell.contentView, MediaPageIndicatorView.self).first)
-        #expect(indicator.contentView.backgroundColor == .tertiarySystemFill)
+        #expect(indicator.contentView.backgroundColor == .clear)
     }
 
     // MARK: - One ink
@@ -123,9 +123,8 @@ struct PlainCardActionsTests {
             // Glyph and count in one foreground: the configuration's.
             #expect(action.configuration?.baseForegroundColor == .secondaryLabel)
         }
-        // The rank the colour no longer carries: only the primary pair has a
-        // number.
-        #expect(save.content.count == nil && repost.content.count == nil)
+        // Repost alone has no number (#3253).
+        #expect(save.content.count != nil && repost.content.count == nil)
         #expect(comments.content.count == 12 && likes.content.count == 160)
     }
 

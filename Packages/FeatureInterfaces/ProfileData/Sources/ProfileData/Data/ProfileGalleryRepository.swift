@@ -287,10 +287,7 @@ public actor ProfileGalleryRepository: ProfileGalleryProviding {
         let byPostID = await postCounters.counters(forPostIDs: posts.map(\.id.rawValue))
         return posts.map { post in
             guard let counts = byPostID[post.id.rawValue] else { return post }
-            var decorated = post
-            decorated.reactionCount = counts.likes
-            decorated.commentCount = counts.comments
-            return decorated
+            return post.counted(likes: counts.likes, comments: counts.comments, shares: counts.shares)
         }
     }
 

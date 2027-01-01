@@ -506,6 +506,26 @@ struct TextPostComposePageTests {
         }
     }
 
+    /// The page's card says the store's counts (#3253): read after the page
+    /// is up (a link's post), or moved from another surface.
+    @Test func thePagesCardFollowsTheStoresCounts() async throws {
+        let entities = EntityStore()
+        let page = try await openPage(entities: entities)
+        try await publish(page)
+        try await settle { page.panel.streams.contains { $0.captionCardOnScreen != nil } }
+        let card = try #require(page.panel.streams.compactMap(\.captionCardOnScreen).first)
+        func count(of symbol: String) -> Int? {
+            Self.all(AppIconButton.self, in: card).first { $0.content.symbol == symbol }?.content.count
+        }
+        let id = try #require(page.composer.debugPublishedPostID)
+
+        entities.mergeCounts([id: PostCounts(comments: 31, shares: 164)], tier: .recent, freshness: .fresh)
+        #expect(count(of: PostActionSymbol.share) == 164)
+        #expect(count(of: PostActionSymbol.comments) == 31)
+        entities.addShares(1, to: id)
+        #expect(count(of: PostActionSymbol.share) == 165)
+    }
+
     // MARK: - Saved (#1067)
 
     /// A save or unsave of the published post made on another surface while

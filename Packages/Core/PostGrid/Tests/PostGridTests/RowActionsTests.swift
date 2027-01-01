@@ -44,9 +44,11 @@ struct RowActionsTests {
 
     private func buttons(in view: UIView) -> [UIButton] {
         func walk(_ view: UIView) -> [UIButton] {
-            // The glyph-only controls: the band's "..." and the line's save
-            // and repost (counts are the line's other two buttons).
-            if let button = view as? AppIconButton { return button.content.count == nil ? [button] : [] }
+            // The controls: the band's "..." and the line's save and repost
+            // (the post's comments and likes are its other two buttons).
+            if let button = view as? AppIconButton {
+                return button.content.count == nil || button.accessibilityLabel == "Save" ? [button] : []
+            }
             if let button = view as? UIButton { return [button] }
             return view.subviews.flatMap(walk)
         }
@@ -98,7 +100,7 @@ struct RowActionsTests {
         #expect(Set(below.map(\.accessibilityLabel)) == ["Repost", "Save"])
     }
 
-    /// The closing line reads `[save][repost] ······ [comments][likes]`: what
+    /// The closing line reads `[save] [repost] [comments] [likes]`: what
     /// the viewer does leads, at the line's inset (`actionLineInset`), and what the post has
     /// closes the line at the same inset on the other side.
     @Test func theClosingLineReadsControlsThenCounts() throws {
@@ -107,10 +109,10 @@ struct RowActionsTests {
             $0.convert($0.bounds, to: cell.contentView).minX < $1.convert($1.bounds, to: cell.contentView).minX
         }
         #expect(ordered.count == 4)
-        // Glyph-only controls lead, counters close (all the app's button, #934).
+        // The controls lead, the counters close (all the app's button, #934).
         let line = ordered.compactMap { $0 as? AppIconButton }
         #expect(line.count == 4)
-        #expect(line[0].content.count == nil && line[1].content.count == nil)
+        #expect(line[0].content.count != nil && line[1].content.count == nil)
         #expect(line[2].content.count != nil && line[3].content.count != nil)
         let controls = buttons(in: cell.contentView).filter { $0.accessibilityLabel != "More actions" }
             .sorted { $0.convert($0.bounds, to: cell.contentView).minX < $1.convert($1.bounds, to: cell.contentView).minX }
@@ -126,10 +128,10 @@ struct RowActionsTests {
         #expect(abs(leading + PostCardAction.inkLeading(first) - PostGridListRowCell.actionLineInset) < 0.5,
                 "box at \(leading), hang \(cell.closingLineHang)")
         #expect(abs(trailing + PostCardAction.inkTrailing(last) - PostGridListRowCell.actionLineInset) < 0.5)
-        // And the two groups are apart: the slack is between them.
-        let gap = ordered[2].convert(ordered[2].bounds, to: cell.contentView).minX
-            - ordered[1].convert(ordered[1].bounds, to: cell.contentView).maxX
-        #expect(gap > PostGridListRowCell.chipGap * 4)
+        // One step between two of them, all along the line (#3253).
+        let edges = ordered.map { $0.convert($0.bounds, to: cell.contentView).minX }
+        let steps = zip(edges.dropFirst(), edges).map { $0 - $1 }
+        for step in steps { #expect(abs(step - steps[0]) < 1, "a step of \(step)") }
     }
 
     /// ⚠️ Every capsule on the line is the SAME height, measured against a

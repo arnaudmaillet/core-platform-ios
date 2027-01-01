@@ -66,12 +66,11 @@ public final class EntityDeviceBacking: Sendable {
         // youngest of their tier: the last a trim would take.
         let ordered = Array(stored.reversed())
         entities.upsert(ordered.map(\.entry), tier: .speculative, counts: .ifUnknown)
-        var comments: [PostID: PostCounts] = [:]
-        for post in ordered {
-            guard let count = post.commentCount else { continue }
-            comments[post.entry.post.id] = PostCounts(comments: count)
+        var counts: [PostID: PostCounts] = [:]
+        for post in ordered where post.commentCount != nil || post.shareCount != nil {
+            counts[post.entry.post.id] = PostCounts(comments: post.commentCount, shares: post.shareCount)
         }
-        entities.mergeCounts(comments, tier: .speculative, freshness: .ifUnknown)
+        entities.mergeCounts(counts, tier: .speculative, freshness: .ifUnknown)
     }
 
     /// Waits for every device write queued so far. Tests only.

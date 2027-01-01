@@ -1,5 +1,6 @@
 import CoreModels
 import CoreNavigation
+import CoreNetworking
 import CoreStorage
 import EntityStore
 import FeedInterface
@@ -21,6 +22,7 @@ struct SnapFeedAssembly {
     private let repository: any FeedProviding
     private let engagementProvider: (any EngagementProviding)?
     private let commentsProvider: (any CommentsProviding)?
+    private let postCounters: (any PostCounterReading)?
     private let realtime: (any FeedRealtimeSubscribing)?
     private let composedPosts: ComposedPostChannel
     private let router: any Router
@@ -103,6 +105,7 @@ struct SnapFeedAssembly {
         repository = dependencies.repository
         engagementProvider = dependencies.engagementProvider
         commentsProvider = dependencies.commentsProvider
+        postCounters = dependencies.postCounters
         realtime = dependencies.realtime
         composedPosts = dependencies.composedPosts
         router = dependencies.router
@@ -275,6 +278,7 @@ struct SnapFeedAssembly {
     /// posts, plus the live channels only an open-ended timeline consumes).
     /// Add screen configuration here, never in one caller.
     private func makeSnapFeed(viewModel: FeedViewModel) -> UIViewController {
+        viewModel.postCounters = postCounters
         let repository = repository
         let imagePipeline = imagePipeline
         let wallet = wallet
