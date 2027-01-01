@@ -204,6 +204,8 @@ extension CommentsInputBar {
         let parent = block.isOn ? field.contentView : leadingBubble.contentView
         let shows = !block.isOn || docking.shown.contains(.leading)
         UIView.performWithoutAnimation {
+            // Back where it stands, for the place on screen to be read.
+            placePlusBubble(away: false)
             let place = parent.convert(leadingContent.bounds, from: leadingContent)
             leadingContent.transform = .identity
             leadingContent.alpha = shows ? 1 : 0

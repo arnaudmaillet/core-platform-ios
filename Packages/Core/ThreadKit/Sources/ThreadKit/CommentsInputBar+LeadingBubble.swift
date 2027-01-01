@@ -110,7 +110,12 @@ extension CommentsInputBar {
         avatarButton.isHidden = avatarView.isHidden
         attachButton.isHidden = showsBin || kind != .attachments
         let stands = showsBin || kind != .none
-        leadingBubble.isHidden = field.isHidden || !stands
+        // Empty in the block, over its first tool.
+        leadingBubble.isHidden = field.isHidden || !stands || writesInBlock
+        // ⚠️ HIDDEN IS NOT ENOUGH: the glass of a menu still closing is UIKit's
+        // own, and follows this view until it is done: a disc stood on the first
+        // tool for 0.6 s (#3261). Out of the window's sight, it takes it along.
+        placePlusBubble(away: writesInBlock && kind == .attachments)
         applyAttachmentsApart()
         // In the block, the face is in the field.
         let after = stands && !writesInBlock
@@ -119,6 +124,14 @@ extension CommentsInputBar {
         (after ? fieldAtLeading : fieldAfterBubble).isActive = false
         (after ? fieldAfterBubble : fieldAtLeading).isActive = true
         setNeedsLayout()
+    }
+
+    /// "+"'s bubble far under the screen, or back. Another place it was given
+    /// stays (the docked field's, `showSurroundings`).
+    func placePlusBubble(away: Bool) {
+        let out = CGAffineTransform(translationX: 0, y: 4_000)
+        guard away != (leadingBubble.transform == out) else { return }
+        UIView.performWithoutAnimation { leadingBubble.transform = away ? out : .identity }
     }
 
     #if DEBUG

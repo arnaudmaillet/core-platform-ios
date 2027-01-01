@@ -153,6 +153,27 @@ struct ComposerBlockTests {
         }
     }
 
+    /// Nothing of "+"'s bubble is left over the block (#3261), and it is back
+    /// with its glass in the row.
+    @Test func thePlusBubbleIsAwayWhileTheFieldIsTheBlock() {
+        let stage = ComposerOneLookTests.stage(.conversation)
+        defer { stage.tearDown() }
+        let bar = stage.bar
+        let window = bar.convert(bar.bounds, to: nil).insetBy(dx: -500, dy: -1_000)
+        let place = bar.leadingBubble.convert(bar.leadingBubble.bounds, to: nil)
+        #expect(window.contains(place))
+        bar.writesInBlock = true
+        stage.layout()
+        #expect(bar.leadingBubble.isHidden)
+        #expect(!window.intersects(bar.leadingBubble.convert(bar.leadingBubble.bounds, to: nil)))
+        #expect(bar.leadingContent.isDescendant(of: bar.field.contentView))
+        bar.writesInBlock = false
+        stage.layout()
+        #expect(!bar.leadingBubble.isHidden && bar.leadingBubble.effect != nil)
+        #expect(abs(bar.leadingBubble.convert(bar.leadingBubble.bounds, to: nil).minY - place.minY) < 1)
+        #expect(bar.leadingContent.isDescendant(of: bar.leadingBubble))
+    }
+
     /// One inner margin (#3274): the text and the first control start on the
     /// same line, whatever the field holds; the send's disc is as far from the
     /// end as from the bottom.
