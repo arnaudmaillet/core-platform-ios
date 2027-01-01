@@ -29,7 +29,7 @@ struct ImageCachesOutsidePipelineGuardTests {
         "MediaAlbumPageView.swift:handedOver": "the pictures a pinch's grids were showing, handed to the album's own for one layout pass (#3163), emptied in the same call",
         "MediaAlbumPageView+Zoom.swift:onScreen": "a local: the pictures on screen as a pinch starts, freed with its grids (#3163)",
         // Bounded UI assets, drawn once for the app's life.
-        "TabGlyph.swift:faces": "the tab bar's glyph faces (#2118): three glyphs × selected × badged × the bake's style, contrast and scale — a dozen small images",
+        "TabGlyph.swift:faces": "the tab bar's glyph faces (#2118): two glyphs × selected × the bake's style, contrast and scale, and the last count alone (#3258) — a dozen small images",
         "DebugMediaLibrary.swift:videoPosters": "DEBUG only: the fake photo library's posters",
         // Locals inside one function.
         "VideoFilmstrip.swift:byRequest": "a local: frames gathered for one filmstrip request",

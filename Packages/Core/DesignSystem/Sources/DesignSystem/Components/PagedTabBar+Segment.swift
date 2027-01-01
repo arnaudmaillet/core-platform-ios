@@ -607,7 +607,7 @@ final class PagedTabBarBadge: UIView {
         switch style {
         case .count(let count):
             // Past 99 the pill would out-measure its own segment title.
-            label.text = count > 99 ? "99+" : String(count)
+            label.text = BadgeCount.text(for: count)
             label.isHidden = false
             // Height first, then width — `measuredWidth` reads the height as its
             // floor, so a stale height would round a one-digit pill to the wrong

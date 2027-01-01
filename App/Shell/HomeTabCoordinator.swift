@@ -39,7 +39,7 @@ final class HomeTabCoordinator: TabCoordinator {
     private(set) lazy var tab: UITab = {
         let tab = UITab(
             title: "Home",
-            image: TabGlyph.home.image(selected: false, badged: false),
+            image: TabGlyph.home.image(selected: false),
             identifier: AppTab.home.rawValue
         ) { [navigationController] _ in navigationController }
         return tab

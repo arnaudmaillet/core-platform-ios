@@ -97,7 +97,7 @@ final class UnreadCountPill: UIView {
 
     /// What the pill reads: "99+" past 99. Pure, for tests.
     static func text(for count: Int) -> String {
-        count > 99 ? "99+" : String(count)
+        BadgeCount.text(for: count)
     }
 
     /// The count, nil for a bare dot, in `ink`. Hidden at zero, the same

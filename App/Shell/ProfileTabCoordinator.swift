@@ -73,7 +73,7 @@ final class ProfileTabCoordinator: TabCoordinator {
     /// The gear as it turns (#3179).
     private lazy var gear: AnimatedTabIcon = .guestSettings(draw: { [weak self] in
         guard let self, showsGuestSettings, let still = Self.guestSettingsFaces?.fill,
-              let face = gear.face(badged: false, inBox: still, traits: .current) else { return }
+              let face = gear.face(inBox: still, traits: .current) else { return }
         tab.setSelectedFace(face)
     }, rest: { [weak self] in
         guard let self, showsGuestSettings else { return }

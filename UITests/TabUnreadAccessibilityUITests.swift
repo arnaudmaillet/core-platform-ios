@@ -1,9 +1,8 @@
 import XCTest
 
-/// An unread tab says so to VoiceOver (#1196): the bar draws no count since
-/// #1191 — the badge is part of the glyph's image — so the tab's VALUE
-/// carries it. The shell lives in the app target, which has no unit-test
-/// bundle: asked here, of the running app.
+/// The Messages tab says its count to VoiceOver (#1196, #3258): the number is
+/// part of the glyph's image, so the tab's VALUE carries it. The shell lives in
+/// the app target, which has no unit-test bundle: asked here, of the running app.
 final class TabUnreadAccessibilityUITests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
@@ -16,7 +15,7 @@ final class TabUnreadAccessibilityUITests: XCTestCase {
 
         let messages = app.tabBars.buttons["Messages"]
         XCTAssertTrue(messages.waitForExistence(timeout: 25), "no Messages tab")
-        let unread = NSPredicate(format: "value == %@", "New messages")
+        let unread = NSPredicate(format: "value MATCHES %@", "[1-9][0-9]* unread")
         let carries = XCTNSPredicateExpectation(predicate: unread, object: messages)
         XCTAssertEqual(XCTWaiter().wait(for: [carries], timeout: 15), .completed,
                        "the unread Messages tab says nothing: \(String(describing: messages.value))")
@@ -27,8 +26,7 @@ final class TabUnreadAccessibilityUITests: XCTestCase {
         // Home never counts anything.
         let home = app.tabBars.buttons["Home"]
         XCTAssertTrue(home.exists)
-        XCTAssertNotEqual(home.value as? String, "New messages")
-        XCTAssertNotEqual(home.value as? String, "New posts")
+        XCTAssertFalse((home.value as? String ?? "").contains("unread"))
         app.terminate()
     }
 }

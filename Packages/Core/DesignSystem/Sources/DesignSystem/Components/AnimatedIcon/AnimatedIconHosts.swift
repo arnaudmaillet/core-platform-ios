@@ -244,18 +244,16 @@ public final class AnimatedTabIcon {
     public var isMoving: Bool { icon.isMoving }
 
     /// The selected face now, in the tab's box (`TabFaces.template`), nil at
-    /// rest. With a dot, in its own colours: the bubble moves under the dot,
-    /// which stays put.
-    public func face(badged: Bool, inBox box: UIImage, traits: UITraitCollection) -> UIImage? {
-        let inks = AnimatedIcon.Inks(rest: badged ? .label : .black, badge: badged ? TabGlyph.badgeTint : nil)
-        guard let image = icon.image(TabGlyph.symbolConfiguration, inks: inks, traits: traits) else { return nil }
+    /// rest. A tab with something to count cuts its count into it
+    /// (`TabCountBadge`): the bubble moves under the pill, which stays put.
+    public func face(inBox box: UIImage, traits: UITraitCollection) -> UIImage? {
+        guard let image = icon.image(TabGlyph.symbolConfiguration, inks: .init(), traits: traits) else { return nil }
         // Room for what leaves the box (Home's roof), kept out of what the bar
         // lays out: the tab stands where it did.
         let air = icon.air(TabGlyph.symbolConfiguration, traits: traits)
-        let laid = TabFaces.template(
+        return TabFaces.template(
             image, inBox: CGSize(width: box.size.width + 2 * air, height: box.size.height + 2 * air),
             baseline: (box.baselineOffsetFromBottom ?? 0) + air
         ).withAlignmentRectInsets(UIEdgeInsets(top: air, left: air, bottom: air, right: air))
-        return badged ? laid.withRenderingMode(.alwaysOriginal) : laid
     }
 }

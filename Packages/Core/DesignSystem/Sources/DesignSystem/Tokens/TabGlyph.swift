@@ -1,13 +1,13 @@
 import UIKit
 
 /// A tab's own glyph (#1191): the owner's custom symbols — an outline, a FILL
-/// for the selected tab, and both with a badge layer for unread — in place of
-/// the system symbols and of a count.
+/// for the selected tab — in place of the system symbols.
 ///
-/// ⚠️ NO NUMBER ON THE BAR. A tab with something unread wears its `.badge`
-/// variant — the glyph's layer 0 in the bar's ink, its badge (layer 1) in the
-/// accent (`badgeTint`) — instead of a `badgeValue`. The app bakes the badged
-/// image for the bar (`TabGlyph.barImage` in the shell).
+/// ⚠️ NEVER A `badgeValue`. Messages wears its count cut into its glyph
+/// (`TabCountBadge`, #3258), Profile a dot cut into its avatar
+/// (`TabAvatarBadge`), Home nothing (the owner, 2027-01-01; #1191 had put a dot
+/// in place of every count). The `.badge` variants hold the dot's place and the
+/// box every face is drawn in.
 public enum TabGlyph: CaseIterable, Sendable {
     /// For You's (`squarePlay`) left with its tab (#2453); its symbols stay in
     /// `AppSymbol` for its return.

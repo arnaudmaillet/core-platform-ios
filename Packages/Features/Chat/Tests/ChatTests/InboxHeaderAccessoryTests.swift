@@ -23,11 +23,12 @@ struct InboxHeaderAccessoryTests {
 
     /// A page with something new on it.
     private final class CountingSurface: UIViewController, InboxSurface {
-        let category: MessagesCategory = .all
+        let category: MessagesCategory
         var chrome: InboxSurfaceChrome
         var onChromeChange: ((InboxSurfaceChrome) -> Void)?
         func surfaceDidBecomeActive() {}
-        init(badge: Int) {
+        init(badge: Int, category: MessagesCategory = .all) {
+            self.category = category
             var chrome = InboxSurfaceChrome()
             chrome.badgeCount = badge
             self.chrome = chrome
@@ -54,6 +55,22 @@ struct InboxHeaderAccessoryTests {
         surface.publish(4)
         #expect(screen.view.window == nil)
         #expect(totals.last == 4, "a loaded, unshown inbox did not publish: \(totals)")
+    }
+
+    /// The Messages tab's number is the sum of its segments' (#3258), and
+    /// falls with them.
+    @Test func theTotalIsTheSumOfTheSegments() {
+        let chats = CountingSurface(badge: 4), requests = CountingSurface(badge: 5, category: .requests)
+        let screen = MessagesInboxViewController(surfaces: [chats, requests])
+        var total: Int?
+        screen.onTotalNewCountChange = { total = $0 }
+        screen.loadViewIfNeeded()
+        #expect(total == 9)
+        chats.publish(1)
+        #expect(total == 6)
+        chats.publish(0)
+        requests.publish(0)
+        #expect(total == 0)
     }
 
     private func inbox() -> MessagesInboxViewController {

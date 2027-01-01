@@ -18,7 +18,7 @@ The owner checked the first drawing (three dots) on a device ("c'est bien"), the
 `core.chats`'s four symbolsets, its `AppSymbol` cases and `dev/symbols/tabs/chats/` are gone.
 
 ## Where it is drawn
-- **The Messages tab**: `TabGlyph.messages`, in its four states, `core.tab.message` at 7.5. The unread badge behaves as before.
+- **The Messages tab**: `TabGlyph.messages`, in its four states, `core.tab.message` at 7.5. Since #3258 the tab never draws the badge variants: it cuts its count into the plain glyph (`TabCountBadge`). They still give every face its box, and the count and Profile's dot their place and size.
 - **Profile's Message button** beside Follow (`ProfileRelationToolbar`).
 - **The sites that drew a system message glyph**, each by name through the app's catalog (`UIImage.symbol(named:)` or `AppSymbol.image`, since `UIImage(systemName:)` never finds a custom symbol):
   - the guest's Messages page (`MessagesTabCoordinator.show(member:)`);

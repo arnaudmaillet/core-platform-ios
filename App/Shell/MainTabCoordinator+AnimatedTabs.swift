@@ -31,7 +31,8 @@ extension MainTabCoordinator {
     /// The selected face as it moves, nil at rest.
     func movingFace(of tab: any GlyphTab) -> UIImage? {
         guard let icon = tabIcons[tab.glyph], icon.isMoving,
-              let box = tab.glyph.symbol(selected: true, badged: true).image(TabGlyph.symbolConfiguration) else { return nil }
-        return icon.face(badged: tab.hasUnread, inBox: box, traits: barTraits)
+              let box = tab.glyph.symbol(selected: true, badged: true).image(TabGlyph.symbolConfiguration),
+              let face = icon.face(inBox: box, traits: barTraits) else { return nil }
+        return TabCountBadge.face(face, count: tab.unreadCount, traits: barTraits)
     }
 }
