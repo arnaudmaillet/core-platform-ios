@@ -2,9 +2,9 @@ import CoreLocation
 import DesignSystem
 import UIKit
 
-/// The map's location button in the top bar (#3162): `[bell] [locate] …`, a
-/// guest's alone at the leading edge, only while location is not allowed
-/// (#3241). It takes the map to where the person is (`MapLocateFlight`).
+/// The map's location button in the top bar (#3162): `Place … [locate]
+/// [search] [+]` (#3240), only while location is not allowed (#3241). It takes
+/// the map to where the person is (`MapLocateFlight`).
 ///
 /// One native item in a bubble of its own, the same instance for as long as
 /// the map lives (#1679, #2331). Its glyph is always the outline, allowed or
@@ -37,7 +37,7 @@ final class MapLocateBarItem {
         let relay = Relay()
         item = BarItems.icon(id: Self.identifier, image: AppSymbol.location.image(role: .control), label: "") { relay.fire?() }
         item.accessibilityIdentifier = Self.identifier
-        // Two circles beside the bell, never one pill (#3093).
+        // A circle of its own beside search and "+", never one pill (#3093).
         item.sharesBackground = false
         relay.fire = { [weak self] in self?.tapped() }
     }

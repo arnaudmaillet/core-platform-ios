@@ -14,7 +14,8 @@ protocol MapAreaNaming: Sendable {
 /// ⚠️ A STAND-IN. A pin carries no place on the wire (`BACKEND_GAPS` §18,
 /// `MapPin.places` is the mock's); the day it carries its neighbourhood and
 /// city, the seams read them there and this goes. Asked only for the points
-/// a title may need (the map's centre at rest, the reader's next posts),
+/// a title may need (the map's centre at rest and, every step, on the move;
+/// the reader's next posts),
 /// one request per ~300 m cell, its answer kept for the session.
 actor MapboxAreaNamer: MapAreaNaming {
     private let token: String?

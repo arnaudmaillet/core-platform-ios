@@ -79,8 +79,8 @@ final class HomeTabCoordinator: TabCoordinator {
     func start() {
         let mapViewController = container.mapsFeature.makeMapViewController()
         self.mapViewController = mapViewController
-        // The header reads `… (search) (+)` (#3139), the location button at
-        // the leading edge while it has something to ask (#3241). No balance
+        // The header reads `Place … (locate) (search) (+)` (#3139), the
+        // location button while it has something to ask (#3241). No balance
         // (#2336), no bell: notifications lead Chats (#3259).
         // ⚠️ THE TAB'S NAME IS NOT IN THE BAR: the map writes its place there
         // (#3240). "Maps" (the tab's name then; "Home" now)
@@ -139,26 +139,28 @@ final class HomeTabCoordinator: TabCoordinator {
         // No Shop door (#1494, the owner 2026-10-21): the Rewards sheet's
         // Shop tile and the stake menu open it.
         createItem.showSignIn(!isMember)
-        trailingItems.apply(trailing: createItem.trailingGroup(search: searchButtonItem), to: map, animated: false)
         // ⚠️ `viewIfLoaded`: reading `view` would load the map here, and its
         // `viewDidLoad` re-enters this method with the real offer — which
         // this call, computed before, would then overwrite.
-        leadingItems.apply(
-            leading: leadingGroup(isMember: isMember, map: map), to: map.navigationItem,
-            animated: map.viewIfLoaded?.window != nil
+        let animated = map.viewIfLoaded?.window != nil
+        let allow = guestLocationItem(isMember: isMember, map: map)
+        let locate = allow == nil ? (map as? any MapLocateItemProviding)?.locateBarItem : nil
+        trailingItems.apply(
+            trailing: createItem.trailingGroup(search: searchButtonItem) + [locate].compactMap(\.self), to: map,
+            animated: animated
         )
+        leadingItems.apply(leading: [allow].compactMap(\.self), to: map.navigationItem, animated: animated)
         // Said on every screen, so true on every screen.
         let locates = (map as? any MapLocateItemProviding)?.locatesOnReselect == true
         tab.accessibilityHint = locates ? "On the map, goes to where you are" : nil
     }
 
-    /// The location button (#3162) until location is allowed (#3241). "Allow
-    /// location" takes its place while the map offers it to a guest (#1907):
-    /// never both.
-    private func leadingGroup(isMember: Bool, map: UIViewController) -> [UIBarButtonItem] {
-        if !isMember, let offering = map as? any GuestLocationOffering, offering.offersGuestLocation {
-            return [leadingItems.item(Self.allowLocationItemID, make: { allowLocationItem(for: offering) })]
+    /// "Allow location", at the leading edge, while the map offers it to a
+    /// guest (#1907): the location button's (#3162, #3241) place is then free.
+    private func guestLocationItem(isMember: Bool, map: UIViewController) -> UIBarButtonItem? {
+        guard !isMember, let offering = map as? any GuestLocationOffering, offering.offersGuestLocation else {
+            return nil
         }
-        return [(map as? any MapLocateItemProviding)?.locateBarItem].compactMap(\.self)
+        return leadingItems.item(Self.allowLocationItemID, make: { allowLocationItem(for: offering) })
     }
 }
