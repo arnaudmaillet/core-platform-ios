@@ -9,17 +9,17 @@ import UIKit
 /// consumed through `NotificationsFeatureBuilding` by the app shell.
 @MainActor
 public struct NotificationsFeatureBuilder: NotificationsFeatureBuilding {
-    /// Everything the drawer needs, handed in by the composition root
+    /// Everything the list needs, handed in by the composition root
     /// (#2375): each collaborator the app always wires is required, so
     /// forgetting one fails to compile.
     public struct Dependencies {
-        /// The drawer's rows, their reads, mutes and unread counts.
+        /// The rows, their reads, mutes and unread counts.
         public var repository: any NotificationsProviding
         /// Where a row's tap goes.
         public var router: any Router
         /// Draws the senders' pictures and the posts' stills.
         public var imagePipeline: ImagePipeline
-        /// The drawer opens on its last 100 rows, offline and at a cold start
+        /// The list opens on its last 100 rows, offline and at a cold start
         /// (#897). Nil when the device store can't be opened: the rows stay
         /// in memory.
         public var localStore: LocalStore?
@@ -32,9 +32,9 @@ public struct NotificationsFeatureBuilder: NotificationsFeatureBuilding {
         /// both to a bound and chosen rows (the mock, until backends #971
         /// and #1004 reach the fleet).
         public var allowsClearAll: Bool
-        /// Opens a post notification's post above the drawer (#1577).
+        /// Opens a post notification's post over the list (#1577).
         public var openPost: @MainActor (NotificationPostOpening) -> Void
-        /// The app's viewer channel (#2376): the drawer empties and reloads
+        /// The app's viewer channel (#2376): the list empties and reloads
         /// for whoever is here now.
         public var viewerEvents: ViewerEvents
 
@@ -62,12 +62,14 @@ public struct NotificationsFeatureBuilder: NotificationsFeatureBuilding {
     private let repository: any NotificationsProviding
     private let router: any Router
     private let imagePipeline: ImagePipeline
-    /// The drawer's last 100 rows on the device (#897).
+    /// The last 100 rows on the device (#897).
     private let deviceCache: NotificationsLocalCache?
     private let allowsLongPushPauses: Bool
     private let allowsClearAll: Bool
     private let openPost: @MainActor (NotificationPostOpening) -> Void
     private let viewerEvents: ViewerEvents
+    private let notificationsDigester: NotificationsDigester
+    public var digester: any NotificationsDigesting { notificationsDigester }
 
     public init(dependencies: Dependencies) {
         repository = dependencies.repository
@@ -78,22 +80,22 @@ public struct NotificationsFeatureBuilder: NotificationsFeatureBuilding {
         allowsClearAll = dependencies.allowsClearAll
         openPost = dependencies.openPost
         viewerEvents = dependencies.viewerEvents
+        notificationsDigester = NotificationsDigester(
+            repository: dependencies.repository, deviceCache: deviceCache, viewerEvents: dependencies.viewerEvents
+        )
     }
 
     public func makeNotificationsViewController() -> UIViewController {
         let viewModel = NotificationsViewModel(repository: repository, router: router)
         viewModel.deviceCache = deviceCache
         viewModel.viewerEvents = viewerEvents
+        viewModel.digester = notificationsDigester
         return NotificationsViewController(
             viewModel: viewModel, imagePipeline: imagePipeline,
             muteModel: NotificationsMuteModel(repository: repository, allowsLongPauses: allowsLongPushPauses),
             offersClearAll: allowsClearAll,
             openPost: openPost
         )
-    }
-
-    public func unreadCount() async -> Int {
-        (try? await repository.unreadCount()) ?? 0
     }
 
     public func unreadCount(forProfile profileID: String) async -> Int? {

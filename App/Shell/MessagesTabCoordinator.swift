@@ -1,6 +1,7 @@
 import ChatInterface
 import CoreNavigation
 import DesignSystem
+import NotificationsInterface
 import UIKit
 
 /// Owns the Messages tab: the paged inbox (All / Requests / Suggestions),
@@ -9,9 +10,11 @@ import UIKit
 @MainActor
 final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
     let glyph = TabGlyph.messages
-    /// What the inbox's segments count, added together: the glyph's count (#3258).
+    /// What the inbox's segments count, added together: the glyph's count
+    /// (#3258). New notifications are one of them, in Chats (#3259).
     private(set) var unreadCount = 0
     var onUnreadChange: (() -> Void)?
+    private var digest = NotificationsDigest.empty
 
     private func setUnread(_ count: Int) {
         guard count != unreadCount else { return }
@@ -19,11 +22,15 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
         onUnreadChange?()
     }
     var childCoordinators: [Coordinator] = []
-    let navigationController: UINavigationController = ArbitratedNavigationController()
+    /// Large titles, for the notifications' alone: every other screen of this
+    /// stack states `.never`.
+    let navigationController: UINavigationController = {
+        let stack = ArbitratedNavigationController()
+        stack.navigationBar.prefersLargeTitles = true
+        return stack
+    }()
 
     private let container: AppContainer
-    /// The shell's bell, minted into this header's leading edge.
-    private let notificationsBell: NotificationsBell
     // NO BALANCE HERE (#2336, the owner 2026-11-12): the likes balance shows
     // where likes are spent or earned, and the inbox has no heart, no spend
     // and no claim. This coordinator builds no `WalletBadgeInstaller`; the
@@ -38,9 +45,8 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
 
     private let onSignIn: () -> Void
 
-    init(container: AppContainer, notificationsBell: NotificationsBell, onSignIn: @escaping () -> Void) {
+    init(container: AppContainer, onSignIn: @escaping () -> Void) {
         self.container = container
-        self.notificationsBell = notificationsBell
         self.onSignIn = onSignIn
     }
 
@@ -54,6 +60,7 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
     /// without an account, and nothing is loaded for one).
     func show(member: Bool) {
         guard member else {
+            digest = .empty
             setUnread(0)
             navigationController.viewControllers = [GuestSignInViewController(
                 symbolName: AppSymbol.message.name(role: .mark),
@@ -70,16 +77,16 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
         let inbox = container.chatFeature.makeInboxViewController { [weak self] total in
             self?.setUnread(total)
         }
+        digest = container.notificationsFeature.digester.digest
+        if let host = inbox as? any InboxLeadingEntryHosting {
+            host.leadingEntry = notificationsEntry
+            host.onLeadingEntrySelected = { [weak self] in self?.openNotifications() }
+            host.onLeadingEntryRefresh = { [weak self] in self?.container.notificationsFeature.digester.reload() }
+        }
         navigationController.viewControllers = [inbox]
-        // The header reads `[bell][Chats | Requests | Suggestions] …` (the
-        // inbox's own selector right of the bell, #2337), the search stacked
-        // under the bar — no balance (#2336). The bell reaches the bar THROUGH
-        // the inbox rather than onto its `navigationItem`, because the inbox
-        // composes its own leading group (the selector after the bell) — an
-        // item written from out here would not survive its first write. The
-        // trailing accessory is left empty.
-        (inbox as? any HeaderAccessoryHosting)?
-            .setLeadingAccessoryItem(notificationsBell.makeItem())
+        // The header reads `[Chats | Requests | Suggestions] …`, the inbox's
+        // own, at the leading edge: no bell before it (#3259), no balance
+        // (#2336).
         // Loaded now, not on first appearance. The inbox's own reload happens
         // in `viewWillAppear`, which never fires on a launch that lands on
         // another tab — so without this the badge that exists to say "there is
@@ -92,5 +99,29 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
         // the bar item stayed blank until Messages was selected. Loaded a beat
         // later, off the launch's first frame.
         DispatchQueue.main.async { [weak inbox] in inbox?.loadViewIfNeeded() }
+    }
+
+    // MARK: - Notifications (#3259)
+
+    /// The notifications as Chats' first row says them.
+    func show(_ digest: NotificationsDigest) {
+        self.digest = digest
+        (navigationController.viewControllers.first as? any InboxLeadingEntryHosting)?.leadingEntry = notificationsEntry
+    }
+
+    private var notificationsEntry: InboxLeadingEntry {
+        InboxLeadingEntry(
+            glyph: AppSymbol.bell.image(role: .mark), title: "Notifications",
+            line: digest.line, date: digest.date, isUnread: digest.isNew
+        )
+    }
+
+    /// Pushes the notifications over the inbox, as a conversation is.
+    func openNotifications() {
+        guard navigationController.transitionCoordinator == nil, navigationController.viewControllers.count == 1,
+              navigationController.viewControllers.first is any InboxLeadingEntryHosting else { return }
+        navigationController.pushViewController(
+            container.notificationsFeature.makeNotificationsViewController(), animated: true
+        )
     }
 }

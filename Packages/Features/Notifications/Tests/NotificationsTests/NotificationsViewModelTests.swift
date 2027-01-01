@@ -164,10 +164,10 @@ struct NotificationsViewModelTests {
         #expect(router.routes == [.post(PostID("post-7"))])
     }
 
-    /// ONE POST SCREEN, ABOVE THE DRAWER (#1577): the list's opener takes a
-    /// post notification first — no route, so the drawer stays open — and
+    /// ONE POST SCREEN, OVER THE LIST (#1577): the list's opener takes a
+    /// post notification first — no route — and
     /// the route is what is left when it cannot (off screen, covered).
-    @Test func aPostNotificationOpensAboveTheDrawerAndRoutesOnlyWhenItCannot() async {
+    @Test func aPostNotificationOpensOverTheListAndRoutesOnlyWhenItCannot() async {
         let router = SpyRouter()
         let viewModel = NotificationsViewModel(repository: StubProvider([item(id: "n1", post: PostID("post-7"))]), router: router)
         viewModel.viewDidLoad()
@@ -181,7 +181,7 @@ struct NotificationsViewModelTests {
 
         viewModel.didSelect("n1")
         #expect(opened == ["n1:post-7"])
-        #expect(router.routes.isEmpty, "the drawer was closed by a route")
+        #expect(router.routes.isEmpty, "routed although the list opened it")
 
         canOpen = false
         viewModel.didSelect("n1")
@@ -239,11 +239,10 @@ struct NotificationsViewModelTests {
         await settle()
         #expect(await provider.markedReadIDs == ["n1", "n2"], "once per row")
 
-        viewModel.didConceal()
-        #expect(sections(last).map(\.kind) == [.new], "New emptied on close")
-        viewModel.willReveal()
-        await settle()
-        viewModel.didReveal()
+        // Closed and opened again: another list, on what the server holds.
+        let again = makeViewModel(provider)
+        again.onPhaseChange = { last = $0 }
+        again.viewDidLoad()
         await settle()
         #expect(sections(last).map(\.kind) == [.new], "New emptied on reopen")
         #expect(sections(last).first?.rows.map(\.id) == ["n1", "n2"])
@@ -269,15 +268,17 @@ struct NotificationsViewModelTests {
         #expect(await provider.markedReadIDs == ["n1"])
         #expect(sections(last).first?.rows.allSatisfy { !$0.isRead } == true, "a dot went mid-visit")
 
+        // Covered by a post, then back: the row it closes onto is as it was.
         viewModel.didConceal()
-        let read = Dictionary(uniqueKeysWithValues: (sections(last).first?.rows ?? []).map { ($0.id, $0.isRead) })
-        #expect(read == ["n1": true, "n2": false, "n3": false])
+        #expect(sections(last).first?.rows.allSatisfy { !$0.isRead } == true, "a dot went under a post")
 
-        // The next visit reloads: the unseen rows still carry their dot.
-        viewModel.willReveal()
+        // The next visit: the unseen rows still carry their dot.
+        let again = makeViewModel(provider)
+        again.onPhaseChange = { last = $0 }
+        again.viewDidLoad()
         await settle()
-        let reloaded = (sections(last).first?.rows ?? []).filter { !$0.isRead }.map(\.id)
-        #expect(reloaded == ["n2", "n3"])
+        let unseen = (sections(last).first?.rows ?? []).filter { !$0.isRead }.map(\.id)
+        #expect(unseen == ["n2", "n3"])
     }
 
     /// The badge follows once the server has the rows (#1572).
@@ -327,7 +328,6 @@ struct NotificationsViewModelTests {
         let viewModel = NotificationsViewModel(repository: provider)
         viewModel.viewDidLoad()
         await settle()
-        viewModel.willReveal()
         viewModel.didSee(rowIDs: ["n1"])
         await settle()
         viewModel.didConceal()
@@ -336,29 +336,22 @@ struct NotificationsViewModelTests {
         #expect(await provider.markAllReadCalls == 0)
     }
 
-    /// Every visit after the first reloads, so the drawer is never stale.
-    @Test func eachLaterVisitReloads() async {
-        let provider = StubProvider([item(id: "n1")])
-        let viewModel = NotificationsViewModel(repository: provider)
-        viewModel.viewDidLoad()
-        viewModel.willReveal() // the first visit rides viewDidLoad's load
-        await settle()
-        #expect(await provider.loadCalls == 1)
-        viewModel.didConceal()
-        viewModel.willReveal()
-        await settle()
-        #expect(await provider.loadCalls == 2)
-    }
-
-    @Test func concealFoldsShowMoreBack() async {
+    /// A post opened from a row closes onto that row (#3259): covering the
+    /// list reloads nothing and folds nothing.
+    @Test func coveringTheListLeavesItAsItWas() async {
         let items = (0..<10).map { item(id: "n\($0)", minutesAgo: Double($0)) } + [item(id: "y", minutesAgo: 5 * 60)]
-        let viewModel = makeViewModel(StubProvider(items))
+        let provider = StubProvider(items)
+        let viewModel = makeViewModel(provider)
         var last: NotificationsViewModel.Phase?
         viewModel.onPhaseChange = { last = $0 }
         viewModel.viewDidLoad()
         await settle()
         viewModel.showMore(in: .new)
+        viewModel.didReveal()
         viewModel.didConceal()
-        #expect(sections(last).first?.hiddenCount == 4)
+        viewModel.didReveal()
+        await settle()
+        #expect(sections(last).first?.hiddenCount == 0, "Show more folded back under the post")
+        #expect(await provider.loadCalls == 1)
     }
 }

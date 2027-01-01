@@ -1754,9 +1754,10 @@ struct UnreadCountPillShapeTests {
         #expect(laidOut(100).width == laidOut(4_000).width)
     }
 
-    /// A dot is the same height as a count, and a circle.
-    @Test func aDotMatchesACountsHeight() {
-        #expect(laidOut(nil).height == laidOut(1).height)
+    /// A dot is a circle smaller than a count (#3259): it says there is
+    /// something new, never how many.
+    @Test func aDotIsACircleSmallerThanACount() {
+        #expect(laidOut(nil).height < laidOut(1).height)
         #expect(laidOut(nil).width == laidOut(nil).height)
     }
 }

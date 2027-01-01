@@ -24,6 +24,12 @@ package final class ProfileSwitcherMenuFactory: ProfileSwitcherPresenting {
     private let unreadCount: (@MainActor @Sendable (ProfileID) async -> Int?)?
     /// Every profile's, as last read.
     package private(set) var unreadCounts: [ProfileID: Int] = [:]
+    /// The active profile when they were read.
+    private var activeID: ProfileID?
+
+    package var hasUnreadNotificationsElsewhere: Bool {
+        unreadCounts.contains { $0.key != activeID && $0.value > 0 }
+    }
 
     /// A pre-built row: nothing here is computed at menu-build time.
     private struct Row {
@@ -63,7 +69,9 @@ package final class ProfileSwitcherMenuFactory: ProfileSwitcherPresenting {
             ))
         }
         rows = loaded
-        unreadCounts = await counts
+        let read = await counts
+        self.activeID = activeID
+        unreadCounts = read
     }
 
     package func reloadUnreadCounts() async {
@@ -73,7 +81,10 @@ package final class ProfileSwitcherMenuFactory: ProfileSwitcherPresenting {
         } else {
             ids = rows.map(\.id)
         }
-        unreadCounts = await Self.counts(for: ids, reading: unreadCount)
+        let activeID = await switching.activeProfileID()
+        let read = await Self.counts(for: ids, reading: unreadCount)
+        self.activeID = activeID
+        unreadCounts = read
     }
 
     /// Every profile's unread count at once; the ones that could not be read

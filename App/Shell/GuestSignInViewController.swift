@@ -22,6 +22,7 @@ final class GuestSignInViewController: UIViewController {
         self.message = message
         self.onSignIn = onSignIn
         super.init(nibName: nil, bundle: nil)
+        navigationItem.largeTitleDisplayMode = .never
     }
 
     @available(*, unavailable)

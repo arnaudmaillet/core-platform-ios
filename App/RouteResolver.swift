@@ -170,8 +170,6 @@ final class RouteResolver: Router {
                key, topScreen: navigator.activeNavigationController?.topViewController,
                screenKeys: { ($0 as? ProfileRouteAnswering)?.profileRouteKeys ?? [] }
            ) {
-            // Still the viewer's tap: a drawer it came from slides shut.
-            navigator.closeOverlays()
             return
         }
         // A route that writes (opening a thread to message someone) needs an
@@ -187,10 +185,6 @@ final class RouteResolver: Router {
             }
             return
         }
-        // The notifications drawer slides shut as the destination arrives —
-        // a tap on a notification is a route, and it lands underneath.
-        navigator.closeOverlays()
-
         switch route {
         case .feed:
             // Not a tab switch: the feed is pushed onto the current tab's

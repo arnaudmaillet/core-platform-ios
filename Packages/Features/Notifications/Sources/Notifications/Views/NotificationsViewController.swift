@@ -6,16 +6,15 @@ import MediaCore
 import NotificationsInterface
 import UIKit
 
-/// The notifications list, as the shell's left drawer shows it: "New" (the six
+/// The notifications list, pushed from the inbox's first row (#3259): "New" (the six
 /// most recent, then "Show more"), then "Earlier". Rows lie on the page with
 /// no separators and no unread tint — see `NotificationSection` and
 /// `NotificationCell` for why.
 ///
-/// It does not know it lives in a drawer. The drawer container forwards real
-/// appearance callbacks, and those are what drive the visit: `viewWillAppear`
-/// refreshes, `viewDidAppear` starts reporting the rows the viewer SEES (each
-/// one's pink dot read once it is half on screen, #1572), `viewDidDisappear`
-/// ends the visit (see `NotificationsViewModel`).
+/// Made for one visit: a new one is pushed each time. `viewDidLoad` opens on
+/// the device's rows and reloads, `viewDidAppear` starts reporting the rows the
+/// viewer SEES (each one's pink dot read once it is half on screen, #1572).
+/// Covered by a post or a profile, it stays as it was left.
 final class NotificationsViewController: UIViewController {
     enum Item: Hashable {
         case row(String)
@@ -80,8 +79,8 @@ final class NotificationsViewController: UIViewController {
     ///   - muteModel: the mute toolbar; nil shows none.
     ///   - offersClearAll: Select in the bar and the row swipe (#1574,
     ///     #2730), where the server can clear.
-    ///   - openPost: opens a post notification's post above the drawer
-    ///     (#1577); nil routes it (`.post`), the drawer closing.
+    ///   - openPost: opens a post notification's post over the list
+    ///     (#1577); nil routes it (`.post`).
     init(
         viewModel: NotificationsViewModel, imagePipeline: ImagePipeline?, muteModel: NotificationsMuteModel? = nil,
         offersClearAll: Bool = false,
@@ -93,17 +92,19 @@ final class NotificationsViewController: UIViewController {
         self.openPost = openPost
         offersSelect = offersClearAll
         super.init(nibName: nil, bundle: nil)
+        // Pushed as a conversation is (#3259), with its own toolbar.
+        hidesBottomBarWhenPushed = true
         if openPost != nil {
-            viewModel.opensPost = { [weak self] row, post in self?.openPostAboveDrawer(row: row, post: post) ?? false }
+            viewModel.opensPost = { [weak self] row, post in self?.openPostOverList(row: row, post: post) ?? false }
         }
     }
 
-    // MARK: - A post, above the drawer (#1577)
+    // MARK: - A post, over the list (#1577)
 
     /// Hands the post to the shell's opener, with the row's still as the
     /// flight's origin when it shows one. False when the list is not on
     /// screen or already covered: the route goes instead.
-    private func openPostAboveDrawer(row: String, post: PostID) -> Bool {
+    private func openPostOverList(row: String, post: PostID) -> Bool {
         guard let openPost, view.window != nil, presentedViewController == nil else { return false }
         let thumbnail: NotificationPostOpening.Thumbnail? = cell(forRow: row).flatMap { cell in
             guard cell.heroCover != nil else { return nil }
@@ -169,8 +170,7 @@ final class NotificationsViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        viewModel.willReveal()
-        showMuteToolbar()
+        showMuteToolbar(animated: animated)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -187,6 +187,8 @@ final class NotificationsViewController: UIViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         isOnScreen = false
+        // The screen arriving shows its own toolbar after this, if it has one.
+        if muteModel != nil { navigationController?.setToolbarHidden(true, animated: animated) }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -195,10 +197,6 @@ final class NotificationsViewController: UIViewController {
         setSelecting(false)
         stopMuteTick()
         viewModel.didConceal()
-        // The next visit starts at the top, where "New" is.
-        collectionView.setContentOffset(
-            CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false
-        )
     }
 
     // MARK: - Setup
@@ -251,8 +249,8 @@ final class NotificationsViewController: UIViewController {
         // Named, not searched for: the effect is drawn where the navigation
         // bar's pocket meets the scroll view it TRACKS, and the skeleton and
         // the empty state are siblings of this list. Registering it also
-        // keeps the large title collapsing with the rows inside the drawer's
-        // custom container, whatever order the views end up in.
+        // keeps the large title collapsing with the rows, whatever order the
+        // views end up in.
         setContentScrollView(collectionView, for: .top)
 
         refreshControl.onRefresh = { [weak self] in self?.viewModel.refresh() }
@@ -263,9 +261,9 @@ final class NotificationsViewController: UIViewController {
             guard let self, let model = modelsByID[id] else { return }
             cell.configure(with: model, imagePipeline: imagePipeline)
         }
-        let showMoreRegistration = UICollectionView.CellRegistration<NotificationShowMoreCell, Int> {
-            cell, _, hiddenCount in
-            cell.configure(hiddenCount: hiddenCount)
+        let showMoreRegistration = UICollectionView.CellRegistration<NotificationShowMoreCell, NotificationSection?> {
+            cell, _, section in
+            cell.configure(hiddenCount: section?.hiddenCount ?? 0, hidesUnread: section?.hidesUnread == true)
         }
         // The kit's paging footer (#1768); a failed one is tapped through
         // the list's selection (`didSelectItemAt`).
@@ -289,7 +287,7 @@ final class NotificationsViewController: UIViewController {
             case .row(let id):
                 return collectionView.dequeueConfiguredReusableCell(using: rowRegistration, for: indexPath, item: id)
             case .showMore(let kind):
-                let hidden = self?.sections.first { $0.kind == kind }?.hiddenCount ?? 0
+                let hidden = self?.sections.first { $0.kind == kind }
                 return collectionView.dequeueConfiguredReusableCell(using: showMoreRegistration, for: indexPath, item: hidden)
             case .pageFooter:
                 let failed = self?.viewModel.pageFooter == .retry
@@ -488,7 +486,7 @@ extension NotificationsViewController {
     static let seenFraction: CGFloat = 0.5
 
     /// The rows at least `seenFraction` inside the visible band — the list's
-    /// bounds less the bars' insets. Only while the drawer is fully open: a
+    /// bounds less the bars' insets. Only while the screen is settled: a
     /// peek or a slide is not a look.
     var seenRowIDs: [String] {
         guard isOnScreen else { return [] }

@@ -13,9 +13,8 @@ import UIKit
 /// change, the bar hiding and coming back — so the overlay needs a hook to
 /// follow it. `UITabBarController` publishes none, hence this.
 ///
-/// Every tab's screens sit under it, and every sheet is presented by the
-/// window's root it is the child of (the notifications drawer's container),
-/// so `firstController(as:)` reaches it from anywhere (#2565) — which is how
+/// Every tab's screens sit under it, and it is the window's root, which
+/// presents every sheet, so `firstController(as:)` reaches it from anywhere (#2565) — which is how
 /// the stake menu's "Get ×100 cartridges in the Shop" finds the Shop from
 /// the feed rail, the composer or a card (`StakeShopOpening`) — and how any
 /// control finds the gate that asks a guest to sign up (`MemberGateProviding`).
@@ -52,6 +51,12 @@ final class ShellTabBarController: UITabBarController, StakeShopOpening, MemberG
         }
         tabBar.standardAppearance = appearance
         tabBar.scrollEdgeAppearance = appearance
+    }
+
+    /// A hero in the air pins the orientation it took off in — see
+    /// `FlightOrientationLock`.
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        FlightOrientationLock.heldOrientations(of: self) ?? super.supportedInterfaceOrientations
     }
 
     override func viewDidLayoutSubviews() {

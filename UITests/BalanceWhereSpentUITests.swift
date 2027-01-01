@@ -20,20 +20,22 @@ final class BalanceWhereSpentUITests: XCTestCase {
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 25), "no tab bar")
 
-        // Messages: `[bell] …` over the stacked search, no balance.
+        // Messages: its selector over the stacked search, no balance, and no
+        // bell: the notifications are Chats' first row (#3259).
         bar.buttons["Messages"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars.buttons["Notifications"].waitForExistence(timeout: 15),
-                      "the Messages header has no bell")
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Notifications, '"))
+        XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 15), "no notifications over the conversations")
+        XCTAssertFalse(app.navigationBars.buttons["Notifications"].exists, "the Messages header has a bell")
         XCTAssertTrue(balance(in: app).waitForNonExistence(timeout: 8), "the Messages header wears the balance")
 
-        // Home, the map: `[bell] … [search]`, no balance.
+        // Home, the map: `… [search][+]`, no balance.
         bar.buttons["Home"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars.buttons["Search"].waitForExistence(timeout: 15),
                       "the map's header has no search")
-        XCTAssertTrue(app.navigationBars.buttons["Notifications"].exists, "the map's header has no bell")
+        XCTAssertFalse(app.navigationBars.buttons["Notifications"].exists, "the map's header has a bell")
         XCTAssertTrue(balance(in: app).waitForNonExistence(timeout: 8), "the map's header wears the balance")
 
-        // The own profile: `[bell] … [⋯ ⚙]`, no balance (#2475); ✎ is the
+        // The own profile: `… [⋯ ⚙]`, no balance (#2475); ✎ is the
         // banner's corner (#2914).
         bar.buttons["Profile"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars.buttons["Settings"].waitForExistence(timeout: 15),

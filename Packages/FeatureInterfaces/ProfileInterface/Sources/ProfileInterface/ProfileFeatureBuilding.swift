@@ -181,10 +181,8 @@ public protocol ProfileSwitcherPresenting: AnyObject {
     /// Reads every profile's unread count again, without the avatars: the
     /// Profile tab's dot refreshes on every tab switch.
     func reloadUnreadCounts() async
-}
-
-public extension ProfileSwitcherPresenting {
-    /// Whether any profile of the account, the active one included, has an
-    /// unread notification: the Profile tab's dot (#2034).
-    var hasUnreadNotifications: Bool { unreadCounts.values.contains { $0 > 0 } }
+    /// Whether a profile of the account OTHER than the active one has an unread
+    /// notification, as last read: the Profile tab's dot (#2034). The active
+    /// one's are in Messages, which has its own (#3259).
+    var hasUnreadNotificationsElsewhere: Bool { get }
 }

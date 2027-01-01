@@ -23,6 +23,13 @@ import UIKit
 /// insert/delete out of the update entirely, so every change is rows-only and
 /// the batch arithmetic stays small enough to be obviously right.
 ///
+/// ## The entry above it (#3259)
+///
+/// With a leading entry the list has a section of one row before the
+/// conversations', and this type keeps their indexes apart: an entry is no
+/// conversation, so no identifier ever answers for its row and no move ever
+/// passes it.
+///
 /// ## What it deliberately does not do
 ///
 /// No diffing of content. A row whose *content* changed without moving is
@@ -33,8 +40,14 @@ import UIKit
 final class ConversationListTableAdapter: NSObject, UITableViewDataSource {
     private weak var tableView: UITableView?
     private let cellProvider: (UITableView, IndexPath, ConversationID) -> UITableViewCell
-    /// The rows, in display order: the one section's.
+    /// The conversations, in display order.
     private var rows: [ConversationID] = []
+    /// Draws the row above the conversations; nil, and there is none.
+    var leadingCellProvider: ((UITableView, IndexPath) -> UITableViewCell)? {
+        didSet { if (oldValue == nil) != (leadingCellProvider == nil) { tableView?.reloadData() } }
+    }
+    /// Where the conversations are.
+    private var section: Int { leadingCellProvider == nil ? 0 : 1 }
 
     init(
         tableView: UITableView,
@@ -53,12 +66,15 @@ final class ConversationListTableAdapter: NSObject, UITableViewDataSource {
     var allIdentifiers: [ConversationID] { rows }
 
     func itemIdentifier(for indexPath: IndexPath) -> ConversationID? {
-        guard indexPath.section == 0, rows.indices.contains(indexPath.row) else { return nil }
+        guard indexPath.section == section, rows.indices.contains(indexPath.row) else { return nil }
         return rows[indexPath.row]
     }
 
+    /// Whether this is the entry above the conversations.
+    func isLeading(_ indexPath: IndexPath) -> Bool { indexPath.section < section }
+
     func indexPath(for id: ConversationID) -> IndexPath? {
-        rows.firstIndex(of: id).map { IndexPath(row: $0, section: 0) }
+        rows.firstIndex(of: id).map { IndexPath(row: $0, section: section) }
     }
 
     // MARK: - Updates
@@ -87,8 +103,8 @@ final class ConversationListTableAdapter: NSObject, UITableViewDataSource {
             return
         }
 
-        let oldPaths = Self.indexPaths(in: rows)
-        let newPaths = Self.indexPaths(in: new)
+        let oldPaths = indexPaths(in: rows)
+        let newPaths = indexPaths(in: new)
         guard oldPaths != newPaths else {
             rows = new
             return
@@ -109,23 +125,24 @@ final class ConversationListTableAdapter: NSObject, UITableViewDataSource {
         }
     }
 
-    private static func indexPaths(in rows: [ConversationID]) -> [ConversationID: IndexPath] {
+    private func indexPaths(in rows: [ConversationID]) -> [ConversationID: IndexPath] {
         var paths: [ConversationID: IndexPath] = [:]
         for (row, id) in rows.enumerated() {
-            paths[id] = IndexPath(row: row, section: 0)
+            paths[id] = IndexPath(row: row, section: section)
         }
         return paths
     }
 
     // MARK: - UITableViewDataSource
 
-    func numberOfSections(in tableView: UITableView) -> Int { 1 }
+    func numberOfSections(in tableView: UITableView) -> Int { section + 1 }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        section == 0 ? rows.count : 0
+        section == self.section ? rows.count : 1
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if let leadingCellProvider, isLeading(indexPath) { return leadingCellProvider(tableView, indexPath) }
         guard let id = itemIdentifier(for: indexPath) else { return UITableViewCell() }
         return cellProvider(tableView, indexPath, id)
     }

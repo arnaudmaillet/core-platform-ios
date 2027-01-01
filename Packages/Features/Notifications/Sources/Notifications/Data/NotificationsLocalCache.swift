@@ -4,14 +4,14 @@ import Foundation
 import LocalStore
 import OSLog
 
-/// The drawer's last notifications on the device (#897), in the LocalStore:
-/// the drawer opens on its last page at a cold start, offline included, then
+/// The last notifications on the device (#897), in the LocalStore:
+/// the list opens on its last page at a cold start, offline included, then
 /// revalidates (stale-while-revalidate).
 ///
 /// One list (`notifications`), its pages with their cursors, so paging goes
 /// on from the network where the stored pages stop: the last 100 rows, a page
 /// stored while the list holds fewer. A notification is a versioned JSON
-/// record of the row as the drawer draws it (it joins notification.v1 with
+/// record of the row as the list draws it (it joins notification.v1 with
 /// profile.v1 names and post.v1 stills): a format this build cannot read is
 /// a miss. Reads are synchronous (a first frame); writes go to a serial
 /// queue, each as the viewer captured BEFORE its network call.
@@ -23,6 +23,10 @@ final class NotificationsLocalCache: Sendable {
     static let maxStoredRows = 100
     /// A week: the viewer's own activity, readable offline long after a feed.
     static let lifetime: TimeInterval = 7 * 24 * 60 * 60
+
+    private static let seenKey = LocalEntityKey(type: "notifications.seen", id: "latest")
+    /// Longer than the rows: a notification left unread for weeks is not news.
+    private static let seenLifetime: TimeInterval = 365 * 24 * 60 * 60
 
     private let store: LocalStore
     private let queue = DispatchQueue(label: "cn.wynn.notifications-local-cache", qos: .utility)
@@ -51,10 +55,25 @@ final class NotificationsLocalCache: Sendable {
         return Stored(items: items, nextCursor: list.nextCursor)
     }
 
-    /// Replaces the list with its first page: the drawer's `retained` page.
+    /// Replaces the list with its first page: the `retained` page.
     func storeFirstPage(_ page: NotificationsPage, as viewer: LocalStoreViewer?) {
         write { store in
             try store.replaceList(Self.listKey, with: Self.listPage(page, tier: .retained), as: viewer, lifetime: Self.lifetime)
+        }
+    }
+
+    /// The first page read again outside the list (#3259): with the same
+    /// notifications on top, the deeper pages stay, if it says there are some:
+    /// cleared on another device, they are gone. A new one replaces them, as
+    /// opening the list does.
+    func refreshFirstPage(_ page: NotificationsPage, as viewer: LocalStoreViewer?) {
+        write { store in
+            let fresh = Self.listPage(page, tier: .retained)
+            let kept = store.list(Self.listKey)?.entries.map(\.key) ?? []
+            guard page.nextPageToken != nil, kept.count > fresh.items.count, kept.starts(with: fresh.items) else {
+                return try store.replaceList(Self.listKey, with: fresh, as: viewer, lifetime: Self.lifetime)
+            }
+            return try store.write(fresh.entities, as: viewer)
         }
     }
 
@@ -80,6 +99,21 @@ final class NotificationsLocalCache: Sendable {
             )
         }
         write { store in try store.write(writes, as: viewer) }
+    }
+
+    /// The date of the latest notification the viewer had on screen (#3259),
+    /// by the server's clock; nil when none was kept.
+    var seenDate: Date? {
+        guard let entity = store.entity(Self.seenKey), entity.format == Self.format else { return nil }
+        return try? JSONDecoder().decode(Date.self, from: entity.payload)
+    }
+
+    func storeSeenDate(_ date: Date, as viewer: LocalStoreViewer?) {
+        guard let payload = try? JSONEncoder().encode(date) else { return }
+        let entity = LocalEntityWrite(
+            key: Self.seenKey, payload: payload, format: Self.format, lifetime: Self.seenLifetime, tier: .retained
+        )
+        write { store in try store.write([entity], as: viewer) }
     }
 
     /// Waits for every write queued so far. Tests only.

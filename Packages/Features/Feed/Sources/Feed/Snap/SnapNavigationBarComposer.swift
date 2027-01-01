@@ -307,5 +307,8 @@ final class SnapNavigationBarComposer {
         // Keep `title` (it feeds pushed screens' back labels) but suppress its
         // centered rendering — the bar's center stays empty by design.
         host.navigationItem.titleView = UIView()
+        // Pushed over a screen with a large title (Notifications, #3259), the
+        // feed would take its height.
+        host.navigationItem.largeTitleDisplayMode = .never
     }
 }

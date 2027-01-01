@@ -199,6 +199,33 @@ struct NotificationsLocalCacheTests {
         #expect(await network.asks.last == "p100")
     }
 
+    /// What the inbox's first row reads (#3259) leaves the rows paged in
+    /// before, unless something is new.
+    @Test func theFirstPageReadAgainKeepsTheDeeperOnes() throws {
+        let store = try LocalStore(directory: folder.url, viewer: { alice })
+        let cache = NotificationsLocalCache(store: store)
+        cache.storeFirstPage(NotificationsPage(items: (0..<2).map { item($0, read: false) }, nextPageToken: "p2"), as: alice)
+        cache.storeNextPage(NotificationsPage(items: (2..<4).map { item($0) }, nextPageToken: "p4"), after: "p2", as: alice)
+        cache.refreshFirstPage(NotificationsPage(items: (0..<2).map { item($0) }, nextPageToken: "p2"), as: alice)
+        cache.waitForPendingWrites()
+        #expect(cache.stored()?.items == (0..<4).map { item($0) }, "read on another device")
+        #expect(cache.stored()?.nextCursor == "p4")
+
+        cache.refreshFirstPage(NotificationsPage(items: [item(9), item(0)], nextPageToken: "p2"), as: alice)
+        cache.waitForPendingWrites()
+        #expect(cache.stored()?.items.map(\.id) == ["n9", "n0"])
+    }
+
+    /// Cleared on another device: what the server no longer has goes here too.
+    @Test(arguments: [0, 1]) func aLastPageReadAgainIsTheWholeList(left: Int) throws {
+        let store = try LocalStore(directory: folder.url, viewer: { alice })
+        let cache = NotificationsLocalCache(store: store)
+        cache.storeFirstPage(NotificationsPage(items: (0..<3).map { item($0) }, nextPageToken: nil), as: alice)
+        cache.refreshFirstPage(NotificationsPage(items: (0..<left).map { item($0) }, nextPageToken: nil), as: alice)
+        cache.waitForPendingWrites()
+        #expect((cache.stored()?.items ?? []) == (0..<left).map { item($0) })
+    }
+
     @Test func anotherAccountReadsNoneOfTheNotifications() async throws {
         let network = PagedDrawer(total: 20)
         try await firstLaunch(network, pages: 1)

@@ -1,6 +1,7 @@
-import DesignSystem
+import ChatInterface
 import CoreModels
 import CoreNavigation
+import DesignSystem
 import LaunchArguments
 import MediaCore
 import MediaUI
@@ -39,7 +40,9 @@ final class ConversationListViewController: UIViewController {
     }()
     /// The inbox's rows before the first page (#1769): DesignSystem's person
     /// rows with a preview line and the time at the trailing edge.
-    private let skeletonView = PersonListSkeletonView(trailing: .timeBone, lines: .preview, header: .largeTitle)
+    /// No heading over them: the list has none (#2292), so a bone row stands
+    /// where the row it becomes will.
+    private let skeletonView = PersonListSkeletonView(trailing: .timeBone, lines: .preview)
     private let statusView = InboxStatusView()
     /// Which of the skeleton, the table and the status shows, on the kit's
     /// timing (#1768): no skeleton for an inbox that answers at once, held
@@ -68,6 +71,23 @@ final class ConversationListViewController: UIViewController {
     private var modelsByID: [ConversationID: ConversationDisplayModel] = [:]
     private var hasRenderedContent = false
 
+    /// The row above the conversations (#3259); nil, and there is none.
+    var leadingEntry: InboxLeadingEntry? {
+        didSet {
+            guard leadingEntry != oldValue else { return }
+            if leadingEntry?.isUnread != oldValue?.isUnread { publishChrome() }
+            if isViewLoaded { showLeadingEntry() }
+        }
+    }
+    var onLeadingEntrySelected: (() -> Void)?
+    /// A pull reads the entry again too.
+    var onLeadingEntryRefresh: (() -> Void)?
+    /// The same row under the list, for the states that hide it: loading,
+    /// empty, failed. The skeleton and the status stand below it.
+    private let leadingTwin = InboxLeadingEntryControl()
+    /// Folds the twin's place while there is no entry.
+    private lazy var noLeadingTwin = leadingTwin.heightAnchor.constraint(equalToConstant: 0)
+
     /// Builds the thread screen a context-menu long-press previews — injected
     /// by the feature builder so preview and push share one construction.
     var threadPreviewProvider: ((ConversationID) -> UIViewController)?
@@ -84,9 +104,9 @@ final class ConversationListViewController: UIViewController {
     var onChromeChange: ((InboxSurfaceChrome) -> Void)?
 
     /// Recomputes what the container should show for this surface: the count
-    /// on its tab.
+    /// on its tab, where the leading entry counts for one row (#3259).
     private func publishChrome() {
-        chrome = InboxSurfaceChrome(badgeCount: viewModel.newCount)
+        chrome = InboxSurfaceChrome(badgeCount: viewModel.newCount + (leadingEntry?.isUnread == true ? 1 : 0))
     }
 
     /// `imagePipeline` and `avatars` are optional: the list is complete
@@ -131,6 +151,7 @@ final class ConversationListViewController: UIViewController {
     /// its own after a beat.
     private func pullToRefresh() {
         viewModel.refresh()
+        onLeadingEntryRefresh?()
         resolveRelations(refresh: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             self?.refreshControl.endRefreshing()
@@ -140,8 +161,10 @@ final class ConversationListViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+        configureLeadingTwin()
         configureTableView()
         configureStatusViews()
+        showLeadingEntry()
 
         viewModel.onPhaseChange = { [weak self] phase in self?.render(phase) }
         // A relation that changed: the faces on screen take it, animated.
@@ -306,6 +329,7 @@ final class ConversationListViewController: UIViewController {
 
     private func configureTableView() {
         tableView.register(ConversationCell.self, forCellReuseIdentifier: ConversationCell.reuseIdentifier)
+        tableView.register(InboxLeadingEntryCell.self, forCellReuseIdentifier: InboxLeadingEntryCell.reuseIdentifier)
         // A group invitation (#2214) is a request's row: the same Accept and ✕.
         tableView.register(MessageRequestCell.self, forCellReuseIdentifier: MessageRequestCell.reuseIdentifier)
         // No indicators on the inbox's pages either — the tabs sit above them
@@ -389,16 +413,55 @@ final class ConversationListViewController: UIViewController {
         tableView.reloadRows(at: paths, with: .fade)
     }
 
+    /// Before the table, which covers it: the table is opaque.
+    private func configureLeadingTwin() {
+        leadingTwin.clipsToBounds = true
+        leadingTwin.isCovered = { [weak self] in self?.tableView.isHidden == false }
+        leadingTwin.addAction(UIAction { [weak self] _ in self?.onLeadingEntrySelected?() }, for: .touchUpInside)
+        leadingTwin.constrain(in: view) { parent in
+            leadingTwin.topAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.topAnchor)
+            leadingTwin.leadingAnchor.constraint(equalTo: parent.leadingAnchor)
+            leadingTwin.trailingAnchor.constraint(equalTo: parent.trailingAnchor)
+        }
+    }
+
+    /// Draws the entry in both its places; the list's in place, so a change
+    /// while the list is pulled or scrolled moves nothing.
+    private func showLeadingEntry() {
+        noLeadingTwin.isActive = leadingEntry == nil
+        leadingTwin.isHidden = leadingEntry == nil
+        guard let leadingEntry else {
+            adapter.leadingCellProvider = nil
+            return
+        }
+        leadingTwin.configure(with: leadingEntry)
+        if adapter.leadingCellProvider == nil {
+            adapter.leadingCellProvider = { [weak self] tableView, indexPath in
+                let cell = tableView.dequeueReusableCell(
+                    withIdentifier: InboxLeadingEntryCell.reuseIdentifier, for: indexPath
+                )
+                if let entry = self?.leadingEntry { (cell as? InboxLeadingEntryCell)?.configure(with: entry) }
+                return cell
+            }
+        }
+        for case let cell as InboxLeadingEntryCell in tableView.visibleCells { cell.configure(with: leadingEntry) }
+    }
+
     private func configureStatusViews() {
         skeletonView.isHidden = true
         skeletonView.constrain(in: view) { parent in
-            skeletonView.topAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.topAnchor)
+            skeletonView.topAnchor.constraint(equalTo: leadingTwin.bottomAnchor)
             skeletonView.leadingAnchor.constraint(equalTo: parent.leadingAnchor)
             skeletonView.trailingAnchor.constraint(equalTo: parent.trailingAnchor)
             skeletonView.bottomAnchor.constraint(equalTo: parent.bottomAnchor)
         }
         statusView.isHidden = true
-        statusView.pin(to: view, relativeTo: .safeArea)
+        statusView.constrain(in: view) { parent in
+            statusView.topAnchor.constraint(equalTo: leadingTwin.bottomAnchor)
+            statusView.leadingAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.leadingAnchor)
+            statusView.trailingAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.trailingAnchor)
+            statusView.bottomAnchor.constraint(equalTo: parent.safeAreaLayoutGuide.bottomAnchor)
+        }
     }
 
     private func render(_ phase: ConversationListViewModel.Phase) {
@@ -503,6 +566,7 @@ extension ConversationListViewController: UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        guard !adapter.isLeading(indexPath) else { onLeadingEntrySelected?(); return }
         guard let id = adapter.itemIdentifier(for: indexPath) else { return }
         viewModel.didSelect(id)
     }
@@ -622,6 +686,9 @@ extension ConversationListViewController: InboxSurface {
 extension ConversationListViewController {
     /// The list's table (#2292: one section, no header). Tests.
     var debugTableView: UITableView { tableView }
+
+    /// The leading entry while the list is hidden (#3259). Tests.
+    var debugLeadingTwin: UIControl { leadingTwin }
 
     /// The rows on show, in order. Tests.
     var debugRowIDs: [ConversationID] { adapter.allIdentifiers }

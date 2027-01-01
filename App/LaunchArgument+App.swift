@@ -38,8 +38,6 @@ extension LaunchArgument {
     nonisolated static let mockOpenEdge = LaunchArgument("-mock-open-edge")
     nonisolated static let mockViewHistory = LaunchArgument("-mock-view-history")
     nonisolated static let navStress = LaunchArgument("-nav-stress")
-    nonisolated static let notificationsDragDemo = LaunchArgument("-notifications-drag-demo")
-    nonisolated static let notificationsProgress = LaunchArgument("-notifications-progress")
     nonisolated static let openComments = LaunchArgument("-open-comments")
     nonisolated static let openConversation = LaunchArgument("-open-conversation")
     nonisolated static let openConversationSettled = LaunchArgument("-open-conversation-settled")

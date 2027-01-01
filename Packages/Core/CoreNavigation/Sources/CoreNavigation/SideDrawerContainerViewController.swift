@@ -300,12 +300,7 @@ public final class SideDrawerContainerViewController: UIViewController {
     public override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         // A hero in the air pins the orientation it took off in — see
         // `FlightOrientationLock`.
-        if FlightOrientationLock.isHeld,
-           let current = view.window?.windowScene?.effectiveGeometry.interfaceOrientation,
-           let held = FlightOrientationLock.mask(holding: current) {
-            return held
-        }
-        return mainViewController.supportedInterfaceOrientations
+        FlightOrientationLock.heldOrientations(of: self) ?? mainViewController.supportedInterfaceOrientations
     }
     public override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
         mainViewController.preferredInterfaceOrientationForPresentation

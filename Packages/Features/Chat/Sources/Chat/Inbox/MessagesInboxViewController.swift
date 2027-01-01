@@ -49,7 +49,7 @@ import UIKit
 final class MessagesInboxViewController: UIViewController, MessagesInboxCategorySelecting,
     HeaderAccessoryHosting {
     /// The inbox's surfaces, in paging order.
-    private let surfaces: [any InboxSurface]
+    let surfaces: [any InboxSurface]
     /// The shared glass tab capsule, in the navigation bar right of the bell.
     /// It takes titles and reports an index — the category is this container's
     /// vocabulary, not the bar's, so every call site maps one to the other

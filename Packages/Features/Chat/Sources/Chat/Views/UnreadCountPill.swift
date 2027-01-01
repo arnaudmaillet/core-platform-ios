@@ -15,7 +15,7 @@ import UIKit
 /// that sat on a request's avatar went with that badge.
 final class UnreadCountPill: UIView {
     enum Metrics {
-        /// The pill's height, and the diameter a bare dot draws at.
+        /// The pill's height.
         ///
         /// 20pt against a 48pt disc. It was 14, which is the right size for a
         /// DOT and too small for a number: at 14 the digits had 1.5pt of air
@@ -31,6 +31,9 @@ final class UnreadCountPill: UIView {
         /// one-digit pill at 22 against a 20pt height, which is neither a
         /// circle nor obviously a capsule; 6 lets the floor bind.
         static let labelInset: CGFloat = 6
+        /// A bare dot's diameter (#3259): a mark, not a number, so smaller
+        /// than the smallest count.
+        static let dot: CGFloat = 10
     }
 
     /// The neutral ink's fill (#2292): `systemGray4`, and `systemGray3`
@@ -56,6 +59,7 @@ final class UnreadCountPill: UIView {
 
     private let label = UILabel()
     private var width: NSLayoutConstraint!
+    private var height: NSLayoutConstraint!
     /// The ink on show. Tests.
     private(set) var ink: ConversationDisplayModel.UnreadInk = .primary
 
@@ -77,7 +81,8 @@ final class UnreadCountPill: UIView {
         label.pin(to: self, insets: NSDirectionalEdgeInsets(
             top: 0, leading: Metrics.labelInset, bottom: 0, trailing: Metrics.labelInset
         ))
-        heightAnchor.constraint(equalToConstant: Metrics.height).isActive = true
+        height = heightAnchor.constraint(equalToConstant: Metrics.height)
+        height.isActive = true
         // Held, because a count re-states it: the pill widens for two digits
         // and returns to a circle for one.
         width = widthAnchor.constraint(equalToConstant: Metrics.height)
@@ -106,10 +111,12 @@ final class UnreadCountPill: UIView {
         apply(ink)
         guard let count else {
             label.isHidden = true
-            width.constant = Metrics.height
+            width.constant = Metrics.dot
+            height.constant = Metrics.dot
             isHidden = false
             return
         }
+        height.constant = Metrics.height
         isHidden = count <= 0
         label.isHidden = false
         label.text = Self.text(for: count)

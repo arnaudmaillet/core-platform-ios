@@ -22,14 +22,13 @@ final class HomeTabCoordinator: TabCoordinator {
     let navigationController: UINavigationController = ArbitratedNavigationController()
 
     private let container: AppContainer
-    private let notificationsButtonItem: UIBarButtonItem
     /// The "+" (a member's) or Sign in (a guest's), at the screen's edge
     /// (#2489). Built by the shell, which opens what it offers.
     private let createItem: CreateBarItem
     /// The trailing group, handed to the bar only when its list changes (R3).
     private let trailingItems = BarItemStore()
-    /// The leading group: the bell, then the map's location button while
-    /// location is not allowed (#3162, #3241).
+    /// The leading group: the map's location button, while location is not
+    /// allowed (#3162, #3241).
     private let leadingItems = BarItemStore()
 
     /// The owner's house crossed by a road (#2617, `core.home`), in place of
@@ -72,27 +71,17 @@ final class HomeTabCoordinator: TabCoordinator {
         installBarItems()
     }
 
-    init(container: AppContainer, notificationsButtonItem: UIBarButtonItem, createItem: CreateBarItem) {
+    init(container: AppContainer, createItem: CreateBarItem) {
         self.container = container
-        self.notificationsButtonItem = notificationsButtonItem
         self.createItem = createItem
     }
 
     func start() {
         let mapViewController = container.mapsFeature.makeMapViewController()
         self.mapViewController = mapViewController
-        // The Notifications (bell) entry point lives here — and only here: a
-        // navigationItem belongs to this one view controller, so no other tab
-        // can show it and nothing needs conditional hiding. It is injected by
-        // the shell (it carries unread state) so the Maps package stays
-        // Notifications-agnostic.
-        //
-        // The avatar that used to sit to its right is gone: Profile is a root
-        // tab now, and two entry points to one destination is one too many.
-        // ⚠️ THE BELL MOVED TO THE LEADING EDGE. The balance that stood
-        // inboard of the search went (#2336), and the tab bar's "+" came to
-        // the bar (#2489): the header reads `[bell] … (search) (+)` (#3139), the location
-        // button beside the bell while it has something to ask (#3241).
+        // The header reads `… (search) (+)` (#3139), the location button at
+        // the leading edge while it has something to ask (#3241). No balance
+        // (#2336), no bell: notifications lead Chats (#3259).
         // ⚠️ THE TAB'S NAME IS NOT IN THE BAR: the map writes its place there
         // (#3240). "Maps" (the tab's name then; "Home" now)
         // was written here for a while (the controller is navigation-agnostic,
@@ -119,9 +108,8 @@ final class HomeTabCoordinator: TabCoordinator {
         // Profile tab's badge presents the sheet at launch (#2455).
     }
 
-    /// The header for the viewer now: a member's `[bell] … (search) (+)`,
-    /// a guest's `… (search) (Sign in)` (#1146, the owner 2026-10-14: no bell
-    /// for a guest; #2489: the "+" and Sign in). No balance for either
+    /// The header for the viewer now: a member's `… (search) (+)`,
+    /// a guest's `… (search) (Sign in)` (#2489). No balance for either
     /// (#2336). Run at start and on every sign-up and sign-out, so the items
     /// come and go without a relaunch.
     private func installBarItems() {
@@ -164,14 +152,13 @@ final class HomeTabCoordinator: TabCoordinator {
         tab.accessibilityHint = locates ? "On the map, goes to where you are" : nil
     }
 
-    /// The bell at the edge, a member's alone, then the location button
-    /// (#3162) until location is allowed (#3241), each in its own bubble. "Allow location" takes the arrow's
-    /// place while the map offers it to a guest (#1907): never both.
+    /// The location button (#3162) until location is allowed (#3241). "Allow
+    /// location" takes its place while the map offers it to a guest (#1907):
+    /// never both.
     private func leadingGroup(isMember: Bool, map: UIViewController) -> [UIBarButtonItem] {
-        let bell = isMember ? [notificationsButtonItem] : []
         if !isMember, let offering = map as? any GuestLocationOffering, offering.offersGuestLocation {
             return [leadingItems.item(Self.allowLocationItemID, make: { allowLocationItem(for: offering) })]
         }
-        return bell + [(map as? any MapLocateItemProviding)?.locateBarItem].compactMap(\.self)
+        return [(map as? any MapLocateItemProviding)?.locateBarItem].compactMap(\.self)
     }
 }

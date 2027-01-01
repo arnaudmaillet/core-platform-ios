@@ -190,7 +190,7 @@ extension NotificationsViewController {
     }
 
     #if DEBUG
-    /// Whether the drawer's drag back leaves a drag at `point` (in this
+    /// Whether the screen leaves a drag at `point` (in this
     /// screen's view) to the row's swipe. Tests.
     func debugClaimsDrag(at point: CGPoint) -> Bool { claimsSwipe(.leftward, at: point, in: view) }
     /// The corner's items as the bar holds them now. Tests.
@@ -218,18 +218,16 @@ extension NotificationsViewController {
     #endif
 }
 
-// The row swipe beats the drawer's drag back (#2730): the drawer closes with a
-// horizontal drag anywhere in it, which would take every row's swipe first.
-// A drag that starts on a row offering Clear is the row's — content that
-// owns its drag, for the swipe contract (#2842, design doc 0018); the drawer
-// still closes from the sliver, a tap on it, or a drag on a title or past
-// the rows.
+// A row's swipe from the trailing edge is the row's (#2730): content that owns
+// its drag, for the swipe contract (#2842, design doc 0018). The other way is
+// the stack's back, from anywhere, unless the row stands open: the drag closes
+// it then.
 extension NotificationsViewController: SwipeContentClaiming {
     func claimsSwipe(_ slot: SwipeSlot, at point: CGPoint, in space: UIView) -> Bool {
         guard slot.isHorizontal, offersSelect, !isSelecting, isViewLoaded, view.window != nil else { return false }
         let local = space.convert(point, to: collectionView)
         guard collectionView.bounds.contains(local), let path = collectionView.indexPathForItem(at: local),
               case .row = dataSource.itemIdentifier(for: path) else { return false }
-        return true
+        return slot == .leftward || collectionView.cellForItem(at: path)?.configurationState.isSwiped == true
     }
 }
