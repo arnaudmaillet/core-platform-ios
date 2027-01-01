@@ -91,6 +91,45 @@ final class MapFocusNavigator {
         host.focusChanged()
     }
 
+    /// A look under the finger (#3249, `MapLivePreview`): the post in the
+    /// viewfinder heard once the map is slow, kept a little past the reticle,
+    /// left when the map goes fast — or another takes over, the map slow.
+    func looked(_ speed: MapLivePace.Speed) {
+        guard speed != .fast else { return viewerMoved() }
+        if mode.isFree, speed != .slow { return }
+        var viewfinder = tuning.viewfinder
+        viewfinder.keepMargin = MapFreeNav.liveKeepMargin
+        let current = mode.isFree ? nil : focusID
+        let picked = MapFocusPick.inViewfinder(
+            viewfinder, spot: host.focusSpot, among: host.focusCandidates(), keeping: current
+        )
+        if picked == current, picked != nil { return }
+        // None, or another with the map not slow: this one stays while it is
+        // in reach.
+        guard let picked, speed == .slow else {
+            if !isInReach(current, of: viewfinder) { viewerMoved() }
+            return
+        }
+        mode.heardAgain()
+        #if DEBUG
+        debugObserver?.focusNoted(.heardAgain(focus: picked, why: "in the viewfinder, the map slow under the finger"))
+        #endif
+        focus(picked)
+    }
+
+    /// Where the glide goes is not decided yet (#3249): a post left open stays
+    /// only if the free glide leaves it on the reticle. Another is never heard
+    /// here: the decision may take the map elsewhere.
+    func keepThroughUndecidedLift(glide: CGVector) {
+        guard !mode.isFree, !isInReach(focusID, of: tuning.viewfinder, after: glide) else { return }
+        viewerMoved()
+    }
+
+    private func isInReach(_ id: String?, of viewfinder: MapFocusViewfinder, after glide: CGVector = .zero) -> Bool {
+        let spot = CGPoint(x: host.focusSpot.x - glide.dx, y: host.focusSpot.y - glide.dy)
+        return host.focusCandidates().contains { $0.id == id && viewfinder.reaches($0, from: spot, keeping: true) }
+    }
+
     // MARK: - The map's motion
 
     func mapMoved() {
@@ -132,17 +171,33 @@ final class MapFocusNavigator {
     /// picked, if any.
     func hopBackAtLift(glide: CGVector) -> String? {
         guard mode.isFree else { return nil }
+        return hearWhereItStops(glide: glide, keeping: nil)
+    }
+
+    /// The same with a post still heard at the lift (#3249): it keeps its
+    /// place if the glide leaves it on the reticle, else gives it up.
+    func carryThroughLift(glide: CGVector) -> String? {
+        hearWhereItStops(glide: glide, keeping: mode.isFree ? nil : focusID)
+    }
+
+    private func hearWhereItStops(glide: CGVector, keeping current: String?) -> String? {
         let ahead = host.focusCandidates().map { candidate in
             MapFocusPick.Candidate(
                 id: candidate.id, centre: CGPoint(x: candidate.centre.x + glide.dx, y: candidate.centre.y + glide.dy),
                 outline: candidate.outline
             )
         }
-        let picked = MapFocusPick.inViewfinder(tuning.viewfinder, spot: host.focusSpot, among: ahead)
+        let picked = MapFocusPick.inViewfinder(
+            tuning.viewfinder, spot: host.focusSpot, among: ahead, keeping: current
+        )
         #if DEBUG
         debugObserver?.focusNoted(.heardAgain(focus: picked, why: "in the viewfinder where the glide stops"))
         #endif
-        guard let picked else { return nil }
+        guard let picked else {
+            viewerMoved()
+            return nil
+        }
+        guard picked != current else { return picked }
         mode.heardAgain()
         focus(picked)
         return picked

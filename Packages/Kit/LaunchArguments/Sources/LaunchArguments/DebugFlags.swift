@@ -81,6 +81,10 @@ public enum DebugFlags {
              detail: "The place's name in the map's top bar wears the danmaku's outlined letters over a clear map, "
                 + "instead of UIKit's own title on its soft edge (#3240). Taken at the map's next rest",
              appliesAtLaunch: false),
+        Flag(argument: "-map-live-preview", title: "Map: preview while dragging",
+             detail: "The preview opens as soon as the map slows down, even with the finger still down, and stays on "
+                + "its post till the lift, instead of waiting for it (#3249)",
+             appliesAtLaunch: false),
         Flag(argument: "-media-wall", title: "Map: the wall of media",
              detail: "A small button on the map opens a wall of media: three columns, up and down freely, to the "
                 + "side by one or two columns. The way in from the globe comes later (#3244)",

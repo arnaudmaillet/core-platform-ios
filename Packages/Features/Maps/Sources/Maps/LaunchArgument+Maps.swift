@@ -13,6 +13,12 @@ extension LaunchArgument {
     /// `-map-fling-rehear-speed <pt/s>`: in DEBUG, the glide's speed on the
     /// screen under which a fling's post is heard (#3065, 500 by default).
     static let mapFlingRehearSpeed = LaunchArgument("-map-fling-rehear-speed")
+    /// `-map-live-slow <pt/s>`, `-map-live-close <pt/s>`, `-map-live-margin
+    /// <points>`: in DEBUG, the two speeds of the preview under the finger and
+    /// how far past the reticle its post may stand (#3249, `MapLivePreview`).
+    static let mapLiveSlow = LaunchArgument("-map-live-slow")
+    static let mapLiveClose = LaunchArgument("-map-live-close")
+    static let mapLiveMargin = LaunchArgument("-map-live-margin")
     static let mapIconHud = LaunchArgument("-map-icon-hud")
     static let mapIconHudLog = LaunchArgument("-map-icon-hud-log")
     static let mapIconPolicy = LaunchArgument("-map-icon-policy")

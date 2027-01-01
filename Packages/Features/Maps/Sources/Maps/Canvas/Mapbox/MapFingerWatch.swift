@@ -85,6 +85,7 @@ extension MapboxCanvas {
     /// The last finger lifted (#2939): the three may be picked again, once
     /// the map rests.
     func lastFingerLifted() {
+        livePreviewOver()
         guard movers == 0 else { return }
         freeNavFingerLifted()
         scheduleTopThreePick()

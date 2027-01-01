@@ -420,9 +420,9 @@ extension MapboxCanvas: GestureManagerDelegate {
             countryLayer.onMapGesture?()
             // The viewer moves the map: the faces are laid again (#2863).
             faces.releaseLayout()
-            // A pan, a pinch or a rotation: free, no face heard on the move.
-            freeNavGestureBegan()
-            focusNav.viewerMoved()
+            // A pan, a pinch or a rotation: free, no face heard on the move —
+            // but a pan's own under `-map-live-preview` (#3249).
+            freeNavGestureBegan(gestureType)
             usageCause = .finger
             beginMoving()
             // A pinch or a pan stops the edge zoom's glide (#2668).

@@ -66,6 +66,10 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var movers = 0
     /// The free pan's glide (`MapboxCanvas+FreeNav`).
     var freeNavGlide = MapFreeNavGlide()
+    /// The preview under the finger (#3249, `MapboxCanvas+FreeNav`), and the
+    /// camera's centre at its last change.
+    let livePreview = MapLivePreview()
+    var liveCentre: CLLocationCoordinate2D?
     /// The glide curved onto a post (#3213, `MapboxCanvas+GlideSnap`).
     let glideSteering = MapGlideSteering()
     /// The posts a glide will stop among (`MapboxCanvas+GlideAhead`).

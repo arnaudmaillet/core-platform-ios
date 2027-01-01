@@ -109,6 +109,9 @@ struct PlacementSnapshot: Sendable {
     /// The free map, off the bars, the row and the sheets: where the heard
     /// face grows (`PlacementLens`). Nil: anywhere.
     let freeArea: CGRect?
+    /// The heard face under a finger (#3249): it grows over its neighbours,
+    /// where it was laid, and none of them moves (`PlacementEngine.floating`).
+    var floats = false
 
     init(
         index: PlacementIndex, region: MapRect, projection: PlacementProjection, topIDs: [String] = [],
@@ -126,11 +129,12 @@ struct PlacementSnapshot: Sendable {
         self.freeArea = freeArea
     }
 
-    /// The same pass with another top three and last layout.
-    func with(topIDs: [String], previous: PlacementLayout?) -> PlacementSnapshot {
+    /// The same pass with another top three and last layout; `kept`: a post
+    /// placed before its neighbours, whatever a glide chose.
+    func with(topIDs: [String], previous: PlacementLayout?, kept: String? = nil) -> PlacementSnapshot {
         PlacementSnapshot(
             index: index, region: region, projection: projection, topIDs: topIDs, previous: previous, config: config,
-            rings: rings, freeArea: freeArea, keptID: keptID
+            rings: rings, freeArea: freeArea, keptID: kept ?? keptID
         )
     }
 
@@ -201,10 +205,31 @@ enum PlacementEngine {
         guard !snapshot.topIDs.isEmpty else {
             return PlacementRoomLayouts(shown: resting, resting: resting, laid: resting, pickable: picks ? resting : nil)
         }
+        if snapshot.floats {
+            return PlacementRoomLayouts(
+                shown: floating(over: resting, snapshot), resting: resting, laid: resting, pickable: picks ? resting : nil
+            )
+        }
         let shown = run(snapshot.with(topIDs: snapshot.topIDs, previous: resting))
         return PlacementRoomLayouts(
             shown: shown.shown, resting: resting, laid: shown.laid, pickable: picks ? resting : nil
         )
+    }
+
+    /// The heard face at its full size over `resting`, where it was laid, its
+    /// neighbours where they rest (#3249): under a finger nothing makes room.
+    /// One the resting layout hides — drawn thanks to its size till the finger
+    /// landed — is laid before the others, at its plain size.
+    private static func floating(over resting: PlacementLayout, _ snapshot: PlacementSnapshot) -> PlacementLayout {
+        guard let focus = snapshot.topIDs.first else { return resting }
+        func grown(_ layout: PlacementLayout) -> PlacementLayout? {
+            guard let at = layout.entries.firstIndex(where: { $0.id == focus && $0.tier.isFace }) else { return nil }
+            var entries = layout.entries
+            entries[at] = PlacementEntry(id: focus, tier: .topFirst, offset: entries[at].offset)
+            return layout.drawing(entries)
+        }
+        return grown(resting)
+            ?? grown(run(snapshot.with(topIDs: [], previous: resting, kept: focus)).laid) ?? resting
     }
 
     /// The layout, and the exact circle tests the pass made to reach it: the
