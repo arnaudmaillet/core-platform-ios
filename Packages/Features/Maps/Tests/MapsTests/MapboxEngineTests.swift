@@ -46,12 +46,11 @@ struct MapboxBaseStyleTests {
         #expect(configs["show3dObjects"] == .bool(false))
     }
 
-    /// The diet is lit by the day in dark mode too (#2921): the night
-    /// preset lights the map in blue; dark mode is the palette's.
-    @Test func theDayLightsTheMapInLightAndDarkMode() {
+    /// Mapbox's own colours (#3269): its day in light mode, its night in dark.
+    @Test func theDayLightsTheMapInLightModeAndTheNightInDark() {
         let style = MapboxBaseStyle()
         #expect(style.configuration(dark: false)["lightPreset"] == .string("day"))
-        #expect(style.configuration(dark: true)["lightPreset"] == .string("day"))
+        #expect(style.configuration(dark: true)["lightPreset"] == .string("night"))
     }
 }
 

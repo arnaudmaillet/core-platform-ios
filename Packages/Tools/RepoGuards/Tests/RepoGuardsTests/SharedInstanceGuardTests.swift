@@ -76,6 +76,8 @@ struct SharedInstanceGuardTests {
             "the packed faces' compiled Metal library and pipelines: a GPU compile cache, no viewer state (#2628)",
         "Packages/Features/Maps/Sources/Maps/Debug/Overlay/MapDebugOverlaySwitches.swift":
             "the map's DEBUG overlay's switches and event log, set by the dashboard: a debug log, no viewer state (#2981)",
+        "Packages/Features/Maps/Sources/Maps/Canvas/Mapbox/StylePicker/MapStylePicker.swift":
+            "DEBUG: the base map's look chosen in the dashboard, for every map of the app: no viewer state (#3267)",
         "Packages/Core/DebugTools/Sources/DebugTools/DebugDemo.swift":
             "DEBUG: what plays the demo toasts and notifications, for the button, Local Push and -toast-demo: no viewer state (#3223)",
         "Packages/Core/DebugTools/Sources/DebugTools/DebugTriggerButton.swift":

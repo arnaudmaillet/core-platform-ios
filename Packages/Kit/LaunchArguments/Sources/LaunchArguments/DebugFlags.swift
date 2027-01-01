@@ -69,10 +69,6 @@ public enum DebugFlags {
              detail: "Every profile gets twelve demo tabs (empty pages) beside its real ones, to see the selector "
                 + "with too many tabs to fit: the scroll, the selection brought in (#2694, #2953)",
              appliesAtLaunch: true),
-        Flag(argument: "-map-style-picker", title: "Map: style picker",
-             detail: "A small button on the map switches the base map's look live: Mapbox's styles, Standard's "
-                + "themes and lights, our palette's steps, a Studio URL; a label names the choice (#2932)",
-             appliesAtLaunch: false),
         Flag(argument: "-map-text-hero", title: "Map: text posts through the hero",
              detail: "A text post opened on the map grows out of its marker and goes back into it, as a photo does, "
                 + "instead of the push from the right; the row's text stories too (#3229)",

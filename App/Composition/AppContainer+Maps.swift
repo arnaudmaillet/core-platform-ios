@@ -243,6 +243,14 @@ extension AppContainer {
         MapFaceCornerPanel.entry
     }
 
+    /// The debug dashboard's "Map: style" (#3267).
+    func makeMapStyleDebugEntry() -> DebugDashboard.Entry {
+        MapStylePanel.entry
+    }
+
+    /// The base map's look when it is not the shipped one, for a bug report.
+    var customMapLook: String? { MapStylePanel.customLook }
+
     /// The debug dashboard's "Map: teaching" (#2940): the edge zoom hint's
     /// "shown once" marks, and their reset.
     func makeMapTeachingDebugEntry() -> DebugDashboard.Entry {

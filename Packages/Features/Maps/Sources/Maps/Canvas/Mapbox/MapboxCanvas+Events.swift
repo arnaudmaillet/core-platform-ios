@@ -139,8 +139,8 @@ extension MapboxCanvas {
 
     private func applyBaseStyle() {
         #if DEBUG
-        // The debug style picker's look, key by key (#2932).
-        if let stylePicker, stylePicker.isOn {
+        // The look chosen in the debug dashboard, key by key (#2932).
+        if let stylePicker, stylePicker.isCustom {
             stylePicker.styleDidLoad()
             return
         }
@@ -159,15 +159,14 @@ extension MapboxCanvas {
         guard isStyleLoaded else { return }
         let dark = container.traitCollection.userInterfaceStyle == .dark
         #if DEBUG
-        if let stylePicker, stylePicker.isOn {
-            stylePicker.appearanceDidChange()
-            applyCalmInk(dark: dark)
-            faces.setDark(dark)
-            return
+        if let stylePicker, stylePicker.isCustom {
+            stylePicker.applyConfiguration()
+        } else {
+            applyBaseStyle()
         }
-        #endif
-        // The diet's palette is light's or dark's (#2921).
+        #else
         applyBaseStyle()
+        #endif
         applyCalmInk(dark: dark)
         // The whole base was set again: the 3D objects as they were.
         zoomTilt.styleReloaded()
@@ -177,9 +176,6 @@ extension MapboxCanvas {
 
     private func containerDidLayOut() {
         refreshCalmChrome()
-        #if DEBUG
-        stylePicker?.layOut(in: container.bounds, safe: container.safeAreaInsets)
-        #endif
         guard container.bounds.width > 0, container.bounds.height > 0, let pending = pendingCamera else { return }
         pendingCamera = nil
         pending()

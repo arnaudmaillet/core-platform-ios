@@ -49,6 +49,8 @@ enum DebugDashboardWiring {
         if let usage = container.makeMapUsageDebugEntry() { entries.append(usage) }
         // The map faces' corner by size (#2949), until the owner picks k.
         entries.append(container.makeMapFaceCornerDebugEntry())
+        // The base map's look (#2932, #3267).
+        entries.append(container.makeMapStyleDebugEntry())
         // The map's first-run teaching, to try again (#2940).
         entries.append(container.makeMapTeachingDebugEntry())
         // The map's debug overlay: the heard focus and the faces (#2981).
@@ -127,7 +129,7 @@ enum DebugDashboardWiring {
         }
         let device = UIDevice.current
         let traits = UITraitCollection.current
-        let rows: [DebugRow] = [
+        var rows: [DebugRow] = [
             .info("Version", "\(version) (\(build))"),
             .info("Commit", commit),
             .info("Configuration", "Debug"),
@@ -141,6 +143,8 @@ enum DebugDashboardWiring {
             .info("Appearance", traits.userInterfaceStyle == .dark ? "dark" : "light"),
             .info("Language", Locale.preferredLanguages.first ?? "—"),
         ]
+        // Nothing on the map says that its base is not the shipped one.
+        if let look = container.customMapLook { rows.append(.info("Map style", look)) }
         let summary = text(of: rows)
         return [
             DebugSection(title: nil, footer: "Tap a row to copy it. Tokens are never shown.", rows: rows),

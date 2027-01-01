@@ -3,15 +3,15 @@ import Foundation
 /// What the Mapbox engine's base map looks like (#2612, epic #2607): Mapbox's
 /// Standard style, plainer — a muted base (#2582).
 ///
-/// - **Theme:** `faded`.
+/// - **Theme:** `faded`, in Mapbox's own colours; its night in dark mode
+///   (#3269).
 /// - **Off:** points of interest, transit, and 3D objects (buildings,
 ///   landmarks, trees). The map is about the posts on it. As the zoom tilts
 ///   the map (#2668), the buildings come up while it is tilted
 ///   (`objects(shown:)`), in the theme's own quiet greys, with the
 ///   landmarks' models and the trees (#2747, the owner's pick); no facades.
 /// - **The diet** (#2921, `MapboxCalmBase`): no road or place labels of
-///   Mapbox's, our own by zoom, and a palette clear of the halo's hues, lit
-///   by the day in dark mode too.
+///   Mapbox's, our own by zoom.
 ///
 /// The globe at world zoom is the Standard style's own projection, stated by
 /// the adapter.
@@ -78,12 +78,13 @@ struct MapboxBaseStyle: Equatable, Sendable {
     func configuration(dark: Bool) -> [String: Value] {
         let base: [String: Value] = [
             "theme": .string(theme.rawValue),
+            "lightPreset": .string(Self.lightPreset(dark: dark)),
             "showPointOfInterestLabels": .bool(false),
             "showTransitLabels": .bool(false),
             "show3dObjects": .bool(false),
             // The countries' borders are ours alone (#2772, the owner).
             "showAdminBoundaries": .bool(false),
         ]
-        return base.merging(MapboxCalmBase.configuration(dark: dark)) { _, calm in calm }
+        return base.merging(MapboxCalmBase.configuration) { _, calm in calm }
     }
 }

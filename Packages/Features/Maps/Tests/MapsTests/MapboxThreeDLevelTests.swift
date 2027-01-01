@@ -27,7 +27,7 @@ struct MapboxThreeDLevelTests {
         #expect(keys == ["show3dObjects", "show3dTrees", "show3dLandmarks", "show3dFacades"])
         let configuration = MapboxBaseStyle().configuration(dark: true)
         #expect(configuration["theme"] == .string("faded"))
-        #expect(configuration["lightPreset"] == .string("day"))
+        #expect(configuration["lightPreset"] == .string("night"))
         #expect(configuration["showRoadLabels"] == .bool(false))
     }
 }
