@@ -108,8 +108,8 @@ struct AnimatedIconFitTests {
 
     /// What the bar lays out is the still face's box, whatever leaves it: a
     /// tab never stands elsewhere as its icon moves.
-    @Test(arguments: [(TabGlyph.home, false), (TabGlyph.messages, false), (TabGlyph.messages, true)])
-    func aTabKeepsItsBoxAsItMoves(_ glyph: TabGlyph, _ badged: Bool) throws {
+    @Test(arguments: [(TabGlyph.home, 0), (TabGlyph.messages, 0), (TabGlyph.messages, 150)])
+    func aTabKeepsItsBoxAsItMoves(_ glyph: TabGlyph, _ count: Int) throws {
         let clock = AnimatedIconTests.HandClock()
         let icon = AnimatedIcon(glyph == .home ? .home : .messages, role: .control, clock: clock)
         icon.reducesMotion = { false }
@@ -117,12 +117,20 @@ struct AnimatedIconFitTests {
         let box = try #require(glyph.symbol(selected: true, badged: true).image(TabGlyph.symbolConfiguration))
         tab.tapped()
         clock.step(12)
-        let face = try #require(tab.face(badged: badged, inBox: box, traits: .current))
+        let moving = try #require(tab.face(inBox: box, traits: .current))
+        let face = TabCountBadge.face(moving, count: count, traits: .current)
         let insets = face.alignmentRectInsets
-        #expect(insets.top > 0 && insets.top == insets.bottom && insets.left == insets.right)
+        #expect(insets.top > 0 && insets.bottom > 0 && insets.left > 0 && insets.right >= insets.left)
         #expect(abs(face.size.width - insets.left - insets.right - box.size.width) < 0.01)
         #expect(abs(face.size.height - insets.top - insets.bottom - box.size.height) < 0.01)
         #expect(abs((face.baselineOffsetFromBottom ?? 0) - insets.bottom - (box.baselineOffsetFromBottom ?? 0)) < 0.01)
+        // The bar widens every item to its widest image, room included: a count
+        // wider than its title would stretch the bar for as long as it moves.
+        if count > 0 {
+            let font = UIFont.systemFont(ofSize: 10, weight: .medium)
+            let title = ("Messages" as NSString).size(withAttributes: [.font: font])
+            #expect(face.size.width <= title.width, "\(face.size.width) against \(title.width)")
+        }
     }
 
     /// The greatest change of one device pixel's coverage between the two.

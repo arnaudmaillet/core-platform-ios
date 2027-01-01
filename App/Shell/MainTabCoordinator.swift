@@ -538,9 +538,9 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
     /// Every glyph tab's two faces (#1191, #1197): the OUTLINE as its image,
     /// the FILL as its selected image — the bar's own lens reveals the fill
     /// wherever it passes, as WhatsApp's does, and draws the selection's
-    /// transition itself. Each with its badge variant when the tab has
-    /// something unread (the bar draws no count), and the unread said to
-    /// VoiceOver as the tab's value (#1196). Run on an unread or
+    /// transition itself. Each with the tab's count cut into it when it has
+    /// one (#3258), and the count said to VoiceOver as the tab's value
+    /// (#1196). Run on an unread or
     /// appearance change only, never on a selection: the bar owns that.
     ///
     /// Both faces through `UITab.setFaces`, which a guest's Settings gear
@@ -551,15 +551,16 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
             let tab = glyphTab.tab
             // Baked for the bar's traits (#1501): the app's appearance.
             let traits = barTraits
-            let outline = glyphTab.glyph.image(selected: false, badged: glyphTab.hasUnread, traits: traits)
-            let fill = movingFace(of: glyphTab) ?? glyphTab.glyph.image(selected: true, badged: glyphTab.hasUnread, traits: traits)
+            let outline = glyphTab.glyph.image(selected: false, count: glyphTab.unreadCount, traits: traits)
+            let fill = movingFace(of: glyphTab)
+                ?? glyphTab.glyph.image(selected: true, count: glyphTab.unreadCount, traits: traits)
             // The same faces (a template between the dark bar and the light):
             // nothing to send, and the bar redraws an item it is handed (#2116).
             if tab.image !== outline || tab.selectedFace !== fill {
                 tab.setFaces(outline: outline, fill: fill)
             }
-            // The badge said aloud (#1196): an image tells VoiceOver nothing.
-            tab.accessibilityValue = glyphTab.hasUnread ? glyphTab.glyph.unreadAccessibilityValue : nil
+            // The count said aloud (#1196): an image tells VoiceOver nothing.
+            tab.accessibilityValue = TabCountBadge.accessibilityValue(for: glyphTab.unreadCount)
         }
     }
 

@@ -203,8 +203,6 @@ public final class AnimatedIcon {
     struct Inks {
         var rest: UIColor = .black
         var on: UIColor?
-        /// The Messages tab's dot, when it has one.
-        var badge: UIColor?
     }
 
     /// The image number now, for a test.
@@ -231,7 +229,7 @@ public final class AnimatedIcon {
         format.opaque = false
         format.preferredRange = .standard
         let size = CGSize(width: fit.size.width + 2 * air, height: fit.size.height + 2 * air)
-        let isTemplate = inks.on == nil && inks.badge == nil
+        let isTemplate = inks.on == nil
         // ⚠️ A template is drawn opaque: its host's tint has the ink's alpha
         // already, and twice made the comments' grey paler as it moved.
         let rest = isTemplate ? UIColor.black.cgColor : inks.rest.resolvedColor(with: traits).cgColor
@@ -243,7 +241,6 @@ public final class AnimatedIcon {
                 motion, image: Int(run.playhead.rounded()), rest: rest,
                 on: inks.on?.resolvedColor(with: traits).cgColor ?? rest, in: context
             )
-            if let badge = inks.badge { drawing.drawBadge(badge.resolvedColor(with: traits).cgColor, in: context) }
         }
         let insets = insets ?? fit.insets
         let laid = image.withAlignmentRectInsets(UIEdgeInsets(

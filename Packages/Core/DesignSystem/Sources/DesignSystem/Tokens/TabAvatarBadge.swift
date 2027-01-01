@@ -42,6 +42,15 @@ public enum TabAvatarBadge {
     /// pixels' bounds read back. Nil if the symbol has no badge pixels.
     @MainActor
     public static func measureDot(of glyph: TabGlyph) -> Dot? {
+        guard let bounds = dotBounds(of: glyph),
+              let box = glyph.symbol(selected: false, badged: true).image(TabGlyph.symbolConfiguration)?.size
+        else { return nil }
+        return Dot(diameter: max(bounds.width, bounds.height), centreOffsetY: bounds.midY - box.height / 2)
+    }
+
+    /// Where `glyph`'s dot is in its image, in points.
+    @MainActor
+    static func dotBounds(of glyph: TabGlyph) -> CGRect? {
         let configuration = TabGlyph.symbolConfiguration
             .applying(UIImage.SymbolConfiguration(paletteColors: [.clear, .black]))
         guard let symbol = glyph.symbol(selected: false, badged: true).image(configuration) else { return nil }
@@ -53,9 +62,7 @@ public enum TabAvatarBadge {
             symbol.draw(at: .zero)
         }
         guard let bounds = opaqueBounds(of: rendered) else { return nil }
-        let diameter = max(bounds.width, bounds.height) / scale
-        let centreY = bounds.midY / scale
-        return Dot(diameter: diameter, centreOffsetY: centreY - symbol.size.height / 2)
+        return bounds.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
     }
 
     /// The box both images are drawn in: the avatar centred, with room on

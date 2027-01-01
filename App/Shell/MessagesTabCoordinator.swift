@@ -9,13 +9,13 @@ import UIKit
 @MainActor
 final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
     let glyph = TabGlyph.messages
-    /// Whether a conversation is unread — the glyph's badge, no count (#1191).
-    private(set) var hasUnread = false
+    /// What the inbox's segments count, added together: the glyph's count (#3258).
+    private(set) var unreadCount = 0
     var onUnreadChange: (() -> Void)?
 
-    private func setUnread(_ unread: Bool) {
-        guard unread != hasUnread else { return }
-        hasUnread = unread
+    private func setUnread(_ count: Int) {
+        guard count != unreadCount else { return }
+        unreadCount = count
         onUnreadChange?()
     }
     var childCoordinators: [Coordinator] = []
@@ -32,7 +32,7 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
 
     private(set) lazy var tab = UITab(
         title: "Messages",
-        image: TabGlyph.messages.image(selected: false, badged: false),
+        image: TabGlyph.messages.image(selected: false),
         identifier: AppTab.messages.rawValue
     ) { [navigationController] _ in navigationController }
 
@@ -54,8 +54,7 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
     /// without an account, and nothing is loaded for one).
     func show(member: Bool) {
         guard member else {
-            tab.badgeValue = nil
-            setUnread(false)
+            setUnread(0)
             navigationController.viewControllers = [GuestSignInViewController(
                 symbolName: AppSymbol.message.name(role: .mark),
                 title: "Messages",
@@ -69,8 +68,7 @@ final class MessagesTabCoordinator: TabCoordinator, GlyphTab {
         // `MessagesInboxViewController.onTotalNewCountChange` for why the sum
         // is published from where its parts already are.
         let inbox = container.chatFeature.makeInboxViewController { [weak self] total in
-            // No count on the bar (#1191): the badge variant of the glyph.
-            self?.setUnread(total > 0)
+            self?.setUnread(total)
         }
         navigationController.viewControllers = [inbox]
         // The header reads `[bell][Chats | Requests | Suggestions] …` (the

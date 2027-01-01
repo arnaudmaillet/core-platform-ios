@@ -16,8 +16,6 @@ One JSON per icon:
                     where it starts when that is not its beginning
              zone   [[path, track]…] and `inside`: only what is under the zone, or only what is not
              cuts   lines, as `line`, taken off what it draws
-  badge    the Messages tab's: the `cut` and the `dot`, which never move, and the clearance round the dot as a circle,
-           `clear` [x, y, radius], for where the bubble moves past its own outline
 """
 import json, math, os, sys
 LIB, GRID, OUT = sys.argv[1:4]
@@ -76,14 +74,6 @@ def at(value, t, mix=None):
             u = ease(a, (t-a['t'])/(b['t']-a['t']))
             return (mix or (lambda p, q, u: [x+(y-x)*u for x, y in zip(p, q)]))(first(a), first(b), u)
     return first(keys[-1])
-
-
-def clearance(cut, dot):
-    """The circle the cut follows inside the bubble: round the dot's middle, at the middle distance of the largest cut."""
-    points = [p for piece in dot for p in piece]
-    x, y = ((min(v)+max(v))/2 for v in zip(*points))
-    far = sorted(math.hypot(px-x, py-y) for px, py in max(cut, key=len))
-    return [round(x, 3), round(y, 3), round(far[len(far)//2], 3)]
 
 
 def number(v): return v[0] if isinstance(v, list) else v
@@ -273,9 +263,6 @@ for name, files in ICONES.items():
             (polygons,) = json.load(open(f'{GRID}/{symbol}.json'))['layers']
             rest = [[icon.path(p), icon.track(lambda t: shift(0, 0), n)] for p in polygons]
             motions[m]['layers'].append({'tone': tone, 'from': t, 'until': t+1, 'fill': rest})
-    if name == 'messages':
-        cut, dot = json.load(open(f'{GRID}/core.tab.message.badge.cut.json'))['layers']
-        out['badge'] = {'cut': [icon.path(p) for p in cut], 'dot': [icon.path(p) for p in dot], 'clear': clearance(cut, dot)}
     text = json.dumps(out, separators=(',', ':'), sort_keys=True).replace('.0,', ',').replace('.0]', ']')
     open(f'{OUT}/{name}.json', 'w').write(text); total += len(text)
     print(name, len(text), 'bytes', {m: v['frames'] for m, v in motions.items()}, [v['reach'] for v in motions.values()])

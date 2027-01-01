@@ -322,7 +322,7 @@ package final class ProfileSwitcherCountBadge: UIView {
     /// 99. Pure, for tests.
     package static func text(for count: Int?) -> String? {
         guard let count, count > 0 else { return nil }
-        return count > 99 ? "99+" : String(count)
+        return BadgeCount.text(for: count)
     }
 
     package init(text: String) {

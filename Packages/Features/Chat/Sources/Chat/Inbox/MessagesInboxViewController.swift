@@ -876,8 +876,9 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     /// offers it on its own tab.
     private func apply(_ chrome: InboxSurfaceChrome, from surface: any InboxSurface) {
         guard let index = surfaces.firstIndex(where: { $0.category == surface.category }) else { return }
-        setBadge(chrome.badgeCount, at: index)
-        newCountsByCategory[surface.category] = chrome.badgeCount
+        let count = Self.debugForcedBadge(at: index) ?? chrome.badgeCount
+        setBadge(count, at: index)
+        newCountsByCategory[surface.category] = count
         onTotalNewCountChange?(newCountsByCategory.values.reduce(0, +))
     }
 
@@ -887,13 +888,13 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     /// selector is re-fitted (15pt or 13pt, its ceiling) and the bar told to
     /// lay out again when the stated width moved (`BarSelectorItem`).
     private func setBadge(_ count: Int, at index: Int) {
-        categoryBar.setBadge(Self.debugForcedBadge(at: index) ?? count, at: index)
+        categoryBar.setBadge(count, at: index)
         refitSelector()
     }
 
     /// `-inbox-badges 0,43,150` (DEBUG, #2411): the counts the segments
     /// wear, in order, whatever the pages publish — the width captures (0,
-    /// 43 and "99+" on each phone).
+    /// 43 and "99+" on each phone), and the tab bar's count with them.
     private static func debugForcedBadge(at index: Int) -> Int? {
         #if DEBUG
         let counts = LaunchArgument.inboxBadges.value(in: ProcessInfo.processInfo.arguments)?

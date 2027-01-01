@@ -18,8 +18,6 @@ struct IconMotion: Decodable, Sendable {
     private let series: [[Int]]?
     /// Six numbers per image, or six in all for what never moves.
     private let tracks: [[CGFloat]]
-    /// The Messages tab's dot, and what it takes off the bubble.
-    let badge: Badge?
 
     struct Motion: Decodable, Sendable {
         /// The last image's number.
@@ -28,13 +26,6 @@ struct IconMotion: Decodable, Sendable {
         private let reach: [CGFloat]
         fileprivate let layers: [Layer]
         var box: CGRect { CGRect(x: reach[0], y: reach[1], width: reach[2] - reach[0], height: reach[3] - reach[1]) }
-    }
-
-    struct Badge: Decodable, Sendable {
-        fileprivate let cut: [Int]
-        fileprivate let dot: [Int]
-        /// The clearance round the dot: its middle and its radius.
-        fileprivate let clear: [CGFloat]
     }
 
     fileprivate struct Layer: Decodable, Sendable {
@@ -115,23 +106,6 @@ struct IconMotion: Decodable, Sendable {
             }
             context.restoreGState()
         }
-    }
-
-    /// Takes the dot's clearance off what is drawn, and draws the dot.
-    func drawBadge(_ colour: CGColor, in context: CGContext) {
-        guard let badge else { return }
-        context.saveGState()
-        context.setBlendMode(.destinationOut)
-        context.addPath(outline(badge.cut.map { [$0] }, at: 0))
-        context.fillPath(using: .evenOdd)
-        // The cut stops at the resting bubble's edge: the circle takes the
-        // rest where the moving one leans past it.
-        let (x, y, radius) = (badge.clear[0], badge.clear[1], badge.clear[2])
-        context.fillEllipse(in: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius))
-        context.restoreGState()
-        context.setFillColor(colour)
-        context.addPath(outline(badge.dot.map { [$0] }, at: 0))
-        context.fillPath()
     }
 
     private func paint(_ layer: Layer, at image: Int, _ colour: CGColor, in context: CGContext) {
