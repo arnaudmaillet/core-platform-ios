@@ -336,7 +336,7 @@ struct QuickComposerTakeTests {
         stage.window.layoutIfNeeded()
         let during = stage.standing
         #expect(abs(during.maxY - before.maxY) < 0.5 && abs(during.minX - before.minX) < 0.5 && abs(during.maxX - before.maxX) < 0.5)
-        #expect(abs(during.height - ComposerBlock.toolsHeight) < 0.5 && before.height > during.height + 10, "\(before) then \(during)")
+        #expect(abs(during.height - ComposerBlock.takeHeight) < 0.5 && before.height > during.height + 10, "\(before) then \(during)")
         // A touch on the page, or a swipe down: the take, and the reply, stay.
         stage.composer.debugTouchOutside()
         #expect(!stage.composer.isLeaving && stage.recorder.phase == .holding(revealed: true), "the page took it away")

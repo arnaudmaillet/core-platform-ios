@@ -357,8 +357,8 @@ public final class CommentsInputBar: UIView {
         let grow = (side - Metrics.controlSize) / 2
         rowActionWidth.constant = side
         rowActionHeight.constant = side
-        rowActionTrailing.constant = grow - voiceHoldShift
-        rowActionBottom.constant = grow
+        rowActionTrailing.constant = grow - voiceHoldShift - toolsInset
+        rowActionBottom.constant = grow - toolsInset
     }
 
     /// The bubble's size and place for the hold as it stands, grown about
@@ -423,7 +423,7 @@ public final class CommentsInputBar: UIView {
 
     #if DEBUG
     /// The input row — the leading bubble and the field — shows (#2216).
-    var debugShowsInputRow: Bool { !field.isHidden && !leadingBubble.isHidden }
+    var debugShowsInputRow: Bool { !field.isHidden && (writesInBlock || !leadingBubble.isHidden) }
     var debugRowActionButton: UIButton { rowActionButton }
     var debugHoldGlyph: UIImageView { holdGlyph }
     var debugShowsRowAction: Bool { !rowActionButton.isHidden }
@@ -2253,7 +2253,7 @@ public final class CommentsInputBar: UIView {
         let floor = writesInBlock ? oneLineHeight - ComposerBlock.toolsHeight : Metrics.controlSize
         let text = min(max(ceil(fitting), floor), maxHeight)
         let target = docking.height
-            ?? (writesInBlock ? (foldsForTake ? 0 : text) + ComposerBlock.toolsHeight : text)
+            ?? (foldsForTake ? ComposerBlock.takeHeight : writesInBlock ? text + ComposerBlock.toolsHeight : text)
         block.firstLine?.constant = docking.height.map { $0 / 2 } ?? (insets.top + lineHeight / 2)
         if block.textHeight?.constant != text, docking.height != nil || !animated { block.textHeight?.constant = text }
 

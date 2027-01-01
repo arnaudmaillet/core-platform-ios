@@ -59,8 +59,7 @@ extension CommentsInputBar {
         label.text = resting?.text
         label.font = resting?.font
         label.textColor = resting?.ink
-        let own = Self.placeholderInset(padding: textView.textContainer.lineFragmentPadding)
-        docking.wordsShift = resting.map { $0.leading - own } ?? 0
+        docking.wordsShift = resting.map { $0.leading - placeholderStart } ?? 0
         docking.wordsScale = resting?.scale ?? 1
         guard resting != nil, label.superview == nil else { return }
         label.isAccessibilityElement = false

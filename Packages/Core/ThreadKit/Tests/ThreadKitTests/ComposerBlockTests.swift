@@ -51,10 +51,10 @@ struct ComposerBlockTests {
 
         let tools = [bar.leadingContent, bar.emoteButton, bar.block.end].map { Self.frame($0, in: bar) }
         #expect(tools[0].maxX <= tools[1].minX && tools[1].maxX <= tools[2].minX + 0.5, "\(host): \(tools)")
-        #expect(abs(tools[2].maxX - content.bounds.maxX) < 0.5, "\(host): \(tools)")
+        #expect(abs(content.bounds.maxX - tools[2].midX - 24) < 0.5, "\(host): \(tools)")
         for tool in tools {
-            #expect(abs(tool.height - ComposerBlock.toolsHeight) < 0.5, "\(host): \(tool)")
-            #expect(abs(tool.maxY - content.bounds.maxY) < 0.5, "\(host): \(tool) is off the last line")
+            #expect(abs(tool.height - ComposerPlace.height) < 0.5, "\(host): \(tool)")
+            #expect(abs(content.bounds.maxY - tool.midY - 24) < 0.5, "\(host): \(tool) is off the disc's line")
             #expect(bar.placeholderLabel.frame.maxY <= tool.minY + ComposerBlock.textFoot, "\(host): the words run over the tools")
         }
         // 44 pt under a finger, whatever is drawn: no tool takes another's.
@@ -153,6 +153,44 @@ struct ComposerBlockTests {
         }
     }
 
+    /// One inner margin (#3274): the text and the first control start on the
+    /// same line, whatever the field holds; the send's disc is as far from the
+    /// end as from the bottom.
+    @Test(arguments: [0, 1, 2, 4])
+    func theTextAndTheFirstControlStartOnOneLine(attachments: Int) throws {
+        for host in Host.allCases where host == .conversation || attachments == 0 {
+            let stage = Self.writing(host)
+            defer { stage.tearDown() }
+            let bar = stage.bar, content = bar.field.contentView
+            if host == .conversation, attachments > 0 {
+                bar.configuration = .conversation(voice: .message, attachments: (0..<attachments).map {
+                    ComposerAttachmentSource(id: "test.\($0)", symbol: "photo", title: "Source \($0)") {}
+                })
+                stage.layout()
+            }
+            bar.draftText = "Hello"
+            stage.layout()
+            let caret = bar.textView.caretRect(for: bar.textView.beginningOfDocument)
+            let text = bar.textView.convert(caret, to: content).midX
+            #expect(abs(text - 16) < 0.6, "\(host): the text at \(text)")
+            #expect(abs(bar.placeholderLabel.frame.minX - 16) < 0.5, "\(host): \(bar.placeholderLabel.frame)")
+            let first = try #require(Self.firstDrawing(of: bar))
+            #expect(abs(first.minX - 16) < 0.5, "\(host), \(attachments) attachments: \(first)")
+            let end = Self.frame(bar.block.end, in: bar)
+            let disc = ComposerBlockEnd.discSide / 2
+            #expect(abs(content.bounds.maxX - end.midX - disc - 8) < 0.5, "\(host): \(end)")
+            #expect(abs(content.bounds.maxY - end.midY - disc - 8) < 0.5, "\(host): \(end)")
+        }
+    }
+
+    /// What the first control draws, in the field: the face, or its glyph.
+    private static func firstDrawing(of bar: CommentsInputBar) -> CGRect? {
+        if !bar.avatarView.isHidden { return bar.avatarView.convert(bar.avatarView.bounds, to: bar.field.contentView) }
+        let button = bar.showsAttachmentsApart ? bar.attachFirst.arrangedSubviews.first as? UIButton : bar.attachButton
+        guard let glyph = button?.imageView else { return nil }
+        return glyph.convert(glyph.bounds, to: bar.field.contentView)
+    }
+
     /// The attachments one by one where the row has its "+"; past what the line
     /// holds, "+" stays.
     @Test(arguments: [1, 2, 3, 4])
@@ -191,9 +229,9 @@ struct ComposerBlockTests {
         let open = field()
         bar.showVoiceOverlay(strip)
         stage.layout()
-        #expect(abs(field().height - ComposerBlock.toolsHeight) < 0.5 && abs(field().maxY - open.maxY) < 0.5,
+        #expect(abs(field().height - 48) < 0.5 && abs(field().maxY - open.maxY) < 0.5,
                 "\(host): \(field()) from \(open)")
-        #expect(strip.frame.height == ComposerBlock.toolsHeight && strip.frame.maxX <= Self.frame(bar.block.end, in: bar).minX + 0.5)
+        #expect(strip.frame.height == ComposerPlace.height && strip.frame.maxX <= Self.frame(bar.block.end, in: bar).minX + 0.5)
         #expect(await Self.settle { bar.attachFirst.alpha == 0 && bar.attachRow.alpha == 0 })
 
         bar.showVoiceOverlay(strip) {}
