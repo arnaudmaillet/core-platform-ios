@@ -72,6 +72,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var liveCentre: CLLocationCoordinate2D?
     /// The glide curved onto a post (#3213, `MapboxCanvas+GlideSnap`).
     let glideSteering = MapGlideSteering()
+    /// The way back to north at the last finger's lift (#3275).
+    let northReturn = MapNorthReturn()
     /// The posts a glide will stop among (`MapboxCanvas+GlideAhead`).
     weak var glidePosts: (any MapGlidePosts)?
     var instantRestPending = false
@@ -288,6 +290,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
         )
     }
 
+    /// ⚠️ NORTH UP, whatever `camera` says: one kept from a turned map would
+    /// stay turned, with nothing to bring it back (#3275).
     func setCamera(_ camera: MapCamera, motion: MapCameraMotion) {
         whenSized { [weak self] in
             guard let self else { return }
@@ -296,7 +300,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
                 viewHeight: Double(container.bounds.height)
             )
             move(to: CameraOptions(
-                center: camera.centerCoordinate, zoom: zoom, bearing: camera.heading, pitch: camera.pitch
+                center: camera.centerCoordinate, zoom: zoom, bearing: 0, pitch: camera.pitch
             ), motion: motion)
         }
     }
@@ -330,10 +334,6 @@ final class MapboxCanvas: NSObject, MapCanvas {
     /// at rest, as the latitude moves it.
     var minimumCameraDistance: Double? {
         didSet { applyDepthBound() }
-    }
-
-    var showsCompass: Bool = true {
-        didSet { mapView.ornaments.options.compass.visibility = showsCompass ? .adaptive : .hidden }
     }
 
     func applyDepthBound() {

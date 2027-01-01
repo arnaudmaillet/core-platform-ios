@@ -53,7 +53,6 @@ protocol MapCanvas: AnyObject {
     /// The closest the camera may come, in metres of camera distance; nil
     /// for no bound. Every zoom stops there — pinch, double tap, code.
     var minimumCameraDistance: Double? { get set }
-    var showsCompass: Bool { get set }
 
     // MARK: Markers
 

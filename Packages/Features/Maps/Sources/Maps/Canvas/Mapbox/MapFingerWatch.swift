@@ -86,6 +86,8 @@ extension MapboxCanvas {
     /// the map rests.
     func lastFingerLifted() {
         livePreviewOver()
+        // Before the gesture's own end: the map rests once, after both.
+        northReturn.fingersLifted()
         guard movers == 0 else { return }
         freeNavFingerLifted()
         scheduleTopThreePick()

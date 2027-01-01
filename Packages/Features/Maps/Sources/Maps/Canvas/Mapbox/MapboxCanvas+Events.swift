@@ -48,9 +48,8 @@ extension MapboxCanvas {
         ornaments.logo.margins = CGPoint(x: 12, y: 6)
         ornaments.attributionButton.position = .bottomLeading
         ornaments.attributionButton.margins = CGPoint(x: 8, y: 2)
-        ornaments.compass.position = .topTrailing
-        ornaments.compass.margins = CGPoint(x: 10, y: 40)
-        ornaments.compass.visibility = .adaptive
+        // No compass: the map comes back to north by itself (#3275).
+        ornaments.compass.visibility = .hidden
         mapView.ornaments.options = ornaments
         applyInfoInk(animated: false)
         let touchDown = MapboxTouchDownRecognizer { [weak self] in
@@ -59,6 +58,7 @@ extension MapboxCanvas {
             self?.countryLayer.onTouchDown?()
             // Any touch stops the MVP's automatic move at once (#2923).
             self?.stopCalmMove()
+            self?.northReturn.touched()
             // A touch catching the glide frees the map.
             self?.freeNavTouchedDown()
         }
@@ -72,7 +72,12 @@ extension MapboxCanvas {
         container.onAppearance = { [weak self] in self?.applyLight() }
         container.onWindow = { [weak self] inWindow in
             // Off the window Mapbox ends its inertia; a steered glide too.
-            if inWindow { self?.map.triggerRepaint() } else { self?.glideSteering.stop() }
+            if inWindow {
+                self?.map.triggerRepaint()
+            } else {
+                self?.glideSteering.stop()
+                self?.northReturn.finish()
+            }
         }
     }
 

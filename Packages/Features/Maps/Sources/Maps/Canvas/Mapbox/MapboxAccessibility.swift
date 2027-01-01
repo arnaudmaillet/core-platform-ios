@@ -16,7 +16,7 @@ import UIKit
 ///   so moving through the posts is VoiceOver's own swipe.
 /// - **No empty country is read** (#2729): the map draws nothing for one.
 /// - ⚠️ **A MAP VIEW HANDED ITS OWN `accessibilityElements` HIDES EVERY
-///   SUBVIEW IT DOES NOT LIST**: the Mapbox logo, the (i) and the compass
+///   SUBVIEW IT DOES NOT LIST**: the Mapbox logo and the (i)
 ///   follow the map's elements, so Mapbox's attribution stays reachable.
 @MainActor
 final class MapboxAccessibility {
@@ -102,7 +102,7 @@ final class MapboxAccessibility {
         }
         var elements: [Any] = built.map(\.1)
         if let ornaments = mapView.ornaments {
-            elements += [ornaments.logoView, ornaments.attributionButton, ornaments.compassView]
+            elements += [ornaments.logoView, ornaments.attributionButton]
         }
         mapView.accessibilityElements = elements
         if dumps { dump(mapView) }
@@ -138,7 +138,7 @@ final class MapboxAccessibility {
         let elements = mapView.accessibilityElements ?? []
         let counts = Dictionary(grouping: items, by: { Self.kind(of: $0.target) }).mapValues(\.count)
         print("[a11y] mapbox elements=\(elements.count) markers=\(counts["marker"] ?? 0) "
-            + "dots=\(counts["dots"] ?? 0) ornaments=3")
+            + "dots=\(counts["dots"] ?? 0) ornaments=2")
         for (index, element) in elements.enumerated() {
             guard let object = element as? NSObject else { continue }
             let kind = index < items.count ? Self.kind(of: items[index].target) : "ornament"

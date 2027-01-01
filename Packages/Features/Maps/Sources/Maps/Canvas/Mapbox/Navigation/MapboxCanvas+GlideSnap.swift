@@ -6,7 +6,8 @@ import UIKit
 
 extension MapboxCanvas: MapGlideSteeringHost {
     /// Nil where a glide is never steered: on the globe and while it turns
-    /// into the flat map, with two fingers, with another move under way.
+    /// into the flat map, with two fingers, with another move under way (the
+    /// turn back to north is one).
     func glideScene() -> MapGlideScene? {
         guard fingerWatch.mostAtOnce <= 1, movers == 1, let frame = faces.lastFrame, frame.phase == 0 else {
             return nil

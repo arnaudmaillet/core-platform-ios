@@ -120,6 +120,7 @@ extension MapboxCanvas {
         installDoubleTapZoom()
         mapView.gestures.options.panDecelerationFactor = MapFreeNav.glideDeceleration
         glideSteering.host = self
+        northReturn.host = self
         faces.glideChoice = { [weak self] in self?.glideSteering.chosen }
         livePreview.onLook = { [weak self] speed in self?.focusNav.looked(speed) }
         refreshFreeNavReticle()
@@ -244,9 +245,10 @@ extension MapboxCanvas {
         let point = map.point(for: centre)
         // The heard face drifts toward the free map's centre as it will be.
         faces.freeArea = topThreeViewport.offsetBy(dx: -glide.dx, dy: -glide.dy)
-        // Not decided yet (#3213): nothing heard till it is, as a fling —
-        // never one post, then a glide onto another.
-        guard !MapFreeNavGlide.isFling(velocity), !glideSteering.isUndecided else {
+        // Not decided yet (#3213), or the map still turns back to north
+        // (#3275): nothing heard till it is, as a fling — never one post, then
+        // a glide onto another.
+        guard !MapFreeNavGlide.isFling(velocity), !glideSteering.isUndecided, !northReturn.isRunning else {
             if livePreview.owesRestLook { focusNav.keepThroughUndecidedLift(glide: glide) }
             freeNavGlide.flung(glide: glide, centre: centre, point: point)
             MapFreeNavLog.flung(velocity: velocity, glide: glide)
@@ -322,7 +324,7 @@ extension MapboxCanvas {
         }
         let still = freeNavGlide.looksStill(centre: state.center, moved: moved, at: CACurrentMediaTime())
         if glideSteering.isUndecided { decideLate() }
-        if !glideSteering.isUndecided, freeNavGlide.slowedForHearing() { hearAsTheFlingSlows() }
+        if !glideSteering.isUndecided, !northReturn.isRunning, freeNavGlide.slowedForHearing() { hearAsTheFlingSlows() }
         guard still, !freeNavGlide.stillNoted else { return }
         freeNavGlide.stillNoted = true
         MapFreeNavLog.still(String(format: "under %.0f pt/s", MapFreeNav.stillSpeed))
