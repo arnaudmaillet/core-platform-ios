@@ -148,58 +148,101 @@ enum MapboxCalmBase {
 struct MapCalmChrome: Equatable {
     /// Each control's frame.
     var frames: [CGRect] = []
-    /// The row's top: the Mapbox marks sit just above it. Nil: no row shown.
-    var rowTop: CGFloat?
+    /// Where the place's name starts in the bar: the Mapbox marks stand under it.
+    var nameLeading: CGFloat = 20
 
     /// The room a face keeps from a frame of the chrome.
     static let margin: CGFloat = 8
-    /// The marks' gap above the row, and their inset from the leading edge.
-    static let marksGap: CGFloat = 4
-    static let marksInset: CGFloat = 16
+    /// How far over the bar's foot the logo starts: just under the name
+    /// (#3268, the owner), the two in the height of the bar's buttons.
+    static let marksRise: CGFloat = 28
+    /// Mapbox draws its logo 85 points wide; here it is as wide as on Mapbox's
+    /// own web pages, every proportion kept: only its size may change.
+    static let logoScale: CGFloat = 65.0 / 85
+    /// The (i)'s own size, as tall as the logo.
+    static let infoPointSize: CGFloat = 12
+    /// The (i)'s drawn width, and the gap before it.
+    static let infoSide: CGFloat = 16, infoGap: CGFloat = 3
 
     /// What no face stands on: each frame grown by `margin`.
     var keepOut: [CGRect] { frames.map { $0.insetBy(dx: -Self.margin, dy: -Self.margin) } }
 
     /// The logo's and the (i)'s margins from the map view's safe area's
-    /// bottom-leading corner (Mapbox's `bottomLeading`): the logo's bottom
-    /// `marksGap` above `rowTop`, the (i) — a 44-point button round a small
-    /// glyph — just after the logo, centred on it. Nil: Mapbox's own.
+    /// top-leading corner (Mapbox's `topLeading`), the bar's foot: the logo
+    /// under the name, the (i) — a small glyph at the foot of a 44-point button
+    /// — just after it, centred on it. The logo is laid out at Mapbox's size and
+    /// drawn smaller about its middle.
+    ///
+    /// ⚠️ THE MARKS STAY THE MAP'S OWN VIEWS, seen through the bar: Mapbox lays
+    /// them out again at every change of its options, so they cannot live in the
+    /// bar, and hiding them for a copy needs Mapbox's agreement.
     static func marks(
-        rowTop: CGFloat?, safeBottom: CGFloat, logo: CGSize = CGSize(width: 85, height: 21)
-    ) -> (logo: CGPoint, info: CGPoint)? {
-        guard let rowTop else { return nil }
-        let logoBottom = max(0, safeBottom - rowTop + marksGap)
-        let button: CGFloat = 44
+        nameLeading: CGFloat, logo: CGSize = CGSize(width: 85, height: 21)
+    ) -> (logo: CGPoint, info: CGPoint) {
+        let button: CGFloat = 44, glyphMiddle: CGFloat = 36
+        let drawn = CGSize(width: logo.width * logoScale, height: logo.height * logoScale)
         let info = CGPoint(
-            x: marksInset + logo.width - (button - logo.height) / 2 + 2,
-            y: logoBottom - (button - logo.height) / 2
+            x: nameLeading + drawn.width + infoGap + infoSide / 2 - button / 2,
+            y: -marksRise + drawn.height / 2 - glyphMiddle
         )
-        return (CGPoint(x: marksInset, y: logoBottom), info)
+        let place = CGPoint(
+            x: nameLeading - (logo.width - drawn.width) / 2, y: -marksRise - (logo.height - drawn.height) / 2
+        )
+        return (place, info)
+    }
+
+    /// Stands the marks under `chrome`'s place name, or at the map's own foot.
+    ///
+    /// ⚠️ A MAP WITH NO BAR HAS NO CHROME (the "On the map" sheet's preview,
+    /// #3102): the bar's margins rise over the map's edge, so the marks would
+    /// be cut off there, and Mapbox's terms want them seen.
+    static func placeMarks(under chrome: MapCalmChrome?, in ornaments: inout OrnamentOptions) {
+        let position: OrnamentPosition = chrome == nil ? .bottomLeading : .topLeading
+        let places = chrome.map { marks(nameLeading: $0.nameLeading) }
+            // The logo at Mapbox's size, the (i)'s glyph just after it.
+            ?? (logo: CGPoint(x: 12, y: 6), info: CGPoint(x: 89, y: 5))
+        ornaments.logo.position = position
+        ornaments.logo.margins = places.logo
+        ornaments.attributionButton.position = position
+        ornaments.attributionButton.margins = places.info
     }
 }
 
 extension MapboxCanvas {
     /// The chrome (#2921) read again: the faces keep off it, the Mapbox
-    /// marks sit bottom-left above the row, the (i) in grey.
+    /// marks stand under the place's name, the (i) in grey.
     func refreshCalmChrome() {
         // The reticle follows the chrome (`MapboxCanvas+FreeNav`).
         refreshFreeNavReticle()
         guard let chrome = calmChrome?() else { return }
         faces.keepOut = chrome.keepOut
-        // ⚠️ The container's safe area, not the map view's: that one follows a
-        // layout pass later. The tab bar back after a close, it still read
-        // 34 pt for 83, and the marks stayed 49 pt too high (#3162, traced).
-        let safeBottom = mapView.bounds.height - container.safeAreaInsets.bottom
-        guard let marks = MapCalmChrome.marks(rowTop: chrome.rowTop, safeBottom: safeBottom) else { return }
-        var ornaments = mapView.ornaments.options
-        guard ornaments.logo.position != .bottomLeading || ornaments.logo.margins != marks.logo
-            || ornaments.attributionButton.margins != marks.info else { return }
-        ornaments.logo.position = .bottomLeading
-        ornaments.logo.margins = marks.logo
-        ornaments.attributionButton.position = .bottomLeading
-        ornaments.attributionButton.margins = marks.info
+        let standing = mapView.ornaments.options
+        var ornaments = standing
+        MapCalmChrome.placeMarks(under: chrome, in: &ornaments)
+        guard ornaments != standing else { return }
         mapView.ornaments.options = ornaments
+        sizeMarks()
         applyInfoInk(animated: false)
+    }
+
+    /// What a tap on the (i) opens.
+    func openInfo() {
+        for case let button as UIButton in mapView.ornaments.attributionButton.subviews {
+            button.sendActions(for: .primaryActionTriggered)
+        }
+    }
+
+    /// The marks small enough for the bar (#3268). The (i) keeps its 44-point
+    /// button: only what it draws is smaller.
+    func sizeMarks() {
+        mapView.ornaments.logoView.transform = CGAffineTransform(
+            scaleX: MapCalmChrome.logoScale, y: MapCalmChrome.logoScale
+        )
+        for case let button as UIButton in mapView.ornaments.attributionButton.subviews {
+            button.setPreferredSymbolConfiguration(
+                UIImage.SymbolConfiguration(pointSize: MapCalmChrome.infoPointSize), forImageIn: .normal
+            )
+        }
     }
 
     /// The diet's place labels (#2921), again after a style reload; their

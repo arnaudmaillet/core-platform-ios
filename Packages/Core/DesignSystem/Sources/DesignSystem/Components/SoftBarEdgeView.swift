@@ -12,16 +12,18 @@ public final class SoftBarEdgeView: UIView {
     let edgeScrollView = InertEdgeScrollView()
     private weak var screen: UIViewController?
 
-    /// Lays the edge over `screen`'s content, under `chrome`.
+    /// Lays the edge over `screen`'s content, under `chrome`, in the view that
+    /// holds it.
     @discardableResult
     public static func install(in screen: UIViewController, below chrome: UIView) -> SoftBarEdgeView {
-        let edge = SoftBarEdgeView(frame: screen.view.bounds)
+        let host: UIView = chrome.superview ?? screen.view
+        let edge = SoftBarEdgeView(frame: host.bounds)
         edge.screen = screen
         edge.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         edge.isUserInteractionEnabled = false
         edge.accessibilityElementsHidden = true
         edge.addSubview(edge.edgeScrollView)
-        screen.view.insertSubview(edge, belowSubview: chrome)
+        host.insertSubview(edge, belowSubview: chrome)
         screen.setContentScrollView(edge.edgeScrollView, for: .top)
         return edge
     }

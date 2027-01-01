@@ -26,8 +26,8 @@ extension MapboxCanvas {
     ///   camera (#2612's featured view, gone since #2688); kept, as the spike
     ///   filmed no lag either way and no cost.
     /// - **The logo and (i)** inside the map where the bars leave them
-    ///   readable (Mapbox's terms): bottom-left, just above the row, the (i)
-    ///   in a secondary grey (#2921, `refreshCalmChrome`).
+    ///   readable (Mapbox's terms): at the foot; under the place's name once
+    ///   a screen gives its chrome (#3268, `refreshCalmChrome`).
     func configureMapView() {
         mapView.gestures.options.doubleTapToZoomInEnabled = false
         mapView.gestures.options.quickZoomEnabled = false
@@ -42,12 +42,7 @@ extension MapboxCanvas {
         mapView.presentationTransactionMode = .sync
         var ornaments = mapView.ornaments.options
         ornaments.scaleBar.visibility = .hidden
-        // Bottom-left, above the row, once the screen says where it is
-        // (#2921, `refreshCalmChrome`).
-        ornaments.logo.position = .bottomLeading
-        ornaments.logo.margins = CGPoint(x: 12, y: 6)
-        ornaments.attributionButton.position = .bottomLeading
-        ornaments.attributionButton.margins = CGPoint(x: 8, y: 2)
+        MapCalmChrome.placeMarks(under: nil, in: &ornaments)
         // No compass: the map comes back to north by itself (#3275).
         ornaments.compass.visibility = .hidden
         mapView.ornaments.options = ornaments

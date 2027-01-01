@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+@preconcurrency import MapboxMaps
 import Testing
 @testable import Maps
 
@@ -63,17 +64,66 @@ struct MapCalmBaseTests {
 
     // MARK: The marks
 
-    /// The logo's bottom 4 pt above the row; the (i) after it, centred on it.
-    @Test func theMarksSitBottomLeftJustAboveTheRow() {
-        let marks = MapCalmChrome.marks(rowTop: 700, safeBottom: 790)
-        #expect(marks?.logo == CGPoint(x: 16, y: 94))
-        #expect(marks?.info.y == 94 - 11.5)
-        #expect((marks?.info.x ?? 0) > 16 + 85 - 22)
-        #expect(MapCalmChrome.marks(rowTop: nil, safeBottom: 790) == nil)
+    /// Under the place's name, in the height of the bar's buttons (#3268): the
+    /// logo, drawn smaller about its middle, from the name's own start, the (i)
+    /// after it, its glyph on the logo's middle.
+    @Test func theMarksStandUnderTheName() {
+        let marks = MapCalmChrome.marks(nameLeading: 20)
+        let logo = CGRect(origin: marks.logo, size: CGSize(width: 85, height: 21))
+        let drawn = logo.insetBy(
+            dx: 85 * (1 - MapCalmChrome.logoScale) / 2, dy: 21 * (1 - MapCalmChrome.logoScale) / 2
+        )
+        #expect(abs(drawn.minX - 20) < 0.01 && abs(drawn.width - 65) < 0.01)
+        // The bar's buttons stand from 54 to 10 points over the map's own edge.
+        #expect(drawn.minY > -54 && drawn.maxY < -10)
+        #expect(abs(marks.info.y + 36 - drawn.midY) < 0.01)
+        #expect(marks.info.x + 22 > drawn.maxX)
+        // After a leading button, with the name.
+        #expect(abs(MapCalmChrome.marks(nameLeading: 90).logo.x - marks.logo.x - 70) < 0.01)
+    }
+
+    /// A map with no bar (the "On the map" sheet's preview) keeps both marks
+    /// whole inside its own bounds; the map's screen stands them over its edge.
+    @Test func theMarksStayInsideAMapThatHasNoBar() {
+        let map = CGRect(x: 0, y: 0, width: 343, height: 200)
+        func frame(_ position: OrnamentPosition, _ margins: CGPoint, _ size: CGSize) -> CGRect {
+            let top = position == .topLeading
+            let y: CGFloat = top ? margins.y : map.height - margins.y - size.height
+            return CGRect(origin: CGPoint(x: margins.x, y: y), size: size)
+        }
+        func marks(_ chrome: MapCalmChrome?) -> [CGRect] {
+            var options = OrnamentOptions()
+            MapCalmChrome.placeMarks(under: chrome, in: &options)
+            let logo = options.logo, info = options.attributionButton
+            return [
+                frame(logo.position, logo.margins, CGSize(width: 85, height: 21)),
+                frame(info.position, info.margins, CGSize(width: 44, height: 44)),
+            ]
+        }
+        let bare = marks(nil)
+        #expect(bare.allSatisfy { map.contains($0) })
+        // The (i)'s glyph, 20 points wide at Mapbox's own size and low in its
+        // button, stands after the logo, on its middle.
+        let glyph = CGRect(x: bare[1].midX - 10, y: bare[1].minY + 22.5, width: 20, height: 20)
+        #expect(glyph.minX > bare[0].maxX && abs(glyph.midY - bare[0].midY) < 1)
+        let barred = marks(MapCalmChrome())
+        #expect(barred.allSatisfy { $0.minY < map.minY })
+    }
+
+    /// The bar keeps the touches in its bounds: its second line takes the
+    /// (i)'s, and is as wide as the two marks.
+    @MainActor
+    @Test func theBarsSecondLineTakesTheInfosTap() {
+        var opened = 0
+        let line = MapMarksLine { opened += 1 }
+        line.sendActions(for: .touchUpInside)
+        #expect(opened == 1)
+        let info = MapCalmChrome.marks(nameLeading: 0).info.x + 22
+        #expect(line.intrinsicContentSize.width > info + MapCalmChrome.infoSide / 2)
     }
 
     @Test func theChromeKeepsAFaceEightPointsOff() {
-        let chrome = MapCalmChrome(frames: [CGRect(x: 0, y: 0, width: 400, height: 100)], rowTop: nil)
+        let chrome = MapCalmChrome(frames: [CGRect(x: 0, y: 0, width: 400, height: 100)])
         #expect(chrome.keepOut == [CGRect(x: -8, y: -8, width: 416, height: 116)])
     }
 }

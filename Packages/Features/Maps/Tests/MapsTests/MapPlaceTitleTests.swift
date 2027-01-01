@@ -223,8 +223,8 @@ struct MapPlaceTitleScreenTests {
         let size = { (width: CGFloat) in
             MapsViewController.placeTitleFont("Saint-Germain-des-Prés", width: width).pointSize
         }
-        #expect(size(400) == 24)
-        #expect(size(230) < 24 && size(230) >= 17)
+        #expect(size(400) == 20)
+        #expect(size(200) < 20 && size(200) >= 17)
         #expect(size(60) == 17)
         let cut = { (name: String, width: CGFloat) in
             MapsViewController.placeTitleCut(name, font: .systemFont(ofSize: 17, weight: .bold), width: width)

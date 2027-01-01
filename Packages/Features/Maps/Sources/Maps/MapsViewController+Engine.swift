@@ -50,14 +50,14 @@ extension MapsViewController {
         mapbox.refreshCalmChrome()
     }
 
-    /// The chrome the faces keep clear of and the Mapbox marks sit above
-    /// (#2921), in the map's view: the top bar with the status bar over it,
+    /// The chrome the faces keep clear of (#2921), in the map's view: the top bar with the status bar over it,
     /// the "See posts around you" card, and the row with the tab bar under
     /// it — the row's
     /// band runs to the screen's bottom. Hidden bars take no room.
     var calmChrome: MapCalmChrome {
         let bounds = mapView.bounds
-        var chrome = MapCalmChrome()
+        var chrome = MapCalmChrome(nameLeading: placeTitleLeading)
+        var hasRow = false
         let barBottom = view.safeAreaInsets.top
         chrome.frames.append(CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: barBottom))
         if barsStack.window != nil, barsStack.alpha > 0.01 {
@@ -65,14 +65,13 @@ extension MapsViewController {
             if !filterBar.isHidden, filterBar.bounds.height > 0 {
                 let top = filterBar.convert(filterBar.bounds, to: mapView).minY
                 chrome.frames.append(CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top))
-                chrome.rowTop = top
+                hasRow = true
             }
         }
-        if chrome.rowTop == nil {
-            // No row: the tab bar's band, the marks above it.
+        if !hasRow {
+            // No row: the tab bar's band.
             let top = bounds.maxY - view.safeAreaInsets.bottom
             chrome.frames.append(CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top))
-            chrome.rowTop = top
         }
         return chrome
     }
