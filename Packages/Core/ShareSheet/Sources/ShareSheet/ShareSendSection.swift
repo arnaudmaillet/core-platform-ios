@@ -35,9 +35,10 @@ final class ShareSendSection: UIView, UITextViewDelegate {
     private var count = 1
     private var fieldHeight: NSLayoutConstraint?
     private static let maxLines = 3
-    /// The message field's ground: a field, not a card (`Surface.dressCard`).
-    private static let fieldCornerRadius: CGFloat = 20
-    private static let fieldInsets = UIEdgeInsets(top: 11, left: 12, bottom: 11, right: 12)
+    private static let sideInset: CGFloat = 12
+    private let well = UIView()
+    private var sendSide: [NSLayoutConstraint] = []
+    private var placeholderTop: NSLayoutConstraint?
 
     /// Fades with its showing and hiding, clipped only while it does: in the
     /// column's animated resize, a section only hidden draws its field and
@@ -65,7 +66,6 @@ final class ShareSendSection: UIView, UITextViewDelegate {
         field.adjustsFontForContentSizeCategory = true
         field.textColor = .label
         field.backgroundColor = .clear
-        field.textContainerInset = Self.fieldInsets
         field.textContainer.lineFragmentPadding = 0
         field.isScrollEnabled = false
         field.delegate = self
@@ -79,9 +79,9 @@ final class ShareSendSection: UIView, UITextViewDelegate {
 
         // Opaque, as the row's Search bubble: semantic colours resolve
         // translucent inside an iOS 26 sheet.
-        let well = UIView()
         well.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(1)
-        well.layer.cornerRadius = Self.fieldCornerRadius
+        // A field, not a card (`Surface.dressCard`).
+        well.layer.cornerRadius = WriteFieldSize.height / 2
         well.layer.cornerCurve = .continuous
         field.pin(to: well)
         well.addSubview(placeholder)
@@ -98,16 +98,22 @@ final class ShareSendSection: UIView, UITextViewDelegate {
             stack.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: margin)
             stack.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -margin)
         }
-        let height = field.heightAnchor.constraint(equalToConstant: lineHeight(lines: 1))
-        fieldHeight = height
+        let height = field.heightAnchor.constraint(equalToConstant: WriteFieldSize.height)
+        let top = placeholder.topAnchor.constraint(equalTo: well.topAnchor)
+        (fieldHeight, placeholderTop) = (height, top)
         NSLayoutConstraint.activate([
             height,
-            placeholder.leadingAnchor.constraint(equalTo: well.leadingAnchor, constant: Self.fieldInsets.left),
+            top,
+            placeholder.leadingAnchor.constraint(equalTo: well.leadingAnchor, constant: Self.sideInset),
             placeholder.trailingAnchor.constraint(
-                lessThanOrEqualTo: well.trailingAnchor, constant: -Self.fieldInsets.right
-            ),
-            placeholder.topAnchor.constraint(equalTo: well.topAnchor, constant: Self.fieldInsets.top)
+                lessThanOrEqualTo: well.trailingAnchor, constant: -Self.sideInset
+            )
         ])
+        fitLine()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (section: Self, _) in
+            section.fitLine()
+            section.fitField()
+        }
     }
 
     @available(*, unavailable)
@@ -120,7 +126,7 @@ final class ShareSendSection: UIView, UITextViewDelegate {
     }
 
     /// As tall as the field's one line, so it sits on the note's bottom line
-    /// however far the note grows; round with the arrow alone.
+    /// however far the note grows; a short capsule with the arrow alone.
     private func configureSend() {
         sendButton.accessibilityLabel = "Send"
         sendButton.addAction(UIAction { [weak self] _ in self?.send() }, for: .primaryActionTriggered)
@@ -131,11 +137,11 @@ final class ShareSendSection: UIView, UITextViewDelegate {
         sendHold.cancelsTouchesInView = false
         sendHold.delaysTouchesEnded = false
         sendButton.addGestureRecognizer(sendHold)
-        let side = lineHeight(lines: 1)
-        NSLayoutConstraint.activate([
-            sendButton.heightAnchor.constraint(equalToConstant: side),
-            sendButton.widthAnchor.constraint(greaterThanOrEqualToConstant: side)
-        ])
+        sendSide = [
+            sendButton.heightAnchor.constraint(equalToConstant: WriteFieldSize.height),
+            sendButton.widthAnchor.constraint(greaterThanOrEqualToConstant: WriteFieldSize.height)
+        ]
+        NSLayoutConstraint.activate(sendSide)
     }
 
     /// The number of people once there are several, then the bare arrow
@@ -180,9 +186,41 @@ final class ShareSendSection: UIView, UITextViewDelegate {
 
     /// The field's height at `lines` lines of its font.
     private func lineHeight(lines: Int) -> CGFloat {
-        let font = field.font ?? .appFont(forTextStyle: .body)
-        return ceil(font.lineHeight * CGFloat(lines)) + Self.fieldInsets.top + Self.fieldInsets.bottom
+        let insets = field.textContainerInset
+        return ceil(font.lineHeight * CGFloat(lines)) + insets.top + insets.bottom
     }
+
+    /// From the section's own traits: left alone, the field's font follows a
+    /// change of text size after the section has measured it.
+    private var font: UIFont { .appFont(forTextStyle: .body, compatibleWith: traitCollection) }
+
+    /// One line at the write bar's height (#3185, `WriteFieldSize`), Send
+    /// beside it as tall; a larger text grows both.
+    private func fitLine() {
+        field.font = font
+        let inset = WriteFieldSize.verticalInset(for: font)
+        field.textContainerInset = UIEdgeInsets(top: inset, left: Self.sideInset, bottom: inset, right: Self.sideInset)
+        placeholderTop?.constant = inset
+        let line = lineHeight(lines: 1)
+        sendSide.forEach { $0.constant = line }
+        if field.text.isEmpty { fieldHeight?.constant = line }
+    }
+
+    // MARK: - Touches
+
+    /// 40 pt is under a finger's 44: a touch just over or under the row is
+    /// taken as one at its edge.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: 0, dy: -Self.reach).contains(point)
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard self.point(inside: point, with: event) else { return nil }
+        let inRow = CGPoint(x: point.x, y: min(max(point.y, bounds.minY), bounds.maxY - 1))
+        return super.hitTest(inRow, with: event)
+    }
+
+    private static let reach = (WriteFieldSize.touchSide - WriteFieldSize.height) / 2
 
     /// One line to three, then it scrolls.
     private func fitField() {
@@ -212,6 +250,11 @@ final class ShareSendSection: UIView, UITextViewDelegate {
         if focusing { field.becomeFirstResponder() }
         field.text = text
         textViewDidChange(field)
+    }
+
+    /// The note's ground and Send, in the section. Tests.
+    var debugRow: (note: CGRect, send: CGRect) {
+        (well.convert(well.bounds, to: self), sendButton.convert(sendButton.bounds, to: self))
     }
 
     var debugSendTitle: String? { ShareSendWording.sendTitle(count: count) }

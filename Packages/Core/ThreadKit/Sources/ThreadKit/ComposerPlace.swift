@@ -14,7 +14,7 @@ import UIKit
 public enum ComposerPlace {
     /// The field's least height, and its bubbles' side. A larger text or a
     /// second line grows the field alone.
-    public static let height: CGFloat = 40
+    public static let height = WriteFieldSize.height
     /// From the screen's (a sheet's) bottom and sides, at rest.
     public static let restingMargin: CGFloat = 28
 
@@ -25,7 +25,7 @@ public enum ComposerPlace {
     /// The avatar in its bubble, a ring of glass round it.
     static let faceDiameter: CGFloat = 32
     /// What a finger may touch round a control drawn smaller.
-    static let touchSide: CGFloat = 44
+    static let touchSide = WriteFieldSize.touchSide
 
     /// Where a finger still means the control drawn in `frame`.
     static func reach(of frame: CGRect) -> CGRect {
