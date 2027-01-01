@@ -5,21 +5,12 @@ import PostGrid
 import UIKit
 
 /// How a post notification opens its post (#1577, the owner 2026-10-22): the
-/// ONE post screen, the vertical full-screen feed, ABOVE the drawer.
-///
-/// ⚠️ **OVER THE DRAWER, NOT IN IT, NOT BEHIND IT.** The drawer's stack is
-/// drawer-wide (`SideDrawerContainerViewController`), and the router closes
-/// the drawer before it pushes onto a tab — two screens moving at once, and a
-/// close that lands on the tab instead of the list. So a clear, full-screen
-/// stack is presented over the whole container without animation
-/// (`OverSheetFeedHost`, the wallet's stakes' way), the feed is pushed onto
-/// IT, and every dismissal — the chevron, the grab, the edge swipe — pops
-/// back to the clear host, which takes itself away: the open list is what is
-/// left.
+/// ONE post screen, the vertical full-screen feed, pushed over the list
+/// (#3259) — every dismissal pops back onto it.
 ///
 /// The feed grows out of the row's still when it shows one (the app's zoom
-/// flight, measured through the clear host), and slides in otherwise (a text
-/// post, or a post the cache cannot describe).
+/// flight), and slides in otherwise (a text post, or a post the cache cannot
+/// describe).
 @MainActor
 enum NotificationPostFeed {
     /// One opening at a time: a second tap while the first looks its post up.
@@ -43,20 +34,16 @@ enum NotificationPostFeed {
         case .fly:
             guard let post, let thumbnail = opening.thumbnail else { return }
             let origin = heroOrigin(for: post, thumbnail: thumbnail, list: presenter)
-            OverSheetFeedHost.present(over: presenter) { host in
-                feed.presentSnapFeedHero(postIDs: [id], from: host, origin: origin)
-            }
+            feed.presentSnapFeedHero(postIDs: [id], from: presenter, origin: origin)
         case .slide:
             // A row with no still is a text post (`NotificationPostOpening`),
             // and so is a held text post: the floor it slides in on (#2723).
             let page: SnapFeedOpeningPage = opening.thumbnail == nil || post?.kind == .text ? .text : .media
-            OverSheetFeedHost.present(over: presenter) { host in
-                // A followed post's row lands on its first unseen comment (#2715).
-                feed.pushSnapFeed(
-                    postIDs: [id], from: host, sourceIsComplete: false, beneath: nil, opening: page,
-                    newCommenters: opening.newCommenters
-                )
-            }
+            // A followed post's row lands on its first unseen comment (#2715).
+            feed.pushSnapFeed(
+                postIDs: [id], from: presenter, sourceIsComplete: false, beneath: nil, opening: page,
+                newCommenters: opening.newCommenters
+            )
         }
     }
 

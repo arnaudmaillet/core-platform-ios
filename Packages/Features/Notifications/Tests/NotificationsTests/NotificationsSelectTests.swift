@@ -434,15 +434,15 @@ struct NotificationsSelectModeTests {
         }
     }
 
-    /// Inside the drawer, a drag that starts on a row is the row's swipe,
-    /// not the drawer's drag back; not on a title, and not in the select
-    /// mode, where no row swipes.
-    @Test func aRowClaimsItsSwipeFromTheDrawer() async throws {
+    /// A drag to the left that starts on a row is the row's swipe; one to the
+    /// right is the stack's back (#3259). Neither on a title, nor in the
+    /// select mode, where no row swipes.
+    @Test func aRowClaimsItsSwipeAndLeavesTheWayBack() async throws {
         try await hosting(threeRows) { controller, _, list in
             let cell = try #require(controller.cell(forRow: "n1"))
             let onRow = cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: controller.view)
             #expect(controller.debugClaimsDrag(at: onRow))
-            #expect(controller.claimsSwipe(.rightward, at: onRow, in: controller.view))
+            #expect(!controller.claimsSwipe(.rightward, at: onRow, in: controller.view))
             #expect(!controller.claimsSwipe(.downward, at: onRow, in: controller.view),
                     "a vertical drag is the list's scroll, never claimed (#2842)")
             let header = try #require(list.supplementaryView(

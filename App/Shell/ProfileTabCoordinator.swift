@@ -40,9 +40,6 @@ final class ProfileTabCoordinator: TabCoordinator {
     }()
 
     private let container: AppContainer
-    /// The shell's bell, minted into this header's leading edge — the ROOT's
-    /// only: a pushed profile leads with its back button.
-    private let notificationsBell: NotificationsBell
     private let onLogout: () -> Void
     private let onSignIn: () -> Void
 
@@ -89,12 +86,10 @@ final class ProfileTabCoordinator: TabCoordinator {
 
     init(
         container: AppContainer,
-        notificationsBell: NotificationsBell,
         onLogout: @escaping () -> Void,
         onSignIn: @escaping () -> Void
     ) {
         self.container = container
-        self.notificationsBell = notificationsBell
         self.onLogout = onLogout
         self.onSignIn = onSignIn
     }
@@ -146,11 +141,9 @@ final class ProfileTabCoordinator: TabCoordinator {
             trayPlacement: .aboveBottomSafeArea
         )
         navigationController.viewControllers = [profile]
-        // The bar reads `[🔔] … [⋯ ⚙]` (#2475, #2914): the bell leads, the screen
-        // composes the rest. No balance on a profile (#2475, revising #2336):
-        // the wallet is Settings' (Wallet and Purchases).
-        (profile as? any HeaderAccessoryHosting)?
-            .setLeadingAccessoryItem(notificationsBell.makeItem())
+        // The bar reads `… [⋯ ⚙]` (#2475, #2914), which the screen composes. No
+        // balance on a profile (#2475, revising #2336): the wallet is
+        // Settings' (Wallet and Purchases).
         #if DEBUG
         // `-open-wallet` (QA, `WalletSheetUITests`): no root wears a badge any
         // more, so a badge nobody shows answers the hook from this tab.
@@ -175,8 +168,8 @@ final class ProfileTabCoordinator: TabCoordinator {
         applyAvatar()
     }
 
-    /// Whether a profile of the account has an unread notification (#2034):
-    /// the bar's dot, cut into the avatar as the glyph tabs wear theirs.
+    /// Whether another profile of the account has an unread notification (#2034,
+    /// #3259): the bar's dot, cut into the avatar as the glyph tabs wear theirs.
     func setUnread(_ unread: Bool) {
         guard unread != hasUnread else { return }
         hasUnread = unread

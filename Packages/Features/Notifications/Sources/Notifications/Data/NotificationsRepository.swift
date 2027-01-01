@@ -284,13 +284,13 @@ public actor NotificationsRepository: NotificationsProviding, ViewerScoped {
     /// viewer and lands after the change is not kept for the new one.
     private var viewerGeneration = 0
 
-    /// The people and posts kept between loads: a drawer's worth many times
+    /// The people and posts kept between loads: a list's worth many times
     /// over (100 stored rows, two faces and one post each).
     public static let lookupCapacity = 500
     /// How long a failed lookup is believed.
     static let failedLookupLifetime: TimeInterval = 5 * 60
 
-    /// The longest excerpt a text post contributes — two lines of a drawer
+    /// The longest excerpt a text post contributes — two lines of a list
     /// row, with room for the ellipsis the label adds.
     static let excerptLimit = 140
 

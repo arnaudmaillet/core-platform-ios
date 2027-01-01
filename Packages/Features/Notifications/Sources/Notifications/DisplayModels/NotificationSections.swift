@@ -48,6 +48,8 @@ public struct NotificationSection: Equatable, Sendable {
     public let rows: [NotificationDisplayModel]
     /// Rows held back behind "Show more".
     public let hiddenCount: Int
+    /// One of them is not read yet: "Show more" wears the rows' dot (#3259).
+    public let hidesUnread: Bool
 
     public var title: String {
         switch kind {
@@ -94,7 +96,10 @@ enum NotificationSectionBuilder {
             let cap = index == kinds.count - 1 ? lastLimit : limit
             let collapses = !expanded.contains(kind) && rows.count > cap + 1
             let shown = collapses ? Array(rows.prefix(cap)) : rows
-            return NotificationSection(kind: kind, rows: shown, hiddenCount: rows.count - shown.count)
+            let hidden = rows.dropFirst(shown.count)
+            return NotificationSection(
+                kind: kind, rows: shown, hiddenCount: hidden.count, hidesUnread: hidden.contains { !$0.isRead }
+            )
         }
     }
 }

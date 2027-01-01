@@ -58,6 +58,10 @@ final class PushNotifications: NSObject {
         self.postOfComment = postOfComment
     }
 
+    /// One arrived with the app in front: what the app says of its
+    /// notifications is out of date.
+    var onArrival: (() -> Void)?
+
     /// Takes the notification center's delegate. At launch, before
     /// `didFinishLaunching` returns, so a tap that launched the app is heard.
     func start() {
@@ -175,7 +179,8 @@ extension PushNotifications: @preconcurrency UNUserNotificationCenterDelegate {
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        onArrival?()
+        return [.banner, .list, .sound]
     }
 
     /// A tap: opens what the push names.

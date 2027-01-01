@@ -12,9 +12,9 @@ import UIKit
 ///
 /// Leases, not a flag: a dismissal's landing hold can overlap the next flight's
 /// staging, and either ending must not release the other's hold.
-/// `SideDrawerContainerViewController` (the app's root) answers the current
-/// orientation alone while any lease is live, and is asked again when the last
-/// one ends, so a rotation the device made meanwhile is applied then.
+/// The app's root answers the current orientation alone (`heldOrientations`)
+/// while any lease is live, and is asked again when the last one ends, so a
+/// rotation the device made meanwhile is applied then.
 @MainActor
 public enum FlightOrientationLock {
     @MainActor
@@ -72,6 +72,13 @@ public enum FlightOrientationLock {
                 window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
             }
         }
+    }
+
+    /// What `root` supports while a lease is live: the orientation it has. Nil
+    /// with none, and the root answers as usual.
+    public static func heldOrientations(of root: UIViewController) -> UIInterfaceOrientationMask? {
+        guard isHeld, let scene = root.viewIfLoaded?.window?.windowScene else { return nil }
+        return mask(holding: scene.effectiveGeometry.interfaceOrientation)
     }
 
     /// The mask holding `orientation` alone.

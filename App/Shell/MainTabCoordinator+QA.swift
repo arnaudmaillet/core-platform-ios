@@ -204,16 +204,17 @@ extension MainTabCoordinator {
                 if finding.isClean { print("[header-audit] on-screen: clean") }
             }
         }
-        // `-open-notifications` opens the notifications drawer on launch — the
-        // bells' exact code path — once the shell is in a window at rest on a
-        // root (pair with `-select-tab N` for the main screen behind it).
-        // `-notifications-progress <0…1.1>` instead HOLDS the drawer part-way,
-        // as a finger would, for a still of a half-open state; above 1 shows
-        // the rubber band. `-notifications-drag-demo` drives the tracking path
-        // the edge swipe takes (minus the recogniser): a drag that falls back,
-        // one that opens, then a drag back that closes. See
-        // `debugNotificationsDrawerHooks`.
-        debugNotificationsDrawerHooks(arguments)
+        // `-open-notifications` goes to Messages and opens the notifications,
+        // as a tap on Chats' first row does.
+        if LaunchArgument.openNotifications.isPassed(in: arguments) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.selectTab(.messages)
+                QAWait.until("-open-notifications: the inbox at rest", { [weak self] in
+                    guard let self else { return true }
+                    return debugRestingStack != nil
+                }) { [weak self] in self?.messagesTab?.openNotifications() }
+            }
+        }
         // `-feed-repush-demo` pushes the feed twice (combine with
         // `-snap-auto-dismiss`, which pops it ~2.5s after each landing): the
         // second push must resume where the first left off — the retained-
@@ -282,61 +283,6 @@ extension MainTabCoordinator {
               let stack = tabBarController.selectedViewController as? UINavigationController,
               stack.transitionCoordinator == nil else { return nil }
         return stack
-    }
-
-    /// The notifications drawer's launch hooks: see the note in `installQAHooks()`.
-    fileprivate func debugNotificationsDrawerHooks(_ arguments: [String]) {
-        let wantsOpen = LaunchArgument.openNotifications.isPassed(in: arguments)
-        let heldProgress = LaunchArgument.notificationsProgress.doubleValue(in: arguments)
-        let wantsDragDemo = LaunchArgument.notificationsDragDemo.isPassed(in: arguments)
-        guard wantsOpen || heldProgress != nil || wantsDragDemo else { return }
-        let drawer = notificationsDrawer
-        // Deferred past launch, then gated: the drawer only opens from a root
-        // at rest in a window, and `-select-tab` lands after `start()`.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            QAWait.until("notifications drawer: a resting root in a window", { [weak self] in
-                guard let self else { return true }
-                return tabBarController.viewIfLoaded?.window != nil && drawer.edgeBelongsToDrawer
-            }) {
-                if let heldProgress {
-                    drawer.container.debugHold(progress: CGFloat(heldProgress))
-                } else if wantsDragDemo {
-                    Self.debugRunDrawerDragDemo(drawer.container)
-                } else {
-                    drawer.open()
-                    // The drawer's stack carries one foot blur (#1576).
-                    print("[drawer] bottom blur count=\(drawer.debugBottomBlurCount)")
-                }
-            }
-        }
-    }
-
-    /// Three drags through the gesture's own tracking path, each once the last
-    /// has settled: to 30% released slowly (falls back shut), to 45% released
-    /// with a rightward flick (opens), then back 60% with a leftward flick
-    /// (closes). `[drawer-demo]` lines mark each step.
-    private static func debugRunDrawerDragDemo(_ container: SideDrawerContainerViewController) {
-        let log = { (line: String) in print("[drawer-demo] \(line)") }
-        log("drag to 0.30, slow release")
-        container.debugScriptedDrag(to: 0.30, duration: 0.8, releaseVelocity: 40) {
-            QAWait.until("-notifications-drag-demo: closed after the short drag", { container.phase == .closed }) {
-                log("closed; drag to 0.45, flick right")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    container.debugScriptedDrag(to: 0.45, duration: 0.5, releaseVelocity: 900) {
-                        QAWait.until("-notifications-drag-demo: open after the flick", { container.phase == .open }) {
-                            log("open; drag back to 0.40, flick left")
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                                container.debugScriptedDrag(to: 0.40, duration: 0.5, releaseVelocity: -900) {
-                                    QAWait.until("-notifications-drag-demo: closed", { container.phase == .closed }) {
-                                        log("closed; done")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     /// Pushes the timeline (`openFeed`, the bar's own path) once the selected

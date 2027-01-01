@@ -62,36 +62,10 @@ final class MainTabCoordinator: NSObject, Coordinator {
     /// Whether the viewer has an account. Guests browse; the Profile and
     /// Messages tabs invite them to sign in instead.
     private(set) var isMember: Bool
-    private var messagesTab: MessagesTabCoordinator?
-    /// The Notifications entry point, as every root header wears it: the unread
-    /// state and the tap live here once, and each header is handed a FRESH item
-    /// bound to them (`NotificationsBell`) — a bar item lives in one bar, so the
-    /// single item this used to be could only ever lead the map's.
-    private lazy var notificationsBell: NotificationsBell = {
-        let bell = NotificationsBell { [weak self] in
-            // A member's only: a guest has no bell (#1146), and the drawer's
-            // edge swipe is gated on its own (`NotificationsDrawer`).
-            self?.notificationsDrawer.open()
-        }
-        // Baked for the WINDOW's traits — the app's appearance, not iOS's
-        // (#1501).
-        bell.traits = { [weak self] in self?.barTraits ?? .current }
-        return bell
-    }()
-    /// Notifications, as a drawer BEHIND the shell: the whole tab bar
-    /// controller slides right to reveal it. See `NotificationsDrawer`.
-    ///
     /// Internal (not private) only for the +QA hooks.
-    private(set) lazy var notificationsDrawer: NotificationsDrawer = {
-        let drawer = NotificationsDrawer(
-            tabBarController: tabBarController,
-            list: container.notificationsFeature.makeNotificationsViewController()
-        )
-        return drawer
-    }()
-    /// What the window shows: the drawer container, holding the tab bar
-    /// controller as its main screen.
-    var rootViewController: UIViewController { notificationsDrawer.container }
+    private(set) var messagesTab: MessagesTabCoordinator?
+    /// What the window shows.
+    var rootViewController: UIViewController { tabBarController }
     /// Internal (not private) only for the +QA hooks.
     private(set) var feedFlow: FeedFlowCoordinator?
     /// The Profile root. Held so the viewer's avatar can be pushed onto its tab
@@ -251,14 +225,25 @@ final class MainTabCoordinator: NSObject, Coordinator {
         }
         followUnfinishedPost()
         followOutgoingPosts()
+        // What Chats' first row and the Messages tab say of the notifications
+        // (#3259). The app icon's badge with each answer: a push sets it, but
+        // a read sends no push (#651).
+        container.notificationsFeature.digester.onUpdate = { [weak self] digest in
+            guard let self, isMember else { return }
+            self.messagesTab?.show(digest)
+            container.pushNotifications.setBadge(digest.unreadCount)
+        }
+        // An arrival says by itself that something is new: the count may not.
+        container.pushNotifications.onArrival = { [weak self] in self?.refreshUnreadBadge(rereadsLine: true) }
         // A switch broadcasts this; reload the avatar so the Profile tab's icon
-        // reflects whoever is now active.
+        // reflects whoever is now active. ⚠️ After the digester is made: it
+        // hears the switch first, and the inbox made here finds it empty.
         activeProfileSubscription = container.viewerEvents.onActiveProfileChange { [weak self] _ in
             self?.activeProfileChanged()
         }
-        // ⚠️ Opening the drawer reads nothing (#1572): a row is read once
-        // SEEN, and the list says so after the server has it — the bells
-        // follow then, not when the drawer opens.
+        // ⚠️ Opening the notifications reads nothing (#1572): a row is read
+        // once SEEN, and the list says so after the server has it — the row
+        // and the tab follow then.
         NotificationCenter.default.addObserver(
             self, selector: #selector(notificationsReadDidChange),
             name: .notificationsReadDidChange, object: nil
@@ -284,18 +269,17 @@ final class MainTabCoordinator: NSObject, Coordinator {
         self.feedFlow = feedFlow
 
         let profileTab = ProfileTabCoordinator(
-            container: container, notificationsBell: notificationsBell, onLogout: onLogout, onSignIn: onSignIn
+            container: container, onLogout: onLogout, onSignIn: onSignIn
         )
         self.profileTab = profileTab
         let messagesTab = MessagesTabCoordinator(
-            container: container, notificationsBell: notificationsBell, onSignIn: onSignIn
+            container: container, onSignIn: onSignIn
         )
         self.messagesTab = messagesTab
         // Bar order: the three places (`ShellTabs`), in one bubble.
         orderedTabs = [
             (.home, HomeTabCoordinator(
                 container: container,
-                notificationsButtonItem: notificationsBell.makeItem(),
                 createItem: createItem
             )),
             (.messages, messagesTab),
@@ -336,13 +320,12 @@ final class MainTabCoordinator: NSObject, Coordinator {
         // The gate every write asks before it runs, found up the chain.
         tabBarController.memberGate = container.memberGate
         tabBarController.onTabSwiped = { [weak self] tab in self?.playTabIcon(of: tab) }
-        // The badged bell and tabs are bitmaps baked for the window's traits
+        // The badged tabs are bitmaps baked for the window's traits
         // (#1178, #1501): a light/dark switch — iOS's or the app's own —
         // bakes them again, and so does a contrast setting.
         tabBarController.view.registerForTraitChanges(
             [UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]
         ) { [weak self] (_: UIView, _) in
-            self?.notificationsBell.repaint()
             self?.refreshTabGlyphs()
         }
         tabBarController.tabBar.addGestureRecognizer(profileHold)
@@ -389,7 +372,7 @@ final class MainTabCoordinator: NSObject, Coordinator {
         // ⚠️ A SWITCH IS ANOTHER VIEWER (#892). A sign-out rebuilds what holds
         // the viewer's own graph (`viewerDidChange(isMember:)`); a switch
         // between two profiles of one account never reaches that, so the
-        // inbox, the map's people and the bell stayed the
+        // inbox and the map's people stayed the
         // previous profile's. The same rebuilds, minus the bar: the viewer is
         // still a member.
         if isMember {
@@ -445,36 +428,31 @@ final class MainTabCoordinator: NSObject, Coordinator {
         image.circularThumbnail(side: 30)
     }
 
-    /// Mirrors the unread notifications count onto every bell (a `bell` ↔
-    /// `bell.badge` image swap). Best-effort and idempotent — called on start,
-    /// on every tab switch, and when a notifications-bearing surface (Profile /
-    /// the pushed feed) is left.
-    private func refreshUnreadBadge() {
+    /// Reads again what is unread in the notifications. Best-effort and
+    /// idempotent — called on start, on every tab switch, and when a
+    /// notifications-bearing surface (Profile / the pushed feed) is left.
+    ///
+    /// - Parameter rereadsLine: the latest notification too, whatever the
+    ///   count says (a push came in, the app is back in front).
+    private func refreshUnreadBadge(rereadsLine: Bool = false) {
         guard isMember else {
-            notificationsBell.setUnread(false)
             container.pushNotifications.setBadge(0)
             profileTab?.setUnread(false)
             return
         }
-        Task { [weak self] in
-            guard let self else { return }
-            let count = await container.notificationsFeature.unreadCount()
-            notificationsBell.setUnread(count > 0)
-            // The app icon too: a push sets it, but a read sends no push, so
-            // the count the bell reads is the one the icon wears (#651).
-            container.pushNotifications.setBadge(count)
-        }
-        // The Profile tab's dot (#2034): any profile of the account, the
-        // active one included — the switcher shows which.
+        let digester = container.notificationsFeature.digester
+        if rereadsLine { digester.reload() } else { digester.refresh() }
+        // The Profile tab's dot (#2034): the account's OTHER profiles (#3259)
+        // — the switcher shows which, the active one's are in Messages.
         Task { [weak self] in
             guard let self, let switcher = profileSwitcher else { return }
             await switcher.reloadUnreadCounts()
-            profileTab?.setUnread(switcher.hasUnreadNotifications)
+            profileTab?.setUnread(switcher.hasUnreadNotificationsElsewhere)
         }
     }
 
     @objc private func appWillEnterForeground() {
-        refreshUnreadBadge()
+        refreshUnreadBadge(rereadsLine: true)
     }
 }
 
@@ -538,8 +516,8 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
     /// Every glyph tab's two faces (#1191, #1197): the OUTLINE as its image,
     /// the FILL as its selected image — the bar's own lens reveals the fill
     /// wherever it passes, as WhatsApp's does, and draws the selection's
-    /// transition itself. Each with the tab's count cut into it when it has
-    /// one (#3258), and the count said to VoiceOver as the tab's value
+    /// transition itself. Each with what waits in the tab cut into it
+    /// (#3258, #3259), and said to VoiceOver as the tab's value
     /// (#1196). Run on an unread or
     /// appearance change only, never on a selection: the bar owns that.
     ///
@@ -559,7 +537,7 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
             if tab.image !== outline || tab.selectedFace !== fill {
                 tab.setFaces(outline: outline, fill: fill)
             }
-            // The count said aloud (#1196): an image tells VoiceOver nothing.
+            // Said aloud too (#1196): an image tells VoiceOver nothing.
             tab.accessibilityValue = TabCountBadge.accessibilityValue(for: glyphTab.unreadCount)
         }
     }
@@ -785,13 +763,6 @@ extension MainTabCoordinator: AppNavigating {
         tabBarController.selectedTab = match.1.tab
         // Programmatic selection skips `didSelect` — reconcile the bar here.
         syncTabBarVisibility()
-    }
-
-    /// A route always lands on the main screen, so it closes the drawer —
-    /// which is how a tap on a notification shows where it went: the drawer
-    /// slides shut while the destination is pushed onto the selected tab.
-    func closeOverlays() {
-        notificationsDrawer.close()
     }
 
     func openFeed() {

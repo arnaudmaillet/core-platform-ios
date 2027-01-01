@@ -2,11 +2,15 @@ import DesignSystem
 import UIKit
 
 /// The row under the sixth new notification: "Show 4 more", a quiet capsule
-/// aligned with the avatars, past the unseen dot's column (#2891). Selecting
-/// the row reveals the rest in place.
+/// aligned with the avatars, past the unseen dot's column (#2891). The dot
+/// stands there as on a row while one of the rows held back is not read
+/// (#3259). Selecting the row reveals the rest in place.
 final class NotificationShowMoreCell: UICollectionViewListCell {
     private let capsule = CapsuleView()
     private let label = UILabel()
+    private let unseenDot = UIView()
+    /// Whether the button wears the rows' dot. Tests.
+    var showsUnseenDot: Bool { !unseenDot.isHidden }
     private let chevron = UIImageView(image: UIImage.symbol(named: "core.chevron.down"))
 
     override init(frame: CGRect) {
@@ -44,6 +48,19 @@ final class NotificationShowMoreCell: UICollectionViewListCell {
             capsule.trailingAnchor.constraint(lessThanOrEqualTo: parent.trailingAnchor, constant: -Spacing.lg)
         }
 
+        let diameter = NotificationCell.Metrics.unseenDotDiameter
+        unseenDot.backgroundColor = Palette.tint
+        unseenDot.layer.cornerRadius = diameter / 2
+        unseenDot.isHidden = true
+        unseenDot.constrain(in: contentView) { parent in
+            unseenDot.widthAnchor.constraint(equalToConstant: diameter)
+            unseenDot.heightAnchor.constraint(equalToConstant: diameter)
+            unseenDot.leadingAnchor.constraint(
+                equalTo: parent.leadingAnchor, constant: NotificationCell.Metrics.unseenColumnLeading
+            )
+            unseenDot.centerYAnchor.constraint(equalTo: capsule.centerYAnchor)
+        }
+
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
@@ -51,9 +68,11 @@ final class NotificationShowMoreCell: UICollectionViewListCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func configure(hiddenCount: Int) {
+    func configure(hiddenCount: Int, hidesUnread: Bool) {
         label.text = "Show \(hiddenCount) more"
-        accessibilityLabel = "Show \(hiddenCount) more notifications"
+        unseenDot.isHidden = !hidesUnread
+        let spoken = "Show \(hiddenCount) more notifications"
+        accessibilityLabel = hidesUnread ? spoken + ", some unread" : spoken
     }
 
     override func updateConfiguration(using state: UICellConfigurationState) {

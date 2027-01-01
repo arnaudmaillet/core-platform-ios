@@ -62,6 +62,7 @@ class ConversationInfoPageViewController: HeroPageViewController<ConversationInf
             selectorBar: PagedTabBar(titles: ["Posts"], style: .navigationTitle), dockedSlot: 0
         )
         navigationItem.backButtonDisplayMode = .minimal
+        navigationItem.largeTitleDisplayMode = .never
     }
 
     @available(*, unavailable)

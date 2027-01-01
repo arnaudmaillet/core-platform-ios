@@ -859,7 +859,7 @@ class ConversationThreadViewController: UIViewController {
         // ⚠️ NO TITLE SHOWN IN THE CENTRE (#750, the owner's call 2026-10-09,
         // over #738): the correspondent is the pill, an ITEM leading after ‹
         // (#3041), the system back button kept; the day bubble went.
-        navigationItem.titleView = nil
+        navigationItem.largeTitleDisplayMode = .never
         navigationItem.title = nil
         navigationItem.leftItemsSupplementBackButton = true
         navigationItem.leftBarButtonItems = [peerPillItem]

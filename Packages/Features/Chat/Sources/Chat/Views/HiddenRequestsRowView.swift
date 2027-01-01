@@ -9,7 +9,6 @@ import UIKit
 /// type — so it reads as the list's last entry, with a chevron where a
 /// request carries its decision.
 final class HiddenRequestsRowView: UIControl {
-    private let symbolView = UIImageView()
     private let titleLabel = UILabel()
     private let messageLabel = UILabel()
     private let chevronView = UIImageView()
@@ -17,22 +16,7 @@ final class HiddenRequestsRowView: UIControl {
     init() {
         super.init(frame: .zero)
 
-        let disc = UIView()
-        disc.backgroundColor = .secondarySystemFill
-        disc.layer.cornerRadius = MonogramAvatarView.rowDiameter / 2
-        disc.layer.cornerCurve = .circular
-        disc.isUserInteractionEnabled = false
-        symbolView.image = AppSymbol.eyeSlash.image(role: .mark)
-        symbolView.tintColor = .secondaryLabel
-        symbolView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
-        symbolView.constrain(in: disc) { parent in
-            symbolView.centerXAnchor.constraint(equalTo: parent.centerXAnchor)
-            symbolView.centerYAnchor.constraint(equalTo: parent.centerYAnchor)
-        }
-        NSLayoutConstraint.activate([
-            disc.widthAnchor.constraint(equalToConstant: MonogramAvatarView.rowDiameter),
-            disc.heightAnchor.constraint(equalToConstant: MonogramAvatarView.rowDiameter),
-        ])
+        let disc = RowGlyphDisc(glyph: AppSymbol.eyeSlash.image(role: .mark))
 
         titleLabel.text = "Hidden requests"
         titleLabel.font = .appFont(forTextStyle: .headline)

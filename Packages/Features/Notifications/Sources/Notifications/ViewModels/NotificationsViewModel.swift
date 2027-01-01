@@ -13,12 +13,12 @@ import NotificationsInterface
 /// ## When a notification counts as read (#1572)
 ///
 /// When the viewer has SEEN it: its row at least half on screen while the
-/// drawer is settled open (`didReveal` … `didConceal`, rows reported by
+/// screen is settled (`didReveal` … `didConceal`, rows reported by
 /// `didSee`). The server is told at once, per id (`MarkRead`), so the bell's
-/// badge falls while the drawer is still open (`.notificationsReadDidChange`).
+/// badge falls while the screen is still open (`.notificationsReadDidChange`).
 /// The pink dot, though, stays for the rest of that visit — nothing changes
 /// under the viewer's eye — and is gone on the next. A row never scrolled to,
-/// or folded behind "Show more", keeps its dot; opening the drawer reads
+/// or folded behind "Show more", keeps its dot; opening the screen reads
 /// nothing by itself, and a peek that never settles open sees nothing.
 ///
 /// Rows never leave the list for being read: sections are by day.
@@ -82,13 +82,19 @@ public final class NotificationsViewModel {
         // New rows can fold into a row already looked at.
         didSet { lookedAtRowIDs = [] }
     }
-    private var phase: Phase = .loading { didSet { onPhaseChange?(phase) } }
+    private var phase: Phase = .loading {
+        didSet {
+            onPhaseChange?(phase)
+            digester?.follow(phase)
+        }
+    }
+    /// What stands outside the list and says its first row (#3259).
+    var digester: NotificationsDigester?
     private var recovery: RecoveryObservation?
     /// The monitor whose recoveries reload this store — the shared one; a
     /// test hands its own (the shared one is process-wide).
     var connectivity: ConnectivityMonitor = .shared
     private var load: Task<Void, Never>?
-    private var hasLoaded = false
     /// Where the next page starts; nil when there are no more.
     private var nextPageToken: String?
     /// The page on its way — one at a time.
@@ -98,7 +104,7 @@ public final class NotificationsViewModel {
     /// "Show more" was pressed this visit.
     /// The sections whose "Show more" the viewer pressed this visit.
     private var expandedSections: Set<NotificationSection.Kind> = []
-    /// The drawer is open and settled.
+    /// The screen is on top and settled.
     private var isRevealed = false
     /// The rows SEEN this visit (#1572), told to the server once each; their
     /// dots stay for the visit and go on the next.
@@ -114,7 +120,7 @@ public final class NotificationsViewModel {
     var viewerEvents: ViewerEvents?
     /// Ends when the model goes (#978).
     private var viewerObserver: ViewerEventSubscription?
-    /// The drawer's last 100 rows on the device (#897): the list opens on
+    /// The last 100 rows on the device (#897): the list opens on
     /// them, offline included, and every page the network answers is written
     /// back. Nil keeps them in memory.
     var deviceCache: NotificationsLocalCache?
@@ -173,7 +179,7 @@ public final class NotificationsViewModel {
         emitContent()
     }
 
-    /// ⚠️ THE LIST IS THE VIEWER'S (#892). The drawer lives as long as the
+    /// ⚠️ THE LIST IS THE VIEWER'S (#892). A pushed list outlives the viewer on its
     /// shell, so after a profile switch — or a sign-out and a sign-in as
     /// someone else — it would open on the previous viewer's rows, and keep
     /// them if the reload failed. A viewer change empties it and loads the new
@@ -210,14 +216,6 @@ public final class NotificationsViewModel {
         reload()
     }
 
-    /// The list is about to show. Every visit after the first reloads, so a
-    /// drawer opened an hour later is not an hour stale; the first visit's
-    /// load is already running from `viewDidLoad`.
-    public func willReveal() {
-        guard hasLoaded, load == nil else { return }
-        reload()
-    }
-
     /// The list has settled on screen: the viewer is looking at it. Nothing
     /// is marked for being loaded — only for being seen (`didSee`).
     public func didReveal() {
@@ -225,7 +223,7 @@ public final class NotificationsViewModel {
     }
 
     /// ⚠️ READ PER ROW, ONCE SEEN (#1572, the owner 2026-10-22): rows the
-    /// viewer had on screen — at least half visible, the drawer fully open —
+    /// viewer had on screen — at least half visible, the screen settled —
     /// are told to the server (`MarkRead`, per id, the rows folded into them
     /// included). A row never scrolled to keeps its dot. The dots of the rows
     /// seen stay for the rest of the visit, so the viewer can still spot what
@@ -256,20 +254,11 @@ public final class NotificationsViewModel {
         }
     }
 
-    /// The list has gone. The rows seen this visit are read from now on.
+    /// The list is covered (a post or a profile over it, another tab) or gone.
+    /// ⚠️ NOTHING IN IT MOVES (#3259): a post closes onto the row it opened
+    /// from, so the dots, "Show more" and the pages stay as they were left.
     public func didConceal() {
         isRevealed = false
-        lookedAtRowIDs = []
-        let wasExpanded = !expandedSections.isEmpty
-        expandedSections = []
-        if !seenThisVisit.isEmpty {
-            let seen = seenThisVisit
-            seenThisVisit = []
-            items = items.map { seen.contains($0.id) ? $0.markedRead() : $0 }
-            emitContent()
-        } else if wasExpanded {
-            emitContent()
-        }
     }
 
     /// Reloads after an outage (#793): what failed while the network was gone
@@ -325,7 +314,7 @@ public final class NotificationsViewModel {
     }
 
     /// Opens a post notification's post from the list itself (#1577): the
-    /// vertical feed ABOVE the drawer, which stays open. Answers false when it
+    /// vertical feed over the list, which closes back onto it. Answers false when it
     /// cannot (no opener, the list off screen), and the `.post` route goes
     /// instead. Set by the list.
     var opensPost: ((_ rowID: String, _ postID: PostID) -> Bool)?
@@ -340,9 +329,9 @@ public final class NotificationsViewModel {
     }
 
     /// Tap on a row: open its subject — a post when the notification is about
-    /// one (above the drawer, `opensPost`), otherwise the sender's profile.
+    /// one (over the list, `opensPost`), otherwise the sender's profile.
     /// Notifications never imports Feed or Profile; it only emits routes (and
-    /// the shell, receiving one, closes the drawer to show where it went) or
+    /// the shell pushes where it goes) or
     /// hands the post to the shell's opener.
     public func didSelect(_ id: String) {
         guard let item = items.first(where: { $0.id == id }) else { return }
@@ -497,7 +486,6 @@ public final class NotificationsViewModel {
                 self.items = loaded
                 self.nextPageToken = page.nextPageToken
                 self.pageFailed = false
-                self.hasLoaded = true
                 self.updatePageFooter()
                 if loaded.isEmpty {
                     self.phase = .empty

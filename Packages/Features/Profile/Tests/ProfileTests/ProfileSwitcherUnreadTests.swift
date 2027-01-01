@@ -37,14 +37,18 @@ struct ProfileSwitcherUnreadTests {
         let factory = switcher(counts: ["prof-a": 0, "prof-b": 128, "prof-c": nil])
         await factory.reload()
         #expect(factory.unreadCounts == [ProfileID("prof-a"): 0, ProfileID("prof-b"): 128])
-        #expect(factory.hasUnreadNotifications, "another profile's unread does not light the dot")
+        #expect(factory.hasUnreadNotificationsElsewhere, "another profile's unread does not light the dot")
     }
 
-    /// The dot is out once every profile is read.
-    @Test func noUnreadAnywhereKeepsTheDotOut() async {
-        let factory = switcher(counts: ["prof-a": 0, "prof-b": 0, "prof-c": 0])
+    /// The dot is out once the OTHER profiles are read: the active one's
+    /// notifications are in Messages (#3259).
+    @Test(arguments: [0, 7])
+    func theActiveProfileNeverLightsTheDot(_ active: Int) async {
+        let factory = switcher(counts: ["prof-a": active, "prof-b": 0, "prof-c": 0])
+        await factory.reloadUnreadCounts()
+        #expect(!factory.hasUnreadNotificationsElsewhere)
         await factory.reload()
-        #expect(!factory.hasUnreadNotifications)
+        #expect(!factory.hasUnreadNotificationsElsewhere)
     }
 
     /// The tab's refresh reads the counts again, without a reload first too.

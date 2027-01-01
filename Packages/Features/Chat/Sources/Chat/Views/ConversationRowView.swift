@@ -1,3 +1,4 @@
+import ChatInterface
 import CoreModels
 import DesignSystem
 import EmoteKit
@@ -27,6 +28,9 @@ final class ConversationRowView: UIView {
     /// thread's pill draws too. A sibling laid over the face rather than
     /// inside it.
     private let groupAvatar = GroupAvatarView()
+    /// The glyph a row that is no conversation wears over the face's place
+    /// (#3259), made for the first one.
+    private var glyphDisc: RowGlyphDisc?
     private var avatarTask: Task<Void, Never>?
     /// The peer this row is currently showing. A reused row can outlive its own
     /// fetch, so the late result is checked against this before it draws —
@@ -283,6 +287,9 @@ final class ConversationRowView: UIView {
         titleLabel.textColor = .label
         previewLabel.numberOfLines = 1
         timeLabel.setContentHuggingPriority(.required, for: .horizontal)
+        // A long line gives way to the age, never the reverse: beside a narrow
+        // mark the two were as strong, and the age was cut ("2r" for "2m").
+        timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         for label in [titleLabel, previewLabel, timeLabel] {
             label.adjustsFontForContentSizeCategory = true
         }
@@ -390,6 +397,37 @@ final class ConversationRowView: UIView {
 }
 
 extension ConversationRowView {
+    /// The inbox's leading entry (#3259), on the same lines and the same
+    /// pitch: a glyph for a face, and a dot where a conversation has its count.
+    /// Returns the row's accessibility label.
+    @discardableResult
+    func configure(with entry: InboxLeadingEntry) -> String {
+        let disc = glyphDisc ?? makeGlyphDisc()
+        disc.glyph = entry.glyph
+        avatarView.alpha = 0
+        titleLabel.text = entry.title
+        previewLabel.text = entry.line
+        timeLabel.show(entry.date, as: .age)
+        applyUnreadStyle(entry.isUnread)
+        if entry.isUnread { unreadPill.show(count: nil) } else { unreadPill.hide() }
+        spokenDetails = [
+            entry.line,
+            entry.date.map { TimeText.spoken($0, as: .age) },
+            entry.isUnread ? "new" : nil
+        ].compactMap(\.self).filter { !$0.isEmpty }
+        return spokenLabel
+    }
+
+    private func makeGlyphDisc() -> RowGlyphDisc {
+        let disc = RowGlyphDisc(textStyle: .title2)
+        disc.constrain(in: self) { _ in
+            disc.centerXAnchor.constraint(equalTo: avatarView.centerXAnchor)
+            disc.centerYAnchor.constraint(equalTo: avatarView.centerYAnchor)
+        }
+        glyphDisc = disc
+        return disc
+    }
+
     /// A shared post's tile (#2722): at the row's trailing end, just before
     /// the time and the marks under it. Not in the row's stack: the status
     /// column takes the row's spare width there, so the tile would follow

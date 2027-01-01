@@ -2,11 +2,9 @@ import CoreNavigation
 import DesignSystem
 import UIKit
 
-// Its swipes (#2842, design doc 0018). In the drawer, ← and → are the
-// drawer's close (`SideDrawerSwipes`) but on a row offering Clear, which
-// claims its drag (`+Select`). At the list's top, ↓ refreshes it, with
-// VoiceOver's "Refresh" (the owner's decision 8): each reveal already
-// reloads, and the action asks without the pull.
+// Its swipes (#2842, design doc 0018). → goes back, as on every pushed screen;
+// ← on a row offering Clear is the row's (`+Select`). At the list's top, ↓
+// refreshes it, with VoiceOver's "Refresh" (the owner's decision 8).
 extension NotificationsViewController: SwipeDeclaring {
     func swipeTable(at origin: CGPoint) -> SwipeTable {
         SwipeTable([.downward: .action(.refresh)])

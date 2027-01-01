@@ -36,9 +36,9 @@ extension NotificationsViewController {
 
     /// Every visit: the toolbar up, and the preference read again — Settings
     /// may have changed it.
-    func showMuteToolbar() {
+    func showMuteToolbar(animated: Bool) {
         guard let muteModel else { return }
-        navigationController?.setToolbarHidden(false, animated: false)
+        navigationController?.setToolbarHidden(false, animated: animated)
         Task { [weak self] in
             let read = await muteModel.load()
             guard let self, !muteModel.isSaving else { return }

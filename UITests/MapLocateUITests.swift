@@ -9,15 +9,15 @@ final class MapLocateUITests: MapFingerTestCase {
         app.navigationBars.descendants(matching: .any)["Finding where you are"]
     }
 
-    /// Never asked: the tap asks, then the map goes to where the person is.
-    /// From another country, a tap goes back there.
+    /// Never asked: the tap asks, then the map goes to where the person is, and
+    /// the arrow leaves: nothing is left to ask (#3241).
     func testTheArrowAsksThenGoesToWhereThePersonIs() {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 48.8566, longitude: 2.3522))
         XCUIApplication().resetAuthorizationStatus(for: .location)
         let app = open("40.4,-3.7,6")
         defer { app.terminate() }
         XCTAssertEqual(arrow(in: app).label, "Use your location")
-        let bell = app.navigationBars.buttons["Notifications"].frame
+        let search = app.navigationBars.buttons["Search"].frame
         keep("never-asked")
         arrow(in: app).tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -27,20 +27,20 @@ final class MapLocateUITests: MapFingerTestCase {
         allow.tap()
         sleep(8)
         keep("there")
-        XCTAssertEqual(arrow(in: app).label, "Go to where you are")
-        XCTAssertEqual(app.navigationBars.buttons["Notifications"].frame, bell, "the bell moved")
+        XCTAssertFalse(arrow(in: app).exists, "the arrow stays once location is allowed")
+        XCTAssertEqual(app.navigationBars.buttons["Search"].frame, search, "the search moved")
         XCTAssertTrue(counts(in: app).contains { place($0) == "Paris" }, "not in Paris: \(counts(in: app))")
     }
 
     /// A post opened and closed under a finger, then another tab and back: the
-    /// bell, the arrow and the Mapbox mark stand where they stood. A text post
+    /// search, the arrow and the Mapbox mark stand where they stood. A text post
     /// pulled down and a photo slid from the edge: both left the mark 49 pt
     /// too high, and the way back's button did not.
     func testNothingMovesRoundAPostOrAnotherTab() throws {
         let app = open("48.8566,2.3522,0.6")
         defer { app.terminate() }
         func frames() -> [CGRect] {
-            [app.navigationBars.buttons["Notifications"], arrow(in: app), app.images["Mapbox"]].map { $0.frame }
+            [app.navigationBars.buttons["Search"], arrow(in: app), app.images["Mapbox"]].map { $0.frame }
         }
         func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
             app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))

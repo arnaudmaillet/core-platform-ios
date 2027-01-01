@@ -127,6 +127,24 @@ struct NotificationSectionsTests {
         #expect(built[1].hiddenCount == 3, "expanding New expanded Yesterday")
     }
 
+    /// Read rows shown above unread ones held back said that all was read: the
+    /// button wears their dot (#3259).
+    @MainActor @Test func showMoreSaysWhenItHidesUnreadRows() {
+        func rows(unread: Range<Int>) -> [NotificationItem] {
+            (0..<9).map { item("t\($0)", read: !unread.contains($0), minutesAgo: Double($0)) }
+                + [item("y", minutesAgo: 4 * 60)]
+        }
+        #expect(sections(rows(unread: 7..<8))[0].hidesUnread)
+        #expect(!sections(rows(unread: 0..<6))[0].hidesUnread, "the unread rows are on show")
+        #expect(!sections(rows(unread: 7..<8), expanded: [.new])[0].hidesUnread)
+
+        let cell = NotificationShowMoreCell(frame: CGRect(x: 0, y: 0, width: 390, height: 48))
+        cell.configure(hiddenCount: 3, hidesUnread: true)
+        #expect(cell.showsUnseenDot && cell.accessibilityLabel == "Show 3 more notifications, some unread")
+        cell.configure(hiddenCount: 3, hidesUnread: false)
+        #expect(!cell.showsUnseenDot && cell.accessibilityLabel == "Show 3 more notifications")
+    }
+
     /// "Show 1 more" is a tap for nothing: one row past the limit all show.
     @Test func showMoreNeverHidesASingleRow() {
         let yesterday = [item("y", minutesAgo: 4 * 60)]

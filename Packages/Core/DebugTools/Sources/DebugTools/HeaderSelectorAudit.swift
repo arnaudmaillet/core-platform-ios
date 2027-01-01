@@ -327,8 +327,7 @@ public final class HeaderSelectorAudit {
         }
 
         // 1b. In the host it belongs in (#2337) — and, on a paged tab root,
-        // RIGHT AFTER THE BELL: `[bell][selector]`, the separator between
-        // them being a space (no view, no glyph, no word).
+        // AT THE LEADING EDGE, nothing before it (#3259).
         if let tab = AppTab(rawValue: surface), let expected = Self.expectedHost[tab], let located {
             if !expected.contains(located.host) {
                 let names = expected.map(\.rawValue).joined(separator: " or the ")
@@ -336,12 +335,9 @@ public final class HeaderSelectorAudit {
             } else if located.host == .navigationBar, nav.viewControllers.count == 1 {
                 let shown = (item?.leftBarButtonItems ?? [])
                     .filter { $0.customView != nil || $0.image != nil || $0.title != nil }
-                let bellFirst = shown.first?.identifier == BarItems.SharedID.notificationsBell
-                let selectorSecond = shown.count >= 2 && shown[1].customView.map {
-                    selector === $0 || selector.isDescendant(of: $0)
-                } == true
-                if !(bellFirst && selectorSecond) {
-                    finding.problems.append("not [bell][selector]: leading=["
+                let leads = shown.first?.customView.map { selector === $0 || selector.isDescendant(of: $0) } == true
+                if !leads {
+                    finding.problems.append("the selector does not lead: leading=["
                         + shown.map { $0.identifier ?? "?" }.joined(separator: ", ") + "]")
                 }
             }
