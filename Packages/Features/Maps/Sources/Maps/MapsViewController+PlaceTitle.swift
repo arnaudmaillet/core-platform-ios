@@ -87,10 +87,15 @@ extension MapsViewController {
     /// 2027-01-01): UIKit's own leading title, in a larger font.
     func installPlaceTitle() {
         navigationItem.style = .browser
+        // The bar's second line lifts the name: Mapbox's marks stand there (#3268).
+        navigationItem.subtitleView = MapMarksLine { [weak self] in
+            (self?.canvas as? MapboxCanvas)?.openInfo()
+        }
         showPlaceTitle()
     }
 
-    static let placeTitleSize: CGFloat = 24
+    /// Mapbox's marks stand under it in the height of the bar's buttons (#3268).
+    static let placeTitleSize: CGFloat = 20
 
     /// A long name is written smaller, down to a bar title's own size, before
     /// it is cut (`placeTitleCut`).
@@ -121,9 +126,14 @@ extension MapsViewController {
     /// its words (#1907).
     var placeTitleWidth: CGFloat {
         let bubbles = CGFloat(navigationItem.rightBarButtonItems?.count ?? 0)
-        let leading = (navigationItem.leftBarButtonItems ?? []).map { BarSelectorBudget.width(of: $0) + 12 }
         let bar = navigationController?.navigationBar.bounds.width ?? view.bounds.width
-        return bar - 20 - leading.reduce(0, +) - (bubbles * 56 + 20)
+        return bar - placeTitleLeading - (bubbles * 56 + 20)
+    }
+
+    /// Where it starts: at the screen's edge, or after the leading buttons.
+    var placeTitleLeading: CGFloat {
+        let leading = (navigationItem.leftBarButtonItems ?? []).map { BarSelectorBudget.width(of: $0) + 12 }
+        return 20 + leading.reduce(0, +)
     }
 
     /// The name as the bar shows it now. What is already right is not written
@@ -145,7 +155,9 @@ extension MapsViewController {
             mvp.barEdge?.remove()
             mvp.barEdge = nil
         } else if mvp.barEdge == nil {
-            mvp.barEdge = SoftBarEdgeView.install(in: self, below: barsStack)
+            // Mapbox's logo stands over the edge, never blurred by it (#3268).
+            let logo = (canvas as? MapboxCanvas)?.mapView.ornaments.logoView
+            mvp.barEdge = SoftBarEdgeView.install(in: self, below: logo ?? barsStack)
         }
     }
 

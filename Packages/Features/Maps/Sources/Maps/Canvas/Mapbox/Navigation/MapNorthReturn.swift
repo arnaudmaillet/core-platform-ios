@@ -46,8 +46,9 @@ protocol MapNorthReturnHost: AnyObject {
 
 /// Runs `MapNorthTurn` on the display's frames.
 ///
-/// ⚠️ ONLY THE BEARING, never the centre or the zoom: it runs beside Mapbox's
-/// inertia, which sets only the centre.
+/// ⚠️ IT SETS ONLY THE BEARING, turning about the host's own point, so the
+/// centre moves a little when that point is not the camera's. Never the zoom:
+/// it runs beside Mapbox's inertia, which sets only the centre.
 @MainActor
 final class MapNorthReturn: NSObject {
     weak var host: (any MapNorthReturnHost)?
