@@ -75,9 +75,9 @@ enum MapEdgeZoomAnchor: Equatable {
 ///   where it landed, from any height — the owner's relative model
 ///   ("comme Snapchat", 2026-12-02). The zoom never jumps at the grab
 ///   (`MapEdgeZoomTravel`).
-/// - **The tape** (`MapEdgeZoomTape`): still ticks the thumb slides along,
-///   infinite past the bounds, where the zoom stops (no rubber band) and
-///   the thumb's first move back zooms again; the level's name beside the
+/// - **The tape** (`MapEdgeZoomTape`): ticks the thumb carries along, with
+///   no end; at a bound the zoom and the tape stop (no rubber band), and
+///   the thumb's first move back moves both again; the level's name beside the
 ///   thumb.
 /// - **The release**: the tape leaves at the lift (#3237), its name the
 ///   thumb's last, while the zoom ends in a short glide (0.25 s, at most 1.5
@@ -255,7 +255,7 @@ final class MapEdgeZoomController: NSObject {
         holdMoving()
         Haptics.prepare(.tick)
         ruler.show(tape: MapEdgeZoomTape(
-            originY: y, originZoom: zoom, thumbY: y, zoom: zoom, limits: grab.limits, band: host.edgeZoomBand
+            originY: y, originZoom: zoom, thumbY: y, zoom: zoom, band: host.edgeZoomBand
         ))
     }
 
@@ -299,7 +299,7 @@ final class MapEdgeZoomController: NSObject {
     private func show(_ zoom: Double, limits: ClosedRange<Double>) {
         shownZoom = zoom
         host?.edgeZoomApply(min(max(zoom, limits.lowerBound), limits.upperBound), about: anchor?.point)
-        if travel != nil { ruler.update(zoom: zoom, thumbY: thumbY) }
+        if travel != nil { ruler.update(zoom: zoom, thumbY: thumbY) } else { ruler.glide(to: zoom) }
         for moment in detents?.moments(to: zoom) ?? [] {
             switch moment {
             case .stop: Haptics.play(.tick)

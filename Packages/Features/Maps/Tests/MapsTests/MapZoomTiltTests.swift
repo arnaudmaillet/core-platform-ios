@@ -6,7 +6,7 @@ import UIKit
 
 // The tilt that follows the zoom (#2668, part 2; the map's own since #2944):
 // the curve, the one rule every camera move goes through, the 3D buildings
-// with the tilt, and the edge zoom's bubble naming the angle. None of it needs
+// with the tilt, and the edge zoom's bubble silent about the angle. None of it needs
 // a Mapbox map: the rule drives a stand-in camera.
 
 struct MapZoomTiltCurveTests {
@@ -229,31 +229,18 @@ struct MapZoomTiltObjectsTests {
 
 @MainActor
 struct MapZoomTiltBubbleTests {
-    @Test func theBubbleAddsTheAngleOnceTilted() {
-        #expect(MapEdgeZoomScale.levelText(at: 10.5, tilt: 0) == "City")
-        #expect(MapEdgeZoomScale.levelText(at: 13.5, tilt: 0.3) == "Neighbourhood")
-        #expect(MapEdgeZoomScale.levelText(at: 16.5, tilt: 45) == "Street 45°")
-        #expect(MapEdgeZoomScale.levelText(at: 15.2, tilt: MapZoomTilt.pitch(atZoom: 15.2)) == "Street 27°")
-    }
-
-    /// The angle changes in place: no crossfade for a new angle, one for a
-    /// new level.
-    @Test func aNewAngleIsWrittenInPlaceANewLevelCrossfades() {
+    /// The level alone, tilted or not (#3266).
+    @Test func theBubbleNamesTheLevelWithoutTheAngle() {
         let ruler = MapEdgeZoomRulerView(reducesMotion: { false })
         ruler.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        ruler.tilt = { MapZoomTilt.pitch(atZoom: $0) }
         ruler.layoutIfNeeded()
-        let tape = MapEdgeZoomTape(
-            originY: 400, originZoom: 15.2, thumbY: 400, zoom: 15.2, limits: 0...22, band: 120...680
-        )
-        ruler.show(tape: tape)
+        ruler.show(tape: MapEdgeZoomTape(originY: 400, originZoom: 15.2, thumbY: 400, zoom: 15.2, band: 120...680))
         ruler.settle()
-        #expect(ruler.bubbleText == "Street 27°")
+        #expect(MapZoomTilt.pitch(atZoom: 15.2) > 0)
+        #expect(ruler.bubbleText == "Street")
         ruler.update(zoom: 15.6, thumbY: 384)
-        #expect(ruler.bubbleText == "Street 35°")
-        #expect(ruler.nameSwap.outgoing.isEmpty)
+        #expect(ruler.nameSwap.isSettled)
         ruler.update(zoom: 14.6, thumbY: 424)
-        #expect(ruler.bubbleText == "Neighbourhood 14°")
-        #expect(!ruler.nameSwap.outgoing.isEmpty)
+        #expect(ruler.bubbleText == "Neighbourhood" && !ruler.nameSwap.isSettled)
     }
 }
