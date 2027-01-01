@@ -383,6 +383,38 @@ struct BarItemsTests {
         #expect(abs(pressed - lead) < 0.01, "its words moved with the finger")
     }
 
+    /// In a bar drawn smaller (#3160, the reader's), it rests at the size it is
+    /// drawn at, a finger on it or not: read at its own, the field came back
+    /// 1.2 times too large and jumped (the owner's recordings, 2027-01-01).
+    @Test(arguments: [1, 1.056]) func aFieldInASmallerBarRestsAsItIsDrawn(finger: CGFloat) throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        defer { window.isHidden = true }
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        let field = BarItems.field(id: "test.write", placeholder: "Add a comment…") {}.label
+        window.addSubview(field)
+        let own = try #require(field.restingWords)
+        let scale: CGFloat = 40 / 48
+        field.drawnScale = scale
+        let bar = UIView(frame: CGRect(x: 30, y: 780, width: 280, height: 48))
+        field.frame = bar.bounds
+        bar.addSubview(field)
+        window.addSubview(bar)
+        bar.transform = CGAffineTransform(scaleX: scale, y: scale)
+        field.layoutIfNeeded()
+        let drawn = try #require(field.capsuleInWindow)
+        bar.transform = CGAffineTransform(scaleX: scale * finger, y: scale * finger)
+        let rest = try #require(field.capsuleAtRest)
+        #expect(abs(rest.width - drawn.width) < 0.01 && abs(rest.height - drawn.height) < 0.01, "\(rest)")
+        #expect(abs(rest.minX - drawn.minX) < 0.01 && abs(rest.minY - drawn.minY) < 0.01, "\(rest)")
+        // Its words: the size and the margin of a bar at its own size.
+        let words = try #require(field.restingWords)
+        let size = words.font.pointSize * words.scale
+        // A scaled font is a whole size: 19 pt for 19.2.
+        #expect(words.scale == scale && abs(size - own.font.pointSize) < 0.5, "\(size) for \(own.font.pointSize)")
+        #expect(abs(words.leading - Spacing.md - (drawn.width - 280 * scale) / 2) < 0.5)
+    }
+
     @Test func aContainerKeepsItsViewAndIdentity() {
         let view = UIView()
         let item = BarItems.container(id: BarItems.SharedID.walletBalance, view: view)

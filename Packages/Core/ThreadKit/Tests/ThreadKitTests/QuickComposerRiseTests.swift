@@ -11,8 +11,13 @@ struct QuickComposerRiseTests {
         let ink = UIColor.secondaryLabel
         /// The bar's glass reaches past the view.
         var capsuleInWindow: CGRect? { window.map { convert(bounds.insetBy(dx: -5, dy: 0), to: $0) } }
+        var wordsScale: CGFloat = 1
         var restingWords: LentFieldWords? {
-            LentFieldWords(text: "Add a comment…", font: .appFont(forTextStyle: .body), ink: ink, leading: 17)
+            let font = UIFont.appFont(forTextStyle: .body)
+            return LentFieldWords(
+                text: "Add a comment…", font: font.withSize(font.pointSize / wordsScale), ink: ink, leading: 17,
+                scale: wordsScale
+            )
         }
         var isLent = false
     }
@@ -105,6 +110,29 @@ struct QuickComposerRiseTests {
         stage.composer.present(for: "p1", in: stage.window, from: stage.field)
         let standing = stage.standing
         #expect(abs(standing.minX - stage.capsule.minX) < 0.5 && abs(standing.maxX - stage.capsule.maxX) < 0.5)
+    }
+
+    /// Words drawn smaller than their font (the reader's bar, #3160) are drawn
+    /// as the bar draws them, held where it holds them: in the very font at its
+    /// own size they were 2 % wider, and shrank once the bar's were back.
+    @Test(arguments: [false, true]) func itsWordsAreDrawnAsTheBars(rightToLeft: Bool) throws {
+        let stage = Stage(rightToLeft: rightToLeft)
+        defer { stage.window.isHidden = true }
+        // The composer's own views too, as a right-to-left app's.
+        if rightToLeft { stage.window.traitOverrides.layoutDirection = .rightToLeft }
+        stage.field.wordsScale = 40 / 48
+        stage.composer.present(for: "p1", in: stage.window, from: stage.field)
+        for comment: Comment in ["opened", "closed"] {
+            let label = stage.composer.bar.docking.words, resting = try #require(stage.field.restingWords)
+            let drawn = label.convert(label.bounds, to: stage.window)
+            let wide = (resting.text as NSString).size(withAttributes: [.font: resting.font]).width * resting.scale
+            #expect(label.font == resting.font && abs(drawn.width - wide) < 1, comment)
+            let lead = rightToLeft ? stage.capsule.maxX - drawn.maxX : drawn.minX - stage.capsule.minX
+            #expect(abs(lead - resting.leading) < 0.5, "\(comment): \(lead)")
+            #expect(abs(drawn.midY - stage.capsule.midY) < 0.5, comment)
+            stage.composer.debugKeys(up: true)
+            stage.composer.debugKeys(up: false)
+        }
     }
 
     /// A bar laid out anew meanwhile (its count arrived): it comes back to
