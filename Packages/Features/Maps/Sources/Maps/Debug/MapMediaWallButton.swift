@@ -30,8 +30,7 @@ final class MapMediaWallButton {
             button.leadingAnchor.constraint(equalTo: map.view.leadingAnchor, constant: Spacing.lg),
             button.topAnchor.constraint(equalTo: map.view.safeAreaLayoutGuide.topAnchor, constant: Spacing.lg)
         ])
-        // Heard on the writer's thread, never queued on the main one
-        // (`MapStylePicker.observeSwitch`).
+        // ⚠️ NEVER ON `queue: .main`: see `DebugTriggerButton.followSwitch`.
         tokens.add(NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: nil
         ) { [weak self] _ in Task { @MainActor in self?.followSwitch() } })

@@ -11,115 +11,17 @@ import UIKit
 ///   and the neighbourhoods (`quarter`, `neighbourhood`) faintly at about
 ///   z12–14, in sentence case. The administrative districts — Paris's
 ///   arrondissements, a city's boroughs (`suburb`) — never show.
-/// - **Colours** (`palette`): neutral greys, a faint green for the parks, one
-///   warm grey for every road. Nothing in the halo's hues (`haloHues`,
-///   violet `7235FF` to cyan `00E5F5`) unless it is all but grey: the
-///   gradient means "playing now" and nothing on the ground competes with it.
+/// - **Colours**: Mapbox's own (#3269), by day and by night.
 enum MapboxCalmBase {
-    // MARK: The palette
-
-    /// One colour as the Standard style's configuration takes it.
-    struct Colour: Equatable, Sendable {
-        /// Hue in degrees, saturation and lightness 0…1.
-        let hue: Double
-        let saturation: Double
-        let lightness: Double
-
-        var css: String {
-            "hsl(\(Self.format(hue)), \(Self.format(saturation * 100))%, \(Self.format(lightness * 100))%)"
-        }
-
-        private static func format(_ value: Double) -> String {
-            String(format: "%.0f", value)
-        }
-    }
-
-    /// The halo's hues, cyan `00E5F5` (184°) to violet `7235FF` (258°), with
-    /// a little room on each side: no colour of the base map lands in it…
-    static let haloHues: ClosedRange<Double> = 175...270
-    /// …unless it is this close to grey: a cool grey is still grey.
-    static let neutralSaturation = 0.1
-
-    /// Whether `colour` stays clear of the halo: outside its hues, or grey.
-    static func isClearOfHalo(_ colour: Colour) -> Bool {
-        colour.saturation <= neutralSaturation || !haloHues.contains(colour.hue)
-    }
-
-    /// The five tones a palette is made of: every colour key the diet sets
-    /// takes one of them (`palette(_:)`).
-    struct Tones: Equatable, Sendable {
-        var land: Colour
-        /// The land uses and the buildings.
-        var built: Colour
-        /// One warm-grey road weight: motorways, trunks and streets alike.
-        var road: Colour
-        /// Neutral cool grey: the river and the coast as plain shapes.
-        var water: Colour
-        /// A faint green, about 4 % over the land.
-        var green: Colour
-    }
-
-    /// The diet's tones, light or dark.
-    static func tones(dark: Bool) -> Tones {
-        dark ? Tones(
-            land: Colour(hue: 30, saturation: 0.04, lightness: 0.13),
-            built: Colour(hue: 30, saturation: 0.03, lightness: 0.16),
-            road: Colour(hue: 30, saturation: 0.05, lightness: 0.24),
-            water: Colour(hue: 210, saturation: 0.06, lightness: 0.2),
-            green: Colour(hue: 110, saturation: 0.1, lightness: 0.16)
-        ) : Tones(
-            land: Colour(hue: 40, saturation: 0.08, lightness: 0.96),
-            built: Colour(hue: 35, saturation: 0.06, lightness: 0.93),
-            road: Colour(hue: 30, saturation: 0.07, lightness: 0.86),
-            water: Colour(hue: 210, saturation: 0.08, lightness: 0.8),
-            green: Colour(hue: 100, saturation: 0.18, lightness: 0.92)
-        )
-    }
-
-    /// The Standard style's colour keys the diet sets, light or dark.
-    static func palette(dark: Bool) -> [String: Colour] {
-        palette(tones(dark: dark))
-    }
-
-    /// The Standard style's colour keys `tones` paint.
-    static func palette(_ tones: Tones) -> [String: Colour] {
-        [
-            "colorLand": tones.land,
-            "colorWater": tones.water,
-            "colorGreenspace": tones.green,
-            "colorRoads": tones.road,
-            "colorTrunks": tones.road,
-            "colorMotorways": tones.road,
-            "colorHdRoads": tones.road,
-            // The land uses, all quiet: Standard's defaults are pink, orange,
-            // yellow and a lavender in the halo's hues.
-            "colorIndustrial": tones.built,
-            "colorCommercial": tones.built,
-            "colorEducation": tones.built,
-            "colorMedical": tones.built,
-            "colorBuildings": tones.built,
-        ]
-    }
-
     /// The diet's configuration over the base's: no road or place labels of
-    /// Mapbox's (ours are `placeLayers`), and the palette.
-    ///
-    /// ⚠️ DAY'S LIGHT IN DARK MODE TOO: the `night` preset lights the map in
-    /// blue — the land came out navy (hue 220) and the Seine blue on the
-    /// simulator, 2026-12-14, whatever grey the palette asked for. Lit by
-    /// the day, the dark palette draws as written: neutral greys.
-    static func configuration(dark: Bool) -> [String: MapboxBaseStyle.Value] {
-        var configs: [String: MapboxBaseStyle.Value] = [
-            "lightPreset": .string(MapboxBaseStyle.lightPreset(dark: false)),
-            "showRoadLabels": .bool(false),
-            "showPlaceLabels": .bool(false),
-            "showPedestrianRoads": .bool(false),
-            "showLandmarkIcons": .bool(false),
-            "showLandmarkIconLabels": .bool(false),
-        ]
-        for (key, colour) in palette(dark: dark) { configs[key] = .string(colour.css) }
-        return configs
-    }
+    /// Mapbox's (ours are `placeLayers`), no pedestrian roads or landmarks.
+    static let configuration: [String: MapboxBaseStyle.Value] = [
+        "showRoadLabels": .bool(false),
+        "showPlaceLabels": .bool(false),
+        "showPedestrianRoads": .bool(false),
+        "showLandmarkIcons": .bool(false),
+        "showLandmarkIconLabels": .bool(false)
+    ]
 
     // MARK: The place labels
 

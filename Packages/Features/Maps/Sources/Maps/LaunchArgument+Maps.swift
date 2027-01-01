@@ -34,10 +34,10 @@ extension LaunchArgument {
     /// `-map-heard-viewfinder-margin <points>`: in DEBUG, how much farther
     /// the heard face may stand and stay heard at rest (6 by default).
     static let mapHeardViewfinderMargin = LaunchArgument("-map-heard-viewfinder-margin")
-    /// `-map-style <style>,<theme>,<light>,<palette>`: in DEBUG, the map
-    /// starts on that look, with the style picker shown (#2932) — e.g.
-    /// `standard,default,dusk,contrast`, or a Studio URL first. A missing or
-    /// unknown word keeps the shipped one.
+    /// `-map-style <style>,<theme>,<light>`: in DEBUG, the map starts on that
+    /// look (#2932, the dashboard's « Map: style ») — e.g.
+    /// `standard,default,dusk`, or a Studio URL first. A missing or unknown
+    /// word keeps the shipped one.
     static let mapStyle = LaunchArgument("-map-style")
     /// `-maps-a11y-dump`: the Mapbox map builds its VoiceOver elements without
     /// VoiceOver and prints them at every build, in reading order (#2614).
@@ -53,9 +53,6 @@ extension LaunchArgument {
     /// held 6 s, let go — logged as `[edge-zoom]` lines, for the simulator's
     /// captures, where no touch can be injected (#2668).
     static let mapsEdgeZoomDemo = LaunchArgument("-maps-edge-zoom-demo")
-    /// `-maps-edge-zoom-reveal-log`: the edge zoom rail's tick wave as drawn,
-    /// logged after each show and hide (`[edge-zoom] reveal`).
-    static let mapsEdgeZoomRevealLog = LaunchArgument("-maps-edge-zoom-reveal-log")
     static let mapsForceVideo = LaunchArgument("-maps-force-video")
     /// `-maps-hero-live-demo [delay]` (#2926): opens a video
     /// face that is not the heard one, then the heard face — the live

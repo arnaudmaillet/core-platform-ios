@@ -77,8 +77,13 @@ public final class DebugTriggerButton {
     /// defaults: any change may be it. A scene that comes up shows the button
     /// a launch left on.
     ///
-    /// ⚠️ NEVER ON `queue: .main`: the writer would wait for the main thread
-    /// (`MapStylePicker.observeSwitch`).
+    /// ⚠️ NEVER ON `queue: .main`: the defaults post this notification on the
+    /// writer's thread, and a queued observer makes the writer WAIT for the
+    /// main thread. `TeenProtections.record` writes its defaults under its
+    /// lock off the main thread while the main thread waits for that lock
+    /// (`WalletStore`): the app froze at launch, the map blank (#2932).
+    /// Observed on the writer's thread, the hop to the main actor waits for
+    /// nothing.
     public func followSwitch(in center: NotificationCenter = .default) {
         tokens = NotificationTokens(center: center)
         for name in [UserDefaults.didChangeNotification, UIScene.didActivateNotification] {

@@ -3,8 +3,8 @@ import Foundation
 import Testing
 @testable import Maps
 
-/// The base map on a diet (#2921): no road or district labels, a palette
-/// clear of the halo's hues, the Mapbox marks above the row, the faces clear
+/// The base map on a diet (#2921): no road or district labels,
+/// Mapbox's own colours and night (#3269), the Mapbox marks above the row, the faces clear
 /// of the chrome.
 struct MapCalmBaseTests {
     @Test func theDietTakesMapboxsRoadAndPlaceLabelsAway() {
@@ -14,48 +14,17 @@ struct MapCalmBaseTests {
         // The rest of today's base stays.
         #expect(configs["theme"] == .string("faded"))
         #expect(configs["showAdminBoundaries"] == .bool(false))
-        #expect(configs["colorWater"] != nil)
     }
 
-    /// The night preset lights the map in blue: the diet's dark palette is
-    /// lit by the day, so its greys stay grey.
-    @Test func theDietIsLitByTheDayInDarkModeToo() {
+    /// Mapbox's own colours (#3269): we set none, and its night lights dark
+    /// mode.
+    @Test func theColoursAreMapboxsAndDarkModeIsItsNight() {
         let style = MapboxBaseStyle()
-        #expect(style.configuration(dark: true)["lightPreset"] == .string("day"))
-        #expect(style.configuration(dark: true)["colorLand"] != style.configuration(dark: false)["colorLand"])
-    }
-
-    /// The halo's own ends fall in the hues the base keeps clear of: the
-    /// range is the halo's.
-    @Test func theHalosEndsAreInTheRangeTheBaseKeepsClearOf() {
-        #expect(MapboxCalmBase.haloHues.contains(258)) // violet 7235FF
-        #expect(MapboxCalmBase.haloHues.contains(184)) // cyan 00E5F5
-        #expect(!MapboxCalmBase.isClearOfHalo(.init(hue: 200, saturation: 1, lightness: 0.8))) // Standard's water
-        #expect(!MapboxCalmBase.isClearOfHalo(.init(hue: 224, saturation: 0.25, lightness: 0.8))) // its roads
-    }
-
-    @Test func noColourOfTheBaseIsInTheHalosHuesLightOrDark() {
         for dark in [false, true] {
-            for (key, colour) in MapboxCalmBase.palette(dark: dark) {
-                #expect(MapboxCalmBase.isClearOfHalo(colour), "\(key) dark=\(dark): \(colour.css)")
-            }
-            let configs = MapboxCalmBase.configuration(dark: dark)
-            #expect(configs["colorWater"] == .string(MapboxCalmBase.palette(dark: dark)["colorWater"]!.css))
+            let configs = style.configuration(dark: dark)
+            #expect(!configs.keys.contains { $0.hasPrefix("color") })
+            #expect(configs["lightPreset"] == .string(dark ? "night" : "day"))
         }
-    }
-
-    @Test func everyRoadIsOneWarmGrey() {
-        for dark in [false, true] {
-            let palette = MapboxCalmBase.palette(dark: dark)
-            let roads = ["colorRoads", "colorTrunks", "colorMotorways"].compactMap { palette[$0] }
-            #expect(roads.count == 3)
-            #expect(Set(roads.map(\.css)).count == 1)
-            #expect(roads[0].hue < 60 && roads[0].saturation <= MapboxCalmBase.neutralSaturation)
-        }
-    }
-
-    @Test func aColourReadsAsTheStylesHSL() {
-        #expect(MapboxCalmBase.Colour(hue: 210, saturation: 0.08, lightness: 0.84).css == "hsl(210, 8%, 84%)")
     }
 
     /// The districts (`suburb`: the arrondissements, the boroughs) are in

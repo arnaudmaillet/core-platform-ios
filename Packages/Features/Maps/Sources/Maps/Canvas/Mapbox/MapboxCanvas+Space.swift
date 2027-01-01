@@ -4,8 +4,8 @@ import UIKit
 
 // What is written at the foot of the screen, over space once the globe has
 // left it (#3137, the owner's version A, 2026-12-23): the row's names
-// (`MapFilterBarView`) and Mapbox's (i) turn white there. The tab bar and the
-// buttons don't.
+// (`MapFilterBarView`) and Mapbox's (i) turn white there, and so do the zoom
+// ruler's ticks (#3264). The tab bar and the buttons don't.
 
 /// What the canvas keeps for them.
 struct MapSpaceInks {
@@ -35,6 +35,7 @@ extension MapboxCanvas {
         guard world != space.world else { return }
         space.world = world
         applyInfoInk(animated: true)
+        edgeZoom?.ruler.world = world
         space.onWorld?(world)
     }
 

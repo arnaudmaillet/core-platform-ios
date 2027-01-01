@@ -1,12 +1,13 @@
 #if DEBUG
+import DebugDashboard
 import Foundation
 import LaunchArguments
 import Testing
 @testable import Maps
 
 /// The map's debug style picker (#2932): the shipped look is today's map key
-/// by key, the palette's steps keep the diet's rules, Standard's keys change
-/// one at a time, and the choice survives a relaunch.
+/// by key, Standard's keys change one at a time, and the choice survives a
+/// relaunch.
 @MainActor
 struct MapStylePickTests {
     private static let base = MapboxBaseStyle()
@@ -21,11 +22,10 @@ struct MapStylePickTests {
 
     @Test func aTokenNamesEveryChoiceAndComesBackTheSame() {
         let shipped = MapStylePick.shipped(for: Self.base)
-        let pick = MapStylePick(style: .standard, theme: .default, light: .dusk, palette: .contrast)
-        #expect(pick.token == "standard,default,dusk,contrast")
+        let pick = MapStylePick(style: .standard, theme: .default, light: .dusk)
+        #expect(pick.token == "standard,default,dusk")
         #expect(MapStylePick.parse(pick.token, shipped: shipped) == pick)
-        let studio = MapStylePick(style: .url("mapbox://styles/me/abc123"), theme: .faded, light: .night,
-                                  palette: .strong)
+        let studio = MapStylePick(style: .url("mapbox://styles/me/abc123"), theme: .faded, light: .night)
         #expect(MapStylePick.parse(studio.token, shipped: shipped) == studio)
         for style in MapStylePick.Style.listed {
             #expect(MapStylePick.Style(token: style.token) == style)
@@ -35,15 +35,17 @@ struct MapStylePickTests {
     @Test func aMissingOrUnknownWordKeepsTheShippedOne() {
         let shipped = MapStylePick.shipped(for: Self.base)
         #expect(MapStylePick.parse("streets", shipped: shipped)
-            == MapStylePick(style: .streets, theme: .faded, light: .automatic, palette: .diet))
+            == MapStylePick(style: .streets, theme: .faded, light: .automatic))
         #expect(MapStylePick.parse("nope,glossy,noon,loud", shipped: shipped) == shipped)
         #expect(MapStylePick.parse(",,dusk", shipped: shipped).light == .dusk)
+        // A look kept with the palettes' word, gone since (#3269).
+        #expect(MapStylePick.parse("standard,default,dusk,contrast", shipped: shipped).token == "standard,default,dusk")
     }
 
     @Test func theLabelNamesTheChoice() {
-        #expect(MapStylePick(style: .standard, theme: .default, light: .dusk, palette: .contrast).label
-            == "Standard · default · dusk · diet +")
-        #expect(MapStylePick(style: .navigationNight, theme: .faded, light: .day, palette: .diet).label
+        #expect(MapStylePick(style: .standard, theme: .default, light: .dusk).label
+            == "Standard · default · dusk")
+        #expect(MapStylePick(style: .navigationNight, theme: .faded, light: .day).label
             == "Navigation Night")
         // A pasted URL shows its user and style, never its query.
         let pasted = MapStylePick.Style.url("https://api.mapbox.com/styles/v1/me/abc?access_token=pk.secret")
@@ -55,135 +57,97 @@ struct MapStylePickTests {
         let base = Self.base
         for style in [MapStylePick.Style.streets, .outdoors, .light, .dark, .satellite, .satelliteStreets,
                       .navigationDay, .navigationNight] {
-            let pick = MapStylePick(style: style, theme: .default, light: .dusk, palette: .strong)
+            let pick = MapStylePick(style: style, theme: .default, light: .dusk)
             #expect(pick.configuration(base: base, dark: false).isEmpty, "\(style.title)")
         }
     }
 
     @Test func standardSatelliteTakesOnlyItsOwnKeys() {
-        let pick = MapStylePick(style: .standardSatellite, theme: .default, light: .dusk, palette: .strong)
+        let pick = MapStylePick(style: .standardSatellite, theme: .default, light: .dusk)
         let configs = pick.configuration(base: Self.base, dark: false)
         #expect(configs["lightPreset"] == .string("dusk"))
         #expect(configs["theme"] == nil && configs["colorLand"] == nil)
         #expect(Set(configs.keys).isSubset(of: MapStylePick.satelliteKeys))
     }
 
-    @Test func theThemeTheLightAndThePaletteReachStandard() {
+    @Test func theThemeAndTheLightReachStandard() {
         let base = Self.base
-        let pick = MapStylePick(style: .standard, theme: .default, light: .dusk, palette: .contrast)
+        let pick = MapStylePick(style: .standard, theme: .default, light: .dusk)
         let configs = pick.configuration(base: base, dark: true)
         #expect(configs["theme"] == .string("default"))
         #expect(configs["lightPreset"] == .string("dusk"))
-        let land = MapboxCalmBase.tones(dark: true, palette: .contrast)?.land
-        #expect(configs["colorLand"] == land.map { .string($0.css) })
-        // Mapbox's own palette sets no colour of ours.
-        let own = MapStylePick(style: .standard, theme: .faded, light: .automatic, palette: .mapbox)
-        #expect(own.configuration(base: Self.base, dark: false)["colorLand"] == nil)
-    }
-
-    @Test func everyStepOfThePaletteStaysClearOfTheHalo() {
-        for palette in MapStylePick.Palette.allCases {
-            for dark in [false, true] {
-                guard let tones = MapboxCalmBase.tones(dark: dark, palette: palette) else { continue }
-                for (key, colour) in MapboxCalmBase.palette(tones) {
-                    #expect(MapboxCalmBase.isClearOfHalo(colour), "\(palette) \(key) dark=\(dark): \(colour.css)")
-                }
-                // Neutral land, one warm-grey road weight.
-                #expect(tones.land.saturation <= MapboxCalmBase.neutralSaturation)
-                #expect(tones.road.hue < 60 && tones.road.saturation <= MapboxCalmBase.neutralSaturation)
-            }
-        }
-    }
-
-    /// Each step darkens the land and sets the roads, the water and the
-    /// parks further apart from it.
-    @Test func eachStepDarkensTheLandAndSeparatesMore() throws {
-        for dark in [false, true] {
-            let steps = try [MapStylePick.Palette.diet, .contrast, .strong].map {
-                try #require(MapboxCalmBase.tones(dark: dark, palette: $0))
-            }
-            for (lighter, darker) in zip(steps, steps.dropFirst()) {
-                #expect(darker.land.lightness < lighter.land.lightness, "dark=\(dark)")
-                for tone in [\MapboxCalmBase.Tones.road, \.water, \.green] {
-                    let before = abs(lighter[keyPath: tone].lightness - lighter.land.lightness)
-                    let after = abs(darker[keyPath: tone].lightness - darker.land.lightness)
-                    #expect(after > before, "dark=\(dark) \(tone)")
-                }
-            }
-        }
-    }
-
-    @Test func theDietStepIsTheShippedDiet() {
-        for dark in [false, true] {
-            #expect(MapboxCalmBase.tones(dark: dark, palette: .diet) == MapboxCalmBase.tones(dark: dark))
-        }
     }
 
     /// ⚠️ The batch setter resets the rest of the import: a light changes
-    /// one key; only Mapbox's own palette again sets the whole.
-    @Test func standardsKeysChangeOneAtATimeUnlessOneMustGo() {
+    /// one key.
+    @Test func standardsKeysChangeOneAtATime() {
         let base = Self.base
-        let diet = MapStylePick.shipped(for: base)
-        let applied = diet.configuration(base: base, dark: false)
-        var dusk = diet
+        let shipped = MapStylePick.shipped(for: base)
+        let applied = shipped.configuration(base: base, dark: false)
+        var dusk = shipped
         dusk.light = .dusk
-        #expect(MapStylePick.plan(from: applied, to: dusk.configuration(base: base, dark: false))
-            == .keys(["lightPreset": .string("dusk")]))
-        #expect(MapStylePick.plan(from: applied, to: applied) == .keys([:]))
-        var own = diet
-        own.palette = .mapbox
-        #expect(MapStylePick.plan(from: applied, to: own.configuration(base: base, dark: false)) == .whole)
-        // A freshly loaded style: every key, one by one.
-        #expect(MapStylePick.plan(from: [:], to: applied) == .keys(applied))
+        #expect(MapStylePick.changes(from: applied, to: dusk.configuration(base: base, dark: false))
+            == ["lightPreset": .string("dusk")])
+        #expect(MapStylePick.changes(from: applied, to: applied).isEmpty)
+        // A freshly loaded style: every key.
+        #expect(MapStylePick.changes(from: [:], to: applied) == applied)
     }
 
     @Test func theChoiceSurvivesARelaunchAndTheLaunchArgumentWins() throws {
-        let defaults = try #require(UserDefaults(suiteName: "MapStylePickTests-\(UUID().uuidString)"))
-        let base = Self.base
-        let shipped = MapStylePick.shipped(for: base)
-        #expect(MapStylePicker.launchPick(shipped: shipped, arguments: ["app"], defaults: defaults) == shipped)
-        defaults.set("dark", forKey: MapStylePicker.savedKey)
-        #expect(MapStylePicker.launchPick(shipped: shipped, arguments: ["app"], defaults: defaults).style == .dark)
-        let asked = MapStylePicker.launchPick(
-            shipped: shipped, arguments: ["app", "-map-style", "standard,default,dusk,strong"], defaults: defaults
-        )
-        #expect(asked == MapStylePick(style: .standard, theme: .default, light: .dusk, palette: .strong))
-        // A look asked for at launch shows the picker, its label with it.
-        #expect(MapStylePicker.isOn(switchOn: false, arguments: ["app", "-map-style", "dark"]))
-        #expect(!MapStylePicker.isOn(switchOn: false, arguments: ["app"]))
+        let defaults = try Self.defaults()
+        let choice = MapStyleChoice(arguments: ["app"], defaults: defaults)
+        #expect(choice.pick == choice.shipped)
+        choice.choose { $0.style = .dark }
+        #expect(MapStyleChoice(arguments: ["app"], defaults: defaults).pick.style == .dark)
+        let asked = MapStyleChoice(arguments: ["app", "-map-style", "standard,default,dusk"], defaults: defaults)
+        #expect(asked.pick == MapStylePick(style: .standard, theme: .default, light: .dusk))
+        // Back to the shipped look: nothing kept.
+        choice.choose { $0 = choice.shipped }
+        #expect(defaults.string(forKey: MapStyleChoice.savedKey) == nil)
     }
 
-    /// ⚠️ The defaults post their change on the writer's thread: the picker
-    /// must never make it wait for the main thread. `TeenProtections` writes
-    /// under a lock the main thread may be waiting for — the app froze at
-    /// launch when the picker observed on the main queue.
-    @Test func aDefaultsWriteOffTheMainThreadNeverWaitsForIt() throws {
-        let defaults = try #require(UserDefaults(suiteName: "MapStylePickTests-\(UUID().uuidString)"))
-        let picker = MapStylePicker(base: Self.base, arguments: ["app"], defaults: defaults, switchIsOn: { false })
-        let center = NotificationCenter()
-        picker.observeSwitch(in: center)
-        let posted = DispatchSemaphore(value: 0)
-        Thread {
-            center.post(name: UserDefaults.didChangeNotification, object: nil)
-            posted.signal()
-        }.start()
-        // The main thread is held here: a main-queue observer would hold the
-        // writer too, and this would time out.
-        #expect(posted.wait(timeout: .now() + 5) == .success)
-        withExtendedLifetime(picker) {}
+    /// The map shows the shipped look unless another is chosen, and one saved
+    /// with the picker that stood on the map (#3267) does not come back.
+    @Test func theMapStartsOnTheShippedLook() throws {
+        let defaults = try Self.defaults()
+        defaults.set("streets", forKey: "debugMapStylePick")
+        let choice = MapStyleChoice(arguments: ["app"], defaults: defaults)
+        let picker = MapStylePicker(choice: choice)
+        #expect(!picker.isCustom)
+        #expect(picker.launchStyleURI.rawValue == "mapbox://styles/mapbox/standard")
+        choice.choose { $0.style = .streets }
+        #expect(picker.isCustom)
+        #expect(picker.launchStyleURI.rawValue != "mapbox://styles/mapbox/standard")
+        #expect(!DebugFlags.all.contains { $0.argument == "-map-style-picker" })
     }
 
-    @Test func thePickerIsOffUnlessSwitchedOnAndShowsTheShippedLook() throws {
-        let defaults = try #require(UserDefaults(suiteName: "MapStylePickTests-\(UUID().uuidString)"))
-        defaults.set("streets", forKey: MapStylePicker.savedKey)
-        let base = Self.base
-        let off = MapStylePicker(base: base, arguments: ["app"], defaults: defaults, switchIsOn: { false })
-        #expect(!off.isOn)
-        #expect(off.shown == .shipped(for: base))
-        #expect(off.launchStyleURI.rawValue == "mapbox://styles/mapbox/standard")
-        let on = MapStylePicker(base: base, arguments: ["app"], defaults: defaults, switchIsOn: { true })
-        #expect(on.shown.style == .streets)
-        #expect(DebugFlags.all.contains { $0.argument == "-map-style-picker" && !$0.appliesAtLaunch })
+    /// The dashboard's panel: what does not apply to the style is said, not
+    /// offered; the bug report names a look that is not the shipped one.
+    @Test func thePanelOffersWhatTheStyleTakes() throws {
+        let choice = MapStyleChoice(arguments: ["app"], defaults: try Self.defaults())
+        var changes = 0
+        let sections = { MapStylePanel.sections(choice: choice, changed: { changes += 1 }, askForURL: {}) }
+        #expect(MapStylePanel.customLook(of: choice) == nil)
+        guard case .action(_, _, let run)? = sections().flatMap(\.rows).first(where: { Self.title($0) == "default" })
+        else {
+            Issue.record("no row for the theme `default`")
+            return
+        }
+        run()
+        #expect(changes == 1 && choice.pick.theme == .default)
+        #expect(MapStylePanel.customLook(of: choice) == "Standard · default · auto")
+        choice.choose { $0.style = .streets }
+        let theme = sections().first { $0.title == "Theme" }?.rows ?? []
+        let isOffered = theme.contains { if case .action = $0 { true } else { false } }
+        #expect(!theme.isEmpty && !isOffered)
+    }
+
+    private static func title(_ row: DebugRow) -> String? {
+        if case .action(let title, _, _) = row { title } else { nil }
+    }
+
+    private static func defaults() throws -> UserDefaults {
+        try #require(UserDefaults(suiteName: "MapStylePickTests-\(UUID().uuidString)"))
     }
 }
 #endif

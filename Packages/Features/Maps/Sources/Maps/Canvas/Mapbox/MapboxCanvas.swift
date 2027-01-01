@@ -157,7 +157,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var usageCause: MapUsageEvent.CameraCause?
     var onUsage: ((MapUsageEvent) -> Void)?
     #if DEBUG
-    /// The debug style picker (#2932): shown with the dashboard's switch.
+    /// The look chosen in the debug dashboard (#2932, #3267).
     var stylePicker: MapStylePicker?
     /// The debug overlay (#2981): what the gestures and the faces do.
     var debugOverlay: MapDebugOverlay?
@@ -181,9 +181,7 @@ final class MapboxCanvas: NSObject, MapCanvas {
         )
         isTokenless = tokenless != nil
         #if DEBUG
-        // The look the debug style picker starts on (#2932): the shipped one
-        // unless it is on.
-        let picker = MapStylePicker(base: style)
+        let picker = MapStylePicker()
         let styleURI = picker.launchStyleURI
         #else
         let styleURI = StyleURI.standard
