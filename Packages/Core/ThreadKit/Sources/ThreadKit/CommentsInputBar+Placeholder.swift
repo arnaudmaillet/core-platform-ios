@@ -21,10 +21,8 @@ extension CommentsInputBar {
         placeholderLabel.textAlignment = .natural
         placeholderLabel.lineBreakMode = .byTruncatingTail
         placeholderLabel.isAccessibilityElement = false
-        let inset = Self.placeholderInset(padding: textView.textContainer.lineFragmentPadding)
-        placeholderLabel.constrain(in: field.contentView) { parent in
-            placeholderLabel.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: inset)
-        }
+        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
+        field.contentView.addSubview(placeholderLabel)
         installFieldLayouts()
         renderPlaceholder()
     }

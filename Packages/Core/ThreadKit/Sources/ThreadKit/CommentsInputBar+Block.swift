@@ -35,6 +35,8 @@ final class ComposerBlock {
     fileprivate(set) var textHeight: NSLayoutConstraint?
     /// The first line's middle, from the field's top.
     fileprivate(set) var firstLine: NSLayoutConstraint?
+    fileprivate var endAcross: [NSLayoutConstraint] = []
+    fileprivate var endDown: [NSLayoutConstraint] = []
 
     /// How far past the bar's own edges the block reaches, for its margin: a
     /// host's two margins differ (16 pt, then the column's 12).
@@ -54,12 +56,24 @@ final class ComposerBlock {
     /// The block's margin on the screen's sides.
     static let margin: CGFloat = Spacing.sm
     static let faceDiameter: CGFloat = 28
-    /// The text's room at its end: as much as at its start.
-    static let textEnd: CGFloat = Spacing.sm
+    /// ONE INNER MARGIN (#3274, the owner 2027-01-01): the text, both ends, and
+    /// the first control, whatever it is, start on this line. Measured to what
+    /// is drawn, never to a touch area.
+    static let line: CGFloat = 16
+    /// The send's disc, from the end and from the bottom: with its radius, the
+    /// field's corner.
+    static let discMargin: CGFloat = Spacing.sm
+    /// From the field's edges to the tools' cells, whose middle is the disc's.
+    @MainActor static var cellInset: CGFloat {
+        discMargin - (CommentsInputBar.Metrics.controlSize - ComposerBlockEnd.discSide) / 2
+    }
+    /// Over the first line, past the row's.
+    static let textHead: CGFloat = 2
     /// Between the last line and the tools' own.
     static let textFoot: CGFloat = 2
-    /// The tools' line, each a square of it.
-    @MainActor static var toolsHeight: CGFloat { CommentsInputBar.Metrics.controlSize }
+    /// The tools' line under the text, and alone during a take.
+    @MainActor static var toolsHeight: CGFloat { CommentsInputBar.Metrics.controlSize + cellInset }
+    @MainActor static var takeHeight: CGFloat { toolsHeight + cellInset }
     /// From one tool to the next: a finger's width each.
     @MainActor static var toolPitch: CGFloat { ComposerPlace.touchSide }
 }
@@ -73,6 +87,8 @@ extension CommentsInputBar {
             textView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             textView.trailingAnchor.constraint(equalTo: emoteButton.leadingAnchor),
             emoteButton.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            emoteButton.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            placeholderLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: placeholderStart),
             placeholderLabel.centerYAnchor.constraint(equalTo: content.centerYAnchor),
             // "Comment as …" runs under it otherwise.
             placeholderLabel.trailingAnchor.constraint(lessThanOrEqualTo: emoteButton.leadingAnchor),
@@ -84,10 +100,14 @@ extension CommentsInputBar {
         (block.textHeight, block.firstLine) = (textHeight, firstLine)
         block.block = [
             textHeight, firstLine,
-            textView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -ComposerBlock.textEnd),
-            emoteButton.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -ComposerBlock.toolPitch),
+            textView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -blockTextInset),
+            emoteButton.trailingAnchor.constraint(
+                equalTo: content.trailingAnchor, constant: -ComposerBlock.toolPitch - ComposerBlock.cellInset
+            ),
+            emoteButton.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -ComposerBlock.cellInset),
+            placeholderLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: ComposerBlock.line),
             placeholderLabel.trailingAnchor.constraint(
-                lessThanOrEqualTo: content.trailingAnchor, constant: -ComposerBlock.textEnd
+                lessThanOrEqualTo: content.trailingAnchor, constant: -ComposerBlock.line
             ),
         ]
         NSLayoutConstraint.activate(block.row)
@@ -99,13 +119,46 @@ extension CommentsInputBar {
         end.onTap = { [weak self] in self?.trailingBubbleTapped() }
         end.translatesAutoresizingMaskIntoConstraints = false
         field.contentView.addSubview(end)
-        // Where the row's bubble stands: the one takes the other's place there.
-        NSLayoutConstraint.activate([
+        // Where the row's bubble stands: the one takes the other's place there,
+        // in from the field's corner once it writes (`placeTools`).
+        block.endAcross = [
             end.leadingAnchor.constraint(equalTo: ownBubbleSlot.leadingAnchor),
             end.trailingAnchor.constraint(equalTo: ownBubbleSlot.trailingAnchor),
+        ]
+        block.endDown = [
             end.topAnchor.constraint(equalTo: ownBubbleSlot.topAnchor),
             end.bottomAnchor.constraint(equalTo: ownBubbleSlot.bottomAnchor),
-        ])
+        ]
+        NSLayoutConstraint.activate(block.endAcross + block.endDown)
+    }
+
+    /// The tools in from the field's corners, in the block; in the row, in their
+    /// own bubbles.
+    func placeTools() {
+        for constraint in block.endAcross + block.endDown { constraint.constant = -toolsInset }
+        for (index, pin) in leadingContentPins.enumerated() { pin.constant = index == 0 ? leadingInset : -toolsInset }
+    }
+
+    /// 0 in the row.
+    var toolsInset: CGFloat { block.isOn ? ComposerBlock.cellInset : 0 }
+
+    /// The first control's cell, moved so that what it draws starts on the line:
+    /// the face's own diameter, or its glyph's own width.
+    var leadingInset: CGFloat {
+        guard block.isOn else { return 0 }
+        let glyph = [voiceDeleteButton, showsAttachmentsApart ? attachFirst.arrangedSubviews.first : attachButton]
+            .compactMap { $0 as? UIButton }.first { !$0.isHidden }
+        let drawn = avatarView.isHidden
+            ? glyph?.configuration?.image?.size.width ?? Metrics.controlSize : ComposerBlock.faceDiameter
+        return ComposerBlock.line - (Metrics.controlSize - drawn) / 2
+    }
+
+    /// The text view adds its own padding to what it is given.
+    private var blockTextInset: CGFloat { ComposerBlock.line - textView.textContainer.lineFragmentPadding }
+
+    /// The placeholder's start in the field, as it stands now.
+    var placeholderStart: CGFloat {
+        block.isOn ? ComposerBlock.line : Self.placeholderInset(padding: textView.textContainer.lineFragmentPadding)
     }
 
     var writesInBlock: Bool {
@@ -175,6 +228,8 @@ extension CommentsInputBar {
         attachButton.alpha = apart ? 0 : 1
         let others = apart ? CGFloat(configuration.attachments.count - 1) : 0
         leadingContentWidth.constant = Metrics.controlSize + others * ComposerBlock.toolPitch
+        // The first control may be another one, drawn wider or narrower.
+        placeTools()
     }
 
     /// The tools of the block and a take's strip share one line: what leaves is
@@ -265,20 +320,24 @@ extension CommentsInputBar {
     var foldsForTake: Bool { writesInBlock && voiceOverlay != nil }
 
     /// The field's room at the text's end.
-    var textTrailingRoom: CGFloat { block.isOn ? ComposerBlock.textEnd : Metrics.emoteSlotWidth }
+    var textTrailingRoom: CGFloat { block.isOn ? blockTextInset : Metrics.emoteSlotWidth }
 
     /// The text's insets: in the block, the tools stand right under it.
     var textInsets: UIEdgeInsets {
         var insets = Self.fieldInsets(for: textView.font)
-        if block.isOn { insets.bottom = ComposerBlock.textFoot }
+        guard block.isOn else { return insets }
+        insets.top += ComposerBlock.textHead
+        insets.left = blockTextInset
+        insets.bottom = ComposerBlock.textFoot
         return insets
     }
 
     /// The field on one line of text, as it writes.
     var oneLineHeight: CGFloat {
         guard block.isOn else { return Metrics.controlSize }
-        let line = Metrics.controlSize - Self.fieldInsets(for: textView.font).bottom + ComposerBlock.textFoot
-        return line + ComposerBlock.toolsHeight
+        let (inRow, inBlock) = (Self.fieldInsets(for: textView.font), textInsets)
+        let text = Metrics.controlSize - inRow.top - inRow.bottom
+        return text + inBlock.top + inBlock.bottom + ComposerBlock.toolsHeight
     }
 
     var fieldCornerRadius: CGFloat { block.isOn ? ComposerBlock.cornerRadius : Metrics.controlSize / 2 }

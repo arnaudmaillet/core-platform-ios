@@ -25,7 +25,6 @@ extension CommentsInputBar {
         NSLayoutConstraint.activate([
             textView.leadingAnchor.constraint(equalTo: field.contentView.leadingAnchor),
             textView.topAnchor.constraint(equalTo: field.contentView.topAnchor),
-            emote.bottomAnchor.constraint(equalTo: field.contentView.bottomAnchor),
             emote.widthAnchor.constraint(equalToConstant: Metrics.emoteSlotWidth),
             emote.heightAnchor.constraint(equalToConstant: Metrics.controlSize),
         ])

@@ -122,7 +122,8 @@ extension CommentsInputBar {
         guard let overlay = voiceOverlay, overlay.isDescendant(of: field.contentView) else { return }
         let content = field.contentView
         let (start, end) = writesInBlock
-            ? (showsAttachmentsApart && !keepsTake ? Spacing.md : Metrics.controlSize, Metrics.controlSize)
+            ? (showsAttachmentsApart && !keepsTake ? ComposerBlock.line : leadingInset + Metrics.controlSize,
+               Metrics.controlSize + toolsInset)
             : (Spacing.md, keepsTake ? Spacing.sm : 0)
         voiceOverlayPins = [
             overlay.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: start),
@@ -130,7 +131,7 @@ extension CommentsInputBar {
             writesInBlock
                 ? overlay.heightAnchor.constraint(equalToConstant: Metrics.controlSize)
                 : overlay.topAnchor.constraint(equalTo: content.topAnchor),
-            overlay.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            overlay.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -toolsInset),
         ]
         NSLayoutConstraint.activate(voiceOverlayPins)
     }
