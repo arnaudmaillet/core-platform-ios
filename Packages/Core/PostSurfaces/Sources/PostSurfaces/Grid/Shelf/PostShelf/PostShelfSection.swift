@@ -244,11 +244,6 @@ final public class PostShelfSection: UIView {
             if (oldValue == nil) != (onViewAll == nil) { applyCards() }
         }
     }
-    /// What VoiceOver says the title does.
-    var titleAccessibilityHint: String? {
-        get { header.accessibilityHint }
-        set { header.accessibilityHint = newValue }
-    }
 
     /// A card was tapped, on a shelf with no hero context (`openCard`): its
     /// index into `cards`.

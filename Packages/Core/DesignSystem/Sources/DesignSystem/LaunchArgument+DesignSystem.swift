@@ -4,7 +4,6 @@ import LaunchArguments
 /// through `isPassed` or `value`, never as raw strings.
 extension LaunchArgument {
     static let barTouchAudit = LaunchArgument("-bar-touch-audit")
-    static let foryouBackdropOff = LaunchArgument("-foryou-backdrop-off")
     static let hapticsLog = LaunchArgument("-haptics-log")
     static let lensPullDemo = LaunchArgument("-lens-pull-demo")
     static let lensTrace = LaunchArgument("-lens-trace")

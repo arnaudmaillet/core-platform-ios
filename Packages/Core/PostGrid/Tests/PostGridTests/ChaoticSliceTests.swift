@@ -597,16 +597,13 @@ struct ChaoticSliceGutterTests {
     }
 
     /// Gap and curve are one decision — see `ChaoticSliceLayout.harmonisedGutter`.
-    /// The mosaic keeps its own tighter pairing, so the tile's default must not
-    /// have moved with it.
+    /// The tile's own default is another pairing.
     @Test func theGutterAndRadiusMoveTogether() {
         let layout = ChaoticSliceLayout()
         #expect(layout.gutter == ChaoticSliceLayout.harmonisedGutter)
         #expect(layout.tileCornerRadius == ChaoticSliceLayout.harmonisedCornerRadius)
         #expect(layout.gutter < layout.tileCornerRadius)
-        // The profile gallery's pairing is untouched.
         #expect(PostGridTileCell.mosaicCornerRadius == 10)
-        #expect(PostGridMosaic.gutter == 1.5)
     }
 }
 

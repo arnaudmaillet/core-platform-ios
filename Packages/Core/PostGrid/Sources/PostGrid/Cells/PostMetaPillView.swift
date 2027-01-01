@@ -78,26 +78,6 @@ public class PostMetaPillView: UIVisualEffectView {
     /// layer up.
     public static let foreground: UIColor = .label
 
-    /// And `.secondaryLabel` for a GLYPH, which is the answer to "why is the
-    /// header's pill a different colour from the ones at the bottom".
-    ///
-    /// It was, and the fix is not to make them agree on one ink. Inside a chip
-    /// the number is the DATUM and the glyph NAMES it — a heart is a label for
-    /// "160", not a second fact — so the pair reads correctly only when the two
-    /// are ranked. Once they are, the band's control cluster, which is glyphs
-    /// and nothing else, sits at exactly the same level as every other glyph on
-    /// the card, and the card has one rule instead of two accidents: text
-    /// carries the value, symbols stay quiet.
-    ///
-    /// It also protects the hierarchy the alternative would have broken —
-    /// promoting the cluster to `.label` would have put three near-black marks
-    /// beside a `.label` author name.
-    ///
-    /// ⚠️ NOT the closing line's rule: its four actions draw glyph AND count
-    /// in one ink, `PostCardPillView.ink`, and no action outranks another by
-    /// colour. See that constant for why.
-    public static let glyphForeground: UIColor = .secondaryLabel
-
     /// The pill's inner padding.
     ///
     /// Sized so a chip lands around 32pt tall — big enough to read as a control
@@ -218,10 +198,10 @@ public class PostMetaPillView: UIVisualEffectView {
 
     /// Materialized on window attach, never in init: building a real effect
     /// off-screen contacts the render server and stalls the main actor for tens
-    /// of seconds on a headless CI simulator. It is the rule `ToastView`,
-    /// `SnapGlassCardView` and `CommentsInputBar` all follow, and it matters more
-    /// here than for any of them — these are cells, so the alternative is that
-    /// cost once per row rather than once per screen.
+    /// of seconds on a headless CI simulator. It is the rule `ToastView`
+    /// and `CommentsInputBar` follow, and it matters more
+    /// here than for either: these are cells, so the alternative is that cost
+    /// once per row rather than once per screen.
     override public func didMoveToWindow() {
         super.didMoveToWindow()
         guard window != nil, effect == nil else { return }

@@ -633,11 +633,6 @@ open class HeroPagePager<Tab: Equatable>: UIView {
         onPinnedSectionChanged?(next)
     }
 
-    /// Puts a day of the page in front under the bar — a tap on its name.
-    public func scrollActivePageToSection(_ index: Int) {
-        activePage?.scrollToSection(index)
-    }
-
     open override func layoutSubviews() {
         super.layoutSubviews()
         publishActiveScrollView()

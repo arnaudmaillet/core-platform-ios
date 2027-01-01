@@ -70,13 +70,6 @@ extension PostGridListRowCell {
         captionFollowsVoice.isActive = true
     }
 
-    /// How far the voice pushes the caption down, measured — zero without one.
-    var voiceBlockHeight: CGFloat {
-        guard !voiceCaption.isHidden else { return 0 }
-        let height = voiceCaption.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
-        return ceil(height) + captionFollowsVoice.constant
-    }
-
     /// The card left the screen (a list's `didEndDisplaying`): a voice it
     /// plays stops where it is, unless the post's page shows it (#2208).
     public func voiceDidEndDisplaying() {

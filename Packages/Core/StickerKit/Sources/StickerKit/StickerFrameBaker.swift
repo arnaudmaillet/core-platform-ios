@@ -30,8 +30,6 @@ import UIKit
 public final class StickerFrameBaker: NSObject {
     /// How many frames a second a loop is baked at.
     public nonisolated static let framesPerSecond = 30
-    /// The side the editor's canvas previews ask for.
-    public nonisolated static let previewSide = 256
     /// The side a publish asks for, and the largest any bake is made at.
     public nonisolated static let exportSide = 384
 

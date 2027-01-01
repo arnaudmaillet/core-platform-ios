@@ -608,15 +608,6 @@ open class HeroHeaderView: UIView {
         return foot.convert(foot.bounds, to: view).maxY
     }
 
-    /// The subtitle's line (a profile's @handle, under the name) in `view`'s
-    /// space, nil while it shows nothing: the line the eye follows into the
-    /// bar, whose title comes in as it passes under it (#2334).
-    public func subtitleLineFrame(in view: UIView) -> CGRect? {
-        guard !handleLabel.isHidden, let text = handleLabel.text,
-              !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return handleLabel.convert(handleLabel.bounds, to: view)
-    }
-
     /// The bubbles' side, and so the action row's height.
     public static let bubbleSize = Metrics.bubbleSize
 

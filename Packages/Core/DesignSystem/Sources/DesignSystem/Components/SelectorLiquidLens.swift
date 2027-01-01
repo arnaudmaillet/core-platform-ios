@@ -110,7 +110,6 @@ final class SelectorLiquidLens {
         /// third of its half-height: past a 13pt title's ascenders.
         static let portalClearFraction: CGFloat = 1.0 / 3.0
         static let portalReachTabBar: CGFloat = 11.2
-        static let portalReach: CGFloat = 11.2
         static let aberration: CGFloat = 3.684211
         static let aberrationInMotion: CGFloat = 3.684211
         static let aberrationFullSpeed: CGFloat = 900
@@ -171,7 +170,6 @@ final class SelectorLiquidLens {
         /// (the bar's edge seen through the glass).
         static let capsuleCover: Float = 0
         static let aberrationAngle: CGFloat = -.pi / 12
-        static let aberrationBand: CGFloat = 8.8
         /// The shade under the lens (see `LiquidLensRenderer`): no drop
         /// shadow all round (one read oddly on device, owner 2026-10-26), a
         /// soft crescent from the bottom rim down, 5% at its deepest.

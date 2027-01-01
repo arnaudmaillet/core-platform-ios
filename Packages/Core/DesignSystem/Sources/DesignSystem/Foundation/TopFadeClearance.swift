@@ -85,10 +85,6 @@ public enum SoftTopEdge {
         let reach: CGFloat = inset + max(0, firstInkTop)
         return max(0, (clearanceDepth(underStackedSearch: underStackedSearch) - reach).rounded(.up))
     }
-
-    /// `-top-fade-clearance-off`: the screens as they were before #2240, for
-    /// a before/after comparison without another build.
-    nonisolated static let isClearanceOff: Bool = DebugFlags.isOn("-top-fade-clearance-off")
 }
 
 public extension UIScrollView {
@@ -215,7 +211,7 @@ final class TopFadeClearanceKeeper: NSObject {
         // the bar — by scrolling, where it belongs (seen on the simulator:
         // 40 pt of empty space under "Notifications" when it took one).
         let restsOnLargeTitle: Bool = Self.restsOnLargeTitle(scrollView)
-        let wanted: CGFloat = SoftTopEdge.isClearanceOff || restsOnLargeTitle
+        let wanted: CGFloat = restsOnLargeTitle
             ? 0 : SoftTopEdge.clearance(below: first, inset: base, underStackedSearch: underSearch)
         #if DEBUG
         trace(scrollView, base: base, first: first, wanted: wanted, depth: depth)
@@ -437,8 +433,7 @@ final class TopFadeClearanceKeeper: NSObject {
     /// `-top-fade-trace` (#2240): per titled scroll view, where its first
     /// content sits against the fade, the clearance, and — a second later,
     /// once drawn — the frames of the edge-effect views UIKit put around it,
-    /// which is how the fade's length is measured. Run it with
-    /// `-top-fade-clearance-off` for the "before" column of the audit.
+    /// which is how the fade's length is measured.
     private func trace(_ scrollView: UIScrollView, base: CGFloat, first: CGFloat, wanted: CGFloat, depth: CGFloat) {
         guard DebugFlags.isOn("-top-fade-trace"), !hasTraced || abs(wanted - applied) > 0.5 else { return }
         hasTraced = true

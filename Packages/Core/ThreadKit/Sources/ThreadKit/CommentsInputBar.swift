@@ -1425,11 +1425,6 @@ public final class CommentsInputBar: UIView {
     /// the composer (`Feedback`'s `above:`, #729).
     var inputRowView: UIView { field }
 
-    /// Whether the field holds the keyboard. A row tap on the stream then
-    /// retires it instead of doing the row's own work — see the hosts'
-    /// reply taps.
-    public var isEditingDraft: Bool { textView.isFirstResponder }
-
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 

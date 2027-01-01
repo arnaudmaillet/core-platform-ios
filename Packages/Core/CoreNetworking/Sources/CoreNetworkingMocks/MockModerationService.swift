@@ -34,11 +34,6 @@ public final class MockModerationService: @unchecked Sendable {
         lock.withLock { storage }
     }
 
-    /// Reports submitted this session plus the seeded ones, in filing order.
-    public var submittedReports: [Moderation_V1_ReportView] {
-        lock.withLock { reports.map(\.view) }
-    }
-
     /// Appeals filed this session, newest last.
     public var filedAppeals: [Moderation_V1_AppealView] {
         lock.withLock { appeals }

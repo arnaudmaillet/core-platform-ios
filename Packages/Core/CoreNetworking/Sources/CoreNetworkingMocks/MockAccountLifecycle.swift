@@ -112,8 +112,6 @@ public final class MockAccountLifecycle: @unchecked Sendable {
 
     var deletionRequestedAt: Date? { lock.withLock { deletionRequested } }
 
-    public var isDeactivated: Bool { lock.withLock { deactivated } }
-
     // MARK: - Two-step sign-in (backend #649)
 
     /// The seed every mock enrolment hands out. The mock checks no real

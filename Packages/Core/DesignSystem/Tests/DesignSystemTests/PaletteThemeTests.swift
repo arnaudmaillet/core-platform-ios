@@ -106,23 +106,9 @@ struct PaletteThemeTests {
         #expect(spread > 0.4, "the signature greys in the middle: \(middle)")
     }
 
-    @Test func aLaunchWithNoFlagRunsTheDecidedRules() {
-        let rules = Palette.resolve(arguments: [])
-        #expect(rules == Palette.Rules())
-        #expect(rules.selectedTabIsNeutral)
-        #expect(rules.counters == .accent, "unread marks are the primary (#2062)")
-        let mark = Palette.counterMark.resolvedColor(with: Self.traits[0])
-        #expect(Self.contrast(.white, mark) >= 3, "a white count on the mark (bold; #2592 choice 1)")
-        #expect(rules.storyRing == .gradient, "the ring wears the signature gradient (decided)")
-    }
-
-    @Test func theFlagsPickTheRules() {
-        let rules = Palette.resolve(arguments: [
-            "-theme-tab", "accent", "-theme-counters", "red", "-theme-rings", "accent",
-        ])
-        #expect(!rules.selectedTabIsNeutral)
-        #expect(rules.counters == .red)
-        #expect(rules.storyRing == .accent)
-        #expect(Palette.resolve(arguments: ["-theme-counters", "violet"]).counters == .accent, "the violet case is gone")
+    /// Unread marks are the primary (#2062), under a bold white count (#2592).
+    @Test func aWhiteCountReadsOnTheUnreadMark() {
+        let mark = Palette.counter.resolvedColor(with: Self.traits[0])
+        #expect(Self.contrast(.white, mark) >= 3)
     }
 }

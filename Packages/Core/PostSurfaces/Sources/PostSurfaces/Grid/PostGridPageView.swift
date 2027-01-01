@@ -897,9 +897,6 @@ final public class PostGridPageView: UIView {
 
     /// Moves the wall of media (#3244), which goes sideways as well.
     var wallScroll: MediaWallScroll?
-    /// The scroll view the host names to the bars (`setContentScrollView`).
-    /// UIKit's own search does not find one nested in a horizontal pager.
-    var minimizeScrollView: UIScrollView { collectionView }
     /// The centred "nothing here" block, shared with every other surface that
     /// has to say it. Hidden unless the page is genuinely empty or failed.
     private let emptyState = EmptyStateView()
@@ -1789,8 +1786,8 @@ final public class PostGridPageView: UIView {
         var cover = hostChromeOcclusion ?? collectionView.adjustedContentInset
         cover.bottom = max(cover.bottom, footChromeCover)
         // The tab-bar hide that precedes the push invalidates the layout, and
-        // this reads attributes out of it — `revealPost` forces the pass for
-        // exactly this reason and this path never did.
+        // this reads attributes out of it, so the pass is
+        // forced first.
         collectionView.layoutIfNeeded()
         ScrollIntoView.revealImmediately(
             collectionView.layoutAttributesForItem(at: indexPath(for: index))?.frame,
@@ -1816,50 +1813,6 @@ final public class PostGridPageView: UIView {
 
     public func setChromeOcclusion(_ occlusion: UIEdgeInsets?) {
         hostChromeOcclusion = occlusion
-    }
-
-    /// Brings `postID`'s tile into the unobstructed viewport NOW, layout
-    /// settled — the cluster gallery's landing rule. Unlike a tile's
-    /// dismissal (which anchors on the departure tile and never scrolls —
-    /// see `ExternalHeroZoomSource`), a cluster gallery has never been seen
-    /// when the first dismissal stages, so there is no viewer context to
-    /// preserve and the grid is free to travel to the landing post's own
-    /// tile.
-    /// Brings the landing row fully into sight — and ONLY if it is not already.
-    ///
-    /// ⚠️ IT USED TO CENTRE, and centring is the wrong question for a landing.
-    /// A card the viewer can already see whole was dragged to the middle of the
-    /// band anyway, so closing a post moved the list under them for no reason
-    /// they could name. What a landing owes them is that the card they are
-    /// returning to is not half under the chrome — nothing more. So this moves
-    /// as little as it can, in whichever direction is short, and not at all
-    /// when there is nothing to fix.
-    ///
-    /// `occlusion` is what COVERS the list — the header band above and the tab
-    /// bar below — as distinct from the content inset, which is this page's
-    /// scrollable RANGE and is mostly reserved layout. `ScrollIntoView` keeps
-    /// the two apart for exactly this reason; the caller measures the cover
-    /// because only the host knows where its chrome currently is.
-    ///
-    /// ⚠️ AND THE COVER IS WHY CENTRING WAS TRIED FIRST. This centred once, for
-    /// a filmed reason worth keeping: a post tucked under the bottom chrome
-    /// came up until it "just cleared" and the window closed onto a row pinned
-    /// to the bottom edge — as far from where the viewer was looking as it
-    /// could be while still being on screen. That reading was right about the
-    /// symptom and wrong about the cause. The row looked pinned because the
-    /// cover was UNDER-MEASURED: the tab bar floats, and `safeAreaInsets.bottom`
-    /// reports 34 where the bar is 83, so "just clear" left it half behind the
-    /// bar. Measured properly, the minimum move clears the real bar with the
-    /// helper's own padding, and the answer to a card that is already whole on
-    /// screen is to leave it alone.
-    public func revealPost(_ postID: PostID, clearing occlusion: UIEdgeInsets = .zero) {
-        guard let index = posts.firstIndex(where: { $0.id == postID }) else { return }
-        collectionView.layoutIfNeeded()
-        ScrollIntoView.revealImmediately(
-            collectionView.layoutAttributesForItem(at: indexPath(for: index))?.frame,
-            in: collectionView,
-            occlusion: occlusion
-        )
     }
 
     /// Whether a post autoplays ON THIS PAGE — the one autoplay rule that
@@ -2071,25 +2024,8 @@ final public class PostGridPageView: UIView {
 
     // MARK: - Hero handoff
 
-    /// Mirrors a playing tile's player onto the flight card and then parks it.
-    ///
-    /// Order is the whole point, and it is why both steps live here rather than
-    /// at the call site. Mirroring first attaches the card's layer while the
-    /// tile still owns the player, so the card renders live from frame 0 and,
-    /// being the most recently attached layer, is the one that displays.
-    /// Parking second releases the tile without interrupting the player, so the
-    /// destination can adopt it — same item, same playhead — when the flight
-    /// lands.
-    ///
-    /// Parking first, which is what this used to do, left nothing to mirror:
-    /// the card flew a static cover for the whole 420ms zoom while the player
-    /// sat parked, and the live frame only reappeared after landing.
-    func donateLivePlayback(of postID: PostID) -> VideoRenderView? {
-        playback?.donateLiveSurface(of: postID)
-    }
-
-    /// The N-surface alternative to `donateLivePlayback`: a NEW surface showing
-    /// the same live playback, with the tile keeping its own.
+    /// A NEW surface showing the tile's live playback, with the tile keeping
+    /// its own.
     ///
     /// Nothing is donated, nothing is parked, and the tile is hidden rather
     /// than stopped — so if the flight is abandoned there is nothing to put
@@ -2206,14 +2142,6 @@ final public class PostGridPageView: UIView {
         Self.applyHeroConcealment(false, to: cell as? UICollectionViewCell)
         // The shared rule (`adoptTileLanding`, #1269).
         return playback.adoptTileLanding(view, for: postID, url: url, cell: cell)
-    }
-
-    /// The destination never adopted the parked player — a cancelled flight, or
-    /// a plain push. Retires it rather than leaving it decoding unseen.
-    ///
-    /// Kept for the plain-push fallback, where no handoff scope was opened.
-    func discardPlaybackHandoff() {
-        playback?.discardHandoff()
     }
 
     // MARK: - Hero geometry
@@ -2487,15 +2415,8 @@ final public class PostGridPageView: UIView {
     }
 
     /// The pin a pushed screen asks for at the tap and again as a close
-    /// stages — `beginHeroFreeze`, unless `-list-jump-unpinned` asks for the
-    /// old behaviour (DEBUG: the control run that shows the jump this pin
-    /// removes, read with `-list-jump-trace`).
-    public func pinForPushedClose() {
-        #if DEBUG
-        if LaunchArgument.listJumpUnpinned.isPassed() { return }
-        #endif
-        beginHeroFreeze()
-    }
+    /// stages (`-list-jump-trace` reads the list's place).
+    public func pinForPushedClose() { beginHeroFreeze() }
 
     /// Symmetrical with the freeze, and for the same reason: the two
     /// assignments below each re-clamp `contentOffset` against an inset that
@@ -2542,41 +2463,6 @@ final public class PostGridPageView: UIView {
             print("[list-jump] thaw from offset=\(offset.y) pinnedTop=\(pinnedTop) → \(debugInsetState)")
         }
         #endif
-    }
-
-    /// Puts a post the list no longer holds INTO it, at the departure slot.
-    ///
-    /// Whole-table, unconditionally: an insert changes the count of whichever
-    /// section it lands in, and `split` — the leading run of arrivals — can
-    /// change with it, so there is no targeted update that can honestly
-    /// describe this. The cost is the same one the swap pays when the run
-    /// moves, and it is paid under a screen the post being dismissed is
-    /// covering.
-    private func insertPost(_ post: GalleryPost, at slot: Int) -> Bool {
-        posts.insert(post, at: slot)
-        UIView.performWithoutAnimation {
-            collectionView.reloadData()
-            // The caller reads the landing rect from a realized cell the moment
-            // this returns; `reloadData` alone leaves `cellForItem` answering
-            // nil and the flight collapses to the middle of the screen.
-            collectionView.layoutIfNeeded()
-            if let cell = collectionView.cellForItem(at: indexPath(for: slot)) {
-                cell.isHidden = false
-                cell.alpha = 1
-                cell.layoutIfNeeded()
-            }
-        }
-        warmLandingCover(of: post)
-        return true
-    }
-
-    /// The cover a close is about to land on, loaded now at the visible
-    /// priority: the tile is on screen the moment the flight ends, which is
-    /// no lookahead's guess. Shared with the cell's own load (one fill).
-    private func warmLandingCover(of post: GalleryPost) {
-        guard let url = post.thumbnailURL, !imagePipeline.isDecoded(url) else { return }
-        let pipeline = imagePipeline
-        Task { _ = try? await pipeline.image(for: url) }
     }
 
     /// Hides the real cell while its twin is flying.

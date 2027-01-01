@@ -47,7 +47,3 @@ public enum SessionIDTag: Sendable {}
 /// Chat conversation identifier owned by ChatService.
 public typealias ConversationID = TypedID<ConversationIDTag>
 public enum ConversationIDTag: Sendable {}
-
-/// Media asset identifier owned by MediaService.
-public typealias AssetID = TypedID<AssetIDTag>
-public enum AssetIDTag: Sendable {}

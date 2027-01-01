@@ -9,7 +9,6 @@ extension LaunchArgument {
     static let galleryTileInfoLog = LaunchArgument("-gallery-tile-info-log")
     static let gridPlaybackLog = LaunchArgument("-grid-playback-log")
     static let listJumpTrace = LaunchArgument("-list-jump-trace")
-    static let listJumpUnpinned = LaunchArgument("-list-jump-unpinned")
     static let pillNoFace = LaunchArgument("-pill-no-face")
     static let pillProbe = LaunchArgument("-pill-probe")
     static let previewLaunchLog = LaunchArgument("-preview-launch-log")

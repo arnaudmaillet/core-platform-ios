@@ -2130,17 +2130,3 @@ extension CommentStream: UICollectionViewDelegate {
     }
 
 }
-
-/// A gesture delegate that lets its recogniser see only the touches whose
-/// location, in the recogniser's view, `accepts`.
-private final class TouchFilter: NSObject, UIGestureRecognizerDelegate {
-    private let accepts: (CGPoint) -> Bool
-
-    init(accepts: @escaping (CGPoint) -> Bool) {
-        self.accepts = accepts
-    }
-
-    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        accepts(touch.location(in: recognizer.view))
-    }
-}

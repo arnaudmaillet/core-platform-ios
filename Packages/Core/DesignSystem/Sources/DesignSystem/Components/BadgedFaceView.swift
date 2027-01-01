@@ -36,11 +36,6 @@ public final class BadgedFaceView: UIView {
             return CGPoint(x: radius + offset, y: radius + offset)
         }
 
-        /// The badge's box in the face.
-        public var badgeFrame: CGRect {
-            CGRect(x: badgeCenter.x - badgeSide / 2, y: badgeCenter.y - badgeSide / 2, width: badgeSide, height: badgeSide)
-        }
-
         /// The face's outline with the badge's cut open to `progress`.
         func cut(progress: CGFloat) -> CGPath {
             FaceBadgeCut.path(

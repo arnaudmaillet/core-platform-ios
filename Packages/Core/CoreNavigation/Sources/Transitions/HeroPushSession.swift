@@ -89,18 +89,6 @@ public final class HeroPushSession {
         NavigationDelegateHub.of(nav).lease(controller)
     }
 
-    /// Pays the destination's first layout and raster NOW, in the tap's own
-    /// turn, rather than in the flight's first frames
-    /// (`ZoomTransitionDestination.zoomPrepareForPresentation`). Called right
-    /// before the push, and only for a REUSED destination: measured on For
-    /// You's feed, build 54-75ms down to 22ms. A destination built fresh per
-    /// tap pays a COLD layout here, between the finger lifting and the flight
-    /// starting — measured on the map as a pause before the animation.
-    public func prepareDestination() {
-        guard let nav = navigationController else { return }
-        destination?.zoomPrepareForPresentation(in: nav.view.bounds)
-    }
-
     /// Registers `driver` as holding the delegate slot for this session (it
     /// forwards to the controller), so a close may take the slot back from it.
     public func registerForwarder(_ driver: any UINavigationControllerDelegate) {

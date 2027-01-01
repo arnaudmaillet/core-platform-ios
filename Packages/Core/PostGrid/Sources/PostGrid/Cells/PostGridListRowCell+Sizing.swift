@@ -183,9 +183,5 @@ extension PostGridListRowCell {
     /// same step as the gap above the caption (`authorFollowGap`), so the
     /// words sit in equal air.
     public static let captionFollowGap: CGFloat = 16
-    /// The author band's measurements, restated as this cell's own names only
-    /// so call sites read naturally — the values live with the view that draws
-    /// them, because the reveal's prop draws the same band.
-    public static var authorAvatarDiameter: CGFloat { PostAuthorBandView.avatarDiameter }
     public static var authorFollowGap: CGFloat { PostAuthorBandView.captionGap }
 }

@@ -2239,10 +2239,6 @@ final class VoiceSpeedButton: UIControl {
     /// The words' opacity now (their model value).
     var wordsAlpha: CGFloat { label.alpha }
 
-    /// The words alone, for the slot's swap (#2414): they scale about their
-    /// own centre, against the trailing edge, while the button fills the
-    /// slot.
-    var wordsView: UIView { label }
     var wordsLayer: CALayer { label.layer }
     var wordsTransform: CGAffineTransform {
         get { label.transform }

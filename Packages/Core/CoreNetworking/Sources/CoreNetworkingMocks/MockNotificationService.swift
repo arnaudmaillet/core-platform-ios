@@ -119,11 +119,6 @@ public final class MockNotificationService: @unchecked Sendable {
         preferencesLock.withLock { postFollows[profileID, default: [:]][postID] = isOn }
     }
 
-    /// `profileID`'s choice on `postID`'s new comments; nil: none made.
-    public func postFollow(profileID: String, postID: String) -> Bool? {
-        preferencesLock.withLock { postFollows[profileID]?[postID] }
-    }
-
     /// A followed post's newest comments by others, newest first, up to its
     /// third commenter (`MockCommentService.newestComments`), for its grouped
     /// row (#2715). Unset: followed posts make no rows.

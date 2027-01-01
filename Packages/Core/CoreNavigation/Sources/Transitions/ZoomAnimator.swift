@@ -1350,14 +1350,6 @@ private let zoomSampleTick: @convention(c) (Int32) -> Void = { _ in
     zoomSampleCount = Int32(index + 1)
 }
 
-/// Stamps the hero flight's phase timeline from outside `CoreNavigation` —
-/// the push's CALLER, which is the only place that can say when
-/// `pushViewController` returned. No-op unless `-zoom-profile` is set.
-@MainActor
-public func zoomProfilerNote(_ label: String) {
-    ZoomFlightProfiler.shared.note(label)
-}
-
 /// Frame-gap and build-cost watch for the hero flight, behind `-zoom-profile`.
 ///
 /// The same two numbers the comments engagement is profiled with, for the same

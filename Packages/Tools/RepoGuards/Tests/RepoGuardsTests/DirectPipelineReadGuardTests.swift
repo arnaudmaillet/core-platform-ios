@@ -24,7 +24,7 @@ struct DirectPipelineReadGuardTests {
         // Not a view's picture.
         "SnapAuthorIdentityView.swift": "warms the next author's face into the pipeline",
         "SnapSoundPlayback.swift": "the lock screen's now-playing artwork",
-        "PostGridPageView.swift": "a flight's stand-in and the landing cover's warm-up",
+        "PostGridPageView.swift": "a flight's stand-in",
         "PostShelfSection.swift": "the autoplay's cache probe: is the cover drawn yet",
         "SnapSideListAutoplay.swift": "the autoplay's cache probe",
         "SoundSheetAutoplay.swift": "the autoplay's cache probe",

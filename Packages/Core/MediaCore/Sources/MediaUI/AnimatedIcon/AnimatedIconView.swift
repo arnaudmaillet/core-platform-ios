@@ -84,27 +84,6 @@ public final class AnimatedIconView: UIView {
     /// What this view's install, keys and frame rate follow.
     private var playingPolicy: MotionPolicy { playbackPolicy ?? Self.policy }
 
-    /// Fires when the device changes its answer; the caller re-installs.
-    ///
-    /// ⚠️ The policy is read at INSTALL time, so this is not optional. Without
-    /// it, a field dressed before the user enabled Low Power keeps animating at
-    /// full rate for the rest of the session — the exact failure the setting
-    /// exists to prevent. Nothing else in this app observed these until now.
-    public static func observePolicyChanges(
-        _ onChange: @escaping @MainActor @Sendable () -> Void
-    ) -> [any NSObjectProtocol] {
-        [
-            Notification.Name.lowPowerModeEffectDidChange,
-            UIAccessibility.reduceMotionStatusDidChangeNotification,
-            ProcessInfo.thermalStateDidChangeNotification,
-            Notification.Name.decorativeMotionDidChange
-        ].map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { onChange() }
-            }
-        }
-    }
-
     private static let sheetKey = "animatedIcon.sheet"
     private static let scaleKey = "animatedIcon.scale"
     private static let rotationKey = "animatedIcon.rotation"

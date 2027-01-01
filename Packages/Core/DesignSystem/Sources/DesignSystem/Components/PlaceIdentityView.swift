@@ -353,14 +353,6 @@ public final class PlaceIdentityView: UIView {
         for (stat, value) in zip(statViews, values) { stat.setValue(value) }
     }
 
-    /// New figures and words for the counters, in order ("1 Post").
-    public func setCounters(_ counters: [Counter]) {
-        for (stat, counter) in zip(statViews, counters) {
-            stat.setValue(counter.value)
-            stat.setCaption(counter.caption)
-        }
-    }
-
     /// The title's ink: the page's (nil), or a picture's.
     public func setTitleInk(_ tone: HeroInk.Tone?) {
         titleLabel.setInk(tone)
@@ -369,13 +361,6 @@ public final class PlaceIdentityView: UIView {
     /// The counters' ink: the page's (nil), or a picture's.
     public func setCountersInk(_ tone: HeroInk.Tone?) {
         for stat in statViews { stat.setInk(tone) }
-    }
-
-    /// Each counter's own ink, in order — over a picture, each column reads
-    /// the ground behind IT: two columns stand far apart, and one ink for
-    /// the row is the worse of two grounds.
-    public func setCounterInks(_ tones: [HeroInk.Tone?]) {
-        for (stat, tone) in zip(statViews, tones) { stat.setInk(tone) }
     }
 }
 
@@ -611,11 +596,6 @@ public final class PlaceStatView: UIView {
     func setValue(_ value: String) {
         valueLabel.text = value
         accessibilityValue = value
-    }
-
-    func setCaption(_ caption: String) {
-        captionLabel.text = caption
-        accessibilityLabel = caption
     }
 
     /// The page's ink (nil), or a picture's: white or black by what is

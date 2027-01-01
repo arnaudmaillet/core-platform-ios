@@ -101,9 +101,6 @@ public final class UIAssetCaches: Sendable {
     /// flight, since a lazy static blocks its readers.
     public static var isDiskOpen: Bool { diskOpened.load(ordering: .acquiring) }
 
-    /// `disk` once open; nil while it is not (never opens it).
-    public static var diskIfOpen: DiskStore? { isDiskOpen ? disk : nil }
-
     private static let diskOpened = Atomic<Bool>(false)
 
     // MARK: - Registry

@@ -1083,9 +1083,6 @@ final class SnapMediaPageBarView: UIView {
         return slot * (CGFloat(page) + 0.5)
     }
 
-    /// How many pages the strip browses.
-    var browsablePageCount: Int { pageCount }
-
     /// The width of one browsing slot.
     var browseSlotWidth: CGFloat { runWidth / CGFloat(max(pageCount, 1)) }
 

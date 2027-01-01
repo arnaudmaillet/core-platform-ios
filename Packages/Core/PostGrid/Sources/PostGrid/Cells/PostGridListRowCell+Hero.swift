@@ -323,10 +323,6 @@ extension PostGridListRowCell {
     /// The closing metric line's placement, shared with the flight card that
     /// stands in for a text row.
     public static let metaBottomInset: CGFloat = 14
-    /// NOT an inset — the gap between two counters inside the line, which is a
-    /// question about reading a row of numbers rather than about where the card
-    /// ends. It does not follow `contentInset`.
-    public static let metaSpacing: CGFloat = 14
     /// The closing line's column: where its first ink starts and its last
     /// ink ends, from the card's edges — one plain action's padding INSIDE
     /// the caption's (`captionInset` + `PostCardPillView.plainInsets`, 20).

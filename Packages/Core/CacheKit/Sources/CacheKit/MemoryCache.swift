@@ -267,8 +267,6 @@ public final class MemoryCache<Key: Hashable & Sendable, Value: Sendable>: Manag
         state.withLock { $0.admissionsPaused = paused }
     }
 
-    public var areAdmissionsPaused: Bool { state.withLock { $0.admissionsPaused } }
-
     /// Unleased keys of `tier`, least recently used first.
     func orderedKeys(in tier: CacheTier) -> [Key] {
         state.withLock { $0.lru.list(tier).ordered }

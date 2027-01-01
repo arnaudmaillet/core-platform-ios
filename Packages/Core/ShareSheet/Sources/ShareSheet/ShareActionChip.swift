@@ -12,8 +12,8 @@ import UIKit
 /// ⚠️ **Opaque, not glass — because the SHEET is glass.** These were built on
 /// `.glass()` first and the non-prominent one came out invisible in-sim: a
 /// glass button on a glass surface has nothing distinct to refract and simply
-/// dissolves into it. Same double-material trap `GlassSegmentRow` documents
-/// for bar items, arriving from the other direction. The system's own share
+/// dissolves into it. The same double-material trap as
+/// for bar items (`GlassCapsule`), arriving from the other direction. The system's own share
 /// sheet does exactly this too — its activity circles are opaque tiles on the
 /// sheet's material, never glass-on-glass.
 ///

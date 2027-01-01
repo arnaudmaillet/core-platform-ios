@@ -85,19 +85,6 @@ public enum EmoteText {
         return out
     }
 
-    /// Whether `attributed` carries any marked emote.
-    public static func containsEmotes(_ attributed: NSAttributedString?) -> Bool {
-        guard let attributed, attributed.length > 0 else { return false }
-        var found = false
-        attributed.enumerateAttribute(emoteAttribute, in: NSRange(location: 0, length: attributed.length)) { value, _, stop in
-            if value != nil {
-                found = true
-                stop.pointee = true
-            }
-        }
-        return found
-    }
-
     /// The marked emotes of `attributed`: each one's range and emote id.
     static func marks(in attributed: NSAttributedString?) -> [(range: NSRange, id: String)] {
         guard let attributed, attributed.length > 0 else { return [] }

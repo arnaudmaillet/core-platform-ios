@@ -585,29 +585,6 @@ public struct ChaoticSliceEngine: Sendable {
         return false
     }
 
-    /// Largest by area, ties broken top-to-bottom then leading-to-trailing.
-    ///
-    /// The total order is deliberate: `Array.sort` is not stable, so leaving
-    /// equal-area blocks to compare equal would make the split order an artefact
-    /// of the sort implementation. Determinism is the whole contract here.
-    private func indexOfLargestBlock(in blocks: [CGRect]) -> Int {
-        var best = 0
-        for index in blocks.indices.dropFirst() {
-            let candidate = blocks[index]
-            let incumbent = blocks[best]
-            let candidateArea = candidate.width * candidate.height
-            let incumbentArea = incumbent.width * incumbent.height
-            if candidateArea != incumbentArea {
-                if candidateArea > incumbentArea { best = index }
-            } else if candidate.minY != incumbent.minY {
-                if candidate.minY < incumbent.minY { best = index }
-            } else if candidate.minX < incumbent.minX {
-                best = index
-            }
-        }
-        return best
-    }
-
     /// Nearest by log distance, matching how `score` measures the gap — picking
     /// the target linearly and then measuring the error logarithmically would
     /// let a block be scored against a ratio that is not actually its closest.

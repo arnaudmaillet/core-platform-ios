@@ -25,12 +25,4 @@ public final class GradientView: UIView {
     public func setLocations(_ locations: [NSNumber]) {
         gradientLayer.locations = locations
     }
-
-    /// Re-tunes the gradient's colours, unanimated.
-    public func setColors(_ colors: [UIColor]) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        gradientLayer.colors = colors.map(\.cgColor)
-        CATransaction.commit()
-    }
 }
