@@ -132,6 +132,29 @@ struct SnapPageTimingTests {
         #expect(!text.motion.isRunning && text.feed.settledPageIndex == 1, "the drive did not land")
     }
 
+    /// ⚠️ THE LAST FRAME FIRST (#3052, the owner 2027-01-02): the page is on its
+    /// place before anything its landing starts, and is told of it once.
+    @Test func thePageIsShownLandedBeforeItsLandingRuns() async throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        let pager = UIScrollView(frame: window.bounds)
+        pager.contentSize = CGSize(width: 300, height: 1800)
+        window.addSubview(pager)
+        let settle = SnapPagerSettle()
+        var landings: [Bool] = []
+        settle.run(pager, to: 600, release: .finger(velocity: 2)) { landings.append($0) }
+        settle.step(at: try #require(settle.startTime) + 1)
+        #expect(pager.contentOffset.y == 600 && landings.isEmpty && settle.isRunning)
+        for _ in 0..<100 where landings.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(landings == [true] && !settle.isRunning)
+        // Taken before that frame is out: it has landed all the same, at once.
+        settle.run(pager, to: 1200, release: .finger(velocity: 2)) { landings.append($0) }
+        settle.step(at: try #require(settle.startTime) + 1)
+        settle.stop()
+        #expect(landings == [true, true] && !settle.isRunning)
+        for _ in 0..<5 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(landings == [true, true], "told twice")
+    }
+
     /// A finger back on a text page mid-burst takes it where it shows, and
     /// its flick goes on from the page the settle was going to (#2855).
     @Test func aSecondSwipeMidBurstCounts() throws {

@@ -47,6 +47,32 @@ struct BottomEdgeBlurViewTests {
         #expect(stack.view.subviews.filter { $0 is BottomEdgeBlurView }.count == 1)
     }
 
+    /// A bar's own band (#3263) stands right under it, down to the foot of the
+    /// view, shows nothing at first, and is never taken for the stack's.
+    @Test func aBarsOwnBandStandsUnderIt() throws {
+        let screen = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        let bar = UIView(frame: CGRect(x: 51, y: 600, width: 300, height: 48))
+        #expect(BottomEdgeBlurView.stand(under: bar) == nil, "a bar in no view")
+        screen.addSubview(bar)
+        let band = try #require(BottomEdgeBlurView.stand(under: bar))
+        screen.layoutIfNeeded()
+        #expect(screen.subviews == [band, bar])
+        #expect(abs(band.frame.maxY - screen.bounds.maxY) < 0.5, "\(band.frame)")
+        #expect(abs(band.frame.minY - bar.frame.minY) < 0.5, "\(band.frame) under \(bar.frame)")
+        #expect(abs(band.frame.width - screen.bounds.width) < 0.5, "\(band.frame)")
+        #expect(band.strength == 0 && band.trackedView === bar && !band.isUserInteractionEnabled)
+    }
+
+    @Test func aBarsOwnBandIsNotTheStacks() throws {
+        let stack = makeStack()
+        let bar = UIView()
+        stack.view.addSubview(bar)
+        let band = try #require(BottomEdgeBlurView.stand(under: bar))
+        #expect(BottomEdgeBlurView.installed(in: stack) == nil)
+        let stacks = BottomEdgeBlurView.install(in: stack)
+        #expect(stacks !== band && BottomEdgeBlurView.installed(in: stack) === stacks)
+    }
+
     @Test func aStackWithoutOneHasNone() {
         #expect(BottomEdgeBlurView.installed(in: makeStack()) == nil)
         #expect(BottomEdgeBlurView.installed(in: nil) == nil)

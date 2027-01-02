@@ -53,7 +53,10 @@ protocol SnapPageToolbarHost: UIViewController {
 ///
 /// ⚠️ THE SAME INSTANCES ON EVERY PAGE (`dev/BAR_CONTRACT.md`, #2331): each
 /// item in its own bubble, kept by identifier and dressed in place; between
-/// two pages only the count, the targets and the bar's look change. The
+/// two pages only the count, the targets and the bar's look change. One
+/// exception, the count of another post that reads differently (#3263, the
+/// owner 2027-01-01): the read item is made again under its identifier, and
+/// UIKit blurs the old count into the new one while the field follows. The
 /// screen's toolbar composer hands the run over (`SnapToolbarComposer`), only
 /// when it changed. Nothing comes or goes while the read item's loader runs,
 /// and scrolling never moves the bar.
@@ -93,6 +96,8 @@ final class SnapPageToolbar: NSObject {
     private(set) var showsJump = false
     /// Whether the read item is in the run now.
     private(set) var showsRead = false
+    /// The read item as last dressed, and which one it is (#3263).
+    private var drawnRead: (face: ReadFace, variant: Int)?
 
     init(host: any SnapPageToolbarHost) {
         self.host = host
@@ -105,6 +110,9 @@ final class SnapPageToolbar: NSObject {
     /// on every call (R3).
     func items(for page: Page) -> [UIBarButtonItem] {
         let arriving = self.page != page
+        // The bar's first page, once known, is no other post.
+        let isAnotherPost = self.page?.id != nil && self.page?.id != page.id
+        let hadRead = showsRead
         if arriving { awaitedWrite = nil }
         let state = page.isText ? textState(of: page) : .resting
         self.page = page
@@ -128,16 +136,18 @@ final class SnapPageToolbar: NSObject {
             }
             run = [jump, store.separator(before: ID.write)] + run
         }
-        let read = store.item(ID.read, make: makeRead) { [host] item in
-            guard let label = item.customView as? StretchedBarLabel else { return }
-            if page.isText {
-                Self.dress(read: label, count: state.moreCount, name: "More comments", busy: state.moreBusy)
-                label.isEnabled = state.showsMore && available
-            } else {
-                let count = page.id.map { Int64(host.commentCount(for: $0)) }
-                Self.dress(read: label, count: count, name: "Comments", busy: false)
-                label.isEnabled = available
-            }
+        let count = page.isText ? state.moreCount : page.id.map { Int64(host.commentCount(for: $0)) }
+        let face = ReadFace(
+            count: count, name: page.isText ? "More comments" : "Comments", isBusy: page.isText && state.moreBusy,
+            isEnabled: available && (!page.isText || state.showsMore)
+        )
+        // Another post whose count reads differently: another item, so the bar
+        // turns one into the other. The one that leaves keeps its words.
+        let morphs = isAnotherPost && hadRead && showsRead && drawnRead.map { $0.face.words != face.words } == true
+        let variant = (drawnRead?.variant ?? 0) + (morphs ? 1 : 0)
+        drawnRead = (face, variant)
+        let read = store.item(ID.read, variant: variant, make: makeRead) { item in
+            (item.customView as? StretchedBarLabel).map(face.dress)
         }
         // A voice take borrows its place too (#3170).
         (write.customView as? StretchedBarLabel)?.neighbour = showsRead ? read.customView as? StretchedBarLabel : nil
@@ -267,14 +277,24 @@ final class SnapPageToolbar: NSObject {
         }
     }
 
-    /// The read item's words in place: the compact count, none at 0 or while
-    /// unknown, read by VoiceOver as `name`'s value.
-    private static func dress(read label: StretchedBarLabel, count: Int64?, name: String, busy: Bool) {
-        let shown = count.flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil }
-        label.title = shown ?? ""
-        label.isBusy = busy
-        label.accessibilityLabel = name
-        label.accessibilityValue = shown.map { count == 1 ? "\($0) comment" : "\($0) comments" }
+    /// What the read item says.
+    private struct ReadFace {
+        let count: Int64?
+        let name: String
+        let isBusy: Bool
+        let isEnabled: Bool
+
+        /// The compact count, none at 0 or while unknown.
+        var words: String? { count.flatMap { $0 > 0 ? CountFormatter.compactString(for: $0) : nil } }
+
+        /// The item's words, VoiceOver reading the count as `name`'s value.
+        @MainActor func dress(_ label: StretchedBarLabel) {
+            label.title = words ?? ""
+            label.isBusy = isBusy
+            label.isEnabled = isEnabled
+            label.accessibilityLabel = name
+            label.accessibilityValue = words.map { count == 1 ? "\($0) comment" : "\($0) comments" }
+        }
     }
 
     // MARK: - Move

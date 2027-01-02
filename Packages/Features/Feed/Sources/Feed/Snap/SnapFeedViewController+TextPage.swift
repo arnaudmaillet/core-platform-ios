@@ -186,6 +186,7 @@ extension SnapFeedViewController: SnapPageToolbarHost {
     func openCommentsSheet(for id: PostID) { layoutBars.openCommentsSheet(for: id) }
 
     func pageToolbarRunChanged() { toolbarComposer.refreshRun() }
+    var toolbarIsChanging: Bool { toolbarComposer.isChanging }
 
     /// Another viewer is here: the author's pill and the field's words.
     func viewerDidChange() {

@@ -63,9 +63,10 @@ struct SnapPageToolbarTests {
     // MARK: - The same items on both kinds
 
     /// The field and the read item, by function, the same instances whatever
-    /// the page (R2, R3), each in its own bubble.
+    /// the page when the count reads the same (R2, R3), each in its own bubble.
     @Test func bothKindsCarryTheSameWriteAndReadItems() {
         let screen = Screen()
+        screen.counts = [PostID("m"): 40]
         let toolbar = SnapPageToolbar(host: screen)
         let onText = toolbar.items(for: Self.text)
         let onMedia = toolbar.items(for: Self.media)
@@ -90,9 +91,11 @@ struct SnapPageToolbarTests {
         screen.state = TextPageToolbarState(arrow: .down, arrowEnabled: false, moreCount: 30, moreEnabled: true, moreBusy: true)
         _ = toolbar.items(for: Self.text)
         #expect(!read.debugGlyphMoves && read.isBusy)
-        _ = toolbar.items(for: Self.media)
-        read.debugTap()
-        #expect(read.debugGlyphMoves && screen.sheets == [PostID("m")])
+        let onMedia = try label(ID.read, in: toolbar.items(for: Self.media))
+        onMedia.frame = read.frame
+        window.addSubview(onMedia)
+        onMedia.debugTap()
+        #expect(onMedia.debugGlyphMoves && screen.sheets == [PostID("m")])
     }
 
     /// The field reads as one: stretched, its placeholder leading; it leaves the screen's leading edge to the back swipe.
@@ -204,6 +207,49 @@ struct SnapPageToolbarTests {
         let empty = toolbar.items(for: Self.media)
         #expect(ids(empty) == [ID.write, ID.read], "a media page with no comment lost its door")
         #expect(try label(ID.read, in: empty).title.isEmpty)
+    }
+
+    /// Another post whose count reads differently (#3263): the read item alone is
+    /// made again, for UIKit to turn one into the other. The one that leaves
+    /// keeps its words, and what points at it follows the new one.
+    @Test func anotherCountOnAnotherPostIsAnotherItem() throws {
+        let screen = Screen()
+        let toolbar = SnapPageToolbar(host: screen)
+        screen.counts = [PostID("m"): 27, PostID("n"): 3]
+        let first = toolbar.items(for: Self.media), old = try label(ID.read, in: first)
+        let next = toolbar.items(for: Page(id: PostID("n"), isText: false)), new = try label(ID.read, in: next)
+        #expect(new !== old && new.title == "3" && old.title == "27", "the old item reads \(old.title)")
+        #expect(ids(next) == ids(first) && next.count == first.count)
+        #expect(zip(first, next).dropLast().allSatisfy { $0 === $1 }, "more than the count was made again")
+        let field = try label(ID.write, in: next)
+        #expect(field.neighbour === new)
+        new.debugTap()
+        #expect(screen.sheets == [PostID("n")])
+        // To a text page and back, its words as unlike.
+        let onText = try label(ID.read, in: toolbar.items(for: Self.text))
+        #expect(onText !== new && onText.title == "40" && new.title == "3")
+        #expect(try label(ID.write, in: toolbar.items(for: Self.media)) === field)
+    }
+
+    /// The same words on another post, the same post again, or the post the bar
+    /// was waiting for: nothing is made again (#3263).
+    @Test func theSameCountOrTheSamePostKeepsTheItem() throws {
+        let screen = Screen()
+        let toolbar = SnapPageToolbar(host: screen)
+        let other = Page(id: PostID("n"), isText: false)
+        let read = try label(ID.read, in: toolbar.items(for: Page(id: nil, isText: false)))
+        screen.counts = [PostID("m"): 1_240, PostID("n"): 1_241]
+        #expect(try label(ID.read, in: toolbar.items(for: Self.media)) === read, "the first post known was taken for another")
+        #expect(try label(ID.read, in: toolbar.items(for: other)) === read, "the same words were made again")
+        // A count that lands late, a comment sent: in place.
+        screen.counts[PostID("n")] = 9
+        toolbar.refresh(for: PostID("n"))
+        #expect(read.title == "9" && screen.runChanges == 0)
+        #expect(try label(ID.read, in: toolbar.items(for: other)) === read)
+        // None on both.
+        screen.counts = [:]
+        toolbar.refresh(for: PostID("n"))
+        #expect(try label(ID.read, in: toolbar.items(for: Self.media)) === read && read.title.isEmpty)
     }
 
     /// The comments landing change the count in place, on the page in front
@@ -359,8 +405,9 @@ struct SnapPageToolbarTests {
         screen.counts = [:]
         toolbar.refresh(for: PostID("m"))
         #expect(read.accessibilityLabel == "Comments" && read.accessibilityValue == nil)
-        _ = toolbar.items(for: Self.text)
-        #expect(read.accessibilityLabel == "More comments" && read.accessibilityValue == "40 comments")
+        // Another post's count is another item (#3263).
+        let more = try label(ID.read, in: toolbar.items(for: Self.text))
+        #expect(more.accessibilityLabel == "More comments" && more.accessibilityValue == "40 comments")
         screen.takesVoiceComments = false
         toolbar.refresh(for: PostID("t"))
         #expect(write.accessibilityHint == nil, "a hint for a hold that does nothing")
