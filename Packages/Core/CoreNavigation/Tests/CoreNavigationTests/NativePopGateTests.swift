@@ -72,8 +72,8 @@ struct NativePopGateTests {
         for inputs in Self.sweep {
             #expect(NativePopGate.edgePopBegins(screen: SwipeTable(), context: inputs.context()) == inputs.oldEdgePop,
                     "\(inputs)")
-            #expect(NativePopGate.edgePopBegins(screen: SwipeTable(), context: inputs.context(rootPlace: .drawer))
-                == inputs.oldEdgePop, "the drawer's stack keeps the same policy: \(inputs)")
+            #expect(NativePopGate.edgePopBegins(screen: SwipeTable(), context: inputs.context(rootPlace: .presented))
+                == inputs.oldEdgePop, "a sheet's stack keeps the same policy: \(inputs)")
         }
     }
 

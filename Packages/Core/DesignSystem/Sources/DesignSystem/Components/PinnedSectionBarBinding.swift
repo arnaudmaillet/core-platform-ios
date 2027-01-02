@@ -23,7 +23,7 @@ import UIKit
 ///
 /// **Placement is the screen's**:
 /// - `.leading`: after the back chevron (`leftItemsSupplementBackButton`) and
-///   the screen's items that come first (`leadingPrefix`, the inbox's bell),
+///   the screen's items that come first (`leadingPrefix`),
 ///   or first when there are none, then the screen's other leading items
 ///   (`leadingItems`);
 /// - `.trailing`: before the screen's own trailing items (`trailingItems`),

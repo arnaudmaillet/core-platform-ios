@@ -14,8 +14,8 @@ import UIKit
 ///
 /// ⚠️ **ONE SELECTOR THAT MOVES (#2475, the owner 2026-11-28).** It sits in
 /// the header at rest, where the action row stood, and moves into the bar's
-/// leading group past the threshold — right after the bell on the tab root,
-/// right after the chevron on a pushed profile — and back. Never the tab
+/// leading group past the threshold — alone on the tab root, right after
+/// the chevron on a pushed profile — and back. Never the tab
 /// bar's accessory, never the bottom toolbar (someone else's relationship
 /// toolbar is there).
 @MainActor
@@ -114,7 +114,7 @@ struct ProfileSelectorHandoverTests {
     }
 
     /// The screen in a stack in a visible window: pushed over a root, or the
-    /// stack's root with the shell's bell.
+    /// stack's root.
     private func hosted(
         _ screen: ProfileViewController, pushed: Bool
     ) -> (UINavigationController, UIWindow) {
@@ -129,15 +129,12 @@ struct ProfileSelectorHandoverTests {
 
     /// ⚠️ AT REST THE SELECTOR IS IN THE HEADER (#2475): in the slot where the
     /// action row stood, drawn on the header's own capsule — no toolbar strip,
-    /// no tab accessory, nothing in the bar's leading group but the bell.
+    /// no tab accessory, nothing in the bar's leading group.
     @Test(arguments: [false, true])
     func atRestTheSelectorIsInTheHeader(pushed: Bool) async throws {
         guard let screen = await loadedScreen(
             trayPlacement: pushed ? .navigationToolbar : .aboveBottomSafeArea, accountRoot: !pushed
         ) else { return }
-        let bell = UIBarButtonItem(image: UIImage(systemName: "bell"))
-        bell.identifier = "shell.notifications-bell"
-        if !pushed { screen.setLeadingAccessoryItem(bell) }
         let (_, window) = hosted(screen, pushed: pushed)
         defer { window.isHidden = true }
         #expect(screen.selector.isPlaced && !screen.selector.isInBar)
@@ -148,11 +145,11 @@ struct ProfileSelectorHandoverTests {
         #expect(!screen.selector.headerSlot.hostsStrip, "the glass strip is in the header at rest")
         #expect(screen.selector.headerSlot.window != nil, "the header's slot is not on screen")
         #expect(!(screen.toolbarItems ?? []).contains { $0.customView is PagedTabBar }, "a toolbar strip")
-        #expect(screen.debugLeadingIDs == (pushed ? [] : ["shell.notifications-bell"]))
+        #expect(screen.debugLeadingIDs == [])
     }
 
-    /// ⚠️ PAST THE THRESHOLD THE SELECTOR IS IN THE BAR'S LEADING GROUP, right
-    /// after the bell (the tab root) or the chevron (a pushed profile) — the
+    /// ⚠️ PAST THE THRESHOLD THE SELECTOR IS IN THE BAR'S LEADING GROUP —
+    /// after the chevron on a pushed profile — the
     /// same strip, the same page selected — and back in the header after.
     /// The chevron stays: `leftItemsSupplementBackButton`.
     @Test(arguments: [false, true])
@@ -160,9 +157,6 @@ struct ProfileSelectorHandoverTests {
         guard let screen = await loadedScreen(
             trayPlacement: pushed ? .navigationToolbar : .aboveBottomSafeArea, accountRoot: !pushed
         ) else { return }
-        let bell = UIBarButtonItem(image: UIImage(systemName: "bell"))
-        bell.identifier = "shell.notifications-bell"
-        if !pushed { screen.setLeadingAccessoryItem(bell) }
         let (_, window) = hosted(screen, pushed: pushed)
         defer { window.isHidden = true }
         screen.selectTab(at: 1)
@@ -173,10 +167,8 @@ struct ProfileSelectorHandoverTests {
         let strip = try #require(leading.last?.customView as? PagedTabBar, "the selector is not the last leading item")
         #expect(strip === screen.selectorBar, "a second strip")
         #expect(leading.last?.identifier == ProfileNavigationBarComposer.selectorItemID)
-        #expect(screen.debugLeadingIDs == (pushed
-            ? [ProfileNavigationBarComposer.selectorItemID]
-            : ["shell.notifications-bell", ProfileNavigationBarComposer.selectorItemID]),
-            "not right after the bell or the chevron: \(screen.debugLeadingIDs)")
+        #expect(screen.debugLeadingIDs == [ProfileNavigationBarComposer.selectorItemID],
+            "something else leads the bar: \(screen.debugLeadingIDs)")
         #expect(strip.hosting == .platter, "the bar's strip draws a glass inside the platter")
         #expect(strip.selectedIndex == 1, "the page changed with the hand-off")
         #expect(!screen.selector.headerSlot.hostsStrip, "the strip is in two places")
@@ -190,7 +182,7 @@ struct ProfileSelectorHandoverTests {
         #expect(screen.selector.headerSlot.hostsRow && screen.selector.headerRow?.alpha == 1, "the row did not come back")
         #expect(screen.selector.headerRow?.selectedIndex == 1, "the row lost the page the bar selected")
         #expect(screen.selectorBar.selectedIndex == 1)
-        #expect(screen.debugLeadingIDs == (pushed ? [] : ["shell.notifications-bell"]))
+        #expect(screen.debugLeadingIDs == [])
     }
 
     /// ⚠️ NOTHING ELSE IN A PROFILE'S BAR (#2475 §1): no title, no balance, no

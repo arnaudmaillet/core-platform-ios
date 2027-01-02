@@ -130,17 +130,17 @@ struct ToastOverlayTests {
         }
     }
 
-    /// A drawer that takes most of the container but not all of it (the
-    /// notifications drawer, the shell it pushed aside still showing at the
-    /// edge): the anchor is the drawer's bar, never the status bar under it.
-    @Test func aDrawerTakingMostOfTheScreenIsLookedThrough() {
-        let drawer = UINavigationController(rootViewController: UIViewController())
+    /// A panel that takes most of the container but not all of it, the shell
+    /// it pushed aside still showing at the edge: the anchor is the panel's
+    /// bar, never the status bar under it.
+    @Test func aPanelTakingMostOfTheScreenIsLookedThrough() {
+        let panel = UINavigationController(rootViewController: UIViewController())
         let shell = UIViewController()
         let container = UIViewController()
         hosting(container) { window, _ in
             for (child, frame) in [
                 (shell, CGRect(x: 342, y: 0, width: 402, height: 874)),
-                (drawer, CGRect(x: 0, y: 0, width: 342, height: 874)),
+                (panel, CGRect(x: 0, y: 0, width: 342, height: 874)),
             ] {
                 container.addChild(child)
                 child.view.frame = frame
@@ -148,7 +148,7 @@ struct ToastOverlayTests {
                 child.didMove(toParent: container)
             }
             window.layoutIfNeeded()
-            let bar = drawer.navigationBar
+            let bar = panel.navigationBar
             #expect(ToastAnchor.anchorY(in: window) == bar.convert(bar.bounds, to: window).maxY)
         }
     }

@@ -1,16 +1,18 @@
 import UIKit
 
-/// A `PagedTabBar` in the NAVIGATION BAR's leading group, right after the
-/// bell — the paged tab roots' one rule (#2337, the owner 2026-11-12): For
-/// You's `[bell][Feed | Shots]` since 2026-10-25, Messages'
-/// `[bell][Chats | Requests | Suggestions]` since #2337.
+/// A `PagedTabBar` in the NAVIGATION BAR's leading group — the paged tab
+/// roots' one rule (#2337, the owner 2026-11-12): Messages'
+/// `[Chats | Requests | Suggestions]`, a profile's pages past its threshold.
+///
+/// It followed the notifications' bell until the bell went (#3259). What may
+/// still stand before it is a back chevron; the notes and the measures below
+/// that name the bell hold for any icon before the strip.
 ///
 /// The navigation-bar sibling of `SelectorToolbarItem` (a pushed screen's
 /// bottom toolbar) and `SelectorAccessory` (the profile's band). The recipe is
 /// For You's — `.navigationTitle`, `.platter` (the bar item's glass draws the
-/// capsule), `BarItems.container` under a stable identifier, its own platter
-/// after the bell (`BarItems.separator()`) — plus the WIDTH RULE a strip with
-/// three counted titles needs and two short ones never did:
+/// capsule), `BarItems.container` under a stable identifier — plus the WIDTH
+/// RULE a strip with three counted titles needs and two short ones never did:
 ///
 /// - **The bar never collapses into a `•••`** (R4). The selector is the last
 ///   priority: it takes what the other items leave (`BarSelectorBudget`),
@@ -23,9 +25,6 @@ import UIKit
 ///   titles fill it — equal slots when they fit, otherwise their own widths
 ///   sharing the slack (`PagedTabBar.fillsCeiling`). Selectors anywhere else
 ///   keep hugging their titles.
-/// - **The same gap on both sides** (#2577, the owner 2026-11-26): bell →
-///   selector = selector → trailing item, measured on the drawn platters
-///   (`balanceGaps(in:budget:)`).
 ///
 /// ⚠️ **ONE ITEM FOR THE STRIP'S LIFE, AS FOR YOU'S.** A width change (a
 /// count, the title size) is told IN PLACE: the strip re-states its
@@ -46,7 +45,7 @@ public final class BarSelectorItem {
     public let strip: PagedTabBar
     /// The item's identifier, stable across launches.
     public let id: String
-    /// The item the host puts after the bell — the same one for the strip's
+    /// The item the host puts in its bar — the same one for the strip's
     /// life (see the type's note), except after a sweep into a `•••`
     /// (`narrowAfterOverflow`), when only a fresh item makes the bar measure
     /// again.
@@ -59,29 +58,15 @@ public final class BarSelectorItem {
     /// to the gap before it (#2475). `settle` allows enough rounds for the
     /// largest text sizes.
     public static let trimStep: CGFloat = 8
-    /// What keeps the bell and the strip two platters rather than one shared
-    /// pill — one instance, so an identical group compares identical.
-    private let separator = BarItems.separator()
     /// The width the strip last stated; nil before the first fit.
     private var statedWidth: CGFloat?
     /// The title budget the host last fitted with, kept for the narrowing a
     /// sweep asks for.
     private var lastTitleBudget: BarSelectorBudget?
-    /// Points the last balance added to the ceiling (#2577) — what the
-    /// budget's estimates missed, as the bar drew it — and the budget it was
-    /// measured under. It holds while the budget stays close to that one
-    /// (`BarSelectorBudget.isClose(to:)`: the bell's glyph swapped for its
-    /// badged one is a point wider); a new bar width or text size drops it.
-    public private(set) var balance: CGFloat = 0
-    private var balancedBudget: BarSelectorBudget?
-    /// Below the width a balance tipped into a sweep, under that budget.
-    private var balancedWidthCap = CGFloat.greatestFiniteMagnitude
     #if DEBUG
     /// Points the edge probe adds to the ceiling (`debugProbeEdge`, #2601).
     var debugProbeExtra: CGFloat = 0
     #endif
-    /// False once a trim narrowed the strip: a balance then only narrows.
-    private var balanceMayWiden = true
     /// Points the bar's DRAWN start of the selector moved its ceiling by,
     /// with nothing trailing (#2601, `correctLead`): what the leading items'
     /// estimates missed — the bell charged 49pt, drawn 44 on the iOS 27.2
@@ -137,13 +122,6 @@ public final class BarSelectorItem {
         item = BarItems.container(id: id, view: strip)
     }
 
-    /// The leading group: `[lead][selector]` — the bell, then the strip in a
-    /// platter of its own — or the strip alone with nothing to lead it.
-    public func leadingGroup(after lead: UIBarButtonItem?) -> [UIBarButtonItem] {
-        guard let lead else { return [item] }
-        return [lead, separator, item]
-    }
-
     /// Fits the strip to the room `budget` leaves: the title size and the
     /// ceiling. Returns true when the width the strip states moved, so the
     /// host lays its bar out again — the item stays the same.
@@ -154,11 +132,6 @@ public final class BarSelectorItem {
     /// and no title shrinks for it.
     @discardableResult
     public func fit(_ budget: BarSelectorBudget, titleBudget: BarSelectorBudget? = nil) -> Bool {
-        if let balancedBudget, !balancedBudget.isClose(to: budget) {
-            self.balancedBudget = nil
-            balance = 0
-            balancedWidthCap = .greatestFiniteMagnitude
-        }
         let ceiling = ceiling(for: budget)
         lastTitleBudget = titleBudget
         let titleRoom = titleBudget.map(self.ceiling(for:)) ?? ceiling
@@ -192,8 +165,8 @@ public final class BarSelectorItem {
         }
     }
 
-    /// The strip view's ceiling under `budget`, plus the balance measured
-    /// under it, less any trim — never below one bubble.
+    /// The strip view's ceiling under `budget`, less any trim — never below one
+    /// bubble.
     public func ceiling(for budget: BarSelectorBudget) -> CGFloat {
         let bubble = strip.intrinsicContentSize.height
         var ceiling = budget.selectorCeiling(bubble: bubble, ring: strip.hosting.overhang)
@@ -201,36 +174,7 @@ public final class BarSelectorItem {
         ceiling += debugProbeExtra
         #endif
         if budget.correctsLead, leadBudget?.isClose(to: budget) == true { ceiling += leadCorrection }
-        guard balancedBudget?.isClose(to: budget) == true else { return max(bubble, ceiling - trim) }
-        return max(bubble, min(ceiling + balance, balancedWidthCap) - trim)
-    }
-
-    /// Makes the two gaps the bar DREW equal (#2577): bell → selector and
-    /// selector → trailing item, on the platters, once the bar has laid the
-    /// strip out. The budget is an estimate — a glyph's bubble is 44pt on the
-    /// iOS 27.2 simulator and was 48 on 27.0 (`BarSelectorBudget`) — so the
-    /// difference is measured and the ceiling moved by it. Returns true when
-    /// the stated width moved: the host lays its bar out again.
-    ///
-    /// Only where UIKit lets the selector run to the leading spacing before
-    /// the trailing group (`BarSelectorBudget.balancesGaps`): on iOS 26 the
-    /// bar keeps 24pt there, and a balance would sweep the group into a
-    /// `•••`. Never widens past a width that swept (`narrowAfterOverflow`).
-    @discardableResult
-    public func balanceGaps(in bar: UIView, budget: BarSelectorBudget) -> Bool {
-        guard budget.balancesGaps, let gaps = drawnGaps(in: bar) else { return false }
-        var delta = Self.balanceStep(leading: gaps.leading, trailing: gaps.trailing)
-        if !balanceMayWiden { delta = min(delta, 0) }
-        guard delta != 0 else { return false }
-        let previous = balance
-        balance = (balancedBudget?.isClose(to: budget) == true ? balance : 0) + delta
-        balancedBudget = budget
-        guard fit(budget, titleBudget: lastTitleBudget) else {
-            // Held at the cap: nothing moved, nothing to keep.
-            balance = previous
-            return false
-        }
-        return true
+        return max(bubble, ceiling - trim)
     }
 
     /// Moves the ceiling by what the bar's DRAWN start of the selector
@@ -241,8 +185,7 @@ public final class BarSelectorItem {
     ///
     /// ⚠️ **THE START, NOT THE END, IS READ**: where the selector starts does
     /// not depend on its width, so one reading settles it even if the bar
-    /// draws the platter a pass late (the profile's bar did, #2475: the gap
-    /// balance read after each widening widened again until a sweep).
+    /// draws the platter a pass late (the profile's bar did, #2475).
     ///
     /// Only where the budget says so (`correctsLead`: iOS 27, an item before,
     /// nothing after). Never widens again after a correction swept the group
@@ -300,21 +243,6 @@ public final class BarSelectorItem {
         leadCorrection = correction
     }
 
-    /// What a balance moves the ceiling by for the two gaps the bar drew:
-    /// whole points, down — a platter a third of a point past UIKit's minimum
-    /// sweeps the group (12pt drew, 11 swept) — and nothing under a point.
-    ///
-    /// ⚠️ **GAPS WITHIN A POINT ARE EQUAL** (the owner's device, 2026-12-03):
-    /// back from a conversation the bar drew 12.14 / 12.05pt, rounded down
-    /// to a −1pt "balance". The narrower strip re-divided its slots, so its
-    /// titles jumped 2.7pt once the bar had come to rest, and the selector
-    /// read as recomputing itself.
-    static func balanceStep(leading: CGFloat, trailing: CGFloat) -> CGFloat {
-        let difference = trailing - leading
-        guard abs(difference) >= 1 else { return 0 }
-        return difference.rounded(.down)
-    }
-
     /// The smallest move `correctLead` makes, in points.
     static let leadDeadBand: CGFloat = 2
 
@@ -322,11 +250,10 @@ public final class BarSelectorItem {
     /// group into a `•••` hosts it nowhere: it has no window.
     public var isHosted: Bool { strip.window != nil }
 
-    /// Once the bar has laid the group out (#2337, #2577): the same gap on
-    /// both sides of the selector when nothing was swept — its start where
-    /// the budget put it when nothing trails it (`correctLead`, #2601) — a
-    /// narrower selector when something was swept; then again a moment
-    /// later, until the bar settles. Bounded.
+    /// Once the bar has laid the group out (#2337): the selector's start where
+    /// the budget put it when nothing was swept and nothing trails it
+    /// (`correctLead`, #2601), a narrower selector when something was swept;
+    /// then again a moment later, until the bar settles. Bounded.
     ///
     /// ⚠️ **THE BAR'S ALLOWANCE IS UIKIT'S, NOT PUBLIC, AND A GROUP IT CANNOT
     /// FIT IS SWEPT WHOLE INTO A `•••`** — the bell with the selector, as the
@@ -340,10 +267,6 @@ public final class BarSelectorItem {
     /// profile's (#2475). The host says whether its bar is still the one to
     /// settle (`isLive`: on show, on top, its bar shown), the budget it fits
     /// to now, and how to hand its groups back after a re-mint.
-    /// `balances` false: only the overflow net, no equal-gap balance — the
-    /// profile's bar, where the balance read its gaps wrong and widened the
-    /// strip until the bar swept it (#2475, measured on the iOS 27.2
-    /// simulator; see the composer's note).
     ///
     /// `trailing`: the trailing group's items, when the host can say — a
     /// custom view among them that has no window was swept, whatever
@@ -356,10 +279,10 @@ public final class BarSelectorItem {
     /// into place once the pop has ended: the bell drawn 35 → 43pt and the
     /// selector's platter 43 → 51pt over a few tenths of a second, measured
     /// on the iOS 27.2 iPhone 18 Pro Max simulator. Gaps read on platters
-    /// still growing about their centres are not the bar's: each round
-    /// "balanced" one (+1, +10, +8, +8pt) until the bar swept the bell, the
-    /// selector and the compose item into a `•••`, and the net brought them
-    /// back a moment later.
+    /// still growing about their centres are not the bar's: each round answered
+    /// one (+1, +10, +8, +8pt) until the bar swept the bell, the selector and
+    /// the compose item into a `•••`, and the net brought them back a moment
+    /// later.
     ///
     /// The items do not grow together: the bell was drawn at 35pt while the
     /// strip was already at its own size, and that one round's +1pt was
@@ -371,7 +294,6 @@ public final class BarSelectorItem {
     /// rest.
     public func settle(
         in bar: UINavigationBar,
-        balances: Bool = true,
         trailing: @escaping @MainActor () -> [UIBarButtonItem] = { [] },
         budget: @escaping @MainActor () -> BarSelectorBudget,
         isLive: @escaping @MainActor () -> Bool,
@@ -392,7 +314,7 @@ public final class BarSelectorItem {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak bar] in
                 guard let self, let bar else { return }
                 settle(
-                    in: bar, balances: balances, trailing: trailing, budget: budget, isLive: isLive,
+                    in: bar, trailing: trailing, budget: budget, isLive: isLive,
                     rewriteLeading: rewriteLeading, rewriteTrailing: rewriteTrailing,
                     inTransition: inTransition, trace: trace, attempt: attempt + 1, generation: generation
                 )
@@ -409,17 +331,10 @@ public final class BarSelectorItem {
         let trailingSwept = Self.showsOverflow(in: bar)
             || trailing().contains { $0.customView.map { $0.window == nil } ?? false }
         if isHosted, !trailingSwept {
-            // Nothing swept: the same gap on both sides of the selector, as
-            // the bar drew them (#2577) — or, with nothing after it, its
-            // start where the budget put it (#2601, whatever `balances`).
-            let current = budget()
-            if current.correctsLead {
-                guard correctLead(in: bar, budget: current) else { return }
-                trace("lead")
-            } else {
-                guard balances, balanceGaps(in: bar, budget: current) else { return }
-                trace("balance")
-            }
+            // Nothing swept: with nothing after it, its start where the budget
+            // put it (#2601).
+            guard correctLead(in: bar, budget: budget()) else { return }
+            trace("lead")
             bar.setNeedsLayout()
         } else {
             guard narrowAfterOverflow(budget()) else { return }
@@ -473,16 +388,6 @@ public final class BarSelectorItem {
         return bar.subviews.contains { showsOverflow(in: $0) }
     }
 
-    /// The gaps `bar` drew before and after the strip's platter, platter to
-    /// platter (`BarSelectorGaps`) — nil unless the strip is in `bar` with
-    /// an item on screen on each side.
-    public func drawnGaps(in bar: UIView) -> (leading: CGFloat, trailing: CGFloat)? {
-        guard isHosted, strip.isDescendant(of: bar),
-              let gaps = BarSelectorGaps.measure(around: strip, in: bar)
-        else { return nil }
-        return (gaps.leading, gaps.trailing)
-    }
-
     /// The bar swept the group into a `•••` all the same (its allowance is
     /// UIKit's, and not public): takes `trimStep` off the ceiling, re-fits,
     /// and mints a fresh item under the same identifier so the bar measures
@@ -494,22 +399,11 @@ public final class BarSelectorItem {
     /// sizes (probed: 48 → 88pt at 402, the iPhone SE's group swept), so the
     /// strip states more than `budget` allows. Re-fitted to it and handed
     /// back as a fresh item, it fits; a trim on top would leave the right
-    /// gap 24pt wide for good, since a balance never widens after a trim.
-    ///
-    /// ⚠️ **A SWEEP A BALANCE TIPPED STEPS BACK A POINT, NOT A TRIM**: UIKit's
-    /// minimum gap is the leading spacing to the point (12 drew, 11 swept), so
-    /// a balance a point too generous is answered a point narrower, and never
-    /// wider again under that budget.
+    /// gap 24pt wide for good.
     @discardableResult
     public func narrowAfterOverflow(_ budget: BarSelectorBudget) -> Bool {
         let stated = strip.intrinsicContentSize.width
         if stated > ceiling(for: budget) + 0.5 {
-            fit(budget, titleBudget: lastTitleBudget)
-            item = BarItems.container(id: id, view: strip)
-            return true
-        }
-        if balance > 0, balancedBudget?.isClose(to: budget) == true, stated > strip.intrinsicContentSize.height + 1 {
-            balancedWidthCap = stated - 1
             fit(budget, titleBudget: lastTitleBudget)
             item = BarItems.container(id: id, view: strip)
             return true
@@ -524,7 +418,6 @@ public final class BarSelectorItem {
             return true
         }
         guard ceiling(for: budget) > strip.intrinsicContentSize.height + 0.5 else { return false }
-        balanceMayWiden = false
         trim += Self.trimStep
         fit(budget, titleBudget: lastTitleBudget)
         item = BarItems.container(id: id, view: strip)
@@ -565,11 +458,8 @@ public final class BarSelectorItem {
 ///   other way to equal gaps — widening the left one — is not open there.
 /// - **iOS 26: not measured** (no iOS 26 runtime locally; CI's hosts are
 ///   iOS 26). It keeps the August 24pt before the trailing group, which never
-///   swept there, and no balance (`balancesGaps`): the gaps stay 12 / 24 on
-///   iOS 26 rather than risk a `•••`.
-/// - `platter` stays 48, an estimate on the safe side: the selector is
-///   balanced on what the bar drew (`BarSelectorItem.balanceGaps`), so a
-///   44pt bubble only leaves the first layout 8pt short.
+///   swept there: the gaps stay 12 / 24 on iOS 26 rather than risk a `•••`.
+/// - `platter` stays 48, an estimate on the safe side.
 ///
 /// **THE EDGE PROBE (#2601, 2026-11-29)** — NOTHING trailing (the own
 /// profile's Posts and Channels past the threshold, `[🔔][selector]`): the
@@ -651,14 +541,7 @@ public struct BarSelectorBudget: Equatable, Sendable {
         self.interGroupGap = interGroupGap
     }
 
-    /// Whether the selector alone can make its two gaps equal (#2577): an
-    /// item leads it, a group trails it, and UIKit lets it run as close to
-    /// that group as the leading spacing.
-    public var balancesGaps: Bool {
-        !leadingWidths.isEmpty && !trailingWidths.isEmpty && interGroupGap <= Self.leadingGap + 0.5
-    }
-
-    /// Whether a balance measured under this budget still holds under
+    /// Whether a correction measured under this budget still holds under
     /// `other`: the same bar and items, each item's estimate within a couple
     /// of points (a glyph swapped for its badged variant), not a new text
     /// size or bar width.
@@ -756,8 +639,7 @@ public struct BarSelectorBudget: Equatable, Sendable {
     public static let titleInset: CGFloat = 16
 }
 
-/// The gaps a bar DREW either side of its selector (#2577), platter to
-/// platter: what `BarSelectorItem.balanceGaps` makes equal.
+/// The platters a bar DREW around its selector (#2577).
 ///
 /// The neighbours are found by ROLE, never by class name: the controls
 /// UIKit draws a bar's items with (a stock item's button, a custom view
@@ -765,18 +647,7 @@ public struct BarSelectorBudget: Equatable, Sendable {
 /// wholly before it and the nearest one wholly after it. Each platter is
 /// found by SHAPE (`SelectorHosting.measuredPlatterOverhang`): the nearest
 /// ancestor larger than the view and centred on it.
-struct BarSelectorGaps: Equatable {
-    var leading: CGFloat
-    var trailing: CGFloat
-
-    /// Nil unless both neighbours are on screen.
-    @MainActor
-    static func measure(around strip: UIView, in bar: UIView) -> BarSelectorGaps? {
-        let row = platters(around: strip, in: bar)
-        guard let lead = row.lead, let trail = row.trail else { return nil }
-        return BarSelectorGaps(leading: row.selector.minX - lead.maxX, trailing: trail.minX - row.selector.maxX)
-    }
-
+enum BarSelectorGaps {
     /// The strip's platter and its neighbours' — the nearest control wholly
     /// before it and the nearest wholly after it, on its row — in `bar`'s
     /// space, nil where there is none.

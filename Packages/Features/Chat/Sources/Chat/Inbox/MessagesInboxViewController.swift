@@ -5,8 +5,8 @@ import DesignSystem
 import LaunchArguments
 import UIKit
 
-/// The Messages tab's root: one navigation bar carrying the tab capsule right
-/// of the bell, and a set of horizontally paged surfaces beneath it.
+/// The Messages tab's root: one navigation bar carrying the tab capsule,
+/// and a set of horizontally paged surfaces beneath it.
 ///
 /// The container owns exactly three things — the pager, the tab capsule, and
 /// the navigation bar's contents — and drives all of them from one signal, the
@@ -14,10 +14,10 @@ import UIKit
 /// about how a page renders; every surface arrives as an `InboxSurface` and is
 /// otherwise opaque.
 ///
-/// **The capsule is in the bar, right of the bell, as on For You (#2337, the
+/// **The capsule is in the bar, at its leading edge (#2337, the
 /// owner 2026-11-12).** It sat in the title slot in August, in a
 /// `UITabAccessory` at the foot of the screen from PR #154 (September) on; it
-/// leads the bar now, `[bell][Chats | Requests | Suggestions]`, the paged tab
+/// leads the bar now, `[Chats | Requests | Suggestions]`, the paged tab
 /// roots' one rule (`BarSelectorItem`). The foot of the screen is the tab bar
 /// alone. This screen reserves no safe area of its own — the navigation bar
 /// accounts for its own height and each page's list insets itself through the
@@ -29,20 +29,18 @@ import UIKit
 /// A cold launch builds new view models and with them new watermarks, and that
 /// is the only reset there is — see `InboxTabWatermark`.
 ///
-/// **The bar belongs to the inbox, not to a page.** The bell and the selector
-/// leading, the search field stacked under the bar: they belong to the inbox
-/// as a whole rather than to any page, which was always the point — a page
-/// publishing its own word up there would re-measure the bar on every tab
-/// change. What a page contributes rides its own tab: a badge, and the menu
-/// its long press offers. The shell adds an item of its own through
-/// `HeaderAccessoryHosting` — the notifications bell leading — which is the
-/// app's rather than the inbox's, and so pages with nothing either. No
-/// balance trails it (#2336, the owner 2026-11-12): the likes balance shows
-/// where likes are spent or earned, and the inbox has no heart, no spend and
-/// no claim.
+/// **The bar belongs to the inbox, not to a page.** The selector leading, the
+/// search field stacked under the bar: they belong to the inbox as a whole
+/// rather than to any page, which was always the point — a page publishing
+/// its own word up there would re-measure the bar on every tab change. What a
+/// page contributes rides its own tab: a badge, and the menu its long press
+/// offers. The shell could add an item of its own through
+/// `HeaderAccessoryHosting`, and adds none: no balance (#2336, the owner
+/// 2026-11-12: the inbox has no heart, no spend and no claim), and no bell
+/// since the notifications are the first row of Chats (#3259).
 ///
 /// **The compose item trails (#2411, the owner 2026-11-13):**
-/// `[bell][Chats | Requests | Suggestions] ——— [✎]`, a stock item in the
+/// `[Chats | Requests | Suggestions] ——— [✎]`, a stock item in the
 /// brand primary, the page's primary action. It opens the "New message"
 /// sheet (`onCompose`); writing has its own button, and the search under the
 /// bar only finds.
@@ -50,7 +48,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     HeaderAccessoryHosting {
     /// The inbox's surfaces, in paging order.
     let surfaces: [any InboxSurface]
-    /// The shared glass tab capsule, in the navigation bar right of the bell.
+    /// The shared glass tab capsule, in the navigation bar.
     /// It takes titles and reports an index — the category is this container's
     /// vocabulary, not the bar's, so every call site maps one to the other
     /// through `surfaces`.
@@ -149,7 +147,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         initialIndex = surfaces.firstIndex { $0.category == initialCategory } ?? 0
         super.init(nibName: nil, bundle: nil)
         // One colour for every unread mark (#1169, #2062: solid, never a
-        // gradient): the tab bar's, the bell's and the rows' too.
+        // gradient): the tab bar's and the rows' too.
         categoryBar.badgeTint = Palette.counter
     }
 
@@ -165,7 +163,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         super.viewDidLoad()
         // ⚠️ NO TITLE. "Messages" sat here for a while (the tab bar says the
         // word already); it went on 2026-09-22 with the map tab's and For
-        // You's. Nor does the bar name a section after the bell any more
+        // You's. Nor does the bar name a section any more
         // (#1301, gone with the last headed section in #2328).
         navigationItem.largeTitleDisplayMode = .never
         // ⚠️ **AND THE CHEVRON KEEPS ITS SILENCE.** A titled root gives every
@@ -221,8 +219,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         pagerView.pin(to: view)
         // A root has no back swipe: the tabs' own gesture from the very edge.
         // Past its ends, the tab beside (#2821, #2943): the shell says which,
-        // this screen names neither; with none that way, it rubber-bands. The
-        // notifications drawer opens from the bell only.
+        // this screen names neither; with none that way, it rubber-bands.
         pagerView.reservesLeadingEdge = false
         pagerView.endPullTarget = makeTabSwitchPull()
         // ⚠️ AFTER the pager, every time. `configureSearch` runs first and adds the
@@ -292,7 +289,7 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     }
 
     /// The bar's width is known once the screen is laid out in it: the
-    /// selector re-fits to the room the bell leaves (#2337).
+    /// selector re-fits to the room the bar leaves (#2337).
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         refitSelector()
@@ -647,20 +644,11 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         list.contentOffset.y <= -list.adjustedContentInset.top + 0.5
     }
 
-    /// The shell's items: the notifications bell at the head of the leading
-    /// group, the selector right after it. The trailing slot is the
-    /// protocol's, and the shell hands nothing into it since #2336 (no
-    /// balance in Messages); an item that did come would trail the compose
-    /// item and be charged to the selector's room (`selectorBudget`).
-    private var leadingAccessoryItem: UIBarButtonItem?
+    /// The shell's item. The slot is the protocol's, and the shell hands
+    /// nothing into it since #2336 (no balance in Messages); an item that did
+    /// come would trail the compose item and be charged to the selector's
+    /// room (`selectorBudget`).
     private var trailingAccessoryItem: UIBarButtonItem?
-
-    /// Installs (or clears) the bell.
-    func setLeadingAccessoryItem(_ item: UIBarButtonItem?) {
-        leadingAccessoryItem = item
-        guard isViewLoaded else { return }
-        applyRestingBar()
-    }
 
     /// Installs (or replaces, or clears) a trailing item. The shell installs
     /// none (#2336): the balance left Messages.
@@ -670,15 +658,13 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         applyRestingBar()
     }
 
-    /// `[ bell ][ Chats 43 | Requests 6 | Sugg… ]———————[ ✎ ]`
+    /// `[ Chats 43 | Requests 6 | Suggestions ]————————[ ✎ ]`
     /// `[ search people and chats                       ]`
     ///
-    /// What the shell hands in: the bell leading, nothing trailing (#2336: no
-    /// balance in Messages). The selector follows the bell in a platter of
-    /// its own (#2337), as For You's Feed | Shots does; the compose item
-    /// trails (#2411). The search is not among the items: it is stacked
-    /// under the bar (`searchController`), at rest and open alike. No section
-    /// is named after the bell any more (#2328).
+    /// The selector leads in a platter of its own (#2337) — no bell before it
+    /// since #3259 — and the compose item trails (#2411). The search is not
+    /// among the items: it is stacked under the bar (`searchController`), at
+    /// rest and open alike. No section is named up there (#2328).
     ///
     /// ⚠️ NEVER `searchBarPlacementBarButtonItem` IN THE NAVIGATION BAR: iOS 26
     /// throws ("only supported in UIToolbar") — iOS 27 accepts it, which is
@@ -698,9 +684,9 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         (onCompose == nil ? [] : [composeItem]) + [trailingAccessoryItem].compactMap { $0 }
     }
 
-    /// `[bell][selector]`, or the selector alone without a bell.
+    /// The selector, alone.
     private func applyLeadingGroup() {
-        let leading = selector.leadingGroup(after: leadingAccessoryItem)
+        let leading = [selector.item]
         // An identical group is not handed back: re-setting the same items
         // rebuilds their glass.
         guard !(navigationItem.leftBarButtonItems ?? []).elementsEqual(leading, by: ===) else { return }
@@ -721,10 +707,9 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         }
     }
 
-    /// Once the bar has laid the group out: equal gaps either side of the
-    /// selector when nothing was swept (#2577), a narrower selector when
-    /// something was — the bar selectors' one loop (`BarSelectorItem.settle`),
-    /// while this screen's bar is the one on show and its search is closed.
+    /// Once the bar has laid the group out: a narrower selector when something
+    /// was swept — the bar selectors' one loop (`BarSelectorItem.settle`), while
+    /// this screen's bar is the one on show and its search is closed.
     private func recoverSelectorFromOverflow() {
         guard isViewLoaded, let navigation = navigationController else { return }
         selector.settle(
@@ -754,21 +739,19 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         guard LaunchArgument.inboxSelectorTrace.isPassed() else { return }
         let budget = selectorBudget
         let strip = categoryBar
-        let gaps = navigationController.flatMap { selector.drawnGaps(in: $0.navigationBar) }
         let line = String(
             format: "[inbox-selector] %@ barW=%.0f room=%.0f ceiling=%.0f regular=%.0f compact=%.0f "
-                + "stated=%.0f size=%@ trim=%.0f balance=%.0f hosted=%@ leading=%d gaps=%.2f/%.2f",
+                + "stated=%.0f size=%@ trim=%.0f hosted=%@",
             moment, budget.barWidth, budget.room, selector.ceiling(for: budget),
             strip.preferredWidth(at: .regular), strip.preferredWidth(at: .compact),
             strip.intrinsicContentSize.width, strip.titleSize == .regular ? "regular" : "compact",
-            selector.trim, selector.balance, selector.isHosted ? "yes" : "NO",
-            navigationItem.leftBarButtonItems?.count ?? 0, gaps?.leading ?? -1, gaps?.trailing ?? -1
+            selector.trim, selector.isHosted ? "yes" : "NO"
         )
         print(line)
         #endif
     }
 
-    /// The room the bar leaves the selector: the bell before it, the
+    /// The room the bar leaves the selector: the
     /// compose item after it (#2411). Nothing else comes into the trailing
     /// corner on this screen (no editing, no batch action, no Cancel of its
     /// own — the search's Cancel is in the stacked field, under the bar).
@@ -791,7 +774,6 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
         let barWidth = navigationBarWidth > 1 ? navigationBarWidth : (view.window?.bounds.width ?? view.bounds.width)
         return BarSelectorBudget(
             barWidth: barWidth,
-            leadingWidths: leadingAccessoryItem.map { [BarSelectorBudget.width(of: $0)] } ?? [],
             trailingWidths: [trailingAccessoryItem].compactMap { $0 }.map(BarSelectorBudget.width(of:))
         )
     }
@@ -807,10 +789,6 @@ final class MessagesInboxViewController: UIViewController, MessagesInboxCategory
     var debugCategories: [MessagesCategory] { surfaces.map(\.category) }
     /// The compose item's tap, as the bar fires it (#2411). Tests.
     func debugTapCompose() { composeTapped() }
-    /// The gaps the bar drew either side of the selector (#2577). Tests.
-    var debugSelectorGaps: (leading: CGFloat, trailing: CGFloat)? {
-        navigationController.flatMap { selector.drawnGaps(in: $0.navigationBar) }
-    }
     #endif
 
     /// Opens search, focused — what `-inbox-search-query` drives.

@@ -7,8 +7,8 @@ extension TabGlyph {
     /// count cut into it in the accent (`TabCountBadge`, #3258).
     ///
     /// ⚠️ THE COUNTED ONE IS BAKED, for `traits` — the window's, the app's own
-    /// appearance included (#1501) — as the top bar's bell is
-    /// (`NotificationsBell.image`): the bar inks a template in one colour.
+    /// appearance included (#1501): the bar inks a template in one
+    /// colour.
     ///
     /// ⚠️ ONE BOX FOR EVERY STATE (the owner, 2026-10-15): the plain glyph is
     /// drawn into its badge variant's box, and the count's room is kept out of

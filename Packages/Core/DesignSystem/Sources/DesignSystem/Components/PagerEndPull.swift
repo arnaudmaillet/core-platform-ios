@@ -11,8 +11,7 @@ public enum PagerEnd: Sendable, Equatable {
 /// What a pager pulled past one of its ends drives — the main tab beside it
 /// (#2821, the owner 2026-12-10: Messages' first tab reaches the map, its
 /// last the profile), with the pager's OWN pan and the priority it already
-/// has over the page's content. It was the notifications drawer as "page −1"
-/// (#1739) until the bell became the drawer's only way in.
+/// has over the page's content.
 @MainActor
 public protocol PagerEndPullTarget: AnyObject {
     /// A pull past `end` starts; false refuses it, and the pager

@@ -11,7 +11,7 @@ import UIKit
 /// UIKit's back button and the section's title — at whatever detent the sheet
 /// stands: the push never moves it.
 ///
-/// **UIKIT'S SOFT TOP EDGE UNDER THE TITLE**, the notifications drawer's
+/// **UIKIT'S SOFT TOP EDGE UNDER THE TITLE**, the notifications'
 /// (`NotificationsViewController`), stated rather than left `.automatic`:
 /// left automatic, the blur under the title read too heavy (asked for
 /// lighter, 2026-09-29). The sheet's own screen hides its edge instead — its

@@ -530,34 +530,29 @@ struct InboxSystemSearchTests {
     }
 
     /// **The search alone on the trailing side (#2336).** The shell's
-    /// Messages header is `[bell][selector] …` over the stacked field (#2337):
-    /// no balance, at rest or with the search open — the inbox has no heart,
-    /// no spend and no claim. Composed the shell's way (the bell injected,
-    /// nothing trailing), the bar's trailing group stays empty through an
-    /// open and a close, and the leading group keeps the bell and the
-    /// selector.
+    /// Messages header is `[selector] …` over the stacked field (#2337): no
+    /// bell (#3259), no balance, at rest or with the search open — the inbox
+    /// has no heart, no spend and no claim. The bar's trailing group stays
+    /// empty through an open and a close, and the leading group keeps the
+    /// selector alone.
     @Test func theSearchStandsAloneWithNoBalanceAtRestOrOpen() throws {
         let screen = searchableInbox()
-        let bell = UIBarButtonItem(customView: UIView())
-        screen.setLeadingAccessoryItem(bell)
         screen.loadViewIfNeeded()
 
         let search = try #require(screen.navigationItem.searchController)
-        func assertBellAndSearchAlone(_ moment: String) {
-            #expect(screen.navigationItem.leftBarButtonItems?.count == 3, "\(moment): leading group")
-            #expect(screen.navigationItem.leftBarButtonItems?.first === bell, "\(moment): the bell left the lead")
-            #expect(screen.navigationItem.leftBarButtonItems?.last?.identifier
-                == MessagesInboxViewController.selectorItemID, "\(moment): the selector left the bar")
+        func assertSelectorAndSearchAlone(_ moment: String) {
+            let leading = (screen.navigationItem.leftBarButtonItems ?? []).map(\.identifier)
+            #expect(leading == [MessagesInboxViewController.selectorItemID], "\(moment): leading group")
             #expect(screen.navigationItem.rightBarButtonItems?.isEmpty ?? true,
                     "\(moment): a trailing item beside the search")
             #expect(screen.navigationItem.searchController === search, "\(moment): the search left the bar")
         }
-        assertBellAndSearchAlone("at rest")
+        assertSelectorAndSearchAlone("at rest")
         screen.willPresentSearchController(search)
         screen.didPresentSearchController(search)
-        assertBellAndSearchAlone("search open")
+        assertSelectorAndSearchAlone("search open")
         screen.willDismissSearchController(search)
-        assertBellAndSearchAlone("search closed")
+        assertSelectorAndSearchAlone("search closed")
     }
 
     /// The field names its scope (#918) — what the search really finds:

@@ -63,7 +63,6 @@ struct MotionPaceGuardTests {
     static let baseline: [String: Int] = [
         "App/AppCoordinator.swift": 1,
         "Packages/Core/CoreNavigation/Sources/CoreNavigation/InteractivePushDriver.swift": 1,
-        "Packages/Core/CoreNavigation/Sources/CoreNavigation/SideDrawerContainerViewController.swift": 2,
         "Packages/Core/CoreNavigation/Sources/Transitions/CrossDissolveNavigation.swift": 1,
         "Packages/Core/CoreNavigation/Sources/Transitions/GrabDeformation.swift": 2,
         "Packages/Core/DesignSystem/Sources/DesignSystem/Components/AppButton.swift": 1,

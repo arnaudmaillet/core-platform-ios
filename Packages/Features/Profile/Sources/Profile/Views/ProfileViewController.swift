@@ -387,8 +387,8 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         // The profile TAB's root pages from the very edge (it has no back
-        // swipe), and past its ends reaches the tab beside (#2821, #2943;
-        // the drawer opens from the bell only). A pushed profile
+        // swipe), and past its ends reaches the tab beside (#2821, #2943).
+        // A pushed profile
         // keeps its first-tab dismissal and its back swipe.
         applyTabRootEdges()
         // A guest is known only once a gate is up the chain (#2014): their
@@ -680,9 +680,6 @@ final class ProfileViewController: HeroPageViewController<ProfileTab>, HeaderAcc
         accountSwitcher.configureNameSwitcher()
     }
 
-    /// The shell's bell (`HeaderAccessoryHosting`): safe before the view
-    /// loads (`ProfileNavigationBarComposer`).
-    func setLeadingAccessoryItem(_ item: UIBarButtonItem?) { navigationBarComposer.setLeadingAccessoryItem(item) }
     /// No balance on any profile, own or someone else's (#2475, revising
     /// #2336): the wallet is Settings' (Wallet and Purchases). Nothing is
     /// shown, whatever a shell hands in.

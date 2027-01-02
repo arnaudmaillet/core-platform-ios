@@ -14,7 +14,7 @@ import UIKit
 /// `-swipe-overlay`.
 ///
 /// ⚠️ "LAST" IS THE LAST DRAG A GATE OF THE CONTRACT WAS ASKED ABOUT: UIKit's
-/// two pops, the tab switch, the drawer's close, a screen's stages. A list
+/// two pops, the tab switch, a screen's stages. A list
 /// that scrolls, a pager that pages or a close still outside the contract
 /// (the full-screen post's) asks nobody, and leaves the line as it was.
 public final class SwipeOverlay {
@@ -133,7 +133,7 @@ struct SwipeOverlayScreen {
     let table: SwipeTable?
 
     /// The screen a drag would reach, from a window's root: what is presented
-    /// over it, then the open drawer, the selected tab, the stack's top, and
+    /// over it, then the selected tab, the stack's top, and
     /// the first child on screen that declares a table.
     static func shown(from root: UIViewController) -> SwipeOverlayScreen {
         var screen = root
@@ -146,11 +146,6 @@ struct SwipeOverlayScreen {
     }
 
     private static func shown(in screen: UIViewController, place: SwipeContext.Place) -> SwipeOverlayScreen {
-        if let drawer = screen as? SideDrawerContainerViewController {
-            return drawer.isOpen
-                ? shown(in: drawer.drawerViewController, place: .drawer)
-                : shown(in: drawer.mainViewController, place: place)
-        }
         if let tabs = screen as? UITabBarController, let selected = tabs.selectedViewController {
             return shown(in: selected, place: .tabRoot)
         }
@@ -165,7 +160,6 @@ struct SwipeOverlayScreen {
         for child in screen.children where child.viewIfLoaded?.window != nil {
             let found = shown(in: child, place: place)
             let isContainer = child is UINavigationController || child is UITabBarController
-                || child is SideDrawerContainerViewController
             if found.table != nil || isContainer { return found }
         }
         return SwipeOverlayScreen(name: String(describing: type(of: screen)), place: place, table: nil)

@@ -195,7 +195,7 @@ for g in family where only.isEmpty || only.contains(g.name) {
         // box), biting the dome's shoulder as the system's bell.badge does;
         // the bell cut away round it by a clear ring, the cut ends rounded.
         // Layer 0 is the badge, as the system's bell.badge, so
-        // NotificationsBell's palette holds.
+        // a palette holds.
         let badgeR: CGFloat = 11.6 / b.scale, badgeGap: CGFloat = 32.0 / 3 * 0.4 / b.scale
         let badgeCentre = pt(box.maxX - badgeR, box.minY + badgeR)
         let opened = b.outline.subtracting(circle(badgeCentre, badgeR + badgeGap))

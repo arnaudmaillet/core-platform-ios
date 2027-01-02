@@ -362,43 +362,40 @@ struct ChannelsTests {
         #expect(list.debugHeadedSections.isEmpty, "Requests headed \(list.debugHeadedSections)")
     }
 
-    /// The bar names no section when the list scrolls (#2328): after the
-    /// bell, the selector alone (#2337), on Requests with join requests
+    /// The bar names no section when the list scrolls (#2328): the
+    /// selector alone (#2337), on Requests with join requests
     /// waiting as on Chats.
     @Test func theBarNamesNoSectionWhenScrolled() async throws {
         let (requests, catalog) = await requestsWithJoinRequests()
         let chats = ConversationListViewController(viewModel: ConversationListViewModel(catalog: catalog))
         let list = MessageRequestsViewController(viewModel: requests)
         let screen = MessagesInboxViewController(surfaces: [chats, list])
-        let bell = UIBarButtonItem(customView: UIView())
-        screen.setLeadingAccessoryItem(bell)
         _ = laidOut(screen)
 
-        func onlyTheBell(_ moment: String) {
-            let leading = screen.navigationItem.leftBarButtonItems ?? []
-            #expect(leading.count == 3 && leading.first === bell, "\(moment): \(leading)")
-            #expect(leading.last?.identifier == MessagesInboxViewController.selectorItemID, "\(moment): \(leading)")
+        func onlyTheSelector(_ moment: String) {
+            let leading = (screen.navigationItem.leftBarButtonItems ?? []).map(\.identifier)
+            #expect(leading == [MessagesInboxViewController.selectorItemID], "\(moment): \(leading)")
         }
 
         screen.setCategory(.requests, animated: false)
         list.view.layoutIfNeeded()
-        onlyTheBell("Requests at its top")
+        onlyTheSelector("Requests at its top")
 
         // Down past where the Join requests header used to stick.
         let table = list.debugTableView
         table.contentOffset.y = 200
         table.layoutIfNeeded()
         await Task.yield()
-        onlyTheBell("Requests scrolled")
+        onlyTheSelector("Requests scrolled")
 
         screen.setCategory(.all, animated: false)
         chats.debugTableView.contentOffset.y = 200
         await Task.yield()
-        onlyTheBell("Chats scrolled")
+        onlyTheSelector("Chats scrolled")
 
         screen.setCategory(.requests, animated: false)
         await Task.yield()
-        onlyTheBell("back on Requests")
+        onlyTheSelector("back on Requests")
     }
 
     @Test func theHiddenRequestsListNeverShowsJoinRequests() async {

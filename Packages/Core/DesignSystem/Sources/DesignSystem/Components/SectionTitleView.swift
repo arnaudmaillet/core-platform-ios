@@ -13,7 +13,7 @@ import UIKit
 /// **One object, identical everywhere (asked for, 2026-09-30).** Before it,
 /// seven surfaces drew their titles seven ways: a red count pill on For You's
 /// rows and its pushed lists, a bare chevron on the sound sheet, a list
-/// header on the notifications drawer, `Unlocked · 3` in the shop's grouped
+/// header on the notifications, `Unlocked · 3` in the shop's grouped
 /// headers, a 17pt title in the wallet… and each started its title at its own
 /// content edge — 8pt on the sound sheet, 16 on For You, the list's margin in
 /// the inbox. This view owns the type, the colours, the gaps and the inset;
@@ -649,7 +649,7 @@ private final class RunAccessibilityElement: UIAccessibilityElement {
 }
 
 /// `SectionTitleView` as a collection view's section header — for lists whose
-/// headers scroll with their rows (the sound sheet, the notifications drawer,
+/// headers scroll with their rows (the sound sheet, the notifications,
 /// the shop, the wallet, the map's filter editor). The pinned-capsule lists
 /// host it through `SectionHeaderCapsuleView` instead.
 ///

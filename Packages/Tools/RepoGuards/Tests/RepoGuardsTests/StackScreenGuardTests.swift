@@ -16,11 +16,10 @@ import Testing
 struct StackScreenGuardTests {
     /// Class name → why it is never pushed.
     static let neverPushed: [String: String] = [
-        // A tab's or the drawer's root.
+        // A tab's root.
         "MapsViewController": "Home's root (the map)",
         "MessagesInboxViewController": "Messages' root",
         "GuestSignInViewController": "Messages' root for a guest",
-        "NotificationsViewController": "the drawer's root",
         // A child page or a container, never on a stack of its own.
         "ConversationListViewController": "a page of the inbox",
         "SuggestionsViewController": "a page of the inbox",
@@ -31,7 +30,6 @@ struct StackScreenGuardTests {
         "ProfileRelationshipListViewController": "a page of the relationship lists",
         "PersonListPageViewController": "a page of the lists behind a hero header's counters (#2237)",
         "PostDetailViewController": "the feed's side panel",
-        "SideDrawerContainerViewController": "the drawer's container",
         "LeavingScreenSafetyNet": "an invisible child the leaving-screen lock adds to a screen, never shown (#3042)",
         "ReactionPageWatch": "an invisible child of the page the reaction rail opens from (#3215)",
         "LensLabPage": "a page of the DEBUG lens bench",

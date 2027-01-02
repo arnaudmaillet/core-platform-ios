@@ -2,77 +2,16 @@ import Testing
 import UIKit
 @testable import DesignSystem
 
-/// #2577: in a real navigation bar, `[bell][selector] ——— [✎]`, the gap the
-/// bar DRAWS between the bell's platter and the selector's equals the one
-/// between the selector's and the trailing item's, to within a point — the
-/// budget an estimate, the balance measured on what UIKit laid out.
+/// The selector in a real navigation bar, after another item (a pushed
+/// profile's back chevron; a bell here): its start corrected on what UIKit drew
+/// (#2601), and nothing measured while the bar moves.
 @MainActor
-struct BarSelectorBalanceTests {
+struct BarSelectorLeadTests {
     private final class Screen: UIViewController {}
 
-    @Test(arguments: [CGSize(width: 402, height: 874), CGSize(width: 375, height: 667)])
-    func theDrawnGapsAreEqualOnEachSideOfTheSelector(size: CGSize) async throws {
-        let strip = PagedTabBar(titles: ["Chats", "Requests", "Suggestions"], style: .navigationTitle)
-        strip.setBadge(44, at: 0)
-        strip.setBadge(8, at: 1)
-        let selector = BarSelectorItem(strip: strip, id: "test.selector")
-        let bell = BarItems.icon(id: "test.bell", image: UIImage(systemName: "bell"), label: "Bell", action: {})
-        bell.sharesBackground = false
-        let compose = BarItems.icon(
-            id: "test.compose", image: UIImage(systemName: "square.and.pencil"), label: "Compose", action: {}
-        )
-        let screen = Screen()
-        let navigation = UINavigationController(rootViewController: screen)
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.rootViewController = navigation
-        window.isHidden = false
-        defer { window.isHidden = true }
-        let bar = navigation.navigationBar
-        let budget = BarSelectorBudget(
-            barWidth: size.width,
-            leadingWidths: [BarSelectorBudget.width(of: bell)],
-            trailingWidths: [BarSelectorBudget.width(of: compose)]
-        )
-        selector.fit(budget)
-        screen.navigationItem.rightBarButtonItems = [compose]
-        screen.navigationItem.leftBarButtonItems = selector.leadingGroup(after: bell)
-        window.layoutIfNeeded()
-
-        // The bar hosts its items over a few turns; each balance is laid out
-        // again before the next is measured.
-        let label = "\(Int(size.width))pt"
-        for _ in 0..<100 where selector.drawnGaps(in: bar) == nil {
-            try await Task.sleep(for: .milliseconds(50))
-            bar.layoutIfNeeded()
-        }
-        let first = try #require(selector.drawnGaps(in: bar), "\(label): the selector or a neighbour is not in the bar")
-        for _ in 0..<6 where selector.balanceGaps(in: bar, budget: budget) {
-            bar.setNeedsLayout()
-            bar.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(50))
-            bar.layoutIfNeeded()
-        }
-
-        #expect(selector.isHosted, "\(label): the balance swept the selector into a •••")
-        let gaps = try #require(selector.drawnGaps(in: bar), "\(label): a neighbour left the bar")
-        if budget.balancesGaps {
-            #expect(abs(gaps.leading - gaps.trailing) <= 1,
-                    "\(label): bell → selector \(gaps.leading), selector → compose \(gaps.trailing)")
-            // A sweep a widening balance tipped steps back a point, and the
-            // balance never widens past it again (UIKit: 12 drew, 11 swept).
-            if selector.balance > 0 {
-                let balanced = strip.intrinsicContentSize.width
-                #expect(selector.narrowAfterOverflow(budget))
-                #expect(abs(strip.intrinsicContentSize.width - (balanced - 1)) < 0.5, "\(label)")
-                #expect(selector.trim == 0, "\(label): a trim where a point was enough")
-                #expect(!selector.balanceGaps(in: bar, budget: budget), "\(label): widened past the sweep")
-                #expect(abs(strip.intrinsicContentSize.width - (balanced - 1)) < 0.5, "\(label)")
-            }
-        } else {
-            // iOS 26: the bar keeps its own gap before the trailing group, and
-            // the selector is not balanced against it.
-            #expect(selector.balance == 0 && gaps.trailing >= first.trailing - 0.5, "\(label): \(gaps)")
-        }
+    /// `[bell][selector]`, each in a platter of its own.
+    private func group(_ bell: UIBarButtonItem, _ selector: BarSelectorItem) -> [UIBarButtonItem] {
+        [bell, BarItems.separator(), selector.item]
     }
 
     /// #2601: `[bell][selector]` with NOTHING after it — the selector's start
@@ -95,7 +34,7 @@ struct BarSelectorBalanceTests {
         let bar = navigation.navigationBar
         let budget = BarSelectorBudget(barWidth: size.width, leadingWidths: [BarSelectorBudget.width(of: bell)])
         selector.fit(budget)
-        screen.navigationItem.leftBarButtonItems = selector.leadingGroup(after: bell)
+        screen.navigationItem.leftBarButtonItems = group(bell, selector)
         window.layoutIfNeeded()
 
         let label = "\(Int(size.width))pt"
@@ -131,7 +70,7 @@ struct BarSelectorBalanceTests {
         if selector.leadCorrection > 0 {
             #expect(selector.narrowAfterOverflow(budget))
             #expect(selector.leadCorrection == 0 && selector.trim == 0, "\(label): a trim where dropping was enough")
-            screen.navigationItem.leftBarButtonItems = selector.leadingGroup(after: bell)
+            screen.navigationItem.leftBarButtonItems = group(bell, selector)
             bar.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(100))
             bar.layoutIfNeeded()
@@ -177,7 +116,7 @@ struct BarSelectorBalanceTests {
 
         // Past the threshold: the strip goes in, fitted with the primed miss.
         selector.fit(budget)
-        screen.navigationItem.leftBarButtonItems = selector.leadingGroup(after: bell)
+        screen.navigationItem.leftBarButtonItems = group(bell, selector)
         bar.layoutIfNeeded()
         for _ in 0..<100 where !selector.isHosted {
             try await Task.sleep(for: .milliseconds(50))
@@ -192,7 +131,7 @@ struct BarSelectorBalanceTests {
 
     /// The owner's device, 2026-12-03: back from a conversation, the inbox's
     /// items grew into place after the pop, and the loop measured platters
-    /// still growing, "balanced" gaps that were only in motion and widened
+    /// still growing, answered gaps that were only in motion and widened
     /// the selector until the bar swept the whole group into a `•••`. While
     /// the strip is drawn scaled, or the stack moves, a round measures
     /// nothing and changes nothing; the bar at rest is measured. And a fresh
@@ -220,7 +159,7 @@ struct BarSelectorBalanceTests {
         )
         selector.fit(budget)
         screen.navigationItem.rightBarButtonItems = [compose]
-        screen.navigationItem.leftBarButtonItems = selector.leadingGroup(after: bell)
+        screen.navigationItem.leftBarButtonItems = group(bell, selector)
         window.layoutIfNeeded()
         for _ in 0..<100 where !selector.isHosted {
             try await Task.sleep(for: .milliseconds(50))
@@ -244,7 +183,7 @@ struct BarSelectorBalanceTests {
         }
         func expectOnlyWaits(_ index: Int, _ why: String) {
             #expect(!log[index].isEmpty && log[index].allSatisfy { $0.hasPrefix("wait") }, "\(why): \(log[index])")
-            #expect(selector.balance == 0 && selector.trim == 0, "\(why): a round acted")
+            #expect(selector.leadCorrection == 0 && selector.trim == 0, "\(why): a round acted")
             #expect(abs(strip.intrinsicContentSize.width - stated) < 0.5, "\(why): the width moved")
         }
 
@@ -279,19 +218,6 @@ struct BarSelectorBalanceTests {
         #expect(log[2].contains { $0.hasPrefix("check") }, "the bar at rest was never measured: \(log[2])")
         #expect(!log[0].contains { $0.hasPrefix("check") } && !log[1].contains { $0.hasPrefix("check") },
                 "a superseded loop measured too: \(log[0]) \(log[1])")
-    }
-
-    /// The owner's device, 2026-12-03: 12.14 / 12.05pt read as a −1pt
-    /// balance, and the strip's titles jumped 2.7pt once the bar was at rest.
-    /// Gaps within a point are equal; past that, whole points, down.
-    @Test func gapsWithinAPointAreEqual() {
-        #expect(BarSelectorItem.balanceStep(leading: 12.14, trailing: 12.05) == 0)
-        #expect(BarSelectorItem.balanceStep(leading: 12, trailing: 12.9) == 0)
-        #expect(BarSelectorItem.balanceStep(leading: 12.5, trailing: 11.6) == 0)
-        #expect(BarSelectorItem.balanceStep(leading: 12, trailing: 13) == 1)
-        #expect(BarSelectorItem.balanceStep(leading: 12, trailing: 20) == 8)
-        #expect(BarSelectorItem.balanceStep(leading: 12, trailing: 14.7) == 2)
-        #expect(BarSelectorItem.balanceStep(leading: 13.5, trailing: 12) == -2)
     }
 
     private static func isScaled(_ view: UIView, in bar: UIView) -> Bool {

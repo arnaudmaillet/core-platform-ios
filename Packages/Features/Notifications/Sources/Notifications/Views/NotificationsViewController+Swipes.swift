@@ -16,3 +16,8 @@ extension NotificationsViewController: SwipeDeclaring {
         return control.refreshOnRequest()
     }
 }
+
+/// Pushed from Chats' first row (#3259).
+extension NotificationsViewController: StackScreen {
+    var leaving: ScreenLeaving { .nativeBack }
+}

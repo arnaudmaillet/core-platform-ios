@@ -28,7 +28,6 @@ struct ScreenGroundGuardTests {
         "ProfileRelationshipListViewController": "a page of the relationship lists",
         "PersonListPageViewController": "a page of the lists behind a hero header's counters",
         "PostDetailViewController": "the feed's side panel",
-        "SideDrawerContainerViewController": "the drawer's container: its stack's screens declare theirs",
         "LeavingScreenSafetyNet": "an invisible child of the screen it locks (#3042): it draws nothing",
         "ReactionPageWatch": "an invisible child of the page the reaction rail opens from (#3215): it draws nothing",
         "StatusBarAnswerer": "nobody's child, it answers for the status bar's ink alone (#3154): it draws nothing",

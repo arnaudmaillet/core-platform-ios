@@ -61,7 +61,7 @@ import WalletInterface
 /// title, the gems on the right — and the search field float over
 /// it, and the rows passing under them soften into UIKit's own SOFT top edge
 /// effect: a progressive blur, the one exception (with the notifications
-/// drawer and the sound sheet's gallery) to the app's bare headers
+/// and the sound sheet's gallery) to the app's bare headers
 /// (`prefersClearTopEdge`), asked for on 2026-10-01. The bar items are plain
 /// bar items, so the system draws their glass.
 ///

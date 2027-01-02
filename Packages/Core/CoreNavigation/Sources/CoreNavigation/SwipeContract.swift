@@ -212,8 +212,7 @@ public enum SwipeTableViolation: Equatable, Sendable {
     /// Fixed rule F1: a pushed screen's leading edge is back, and the table
     /// is not read there. A table that sets it states something false.
     case setsPushedLeadingEdge
-    /// Decision 11: no swipe opens a panel that a tab swipe could own — the
-    /// drawer opens by the bell only.
+    /// Decision 11: no swipe opens a panel that a tab swipe could own.
     case opensPanelOnTabRoot(SwipeSlot)
 }
 

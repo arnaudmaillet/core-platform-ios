@@ -39,7 +39,7 @@ public extension NativePopPolicy {
 /// the resolver. Pure, for tests: the real gestures need a finger.
 public enum NativePopGate {
     /// The context of a stack's top screen: at the root, the place the stack
-    /// stands in (a tab root, the drawer), with nothing to go back to;
+    /// stands in (a tab root, a sheet), with nothing to go back to;
     /// pushed, its back (`NativePopPolicy.backAnswer`).
     public static func context(
         isAtRoot: Bool, rootPlace: SwipeContext.Place, back: () -> SwipeContext.BackAnswer

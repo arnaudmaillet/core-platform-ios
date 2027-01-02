@@ -4,8 +4,8 @@ import Testing
 import UIKit
 @testable import Chat
 
-/// **The Chats / Requests / Suggestions selector is in the bar, right of the
-/// bell, as on For You (#2337, the owner 2026-11-12).** No band at the foot
+/// **The Chats / Requests / Suggestions selector is in the bar, at its
+/// leading edge (#2337, the owner 2026-11-12).** No band at the foot
 /// any more: the tab bar alone.
 @MainActor
 struct InboxSelectorInBarTests {
@@ -41,27 +41,16 @@ struct InboxSelectorInBarTests {
         screen.view.layoutIfNeeded()
     }
 
-    private func bell() -> UIBarButtonItem {
-        let item = UIBarButtonItem(customView: UIView())
-        item.accessibilityLabel = "Bell"
-        return item
-    }
-
-    /// `[bell][selector]`: the bell, the separator that keeps them two
-    /// platters, then the selector — For You's recipe: a `.navigationTitle`
+    /// `[selector]`, alone since the bell went (#3259): a `.navigationTitle`
     /// strip in the item's platter, under a stable identifier, the three
     /// pages' titles in order.
-    @Test func theLeadingGroupIsTheBellThenTheSelector() throws {
+    @Test func theLeadingGroupIsTheSelector() throws {
         let (screen, _) = inbox()
-        let bell = bell()
-        screen.setLeadingAccessoryItem(bell)
         layOut(screen)
 
         let leading = try #require(screen.navigationItem.leftBarButtonItems)
-        #expect(leading.count == 3)
-        #expect(leading[0] === bell)
-        #expect(leading[1].customView == nil && leading[1].identifier == nil, "a separator between the two")
-        let item = leading[2]
+        #expect(leading.count == 1)
+        let item = try #require(leading.first)
         #expect(item.identifier == "messages.inbox.selector")
         let strip = try #require(item.customView as? PagedTabBar)
         #expect(strip === screen.debugSelector)
@@ -78,7 +67,6 @@ struct InboxSelectorInBarTests {
     /// on the simulator, `BarSelectorItem`).
     @Test func theSelectorsIdentifierIsStableAcrossACount() throws {
         let (screen, surfaces) = inbox()
-        screen.setLeadingAccessoryItem(bell())
         layOut(screen)
         let before = try #require(screen.navigationItem.leftBarButtonItems?.last)
         let strip = try #require(before.customView as? PagedTabBar)
@@ -97,7 +85,7 @@ struct InboxSelectorInBarTests {
         let ceiling = try #require(strip.widthCeiling)
         #expect(strip.intrinsicContentSize.width <= ceiling + 0.5, "the count pushed the platter past the room")
         #expect(strip.intrinsicContentSize.width >= width - 0.5, "the count narrowed the platter")
-        #expect(screen.navigationItem.leftBarButtonItems?.count == 3)
+        #expect(screen.navigationItem.leftBarButtonItems?.count == 1)
     }
 
     /// ⚠️ NO BAND AT THE FOOT, EVER: not on appearing, not after a search
@@ -140,19 +128,17 @@ struct InboxSelectorInBarTests {
         #expect(strip.selectedIndex == 1)
     }
 
-    /// The width rule (#2337): never more than the room the bell leaves —
+    /// The width rule (#2337): never more than the room the bar leaves —
     /// 15pt when the titles fit, 13pt otherwise, a scroll past that — and
     /// never less than one bubble.
     @Test func theSelectorTakesNoMoreThanTheBarLeaves() {
         let (screen, surfaces) = inbox()
-        screen.setLeadingAccessoryItem(bell())
         layOut(screen)
         surfaces[0].publish(99)
         surfaces[1].publish(43)
 
         let strip = screen.debugSelector
-        let room = BarSelectorBudget(barWidth: 402,
-                                     leadingWidths: [BarSelectorBudget.platter]).room
+        let room = BarSelectorBudget(barWidth: 402).room
         #expect(strip.intrinsicContentSize.width <= room - strip.hosting.overhang * 2 + 0.5)
         #expect(strip.intrinsicContentSize.width >= strip.intrinsicContentSize.height)
         let fitsAtRegular = strip.preferredWidth(at: .regular) <= room - strip.hosting.overhang * 2 + 0.5
@@ -161,26 +147,16 @@ struct InboxSelectorInBarTests {
 
     // MARK: - In a real navigation bar
 
-    /// ⚠️ **THE BELL AND THE SELECTOR ARE IN THE BAR — NOT SWEPT INTO A
-    /// `•••`.** The first cut's budget promised more room than iOS 27 gives a
-    /// leading group, and the iPhone 18 Pro simulator showed a lone `•••`
-    /// platter where `[bell][selector]` belonged. Hosted here as the shell
-    /// hosts it — in a navigation controller, in a window, the shell's bell
-    /// (an image item), counts on two segments — at an iPhone 17/18 Pro's
-    /// width and an SE's: both views are in the navigation bar, inside its
-    /// bounds, the bell before the selector, and no overflow control.
+    /// ⚠️ **THE SELECTOR IS IN THE BAR — NOT SWEPT INTO A `•••`.** The first
+    /// cut's budget promised more room than iOS 27 gives a leading group, and
+    /// the iPhone 18 Pro simulator showed a lone `•••` platter where the
+    /// selector belonged. Hosted here as the shell hosts it — in a navigation
+    /// controller, in a window, counts on two segments — at an iPhone 17/18
+    /// Pro's width and an SE's: the strip is in the navigation bar, inside
+    /// its bounds, and no overflow control.
     @Test(arguments: [CGSize(width: 402, height: 874), CGSize(width: 375, height: 667)])
-    func theBellAndTheSelectorAreInTheBar(size: CGSize) async throws {
+    func theSelectorIsInTheBar(size: CGSize) async throws {
         let (screen, surfaces) = inbox()
-        // The shell's bell, as `NotificationsBell.makeItem` makes it: an
-        // image item in a bubble of its own.
-        let bellItem = BarItems.icon(
-            id: BarItems.SharedID.notificationsBell, image: UIImage(systemName: "bell"),
-            label: "Notifications", action: {}
-        )
-        bellItem.tintColor = .label
-        bellItem.sharesBackground = false
-        screen.setLeadingAccessoryItem(bellItem)
         let navigation = UINavigationController(rootViewController: screen)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = navigation
@@ -194,7 +170,7 @@ struct InboxSelectorInBarTests {
         // narrowed from `viewDidAppear` on (`recoverSelectorFromOverflow`).
         let bar = navigation.navigationBar
         let strip = screen.debugSelector
-        for _ in 0..<100 where strip.window == nil || bellFrame(in: bar, leftOf: strip) == nil {
+        for _ in 0..<100 where strip.window == nil {
             try await Task.sleep(for: .milliseconds(50))
             window.layoutIfNeeded()
             bar.layoutIfNeeded()
@@ -206,61 +182,8 @@ struct InboxSelectorInBarTests {
         let stripFrame = strip.convert(strip.bounds, to: bar)
         #expect(stripFrame.width >= 1 && stripFrame.minX >= -0.5 && stripFrame.maxX <= bar.bounds.width + 0.5,
                 "\(label): the selector at \(stripFrame) in a \(bar.bounds.width)pt bar")
-        #expect(navigation.topViewController?.navigationItem.leftBarButtonItems?.first === bellItem,
-                "\(label): the bell does not lead the group")
-        let bellRect = try #require(bellFrame(in: bar, leftOf: strip),
-                                     "\(label): the bell is not in the navigation bar")
-        #expect(bellRect.minX >= -0.5 && bellRect.maxX <= stripFrame.minX + 0.5,
-                "\(label): the bell at \(bellRect), the selector at \(stripFrame)")
         #expect(descendant(of: bar, where: { $0.accessibilityLabel == "More" }) == nil,
                 "\(label): an overflow control in the bar")
-    }
-
-    /// Where the bell is in the bar, in the bar's space.
-    ///
-    /// ⚠️ **NOT A VIEW WHOSE `accessibilityLabel` READS "Notifications".** An
-    /// image item's label lives on the `UIBarButtonItem`; the view UIKit
-    /// draws it with did not carry it (the first version of this lookup
-    /// found nothing at either width while the bell was on screen). So:
-    ///   1. the accessibility tree, as XCUITest reads it — a view, or an
-    ///      element a view vends (`accessibilityElements`), labelled or
-    ///      identified as the bell;
-    ///   2. else the control UIKit made for the item: a `UIControl` in the
-    ///      bar, on screen, wholly left of the selector and outside it — the
-    ///      group's only other platter.
-    private func bellFrame(in bar: UINavigationBar, leftOf strip: UIView) -> CGRect? {
-        let stripFrame = strip.convert(strip.bounds, to: bar)
-        func isBell(_ element: NSObject) -> Bool {
-            element.accessibilityLabel == "Notifications"
-                || (element as? UIAccessibilityIdentification)?.accessibilityIdentifier
-                    == BarItems.SharedID.notificationsBell
-        }
-        func onScreen(_ frame: CGRect) -> Bool { frame.width > 1 && frame.height > 1 }
-        var found: CGRect?
-        func walk(_ view: UIView) {
-            guard found == nil, view.window != nil, !view.isHidden, view !== strip else { return }
-            if isBell(view) {
-                let frame = view.convert(view.bounds, to: bar)
-                if onScreen(frame) { found = frame; return }
-            }
-            for case let element as NSObject in view.accessibilityElements ?? [] where !(element is UIView) {
-                guard isBell(element) else { continue }
-                let frame = bar.convert(element.accessibilityFrame, from: nil)
-                if onScreen(frame) { found = frame; return }
-            }
-            view.subviews.forEach(walk)
-        }
-        walk(bar)
-        if let found { return found }
-        // The control UIKit made for the image item.
-        let control = descendant(of: bar) { view in
-            guard view is UIControl, view.window != nil, !view.isHidden,
-                  view !== strip, !view.isDescendant(of: strip), !strip.isDescendant(of: view)
-            else { return false }
-            let frame = view.convert(view.bounds, to: bar)
-            return frame.width >= 24 && frame.maxX <= stripFrame.minX + 0.5 && frame.minX >= -0.5
-        }
-        return control.map { $0.convert($0.bounds, to: bar) }
     }
 
     private func descendant(of root: UIView, where matches: (UIView) -> Bool) -> UIView? {

@@ -93,8 +93,8 @@ package final class SettingsViewController: UIViewController {
         super.viewDidLoad()
         title = "Settings"
         // ⚠️ LARGE, AND COLLAPSING INTO THE BAR ON SCROLL (#1906, the owner
-        // 2026-10-29): UIKit's own large title, as the notifications drawer
-        // wears "Notifications". It draws only because the Profile tab's stack
+        // 2026-10-29): UIKit's own large title, as the notifications
+        // wear "Notifications". It draws only because the Profile tab's stack
         // turns `prefersLargeTitles` on (`ProfileTabCoordinator`), the one tab
         // stack that does. Every screen this one pushes states `.never`
         // (`SettingsLargeTitleTests` guards it): left `.automatic`, it would

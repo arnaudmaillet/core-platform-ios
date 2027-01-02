@@ -17,8 +17,8 @@ protocol ProfileNavigationBarComposerHost: UIViewController {
     var viewModel: ProfileViewModel { get }
     var identityStubIsSelf: Bool { get }
     var hasEditor: Bool { get }
-    /// The account's own profile, the Profile tab's root: it leads with the
-    /// shell's bell and wears the gear.
+    /// The account's own profile, the Profile tab's root: it wears
+    /// the gear.
     var isAccountRoot: Bool { get }
     var selector: HeroPageSelector { get }
     var isSelectingPile: Bool { get }
@@ -35,9 +35,9 @@ protocol ProfileNavigationBarComposerHost: UIViewController {
 /// ```
 ///                      at rest                  past the threshold
 /// someone else's       [‹] … [⋯]                [‹][selector] … [⋯]
-/// the own profile      [🔔] … [⋯ ⚙]              [🔔][selector] …
-///   on History, Saved                           [🔔][selector] … [Select]
-///   selecting          [🔔][Remove (n)] … [⋯ ⚙][Done]   [🔔][Remove (n)] … [Done]
+/// the own profile      … [⋯ ⚙]                  [selector] …
+///   on History, Saved                           [selector] … [Select]
+///   selecting          [Remove (n)] … [⋯ ⚙][Done]   [Remove (n)] … [Done]
 /// ```
 ///
 /// - **No title, no soft edge, no balance, no day, no Follow** in any
@@ -47,8 +47,8 @@ protocol ProfileNavigationBarComposerHost: UIViewController {
 ///   stay in its list.
 /// - **The threshold** is the header's selector slot going under the bar
 ///   (`isActionRowUnderBar`, the trigger the tray used): past it the
-///   selector moves into the leading group, right after the chevron or the
-///   bell (#2337's arrangement), and the own ⋯ and gear leave.
+///   selector moves into the leading group, right after the chevron
+///   when there is one (#2337's arrangement), and the own ⋯ and gear leave.
 /// - **No ✎ in the bar** (#2914, the owner 2026-12-13): Edit profile stands
 ///   in the banner's bottom-right corner (`ProfileEditCornerButton`).
 /// - **The selector's width** is #2361 / #2411's rule: it takes what the
@@ -88,13 +88,9 @@ final class ProfileNavigationBarComposer {
     /// The trailing group's own items — ⋯, the gear — kept by identifier
     /// (#2331, #2531).
     private let trailingStore = BarItemStore()
-    /// The leading group's own separator before History's Remove, through
-    /// its own store: a store drops what left the group it applies.
+    /// The leading group's own store: a store drops what left the group it
+    /// applies.
     private let leadingStore = BarItemStore()
-    /// An item the SHELL owns at the head of the leading group — the
-    /// notifications bell, on the tab root only (a pushed profile leads with
-    /// its back button).
-    private var leadingAccessoryItem: UIBarButtonItem?
     /// Whether the header's selector slot has gone under the bar (#2475):
     /// the selector is in the bar, the own ⋯ and gear gone.
     private(set) var isPastThreshold = false
@@ -112,14 +108,6 @@ final class ProfileNavigationBarComposer {
     /// `configureNavigationBar`.
     func configureSettingsItem() {
         hasSettingsItem = true
-    }
-
-    /// Installs (or clears) the shell's leading accessory — the bell. Safe
-    /// before the view loads: `applyNavigationState` reads it every time.
-    func setLeadingAccessoryItem(_ item: UIBarButtonItem?) {
-        leadingAccessoryItem = item
-        guard host.isViewLoaded else { return }
-        applyNavigationState()
     }
 
     // MARK: - The items
@@ -165,7 +153,7 @@ final class ProfileNavigationBarComposer {
     /// - the own, past the threshold (the owner, 2026-11-28): `[Select]` in
     ///   the primary on History and Saved, `[Done]` while selecting (#2307),
     ///   and NOTHING on the other tabs, where the selector has the bar's
-    ///   width after the bell to itself.
+    ///   width to itself.
     private func trailingItems() -> [UIBarButtonItem] {
         guard isOwn else { return host.viewModel.namesNoOne ? [] : [moreItem] }
         // The own profile gone (#1406): the gear alone, its only way out.
@@ -189,17 +177,13 @@ final class ProfileNavigationBarComposer {
             && !host.viewModel.namesNoOne
     }
 
-    /// The leading group: the bell on the tab root (a pushed profile's
-    /// chevron is UIKit's), then the selector past the threshold, or
-    /// a pile's Remove while selecting — each in a platter of its own.
+    /// The leading group: nothing at rest (a pushed profile's chevron is
+    /// UIKit's, and the tab root's bell went, #3259), the selector past the
+    /// threshold, or a pile's Remove while selecting.
     private func leadingItems(selectorInBar: Bool) -> [UIBarButtonItem] {
-        let lead = host.isAccountRoot ? leadingAccessoryItem : nil
-        if let remove = host.pileRemoveBarItem {
-            let separator = leadingStore.separator(before: remove.identifier ?? ProfilePileSelection.removeItemID)
-            return lead.map { [$0, separator, remove] } ?? [remove]
-        }
-        if selectorInBar, let selector = host.selector.barItem { return selector.leadingGroup(after: lead) }
-        return [lead].compactMap { $0 }
+        if let remove = host.pileRemoveBarItem { return [remove] }
+        if selectorInBar, let selector = host.selector.barItem { return [selector.item] }
+        return []
     }
 
     // MARK: - Applying
@@ -253,8 +237,8 @@ final class ProfileNavigationBarComposer {
         if selectorInBar {
             let entering = !host.selector.isInBar
             let selector = host.selector.moveIntoBar()
-            // The bell's drawn platter, read before the strip goes in after
-            // it: the strip enters at its final width (#2601).
+            // What stands before it as drawn, read before the strip goes
+            // in: the strip enters at its final width (#2601).
             if entering, let selector, let navigationBar = host.navigationController?.navigationBar {
                 selector.primeLead(in: navigationBar, budget: selectorBudget(trailing: trailing))
             }
@@ -309,8 +293,8 @@ final class ProfileNavigationBarComposer {
 
     // MARK: - The selector's width (#2361, #2411, #2577)
 
-    /// The room the bar leaves the selector: the bell (or the back chevron)
-    /// before it, the trailing group after it.
+    /// The room the bar leaves the selector: the back chevron before it on a
+    /// pushed profile, the trailing group after it.
     private func selectorBudget(trailing: [UIBarButtonItem]) -> BarSelectorBudget {
         var budget = selectorTitleBudget
         budget.trailingWidths = trailing.filter { !Self.isSpace($0) }.map(BarSelectorBudget.width(of:))
@@ -324,15 +308,9 @@ final class ProfileNavigationBarComposer {
         let navigationBarWidth = host.navigationController?.navigationBar.bounds.width ?? 0
         let barWidth = navigationBarWidth > 1
             ? navigationBarWidth : (host.view.window?.bounds.width ?? host.view.bounds.width)
-        let leading: [CGFloat]
-        if host.isAccountRoot, let bell = leadingAccessoryItem {
-            leading = [BarSelectorBudget.width(of: bell)]
-        } else if host.navigationController.map({ $0.viewControllers.first !== host }) ?? false {
-            // The back chevron, a glyph's bubble.
-            leading = [BarSelectorBudget.platter]
-        } else {
-            leading = []
-        }
+        // The back chevron, a glyph's bubble.
+        let isPushed = host.navigationController.map { $0.viewControllers.first !== host } ?? false
+        let leading = isPushed ? [BarSelectorBudget.platter] : []
         return BarSelectorBudget(barWidth: barWidth, leadingWidths: leading)
     }
 
@@ -359,14 +337,12 @@ final class ProfileNavigationBarComposer {
         settleSelector(afterAnimation: false)
     }
 
-    /// Equal gaps either side of the selector, or a narrower one after a
-    /// sweep, once the bar has laid it out (`BarSelectorItem.settle`, the
-    /// inbox's loop).
+    /// A narrower selector after a sweep, once the bar has laid it out
+    /// (`BarSelectorItem.settle`, the inbox's loop).
     ///
     /// ⚠️ AFTER THE BAR'S OWN ANIMATION, when the group was written animated:
     /// measured mid-insertion, the strip had no window yet (read as a sweep,
-    /// narrowed to a bubble) and the items leaving still stood beside it
-    /// (a gap of −142pt "balanced" the strip to 99pt).
+    /// narrowed to a bubble) and the items leaving still stood beside it.
     private func settleSelector(afterAnimation: Bool) {
         guard host.view.window != nil, let selector = host.selector.barItem,
               let navigation = host.navigationController else { return }
@@ -375,12 +351,6 @@ final class ProfileNavigationBarComposer {
             guard let self, let navigation else { return }
             selector.settle(
                 in: navigation.navigationBar,
-                // ⚠️ NO GAP BALANCE HERE (#2475): on this bar the drawn gaps
-                // read wrong — the strip's platter did not follow its stated
-                // width — so each balance widened it again (+16, +22, +40…)
-                // until the bar swept the group into a `•••`. The budget's
-                // equal gaps (`interGroupGap` = `leadingGap` on iOS 27) stand.
-                balances: false,
                 // Select and Done are custom views (`BarItems.word`): one
                 // with no window was swept.
                 trailing: { [weak self] in self?.host.ownTrailingBarItems ?? [] },
@@ -411,9 +381,9 @@ final class ProfileNavigationBarComposer {
                 trace: { moment in
                     #if DEBUG
                     guard LaunchArgument.profileNavbarAudit.isPassed() else { return }
-                    print(String(format: "PROFILE-SELECTOR %@ hosted=%@ stated=%.0f trim=%.0f balance=%.0f",
+                    print(String(format: "PROFILE-SELECTOR %@ hosted=%@ stated=%.0f trim=%.0f",
                                  moment, selector.isHosted ? "yes" : "NO", selector.strip.intrinsicContentSize.width,
-                                 selector.trim, selector.balance))
+                                 selector.trim))
                     #endif
                 }
             )

@@ -598,7 +598,7 @@ public final class HorizontalPagerScrollView: UIScrollView {
 }
 
 /// Something that holds horizontal drags for as long as a state of its own
-/// lasts — a side list open over a page, a drawer pulled out — so that every
+/// lasts — a side list open over a page — so that every
 /// `HorizontalPagerView` around it or inside it gives its drag away meanwhile
 /// (#2007).
 ///

@@ -181,7 +181,6 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 ## Notifications
 | Site | Glyph | Role | Before → after |
 |---|---|---|---|
-| NotificationsBell.swift:92, :101 | the bar's bell, badged when unread | control | = |
 | NotificationCell.swift:355, :356, :362 | kind glyph on a disc | mark | = fill (→ role API) |
 | NotificationCell.swift:359 | supervision started | mark | `figure.2.and.child.holdinghands` → **core.family.fill** (#2894) |
 | NotificationsViewController.swift:366 | empty state | mark | outline → **fill** |
