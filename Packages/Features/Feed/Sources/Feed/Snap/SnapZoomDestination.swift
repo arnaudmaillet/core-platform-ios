@@ -34,6 +34,8 @@ protocol SnapZoomDestinationHost: UIViewController {
     var isKeyboardOnScreen: Bool { get }
     /// The display scale of the strip a media page's picture stops under (#2748, `SnapMediaArea`); nil: the whole page.
     var pictureAreaScale: CGFloat? { get }
+    /// What a page keeps clear, at rest as in flight (#3281).
+    var pageInsets: UIEdgeInsets { get }
     /// A page not known yet is a media post (#2651) unless its route said text.
     var arrivalHasMedia: Bool { get }
     /// A text page's floor.
@@ -179,7 +181,7 @@ final class SnapZoomDestination {
     /// when the flag is off — the whole page, every flight as before.
     var pictureArea: CGRect? {
         guard let scale = host.pictureAreaScale, let view = host.view else { return nil }
-        return SnapMediaArea.unitRect(in: view.bounds.size, safeAreaBottom: view.safeAreaInsets.bottom, scale: scale)
+        return SnapMediaArea.unitRect(in: view.bounds.size, safeAreaBottom: host.pageInsets.bottom, scale: scale)
     }
 
     /// A fresh inert replica of the active page's chrome for the flying card —
@@ -234,7 +236,7 @@ final class SnapZoomDestination {
         chrome.markAsFlightReplica()
         // Captured, not ambient: the replica must render at the live cell's
         // exact insets even though it lives in the transition container.
-        chrome.setFixedInsets(host.view.safeAreaInsets)
+        chrome.setFixedInsets(host.pageInsets)
         configureFlightChrome(chrome)
         host.flight.flightChrome = chrome
         return chrome

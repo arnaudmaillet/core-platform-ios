@@ -150,6 +150,16 @@ final class SnapToolbarComposer {
         host.additionalSafeAreaInsets.bottom = extra
     }
 
+    /// The foot of the page as it stands at rest (#3281), before UIKit's insets
+    /// get there: the tab bar that goes as the post opens, and comes back as it
+    /// closes, counts for nothing. Nil without the bar, or out of a window.
+    var restingFoot: CGFloat? {
+        guard hasItems, let window = host.view.window ?? host.navigationController?.viewIfLoaded?.window
+        else { return nil }
+        let indicator = window.safeAreaInsets.bottom
+        return (indicator + SnapToolbarZone.height(indicator: indicator)).rounded(.toNearestOrAwayFromZero)
+    }
+
     /// The exit leg: the bar goes with the transition carrying the feed away, at
     /// once without one (a tab switch); a close given up puts it back.
     func concealToolbar() {
