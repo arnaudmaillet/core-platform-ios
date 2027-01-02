@@ -158,22 +158,6 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
     private var axes: Set<ZoomDismissAxis> = [.horizontal]
     var activeAxis: ZoomDismissAxis = .horizontal
 
-    #if DEBUG
-    /// Which axes this driver was armed for, so a harness can pick the one it
-    /// means. A stack that carries an intermediate screen attaches TWO drivers
-    /// with disjoint axis sets, and a script that always drove the first could
-    /// only ever reach one of the two destinations.
-    var debugArmedAxes: Set<ZoomDismissAxis> { axes }
-    #endif
-
-    /// Whether `upward` rides with `vertical` on this driver (`withUpward`).
-    /// Off for a driver whose vertical lands BENEATH (a place page) while a
-    /// sibling driver, armed with `upward` explicitly, takes the end of the
-    /// list to the source (#761). ⚠️ Outside `#if DEBUG`: Release begins on it.
-    var armsUpward = true
-    /// The axes this driver begins along.
-    var debugEffectiveAxes: Set<ZoomDismissAxis> { armsUpward ? ZoomDismissAxis.withUpward(axes) : axes }
-
     override init() {
         super.init()
         #if DEBUG
@@ -215,8 +199,7 @@ final class ZoomDismissInteractionController: NSObject, UIViewControllerInteract
         // outlived its driver: a recognizer with no target and no delegate,
         // which begins on any drag (its delegate's default) and arbitrates
         // against the pager. N openings left N-1 of them. The dead ones are
-        // swept here, at the one moment a new one is about to join them;
-        // live siblings (the cluster gallery's second axis) stay.
+        // swept here, at the one moment a new one is about to join them.
         Self.removeDeadPans(from: view)
         let pan = ZoomDismissPan(target: self, action: #selector(handlePan))
         pan.driver = self
@@ -1184,10 +1167,10 @@ extension ZoomDismissInteractionController: UIGestureRecognizerDelegate {
         guard (destination as? UIViewController)?.transitionCoordinator == nil
         else { return grabLog("transition settling", false) }
         // `withUpward`: the swipe up past the list's last post (#628, #761)
-        // rides with the vertical axis unless a sibling takes it
-        // (`armsUpward`); the destination's gate below keeps it closed.
+        // rides with the vertical axis; the destination's gate below keeps it
+        // closed.
         guard let axis = ZoomDismissAxis.match(
-            velocity: pan.velocity(in: view), axes: debugEffectiveAxes
+            velocity: pan.velocity(in: view), axes: ZoomDismissAxis.withUpward(axes)
         ) else { return grabLog("no axis v=\(pan.velocity(in: view))", false) }
         // And the destination's TENANTS: subsurfaces that own drags along this
         // axis — a scrolling rail or an open comments panel vertically, a

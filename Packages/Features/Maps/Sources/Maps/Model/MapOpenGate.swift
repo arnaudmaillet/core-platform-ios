@@ -50,9 +50,6 @@ struct MapOpenGate: Equatable {
         case presenting(Route)
         case open(Route)
         case dismissing(Route)
-        /// Landed on an intermediate screen (the place page) rather than home.
-        /// The map is behind it and will be reached by a further pop.
-        case intermediate
     }
 
     private(set) var state: State = .idle
@@ -77,18 +74,10 @@ struct MapOpenGate: Equatable {
     /// any future deep link still work.
     var mapIsInert: Bool { state != .idle }
 
-    /// Whether the flow is resting on an intermediate screen — the place page.
-    ///
-    /// A legitimate ending, not a hang: the viewer is on a real screen and the
-    /// map is one pop away. A harness that cannot tell the two apart reports a
-    /// working route as a stuck one, which is what the first soak of this path
-    /// did.
-    var isAtIntermediate: Bool { state == .intermediate }
-
     /// The route currently owning the screen, if any.
     var route: Route? {
         switch state {
-        case .idle, .intermediate: nil
+        case .idle: nil
         case .presenting(let route), .open(let route), .dismissing(let route): route
         }
     }
@@ -130,11 +119,6 @@ struct MapOpenGate: Equatable {
     mutating func dismissalEnded(committed: Bool) {
         guard case .dismissing(let route) = state else { return }
         state = committed ? .idle : .open(route)
-    }
-
-    /// The dismissal landed on the place page rather than on the map.
-    mutating func dismissedToIntermediate() {
-        state = .intermediate
     }
 
     /// ⚠️ AND IT IS THE PLAIN PUSH'S ORDINARY RELEASE, not only a backstop: a

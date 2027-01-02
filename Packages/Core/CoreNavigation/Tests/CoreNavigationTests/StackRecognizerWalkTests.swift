@@ -55,19 +55,16 @@ struct StackRecognizerWalkTests {
         withExtendedLifetime((slide, window)) {}
     }
 
-    /// A hero grab, and a second one on the same view (the cluster gallery's
-    /// split): both are poppers, both are waited on once the feed shows.
+    /// A hero grab is a popper: both of UIKit's pops wait on it once the feed
+    /// shows.
     @Test func aHeroGrabHasBothNativePopsWaitingOnIt() {
         let (nav, window) = stack()
         let feed = WalkFeed()
         let controller = ZoomTransitionController(source: WalkSource(), destination: feed)
-        controller.attachInteractiveDismissal(to: feed.view, axes: [.horizontal], onDismiss: {})
-        controller.attachInteractiveDismissal(
-            to: feed.view, axes: [.vertical], armsUpward: false, towards: WalkSource(), onDismiss: {}
-        )
+        controller.attachInteractiveDismissal(to: feed.view, onDismiss: {})
         nav.pushViewController(feed, animated: false)
         controller.navigationController(nav, didShow: feed, animated: false)
-        expectEveryPopperSubordinated(on: nav, expecting: 2)
+        expectEveryPopperSubordinated(on: nav, expecting: 1)
         withExtendedLifetime((controller, window)) {}
     }
 

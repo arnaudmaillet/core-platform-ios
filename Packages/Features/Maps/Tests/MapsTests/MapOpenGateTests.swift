@@ -90,18 +90,6 @@ struct MapOpenGateTests {
         #expect(gate.route == .hero)
     }
 
-    @Test func landingOnThePlacePageIsNotBeingHome() {
-        var gate = MapOpenGate()
-        _ = gate.openBegan(.hero)
-        gate.destinationShown()
-        gate.dismissalBegan()
-        gate.dismissedToIntermediate()
-        #expect(!gate.canOpen, "the place page is on top of the map")
-        #expect(gate.mapIsInert)
-        gate.appearedAtRoot()
-        #expect(gate.canOpen, "the page popped home and the map is frontmost")
-    }
-
     /// The backstop, for endings nobody wired. `viewDidAppear` and never
     /// `viewWillAppear`, which UIKit runs at interactive-pop begin.
     @Test func appearingAtRootReleasesWhateverWasHeld() {

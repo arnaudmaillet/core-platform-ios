@@ -36,14 +36,10 @@ public final class HeroPushSession {
         /// appearance, a pop-to-root, a card close that finished the pop) and
         /// closed it itself.
         case abandoned
-        /// A dismissal landed on a registered intermediate
-        /// (`ZoomTransitionController.setDismissSource`) — the cluster
-        /// gallery: the flight is over, the presenter is still buried.
-        case toIntermediate
     }
 
     /// The transition this session runs. Exposed for wiring that is genuinely
-    /// per-screen (dismissal targets, intermediates, debug scripts).
+    /// per-screen (dismissal targets, debug scripts).
     public let controller: ZoomTransitionController
     private weak var navigationController: UINavigationController?
     private weak var destination: (any ZoomTransitionDestination)?
@@ -78,7 +74,6 @@ public final class HeroPushSession {
         if retainsItself { strongSelf = self }
         controller.onSourceReturned = { [weak self] in self?.close(.returned) }
         controller.onPresentationCancelled = { [weak self] in self?.close(.reversed) }
-        controller.onDismissedToIntermediate = { [weak self] _ in self?.close(.toIntermediate) }
     }
 
     /// Leases the stack's delegate slot to the controller
