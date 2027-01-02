@@ -53,9 +53,9 @@ final class ConversationEditViewController: UIViewController {
         super.viewDidLoad()
         // The page the cards lie on, a step below them — see `Surface`.
         view.backgroundColor = Surface.sheet(Surface.page)
-        navigationItem.leftBarButtonItem = BarItems.title(id: "conversation.edit.cancel", title: "Cancel") { [weak self] in
-            _ = self?.closePresentation()
-        }
+        navigationItem.leftBarButtonItem = BarItems.icon(
+            id: "conversation.edit.cancel", image: AppSymbol.closeMark.image(role: .control), label: "Cancel"
+        ) { [weak self] in _ = self?.closePresentation() }
         navigationItem.rightBarButtonItem = saveItem
 
         photo.setMonogram(MonogramAvatarView.monogram(name: initial.name, handle: ""))

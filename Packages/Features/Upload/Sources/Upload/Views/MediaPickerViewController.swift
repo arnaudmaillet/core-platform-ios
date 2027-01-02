@@ -4,11 +4,11 @@ import LaunchArguments
 import UIKit
 
 /// The first step of posting media: the viewer's own library, and what they
-/// have picked out of it — in a sheet that opens to the top and stays there.
+/// have picked out of it. Full screen for a post (#1904), a sheet for a message.
 ///
 /// ```
 /// ┌──────────────────────┐
-/// │ Cancel   Drafts Next │
+/// │ ✕        Drafts Next │
 /// ├──────────────────────┤
 /// │ ▦ ▦ ▦    one album   │
 /// │ ▦ ▦ ▦    per page,   │
@@ -33,10 +33,8 @@ import UIKit
 /// album under a pill that never moved. The pager now reports its own scroll and
 /// the hand-written call is gone.
 ///
-/// **One height, one axis.** The sheet has a single detent and each album is a
-/// vertical grid, whose photos per row a pinch changes (#3163). This screen used to rest at one album row and turn
-/// the grid sideways to suit, on a custom detent measured from the bars; that,
-/// its resolver, the axis swap and the re-resolve guards are all gone.
+/// **One height, one axis.** Each album is a vertical grid, whose photos per row
+/// a pinch changes (#3163).
 ///
 /// **The count rides in the pill's BADGE**, in blue rather than the unread pill's
 /// red — an album's count is how many photographs it holds, not how many things
@@ -343,7 +341,9 @@ final class MediaPickerViewController: UIViewController {
 
     private func configureBars() {
         navigationItem.leftBarButtonItems = [
-            BarItems.title(id: ItemID.cancel, title: "Cancel") { [weak self] in self?.cancel() }
+            BarItems.icon(
+                id: ItemID.cancel, image: AppSymbol.closeMark.image(role: .control), label: "Cancel"
+            ) { [weak self] in self?.cancel() }
         ]
         // The chevron the EDITOR wears. This screen has no title to lend it, so
         // it already draws bare — `.minimal` keeps it that way if one is ever
