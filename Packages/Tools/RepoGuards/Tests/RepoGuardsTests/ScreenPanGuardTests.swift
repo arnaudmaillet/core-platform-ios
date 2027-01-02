@@ -55,8 +55,8 @@ struct ScreenPanGuardTests {
             Entry(count: 1, reason: "the ticker's scrub"),
         "Packages/Features/Feed/Sources/Feed/Snap/SnapCommentsPreview.swift":
             Entry(count: 1, reason: "the floating preview, moved to a corner"),
-        "Packages/Features/Feed/Sources/Feed/Snap/SnapChromeView.swift":
-            Entry(count: 1, reason: "the caption's slide scrubs the clip"),
+        "Packages/Features/Feed/Sources/Feed/Snap/SnapFootSlide.swift":
+            Entry(count: 1, reason: "a slide on the post's foot scrubs the clip or browses the photos"),
         "Packages/Features/Upload/Sources/Upload/Views/MediaOverlayItemView.swift":
             Entry(count: 1, reason: "an overlay moved on the canvas"),
         "Packages/Features/Upload/Sources/Upload/Views/MediaTimelineTrackView.swift":

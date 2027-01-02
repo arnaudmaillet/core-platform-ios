@@ -18,7 +18,7 @@ protocol SnapChromeActionColumnHost: UIView {
     var soundStation: UIView { get }
     var currentColumnLineLift: CGFloat { get }
     /// It stands over the author line (#3157).
-    var captionLabel: SnapCaptionLabel { get }
+    var captionLabel: EmoteLabel { get }
 }
 
 /// The page's action column, out of `SnapChromeView` (#2521): the like pill and

@@ -285,6 +285,8 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
         addGestureRecognizer(cardSwipeRecognizer)
 
         buildLayout()
+        // Here, over the chrome and the sound's column alike (#3276).
+        contentView.addGestureRecognizer(chrome.footSlide.pan)
 
         // The two halves of the collection readout meet here and nowhere else:
         // the card owns the pages, the chrome owns the indicator, and neither
@@ -1044,8 +1046,6 @@ final class SnapFeedCell: UICollectionViewCell, SnapCellLifecycle {
 
     /// The page indicator's scrub, so the screen can make its dismissal yield.
     var mediaScrubGesture: UIGestureRecognizer { chrome.mediaStrip.mediaScrubGesture }
-    /// The caption's slide, which drives the strip on a post with one (#2269).
-    var captionSlideGesture: UIGestureRecognizer { chrome.captionSlide }
 
     /// Moves an ALREADY CONFIGURED page's collection to `page`.
     ///
