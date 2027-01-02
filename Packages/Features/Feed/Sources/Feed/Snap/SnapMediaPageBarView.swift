@@ -1008,26 +1008,26 @@ final class SnapMediaPageBarView: UIView {
         }
     }
 
-    // MARK: - A drag from the caption (#2269)
+    // MARK: - A drag from the post's foot (#2269, #3276)
 
-    /// Whether a slide that starts elsewhere — the caption above the strip —
+    /// Whether a slide that starts elsewhere — the author's line above it —
     /// can drive it: only where there is a strip to drive.
     var acceptsRelativeDrag: Bool { hasStrip && !isHidden && alpha > 0.01 }
 
-    /// Where the caption's slide starts on the strip.
+    /// Where that slide starts on the strip.
     private var relativeDragOrigin: CGFloat = 0
 
-    /// A horizontal slide that began on the caption (#2269, the owner
-    /// 2026-11-10: the 2 pt strip is hard to hit), fed through the strip's
+    /// A horizontal slide that began on the post's foot (`SnapFootSlide`; the
+    /// owner: the 2 pt strip is hard to hit), fed through the strip's
     /// OWN scrub — one path, so the seek, the browse, the haptics, the hold
     /// after release and the cancel are the strip's.
     ///
     /// ⚠️ ALWAYS RELATIVE, AND NEVER A TAP. The slide starts where the strip
     /// already is — the playhead's x on a clip's bar, the current page's slot
     /// on a photograph — so nothing jumps under the thumb, and the scrub
-    /// preview stands at the playhead, not under a finger that is on the
-    /// caption. It only begins once it has travelled, so a release never
-    /// selects or seeks: a tap on the caption opens the comments.
+    /// preview stands at the playhead, not under a finger that is
+    /// above it. It only begins once it has travelled, so a release never
+    /// selects or seeks: a tap stays the item's it lands on.
     ///
     /// - Parameter travel: the finger's horizontal travel since it went down.
     func relativeDrag(_ state: UIGestureRecognizer.State, travel: CGFloat) {

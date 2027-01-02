@@ -357,16 +357,74 @@ struct SnapMediaBlockTests {
         }
     }
 
-    /// A slide on the caption still drives the strip (#2269), and scrubbing
-    /// fades the row the card and the filmstrip come up over.
-    @Test func theCaptionStillDrivesTheStripAndTheRowGivesWay() {
-        Self.page(Cases.two) { page in
-            #expect(page.chrome.captionSlideMayBegin(velocity: CGPoint(x: 200, y: 10)))
+    /// One zone drives the strip (#3276): the face, the name, the icons, their
+    /// counts, the cover, every gap between them, down to the strip.
+    @Test(arguments: SnapMediaBlockCases.widths, SnapMediaBlockCases.sizes)
+    func aSlideOnTheFootDrivesTheStrip(_ width: CGFloat, _ size: UIContentSizeCategory) throws {
+        try Self.page(Cases.two, width: width, size: size) { page in
+            let slide = page.chrome.footSlide
+            let zone = try #require(slide.zone)
+            #expect(zone.minX == 0 && zone.width == width)
+            #expect(zone.minY <= page.face.minY && zone.maxY >= page.strip.maxY, "\(zone) leaves the row or the strip out")
+            for x in stride(from: CGFloat(30), to: width, by: 6) {
+                for y in stride(from: page.face.minY + 1, through: page.strip.maxY, by: 4) {
+                    #expect(slide.takes(CGPoint(x: x, y: y)), "a hole at \(x), \(y)")
+                }
+            }
+            // The scrub fades the row and keeps the slide.
+            #expect(slide.receives(at: CGPoint(x: page.cover.midX, y: page.cover.midY)))
             page.chrome.mediaStrip.setScrubFocus(true, animated: false)
             #expect(page.line.alpha == 0 && page.chrome.captionLabel.alpha == 0)
+            #expect(slide.isInZone && slide.zone == zone, "the fading row lost the slide")
             page.chrome.mediaStrip.setScrubFocus(false, animated: false)
             #expect(page.line.alpha == 1)
         }
+    }
+
+    /// The caption, the picture and the leading edge go back, whichever side
+    /// the screen reads from.
+    @Test func elsewhereASlideGoesBack() {
+        Self.page(Cases.two) { page in
+            let slide = page.chrome.footSlide, row = page.face.midY
+            for x in stride(from: page.caption.minX, to: page.caption.maxX, by: 20) {
+                for y in [page.caption.minY + 1, page.caption.midY, page.caption.maxY - 1] {
+                    #expect(!slide.takes(CGPoint(x: x, y: y)), "the caption at \(x), \(y)")
+                }
+            }
+            #expect(!slide.takes(CGPoint(x: 200, y: 400)), "the picture")
+            #expect(!slide.takes(CGPoint(x: 10, y: row)) && slide.takes(CGPoint(x: 392, y: row)))
+            page.window.traitOverrides.layoutDirection = .rightToLeft
+            page.chrome.layoutIfNeeded()
+            #expect(!slide.takes(CGPoint(x: 392, y: row)) && slide.takes(CGPoint(x: 10, y: row)))
+        }
+    }
+
+    /// Only a clearly horizontal travel, and only where there is a strip: a
+    /// vertical swipe pages, a single photo goes back.
+    @Test func theSlideIsHorizontalAndNeedsAStrip() {
+        Self.page(Cases.two) { page in
+            let slide = page.chrome.footSlide, name = CGPoint(x: page.face.maxX + 20, y: page.face.midY)
+            #expect(slide.receives(at: name))
+            for (vector, begins) in [
+                (CGPoint(x: 300, y: 0), true), (CGPoint(x: -160, y: -60), true),
+                (CGPoint(x: 0, y: -400), false), (CGPoint(x: 100, y: -120), false), (.zero, false),
+            ] {
+                #expect(slide.mayBegin(vector) == begins, "\(vector)")
+            }
+            #expect(!slide.receives(at: CGPoint(x: 200, y: 400)) && !slide.mayBegin(CGPoint(x: 300, y: 0)))
+            page.chrome.setMediaPageCount(1, current: 0)
+            page.chrome.layoutIfNeeded()
+            #expect(slide.zone == nil && !slide.receives(at: name) && !slide.mayBegin(CGPoint(x: 300, y: 0)))
+        }
+    }
+
+    /// The page's one recognizer stands over the chrome and the sound's column,
+    /// and a pager above asks the page whose the drag is.
+    @Test func thePageHoldsTheSlide() {
+        let cell = SnapFeedCell(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        #expect(cell.chrome.footSlide.pan.view === cell.contentView)
+        #expect(cell.columnStage.isDescendant(of: cell.contentView) && cell.chrome.isDescendant(of: cell.contentView))
+        #expect(!cell.claimsHorizontalDrag(velocity: CGPoint(x: 300, y: 0)), "a page with no strip claims nothing")
     }
 
     // MARK: - Reused

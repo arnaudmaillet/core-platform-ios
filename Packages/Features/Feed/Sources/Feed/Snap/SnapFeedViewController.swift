@@ -1139,15 +1139,14 @@ final class SnapFeedViewController: UIViewController {
                 //
                 // `require(toFail:)` and not a delegate: a delegate would let
                 // both run and the dismissal would still move the screen.
-                // The same for the caption's slide (#2269): on a post with a
-                // strip, a horizontal slide on the caption is the strip's.
-                // Without one the slide never begins, so it fails at once
-                // and the screen's pans go on as before.
+                // The same for the slide on the post's foot (#3276): on a post
+                // with a strip it is the strip's. Without one, or elsewhere, it
+                // never begins: the screen's pans go on as before.
                 for pan in self.view.gestureRecognizers ?? []
                 where pan is UIPanGestureRecognizer && pan !== cell.mediaScrubGesture
-                    && pan !== cell.captionSlideGesture {
+                    && pan !== cell.chrome.footSlide.pan {
                     pan.require(toFail: cell.mediaScrubGesture)
-                    pan.require(toFail: cell.captionSlideGesture)
+                    pan.require(toFail: cell.chrome.footSlide.pan)
                 }
                 // The post's interaction zone is bounded by the SCREEN's header/footer thresholds
                 // (nav bar bottom, toolbar top), not the cell's ambient safe area: a cell mid-page-
@@ -2570,7 +2569,7 @@ extension SnapFeedViewController: ContentPopGating {
     /// closed the whole post — filmed on the simulator. The same rule the
     /// grab follows.
     public func allowsContentPop(beginningAt point: CGPoint, in view: UIView) -> Bool {
-        !(sideList?.isEngaged ?? false) && !(sideList?.isOpen ?? false)
+        !(sideList?.isEngaged ?? false) && !(sideList?.isOpen ?? false) && !footSlideTakes(point, in: view)
     }
 }
 

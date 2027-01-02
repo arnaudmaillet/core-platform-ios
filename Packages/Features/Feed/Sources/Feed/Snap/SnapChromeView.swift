@@ -48,7 +48,7 @@ final class SnapChromeView: UIView {
 
     /// An `EmoteLabel`: the caption's emoji and `:code:` emotes animate in
     /// place, at the caption's own size (`SnapCaptionComposer` marks them).
-    let captionLabel = SnapCaptionLabel()
+    let captionLabel = EmoteLabel()
 
     /// The bucket the caption's emotes are drawn at — what the screen warms
     /// the next captions at (#1504).
@@ -499,52 +499,10 @@ final class SnapChromeView: UIView {
         // is said about them.
         captionLabel.isUserInteractionEnabled = true
         captionLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(captionTapped)))
-        // …and a horizontal slide on it drives the strip (#2269).
-        captionSlide.addTarget(self, action: #selector(captionSlid(_:)))
-        captionSlideGate.mayBegin = { [weak self] travel in
-            self?.captionSlideMayBegin(velocity: travel) ?? false
-        }
-        captionSlide.delegate = captionSlideGate
-        captionLabel.addGestureRecognizer(captionSlide)
-        captionLabel.claimsDrag = { [weak self] velocity in
-            self?.captionSlideMayBegin(velocity: velocity) ?? false
-        }
     }
 
-    // MARK: - The caption drives the strip (#2269)
-
-    /// A horizontal slide on the caption, on a post with a strip: the strip's
-    /// scrub or browse, relative (`SnapMediaPageBarView.relativeDrag`). The
-    /// owner, 2026-11-10: the 2 pt strip is hard to hit, and the caption
-    /// right above it is the natural place to slide.
-    ///
-    /// ⚠️ THE COST, ACCEPTED BY THE OWNER: on a clip or a carousel, a
-    /// horizontal slide that starts on the caption no longer goes back (a
-    /// pushed post) or changes sector (Shots). The media above it still does,
-    /// as does the leading edge. On a post without a strip the caption keeps
-    /// today's behaviour: the pan never begins.
-    let captionSlide = UIPanGestureRecognizer()
-    private let captionSlideGate = SnapCaptionSlideGate()
-
-    /// Whether the caption's slide may begin, for a drag heading the way
-    /// `velocity` says: a strip to drive, and a clearly horizontal travel —
-    /// so a vertical swipe that starts on the caption pages the feed at once.
-    func captionSlideMayBegin(velocity: CGPoint) -> Bool {
-        guard mediaPageBar.acceptsRelativeDrag else { return false }
-        return Self.isHorizontalSlide(velocity)
-    }
-
-    /// A travel (or velocity) clearly horizontal: x dominates y by half again.
-    static func isHorizontalSlide(_ vector: CGPoint) -> Bool {
-        abs(vector.x) > 0 && abs(vector.x) > abs(vector.y) * horizontalDominance
-    }
-
-    /// How much x must outweigh y for the slide to be the caption's.
-    static let horizontalDominance: CGFloat = 1.5
-
-    @objc private func captionSlid(_ pan: UIPanGestureRecognizer) {
-        mediaPageBar.relativeDrag(pan.state, travel: pan.translation(in: self).x)
-    }
+    /// A horizontal slide on the post's foot drives the strip (#3276).
+    private(set) lazy var footSlide = SnapFootSlide(chrome: self)
 
     /// The action column's media half (`SnapActionColumn`): the SOUND bubble
     /// (#671) on the composer's field line, `glassGap` above the toolbar's
