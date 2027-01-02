@@ -678,17 +678,27 @@ struct ConversationThreadSendAndMuteTests {
         /// Holds every read until `releaseReads()`: a test that must see the
         /// screen at rest BEFORE the relation lands asks for it on demand,
         /// rather than racing a wall-clock delay (#996).
-        var holdsReads = false
+        var holdsReads: Bool {
+            get { heldLock.withLock { readsAreHeld } }
+            set { heldLock.withLock { readsAreHeld = newValue } }
+        }
+        private var readsAreHeld = false
         private var heldReads: [CheckedContinuation<Void, Never>] = []
         private let heldLock = NSLock()
         private(set) var follows: [ProfileID] = []
         init(_ relation: FollowRelation) { self.relation = relation }
         func followRelation(to profileID: ProfileID) async throws -> FollowRelation {
             let answer = relation
-            if holdsReads {
-                await withCheckedContinuation { continuation in
-                    heldLock.withLock { heldReads.append(continuation) }
+            // ⚠️ ASKED AND PARKED UNDER ONE LOCK. The screen reads twice (the
+            // person landing, then its appearance) and keeps the newest answer:
+            // in two steps, a release between them left the second read parked
+            // after everyone was let go, and it never answered.
+            await withCheckedContinuation { continuation in
+                let isHeld = heldLock.withLock {
+                    if readsAreHeld { heldReads.append(continuation) }
+                    return readsAreHeld
                 }
+                if !isHeld { continuation.resume() }
             }
             if readDelay > .zero { try? await Task.sleep(for: readDelay) }
             return answer
@@ -696,8 +706,8 @@ struct ConversationThreadSendAndMuteTests {
         /// Whether a read is waiting on `releaseReads()`.
         var hasHeldRead: Bool { heldLock.withLock { !heldReads.isEmpty } }
         func releaseReads() {
-            holdsReads = false
             let released = heldLock.withLock {
+                readsAreHeld = false
                 defer { heldReads = [] }
                 return heldReads
             }

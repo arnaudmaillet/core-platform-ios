@@ -18,7 +18,7 @@ struct FeedRepositoryViewerChangeTests {
     private final class Viewer: AuthTokenProviding, @unchecked Sendable {
         private let lock = NSLock()
         private var token = "member-token"
-        private var held: CheckedContinuation<Void, Never>?
+        private var held: [(read: CheckedContinuation<String, Never>, token: String)] = []
         private var holding = false
         private var parked = false
 
@@ -27,30 +27,28 @@ struct FeedRepositoryViewerChangeTests {
         var isParked: Bool { lock.withLock { parked } }
 
         func release() {
-            let continuation: CheckedContinuation<Void, Never>? = lock.withLock {
+            let released: [(read: CheckedContinuation<String, Never>, token: String)] = lock.withLock {
                 self.holding = false
-                defer { self.held = nil }
+                defer { self.held = [] }
                 return self.held
             }
-            continuation?.resume()
+            released.forEach { $0.read.resume(returning: $0.token) }
         }
 
         func validAccessToken() async throws -> String? {
             // The token is the one the read STARTED with: the member's read in
             // flight is the member's, whoever the viewer is by its answer.
-            // ⚠️ No local named like a stored property, and the tuple's type
-            // spelt out: Xcode 26 (CI) gives up on `let (token, wait) =
-            // lock.withLock { (token, holding) }`.
-            let (startToken, mustWait): (String, Bool) = lock.withLock { (self.token, self.holding) }
-            if mustWait {
-                await withCheckedContinuation { continuation in
-                    self.lock.withLock {
-                        self.held = continuation
-                        self.parked = true
-                    }
+            // ⚠️ Asked and parked under ONE lock: in two steps, a read caught
+            // between them by `release()` was parked after it, for good.
+            await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
+                let startToken: String? = self.lock.withLock {
+                    guard self.holding else { return self.token }
+                    self.held.append((read: continuation, token: self.token))
+                    self.parked = true
+                    return nil
                 }
+                if let startToken { continuation.resume(returning: startToken) }
             }
-            return startToken
         }
     }
 
