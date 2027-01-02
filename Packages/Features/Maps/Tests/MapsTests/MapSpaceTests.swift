@@ -99,6 +99,51 @@ struct MapSpaceTests {
         #expect(dark.debugInk == .appearance && !dark.debugIsMasked)
     }
 
+    /// The row stands on UIKit's bottom edge, which turns it light over the lit
+    /// globe (#3269): in a dark app the name stays white, whatever it is told.
+    @MainActor
+    @Test func aDarkAppsNameStaysWhiteOnARowTurnedLight() async {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.overrideUserInterfaceStyle = .dark
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = name(.light)
+        window.addSubview(view)
+        window.layoutIfNeeded()
+        for past in [-20.0, 0, 20, 0, -20] {
+            view.setEdge(MapSpace.Edge(past: past, outward: CGVector(dx: 0, dy: 1)), animated: false)
+            #expect(view.debugInk == .appearance && view.debugInkColor == .white)
+        }
+        // The app turned light under it, then dark again.
+        window.overrideUserInterfaceStyle = .light
+        for _ in 0..<100 where view.debugInkColor != .label { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(view.debugInkColor == .label)
+        window.overrideUserInterfaceStyle = .dark
+        for _ in 0..<100 where view.debugInkColor != .white { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(view.debugInkColor == .white)
+    }
+
+    /// In a light app nothing is held (the owner, 2027-01-02): black over the
+    /// map, white over space, and the ink follows the row's own traits at once.
+    @MainActor
+    @Test func aLightAppsNameKeepsItsTwoInks() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.overrideUserInterfaceStyle = .light
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = name(.light)
+        window.addSubview(view)
+        window.layoutIfNeeded()
+        func ink(_ past: Double) -> MapRowNameView.DebugInk {
+            view.setEdge(MapSpace.Edge(past: past, outward: CGVector(dx: 0, dy: 1)), animated: false)
+            return view.debugInk
+        }
+        #expect(ink(-20) == .appearance && ink(0) == .both && ink(20) == .white && ink(-20) == .appearance)
+        view.overrideUserInterfaceStyle = .dark
+        view.updateTraitsIfNeeded()
+        #expect(view.debugInkColor == .label, "white is never kept from a row turned dark for a moment")
+    }
+
     /// Drawn with the edge on its middle, the foot of the name is white and
     /// its head black: the colours are the two inks, not their mean.
     @MainActor

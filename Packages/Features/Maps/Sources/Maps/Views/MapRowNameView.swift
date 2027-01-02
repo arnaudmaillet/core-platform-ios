@@ -63,6 +63,23 @@ final class MapRowNameView: UIView {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: MapRowNameView, _) in view.settle() }
     }
 
+    /// The appearance turning under a name whose own traits say nothing of it
+    /// (`isWhiteAlready`), watched on the window the name is in.
+    private weak var watchedWindow: UIWindow?
+    private var windowWatch: (any UITraitChangeRegistration)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let windowWatch { watchedWindow?.unregisterForTraitChanges(windowWatch) }
+        watchedWindow = window
+        windowWatch = window?.registerForTraitChanges(
+            [UITraitUserInterfaceStyle.self]
+        ) { [weak self] (_: UIWindow, _) in
+            self?.settle()
+        }
+        if window != nil { settle() }
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
@@ -146,6 +163,7 @@ final class MapRowNameView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         sweep.removeAnimation(forKey: "locations")
+        inkLabel.textColor = isDarkApp ? .white : .label
         let isCrossed = shown.past.isFinite && !isWhiteAlready
         let isWhite = shown.past > 0 && !isWhiteAlready
         spaceLabel.isHidden = !isCrossed && !isWhite
@@ -159,7 +177,14 @@ final class MapRowNameView: UIView {
     }
 
     /// A dark appearance's name is white over the map too: one label.
-    private var isWhiteAlready: Bool { traitCollection.userInterfaceStyle == .dark }
+    private var isWhiteAlready: Bool { traitCollection.userInterfaceStyle == .dark || isDarkApp }
+
+    /// ⚠️ THE WINDOW'S APPEARANCE, NOT THE NAME'S (#3269). The row stands on
+    /// UIKit's bottom scroll edge, which may turn what it carries light or dark
+    /// by what is behind it: the globe under it turned the row light, and its
+    /// names black, in a dark app (filmed on the iPhone, iOS 27.2). Only a dark
+    /// app is held: in a light one the name keeps the ink its own traits give.
+    private var isDarkApp: Bool { window?.traitCollection.userInterfaceStyle == .dark }
 
     /// The mask's side: the name whole, whichever way the edge comes.
     private var side: CGFloat { hypot(bounds.width, bounds.height) }
@@ -181,6 +206,8 @@ final class MapRowNameView: UIView {
 
     enum DebugInk: Equatable { case appearance, white, both }
     var debugInk: DebugInk { spaceLabel.isHidden ? .appearance : inkLabel.isHidden ? .white : .both }
+    /// The appearance's label, as set: `.label` in a light app, white in a dark one.
+    var debugInkColor: UIColor { inkLabel.textColor }
     /// Whether the white is masked: only while the edge is on the name.
     var debugIsMasked: Bool { spaceLabel.layer.mask != nil }
 }
