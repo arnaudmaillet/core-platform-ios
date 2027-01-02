@@ -337,6 +337,45 @@ struct SnapMediaAreaTests {
         #expect(text.zoomPageFraming(sourcePicture: nil) == nil)
     }
 
+    /// The flight asks for its area with the tab bar still there, which takes
+    /// 49 pt over the indicator; the page rests without it, over its own bar
+    /// (#3281): one area, or the picture jumps at the landing. And again as the
+    /// tab bar comes back, for the close.
+    @Test(arguments: [CGFloat(34), 0])
+    func theFlightLandsWhereThePageRestsWithoutTheTabBar(_ indicator: CGFloat) throws {
+        let window = IndicatorWindow(frame: CGRect(x: 0, y: 0, width: 440, height: 956))
+        window.indicator = indicator
+        let stack = UIViewController()
+        let feed = feed([Self.model("m", media: true, aspect: 9.0 / 16.0)], flag: true)
+        stack.additionalSafeAreaInsets.bottom = indicator + 49
+        stack.addChild(feed)
+        stack.view.addSubview(feed.view)
+        window.rootViewController = stack
+        window.isHidden = false
+        defer { window.isHidden = true }
+        feed.view.frame = window.bounds
+        window.layoutIfNeeded()
+        #expect(feed.view.safeAreaInsets.bottom >= indicator + 49, "the premise: the tab bar's room")
+        let takeOff = try #require(feed.zoomPageFraming(sourcePicture: nil)?.pictureArea)
+
+        stack.additionalSafeAreaInsets.bottom = indicator
+        window.layoutIfNeeded()
+        let scale = try #require(feed.pictureAreaScale)
+        let rest = SnapMediaArea.unitRect(
+            in: feed.view.bounds.size, safeAreaBottom: feed.view.safeAreaInsets.bottom, scale: scale
+        )
+        #expect(takeOff == rest)
+
+        stack.additionalSafeAreaInsets.bottom = indicator + 49
+        window.layoutIfNeeded()
+        #expect(feed.zoomPageFraming(sourcePicture: nil)?.pictureArea == rest, "the close")
+    }
+
+    private final class IndicatorWindow: UIWindow {
+        var indicator: CGFloat = 34
+        override var safeAreaInsets: UIEdgeInsets { UIEdgeInsets(top: 0, left: 0, bottom: indicator, right: 0) }
+    }
+
     // MARK: - Helpers
 
     /// How much of a white clip's light the page shows on each row `from`

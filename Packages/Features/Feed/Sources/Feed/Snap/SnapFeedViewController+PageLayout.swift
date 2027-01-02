@@ -12,10 +12,20 @@ extension SnapFeedViewController {
     /// whole page.
     var pictureAreaScale: CGFloat? { mediaAboveBar ? traitCollection.displayScale : nil }
 
+    /// What a post's page keeps clear, the same from the take-off to the close
+    /// (#3281): its picture, its chrome and the flight's copies all read it.
+    /// ⚠️ NOT `view.safeAreaInsets`, whose foot is the tab bar's while a flight
+    /// starts: the picture landed 5 pt short of its place, and jumped there.
+    var pageInsets: UIEdgeInsets {
+        var insets = view.safeAreaInsets
+        if let foot = toolbarComposer.restingFoot { insets.bottom = foot }
+        return insets
+    }
+
     /// The picture area of a page of this screen, in points.
     private var pictureAreaSize: CGSize {
         SnapMediaArea.rect(
-            in: view.bounds.size, safeAreaBottom: view.safeAreaInsets.bottom, scale: traitCollection.displayScale
+            in: view.bounds.size, safeAreaBottom: pageInsets.bottom, scale: traitCollection.displayScale
         ).size
     }
 
