@@ -5,8 +5,8 @@ import UIKit
 // The camera moves only for you (#2923, the MVP, the owner's
 // motion sickness #2582, #2599): every automatic move lasts at most a second,
 // in one of three shapes by distance, keeps north and the tilt as they are,
-// and stops at the first touch. The trip to where the viewer is, which they
-// asked for, is the one that travels (#3278).
+// and stops at the first touch. The trips the viewer asked for, to where they
+// are and to the post they have just published, travel (#3278).
 
 /// How an automatic camera move goes (#2923). Pure.
 enum MapCalmCamera {
@@ -52,7 +52,7 @@ enum MapCalmCamera {
 
     /// The shape of a move `screens` screen widths away (at the zoom now)
     /// from `fromZoom` to `toZoom`; `asked`, the ease the caller wanted
-    /// (kept within `panDurations`); `travels`, a trip to where the viewer is.
+    /// (kept within `panDurations`); `travels`, `MapCameraMotion.travel`.
     /// Under Reduce Motion, the dip instead of the arc and of the travel.
     static func shape(
         screens: Double, fromZoom: Double, toZoom: Double, asked: TimeInterval?, reducesMotion: Bool,

@@ -44,7 +44,7 @@ protocol MapCanvas: AnyObject {
     // MARK: Camera
 
     var camera: MapCamera { get }
-    /// On its way to where the viewer is (`MapCameraMotion.travel`).
+    /// On its way by `MapCameraMotion.travel`.
     var isTravelling: Bool { get }
     func setCamera(_ camera: MapCamera, motion: MapCameraMotion)
     func setRegion(_ region: MapRegion, motion: MapCameraMotion)

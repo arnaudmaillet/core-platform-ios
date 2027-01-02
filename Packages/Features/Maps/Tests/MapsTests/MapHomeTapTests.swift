@@ -87,6 +87,24 @@ struct MapHomeTapTests {
         #expect(motions == [.travel, .travel])
     }
 
+    /// "View" travels to a post: a tap on Home turns back, once, and the post
+    /// is no longer waited for.
+    @Test func onTheWayToAPostItTurnsBack() throws {
+        let stage = try Stage(.allowed)
+        defer { stage.window.isHidden = true }
+        var motions: [MapCameraMotion] = []
+        let canvas = stage.canvas, left = stage.canvas.visibleRect
+        canvas.onVisibleRect = { _, motion in motions.append(motion) }
+        canvas.isTravelling = true
+        let waiting = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        stage.map.mvp.postShowing.task = waiting
+        stage.tapHome()
+        #expect(motions == [.travel] && waiting.isCancelled && stage.map.mvp.postShowing.task == nil)
+        canvas.visibleRect = left
+        stage.tapHome()
+        #expect(motions == [.travel], "started again")
+    }
+
     @Test func underAPushedPageTheMapStays() throws {
         let stage = try Stage(.allowed)
         defer { stage.window.isHidden = true }

@@ -73,8 +73,11 @@ extension MapsViewController {
             return
         }
         let frame = MapAuthorFlight.frame([place], size: view.bounds.size, insets: chromeInsets)
-        // On its way there already, or there: nothing starts again.
-        guard !canvas.isTravelling, !MapLocateFlight.isThere(canvas.visibleRect, frame) else { return }
+        // There, or on its way already: nothing starts again. On its way to a
+        // post ("View"), it turns back, and that post is no longer waited for.
+        let leavesAPost = mvp.postShowing.task != nil
+        guard leavesAPost || !canvas.isTravelling, !MapLocateFlight.isThere(canvas.visibleRect, frame) else { return }
+        mvp.postShowing.end()
         // The face heard till now is left behind: the rest looks again.
         (canvas as? MapboxCanvas)?.focusNav.viewerMoved()
         canvas.setVisibleRect(frame, motion: .travel)
