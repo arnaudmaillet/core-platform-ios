@@ -104,7 +104,6 @@ struct SnapLikePillLayoutTests {
         let bar = CommentsInputBar()
         bar.showsStake = false
         bar.railFace = .pin(isPinned: false)
-        bar.onPageSwipe = { _, _, _ in }
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
         host.addSubview(bar)
         bar.translatesAutoresizingMaskIntoConstraints = false
@@ -122,7 +121,6 @@ struct SnapLikePillLayoutTests {
     @Test func theFieldAndItsAvatarAreTheComposersHeight() throws {
         let bar = CommentsInputBar()
         bar.railFace = .pin(isPinned: false)
-        bar.onPageSwipe = { _, _, _ in }
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
         host.addSubview(bar)
         bar.translatesAutoresizingMaskIntoConstraints = false

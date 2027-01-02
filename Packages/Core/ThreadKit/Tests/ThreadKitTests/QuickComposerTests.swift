@@ -67,6 +67,17 @@ struct QuickComposerTests {
         #expect(!composer.isPresented && composer.debugHost == nil)
     }
 
+    /// VoiceOver's escape does what the swipe down does (#2843).
+    @Test func theEscapeCloses() throws {
+        let window = Self.window()
+        defer { window.isHidden = true }
+        let composer = Self.composer()
+        composer.present(for: "p1", in: window)
+        let host = try #require(composer.debugHost)
+        let answered = host.accessibilityPerformEscape()
+        #expect(answered && !composer.isPresented)
+    }
+
     /// The draft survives a dismissal and comes back for its post only.
     @Test func theDraftIsKeptPerPost() {
         let window = Self.window()

@@ -153,6 +153,18 @@ struct SoundSheetTests {
         #expect(!navigation.isToolbarHidden, "the actions live in the navigation controller's toolbar")
     }
 
+    /// Up, its stack goes back as every other (the owner's decision 3, #2843).
+    @Test func itsStackAdoptsTheBackPolicyOnceUp() {
+        let controller = sheet()
+        let navigation = controller.wrappedInSheet()
+        #expect(
+            !(navigation.interactivePopGestureRecognizer?.delegate is NativePopGestureEnabler),
+            "adopted before the sheet is up"
+        )
+        controller.viewDidAppear(false)
+        #expect(navigation.interactivePopGestureRecognizer?.delegate is NativePopGestureEnabler)
+    }
+
     /// A sound with nothing under it — its one post the one watched — has
     /// ONE detent: a second opened an empty band under the sound (#1162; the
     /// owner, on a device). Posts arriving bring the expanded detent back.

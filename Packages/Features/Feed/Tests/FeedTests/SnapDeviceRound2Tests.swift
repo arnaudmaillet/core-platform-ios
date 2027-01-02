@@ -175,7 +175,6 @@ struct SnapDeviceRound2Tests {
     /// and the placeholder rides the same centre.
     @Test func oneLineIsCentredInTheField() throws {
         let bar = CommentsInputBar()
-        bar.onPageSwipe = { _, _, _ in }
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
         host.addSubview(bar)
         bar.translatesAutoresizingMaskIntoConstraints = false

@@ -1,4 +1,5 @@
 import DesignSystem
+import Transitions
 import UIKit
 
 /// The clear root of a navigation stack a feed is pushed onto from INSIDE A
@@ -33,6 +34,9 @@ public final class OverSheetFeedHost: UIViewController {
         // but the grab.
         stack.modalPresentationStyle = .overFullScreen
         stack.view.backgroundColor = .clear
+        // A profile pushed over the feed goes back from anywhere, as on a tab
+        // (#2843): UIKit refuses it while the feed's flight owns the stack.
+        stack.adoptBackPolicy(rootPlace: .presented)
         sheet.present(stack, animated: false) { [weak host] in
             guard let host else { return }
             open(host)

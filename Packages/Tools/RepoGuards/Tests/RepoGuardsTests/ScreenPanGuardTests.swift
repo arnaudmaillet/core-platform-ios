@@ -79,9 +79,6 @@ struct ScreenPanGuardTests {
         "Packages/Features/Feed/Sources/Feed/Snap/SnapSideListEdgePull.swift": 1,
         // The full-screen post: the card's drag while its comments are open.
         "Packages/Features/Feed/Sources/Feed/Snap/SnapFeedCell.swift": 1,
-        // The composer bar's vertical drag, which pages the text page and does
-        // nothing in the thread and the comments sheet (decision 10).
-        "Packages/Core/ThreadKit/Sources/ThreadKit/CommentsInputBar.swift": 1,
     ]
 
     static let pans: Set<String> = ["UIPanGestureRecognizer", "UIScreenEdgePanGestureRecognizer"]

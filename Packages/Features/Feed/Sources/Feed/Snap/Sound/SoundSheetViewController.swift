@@ -9,6 +9,7 @@ import MediaCore
 import MediaPlayback
 import PostGrid
 import PostSurfaces
+import Transitions
 import UIKit
 
 /// The sound a post is set to, opened from the attribution at the foot of
@@ -435,10 +436,8 @@ final class SoundSheetViewController: UIViewController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The sheet as it is presented: this screen as the root of a navigation
-    /// controller that shows its bar (the close item) and its TOOLBAR (the
-    /// actions), set up as a page sheet with the collapsed and expanded
-    /// detents.
+    /// The sheet as it is presented: the root of a stack that shows its bar
+    /// (the close item) and its TOOLBAR (the actions), a page sheet.
     ///
     /// ⚠️ The sheet's configuration lives on the NAVIGATION controller's
     /// presentation — the one presented — and this screen is its delegate.
@@ -604,6 +603,7 @@ final class SoundSheetViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        navigationController?.adoptBackPolicy(rootPlace: .presented) // once up, as the Wallet
         reveal.wake()
         // Up, or back from a pushed section: the tiles are the viewer's
         // again — unless a feed opened from one still covers them.

@@ -132,6 +132,7 @@ public final class QuickComposer {
     init(followsSystemKeyboard: Bool) {
         self.followsSystemKeyboard = followsSystemKeyboard
         host.onTouchOutside = { [weak self] point in self?.touchedOutside(at: point) }
+        host.onEscape = { [weak self] in self?.putAway() }
         bar.tracksKeyboard = false
         bar.onSend = { [weak self] text in self?.submit(text) }
         bar.showsStake = false
@@ -492,6 +493,14 @@ public final class QuickComposer {
 final class QuickComposerHost: UIView {
     /// A touch outside the composer, where it landed.
     var onTouchOutside: ((CGPoint) -> Void)?
+    /// VoiceOver's escape: what the swipe down does (#2843).
+    var onEscape: (() -> Void)?
+
+    override func accessibilityPerformEscape() -> Bool {
+        guard let onEscape else { return false }
+        onEscape()
+        return true
+    }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.closes(touchedView: touches.first?.view, host: self) else { return }
