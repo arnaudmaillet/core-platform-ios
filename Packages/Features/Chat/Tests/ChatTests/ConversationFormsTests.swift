@@ -102,6 +102,16 @@ struct ConversationFormsTests {
         #expect(Self.shows("Name", in: screen.view) && Self.shows("Description", in: screen.view))
     }
 
+    /// It is left by a ✕, as every creation screen (#3271).
+    @Test func theEditingSheetIsLeftByACross() throws {
+        let screen = editor()
+        let (_, presenter) = FakeSheet.presented(screen)
+        let cross = try #require(screen.navigationItem.leftBarButtonItem)
+        #expect(cross.image != nil && cross.title == nil && cross.accessibilityLabel == "Cancel")
+        cross.primaryAction?.performWithSender(cross, target: nil)
+        #expect(presenter.leave != nil)
+    }
+
     /// A channel keeps a name; a group may lose its own.
     @Test func saveWaitsForANameWhereOneIsNeeded() {
         for requiresName in [true, false] {

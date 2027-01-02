@@ -23,7 +23,7 @@ extension UploadFeatureBuilder {
     /// what the viewer picks or captures comes back to `completion`, in the
     /// order it was chosen, instead of going on to the editor and a post.
     ///
-    /// The caller dismisses the sheet once `completion` has run; "Cancel"
+    /// The caller dismisses the sheet once `completion` has run; the ✕
     /// dismisses it without calling it.
     public func makeSendMediaPicker(
         _ source: SendMediaSource,

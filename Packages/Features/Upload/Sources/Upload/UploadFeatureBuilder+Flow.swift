@@ -25,7 +25,7 @@ extension UploadFeatureBuilder {
         // video edit, and a camera view — the HIG's own cases for it. The sheet
         // drew a card over the media, put the editor's sound picker and stickers
         // in a sheet over a sheet, and let a drag on its grabber drop up to 20
-        // picked items unasked. UIKit's rise from the bottom; Cancel and the ✕
+        // picked items unasked. UIKit's rise from the bottom; the two ✕
         // are the ways out, and ask before they drop anything.
         navigation.modalPresentationStyle = .fullScreen
         return navigation
@@ -34,7 +34,7 @@ extension UploadFeatureBuilder {
     /// The library, with the flow's selection already ticked.
     ///
     /// `isRoot` false: pushed over the camera, whose chevron is the way back.
-    /// The "Cancel" the picker states for itself would close the whole camera
+    /// The ✕ the picker states for itself would close the whole camera
     /// from a screen the author reached by one tap from it.
     func makePicker(for flow: MediaPostFlow, isRoot: Bool) -> MediaPickerViewController {
         let draft = flow.draft, keeper = flow.keeper

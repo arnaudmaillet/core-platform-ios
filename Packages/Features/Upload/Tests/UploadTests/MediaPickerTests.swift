@@ -483,13 +483,35 @@ struct MediaPickerTests {
         #expect(counted.identifier == next.identifier && next.identifier == MediaPickerViewController.ItemID.next)
     }
 
-    /// Drafts sits between Cancel and Next, and Next sits at the edge — bar
+    /// Drafts sits between ✕ and Next, and Next sits at the edge — bar
     /// items are laid out from the trailing edge inwards.
     @Test func theTopBarKeepsItsPromisedOrder() async throws {
         let screen = try await open(Self.library(photos: 3))
 
-        #expect(screen.picker.navigationItem.leftBarButtonItems?.map(\.title) == ["Cancel"])
+        let leading = screen.picker.navigationItem.leftBarButtonItems ?? []
+        #expect(leading.map(\.accessibilityLabel) == ["Cancel"])
+        #expect(leading.first?.image != nil && leading.first?.title == nil, "a ✕, not the word (#3271)")
         #expect(screen.picker.navigationItem.rightBarButtonItems?.map(\.title) == ["Next", "Drafts"])
+    }
+
+    /// The ✕ and the two-finger Z are one way out.
+    @Test func theCrossAndTheEscapeBothLeave() async throws {
+        let screen = try await open(Self.library(photos: 3))
+        var left = 0
+        screen.picker.onCancel = { left += 1 }
+        let cross = try #require(screen.picker.navigationItem.leftBarButtonItems?.first)
+        cross.primaryAction?.performWithSender(cross, target: nil)
+        #expect(left == 1)
+        #expect(screen.picker.accessibilityPerformEscape())
+        #expect(left == 2)
+    }
+
+    /// Media picked for a conversation: the same ✕, and no drafts.
+    @Test func theSendModeWearsTheSameCross() {
+        let picker = MediaPickerViewController(library: Self.library(photos: 3), nextTitle: "Send") { _ in }
+        #expect(picker.navigationItem.leftBarButtonItems?.map(\.accessibilityLabel) == ["Cancel"])
+        #expect(picker.navigationItem.leftBarButtonItems?.first?.title == nil)
+        #expect(picker.navigationItem.rightBarButtonItems?.map(\.title) == ["Send"])
     }
 
     @Test func theCapSaysSoRatherThanSwallowingTheTap() async throws {

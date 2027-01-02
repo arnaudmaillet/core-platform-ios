@@ -17,6 +17,8 @@ import Testing
 /// - `morphNavigationBar(` cross-dissolves a bar by hand (R3).
 /// - A glyph set on an item without `BarItems.glyph(…)` is not centred for
 ///   the eye (R1, #3165).
+/// - A screen is left by a ✕, never by a bar item that says "Cancel" (R8,
+///   #3271).
 /// - A bar kept by `BarItemStore` (#2331) is handed its items only through
 ///   the store, which keeps what stays and skips an unchanged list.
 ///
@@ -46,6 +48,12 @@ struct BarContractGuardTests {
     /// down: a new screen putting its selector in the band fails here.
     static let selectorAccessoryHosts: [String: Int] = [
         "Packages/Core/DebugTools/Sources/DebugTools/LensLab.swift": 1,
+    ]
+
+    /// The only bar item that says "Cancel" (R8, #3271): in Search's Filters it
+    /// puts the old filters back, which a ✕ would not say. Not a debt.
+    static let cancelWordHosts: [String: Int] = [
+        "Packages/Features/Search/Sources/Search/Views/SearchFilterSheetViewController.swift": 1,
     ]
 
     /// Hosts whose bars are kept by identifier (`BarItemStore`, #2331): an
@@ -109,6 +117,35 @@ struct BarContractGuardTests {
         try expectWithinDebt(#"SelectorAccessory\(strip:"#, debt: Self.selectorAccessoryHosts)
     }
 
+    /// An item made, or retitled, with the word "Cancel".
+    private static let cancelWord = #"(BarItems\.\w+|UIBarButtonItem)\(\s*(id:\s*[^,()]+,\s*)?title:\s*"Cancel""#
+        + #"|[iI]tem\??\.title\s*=\s*"Cancel""#
+
+    @Test func aScreenIsLeftByACrossNotByTheWordCancel() throws {
+        try expectWithinDebt(
+            Self.cancelWord, debt: Self.cancelWordHosts,
+            fix: "BarItems.icon with AppSymbol.closeMark, its label \"Cancel\" (R8)"
+        )
+    }
+
+    @Test func theWordCancelIsSeenHoweverTheItemIsMade() throws {
+        let word = try Regex(Self.cancelWord)
+        for refused in [
+            #"BarItems.title(id: ItemID.cancel, title: "Cancel") { }"#,
+            #"BarItems.title(id: "a.cancel", title: "Cancel", prominent: true) { }"#,
+            "UIBarButtonItem(\n    title: \"Cancel\",\n    style: .plain)",
+            #"cancelItem.title = "Cancel""#,
+        ] {
+            #expect(refused.contains(word), "\(refused)")
+        }
+        for fine in [
+            #"BarItems.icon(id: "a.cancel", image: cross, label: "Cancel") { }"#,
+            #"UIAlertAction(title: "Cancel", style: .cancel)"#,
+        ] {
+            #expect(!fine.contains(word), "\(fine)")
+        }
+    }
+
     @Test func aKeptBarIsHandedItsItemsOnlyThroughItsStore() throws {
         let write = try Regex(
             #"set(ToolbarItems|LeftBarButtonItems|RightBarButtonItems|OwnTrailingBarItems)\(|\b(toolbarItems|leftBarButtonItems|rightBarButtonItems)\s*=(?!=)"#
@@ -146,14 +183,17 @@ struct BarContractGuardTests {
             .resolvingSymlinksInPath()
     }
 
-    private func expectWithinDebt(_ pattern: String, debt: [String: Int], exempt: Set<String> = []) throws {
+    private func expectWithinDebt(
+        _ pattern: String, debt: [String: Int], exempt: Set<String> = [],
+        fix: String = "build the item through BarItems"
+    ) throws {
         let regex = try Regex(pattern)
         let found = try Self.counts(of: regex).filter { !exempt.contains($0.key) }
         var problems: [String] = []
         for (path, count) in found.sorted(by: { $0.key < $1.key }) {
             let allowed = debt[path] ?? 0
             if count > allowed {
-                problems.append("\(path): \(count) (allowed \(allowed)) — build the item through BarItems")
+                problems.append("\(path): \(count) (allowed \(allowed)) — \(fix)")
             } else if count < allowed {
                 problems.append("\(path): \(count), baseline \(allowed) — lower the baseline")
             }

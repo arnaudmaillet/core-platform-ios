@@ -70,7 +70,7 @@ struct UploadFeatureBuilderTests {
         #expect(navigation.modalPresentationStyle == .fullScreen, "full screen, not a sheet")
         #expect(root is MediaPickerViewController)
         #expect(
-            root.navigationItem.leftBarButtonItems?.first?.title == "Cancel",
+            root.navigationItem.leftBarButtonItems?.first?.accessibilityLabel == "Cancel",
             "the way out the top bar promises"
         )
     }

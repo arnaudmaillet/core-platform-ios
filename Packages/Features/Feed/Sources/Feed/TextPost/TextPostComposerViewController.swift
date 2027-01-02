@@ -20,7 +20,7 @@ import VoiceKitUI
 /// bars:
 ///
 /// ```
-///  writing     [Cancel] ———————————————————— [Drafts]
+///  writing     [✕] ————————————————————————— [Drafts]
 ///              [+ Add a sound] ——————— [🔖 ⇄] [⋯]
 ///
 ///  published   [✕] [Popular | Recent] ——— [◎ balance] [author]
@@ -417,7 +417,9 @@ final class TextPostComposerViewController: UIViewController {
 
     private func showWritingBars() {
         navigationItem.leftBarButtonItems = [
-            BarItems.title(id: ItemID.cancel, title: "Cancel") { [weak self] in self?.cancelTapped() },
+            BarItems.icon(
+                id: ItemID.cancel, image: AppSymbol.closeMark.image(role: .control), label: "Cancel"
+            ) { [weak self] in self?.cancelTapped() },
         ]
         let drafts = BarItems.title(id: ItemID.drafts, title: "Drafts") { [weak self] in self?.showDrafts() }
         draftsItem = drafts

@@ -364,14 +364,15 @@ struct TextPostComposePageTests {
         #expect(page.comments.loads.isEmpty)
     }
 
-    /// [Cancel] … [Drafts] — and neither the author nor the balance, which
+    /// [✕] … [Drafts] — and neither the author nor the balance, which
     /// belong to a post that exists.
     @Test func theWritingBarsAreCancelAndDrafts() async throws {
         let page = try await openPage()
 
         let leading = page.composer.navigationItem.leftBarButtonItems ?? []
         let trailing = page.composer.navigationItem.rightBarButtonItems ?? []
-        #expect(leading.map(\.title) == ["Cancel"])
+        #expect(leading.map(\.accessibilityLabel) == ["Cancel"])
+        #expect(leading.first?.image != nil && leading.first?.title == nil, "a ✕, not the word (#3271)")
         #expect(trailing.map(\.title) == ["Drafts"])
         #expect(!(leading + trailing).contains { $0.customView is SnapAuthorIdentityView })
         #expect(!(leading + trailing).contains { $0.customView is WalletBadgeButton })
@@ -618,6 +619,8 @@ struct TextPostComposePageTests {
 
         let sheet = try #require(page.navigation.presentedViewController as? UIAlertController)
         #expect(sheet.actions.map(\.title) == ["Save Draft", "Delete Draft", "Keep Editing"])
+        let cross = page.composer.navigationItem.leftBarButtonItems?.first
+        #expect(sheet.popoverPresentationController?.sourceItem as? UIBarButtonItem === cross, "it opens from the ✕")
     }
 
     @Test func cancellingAnEmptyPageAsksNothing() async throws {
