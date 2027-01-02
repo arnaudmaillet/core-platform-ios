@@ -211,7 +211,7 @@ extension MapboxCanvas {
             case .ease(let duration, _): duration
             default: nil
             }
-            calmMove(to: target, asked: asked, holdsFaces: holdsFaces)
+            calmMove(to: target, asked: asked, holdsFaces: holdsFaces, travels: motion == .travel)
             edgeZoom?.interrupt()
             return
         }
@@ -241,6 +241,8 @@ extension MapboxCanvas {
             animate { mapView.camera.ease(to: target, duration: duration, curve: curve, completion: $0) }
         case .fly(let duration):
             animate { mapView.camera.fly(to: target, duration: duration, completion: $0) }
+        case .travel:
+            animate { mapView.camera.fly(to: target, duration: MapCalmCamera.longestTravel, completion: $0) }
         }
         // The edge zoom's glide gives way (#2668).
         edgeZoom?.interrupt()
@@ -335,6 +337,7 @@ extension MapboxCanvas {
     func endMoving() {
         movers = max(0, movers - 1)
         guard movers == 0 else { return }
+        endTravel()
         usageRested()
         #if DEBUG
         debugOverlay?.cameraRested()

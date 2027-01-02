@@ -91,6 +91,8 @@ final class MapFacesScene {
     var closingFlowers: [String: MapClosingFlower] = [:]
     /// The places the faces are drawn with (#3161, `MapFacesScene+Levels`).
     var levels = MapFacesLevels()
+    /// How much of the faces shows while the map travels (#3278).
+    var aside = MapFacesAside()
     /// The flowers' dots drawn in the last frame: a tap's targets (#2863).
     var flowerDots: [MapFlowerShadows.Dot] = []
     var isPlacing = false
@@ -517,6 +519,7 @@ final class MapFacesScene {
         list.flowersOver = reticleOverFaces(at: now)
         list.aboveHalo = aboveHalo
         (list.placeNames, list.placeCount) = placeLabelQuads(frame, at: now)
+        list.show(Float(aside.share(at: now)))
         onFrame?()
         let drawn = onceDrawn
         onceDrawn = nil
@@ -542,7 +545,7 @@ final class MapFacesScene {
             || haloFade.isMoving(shown: haloIsShown)
             || heardPicture.isFading(at: CACurrentMediaTime()) || textTiles.isFading || marksMoving
             || reticleHandover.isMoving(at: CACurrentMediaTime()) || placeLabels.isMoving || levels.isFolding
-            || !closingFlowers.isEmpty
+            || !closingFlowers.isEmpty || aside.isMoving(at: CACurrentMediaTime())
     }
 
     /// The pace frames are asked for at: every display frame while

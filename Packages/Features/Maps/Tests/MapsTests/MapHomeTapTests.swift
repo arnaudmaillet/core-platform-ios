@@ -68,6 +68,25 @@ struct MapHomeTapTests {
         #expect(stage.canvas.visibleRect == there)
     }
 
+    /// One travel (#3278): a second tap on the way does not start it again.
+    @Test func theTripIsATravelStartedOnce() throws {
+        let stage = try Stage(.allowed)
+        defer { stage.window.isHidden = true }
+        var motions: [MapCameraMotion] = []
+        let canvas = stage.canvas, left = stage.canvas.visibleRect
+        canvas.onVisibleRect = { _, motion in motions.append(motion) }
+        stage.tapHome()
+        #expect(motions == [.travel])
+        // Half-way: not there yet.
+        canvas.visibleRect = left
+        canvas.isTravelling = true
+        stage.tapHome()
+        #expect(motions == [.travel], "started again")
+        canvas.isTravelling = false
+        stage.tapHome()
+        #expect(motions == [.travel, .travel])
+    }
+
     @Test func underAPushedPageTheMapStays() throws {
         let stage = try Stage(.allowed)
         defer { stage.window.isHidden = true }

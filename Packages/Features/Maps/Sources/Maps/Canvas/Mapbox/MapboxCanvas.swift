@@ -153,6 +153,8 @@ final class MapboxCanvas: NSObject, MapCanvas {
     var calmChrome: (() -> MapCalmChrome)?
     /// The calm camera (#2923): its move under way (a touch bumps it).
     var calmMoveToken = 0
+    /// The map travels to where the viewer is (#3278, `travel(to:)`).
+    var isTravelling = false
     /// The usage measure (#2935): the camera's segments, the next move's
     /// cause, and where the canvas's events go (`MapboxCanvas+Usage`).
     var usageWatch = MapUsageCameraWatch()
