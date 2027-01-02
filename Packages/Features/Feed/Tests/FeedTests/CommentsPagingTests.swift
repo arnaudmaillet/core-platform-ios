@@ -286,40 +286,6 @@ struct CommentsPagingTests {
         #expect(await provider.requests == [nil, "p2", "p3"])
     }
 
-    /// A page from before a reset neither lands nor frees the slot of the
-    /// fetch that started after it: the stale answer arrives FIRST, while the
-    /// new fetch is still out, and a further near-end ask must still find the
-    /// slot taken — one request, not two, and the page lands once.
-    @Test func aPageFromBeforeAResetNeitherLandsNorFreesTheNewFetch() async {
-        let provider = PagedComments([
-            nil: CommentPage(entries: [entry("a")], nextPageToken: "p2"),
-            "p2": CommentPage(entries: [entry("b")], nextPageToken: nil),
-        ])
-        await provider.gate("p2")
-        let (viewModel, shown) = await load(provider)
-
-        viewModel.loadMoreComments() // the stale fetch
-        #expect(await settle(untilAsync: { await provider.waitingCount("p2") == 1 }))
-        viewModel.resetPaging()
-        viewModel.refresh() // the first page again, and its token
-        #expect(await settle(untilAsync: { await provider.requests.count == 3 }))
-        // The refreshed first page has landed.
-        #expect(await settle { !viewModel.isLoadingFirstPage })
-        viewModel.loadMoreComments() // the new fetch
-        #expect(await settle(untilAsync: { await provider.waitingCount("p2") == 2 }))
-
-        await provider.releaseOldest("p2") // the stale page answers first
-        await settle()
-        #expect(shown.ids == ["a"])
-        viewModel.loadMoreComments() // the slot is still the new fetch's
-        await settle()
-        #expect(await provider.requests == [nil, "p2", nil, "p2"])
-
-        await provider.releaseOldest("p2")
-        #expect(await settle { shown.ids.count == 2 })
-        #expect(shown.ids == ["a", "b"])
-    }
-
     @Test func aPageFilteredToNothingMovesStraightOnToTheNext() async {
         let provider = PagedComments([
             nil: CommentPage(entries: [entry("a")], nextPageToken: "p2"),

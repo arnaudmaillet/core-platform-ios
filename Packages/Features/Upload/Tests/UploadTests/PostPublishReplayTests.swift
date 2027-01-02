@@ -227,7 +227,7 @@ struct PostPublishReplayTests {
         #expect(rig.relay.createCount == 1)
     }
 
-    // MARK: - The Text Post screen's publisher
+    // MARK: - A showcase's publisher
 
     /// Records the key of every publish; fails the first `failures`.
     private actor KeyRecordingComposer: PostComposing {
@@ -237,11 +237,11 @@ struct PostPublishReplayTests {
         init(failures: Int) { self.failures = failures }
 
         func publish(media: [ComposeMedia], caption: String, as author: AuthorSummary?) async throws -> FeedEntry {
-            try await publish(media: media, caption: caption, as: author, idempotencyKey: "")
+            throw ComposeError.emptyPost
         }
 
-        func publish(
-            media: [ComposeMedia], caption: String, as author: AuthorSummary?, idempotencyKey: String
+        func publishShowcasePost(
+            caption: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?, idempotencyKey: String
         ) async throws -> FeedEntry {
             keys.append(idempotencyKey)
             if failures > 0 {
@@ -259,14 +259,18 @@ struct PostPublishReplayTests {
     /// One key per publish intent: the retry of the same text reuses it, an
     /// edited text takes a new one, and once a post is up the same text again
     /// is a new post with a new key.
-    @Test func theTextPostPublisherKeysEachIntentOnce() async throws {
+    @Test func theShowcasePublisherKeysEachIntentOnce() async throws {
         let composer = KeyRecordingComposer(failures: 2)
-        let publisher = ComposerTextPostPublisher(composer: composer)
+        let publisher = ShowcasePublisher(composer: composer)
+        let embed = PostEmbed.channel(ChannelEmbed(conversationID: ConversationID("ch-daily"), name: "Daily light"))
+        func publish(_ words: String) async throws {
+            _ = try await publisher.publish(words, embed: embed, place: PostPlaceChoice(), as: nil)
+        }
 
-        await #expect(throws: ComposeError.self) { _ = try await publisher.publishTextPost("Hello", as: nil) }
-        await #expect(throws: ComposeError.self) { _ = try await publisher.publishTextPost("Hello ", as: nil) }
-        _ = try await publisher.publishTextPost("Hello, world", as: nil)
-        _ = try await publisher.publishTextPost("Hello, world", as: nil)
+        await #expect(throws: ComposeError.self) { try await publish("Hello") }
+        await #expect(throws: ComposeError.self) { try await publish("Hello ") }
+        try await publish("Hello, world")
+        try await publish("Hello, world")
 
         let keys = await composer.keys
         try #require(keys.count == 4)

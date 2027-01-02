@@ -54,7 +54,7 @@ final class RankedCommentsStream {
     /// Whether another page is there to ask for.
     var hasMore: Bool { nextToken != nil }
 
-    /// Forgets everything (the post changed: a draft became a post).
+    /// Forgets everything: its first page failed, and is asked again.
     func reset() {
         generation += 1
         load?.cancel()

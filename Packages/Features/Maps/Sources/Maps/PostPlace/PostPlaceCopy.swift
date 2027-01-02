@@ -29,6 +29,9 @@ struct PostPlaceCopy {
         return value(at: rules.published(choice.level)) ?? Self.offMap
     }
 
+    /// Whether the post goes on the map, as `value` says it.
+    var isOnTheMap: Bool { choice.place != nil && value != Self.offMap }
+
     /// What the preview shows, in one sentence.
     var spokenPreview: String {
         guard choice.place != nil else { return "No place yet. Your post isn't on the map." }

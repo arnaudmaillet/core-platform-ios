@@ -309,8 +309,8 @@ extension FormField {
         ])
     }
 
-    /// The words' margin: the card's, or none where the row has its own.
-    private var inset: CGFloat { configuration.ground == .row ? 0 : Metrics.inset }
+    /// The words' margin: the card's, or none where the row or the page has its own.
+    private var inset: CGFloat { [.row, .page].contains(configuration.ground) ? 0 : Metrics.inset }
 
     private func dressGround() {
         switch configuration.ground {
@@ -318,7 +318,7 @@ extension FormField {
         case .cardOnPlainPage:
             Surface.dressCard(ground)
             ground.backgroundColor = Surface.cardOnPlainPage
-        case .row: break
+        case .row, .page: break
         }
     }
 

@@ -793,9 +793,6 @@ public final class CommentsInputBar: UIView {
     /// emote button opens it.
     lazy var emotes = EmoteKeyboard(textView: textView)
     private let boostButton = UIButton(configuration: .glass())
-    /// The boost's slot, on a post that does not exist yet: who will see it.
-    /// See `visibilityMenu`.
-    private let visibilityButton = UIButton(configuration: .glass())
     /// The slot: ONE glass button wearing the host's action (`railFace`) —
     /// repost, pin, or hidden on a draft. It is the column's lower bubble and
     /// the station the stake stands on, so it is laid out even while hidden.
@@ -929,12 +926,6 @@ public final class CommentsInputBar: UIView {
             for: .primaryActionTriggered
         )
 
-        visibilityButton.configuration?.image = AppSymbol.globe.image(role: .control, Self.glyphConfiguration)
-        visibilityButton.configuration?.cornerStyle = .capsule
-        visibilityButton.accessibilityLabel = "Post visibility"
-        visibilityButton.showsMenuAsPrimaryAction = true
-        visibilityButton.isHidden = true
-
 
         railButton.configuration?.cornerStyle = .capsule
         railButton.configuration?.symbolContentTransition = UISymbolContentTransition(.replace)
@@ -1049,12 +1040,10 @@ public final class CommentsInputBar: UIView {
             holdGlyph.centerYAnchor.constraint(equalTo: rowActionButton.centerYAnchor),
         ])
         addSubview(boostButton)
-        addSubview(visibilityButton)
         // The like face's count, under its heart in the stake pill (#669).
         addLayoutGuide(restingInputRow)
         leadingBubble.translatesAutoresizingMaskIntoConstraints = false
         boostButton.translatesAutoresizingMaskIntoConstraints = false
-        visibilityButton.translatesAutoresizingMaskIntoConstraints = false
         field.translatesAutoresizingMaskIntoConstraints = false
         railButton.translatesAutoresizingMaskIntoConstraints = false
         fieldHeight = field.heightAnchor.constraint(equalToConstant: Metrics.controlSize)
@@ -1111,11 +1100,6 @@ public final class CommentsInputBar: UIView {
             boostButton.bottomAnchor.constraint(equalTo: railButton.topAnchor, constant: -SnapActionColumn.gap),
             boostButton.widthAnchor.constraint(equalToConstant: bubble),
             stakeHeight,
-            // The boost's own station: the two never show at once.
-            visibilityButton.centerXAnchor.constraint(equalTo: boostButton.centerXAnchor),
-            visibilityButton.centerYAnchor.constraint(equalTo: boostButton.centerYAnchor),
-            visibilityButton.widthAnchor.constraint(equalTo: boostButton.widthAnchor),
-            visibilityButton.heightAnchor.constraint(equalTo: boostButton.heightAnchor),
         ])
         // The bar's TOP is the highest of what it holds AT REST: required
         // floors above, and hugs at DISTINCT priorities (equal ones would
@@ -1209,21 +1193,18 @@ public final class CommentsInputBar: UIView {
         // A reserved column is the page's, drawn above: not the bar's touch.
         guard hostsActionColumn else { return false }
         if !railButton.isHidden, railButton.frame.contains(point) { return true }
-        guard showsStake else { return false }
-        let station = visibilityMenu == nil ? boostButton : visibilityButton
-        return station.frame.contains(point)
+        return showsStake && boostButton.frame.contains(point)
     }
 
     /// The stake's station on or off the column (`showsStake`): its claim on
-    /// the bar's top, and both of its faces.
+    /// the bar's top, and its button.
     private func applyStakeStation() {
         if showsStake {
             NSLayoutConstraint.activate(stakeStationConstraints)
         } else {
             NSLayoutConstraint.deactivate(stakeStationConstraints)
         }
-        boostButton.isHidden = !showsStake || visibilityMenu != nil
-        visibilityButton.isHidden = !showsStake || visibilityMenu == nil
+        boostButton.isHidden = !showsStake
         applyLikeBadge(animated: false)
         applyReservedColumn()
         setNeedsLayout()
@@ -1515,7 +1496,7 @@ public final class CommentsInputBar: UIView {
     }
 
     func sendTapped() {
-        let text = written.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = textView.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
         textView.plainText = ""
         textViewDidChange(textView)
@@ -1530,9 +1511,9 @@ public final class CommentsInputBar: UIView {
     /// restoration; routes through the delegate path so the toggle and
     /// the field height stay honest.
     public var draftText: String {
-        get { written }
+        get { textView.plainText }
         set {
-            written = newValue
+            textView.plainText = newValue
             textViewDidChange(textView)
         }
     }
@@ -1543,25 +1524,7 @@ public final class CommentsInputBar: UIView {
         didSet { applyPlaceholder() }
     }
 
-    /// The send arrow's spoken name. Nil is "Send comment"; the Text Post
-    /// page's first send publishes the post, and says so.
-    public var sendAccessibilityLabel: String? {
-        didSet { updateFieldAction() }
-    }
-
-    /// The stake row's other face. A boost needs a post to land on; a post
-    /// that does not exist yet has a different question for that station —
-    /// who will see it. Non-nil swaps the heart for a globe that opens this
-    /// menu; nil puts the heart back.
-    public var visibilityMenu: UIMenu? {
-        didSet {
-            visibilityButton.menu = visibilityMenu
-            applyStakeStation()
-        }
-    }
-
-    /// Every change to the draft, typed or set — for a host that keeps it (the
-    /// Text Post page's drafts, and its guard against a swipe throwing it away).
+    /// Every change to the draft, typed or set, for a host that follows it.
     public var onTextChange: ((String) -> Void)?
 
     #if DEBUG
@@ -1746,7 +1709,6 @@ public final class CommentsInputBar: UIView {
         showsStake = other.showsStake
         railFace = other.railFace
         usesLikeFace = other.usesLikeFace
-        sendAccessibilityLabel = other.sendAccessibilityLabel
         defaultPlaceholder = other.defaultPlaceholder
         setViewerIdentity(other.viewerIdentity, imagePipeline: other.viewerImagePipeline)
         replyName = other.replyName
@@ -1986,10 +1948,9 @@ public final class CommentsInputBar: UIView {
             // red fill once staked (#680), over the count, one even gap apart
             // (#692: the count is the pill's own title).
             let count = boostPostLikeCount.map { $0 + besideLikes }
-            let shows = showsStake && visibilityMenu == nil
             if let base = boostButton.configuration {
                 boostButton.configuration = SnapActionColumn.likeConfiguration(
-                    base, staked: total > 0, count: shows ? count : nil, ink: .label
+                    base, staked: total > 0, count: showsStake ? count : nil, ink: .label
                 )
             }
             SnapActionColumn.readLike(boostButton, count: count, staked: total, chargesLikes: chargesLikes)
@@ -2347,6 +2308,6 @@ extension CommentsInputBar: UITextViewDelegate {
         placeholderLabel.isHidden = textView.hasText
         updateFieldAction()
         updateFieldHeight(animated: true)
-        onTextChange?(written)
+        onTextChange?(draftText)
     }
 }

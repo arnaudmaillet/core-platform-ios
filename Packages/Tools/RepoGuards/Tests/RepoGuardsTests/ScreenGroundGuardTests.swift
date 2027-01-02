@@ -43,7 +43,6 @@ struct ScreenGroundGuardTests {
         "SoundSheetViewController": "a sheet",
         "SearchFilterSheetViewController": "a sheet",
         "AppealComposerViewController": "a sheet",
-        "TextPostComposerViewController": "a sheet",
         "ShareSheetViewController": "a sheet",
         "MediaStickerPickerViewController": "a sheet",
         "CaptureSoundStartViewController": "a sheet",

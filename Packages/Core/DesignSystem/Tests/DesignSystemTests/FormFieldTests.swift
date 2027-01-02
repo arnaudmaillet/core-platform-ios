@@ -294,6 +294,33 @@ struct FormFieldTests {
         }
     }
 
+    /// A page that is one text (#3272): no card either, and its own size.
+    @Test func aPageIsOneTextAtItsOwnSize() throws {
+        onAPage(.init(kind: .lines(minimum: 1), name: "Post", textStyle: .title3, placeholder: "Write", ground: .page)) { field, _ in
+            #expect(field.ground.backgroundColor == nil && field.ground.layer.cornerRadius == 0)
+            #expect(field.input.frame.minX == 0)
+            let lines = field.input as? UITextView
+            #expect(lines?.font?.pointSize == UIFont.appFont(forTextStyle: .title3).pointSize)
+        }
+    }
+
+    /// The page of a form that has a line over the keys ends at that line.
+    @Test func aFormEndsAtTheLineOverTheKeyboard() {
+        let page = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 700)), line = UIView()
+        line.translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(line)
+        NSLayoutConstraint.activate([
+            line.leadingAnchor.constraint(equalTo: page.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+            line.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -300),
+            line.heightAnchor.constraint(equalToConstant: 52)
+        ])
+        let form = FormScrollView()
+        form.install(on: page, above: line)
+        page.layoutIfNeeded()
+        #expect(abs(form.frame.maxY - 348) < 0.5, "\(form.frame)")
+    }
+
     /// The digits stand in the middle of the card, over one dot each, and all
     /// six fit beside Paste on the narrowest screen at the largest text.
     @Test(arguments: [320.0, 375], [UIContentSizeCategory.large, .extraExtraExtraLarge])

@@ -97,7 +97,7 @@ struct TextPageShowcaseTests {
     /// ⚠️ THE END STATE OF #3054: the page opens on Popular and stays there
     /// with nothing asked; Recent, shown after it, draws the two comments the
     /// footer counts — the newest at the bottom, the post above them — and
-    /// the sort stays (the bar reads `showsPopular`). A showcase opens the
+    /// the sort stays. A showcase opens the
     /// same way as a text post (#3116).
     @Test(arguments: [false, true])
     func thePageStaysOnPopularAndRecentDrawsItsTwoComments(showcase: Bool) async throws {
@@ -106,14 +106,14 @@ struct TextPageShowcaseTests {
         #expect(await settle { controller.popular.commentsLoaded && controller.recent.commentsLoaded })
         #expect(await settle { Self.bodies(controller.popular).count == 2 }, "Popular drew \(Self.bodies(controller.popular))")
         #expect(controller.visibleStreamKind == .popular, "the page left Popular on its own")
-        #expect(controller.showsPopular, "the page has no Popular | Recent sort")
+        #expect(controller.streamPager.isPagingEnabled, "the page has no Popular | Recent sort")
         #expect(controller.popular.toolbarState.moreCount == 0)
 
         controller.showStream(.recent, animated: false)
         controller.view.layoutIfNeeded()
 
         #expect(controller.visibleStreamKind == .recent)
-        #expect(controller.showsPopular, "the sort left the bar on Recent")
+        #expect(controller.streamPager.isPagingEnabled, "the sort left the bar on Recent")
         #expect(Self.bodies(controller.recent) == ["Comment 1", "Comment 0"], "Recent drew \(Self.bodies(controller.recent))")
         #expect(controller.recent.toolbarState.moreCount == 0)
         // The post above its comments, never alone over a blank page.

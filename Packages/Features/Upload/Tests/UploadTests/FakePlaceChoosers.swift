@@ -20,6 +20,7 @@ final class FakePlaceChoosers: PostPlaceChooserBuilding {
         }
 
         func makeRow(over host: UIViewController) -> UIView { row }
+        func makeCompactRow(over host: UIViewController) -> UIView { row }
         func restore(_ choice: PostPlaceChoice?) { self.choice = choice ?? PostPlaceChoice() }
         func postDidChange() { postChanges += 1 }
         func choiceToPublish() -> PostPlaceChoice {

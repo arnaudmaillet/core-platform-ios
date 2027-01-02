@@ -9,8 +9,7 @@ import PostSurfaces
 import ProfileInterface
 import UIKit
 
-/// The comments panel every snap page embeds, and the text post screen's
-/// draft panel: one construction (`makeCommentsPanel`). Built once by
+/// The comments panel every snap page embeds: one construction (`makeCommentsPanel`). Built once by
 /// `FeedFeatureBuilder`.
 @MainActor
 struct PostCommentsAssembly {
@@ -85,9 +84,7 @@ struct PostCommentsAssembly {
         return makePanel
     }
 
-    /// The comments panel every snap page embeds. ONE construction, so the
-    /// Text Post page's draft panel is the text page's panel by definition
-    /// rather than by resemblance.
+    /// The comments panel every snap page embeds.
     static func makeCommentsPanel(
         viewModel: PostDetailViewModel,
         threadChrome: Bool,

@@ -1647,7 +1647,7 @@ final class SnapFeedViewController: UIViewController {
         // Every panel this screen mounts passes here: the one place it learns
         // that the panel's post turned out unavailable (#1409).
         detail.onPostUnavailable = { [weak self] id in self?.markPostUnavailable(id) }
-        guard let id = detail.postID, let model = modelsByID[id] else { return }
+        guard let model = modelsByID[detail.postID] else { return }
         // A panel inside a page sits under that page's action column (#695);
         // the loading page has no page above it and keeps its own.
         // A media page folds its column into the sound while its comments
@@ -1658,7 +1658,7 @@ final class SnapFeedViewController: UIViewController {
         // sound in the footer); a text page: NO slot — Share is its card's
         // (#2704), and its composer bar is its toolbar now (#2844).
         let shares = slotSharesPost(model)
-        detail.setRailShare(shares ? { [weak self] in self?.presentShareSheet(for: id) } : nil, holdArms: shares)
+        detail.setRailShare(shares ? { [weak self] in self?.presentShareSheet(for: model.id) } : nil, holdArms: shares)
         detail.setRailSoundFace(soundFace(for: model), keepsSlot: shares)
         // The composer on the page's breath (#1716, #1722).
         detail.setComposerLift(SnapActionColumn.bottomBreath)
@@ -1669,10 +1669,10 @@ final class SnapFeedViewController: UIViewController {
         // Scrolled away from the text, the page's sound bubble offers the way
         // back (#1929) — the composer's own slot does, on the loading page.
         detail.onScrollAwayChange = hostedByPage && shares ? { [weak self, weak detail] shows in
-            self?.setSoundShowsReturn(shows, down: detail?.scrollAwayReturnsDown ?? false, for: id)
+            self?.setSoundShowsReturn(shows, down: detail?.scrollAwayReturnsDown ?? false, for: model.id)
         } : nil
         if hostedByPage {
-            setSoundShowsReturn(shares && detail.showsScrollAwayReturn, down: detail.scrollAwayReturnsDown, for: id)
+            setSoundShowsReturn(shares && detail.showsScrollAwayReturn, down: detail.scrollAwayReturnsDown, for: model.id)
         }
     }
 

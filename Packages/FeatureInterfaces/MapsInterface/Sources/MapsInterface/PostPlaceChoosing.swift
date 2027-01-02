@@ -13,6 +13,10 @@ public protocol PostPlaceChoosing: AnyObject {
     var onChange: ((PostPlaceChoice) -> Void)? { get set }
     /// The row, once per chooser. A tap opens the sheet over `host`.
     func makeRow(over host: UIViewController) -> UIView
+    /// The same choice on one short line, for the line over a keyboard: the
+    /// place alone, cut with "…" when it is long. In place of the row, never
+    /// beside it.
+    func makeCompactRow(over host: UIViewController) -> UIView
     /// Puts back what a draft kept; nil starts afresh, at the author's own
     /// default.
     func restore(_ choice: PostPlaceChoice?)

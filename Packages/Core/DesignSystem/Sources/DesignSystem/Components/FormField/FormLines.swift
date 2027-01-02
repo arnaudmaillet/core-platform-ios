@@ -88,7 +88,7 @@ public final class FormLinesFit {
         height = view.heightAnchor.constraint(equalToConstant: FormField.Metrics.minimumHeight)
 
         view.backgroundColor = .clear
-        view.font = .appFont(forTextStyle: .body)
+        view.font = .appFont(forTextStyle: configuration.textStyle)
         view.adjustsFontForContentSizeCategory = true
         view.textContainer.lineFragmentPadding = 0
         view.isScrollEnabled = false

@@ -54,6 +54,7 @@ final class PostPlaceChooser: PostPlaceChoosing {
     /// The post went out once: its place is settled (`choiceToPublish`).
     private var isSettled = false
     private let row = PostPlaceRowView()
+    private let compactRow = PostPlaceCompactRow()
     private weak var host: UIViewController?
     private var naming: Task<Void, Never>?
     private var viewerObserver: ViewerEventSubscription?
@@ -76,6 +77,7 @@ final class PostPlaceChooser: PostPlaceChoosing {
         }
         viewerObserver = dependencies.viewerEvents.onViewerChange { [weak self] in self?.reloadRules() }
         row.onTap = { [weak self] in self?.openSheet() }
+        compactRow.onTap = { [weak self] in self?.openSheet() }
         refresh()
         reloadRules()
     }
@@ -89,11 +91,20 @@ final class PostPlaceChooser: PostPlaceChoosing {
     // MARK: - PostPlaceChoosing
 
     func makeRow(over host: UIViewController) -> UIView {
+        stand(over: host)
+        return row
+    }
+
+    func makeCompactRow(over host: UIViewController) -> UIView {
+        stand(over: host)
+        return compactRow
+    }
+
+    private func stand(over host: UIViewController) {
         #if DEBUG
         if self.host == nil { runScript() }
         #endif
         self.host = host
-        return row
     }
 
     /// The author's default, unless this server can't hold it.
@@ -213,6 +224,7 @@ final class PostPlaceChooser: PostPlaceChoosing {
 
     private func refresh() {
         row.show(copy.value)
+        compactRow.show(copy.value, isOnTheMap: copy.isOnTheMap)
         onRefresh?()
     }
 

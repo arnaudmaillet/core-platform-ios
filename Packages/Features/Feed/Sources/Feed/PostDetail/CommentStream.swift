@@ -475,7 +475,7 @@ final class CommentStream: NSObject {
         guard anchorsShortStream, let engaged = engagedStreamInsets else { return }
         let room = availableStreamHeight - keyboardLift
         guard room > 0 else { return }
-        // An invitation with no caption (a text post's draft) is full height
+        // A page with no caption over it (none known yet) is full height
         // and centred, never anchored — as an empty conversation's. Decided
         // before the layout below: forced on a page still being fitted, it
         // froze the invitation's row at a stale height.
@@ -1033,7 +1033,7 @@ final class CommentStream: NSObject {
                 row.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -Spacing.lg),
             ])
         }
-        // The empty page's row (a failed or slow first page, a draft: #2477)
+        // The empty page's row (a failed or slow first page: #2477)
         // is the app's shared empty PAGE, `EmptyStateView`.
         // The height is decided HERE, once, from geometry that is already
         // final on frame 0 — `CommentsEmptyPageCell` then returns it
@@ -1043,7 +1043,7 @@ final class CommentStream: NSObject {
         let emptyPageCell = UICollectionView.CellRegistration<CommentsEmptyPageCell, StreamItem> {
             [weak self] cell, _, _ in
             let fit = self?.currentEmptyPageFit() ?? EmptyPageFit(
-                copy: PostDetailViewController.draftEmptyPageCopy,
+                copy: PostDetailViewController.commentsTakingLongerPageCopy,
                 height: SnapCommentsLayout.emptyPageFallbackHeight,
                 blockOffset: 0
             )
@@ -1235,9 +1235,9 @@ final class CommentStream: NSObject {
             items.append(contentsOf: (0..<count).map(StreamItem.skeletonPlaceholder))
             return items
         }
-        // No "No comments yet" (#2477): an empty post is an empty list; a failure or a draft keeps the row.
+        // No "No comments yet" (#2477): an empty post is an empty list; a failure keeps the row.
         guard !latestComments.isEmpty else {
-            if commentsFailed || viewModel.isDraft { items.append(.emptyState) }
+            if commentsFailed { items.append(.emptyState) }
             return items
         }
         let ordered = kind == .recent ? Self.conversationOrder(latestComments) : latestComments
@@ -1596,7 +1596,7 @@ final class CommentStream: NSObject {
         }
         // ⚠️ THE EMPTY PAGE KEEPS ITS IDENTITY, so nothing re-asks it — and what
         // it should say, or how tall it should be, can change under it: a
-        // draft becoming a post, or a caption arriving after an empty stream
+        // slow first page that fails, or a caption arriving after an empty stream
         // already sized the page without one (the page then scrolled by
         // exactly the caption's height). Reconfigured in this same apply, so
         // there is no frame of the stale one — and only on a real change.
@@ -1662,8 +1662,7 @@ final class CommentStream: NSObject {
 
     private var emptyPageCopy: EmptyPageCopy {
         if commentsFailed { return PostDetailViewController.commentsFailedPageCopy(commentsFailureText) }
-        if !commentsLoaded, commentsGate.isTakingLonger { return PostDetailViewController.commentsTakingLongerPageCopy }
-        return PostDetailViewController.draftEmptyPageCopy
+        return PostDetailViewController.commentsTakingLongerPageCopy
     }
 
     /// What the empty page was last configured with.
@@ -1769,7 +1768,7 @@ final class CommentStream: NSObject {
         // Anchored to the bottom (#1799), the page is its block alone: the
         // caption and the invitation rest together just above the composer,
         // the slack above them — not a page filling the room. With no caption
-        // (a text post's draft) the invitation stands alone, full height and
+        // known yet it stands alone, full height and
         // centred, as an empty conversation's does.
         if anchorsShortStream, engagedStreamInsets != nil, caption > 0 {
             return EmptyPageFit(copy: emptyPageCopy, height: block, blockOffset: 0)
@@ -1791,8 +1790,7 @@ final class CommentStream: NSObject {
     /// clearance above the bottom — 16pt short of the composer's top. What a
     /// reader sees as empty runs from the header's foot (or from the caption
     /// row, once there is one) down to the composer. Centred in its row, the
-    /// block sat about 24pt above the middle of that space on the Text Post
-    /// sheet: measured on an iPhone SE, 30pt of air above it and 47pt below.
+    /// block sat about 24pt above the middle of that space: measured on an iPhone SE, 30pt of air above it and 47pt below.
     ///
     /// Outside the engaged context the stream does end at the composer's top,
     /// but the row still stops the section's bottom inset short of it: the
@@ -1841,10 +1839,10 @@ final class CommentStream: NSObject {
             let risenRowBottom = view.bounds.height - covered - Spacing.sm
             composerTop = min(composerTop, risenRowBottom - CommentsInputBar.restingInputRowHeight(for: category))
         }
-        return StreamSpace(rowTop: rowTop, top: top, bottom: composerTop - host.roomOverComposer)
+        return StreamSpace(rowTop: rowTop, top: top, bottom: composerTop)
     }
 
-    /// The empty page shown with no caption over it: a text post's draft.
+    /// The empty page shown with no caption over it, while none is known.
     private var emptyPageStandsAlone: Bool {
         streamDataSource.snapshot().itemIdentifiers.contains(.emptyState)
             && captionRowHeight(width: streamRowWidth) == 0
@@ -1878,7 +1876,7 @@ final class CommentStream: NSObject {
         // The fit keeps the row `Spacing.lg` over the composer
         // (`currentEmptyPageFit`): so does the floor.
         let blockClearsComposer = rowTop + block + Spacing.lg + composerRestingGap + composerHeight
-            + restingBottomInset + host.roomOverComposer
+            + restingBottomInset
         return ceil(max(rowHoldsBlock, blockClearsComposer))
     }
 

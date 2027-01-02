@@ -5,8 +5,8 @@ import ThreadKit
 import UIKit
 
 /// The comment streams' fixed values (#2523): the notices' words, the
-/// landing's and the reveal's timings, the cell's row, and the empty,
-/// draft, failed and taking-longer pages' copy. Out of
+/// landing's and the reveal's timings, the cell's row, and the failed and
+/// taking-longer pages' copy. Out of
 /// `PostDetailViewController`, under the same names
 /// (`PostDetailViewController.boneFade`…), which `CommentStream` and the
 /// tests read.
@@ -66,16 +66,9 @@ extension PostDetailViewController {
 
     static let nearEndRowCount = 5
 
-    /// The empty stream's words: an invitation to write while this is a
-    /// DRAFT. A post with no comments shows no page at all (#2477): an empty
-    /// list above the composer.
+    /// What an empty stream says when it has something to say. A post with no
+    /// comments shows no page at all (#2477): an empty list above the composer.
     typealias EmptyPageCopy = CommentsEmptyPageCopy
-
-    static let draftEmptyPageCopy = EmptyPageCopy(
-        symbol: AppSymbol.compose.name(role: .mark),
-        title: "Start your post",
-        subtitle: "Your first message becomes the post."
-    )
 
     /// The first page of comments failed with nothing on screen (#798). The
     /// SAME row as the empty page — same fit, same place — in other words,

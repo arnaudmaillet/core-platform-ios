@@ -93,7 +93,6 @@ struct UnseenCommentsLandingTests {
         panel.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         panel.seedCommentCount(12)
         panel.view.layoutIfNeeded()
-        #expect(panel.showsPopular, "guard: Popular came in")
         #expect(panel.visibleStreamKind == .recent)
         #expect(panel.unseenLanding == 3, "nothing to land on yet")
 

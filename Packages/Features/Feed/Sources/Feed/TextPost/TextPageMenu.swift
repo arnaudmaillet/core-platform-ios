@@ -5,10 +5,8 @@ import PostSurfaces
 import UIKit
 
 /// The "..." of a text post's page: its share, its bell's row (#2715), its
-/// words, *Edit post* on the viewer's own (#3109), then its author. One set of
-/// rows for the reader's page (`SnapFeedViewController+TextPage`) and for the
-/// page a new post becomes (`TextPostComposerViewController`, #3108), so the
-/// author finds the same menu on both.
+/// words, *Edit post* on the viewer's own (#3109), then its author
+/// (`SnapFeedViewController+TextPage`).
 @MainActor
 struct TextPageMenu {
     let postID: PostID

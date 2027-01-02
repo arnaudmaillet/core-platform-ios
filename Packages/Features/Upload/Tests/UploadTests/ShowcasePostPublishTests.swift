@@ -69,8 +69,9 @@ struct ShowcasePostPublishTests {
 
     @Test func aShowcaseCarriesItsEmbedAndItsPlace() async throws {
         let rig = rig()
-        let publisher = ComposerTextPostPublisher(composer: rig.composer)
-        let entry = try await publisher.publishTextPost("The channel for tonight's light", embed: embed, place: PostPlaceChoice(place: bercy), as: nil)
+        let entry = try await ShowcasePublisher(composer: rig.composer).publish(
+            "The channel for tonight's light", embed: embed, place: PostPlaceChoice(place: bercy), as: nil
+        )
         // A text post, the card on it at once.
         #expect(entry.post.attachments.isEmpty && entry.post.voice == nil)
         #expect(entry.post.embed == embed)
@@ -102,31 +103,14 @@ struct ShowcasePostPublishTests {
 
     /// Several showcases may point to one channel; a new place is a new post.
     @Test func theKeyCoversTheChannelAndThePlace() {
-        let plain = ComposerTextPostPublisher.showcaseContent("Join", embed: embed, place: .offMap, author: nil)
-        let placed = ComposerTextPostPublisher.showcaseContent(
+        let plain = ShowcasePublisher.content("Join", embed: embed, place: .offMap, author: nil)
+        let placed = ShowcasePublisher.content(
             "Join", embed: embed, place: PostPlaceChoice(place: bercy), author: nil
         )
-        let other = ComposerTextPostPublisher.showcaseContent(
+        let other = ShowcasePublisher.content(
             "Join", embed: .channel(ChannelEmbed(conversationID: ConversationID("ch-harbour"))), place: .offMap, author: nil
         )
         #expect(plain != placed)
         #expect(plain != other)
-    }
-
-    /// A publisher that sends no embed (fakes) refuses a showcase rather than
-    /// posting its words alone.
-    @Test func aPublisherWithoutEmbedsRefusesOne() async throws {
-        struct TextOnly: TextPostPublishing {
-            func publishTextPost(_ text: String, as author: AuthorSummary?) async throws -> FeedEntry {
-                FeedEntry(
-                    post: Post(id: PostID("p"), authorID: ProfileID("a"), caption: text, attachments: [], publishedAt: Date()),
-                    author: AuthorSummary(id: ProfileID("a"), handle: "a", displayName: "A", avatarURL: nil)
-                )
-            }
-        }
-        let embed = embed
-        await #expect(throws: TextPostEmbedUnsupported.self) {
-            _ = try await TextOnly().publishTextPost("Join", embed: embed, place: .offMap, as: nil)
-        }
     }
 }

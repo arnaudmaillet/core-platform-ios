@@ -113,10 +113,11 @@ Reach with `-open-feed` and `-snap-start-index N` (`:1125`); the Shots tab went 
 - post | SnapFeedViewController (single-post feed) | as Shots | – | – | `.post` route `RouteResolver.swift:286-292` | `-open-post <id>`, `-mock-takedown <id>`
 - post | PostDetailViewController | author | tap | push profile | `didTapAuthor` `PostDetailViewModel.swift:420`, sync | –
 - post | PostDetailViewController | like | tap | optimistic | `PostDetailViewModel.swift:~395-416` (`Task` after state) | –
-- text | TextPostComposerViewController | Cancel | tap | action sheet if a draft exists, else close | `cancelTapped` `TextPostComposerViewController.swift:322-346` | `-open-create text`, `-text-post-type <t>`
+- text | TextPostComposerViewController | Cancel (✕) | tap | action sheet when there is something to lose, else close | `cancelTapped`, sync | `-open-create text`, `-text-post-type <t>`
 - text | TextPostComposerViewController | Drafts | tap | push PostDraftsViewController | `showDrafts` (`TextPostComposerViewController+Drafts.swift`) | same
-- text | TextPostComposerViewController | send (publish) | tap | composer "sending"; **page becomes the published post after `await draft.publish`** (+ `await viewerIdentity` if no author has been shown yet) | `PostDetailViewModel.publish` `:478-498` | `-text-post-send <t>`, `-text-post-comment <t>`
-- text | TextPostComposerViewController | who-can-see menu / ⋯ / close / wallet / share | tap | UIMenu / close / sheet / activity | `:286`, `:555`, `:529`, `:611` → `:654`, `:681` | –
+- text | TextPostComposerViewController | Post | tap | the page closes **once the post is stored on the phone** (#3272), then it goes out behind the app; a channel's card stays, with the bar's loader, until it is out | `post()` → `PostOutbox.take` | `-text-post-send <t>`
+- text | TextPostComposerViewController | the author | tap | profile switcher (read beforehand) | `TextPostAuthor.openSwitcher`, sync | –
+- text | TextPostComposerViewController | On the map / @ / emotes (line over the keyboard) | tap | sheet / an `@` typed, handles offered / panel in place of the keys | `TextPostKeyboardLine`, sync | –
 
 ### Profile (`F/Profile/Sources/Profile/Views/ProfileViewController.swift`)
 Own profile: `-select-tab 3` / `-open-my-profile`. Other: `-open-profile <id>`, `-open-profile-stubbed <id> <handle> <name>`, `-open-profile-delayed <id> [s]`, `-open-unavailable-profile [hidden\|suspended]`.

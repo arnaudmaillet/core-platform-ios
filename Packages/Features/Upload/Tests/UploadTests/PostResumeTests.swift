@@ -462,30 +462,20 @@ struct PostResumeTests {
 
     // MARK: - A recording
 
-    /// Its words changed after it had arrived: the recording is not sent again.
-    @Test func aVoicePostWhoseWordsChangeSendsItsRecordingOnce() async throws {
+    /// Refused once its recording had arrived, then sent again: the recording
+    /// is not.
+    @Test func aVoicePostSentAgainSendsItsRecordingOnce() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "take-\(UUID().uuidString).m4a")
         try Data([1, 2, 3]).write(to: file)
         let voice = TextPostVoice(fileURL: file, duration: 4, waveform: [1, 2])
         let app = launch(Library(photos: 0), refusals: 1)
         app.line.open()
-        let page = OutboxTextPostPublisher(
-            outbox: app.outbox, showcases: ComposerTextPostPublisher(composer: PostComposerStandIn())
-        )
-
-        await #expect(throws: ComposeError.self) {
-            _ = try await page.publishTextPost("One", voice: voice, as: nil)
-        }
-        _ = try await page.publishTextPost("Two", voice: voice, as: nil)
+        try await app.outbox.take("One", voice: voice, place: PostPlaceChoice(), as: nil)
+        #expect(await settle { isFailed(app) })
+        app.outbox.retry(try #require(app.outbox.posts.first?.id))
+        #expect(await settle(looks: 6_000) { app.outbox.posts.isEmpty })
 
         #expect(app.line.assets.count == 1)
-    }
-
-    /// Only a showcase goes through it: none here.
-    private struct PostComposerStandIn: PostComposing {
-        func publish(media: [ComposeMedia], caption: String, as author: AuthorSummary?) async throws -> FeedEntry {
-            throw ComposeError.emptyPost
-        }
     }
 
     // MARK: - What is remembered

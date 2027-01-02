@@ -8,8 +8,7 @@ import VoiceKitUI
 @testable import Feed
 @testable import ThreadKit
 
-/// The text composer records a voice post (#2209): the thread's composer
-/// with a minute's limit, and a draft that publishes the take.
+/// A voice post's recorder (#2209): the thread's composer with a minute's limit.
 @MainActor
 struct VoicePostComposerTests {
     @Test func theVoiceComposerTakesAPostsMinute() {
@@ -71,15 +70,5 @@ struct VoicePostComposerTests {
         #expect(strip.debugTimerText == "0:42")
         strip.timerStyle = .seconds
         #expect(strip.debugTimerText == "42\u{2033}")
-    }
-
-    @Test func aDraftWithoutVoiceKeepsTodaysComposer() {
-        let draft = PostDetailDraft { text, _, _ in
-            FeedEntry(
-                post: Post(id: PostID("p"), authorID: ProfileID("a"), caption: text, attachments: [], publishedAt: Date()),
-                author: AuthorSummary(id: ProfileID("a"), handle: "a", displayName: "A", avatarURL: nil)
-            )
-        }
-        #expect(draft.publishVoice == nil, "a text-only draft offered a voice")
     }
 }

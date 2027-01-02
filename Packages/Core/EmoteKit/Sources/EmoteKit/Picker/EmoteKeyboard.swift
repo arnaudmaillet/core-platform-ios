@@ -247,14 +247,22 @@ public final class EmoteKeyboard: NSObject {
         }
     }
 
-    private func startSearch() {
+    private func startSearch() { openWord(with: ":") }
+
+    /// Types the `@` that names someone: their handles are then offered.
+    public func startMention() {
+        textView?.becomeFirstResponder()
+        openWord(with: "@")
+    }
+
+    /// Types `mark` where it opens a word, on the keyboard.
+    private func openWord(with mark: String) {
         guard textView != nil else { return }
         if isShowingPanel { toggle() }
-        // A search is a `:` that opens a word.
         let text = plainText as NSString
         let caret = min(plainSelection.location, text.length)
         let before = caret > 0 ? text.substring(with: text.rangeOfComposedCharacterSequence(at: caret - 1)) : ""
-        replace(plainSelection, with: EmoteComposing.opensWord(after: before) ? ":" : " :")
+        replace(plainSelection, with: EmoteComposing.opensWord(after: before) ? mark : " " + mark)
     }
 
     private func acceptSuggestion(_ emote: Emote) {

@@ -76,24 +76,6 @@ struct VoicePostPublishTests {
         #expect(served.duration == 12.6 && !served.assetID.isEmpty)
     }
 
-    /// A publisher that doesn't send voices (fakes) refuses one rather than
-    /// posting the words alone.
-    @Test func aPublisherWithoutVoiceRefusesOne() async throws {
-        struct TextOnly: TextPostPublishing {
-            func publishTextPost(_ text: String, as author: AuthorSummary?) async throws -> FeedEntry {
-                FeedEntry(
-                    post: Post(id: PostID("p"), authorID: ProfileID("a"), caption: text, attachments: [], publishedAt: Date()),
-                    author: AuthorSummary(id: ProfileID("a"), handle: "a", displayName: "A", avatarURL: nil)
-                )
-            }
-        }
-        let voice = try take()
-        await #expect(throws: TextPostVoiceUnsupported.self) {
-            _ = try await TextOnly().publishTextPost("", voice: voice, as: nil)
-        }
-        #expect(try await TextOnly().publishTextPost("Words", voice: nil, as: nil).post.caption == "Words")
-    }
-
     @Test func aVoicePostLastsAMinuteAtMost() {
         #expect(TextPostVoice.maximumDuration == 60)
     }

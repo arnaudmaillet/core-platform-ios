@@ -2,9 +2,8 @@ import DesignSystem
 import ThreadKit
 import UIKit
 
-/// What the composer's rail slot asks of its panel (#2523): the composer,
-/// whether the post is a draft, the stream on screen (its way back) and
-/// the scroll to its start.
+/// What the composer's rail slot asks of its panel (#2523): the composer, the
+/// stream on screen (its way back) and the scroll to its start.
 @MainActor
 protocol PostDetailRailSlotHost: AnyObject {
     var composeBar: CommentsInputBar { get }
@@ -18,8 +17,7 @@ protocol PostDetailRailSlotHost: AnyObject {
 /// its tap, its hold and their VoiceOver roads, and the record's turn.
 ///
 /// ⚠️ THE ONLY WRITER OF `composeBar.railFace`: the panel asks it for the
-/// opening face (`applyOpeningFace`) and the published one
-/// (`applyPublishedFace`), and writes none itself.
+/// opening face (`applyOpeningFace`), and writes none itself.
 @MainActor
 final class PostDetailRailSlot {
     private unowned let host: any PostDetailRailSlotHost
@@ -28,10 +26,10 @@ final class PostDetailRailSlot {
         self.host = host
     }
 
-    /// What a published post's rail slot wears: Share on a pushed text page
+    /// What the post's rail slot wears: Share on a pushed text page
     /// (`setRailShare`, #1999), else the sound's cover the snap feed hands
     /// over (`setRailSoundFace`, #671) — nothing for a post with neither.
-    private var publishedRailFace: CommentsInputBar.RailFace {
+    private var railFace: CommentsInputBar.RailFace {
         guard railKeepsSlot else { return .noSlot }
         guard railShareAction != nil || railSoundFace != nil else { return .empty }
         // The way back (#1929), on a slot this composer draws; under a page's
@@ -52,7 +50,7 @@ final class PostDetailRailSlot {
     /// The composer's slot as the way back stands. A text page's way back is
     /// its toolbar's arrow (#2844).
     func applyRailWayBack() {
-        if !host.viewModel.isDraft { host.composeBar.railFace = publishedRailFace }
+        host.composeBar.railFace = railFace
         let returns = host.composeBar.railFace == .returnTo(down: host.stream.returnsDown)
         if !returns { host.composeBar.setRailSpinning(railSpinning) }
         // Over Share (#1999) the hold arms Share on a media page — the
@@ -121,7 +119,6 @@ final class PostDetailRailSlot {
         railShareAction = action
         railShareHoldArms = action != nil && holdArms
         if action != nil { railKeepsSlot = true }
-        guard !host.viewModel.isDraft else { return }
         applyRailWayBack()
     }
 
@@ -130,20 +127,12 @@ final class PostDetailRailSlot {
     func setRailSoundFace(_ face: SnapSoundFace?, keepsSlot: Bool = true) {
         railSoundFace = face
         railKeepsSlot = keepsSlot
-        guard !host.viewModel.isDraft else { return }
-        host.composeBar.railFace = publishedRailFace
+        host.composeBar.railFace = railFace
     }
 
     /// The opening face, from `configureComposeBar`.
     func applyOpeningFace() {
-        // A post's rail slot wears its sound (`publishedRailFace`). A draft
-        // is not a post: its slot stays empty until it is.
-        host.composeBar.railFace = host.viewModel.isDraft ? .empty : publishedRailFace
-    }
-
-    /// A published draft's face, from `becomePublished`.
-    func applyPublishedFace() {
-        host.composeBar.railFace = publishedRailFace
+        host.composeBar.railFace = railFace
     }
 
     /// The slot's half of `setComposerBare`: no Share, no sound, no slot.

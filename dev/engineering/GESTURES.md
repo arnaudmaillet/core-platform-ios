@@ -346,14 +346,13 @@ Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurface
 | Wallet | §14 | pageSheet, small + large | N | ✕ |
 | Sound sheet | `Snap/Sound/SoundSheetViewController.swift:440-480` | pageSheet in a nav controller; pushes get UIKit's own back | N; the header's scrub makes ancestor pans wait (`Snap/PlayheadBar.swift:233-245`) | Close |
 | Share sheet (and the QR card) | `Packages/Core/ShareSheet/Sources/ShareSheet/ShareSheetViewController.swift:204-243` | pageSheet, content detent | N; **blocked while searching** (`isModalInPresentation`, `:758`) | Close |
-| Text-post composer | `Packages/Features/Feed/Sources/Feed/TextPost/TextPostAssembly.swift:146` | pageSheet [resting, large] | Guarded: asks when unsaved or publishing (`TextPostComposerViewController.swift:468, 951`) | Cancel |
 | New message | `Chat/ChatFeatureBuilder+NewMessage.swift:20-24` | pageSheet [.large], plain nav controller; pushes get UIKit's own back | N, unguarded | ✕ |
 | Thread media picker | §15 | pageSheet [.large] | N, **unguarded** (drops a selection) | Cancel (asks) |
 | Search filters | `Packages/Features/Search/Sources/Search/Views/SearchFilterSheetViewController.swift:102-118` | pageSheet, content detent | N; **off while a segment is touched** (`setSheetDragEnabled`, `:276`) | Cancel / Done |
 | Full toast message | `DS/ToastMessageSheet.swift:77` | pageSheet | N | Close |
 | Sticker picker | `Up/Editor/MediaEditorOverlayMode.swift:254` | sheet [.medium, .large] | N | ? not found |
 | Appeal | Settings `DecisionDetailViewController.swift:405` | `isModalInPresentation = true` | **block** | Cancel |
-| Upload, camera, thread photo viewer | `UploadFeatureBuilder.swift`, `Chat/Thread/ThreadMediaViewer.swift:34` | fullScreen | No | Cancel / ✕ / tap |
+| Upload, camera, Text Post (#3272), thread photo viewer | `UploadFeatureBuilder.swift`, `Feed/TextPost/TextPostAssembly.swift`, `Chat/Thread/ThreadMediaViewer.swift:34` | fullScreen | No; Text Post's ✕ asks when there is something to lose | Cancel / ✕ / tap |
 | Thread video | `ThreadMediaViewer.swift:27` | `AVPlayerViewController` | ? AVKit's own | AVKit's |
 | Profile switcher | `Packages/Features/Profile/Sources/Profile/Views/ProfileSwitcherMenuView.swift:68` | overFullScreen | ? not settled | VO escape (`:217`) |
 | Quick composer | `TK/QuickComposer.swift:158` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside (one on the field on its way down brings it back up, #3170). Neither while a voice take is in the field: it goes by its own controls | **None**; no VO escape found |

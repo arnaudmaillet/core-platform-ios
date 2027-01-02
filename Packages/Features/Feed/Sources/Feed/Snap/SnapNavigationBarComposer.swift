@@ -230,7 +230,7 @@ final class SnapNavigationBarComposer {
     /// Reads the answer off the panel about to own the engagement — BEFORE the
     /// engaged chrome is built, so the bar comes up right the first time.
     func syncCommentSortAvailability() {
-        isCommentSortAvailable = (host.commentsContentVC as? PostDetailViewController)?.showsPopular ?? false
+        isCommentSortAvailable = host.commentsContentVC is PostDetailViewController
     }
 
     /// The count, as it changes, from a panel that holds the engagement. A
@@ -239,7 +239,7 @@ final class SnapNavigationBarComposer {
     func observeCommentCount(of detail: PostDetailViewController?) {
         detail?.onCommentCountChange = { [weak self, weak detail] _ in
             guard let self, let detail, self.host.commentsContentVC === detail else { return }
-            self.setCommentTabsAvailable(detail.showsPopular, animated: true)
+            self.setCommentTabsAvailable(true, animated: true)
         }
     }
 

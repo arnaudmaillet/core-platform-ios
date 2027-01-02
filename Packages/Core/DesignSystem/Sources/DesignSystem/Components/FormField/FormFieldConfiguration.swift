@@ -34,6 +34,8 @@ extension FormField {
             case cardOnPlainPage
             /// The row of a list: the row is the ground, never a card in a card.
             case row
+            /// The page itself: a screen that is one text (a text post, #3272).
+            case page
         }
 
         /// What a paste longer than the limit does. Typing one character too
@@ -74,6 +76,8 @@ extension FormField {
         public var showsName: Bool
         /// The words head what follows them (a post's title): semibold.
         public var isHeading: Bool
+        /// The size of the words, in several lines.
+        public var textStyle: UIFont.TextStyle
         /// Fixed letters before the typed text ("@").
         public var prefix: String?
         public var placeholder: String?
@@ -87,7 +91,7 @@ extension FormField {
 
         public init(
             kind: Kind = .line, name: String, showsName: Bool = false, isHeading: Bool = false,
-            prefix: String? = nil,
+            textStyle: UIFont.TextStyle = .body, prefix: String? = nil,
             placeholder: String? = nil, helper: String? = nil, limit: Int? = nil,
             longPaste: LongPaste = .refused,
             keyboard: Keyboard = Keyboard(), ground: Ground = .card
@@ -96,6 +100,7 @@ extension FormField {
             self.name = name
             self.showsName = showsName
             self.isHeading = isHeading
+            self.textStyle = textStyle
             self.prefix = prefix
             self.placeholder = placeholder
             self.helper = helper

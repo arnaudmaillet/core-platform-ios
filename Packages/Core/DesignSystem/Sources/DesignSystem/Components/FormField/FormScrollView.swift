@@ -18,15 +18,15 @@ public final class FormScrollView: UIScrollView {
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Fills `page`, down to the keyboard.
-    public func install(on page: UIView) {
+    /// Fills `page`, down to the keyboard, or to the `line` standing on it.
+    public func install(on page: UIView, above line: UIView? = nil) {
         translatesAutoresizingMaskIntoConstraints = false
         page.addSubview(self)
         NSLayoutConstraint.activate([
             topAnchor.constraint(equalTo: page.topAnchor),
             leadingAnchor.constraint(equalTo: page.leadingAnchor),
             trailingAnchor.constraint(equalTo: page.trailingAnchor),
-            bottomAnchor.constraint(equalTo: page.keyboardLayoutGuide.topAnchor),
+            bottomAnchor.constraint(equalTo: line?.topAnchor ?? page.keyboardLayoutGuide.topAnchor),
         ])
     }
 

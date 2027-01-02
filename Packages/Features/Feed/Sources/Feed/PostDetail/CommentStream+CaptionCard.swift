@@ -5,8 +5,7 @@ import ThreadKit
 import UIKit
 
 /// The stream's first row: the post, as its card (#2704), wherever its
-/// comments are listed (#3174) — a text page, a media post's comments sheet,
-/// a text post just published.
+/// comments are listed (#3174) — a text page, a media post's comments sheet.
 extension CommentStream {
     /// The card's post: the panel's entry projected as every surface drawing
     /// a post from a `FeedEntry` does (`GalleryPost(entry:)`), or,
@@ -24,7 +23,8 @@ extension CommentStream {
         var seededAge: String?
         if let model = host.latestPost {
             post = GalleryPost(entry: model.entry).withoutMedia()
-        } else if let seed = host.seededCaption, let id = host.viewModel.postID {
+        } else if let seed = host.seededCaption {
+            let id = host.viewModel.postID
             let author = host.seededAuthor
             post = GalleryPost(
                 id: id, kind: .text, isRepost: false, thumbnailURL: nil, caption: seed.text,

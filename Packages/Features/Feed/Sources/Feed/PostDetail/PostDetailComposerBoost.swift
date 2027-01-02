@@ -32,8 +32,7 @@ enum PostDetailStakes {
 /// The composer's boost, wired to the panel's stake session (#2523, #2532).
 /// The session owns the spend, its receipts on the bar, the stake toast that
 /// is the burst's undo window (#957, #1375), the undo and the commit; this
-/// says which post the bar stakes on, when the post can take a stake, and
-/// what a draft says instead.
+/// says which post the bar stakes on, and when it can take a stake.
 ///
 /// ⚠️ SYNCHRONOUS WITH ITS PANEL: every entry point runs in the caller's
 /// turn, where the panel ran it before. The panel alone holds it.
@@ -57,36 +56,23 @@ final class PostDetailComposerBoost {
         if case .own(let session) = owner { session.end() }
     }
 
-    /// The bar wears the post's stake — nothing on a draft, which is not a
-    /// post yet: `install`, and again once the draft is published.
-    func bindStake() {
-        guard let stakes, let postID = host.viewModel.postID else { return }
-        stakes.bind(host.composeBar, to: postID)
-    }
-
     /// Wires the bar's boost button and its Undo entry: `configureComposeBar`,
     /// once.
     func install() {
         host.composeBar.onBoost = { [weak self] spend in self?.boost(spend) }
         host.composeBar.onBoostUndo = { [weak self] in
-            guard let self, let postID = host.viewModel.postID else { return }
-            stakes?.undo(on: postID, from: host.composeBar)
+            guard let self else { return }
+            stakes?.undo(on: host.viewModel.postID, from: host.composeBar)
         }
-        bindStake()
+        // The bar wears the post's stake.
+        stakes?.bind(host.composeBar, to: host.viewModel.postID)
     }
 
     private func boost(_ spend: WalletStakeSpend) {
         guard let stakes else { return }
-        // A DRAFT is not a post yet, and a boost has nothing to land on —
-        // said, rather than spent against an id that does not exist.
-        guard let postID = host.viewModel.postID else {
-            return stakes.chargesLikes
-                ? host.presentNotice("Boost", "You can boost your post once it's published.")
-                : host.presentNotice("Like", "You can like your post once it's published.")
-        }
         // A sign-up that finished after the post went unavailable (#1404)
         // has nothing left to boost.
-        stakes.stake(spend, on: postID, from: host.composeBar, lands: { [weak host] in
+        stakes.stake(spend, on: host.viewModel.postID, from: host.composeBar, lands: { [weak host] in
             host?.showsPostActions ?? false
         })
     }

@@ -48,8 +48,8 @@ final class PostDetailEngagedLayout {
     /// stands its stake and rail slot ON the media layout's like and repost
     /// bubbles — same size, same screen coordinates — so opening and closing
     /// the comments crossfades two bubbles that never move. The slot wears
-    /// the post's sound (`publishedRailFace`); the composer's own bubble —
-    /// the microphone, the send over a draft — stands beside it, on the
+    /// the post's sound (`PostDetailRailSlot`); the composer's own bubble —
+    /// the microphone, the send over words — stands beside it, on the
     /// row (#2308).
     ///
     /// - AT REST the bar's input row sits on the toolbar like every composer's
@@ -388,7 +388,7 @@ final class PostDetailEngagedLayout {
 
     /// The empty stream's section insets, mirroring the layout
     /// (`collectionView`): no top inset — the stream leads with its caption
-    /// row, even while a draft has none yet — and `Spacing.lg` at the bottom.
+    /// row — and `Spacing.lg` at the bottom.
     var streamSectionVerticalInsets: CGFloat { Spacing.lg }
 }
 

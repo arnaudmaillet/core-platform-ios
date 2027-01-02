@@ -110,17 +110,11 @@ public final class PostOutbox: OutgoingPostsHandling {
     // MARK: - Sending
 
     /// Takes a post whose copy is ready (`MediaDraftWork.beginPublishing`).
-    /// `page`: a text post's, while it is still up.
-    func publish(_ work: MediaDraftWork, for page: OutgoingTextPage? = nil) {
-        guard let summary = work.summary else {
-            page?.answer(.failure(MediaDraftError.gone))
-            return
-        }
-        let job = OutboxJob(work: work, summary: summary, page: page)
-        page?.onClose = { [weak self] in self?.changes.send() }
+    func publish(_ work: MediaDraftWork) {
+        guard let summary = work.summary else { return }
+        let job = OutboxJob(work: work, summary: summary)
         jobs.append(job)
         changes.send()
-        // Said over a text post's page too, which has no words for it.
         if !surroundings.isOnline, isViewers(job) { outcomes.send(.waiting(id: work.id)) }
         sendNext()
     }
@@ -242,7 +236,6 @@ public final class PostOutbox: OutgoingPostsHandling {
             changes.send()
         }
         let files = OutboxFiles(keys: keys, work: job.work, surroundings: surroundings) { data in
-            job.page?.keys.restore(data)
             await job.work.writePublishKeys(data)
         }
         do {
@@ -286,29 +279,19 @@ public final class PostOutbox: OutgoingPostsHandling {
     }
 
     /// Back in the drafts: with the reason when it failed, plain when its author
-    /// took it back. A text post whose page is still up goes back to the page
-    /// instead, which says why itself.
+    /// took it back.
     private func putBack(_ job: OutboxJob, _ error: any Error) async {
-        if job.page?.isOpen == true {
-            await job.work.discard()
-        } else {
-            let failure = job.isCancelled ? nil : PublishFailureText.words(for: error)
-            if failure != nil { await OutboxFiles.giveBackRoom(of: job.work, on: surroundings) }
-            // Not written: the copy stays where it is, and the next launch
-            // finds it.
-            _ = try? await job.work.save(failure: failure, needsEdit: !PublishFailureText.isRetryable(error))
-        }
+        let failure = job.isCancelled ? nil : PublishFailureText.words(for: error)
+        if failure != nil { await OutboxFiles.giveBackRoom(of: job.work, on: surroundings) }
+        // Not written: the copy stays where it is, and the next launch
+        // finds it.
+        _ = try? await job.work.save(failure: failure, needsEdit: !PublishFailureText.isRetryable(error))
         end(job, .failure(error))
     }
 
     private func end(_ job: OutboxJob, _ result: Result<PostPublisher.Published, any Error>) {
-        let isTold = isShown(job)
-        let landed = (try? result.get()).map { published in
-            PublishedPost(
-                published.entry, copyFailed: published.copyFailed,
-                isFirst: firstPosts.land(published.entry.post.id, by: published.entry.author.id)
-            )
-        }
+        let isTold = isViewers(job)
+        let landed = (try? result.get()).map { land($0.entry, copyFailed: $0.copyFailed) }
         jobs.removeAll { $0 === job }
         changes.send()
         if isTold {
@@ -318,7 +301,6 @@ public final class PostOutbox: OutgoingPostsHandling {
                 outcomes.send(job.isCancelled ? .cancelled(id: job.work.id) : .failed(id: job.work.id))
             }
         }
-        job.page?.answer(result.map(\.entry))
         sendNext()
     }
 
@@ -331,9 +313,15 @@ public final class PostOutbox: OutgoingPostsHandling {
             && (maker.profile == nil || maker.profile == drafts.owner.profile)
     }
 
-    /// Whether the ring, the card and the toasts speak of `job`: not while a
-    /// text post's own page is there to.
-    private func isShown(_ job: OutboxJob) -> Bool { isViewers(job) && job.page?.isOpen != true }
+    /// A post that did not go through here (a showcase, which nothing stores):
+    /// said as the others are.
+    func wentStraightOut(_ entry: FeedEntry) { landings.landed(land(entry, copyFailed: false)) }
+
+    private func land(_ entry: FeedEntry, copyFailed: Bool) -> PublishedPost {
+        PublishedPost(
+            entry, copyFailed: copyFailed, isFirst: firstPosts.land(entry.post.id, by: entry.author.id)
+        )
+    }
 
     /// A publish the last process did not finish goes on, unasked, under the
     /// keys it had.
@@ -366,7 +354,7 @@ public final class PostOutbox: OutgoingPostsHandling {
     // MARK: - What the app shows
 
     public var posts: [OutgoingPost] {
-        let going = jobs.filter(isShown).map { job in
+        let going = jobs.filter(isViewers).map { job in
             OutgoingPost(
                 id: job.work.id, kind: .init(job.summary.words), itemsText: job.summary.itemsText,
                 text: job.summary.text, coverURL: job.work.folder.coverURL,
