@@ -13,12 +13,13 @@ import Foundation
 final class GroupCreationViewModel {
     nonisolated enum Phase: Equatable, Sendable {
         case editing
+        /// Until it fails: once the group exists, its screen is leaving.
         case creating
         case failed(String)
     }
 
     var onPhaseChange: ((Phase) -> Void)?
-    /// The group exists: its id. The screen lands in its thread.
+    /// The group exists: its id, even when the screen has gone.
     var onCreated: ((ConversationID) -> Void)?
 
     private(set) var phase: Phase = .editing { didSet { onPhaseChange?(phase) } }
@@ -56,15 +57,13 @@ final class GroupCreationViewModel {
         guard phase != .creating else { return }
         phase = .creating
         let request = draft
-        let groupService = service
-        Task { [weak self] in
+        // ⚠️ HOLDS `self`, as a channel's (`ChannelCreationViewModel`).
+        Task {
             do {
-                let id = try await groupService.create(request)
-                guard let self else { return }
-                self.phase = .editing
-                self.onCreated?(id)
+                let id = try await service.create(request)
+                onCreated?(id)
             } catch {
-                self?.phase = .failed(FailureCopy.message(for: error, fallback: "Couldn't create the group. Try again."))
+                phase = .failed(FailureCopy.message(for: error, fallback: "Couldn't create the group. Try again."))
             }
         }
     }

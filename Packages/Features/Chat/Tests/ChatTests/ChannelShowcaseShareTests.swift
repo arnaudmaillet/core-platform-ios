@@ -10,9 +10,9 @@ import UIKit
 @testable import Chat
 
 /// "Share as a Post" on a channel (#2216, part 3): offered to its owner and
-/// admins only, on a public or on-request channel, on its info screen and
-/// after creating it — with the channel's card for the Text Post screen —
-/// and nowhere with the showcases off.
+/// admins only, on a public or on-request channel, on its info screen, with
+/// the channel's card for the Text Post screen, and nowhere with the
+/// showcases off.
 ///
 /// The mock's viewer (`ChannelsTests`): owner of ch-daily (public) and of
 /// ch-studio-requests (on request); subscriber of ch-botanic; not in
@@ -126,53 +126,6 @@ struct ChannelShowcaseShareTests {
         window.isHidden = false
         window.layoutIfNeeded()
         await settle { model.state.phase == .loaded }
-        #expect(!screen.debugOffersShareAsPost)
-    }
-
-    // MARK: - After creating
-
-    @Test func creatingEndsOnShareAsPostWithTheNewChannelsCard() async throws {
-        let creation = ChannelCreationViewModel(service: make(), sharesShowcases: true)
-        let screen = ChannelCreationViewController(viewModel: creation)
-        screen.loadViewIfNeeded()
-        creation.nameChanged("Night trains")
-        creation.descriptionChanged("Timetables and photos")
-        creation.visibilityChanged(.listedOnRequest)
-        var created: ConversationID?
-        creation.onCreated = { created = $0 }
-        creation.create()
-        await settle { created != nil }
-        let id = try #require(created)
-        #expect(creation.phase == .created(id))
-        #expect(!creation.canCreate, "a second Create after the channel exists")
-        let channel = try #require(creation.showcaseEmbed?.channel)
-        #expect(channel.conversationID == id)
-        #expect(channel.name == "Night trains" && channel.description == "Timetables and photos")
-        #expect(channel.visibility == .onRequest && channel.viewerState == .member)
-
-        #expect(screen.debugOffersShareAsPost)
-        var shared: (ConversationID, PostEmbed)?
-        screen.onShareAsPost = { shared = ($0, $1) }
-        screen.debugShareAsPost()
-        #expect(shared?.0 == id && shared?.1 == creation.showcaseEmbed)
-        var opened: ConversationID?
-        screen.onOpen = { opened = $0 }
-        screen.debugOpenCreated()
-        #expect(opened == id)
-    }
-
-    @Test func withTheShowcasesOffCreatingLandsInTheThreadAsBefore() async throws {
-        let creation = ChannelCreationViewModel(service: make())
-        let screen = ChannelCreationViewController(viewModel: creation)
-        screen.loadViewIfNeeded()
-        creation.nameChanged("Night trains")
-        var created: ConversationID?
-        creation.onCreated = { created = $0 }
-        creation.create()
-        await settle { created != nil }
-        #expect(created != nil)
-        #expect(creation.phase == .editing)
-        #expect(creation.showcaseEmbed == nil)
         #expect(!screen.debugOffersShareAsPost)
     }
 }

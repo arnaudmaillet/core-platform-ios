@@ -389,7 +389,7 @@ final class RouteResolver: Router {
         case .composeShowcase(let embed):
             // "Share as a Post" (#2216): PRESENTED, as the "+" menu's Text
             // Post is — making a post belongs to no stack — over whatever is
-            // on top, once it is at rest (the creation sheet closing, the
+            // on top, once it is at rest (New Channel closing, the
             // channel's thread landing).
             guard let composer = makeShowcaseComposer(embed) else {
                 logger.debug("No showcase composer; dropping the route")
@@ -436,7 +436,7 @@ extension RouteResolver {
     /// Presents `screen` over the top of the active presentation chain, once
     /// nothing is moving: a presentation asked for during a push or a
     /// dismissal is dropped by UIKit, and the showcase's route follows the
-    /// creation sheet's close and the thread's push (#2216).
+    /// New Channel's close and the thread's push (#2216).
     private func presentWhenAtRest(_ screen: UIViewController, using navigator: AppNavigating, attempts: Int = 0) {
         let navigation = navigator.activeNavigationController
         // A push or a pop on the stack: once it lands.

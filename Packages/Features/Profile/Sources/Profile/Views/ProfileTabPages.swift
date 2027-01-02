@@ -277,11 +277,11 @@ final class ProfileTabPages {
         channelsPage?.render()
     }
 
-    /// The new channel's sheet over the profile; Create lands in Messages
+    /// The new channel's full screen over the profile; Create lands in Messages
     /// with the channel's thread (#2230), and the profile lists it on the
     /// way back (`viewWillAppear`).
     private func presentChannelCreation() {
-        guard host.presentedViewController == nil, let sheet = host.makeChannelCreation?() else { return }
-        host.present(sheet, animated: true)
+        guard host.presentedViewController == nil, let screen = host.makeChannelCreation?() else { return }
+        host.present(screen, animated: true)
     }
 }

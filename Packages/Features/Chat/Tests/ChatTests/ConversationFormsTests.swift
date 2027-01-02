@@ -116,25 +116,6 @@ struct ConversationFormsTests {
         }
     }
 
-    /// The screen under a sheet, and the sheet. ⚠️ Not a system presentation:
-    /// in a test's window with no scene it may never start or end.
-    private final class Presenter: UIViewController {
-        var sheet: UIViewController?
-        private(set) var leave: (() -> Void)?
-        override var presentedViewController: UIViewController? { sheet }
-        override func dismiss(animated: Bool, completion: (() -> Void)? = nil) {
-            leave = { [weak self] in
-                self?.sheet = nil
-                completion?()
-            }
-        }
-    }
-
-    private final class Sheet: UINavigationController {
-        weak var presenter: UIViewController?
-        override var presentingViewController: UIViewController? { presenter }
-    }
-
     /// What is typed goes as it is typed, once the sheet has left, and only
     /// if it changed.
     @Test(arguments: [true, false])
@@ -142,10 +123,7 @@ struct ConversationFormsTests {
         let screen = editor()
         var sent: [ConversationEditViewController.Fields] = []
         screen.onSave = { sent.append($0) }
-        let presenter = Presenter()
-        let sheet = Sheet(rootViewController: screen)
-        sheet.presenter = presenter
-        presenter.sheet = sheet
+        let (sheet, presenter) = FakeSheet.presented(screen)
         if changes {
             let inputs = TypedInput.all(in: screen.view)
             inputs[0].type("Day walks ")
@@ -156,7 +134,7 @@ struct ConversationFormsTests {
         let leave = try #require(presenter.leave, "Save closes the sheet")
         #expect(sent.isEmpty, "not before the sheet has left")
         leave()
-        #expect(presenter.sheet == nil)
+        #expect(presenter.sheet !== sheet)
         #expect(sent == (changes ? [.init(name: "Day walks ", description: "Every Friday.\nAnd Sunday.")] : []))
     }
 
@@ -188,15 +166,16 @@ struct ConversationFormsTests {
             #expect(name.text == "  Darkroom  ", "what is typed stays as it is typed")
 
             creation.create()
-            #expect(!field.isEnabled)
+            #expect(!name.isTouchable, "locked at once")
             service.answers.continuation.yield(false)
-            #expect(await settle { field.isEnabled })
+            #expect(await settle { name.isTouchable })
             guard case .failed(let message) = creation.phase else {
                 Issue.record("\(creation.phase)")
                 return
             }
             #expect(Self.shows(message, in: screen.view))
             #expect(name.text == "  Darkroom  ", "a failure keeps the name")
+            #expect(screen.navigationItem.rightBarButtonItem?.title == "Create", "it can be tried again")
             name.type("Darkroom 2")
             #expect(!Self.shows(message, in: screen.view))
         }
@@ -239,6 +218,8 @@ struct ConversationFormsTests {
             }
             #expect(await settle { Self.shows(message, in: screen.view) })
             #expect(name.text == "Night walks " && description.text == "Every Friday. ", "a failure keeps the words")
+            let create = try #require(screen.navigationItem.rightBarButtonItem)
+            #expect(create.title == "Create" && create.isEnabled, "it can be tried again")
         }
         #expect(service.drafts.map(\.name) == ["Night walks"])
         #expect(service.drafts.map(\.description) == ["Every Friday."])

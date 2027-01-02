@@ -7,7 +7,7 @@ import UIKit
 
 /// The new group's name step (#2214): where its photo will go, its name
 /// (optional — the members' names stand in, as the field's placeholder
-/// shows), who is in it, and "Create".
+/// shows), and who is in it. "Create" is in the bar, where "Next" was (#3270).
 ///
 /// The disc is the group's picture (#2233): the faces of the members
 /// picked, as its inbox row and its thread will show them — no photo is
@@ -29,7 +29,11 @@ final class GroupNameViewController: UIViewController {
     ))
     private let membersLabel = UILabel()
     private let errorLabel = UILabel()
-    private let createButton = AppButton(aspect: .pill(.prominent), size: .form, content: .title("Create"))
+    private lazy var createItem = CreateBarItem(
+        id: "groupName.create", on: self, inputs: [nameField],
+        grey: { [weak self] in self?.nameField.isEnabled = !$0 },
+        onTap: { [weak self] in self?.create() }
+    )
 
     static let discDiameter: CGFloat = 96
 
@@ -66,13 +70,10 @@ final class GroupNameViewController: UIViewController {
         errorLabel.textAlignment = .center
         errorLabel.isHidden = true
 
-        createButton.addAction(UIAction { [weak self] _ in self?.create() }, for: .primaryActionTriggered)
-
-        let stack = UIStackView(arrangedSubviews: [disc, nameField, membersLabel, errorLabel, createButton])
+        let stack = UIStackView(arrangedSubviews: [disc, nameField, membersLabel, errorLabel])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = Spacing.lg
-        stack.setCustomSpacing(Spacing.xl, after: membersLabel)
         let page = FormScrollView()
         page.install(on: view)
         stack.constrain(in: page) { _ in
@@ -81,7 +82,6 @@ final class GroupNameViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: page.frameLayoutGuide.leadingAnchor, constant: Spacing.lg)
             stack.trailingAnchor.constraint(equalTo: page.frameLayoutGuide.trailingAnchor, constant: -Spacing.lg)
             nameField.widthAnchor.constraint(equalTo: stack.widthAnchor)
-            createButton.widthAnchor.constraint(equalTo: stack.widthAnchor)
         }
 
         viewModel.onPhaseChange = { [weak self] phase in self?.render(phase) }
@@ -148,13 +148,12 @@ final class GroupNameViewController: UIViewController {
     }
 
     private func render(_ phase: GroupCreationViewModel.Phase) {
-        createButton.setPhase(phase == .creating ? .loading : .content, animated: view.window != nil)
-        nameField.isEnabled = phase != .creating
-        if case .failed(let message) = phase {
+        errorLabel.isHidden = true
+        if phase == .creating { return createItem.start() }
+        createItem.stop { [weak self] in
+            guard let self, case .failed(let message) = phase else { return }
             errorLabel.text = message
             errorLabel.isHidden = false
-        } else {
-            errorLabel.isHidden = true
         }
     }
 }

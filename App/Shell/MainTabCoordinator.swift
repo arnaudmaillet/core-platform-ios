@@ -707,7 +707,7 @@ extension MainTabCoordinator {
         case .camera: container.uploadFeature.makeCameraViewController(soundtrack: nil)
         case .upload: container.uploadFeature.makeMediaUploadViewController()
         case .text: container.uploadFeature.makeTextPostViewController()
-        // The channel's creation sheet (#2230): Create lands in Messages,
+        // The channel's creation screen (#2230): Create lands in Messages,
         // on Chats, with the thread pushed (Chat routes it). Nil with the
         // channels off, where the menu never offers it.
         case .channel: container.chatFeature.makeChannelCreationViewController()

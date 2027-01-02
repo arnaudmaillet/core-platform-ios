@@ -53,7 +53,7 @@ enum ChannelCopy {
             : nil
     }
 
-    /// What a channel is, in two lines: the creation sheet's header
+    /// What a channel is, in two lines: New Channel's header
     /// (#2230), the words the Channels tab said when it was empty (#2215).
     static let whatItIs = "A channel is where you post to everyone who follows it. They read; only you and your admins post."
 

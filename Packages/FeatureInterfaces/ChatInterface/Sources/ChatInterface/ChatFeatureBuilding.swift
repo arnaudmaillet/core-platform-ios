@@ -75,7 +75,7 @@ public protocol ChatFeatureBuilding {
     /// then shows the tab. The shell hands it to Profile.
     func makeProfileChannels() -> (any ProfileChannelsProviding)?
 
-    /// The new channel's sheet, for the tab bar's "+" menu (#2230): Create
+    /// The new channel's screen, full screen, for the tab bar's "+" menu (#2230): Create
     /// closes it and lands in Messages, on Chats, with the channel's thread
     /// pushed. Nil with the channels off — the menu then offers no channel.
     func makeChannelCreationViewController() -> UIViewController?
