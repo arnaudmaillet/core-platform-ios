@@ -25,6 +25,8 @@ struct IconMotion: Decodable, Sendable {
         /// The box the ink ever takes: x0, y0, x1, y1.
         private let reach: [CGFloat]
         fileprivate let layers: [Layer]
+        /// Each layer's tone, its images and the track of its shape, for a test.
+        var pace: [[Int]] { layers.map { [$0.tone, $0.from, $0.until] + Set(($0.fill ?? []).map { $0[1] }).sorted() } }
         var box: CGRect { CGRect(x: reach[0], y: reach[1], width: reach[2] - reach[0], height: reach[3] - reach[1]) }
     }
 

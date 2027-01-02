@@ -25,7 +25,8 @@ E = 8                                       # the generators write 512 units for
 ICONES = {
     'heart': {'fill': 'etats/coeur-remplir', 'empty': 'etats/coeur-vider',
               'fillOverMedia': 'etats/coeur-media-activer', 'emptyOverMedia': 'etats/coeur-media-retirer'},
-    'star': {'fill': 'etats/etoile-remplir', 'empty': 'etats/etoile-vider'},
+    'star': {'fill': 'etats/etoile-remplir', 'empty': 'etats/etoile-vider',
+             'fillOverMedia': 'etats/etoile-media-activer', 'emptyOverMedia': 'etats/etoile-media-retirer'},
     'pin': {'fill': 'etats/punaise-c-fisheye-remplir', 'empty': 'etats/punaise-c-fisheye-vider'},
     'bell': {'fill': 'etats/cloche-remplir', 'empty': 'etats/cloche-vider'},
     'comment': {'tap': 'commentaire-a-lignes'},

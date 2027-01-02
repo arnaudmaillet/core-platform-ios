@@ -29,12 +29,21 @@ struct AnimatedIconTests {
     func everyIconHasItsMotions(_ symbol: AnimatedIcon.Symbol) throws {
         let names = Set(try #require(IconMotion.of(symbol)).motions.keys)
         switch symbol {
-        case .heart: #expect(names == ["fill", "empty", "fillOverMedia", "emptyOverMedia"])
-        case .star, .bell, .pin: #expect(names == ["fill", "empty"])
+        case .heart, .star: #expect(names == ["fill", "empty", "fillOverMedia", "emptyOverMedia"])
+        case .bell, .pin: #expect(names == ["fill", "empty"])
         case .comment, .home, .messages, .settings, .location, .openComments, .qrcode, .link, .cameraFlip:
             #expect(names == ["tap"])
         case .posts, .liked, .saved, .reposts, .tagged, .activity, .channels: #expect(names == ["tap", "tapOutline"])
         }
+    }
+
+    /// Over media the same motion is drawn with a full shape (#3282): as long, and
+    /// each layer in and out at the same images.
+    @Test(arguments: [AnimatedIcon.Symbol.heart, .star], ["fill", "empty"])
+    func overMediaTheMotionIsTheSame(_ symbol: AnimatedIcon.Symbol, _ name: String) throws {
+        let motions = try #require(IconMotion.of(symbol)).motions
+        let plain = try #require(motions[name]), over = try #require(motions[name + "OverMedia"])
+        #expect(plain.frames == over.frames && plain.pace == over.pace)
     }
 
     // MARK: Only a tap

@@ -21,8 +21,9 @@ import UIKit
 ///   toolbar's read item (#3090, `SnapPageToolbar`).
 /// - **24 pt icons** in slots never narrower than a 44 pt target; two
 ///   targets may overlap, and the slot whose centre is nearer takes the touch.
-/// - **The icons are controls** (#2777, role 1): outline at rest, filled when
-///   on — the like's pink, the saved gold.
+/// - **The icons are over media** (#2777, #3282): filled at rest too, in one
+///   white that lets a little of the picture through (`restInk`); on, the like's
+///   pink and the saved gold.
 /// - **The viewer's reactions stand in the ♥'s place** (#3216,
 ///   `ViewerReactionsView`), a line wider than it when there are two or three;
 ///   its count is everyone's.
@@ -44,6 +45,8 @@ final class SnapAuthorLineActions: UIView {
     static var leastWidth: CGFloat { CGFloat(Action.allCases.count) * (iconSide + gap) }
     /// The glyph's point size in its square.
     static let glyphConfiguration = UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)
+    /// The icons at rest (the owner, 2026-12-31, #3282), still or moving.
+    static let restInk = UIColor(white: 1, alpha: 0.85)
     /// A count under its icon: 11 pt semibold, 2 pt under the icon.
     static let countFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
     static let countGap: CGFloat = 2
@@ -122,7 +125,7 @@ final class SnapAuthorLineActions: UIView {
         for action in Action.allCases {
             let button = UIButton(type: .custom)
             var face = UIButton.Configuration.plain()
-            face.baseForegroundColor = .white
+            face.baseForegroundColor = Self.restInk
             face.contentInsets = .zero
             button.configuration = face
             button.accessibilityIdentifier = "feed.snap.author-actions.\(action)"
@@ -296,8 +299,8 @@ final class SnapAuthorLineActions: UIView {
         for action in Action.allCases { applyGlyph(action, animated: false) }
     }
 
-    /// The control's two faces (#2777, role 1): outline at rest, filled when
-    /// on, with the symbol's replace between the two.
+    /// An icon's two faces: one shape (`SymbolRole.overMedia`), the state in its
+    /// colour.
     private func applyGlyph(_ action: Action, animated: Bool) {
         guard let button = buttons[action], var face = button.configuration else { return }
         // ⚠️ NO REPLACE INTO A COLOURED FACE (the rail's rule, #1182): the
@@ -312,8 +315,7 @@ final class SnapAuthorLineActions: UIView {
         updateAccessibility()
     }
 
-    /// The viewer's tap. The icons are controls: outline at rest, whatever is
-    /// behind.
+    /// The viewer's tap.
     private func playIcon(of action: Action) {
         let (symbol, colour, isOn): (AnimatedIcon.Symbol, UIColor, Bool)
         switch action {
@@ -325,7 +327,8 @@ final class SnapAuthorLineActions: UIView {
         }
         guard let button = buttons[action] else { return }
         let icon = icons[action] ?? AnimatedButtonIcon(
-            symbol, role: .control, on: button, configuration: Self.glyphConfiguration, restInk: .white, onInk: colour
+            symbol, role: .overMedia, on: button, configuration: Self.glyphConfiguration,
+            restInk: Self.restInk, onInk: colour
         )
         icons[action] = icon
         // What it shows now, still: the tap starts from there.
@@ -337,9 +340,9 @@ final class SnapAuthorLineActions: UIView {
         for action: Action, liked: Bool, saved: Bool, _ configuration: UIImage.SymbolConfiguration = glyphConfiguration
     ) -> UIImage? {
         switch action {
-        case .like: LikesSymbol.likeImage(staked: liked, configuration)
-        case .save: SaveStar.image(saved: saved, configuration)
-        case .share: UIImage.symbol(named: PostActionSymbol.share, configuration: configuration)
+        case .like: LikesSymbol.likeImage(staked: liked, overMedia: true, configuration)
+        case .save: SaveStar.image(saved: saved, overMedia: true, configuration)
+        case .share: AppSymbol.send.image(role: .overMedia, configuration)
         }
     }
 

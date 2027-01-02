@@ -193,9 +193,19 @@ struct SnapMediaPageActionsTests {
         #expect([Actions.Action.like, .save, .share].map { group.count(for: $0) ?? 0 } == [0, 0, 0])
     }
 
-    /// The icons are controls (#2777, role 1): the heart and the star fill
-    /// when on.
-    @Test func theHeartAndTheStarFillWhenOn() {
+    /// The icons are over media (#3282): one shape, filled, whose colour says the
+    /// state; at rest the three take one ink, still or moving.
+    @Test func theIconsAreFilledAndTheirColourSaysTheState() throws {
+        for (action, symbol) in [(Actions.Action.like, AppSymbol.like), (.save, .save), (.share, .send)] {
+            let still = try #require(Actions.image(for: action, liked: false, saved: false)?.pngData())
+            let shape = symbol.filled.image(Actions.glyphConfiguration)?.withRenderingMode(.alwaysTemplate)
+            #expect(still == shape?.pngData(), "\(action) is no fill at rest")
+        }
+        let group = SnapAuthorLineActions(frame: CGRect(x: 0, y: 0, width: 200, height: 48))
+        for action in Actions.Action.allCases {
+            let ink = group.debugButton(action)?.configuration?.baseForegroundColor
+            #expect(ink == Actions.restInk, "\(action)")
+        }
         let restHeart = Actions.image(for: .like, liked: false, saved: false)
         let likedHeart = Actions.image(for: .like, liked: true, saved: false)
         #expect(restHeart?.renderingMode == .alwaysTemplate && likedHeart?.renderingMode == .alwaysOriginal)
