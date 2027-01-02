@@ -34,6 +34,7 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | SnapCommentPlaceholderView.swift:35 | 💬 "Add a comment…" | overMedia | outline → **fill** |
 | MediaCommentView.swift (`.glyph`, "No comments yet") | 💬 comments prompt | mark | outline → **fill**, on the initials' plate since #3151 |
 | SnapAuthorFollowBadge.swift | ＋ Follow on the author's face | control | = (#3151) |
+| SnapAuthorLineActions.swift | ♥ ☆ ↗ on the author's line | overMedia | outline → **fill**, white at 85 % at rest (#3282): controls while they stood on the black bar (#2779), over the picture's blurred foot since |
 | SnapShortcutRailView.swift:879 | chevron down (♥ pill's way back) | overMedia | = (chevrons stay outlines) |
 | SnapCommentsPreview.swift:174 | chevron left/right | overMedia | = (chevrons) |
 | SnapCommentsPreview.swift:113, SnapBrowseStripView.swift:83 | ▶ | overMedia | = (fill only) |

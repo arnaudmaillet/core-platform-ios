@@ -34,6 +34,8 @@ struct ReaderIconMotionTests {
             })
             button.sendActions(for: .primaryActionTriggered)
             #expect(line.icons.count == count && line.icons[action]?.isMoving == true)
+            let icon = try #require(line.icons[action])
+            #expect(icon.role == .overMedia && icon.restInk == SnapAuthorLineActions.restInk, "it moves as it stands")
         }
         line.subject = PostID("d")
         #expect(line.icons.values.allSatisfy { !$0.isMoving }, "another post took the motion")
