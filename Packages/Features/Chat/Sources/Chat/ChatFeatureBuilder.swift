@@ -166,8 +166,8 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
     /// and a profile's Channels tab (#2232). Nil — the flag off — and
     /// Messages has none of it, as it was.
     let channels: (any ChatConversationServicing)?
-    /// "Share as a Post" on a channel's creation and info screens (#2216):
-    /// with the channels (`-channels`), which draw showcases.
+    /// "Share as a Post" on a channel's info screen (#2216): with the
+    /// channels (`-channels`), which draw showcases.
     private let sharesShowcases: Bool
     /// What this session did to groups that the server doesn't say yet.
     private let groupNotes = GroupSessionNotes()
@@ -385,57 +385,66 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         case onTheStack
     }
 
-    /// The new channel's sheet, for the "+" menu (#2230); nil with the
+    /// The new channel's screen, for the "+" menu (#2230); nil with the
     /// channels off — the menu then has no entry for it. Presented over the
     /// shell like the menu's other destinations.
     public func makeChannelCreationViewController() -> UIViewController? {
-        makeChannelCreationSheet(landing: .inMessages)
+        makeChannelCreationScreen(landing: .inMessages)
     }
 
-    /// The new channel's sheet: what a channel is, its name, description and
+    /// The new channel's screen, FULL SCREEN as every screen that makes
+    /// something new (#3270): what a channel is, its name, description and
     /// who may join; Create closes it and lands in the channel's thread,
     /// opened by "You created the channel". A channel the viewer creates is
     /// not muted (#2230): they are the one posting.
-    func makeChannelCreationSheet(landing: ChannelLanding) -> UINavigationController? {
-        let sheet = UINavigationController()
-        sheet.adoptSheet()
-        guard let screen = makeChannelCreation(landing: landing, in: sheet) else { return nil }
-        screen.onCancel = { [weak sheet] in _ = sheet?.closePresentation() }
-        sheet.setViewControllers([screen], animated: false)
-        return sheet
+    func makeChannelCreationScreen(landing: ChannelLanding) -> UINavigationController? {
+        let navigation = UINavigationController()
+        navigation.modalPresentationStyle = .fullScreen
+        guard let screen = makeChannelCreation(landing: landing, in: navigation) else { return nil }
+        screen.onCancel = { [weak navigation] in _ = navigation?.closePresentation() }
+        // UIKit's own stack dresses nobody, and no sheet gives its ground any more.
+        ScreenGroundRule.current.dress(screen)
+        navigation.setViewControllers([screen], animated: false)
+        return navigation
     }
 
-    /// The new channel's screen, in `sheet`: its root (the "+" menu, with a
-    /// Cancel) or pushed in the "New message" sheet (#2411, the chevron back
+    /// The new channel's form, in `sheet`: its root (the "+" menu, full
+    /// screen, with a ✕) or pushed in the "New message" sheet (#2411, the chevron back
     /// to it). Create closes `sheet`, then lands.
     func makeChannelCreation(landing: ChannelLanding, in sheet: UINavigationController) -> ChannelCreationViewController? {
         guard let channels else { return nil }
-        let creation = ChannelCreationViewModel(service: channels, sharesShowcases: sharesShowcases)
+        let creation = ChannelCreationViewModel(service: channels)
         let screen = ChannelCreationViewController(viewModel: creation)
-        // Closes the sheet, then routes: a route fired under a sheet on its
-        // way out would land behind it.
-        let leave: @MainActor ([AppRoute]) -> Void = { [weak sheet, router] routes in
-            guard let sheet else {
-                routes.forEach { router.route(to: $0) }
-                return
-            }
-            _ = sheet.closePresentation { routes.forEach { router.route(to: $0) } }
-        }
-        creation.onCreated = { [catalog, groupNotes, sharesShowcases] id in
-            groupNotes.created[id] = Date()
+        creation.onCreated = { [weak sheet, weak screen, catalog, groupNotes, router] id in
+            groupNotes.created[id] = .init(kind: .channel)
             // Chats, behind the thread, lists it.
             catalog.refresh()
-            // Without the showcases, straight into the thread, as before;
-            // with them, the last step's buttons choose (#2216).
-            if !sharesShowcases { leave(Self.landingRoutes(for: id, landing: landing)) }
-        }
-        screen.onOpen = { id in leave(Self.landingRoutes(for: id, landing: landing)) }
-        // "Share as a Post" lands in the thread, then opens the Text Post
-        // screen over it with the channel's card (#2216).
-        screen.onShareAsPost = { id, embed in
-            leave(Self.landingRoutes(for: id, landing: landing) + [.composeShowcase(embed)])
+            Self.leave(sheet, from: screen) {
+                for route in Self.landingRoutes(for: id, landing: landing) { router.route(to: route) }
+            }
         }
         return screen
+    }
+
+    /// Closes a creation's sheet, then lands: a route fired under a sheet on
+    /// its way out would land behind it.
+    ///
+    /// ⚠️ ONLY FROM A SCREEN STILL UP (#3270): the answer may come once the
+    /// viewer has closed the sheet or gone back, and nothing opens by itself
+    /// then. Under a finger that is dragging it away, the finger decides.
+    static func leave(
+        _ sheet: UINavigationController?, from screen: UIViewController?, then land: @escaping @MainActor () -> Void
+    ) {
+        guard let sheet, let screen, sheet.presentingViewController != nil else { return }
+        guard sheet.isBeingDismissed || sheet.topViewController !== screen else {
+            _ = sheet.closePresentation(completion: land)
+            return
+        }
+        sheet.transitionCoordinator?.animate(alongsideTransition: nil) { [weak sheet, weak screen] context in
+            guard context.isCancelled else { return }
+            // Past this transition: until then the sheet still counts as leaving.
+            Task { @MainActor in leave(sheet, from: screen, then: land) }
+        }
     }
 
     /// The routes Create takes to the new channel (#2230). Pure, for tests.
@@ -506,19 +515,14 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         let picker = makeMemberPicker(purpose: .create, excluded: [], title: "New Group", nextTitle: "Next")
         picker.onNext = { [weak sheet, catalog, groupNotes, router, imagePipeline] people in
             let creation = GroupCreationViewModel(members: people, service: groups)
-            creation.onCreated = { [weak sheet] id in
-                groupNotes.created[id] = Date()
+            let screen = GroupNameViewController(viewModel: creation, imagePipeline: imagePipeline, profiles: groups)
+            creation.onCreated = { [weak sheet, weak screen] id in
+                groupNotes.created[id] = .init(kind: .group)
                 // The inbox behind the thread lists it.
                 catalog.refresh()
-                if let sheet {
-                    _ = sheet.closePresentation { router.route(to: .conversation(id)) }
-                } else {
-                    router.route(to: .conversation(id))
-                }
+                Self.leave(sheet, from: screen) { router.route(to: .conversation(id)) }
             }
-            sheet?.pushViewController(
-                GroupNameViewController(viewModel: creation, imagePipeline: imagePipeline, profiles: groups), animated: true
-            )
+            sheet?.pushViewController(screen, animated: true)
         }
         sheet.pushViewController(picker, animated: true)
     }
@@ -588,8 +592,10 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
             openProfile: { [router] id, name in
                 router.route(to: .profile(id, stub: name.isEmpty ? nil : ProfileIdentityStub(handle: nil, displayName: name)))
             },
-            createdAt: { [groupNotes] id in groupNotes.created[id] },
-            knownKind: { [directory] id in directory.summary(for: id)?.kind }
+            createdAt: { [groupNotes] id in groupNotes.created[id]?.date },
+            knownKind: { [directory, groupNotes] id in
+                directory.summary(for: id)?.kind ?? groupNotes.created[id]?.kind
+            }
         )
         context.kinds = Set((groups == nil ? [] : [.group]) + (channels == nil ? [] : [.channel]))
         // A channel's row (#2215), and a followed public group's (#2217):
@@ -743,9 +749,14 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
 }
 
 /// What this session did to groups that chat.v1 doesn't carry yet (#2214):
-/// the groups the viewer created, and when — their thread opens with "You
-/// created the group". In memory, for the builder's (the app's) life.
+/// the groups and channels the viewer created, and when — their thread opens
+/// with "You created the group". In memory, for the builder's (the app's) life.
 @MainActor
 final class GroupSessionNotes {
-    var created: [ConversationID: Date] = [:]
+    struct Creation {
+        let kind: ConversationKind
+        let date = Date()
+    }
+
+    var created: [ConversationID: Creation] = [:]
 }

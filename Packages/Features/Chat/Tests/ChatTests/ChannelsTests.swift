@@ -716,12 +716,15 @@ struct ChannelsTests {
     }
 
     /// The "+" menu's "New Channel" exists only with the channels: the
-    /// builder makes the sheet, or nothing (the menu then has no entry).
-    @Test func theCreationSheetExistsOnlyWithTheChannels() throws {
+    /// builder makes the screen, full screen as every creation (#3270), or
+    /// nothing (the menu then has no entry).
+    @Test func theCreationScreenExistsOnlyWithTheChannels() throws {
         let repository = make()
         let on = ChatFeatureBuilder(dependencies: .testing(repository: repository, channels: repository))
-        let sheet = try #require(on.makeChannelCreationViewController() as? UINavigationController)
-        #expect(sheet.viewControllers.first is ChannelCreationViewController)
+        let screen = try #require(on.makeChannelCreationViewController() as? UINavigationController)
+        #expect(screen.viewControllers.first is ChannelCreationViewController)
+        #expect(screen.modalPresentationStyle == .fullScreen && screen.transitioningDelegate == nil)
+        #expect(screen.viewControllers.first?.traitOverrides.userInterfaceLevel == .elevated, "grey in the dark, not black")
         let off = ChatFeatureBuilder(dependencies: .testing(repository: make(channels: false)))
         #expect(off.makeChannelCreationViewController() == nil)
         // A repository with no channels can't be handed as the channels at

@@ -657,9 +657,11 @@ final class ConversationThreadDriver: ConversationThreadDriving {
         guard let context = groupContext, let id = viewModel.currentConversationID else { return [] }
         var lines: [ConversationThreadMessage] = []
         if let created = context.createdAt(id) {
+            // Written once, before the details are in: what the creation knows.
+            let isChannel = group?.isChannel ?? (context.knownKind(id) == .channel)
             lines.append(ConversationThreadMessage(
                 id: Self.createdLineID, senderID: ProfileID(""),
-                body: group?.isChannel == true ? "You created the channel" : "You created the group", sentAt: created,
+                body: isChannel ? "You created the channel" : "You created the group", sentAt: created,
                 isMine: false, quote: nil, isSystem: true
             ))
         }

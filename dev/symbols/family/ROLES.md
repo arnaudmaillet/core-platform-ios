@@ -91,7 +91,6 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 | Site | Glyph | Role | Before → after |
 |---|---|---|---|
 | MessagesInboxViewController.swift:79 | ✎ compose, prominent | primary | outline → **fill** (#2777) → **outline** (the owner's exception, #2894) |
-| ChannelCreationViewController.swift:45 | Share channel pill, prominent | primary | outline → **fill** (the menu row keeps the outline) |
 | ConversationThreadViewController.swift:92, :106 | pin in the bar | control | = outline ↔ fill (→ role API) |
 | ConversationThreadViewController.swift:119 | return to latest | control | = |
 | ConversationThreadViewController.swift:885 | gallery in the composer | control | = |
