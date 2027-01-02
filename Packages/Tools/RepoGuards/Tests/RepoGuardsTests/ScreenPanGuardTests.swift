@@ -38,6 +38,8 @@ struct ScreenPanGuardTests {
         // The transitions: the ways a full-screen page closes under a finger.
         "Packages/Core/CoreNavigation/Sources/Transitions/InteractiveSlideDismissal.swift":
             Entry(count: 1, reason: "the slide's close, one for every screen that slides"),
+        "Packages/Core/CoreNavigation/Sources/Transitions/PagePullDismissal.swift":
+            Entry(count: 1, reason: "the pull's close, one for every full-screen page that makes something new"),
         "Packages/Core/CoreNavigation/Sources/Transitions/ZoomDismissInteractionController.swift":
             Entry(count: 2, reason: "the hero's grab, and the grab of its card in flight"),
         "Packages/Core/CoreNavigation/Sources/Transitions/ZoomFlightInterruptor.swift":

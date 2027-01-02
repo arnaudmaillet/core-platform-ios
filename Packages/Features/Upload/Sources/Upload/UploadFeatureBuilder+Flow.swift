@@ -1,6 +1,7 @@
 import CoreModels
 import CoreStorage
 import MediaPlayback
+import Transitions
 import UIKit
 
 // The screens of one flow, in the order they are walked: the camera or the
@@ -26,8 +27,10 @@ extension UploadFeatureBuilder {
         // drew a card over the media, put the editor's sound picker and stickers
         // in a sheet over a sheet, and let a drag on its grabber drop up to 20
         // picked items unasked. UIKit's rise from the bottom; the two ✕
-        // are the ways out, and ask before they drop anything.
+        // are the ways out, and ask before they drop anything. So does a pull
+        // from the top of the gallery (#3279).
         navigation.modalPresentationStyle = .fullScreen
+        PagePullDismissal.install(on: navigation)
         return navigation
     }
 
@@ -47,7 +50,9 @@ extension UploadFeatureBuilder {
         }
         if !flow.holdsCaptures { picker.restore(draft.items) }
         picker.onSelectionChange = { draft.items = $0 }
-        picker.onCancel = { keeper.leave() }
+        picker.wayOut = .init(
+            losesWork: { keeper.hasUnsavedWork }, leave: { keeper.leave() }, pulledClosed: { keeper.throwAway() }
+        )
         picker.onOpenDrafts = { [self, weak picker] in
             picker?.navigationController?.pushViewController(makeDraftsList(for: flow), animated: true)
         }

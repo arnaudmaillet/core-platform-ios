@@ -6,6 +6,7 @@ import MediaPlayback
 import MediaPlaybackFixtures
 import Testing
 import TestSupport
+import Transitions
 import UIKit
 @testable import Upload
 
@@ -471,6 +472,34 @@ struct MediaDraftFlowTests {
         #expect(store.media.debugWorking.isEmpty)
         #expect(flow.keeper.hasUnsavedWork, "but Cancel asks before dropping them")
         withExtendedLifetime(stack) {}
+    }
+
+    /// Pulled down from its top (#3279): the ✕'s own answer. Nothing picked,
+    /// what the flow kept goes with it.
+    @Test func aPullOnTheGalleryAsksWhenSomethingIsPicked() throws {
+        let builder = builder()
+        let flow = builder.makeFlow(library: Library([Self.photo]))
+        let picker = builder.makePicker(for: flow, isRoot: true)
+        let stack = builder.makeNavigation([picker], for: flow)
+        #expect(stack.transitioningDelegate is PagePullDismissal)
+        // The stack takes UIKit's back swipe to hold it to the edge, and took
+        // the pull's finger with it.
+        let pull = try #require(stack.view.gestureRecognizers?.first { $0 is PagePullPan })
+        #expect(pull.delegate is PagePullDismissal)
+        #expect(picker.pagePull == .closes)
+        flow.draft.items = [Self.photo]
+        #expect(picker.pagePull == .asks)
+        flow.draft.items = []
+        picker.pagePullDidClose()
+        #expect(!flow.keeper.hasUnsavedWork)
+        withExtendedLifetime(stack) {}
+    }
+
+    /// The camera's vertical drags are its own.
+    @Test func theCameraIsNotPulled() {
+        let builder = builder()
+        let flow = builder.makeFlow(library: Library([]))
+        #expect(!(builder.makeCamera(for: flow) is any PagePullClosing))
     }
 
     // MARK: - Leaving

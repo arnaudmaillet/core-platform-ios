@@ -498,7 +498,7 @@ struct MediaPickerTests {
     @Test func theCrossAndTheEscapeBothLeave() async throws {
         let screen = try await open(Self.library(photos: 3))
         var left = 0
-        screen.picker.onCancel = { left += 1 }
+        screen.picker.wayOut = .init(losesWork: { false }, leave: { left += 1 }, pulledClosed: {})
         let cross = try #require(screen.picker.navigationItem.leftBarButtonItems?.first)
         cross.primaryAction?.performWithSender(cross, target: nil)
         #expect(left == 1)

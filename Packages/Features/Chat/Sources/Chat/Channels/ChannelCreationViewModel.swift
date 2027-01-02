@@ -45,6 +45,9 @@ final class ChannelCreationViewModel {
         !trimmedName.isEmpty && phase != .creating
     }
 
+    /// Whether leaving loses words. Who may join is chosen in one tap.
+    var holdsSomething: Bool { !draft.name.isEmpty || !draft.description.isEmpty }
+
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// The draft "Create" sends.

@@ -9,6 +9,7 @@ import LocalStore
 import MediaCore
 import PostGrid
 import ShareSheet
+import Transitions
 import UIKit
 
 /// The groups' and channels' service (#2213): what a group or a channel
@@ -405,6 +406,7 @@ public struct ChatFeatureBuilder: ChatFeatureBuilding {
         // UIKit's own stack dresses nobody, and no sheet gives its ground any more.
         ScreenGroundRule.current.dress(screen)
         navigation.setViewControllers([screen], animated: false)
+        PagePullDismissal.install(on: navigation)
         return navigation
     }
 

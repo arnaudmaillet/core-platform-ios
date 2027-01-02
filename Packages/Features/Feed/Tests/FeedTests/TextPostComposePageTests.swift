@@ -5,6 +5,7 @@ import EmoteKit
 import FeedInterface
 import TestSupport
 import Testing
+import Transitions
 import UIKit
 @testable import Feed
 @testable import ThreadKit
@@ -180,6 +181,18 @@ struct TextPostComposePageTests {
         host.place.choice = PostPlaceChoice(place: TextPostPageFixture.bercy, level: .city)
         host.tap(ID.cancel)
         #expect(host.asked == nil && host.closes.count == 1)
+    }
+
+    /// Pulled down from its top (#3279): the ✕'s own answer.
+    @Test func aPullAsksWhatTheCrossAsks() async throws {
+        let host = try TextPostPageFixture()
+        defer { host.window.isHidden = true }
+        #expect(host.page.pagePull == .closes)
+        host.write("Half a thought")
+        #expect(host.page.pagePull == .asks)
+        host.page.askBeforeClosing()
+        #expect(await settle { host.asked != nil })
+        #expect(host.asked?.actions.map(\.title) == ["Save Draft", "Delete Draft", "Keep Editing"])
     }
 
     /// Only the ✕ leaves: a swipe would lose the words unasked.

@@ -764,8 +764,9 @@ extension InteractiveSlideDismissal: UIGestureRecognizerDelegate {
 final class TimelineSlidePopAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     /// How far (fraction of the travel span) the underlying screen sits
     /// shifted against the exit direction before the pop reveals it — the
-    /// native parallax depth, applied on whichever axis the exit travels.
-    private let parallax: CGFloat = 0.3
+    /// native parallax depth, applied on whichever axis the exit travels. None
+    /// under a page pulled down (`PagePullDismissal`): what it covers was still.
+    private let parallax: CGFloat
     private let axis: ZoomDismissAxis
     /// The bezel radius the feed is clipped to for the slide. A seam so a test
     /// can run the borrow-and-restore on any device: a square-cornered screen
@@ -774,9 +775,11 @@ final class TimelineSlidePopAnimator: NSObject, UIViewControllerAnimatedTransiti
 
     init(
         axis: ZoomDismissAxis = .horizontal,
+        parallax: CGFloat = 0.3,
         bezelRadius: @escaping @MainActor (UIView) -> CGFloat = { ScreenGeometry.cornerRadius(behind: $0) }
     ) {
         self.axis = axis
+        self.parallax = parallax
         self.bezelRadius = bezelRadius
     }
 
