@@ -304,14 +304,6 @@ extension MapsViewController: MapCanvasDelegate {
         activeSession = nil
         barsStack.alpha = 1
         switch ending {
-        case .toIntermediate:
-            // A screen that leased the stack's slot is the screen now — none
-            // does on the map since its place page went (#2689); kept, as
-            // the session can end so. The present flight hid the tapped
-            // marker, and nothing on that path would ever restore it.
-            openGate.dismissedToIntermediate()
-            source.setZoomSourceHidden(false)
-            return
         case .reversed:
             openGate.presentationCancelled()
             // The card close armed beside the flight serves a feed that

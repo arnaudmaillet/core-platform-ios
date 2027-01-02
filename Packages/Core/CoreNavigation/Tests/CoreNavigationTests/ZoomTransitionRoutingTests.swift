@@ -181,27 +181,18 @@ struct ZoomTransitionRoutingTests {
     }
 
     /// `didShow` routes by WHAT showed: the feed reports the destination
-    /// shown; a registered intermediate reports its own hook and neither of
-    /// the others; anything else with the feed gone is the source's return.
+    /// shown; anything else with the feed gone is the source's return.
     @Test func didShowRoutesToExactlyOneHook() {
         let (controller, nav, feed, _) = staged()
-        let gallery = UIViewController()
         let elsewhere = UIViewController()
-        controller.setDismissSource(RoutedSource(), for: gallery)
 
         var shown = 0
         var returned = 0
-        var intermediates: [UIViewController] = []
         controller.onDestinationShown = { shown += 1 }
         controller.onSourceReturned = { returned += 1 }
-        controller.onDismissedToIntermediate = { intermediates.append($0) }
 
         controller.navigationController(nav, didShow: feed, animated: true)
-        #expect(shown == 1 && returned == 0 && intermediates.isEmpty)
-
-        controller.navigationController(nav, didShow: gallery, animated: true)
-        #expect(shown == 1 && returned == 0 && intermediates == [gallery],
-                "a landing on the intermediate is not the origin's return")
+        #expect(shown == 1 && returned == 0)
 
         controller.navigationController(nav, didShow: elsewhere, animated: true)
         #expect(shown == 1 && returned == 1)

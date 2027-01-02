@@ -134,10 +134,6 @@ extension SnapFeedAssembly {
         // to offer (`installMapReturnIfTop`) — one screen, one level, each
         // time.
         //
-        // What went with the split: the escape's slide, the stack surgery that
-        // dropped the gallery mid-gesture and re-inserted it on a cancel, and
-        // the `setDismissSource` registration that pointed a pop at a marker.
-        // A gesture that no longer crosses two levels needs none of it.
         // ⚠️ AND THE SLIDE CLOSE RIDES ALONG FOR EVERY FEED THAT CAN PAGE.
         //
         // This used to ask `presenter as? PlaceProfileViewController`, so a

@@ -25,38 +25,6 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
     /// delegate customizes.
     private weak var feedViewController: UIViewController?
     private let interaction = ZoomDismissInteractionController()
-    /// Extra grab drivers with their OWN pop targets — the cluster-gallery
-    /// shape, where a vertical grab lands on the gallery beneath while the
-    /// horizontal one escapes to the map. Each is attached with its own
-    /// source and dismissal closure; the delegate answers for whichever is
-    /// interacting.
-    private var extraInteractions: [ZoomDismissInteractionController] = []
-
-    /// Per-pop-target flight sources. A pop from the feed normally flies to
-    /// `source` (the screen that presented it), but a stack that carries an
-    /// intermediate — map, gallery, feed — dismisses to DIFFERENT screens
-    /// depending on the gesture, and the card must fly to whichever screen
-    /// the pop actually lands on.
-    private struct DismissTarget {
-        weak var target: UIViewController?
-        let source: any ZoomTransitionSource
-    }
-    private var dismissTargets: [DismissTarget] = []
-
-    /// Registers `source` as the flight target for pops landing on `target`.
-    public func setDismissSource(_ source: any ZoomTransitionSource, for target: UIViewController) {
-        dismissTargets.append(DismissTarget(target: target, source: source))
-    }
-
-    /// A pop landed on a REGISTERED intermediate (see `setDismissSource`) —
-    /// the feed is gone but the flow's origin screen has not returned.
-    /// `onSourceReturned` deliberately does not fire for this landing; the
-    /// owner uses this hook for the intermediate's chrome instead.
-    public var onDismissedToIntermediate: ((UIViewController) -> Void)?
-
-    private func dismissSource(for toVC: UIViewController) -> any ZoomTransitionSource {
-        dismissTargets.first { $0.target === toVC }?.source ?? source
-    }
 
     /// Completed-transition hooks, set by the map VC. `didShow` only reports
     /// *completed* transitions, so a cancelled interactive pop fires neither —
@@ -73,10 +41,7 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
     /// committed (`TabBarRevealPolicy`), so an abandoned grab never raised it
     /// and has nothing of it to put back.
     public var onDismissalCancelled: (() -> Void)? {
-        didSet {
-            interaction.onCancelled = onDismissalCancelled
-            extraInteractions.forEach { $0.onCancelled = onDismissalCancelled }
-        }
+        didSet { interaction.onCancelled = onDismissalCancelled }
     }
 
     /// Fires when the PUSH itself is reversed mid-air — the flight was caught
@@ -161,45 +126,13 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
         subordinateNativePops()
     }
 
-    /// A SECOND grab on the same view, flying `towards` a different source
-    /// when it commits — the cluster-gallery split, where the vertical axis
-    /// pops one level (to the gallery, registered via `setDismissSource`)
-    /// and the horizontal axis escapes the whole stack. Keep the axis sets
-    /// of the drivers disjoint: each pan self-gates on its own axes, so
-    /// disjoint sets mean exactly one driver ever claims a drag.
-    ///
-    /// - Parameter armsUpward: whether `upward` rides with this driver's
-    ///   `vertical` (#628). Pass false when a sibling takes `upward`
-    ///   explicitly — a place page beneath takes the downward close, the
-    ///   marker the end of the list (#761).
-    public func attachInteractiveDismissal(
-        to view: UIView,
-        axes: Set<ZoomDismissAxis>,
-        armsUpward: Bool = true,
-        towards flightSource: any ZoomTransitionSource,
-        onDismiss: @escaping () -> Void
-    ) {
-        guard let destination else { return }
-        let driver = ZoomDismissInteractionController()
-        driver.armsUpward = armsUpward
-        driver.onCancelled = onDismissalCancelled
-        driver.attach(
-            to: view, source: flightSource, destination: destination, axes: axes,
-            onBeginDismiss: onDismiss
-        )
-        extraInteractions.append(driver)
-        subordinateNativePops()
-    }
-
     /// ⚠️ UIKIT'S POPS WAIT FOR THE GRAB (#1144): a hero grab is a back
     /// popper of its own, and a native pop beginning beside it is a second
     /// close on one swipe. Made once the feed is on a stack — at its showing,
     /// or at an attach after it — and idempotent.
     private func subordinateNativePops() {
-        guard let nav = feedViewController?.navigationController else { return }
-        for pan in ([interaction] + extraInteractions).compactMap(\.pan) {
-            NativePopSubordination.subordinate(nativePopsOf: nav, to: pan)
-        }
+        guard let nav = feedViewController?.navigationController, let pan = interaction.pan else { return }
+        NativePopSubordination.subordinate(nativePopsOf: nav, to: pan)
     }
 
     #if DEBUG
@@ -231,24 +164,12 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
     /// that, and a harness forced to pick one axis for the whole run can only
     /// ever verify half of a two-gesture path.
     public func debugScriptedGrab(axis: ZoomDismissAxis) {
-        // ⚠️ THE DRIVER THAT IS ARMED FOR THIS AXIS, not always the first one.
-        //
-        // A stack with an intermediate screen attaches a second driver with a
-        // DISJOINT axis set — the cluster-gallery shape, where a vertical grab
-        // lands on the gallery beneath and a horizontal one escapes past it.
-        // Driving `interaction` unconditionally reached only ever one of those
-        // two destinations, and silently: the script asked for `.vertical`, the
-        // marker-bound driver took it, and the run looked like a working
-        // vertical grab that simply went somewhere else. The gallery leg had no
-        // scripted route at all, which is why it was only ever verified by hand.
-        let driver = ([interaction] + extraInteractions)
-            .first { $0.debugEffectiveAxes.contains(axis) } ?? interaction
         Task { @MainActor in
-            await driver.debugPerformGrab(
+            await interaction.debugPerformGrab(
                 peakProgress: 0.22, verticalDrift: 180, axis: axis
             )
             try? await Task.sleep(nanoseconds: 1_200_000_000)
-            await driver.debugPerformGrab(
+            await interaction.debugPerformGrab(
                 peakProgress: 0.55, verticalDrift: 70, axis: axis
             )
         }
@@ -315,10 +236,7 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
                 return nil
             }
             return ZoomAnimator(
-                // The flight flies to whichever screen this pop LANDS on —
-                // the presenting screen normally, a registered intermediate
-                // (the cluster gallery) when the stack carries one.
-                isPresenting: false, source: dismissSource(for: toVC), destination: destination
+                isPresenting: false, source: source, destination: destination
             )
         default:
             return nil // e.g. comments detail above the feed — native
@@ -333,9 +251,9 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
         // animator has to stand down completely: it stages its own flight, so
         // an animator that also built one would put a second card over the one
         // under the finger.
-        if let live = ([interaction] + extraInteractions).first(where: { $0.isInteracting }) {
+        if interaction.isInteracting {
             (animationController as? ZoomAnimator)?.isSupersededByInteractiveDriver = true
-            return live
+            return interaction
         }
         // Otherwise the flight gets a dormant interruptor — either leg. It
         // starts the transition non-interactively, exactly as a tap always did,
@@ -408,9 +326,7 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
         #if DEBUG
         if LaunchArgument.grabLog.isPassed() {
             print("[zoom] didShow \(type(of: viewController))"
-                  + " isFeed=\(viewController === feedViewController ? "Y" : "n")"
-                  + " registered=\(dismissTargets.contains { $0.target === viewController } ? "Y" : "n")"
-                  + " targets=\(dismissTargets.count)")
+                  + " isFeed=\(viewController === feedViewController ? "Y" : "n")")
         }
         #endif
         // The flight moved the viewer to another screen without UIKit's own
@@ -420,14 +336,6 @@ public final class ZoomTransitionController: NSObject, UINavigationControllerDel
             hasSeenFeedOnStack = true
             subordinateNativePops()
             onDestinationShown?()
-            return
-        }
-        // A pop that landed on a REGISTERED intermediate (the cluster
-        // gallery) is not the origin's return: the map is still buried and
-        // its chrome must stay down. The owner hears about it through its
-        // own hook and decides what the landing means.
-        if dismissTargets.contains(where: { $0.target === viewController }) {
-            onDismissedToIntermediate?(viewController)
             return
         }
         // The feed left the stack (popped, or already deallocated): the map —

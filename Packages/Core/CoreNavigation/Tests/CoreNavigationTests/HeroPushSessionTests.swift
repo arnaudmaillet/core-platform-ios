@@ -97,15 +97,6 @@ struct HeroPushSessionTests {
         #expect(observed == nil, "the session outlived its close")
         withExtendedLifetime(nav) {}
     }
-
-    @Test func aDismissalOntoAnIntermediateEndsTheSession() {
-        let (session, _, owner) = stage()
-        var endings: [HeroPushSession.Ending] = []
-        session.onClose = { endings.append($0) }
-        session.controller.onDismissedToIntermediate?(UIViewController())
-        #expect(endings == [.toIntermediate])
-        withExtendedLifetime(owner) {}
-    }
 }
 
 private final class PreviousOwner: NSObject, UINavigationControllerDelegate {}

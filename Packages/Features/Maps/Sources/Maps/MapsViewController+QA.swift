@@ -330,14 +330,7 @@ extension MapsViewController {
         // run continues and the log says which marker did it.
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
             guard let self, self.soakGeneration == generation, !self.openGate.canOpen else { return }
-            // ⚠️ RESTING ON THE PLACE PAGE IS NOT BEING STUCK. A vertical close
-            // lands there on purpose and the map is one pop away, so the soak
-            // pops and carries on. Calling that a hang is how a working route
-            // gets reported as a broken one — which is exactly what the first
-            // run of this path did, before the landing was even reported.
-            let resting = self.openGate.isAtIntermediate
-            print("[soak] cycle \(generation) \(resting ? "at the place page" : "STUCK")"
-                  + " on \(target.0) — popping home")
+            print("[soak] cycle \(generation) STUCK on \(target.0) — popping home")
             self.navigationController?.popToViewController(self, animated: false)
             self.debugGateAppearedAtRoot()
         }
@@ -381,7 +374,7 @@ extension MapsViewController {
         switch openGate.state {
         case .open: return true
         case .presenting(let route): return route != .hero
-        case .idle, .dismissing, .intermediate: return false
+        case .idle, .dismissing: return false
         }
     }
 
@@ -406,13 +399,7 @@ extension MapsViewController {
     private func closeSoakedFeed() {
         guard LaunchArgument.mapsSoak.isPassed() else { return }
         if let transition = activeTransition {
-            // ⚠️ ALTERNATING AXES, because the two go to DIFFERENT SCREENS. A
-            // horizontal close lands on the marker; a vertical one lands on the
-            // place page a hierarchy marker carries beneath its feed — the
-            // route that fires `dismissedToIntermediate`, leaves the gate in
-            // `.intermediate`, and is then popped home by a second gesture. A
-            // soak that only ever closes sideways never reaches it, which is
-            // exactly what the first three runs did.
+            // Alternating axes: both of a finger's ways home.
             transition.debugScriptedGrab(axis: soakCursor % 2 == 0 ? .horizontal : .vertical)
         } else if navigationController?.topViewController !== self {
             navigationController?.topViewController?.closeScreen()
