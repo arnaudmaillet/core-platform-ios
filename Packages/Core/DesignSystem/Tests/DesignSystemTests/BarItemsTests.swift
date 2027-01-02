@@ -421,4 +421,12 @@ struct BarItemsTests {
         #expect(item.customView === view)
         #expect(item.identifier == "shell.wallet-balance")
     }
+
+    /// The gallery's and the writing page's: a count is another item under one
+    /// name, so that the bar turns one into the other.
+    @Test func draftsSayHowManyThereAre() {
+        let none = BarItems.drafts(id: "x.drafts", count: 0) {}, three = BarItems.drafts(id: "x.drafts", count: 3) {}
+        #expect(none.title == "Drafts" && three.title == "Drafts (3)")
+        #expect(none.identifier == three.identifier)
+    }
 }

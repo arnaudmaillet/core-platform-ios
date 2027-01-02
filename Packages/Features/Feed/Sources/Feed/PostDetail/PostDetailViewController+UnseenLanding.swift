@@ -17,9 +17,7 @@ extension PostDetailViewController {
     func landOnUnseenComments(newCommenters: Int) {
         guard newCommenters > 0 else { return }
         unseenLanding = newCommenters
-        // The opening tab is chosen: Popular arriving later leaves Recent.
-        hasChosenOpeningTab = true
-        if showsPopular, isViewLoaded { showStream(.recent, animated: false) }
+        if isViewLoaded { showStream(.recent, animated: false) }
         landOnUnseenIfPending()
     }
 

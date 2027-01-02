@@ -79,6 +79,12 @@ public enum BarItems {
         return item
     }
 
+    /// "Drafts (3)", on every screen that makes a post: a NEW item for each
+    /// count, under one identifier, so the bar morphs it (R3).
+    public static func drafts(id: String, count: Int, action: @escaping () -> Void) -> UIBarButtonItem {
+        title(id: id, title: count == 0 ? "Drafts" : "Drafts (\(count))", action: action)
+    }
+
     /// A titled control opening `menu` — a quiet state that offers to undo
     /// itself (the full-screen page's Requested, #2409).
     public static func title(id: String, title: String, menu: UIMenu) -> UIBarButtonItem {

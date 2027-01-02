@@ -278,6 +278,9 @@ public protocol PostComposing: Sendable {
     ) async throws -> FeedEntry
 }
 
+/// What a composer that cannot send a kind of post throws: the fakes' answer.
+struct PostKindUnsupported: Error {}
+
 public extension PostComposing {
     /// Composers with no account behind them (fakes): whoever they post as.
     func author(profile id: String?) async throws -> AuthorSummary? { nil }
@@ -291,7 +294,7 @@ public extension PostComposing {
         caption: String, voice: TextPostVoice, place: PostPlaceChoice, as author: AuthorSummary?,
         idempotencyKey: String
     ) async throws -> FeedEntry {
-        throw TextPostVoiceUnsupported()
+        throw PostKindUnsupported()
     }
 
     /// Composers that send no embed (fakes).
@@ -299,7 +302,7 @@ public extension PostComposing {
     func publishShowcasePost(
         caption: String, embed: PostEmbed, place: PostPlaceChoice, as author: AuthorSummary?, idempotencyKey: String
     ) async throws -> FeedEntry {
-        throw TextPostEmbedUnsupported()
+        throw PostKindUnsupported()
     }
 
     /// Composers with no key to send (fakes): the publish as it was.

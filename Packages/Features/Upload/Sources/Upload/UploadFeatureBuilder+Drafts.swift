@@ -13,7 +13,7 @@ extension UploadFeatureBuilder {
         textPostScreens().makeTextPostScreen(
             // One per screen: its retries share a key.
             publisher: OutboxTextPostPublisher(
-                outbox: outbox, showcases: ComposerTextPostPublisher(composer: composer)
+                outbox: outbox, showcases: ShowcasePublisher(composer: composer)
             ),
             attaching: embed,
             drafting: TextPostDrafting(openingDraftID: id) { [self] in try await makeDraftViewController($0) }

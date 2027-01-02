@@ -93,10 +93,6 @@ struct MediaDraftFlowTests {
         }
     }
 
-    private final class NoTextPosts: TextPostScreenBuilding {
-        func makeTextPostScreen(publisher: any TextPostPublishing) -> UIViewController { UIViewController() }
-    }
-
     private static let photo = MediaLibraryItem(id: "photo", kind: .photo)
     private static let clip = MediaLibraryItem(id: "clip", kind: .video(duration: 0.4))
 
@@ -114,7 +110,7 @@ struct MediaDraftFlowTests {
 
     private func builder(_ composer: Composer = Composer(), library: Library? = nil) -> UploadFeatureBuilder {
         UploadFeatureBuilder(
-            testing: composer, textPostScreens: { NoTextPosts() }, placeChoosers: choosers, drafts: store,
+            testing: composer, textPostScreens: { FakeTextPostScreens() }, placeChoosers: choosers, drafts: store,
             library: library
         )
     }
@@ -537,14 +533,9 @@ struct MediaDraftFlowTests {
     @Test func aTextPostThatDidNotGoOpensAsATextDraft() async throws {
         let composer = Composer(failures: 1)
         let builder = builder(composer)
-        let page = OutboxTextPostPublisher(
-            outbox: builder.outbox, showcases: ComposerTextPostPublisher(composer: composer)
-        )
-        page.pageDidClose()
         let place = PostPlaceChoice(place: PostPlace(latitude: 48.85, longitude: 2.35), level: .city)
-        await #expect(throws: ComposeError.self) {
-            _ = try await page.publishTextPost("Only words", voice: nil, place: place, as: nil)
-        }
+        try await builder.outbox.take("Only words", voice: nil, place: place, as: nil)
+        #expect(await settle { store.media.drafts.first?.publishFailure != nil })
         #expect(await composer.calls.map(\.place) == [place])
         let kept = try #require(store.media.drafts.first)
         #expect(kept.itemsText == "Text post" && kept.publishFailure == "the answer was lost")

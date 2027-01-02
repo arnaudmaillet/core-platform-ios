@@ -52,7 +52,6 @@ struct StackScreenGuardTests {
         "SearchFilterSheetViewController": "a sheet",
         "AppealComposerViewController": "a sheet",
         "EditPostViewController": "a sheet",
-        "TextPostComposerViewController": "a sheet",
         "OverSheetFeedHost": "a sheet",
         "ShareSheetViewController": "a sheet",
         "ProfileSwitcherMenuController": "a menu over the screen, left by a pick or a tap outside",

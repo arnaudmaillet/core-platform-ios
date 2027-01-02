@@ -7,7 +7,7 @@ import ThreadKit
 /// redraws it.
 extension PostDetailViewModel {
     /// The post in the store, its counts live (#3253); nil while unknown.
-    var livePost: PostEntity? { postID.flatMap { entities.post($0) } }
+    var livePost: PostEntity? { entities.post(postID) }
 
     func showEditedCaption() {
         guard case .content(let model) = phase,

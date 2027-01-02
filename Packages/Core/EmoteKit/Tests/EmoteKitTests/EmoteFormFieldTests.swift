@@ -55,4 +55,26 @@ struct EmoteFormFieldTests {
         #expect(lines.textContainerInset.right == toggle.frame.width)
         #expect(!lines.isScrollEnabled)
     }
+
+    /// The screen shows the keyboard's buttons itself (#3272): none in the
+    /// field, and the words have its whole width.
+    @Test func aFieldCanLeaveItsButtonsToTheScreen() throws {
+        let (field, keyboard) = FormField.emotesWithKeyboard(.init(
+            kind: .lines(minimum: 1), name: "Your post", placeholder: "Write", ground: .page
+        ))
+        field.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+        field.layoutIfNeeded()
+        let lines = try #require(Self.lines(in: field))
+        #expect(lines.keyboard === keyboard && !keyboard.toggleButton.isDescendant(of: field))
+        #expect(lines.textContainerInset.right == 0)
+    }
+
+    /// @ opens a word of its own, wherever the writing stopped.
+    @Test(arguments: [("", "@"), ("With", "With @"), ("With ", "With @")])
+    func naming(_ before: String, _ after: String) throws {
+        let (field, lines) = try caption()
+        field.text = before
+        lines.keyboard.startMention()
+        #expect(lines.plainText == after)
+    }
 }

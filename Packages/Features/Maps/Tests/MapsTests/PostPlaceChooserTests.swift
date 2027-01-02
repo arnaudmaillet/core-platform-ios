@@ -123,6 +123,21 @@ struct PostPlaceChooserTests {
         }
     }
 
+    /// The writing page's short face (#3272) says the same words, whole: its
+    /// pin is struck out only for a post that stays off the map.
+    @Test func theShortRowSaysTheSame() async throws {
+        let rig = try makeRig()
+        let chooser = rig.chooser(startingAt: PostPlaceChoice(place: Self.gate))
+        let row = try #require(chooser.makeCompactRow(over: UIViewController()) as? PostPlaceCompactRow)
+        #expect(await settle { row.value == "Around Bercy" }, "\(row.value ?? "")")
+        #expect(row.accessibilityValue == "Around Bercy" && row.accessibilityLabel == PostPlaceCopy.rowTitle)
+        #expect(chooser.copy.isOnTheMap)
+        await chooser.choose(.offMap)
+        #expect(row.value == "Not on the map" && !chooser.copy.isOnTheMap)
+        let size = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        #expect(size.height >= 44 && size.width > 60, "\(size)")
+    }
+
     @Test func withNoPlaceTheRowInvitesOne() throws {
         let rig = try makeRig()
         let chooser = rig.chooser()

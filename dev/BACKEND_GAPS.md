@@ -27,7 +27,7 @@ full functionality.
 | 17 | No per-conversation unread count | All-list avatar badges saturate at the fetched window | Medium |
 | 18 | No semantic geo clusters (city/country/region) | Map cluster gallery — mocked client-side in DEBUG | Medium |
 | 19 | `search.v1`: no date filter, no viewer scope, no engagement sorts | Search filter tray (7 of 12 segments disabled) | Medium |
-| 20 | `CreatePost` carries no audience / visibility | Text Post "who can see this" control (shown, only "Everyone" enabled) | Medium |
+| 20 | `CreatePost` carries no audience / visibility | who can see a post, chosen while writing it (no control since #3272) | Medium |
 | 21 | `CreatePost` carries no title | New Post "title" field (drawn, kept on the device only) | Medium |
 | 22 | `CreatePost` carries no post-level policy, and no AI disclosure | New Post's six settings toggles (drawn, honoured by the screen alone) | Medium |
 | 23 | Video publishes as an IMAGE asset: no `MEDIA_KIND_POST_VIDEO`, no `asset_id` on `MediaAttachmentInput`, and `ResolveDelivery` polled synchronously | Publishing a video against a real fleet (works in mock mode only) | **High** |
@@ -737,9 +737,8 @@ and a `PLACE` entity kind if locations are to be searchable at all.
 
 ## 20. `CreatePost` carries no audience / visibility
 
-**What the client wants.** The "+" menu's Text Post page has a control, in the
-composer's trailing slot, for who will see the post: everyone, the author's
-followers, or their friends (mutual follows).
+**What the client wants.** When writing a post, say who will see it: everyone,
+the author's followers, or their friends (mutual follows).
 
 **What `post.v1` offers.** `CreatePostRequest` has profile_id, kind, caption,
 attachments, parent_id, root_id, audio_ref and location — nothing about who may
@@ -747,10 +746,8 @@ read the post. `profile.v1.ProfileView.visibility` exists, but it is
 whole-profile (see #13), not per post. So every post is public, and nothing a
 client sends can make one otherwise.
 
-**What ships meanwhile.** The control is drawn as a globe opening a
-"Visibility" menu. "Everyone" is checked; "Followers" and "Friends" are shown
-and DISABLED with "Coming soon" under them — the search tray's rule (#19): the
-dimension stays readable, and nothing claims a choice the server would ignore.
+**What ships meanwhile.** Nothing: the writing page (#3272) dropped the globe
+whose menu had one choice that worked.
 
 **What we need.** An `audience` on `CreatePostRequest` (and echoed on
 `PostView`) — `PUBLIC` / `FOLLOWERS` / `MUTUALS` to start — enforced wherever a

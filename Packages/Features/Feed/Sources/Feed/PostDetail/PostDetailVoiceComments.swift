@@ -42,10 +42,9 @@ final class PostDetailVoiceComments {
     private var voiceReplyTarget: (parentID: String, name: String)?
 
     func installCommentVoice() {
-        // A draft's voice is its host's (`configureDraft`).
-        guard !host.viewModel.isDraft else { return }
         host.composeBar.configuration.voice = host.commentsVoice
-        guard host.commentsVoice.records, voiceComposer == nil, let postID = host.viewModel.postID else { return }
+        guard host.commentsVoice.records, voiceComposer == nil else { return }
+        let postID = host.viewModel.postID
         let composer = VoiceComposer(for: .comment, draftKey: "comment-voice-\(postID.rawValue)")
         composer.onSend = { [weak self] take in
             self?.sendVoiceComment(CommentVoiceTake(fileURL: take.fileURL, duration: take.duration, waveform: take.waveform))

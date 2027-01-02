@@ -82,8 +82,7 @@ struct ShowcasePageTests {
         // (#2287, #3116), whose skeleton rows stand in until its first page
         // lands — not the first collection view in the hierarchy, which
         // depends on the pager.
-        let stream: UICollectionView = controller.showsPopular
-            ? controller.popular.collectionView : controller.recent.collectionView
+        let stream: UICollectionView = controller.popular.collectionView
         // Give the comments time to land. A slow runner keeps the skeleton
         // longer (17 rows on CI after 1 s): wait for the exact count, by looks.
         var attempts = 0
@@ -101,7 +100,7 @@ struct ShowcasePageTests {
     @Test func aShowcasesPageHasItsCaptionThenItsComments() async throws {
         let (controller, stream, window) = try await page(seeding: embed)
         defer { window.isHidden = true }
-        #expect(controller.showsPopular, "a showcase lost the Popular | Recent sort")
+        #expect(controller.streamPager.isPagingEnabled, "a showcase lost the Popular | Recent sort")
         #expect(controller.visibleStreamKind == .popular, "a showcase opened on \(controller.visibleStreamKind)")
         #expect(stream.numberOfSections == 1)
         #expect(stream.numberOfItems(inSection: 0) == 4, "the caption, then the three comments")
@@ -114,7 +113,7 @@ struct ShowcasePageTests {
     @Test func aPlainTextPostKeepsItsComments() async throws {
         let (controller, stream, window) = try await page(seeding: nil)
         defer { window.isHidden = true }
-        #expect(controller.showsPopular)
+        #expect(controller.visibleStreamKind == .popular)
         #expect(stream.numberOfItems(inSection: 0) == 4, "the caption, then the three comments")
         let bar = try #require(Self.firstView(CommentsInputBar.self, in: controller.view))
         #expect(bar.debugShowsInputRow)

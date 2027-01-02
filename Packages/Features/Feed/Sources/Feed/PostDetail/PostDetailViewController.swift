@@ -41,10 +41,9 @@ final class PostDetailViewController: UIViewController {
     // MARK: - The two streams (#2007)
 
     /// The post's comments by the server's ranking (`CommentStream.Kind`):
-    /// the tab a panel opens on, once the post has enough comments to rank
-    /// (`CommentSortPolicy`; the owner, 2026-11-01).
+    /// the tab a panel opens on (the owner, 2026-11-01; no threshold, #2287).
     private(set) lazy var popular = CommentStream(host: self, kind: .popular)
-    /// The post's comments as a conversation — the only stream below the threshold.
+    /// The post's comments as a conversation.
     private(set) lazy var recent = CommentStream(host: self, kind: .recent)
     /// Every stream the panel holds.
     var streams: [CommentStream] { [popular, recent] }
@@ -54,53 +53,33 @@ final class PostDetailViewController: UIViewController {
 
     /// The two streams side by side, swiped between (#2007). Each keeps its
     /// own position; a switch moves them horizontally and nothing else.
-    /// Paging is off — Recent alone — until there is a Popular tab.
     private lazy var pager: HorizontalPagerView = {
         let pager = HorizontalPagerView(
-            pages: [popularPageView, recent.pageView],
-            initialIndex: showsPopular && unseenLanding == nil ? Self.popularPage : Self.recentPage
+            pages: [popular.pageView, recent.pageView],
+            initialIndex: unseenLanding == nil ? Self.popularPage : Self.recentPage
         )
         // A drag past either end is the page's (the side list, the grab):
         // the pager claims only the drags that change its tab (#2008).
         pager.yieldsPastEnds = true
-        pager.isPagingEnabled = showsPopular
-        if showsPopular { mountPopular() }
         pager.onSettled = { [weak self] _ in self?.visibleStreamDidChange() }
         pager.onProgress = { [weak self] progress in self?.streamPagerMoved(progress) }
         return pager
     }()
 
-    /// Popular's page: empty until there is a Popular tab — no bones where nobody can go.
-    private let popularPageView = UIView()
-
-    private func mountPopular() {
-        guard popular.pageView.superview == nil else { return }
-        popular.pageView.pin(to: popularPageView)
-    }
-
     /// The stream on screen.
     var stream: CommentStream {
-        guard showsPopular, isViewLoaded else { return showsPopular ? popular : recent }
+        guard isViewLoaded else { return popular }
         return pager.activeIndex == Self.popularPage ? popular : recent
     }
 
     /// What moves and hides as one: the streams.
     var streamSurface: UIView { pager }
 
-    /// Whether the post has a Popular tab: its count reached the threshold —
-    /// the opener's, or Recent's. Once there, it stays for the panel's life.
-    private(set) var showsPopular = false
-
-    /// Whether the tab the panel opens on is decided: Popular came, the reader
-    /// scrolled or changed tabs, or a notification asked for Recent (#2715).
-    /// Until then, Popular arriving — the opener's count, or a first page past
-    /// the threshold after a preview — opens on it; after, it leaves the reader.
-    var hasChosenOpeningTab = false
     /// The new commenters a notification lands on, until found (#2715, `landOnUnseenComments`).
     var unseenLanding: Int?
 
     /// The reader scrolled a stream: the opening tab is theirs, and so is the place.
-    func readerDidScroll() { hasChosenOpeningTab = true; unseenLanding = nil }
+    func readerDidScroll() { unseenLanding = nil }
 
     /// The pager's fractional position — 0 Popular, 1 Recent — for the selector that follows it.
     var onStreamProgress: ((CGFloat) -> Void)?
@@ -111,8 +90,6 @@ final class PostDetailViewController: UIViewController {
 
     /// Shows `kind`'s tab — a selector's tap.
     func showStream(_ kind: CommentStream.Kind, animated: Bool) {
-        guard showsPopular else { return }
-        hasChosenOpeningTab = true
         let page = kind == .popular ? Self.popularPage : Self.recentPage
         let changes = pager.activeIndex != page
         (kind == .popular ? popular : recent).showHeldWork()
@@ -166,35 +143,13 @@ final class PostDetailViewController: UIViewController {
 
     /// What the controls of the post's card do (#2704, #3174): set by the
     /// screen hosting the panel, wherever its comments are listed. Nil: the
-    /// card with nothing wired (a draft, which has no card, or a test). Set
-    /// once the row is on screen, its card is bound at once.
+    /// card with nothing wired (a test). Set once the row is on screen, its
+    /// card is bound at once.
     var captionCard: TextPageCaptionCard? {
         didSet {
             guard isViewLoaded else { return }
             streams.forEach { $0.rebindCaptionCard() }
         }
-    }
-
-    /// The count reached the threshold: the Popular tab comes in. Opened on
-    /// it when the opening tab is still to choose.
-    private func popularBecameAvailable() {
-        // A draft has no comments to rank — the text composer counts its zero
-        // comments, which is no threshold now (#2287). A channel's showcase
-        // ranks its comments as any text post does (#3116).
-        guard !showsPopular, !viewModel.isDraft else { return }
-        showsPopular = true
-        let opensOnPopular = !hasChosenOpeningTab
-        hasChosenOpeningTab = true
-        guard isViewLoaded else { return }
-        mountPopular()
-        pager.isPagingEnabled = true
-        viewModel.loadPopularIfNeeded()
-        if opensOnPopular { showStream(.popular, animated: false) }
-    }
-
-    /// Recent counted its comments.
-    private func recentDidCount(_ count: Int) {
-        if CommentSortPolicy.isAvailable(commentCount: count) { popularBecameAvailable() }
     }
 
     /// The tab on screen changed: the way back, the day under the bar and the pull-down follow it.
@@ -271,11 +226,8 @@ final class PostDetailViewController: UIViewController {
     /// The one composer (#2308), on the comments' contract
     /// (`ComposerConfiguration.comments`, its default): a voice comment
     /// where the source carries one (#2309, `commentsVoice`), no attachments,
-    /// the post's column. The sheet declares no column (`setComposerBare`); a
-    /// draft, a voice post's voice (`TextPostComposerViewController`).
+    /// the post's column. The sheet declares no column (`setComposerBare`).
     let composeBar = CommentsInputBar()
-    /// What a host's row over the composer takes ("On the map", #3102).
-    var roomOverComposer: CGFloat = 0
 
     /// The post as last rendered: a snapshot re-apply rebuilds item #0 from it.
     var latestPost: PostDetailDisplayModel?
@@ -335,12 +287,6 @@ final class PostDetailViewController: UIViewController {
         self.groupsByDay = threadChrome || groupsByDay
         self.profileSwitcher = profileSwitcher
         self.stakes = stakes
-        // A post's panel has its two tabs from birth (#2287: no threshold),
-        // so it is BUILT on Popular — the pager's first page, mounted — and
-        // never shows Recent first, waiting for a count. A draft (the text
-        // composer) has no comments to rank until it is published; a
-        // showcase keeps them (#3116).
-        self.showsPopular = !viewModel.isDraft
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -413,7 +359,6 @@ final class PostDetailViewController: UIViewController {
         // layout's like button: the same heart, badge and menu (#668).
         composeBar.usesLikeFace = true
         pushComposerLikeCount()
-        if viewModel.isDraft { configureDraft() }
         voiceComments.installCommentVoice()
 
         viewModel.onPhaseChange = { [weak self] phase in self?.render(phase) }
@@ -425,13 +370,7 @@ final class PostDetailViewController: UIViewController {
         viewModel.onViewerIdentityChange = { [weak self] identity in
             guard let self else { return }
             composeBar.setViewerIdentity(identity, imagePipeline: imagePipeline)
-            // A DRAFT's composer names who the post will be BY: a switch
-            // before publishing changes the author, not just the commenter.
-            guard viewModel.isDraft else { return }
-            composeBar.defaultPlaceholder = "Post as \(identity.name)"
         }
-        viewModel.onPublished = { [weak self] entry in self?.becomePublished(entry) }
-        viewModel.onPublishFailed = { [weak self] text in self?.restoreUnpublished(text) }
         viewModel.onCommentFailed = { [weak self] text, refused in self?.restoreUnsent(text, refused: refused) }
         viewModel.onCommentPosted = { [weak self] id in self?.stream.arrivingCommentID = id }
         viewModel.onVoiceCommentFailed = { [weak self] refused in
@@ -459,7 +398,7 @@ final class PostDetailViewController: UIViewController {
         keyboardWatch.observeKeyboardForEmptyPage()
         render(.loading)
         viewModel.viewDidLoad()
-        if showsPopular { viewModel.loadPopularIfNeeded() }
+        viewModel.loadPopularIfNeeded()
     }
 
     @objc func handleStreamTap() {
@@ -483,12 +422,6 @@ final class PostDetailViewController: UIViewController {
         }
     }
 
-    // MARK: - Draft (the "+" menu's Text Post)
-
-    /// Where a published draft is handed on: the Text Post page, which keeps
-    /// this panel and changes its own bars from "writing" to "the post".
-    var onPostPublished: ((FeedEntry) -> Void)?
-
     /// How many comments the stream holds — what the sort control waits on
     /// (`CommentSortPolicy`). Reported on every change.
     private(set) var commentCount = 0
@@ -496,7 +429,6 @@ final class PostDetailViewController: UIViewController {
 
     /// The stream counted its comments: reported on a change.
     func noteCommentCount(_ count: Int) {
-        recentDidCount(count)
         guard count != commentCount else { return }
         commentCount = count
         onCommentCountChange?(count)
@@ -507,82 +439,11 @@ final class PostDetailViewController: UIViewController {
         landOnUnseenIfPending()
     }
 
-    /// The composer's text, for a host that keeps drafts of it.
-    var composerText: String {
-        get { composeBar.draftText }
-        set { composeBar.draftText = newValue }
-    }
-
-    var onComposerTextChange: ((String) -> Void)? {
-        didSet { composeBar.onTextChange = onComposerTextChange }
-    }
-
-    /// Who will see the post, in the boost's slot — see
-    /// `CommentsInputBar.visibilityMenu`. Nil puts the boost back.
-    func setVisibilityMenu(_ menu: UIMenu?) {
-        composeBar.visibilityMenu = menu
-    }
-
-    /// A draft whose first message is on its way — already sent, past recall.
-    var isPublishing: Bool { viewModel.isDraft && composeBar.isSending }
-
-    /// Hides the draft's stream — its invitation — while the host shows an
-    /// attachment in its place (#2216: a showcase's card, above the
-    /// composer). A published post's page always shows its stream.
-    func setDraftStreamHidden(_ hidden: Bool) {
-        loadViewIfNeeded()
-        streamSurface.isHidden = hidden && viewModel.isDraft
-    }
-
     #if DEBUG
     func debugSend(_ text: String) { composeBar.debugSend(text) }
     /// The boost button's spend, as its tap hands it over.
     func debugBoost(_ spend: WalletStakeSpend) { composeBar.onBoost?(spend) }
     #endif
-
-    /// The composer of a post that does not exist yet: it says what it does,
-    /// it publishes.
-    private func configureDraft() {
-        // No voice comment yet: a draft that publishes voices declares its own.
-        composeBar.configuration.voice = .none
-        composeBar.configuration.writesCaption = true
-        composeBar.defaultPlaceholder = "Write your post…"
-        composeBar.sendAccessibilityLabel = "Publish post"
-    }
-
-    /// The draft is a post now: the composer goes back to being a post's —
-    /// "Comment as …", a send that comments, the boost in the slot the
-    /// visibility held (a published post's audience is settled), and the
-    /// post's sound in the rail slot.
-    private func becomePublished(_ entry: FeedEntry) {
-        // The draft's voice post goes with the draft. Its recorder stays the
-        // page's: just published, it takes no voice comment (#2309).
-        composeBar.configuration.voice = .none
-        composeBar.configuration.writesCaption = false
-        composeBar.defaultPlaceholder = nil
-        composeBar.sendAccessibilityLabel = nil
-        composeBar.visibilityMenu = nil
-        rail.applyPublishedFace()
-        boost.bindStake()
-        onPostPublished?(entry)
-        // A post now: it has its two tabs and opens on Popular, the caption
-        // first (#2287, no threshold) — the draft had none. Whatever the
-        // writer scrolled while drafting, the post opens on Popular.
-        hasChosenOpeningTab = false
-        popularBecameAvailable()
-    }
-
-    /// The post did not go out. The composer cleared itself when the text was
-    /// sent, so the text is put back — ahead of anything typed since.
-    private func restoreUnpublished(_ text: String) {
-        let typedSince = composeBar.draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-        composeBar.draftText = typedSince.isEmpty ? text : text + "\n" + composeBar.draftText
-        presentNotice(
-            "Couldn't Publish",
-            viewModel.publishFailureReason
-                ?? "Your post wasn't published. Your text is still here, so you can try again."
-        )
-    }
 
     /// A comment that didn't go: its text comes back — a text page's
     /// composer kept it (#2844) — and the notice says whether the author
@@ -692,7 +553,7 @@ final class PostDetailViewController: UIViewController {
             if composeBar.superview === view { view.insertSubview(statusView, belowSubview: composeBar) }
             statusView.isHidden = false
         case .unavailable(let message):
-            // A draft, a deleted post or one withheld from this viewer
+            // A deleted post or one withheld from this viewer
             // (#447): the same block, without Try Again — and nothing left
             // to act on it with (#1404).
             streamSurface.isHidden = true
@@ -730,7 +591,7 @@ final class PostDetailViewController: UIViewController {
         engagedLayout.updateBottomEdge()
         // The host draws post actions of its own — the snap page's like,
         // boost and sound column (#1409): it is told, once per screen.
-        if !shown, let postID = viewModel.postID { onPostUnavailable?(postID) }
+        if !shown { onPostUnavailable?(postID) }
     }
 
     private func configure(_ model: PostDetailDisplayModel) {
@@ -782,11 +643,6 @@ final class PostDetailViewController: UIViewController {
         let waiting = streams.filter { !$0.commentsLoaded }
         guard !waiting.isEmpty, count != knownCommentCount else { return }
         knownCommentCount = count
-        // The opener's count decides the opening tab when it reaches the
-        // threshold: Popular from the first frame (#2007).
-        if !hasChosenOpeningTab, let count, CommentSortPolicy.isAvailable(commentCount: Int(count)) {
-            popularBecameAvailable()
-        }
         guard isViewLoaded else { return }
         waiting.forEach { $0.applyStream(animated: false) }
     }
@@ -827,8 +683,8 @@ final class PostDetailViewController: UIViewController {
         streams.forEach { $0.applyStream(animated: false) }
     }
 
-    /// The post this panel is about — nil on a draft.
-    var postID: PostID? { viewModel.postID }
+    /// The post this panel is about.
+    var postID: PostID { viewModel.postID }
 
     // MARK: The way back (#1929)
 
@@ -987,9 +843,8 @@ final class PostDetailViewController: UIViewController {
     // MARK: - Voice comments (#2309)
 
     /// The voice the comments' field records: a comment's — a minute, in
-    /// seconds — on a post's comments whose source uploads voices; none on a
-    /// draft (its host declares a voice post's) or from a source that
-    /// carries no voice.
+    /// seconds — on a post's comments whose source uploads voices; none from
+    /// a source that carries no voice.
     var commentsVoice: ComposerConfiguration.Voice {
         viewModel.acceptsVoiceComments ? .comment : .none
     }
@@ -1021,10 +876,5 @@ final class PostDetailViewController: UIViewController {
     private func renderComposing(_ composing: Bool) {
         composeBar.isSending = composing
         if !composing { textPage.composingEnded() }
-        onComposingChange?(composing)
     }
-
-    /// Whether a send is in flight — for a host that must not let go of the
-    /// screen meanwhile: the Text Post page, while its post is on its way.
-    var onComposingChange: ((Bool) -> Void)?
 }

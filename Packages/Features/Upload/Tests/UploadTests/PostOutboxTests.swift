@@ -582,58 +582,61 @@ struct PostOutboxTests {
         return TextPostVoice(fileURL: file, duration: 4, waveform: [1, 2])
     }
 
-    private func page(_ app: (drafts: PostDraftStore, outbox: PostOutbox, said: Outcomes)) -> OutboxTextPostPublisher {
-        OutboxTextPostPublisher(outbox: app.outbox, showcases: ComposerTextPostPublisher(composer: composer))
-    }
-
-    /// The page becomes the post, and says so itself: no ring, card nor toast.
-    @Test func aTextPostGivesItsPageTheEntry() async throws {
+    /// Stored, then sent like any other, as the profile its page showed: on the
+    /// bar while it goes, said when it is out.
+    @Test func aTextPostGoesOutBehindTheApp() async throws {
         let app = launch()
-        let page = page(app)
         let two = AuthorSummary(id: ProfileID("two"), handle: "two", displayName: "Two", avatarURL: nil)
-        let sending = Task { try await page.publishTextPost("Hello", as: two) }
+        let place = PostPlaceChoice(place: PostPlace(latitude: 48.85, longitude: 2.35), level: .city)
+        try await app.outbox.take("Hello", voice: nil, place: place, as: two)
+        #expect(app.outbox.posts.map(\.kind) == [.text], "the page closed on a post nobody shows")
         #expect(await settle { await composer.calls.count == 1 })
-        #expect(app.outbox.posts.isEmpty)
-        await composer.land()
-
-        #expect(try await sending.value.post.id == PostID("post-Hello"))
         #expect(await composer.calls.first?.author == "two", "not the profile the page showed")
-        #expect(app.said.all.isEmpty)
-        #expect(app.drafts.media.drafts.isEmpty)
-    }
-
-    /// Its page still up, a failure is the page's to say, and nothing is left
-    /// in the drafts beside the words it took back. Sent again, it is the same
-    /// post.
-    @Test func aTextPostThatFailsGoesBackToItsPage() async throws {
-        let app = launch()
-        let page = page(app)
-        let first = Task { try await page.publishTextPost("Hello", as: nil) }
-        #expect(await settle { await composer.calls.count == 1 })
-        await composer.fail(.transport("no"))
-        await #expect(throws: ComposeError.self) { _ = try await first.value }
-        #expect(app.drafts.media.drafts.isEmpty && app.outbox.posts.isEmpty && app.said.all.isEmpty)
-
-        let again = Task { try await page.publishTextPost("Hello", as: nil) }
-        #expect(await settle { await composer.calls.count == 2 })
+        #expect(await composer.calls.first?.place == place)
         await composer.land()
-        _ = try await again.value
-        let keys = await composer.calls.map(\.key)
-        #expect(keys[0] == keys[1] && !keys[0].isEmpty)
+        #expect(await settle { app.outbox.posts.isEmpty })
+        #expect(app.said.all.count == 1 && app.drafts.media.drafts.isEmpty)
     }
 
-    /// The page closed meanwhile: the post goes on, and is kept if it fails.
-    @Test func aVoicePostOutlivesItsPage() async throws {
+    /// No network: the post waits, and goes out once when there is one.
+    @Test func aTextPostWaitsForTheNetwork() async throws {
         let app = launch()
-        let page = page(app)
-        let voice = try recording()
-        let sending = Task { try await page.publishTextPost("", voice: voice, as: nil) }
+        phone.isOnline = false
+        try await app.outbox.take("Later", voice: nil, place: PostPlaceChoice(), as: nil)
+        #expect(app.outbox.posts.count == 1)
+        #expect(await composer.calls.isEmpty)
+        phone.isOnline = true
         #expect(await settle { await composer.calls.count == 1 })
-        page.pageDidClose()
+        await composer.land()
+        #expect(await settle { app.outbox.posts.isEmpty })
+        #expect(await composer.calls.map(\.caption) == ["Later"])
+    }
+
+    /// What the server would refuse is refused while the words are still on
+    /// the page, and nothing is stored.
+    @Test func wordsThatCannotBePostedStayOnTheirPage() async throws {
+        let app = launch()
+        let long = String(repeating: "a", count: PostLimits.captionScalars + 1)
+        for words in ["  \n", long] {
+            await #expect(throws: ComposeError.self) {
+                try await app.outbox.take(words, voice: nil, place: PostPlaceChoice(), as: nil)
+            }
+        }
+        #expect(app.outbox.posts.isEmpty && app.drafts.media.drafts.isEmpty)
+        #expect(await composer.calls.isEmpty)
+    }
+
+    /// A recording outlives the file its page had; one that failed is kept with
+    /// the reason, and sent again it is the same post.
+    @Test func aVoicePostGoesOutFromItsOwnCopy() async throws {
+        let app = launch()
+        let voice = try recording()
+        try await app.outbox.take("", voice: voice, place: PostPlaceChoice(), as: nil)
         #expect(app.outbox.posts.map(\.kind) == [.voice])
         try FileManager.default.removeItem(at: voice.fileURL)
+        #expect(await settle { await composer.calls.count == 1 })
         await composer.fail(.transport("no"))
-        await #expect(throws: ComposeError.self) { _ = try await sending.value }
+        #expect(await settle { !app.said.all.isEmpty })
 
         let kept = try #require(app.drafts.media.drafts.first)
         #expect(app.said.all == [.failed(id: kept.id)])

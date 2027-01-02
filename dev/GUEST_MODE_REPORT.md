@@ -651,7 +651,7 @@ Every write in the app today, with its handler, grouped by feature. "Gate" is th
 | For You / grids | Bookmark | `PostGridPageView.swift:3386`, `ForYouRailsView.swift:500` | `save` |
 | For You / grids | Unfollow / report from "…" | `ForYouViewController.swift:1036-1078` | `follow` / open |
 | Place page | Follow place | `PlaceProfileViewController.swift:1858` | `followPlace` |
-| Text post | Publish, drafts | `PostDetailViewModel.swift:252-286`, `TextPostComposerViewController.swift:348-494` | `create` |
+| Text post | Publish, drafts | `TextPostComposerViewController.swift` (`post()`, `+Drafts.swift`) | `create` |
 | Upload | Post media | `NewPostViewController.swift:1147, 1258` | `create` |
 | Profile | Follow / unfollow | `ProfileViewModel.swift:551-573` | `follow` |
 | Profile | Message | `:575-580` | `message` |

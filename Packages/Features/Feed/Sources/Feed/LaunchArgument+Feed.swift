@@ -73,7 +73,6 @@ extension LaunchArgument {
     static let soundSheetTrace = LaunchArgument("-sound-sheet-trace")
     static let stripBrowse = LaunchArgument("-strip-browse")
     static let stripBrowseRelease = LaunchArgument("-strip-browse-release")
-    static let textPostComment = LaunchArgument("-text-post-comment")
     static let textPostSend = LaunchArgument("-text-post-send")
     static let textPostType = LaunchArgument("-text-post-type")
     static let textSwipeDemo = LaunchArgument("-text-swipe-demo")

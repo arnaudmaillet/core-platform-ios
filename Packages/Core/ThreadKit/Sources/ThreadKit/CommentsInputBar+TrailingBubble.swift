@@ -76,7 +76,7 @@ extension CommentsInputBar {
         let face = trailingFace
         let send = keepsTake
             ? "Send voice message"
-            : sendAccessibilityLabel ?? (configuration.namesSpeaker ? "Send comment" : "Send message")
+            : configuration.namesSpeaker ? "Send comment" : "Send message"
         let worn = TrailingBubbleBar.Worn(
             face: face, label: face == .microphone ? configuration.voice.recordActionName : send
         )

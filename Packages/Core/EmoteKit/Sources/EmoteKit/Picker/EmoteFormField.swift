@@ -12,6 +12,13 @@ public extension FormField {
         let lines = EmoteFormLines(configuration)
         return FormField(configuration, lines: lines, corner: lines.keyboard.toggleButton)
     }
+
+    /// The same field with nothing in its corner: the screen shows the
+    /// keyboard's own buttons itself, on a line over the keys (#3272).
+    static func emotesWithKeyboard(_ configuration: Configuration) -> (field: FormField, keyboard: EmoteKeyboard) {
+        let lines = EmoteFormLines(configuration)
+        return (FormField(configuration, lines: lines, corner: nil), lines.keyboard)
+    }
 }
 
 final class EmoteFormLines: EmoteTextView, FormLines {

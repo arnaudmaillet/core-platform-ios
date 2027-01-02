@@ -1,4 +1,5 @@
 import CoreNavigation
+import CoreStorage
 import DesignSystem
 import LaunchArguments
 import UIKit
@@ -158,8 +159,7 @@ final class MediaPickerViewController: UIViewController {
 
     private lazy var draftsItem = makeDraftsItem()
     private func makeDraftsItem() -> UIBarButtonItem {
-        let title = draftCount == 0 ? "Drafts" : "Drafts (\(draftCount))"
-        return BarItems.title(id: ItemID.drafts, title: title) { [weak self] in self?.onOpenDrafts?() }
+        BarItems.drafts(id: ItemID.drafts, count: draftCount) { [weak self] in self?.onOpenDrafts?() }
     }
 
     /// Right-to-left: the first item is the RIGHTMOST, so "Next" sits at the

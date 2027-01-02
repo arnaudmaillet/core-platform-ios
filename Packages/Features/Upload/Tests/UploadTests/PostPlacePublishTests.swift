@@ -129,17 +129,16 @@ struct PostPlacePublishTests {
                 idempotencyKey: key, progress: { _ in }
             )
         case .text:
-            _ = try await ComposerTextPostPublisher(composer: rig.composer)
-                .publishTextPost("Here", voice: nil, place: place, as: nil)
+            try await rig.composer.publish(
+                media: [], caption: "Here", sound: nil, as: nil, place: place, idempotencyKey: key, progress: { _ in }
+            )
         case .voice:
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(key).m4a")
             try Data(repeating: 7, count: 512).write(to: file)
             let take = TextPostVoice(fileURL: file, duration: 3, waveform: [1, 2, 3])
-            _ = try await ComposerTextPostPublisher(composer: rig.composer)
-                .publishTextPost("", voice: take, place: place, as: nil)
+            try await rig.composer.publishVoicePost(caption: "", voice: take, place: place, as: nil, idempotencyKey: key)
         case .showcase:
-            _ = try await ComposerTextPostPublisher(composer: rig.composer)
-                .publishTextPost("Join", embed: embed, place: place, as: nil)
+            _ = try await ShowcasePublisher(composer: rig.composer).publish("Join", embed: embed, place: place, as: nil)
         }
     }
 
@@ -258,25 +257,25 @@ struct PostPlacePublishTests {
     /// A retry after a lost answer is the same post: same place, same key.
     @Test func aRetryKeepsItsPlaceAndItsKey() async throws {
         let rig = rig()
-        let publisher = ComposerTextPostPublisher(composer: rig.composer)
+        let publisher = ShowcasePublisher(composer: rig.composer)
         let place = PostPlaceChoice(place: Self.gate)
         rig.bff.register(path: "/post.v1.PostService/PublishPost") { (_: Post_V1_PublishPostRequest) in
             Result<Post_V1_CommandResponse, ConnectError>.failure(ConnectError(code: .unavailable, message: "lost"))
         }
         await #expect(throws: ComposeError.self) {
-            _ = try await publisher.publishTextPost("Here", voice: nil, place: place, as: nil)
+            _ = try await publisher.publish("Here", embed: embed, place: place, as: nil)
         }
         rig.bff.register(path: "/post.v1.PostService/PublishPost") { (_: Post_V1_PublishPostRequest) in
             .success(Post_V1_CommandResponse())
         }
-        _ = try await publisher.publishTextPost("Here", voice: nil, place: place, as: nil)
+        _ = try await publisher.publish("Here", embed: embed, place: place, as: nil)
         let sent = rig.requests.all
         try #require(sent.count == 2)
         #expect(sent[0].idempotencyKey == sent[1].idempotencyKey && !sent[0].idempotencyKey.isEmpty)
         #expect(sent[0].location == sent[1].location)
         // Another place is another post.
         let elsewhere = PostPlaceChoice(place: PostPlace(latitude: 45.76, longitude: 4.83))
-        _ = try await publisher.publishTextPost("Here", voice: nil, place: elsewhere, as: nil)
+        _ = try await publisher.publish("Here", embed: embed, place: elsewhere, as: nil)
         #expect(rig.requests.all.last?.idempotencyKey != sent[1].idempotencyKey)
     }
 

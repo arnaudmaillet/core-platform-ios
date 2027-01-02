@@ -438,14 +438,6 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
     }
 
     // The text post screen: `TextPostAssembly`.
-    public func makeTextPostScreen(publisher: any TextPostPublishing) -> UIViewController {
-        textPost.makeTextPostScreen(publisher: publisher)
-    }
-
-    public func makeTextPostScreen(publisher: any TextPostPublishing, attaching embed: PostEmbed) -> UIViewController {
-        textPost.makeTextPostScreen(publisher: publisher, attaching: embed)
-    }
-
     public func makeTextPostScreen(
         publisher: any TextPostPublishing, attaching embed: PostEmbed?, drafting: TextPostDrafting
     ) -> UIViewController {
@@ -456,15 +448,5 @@ public struct FeedFeatureBuilder: FeedFeatureBuilding {
         open: @escaping @MainActor (PostDraftChoice) async throws -> Void
     ) -> UIViewController {
         textPost.makeDraftsScreen(open: open)
-    }
-
-    func makeTextPostScreen(
-        publisher: any TextPostPublishing, bookmarks: PostBookmarkStore, attaching embed: PostEmbed? = nil,
-        showsEmbeds: Bool = PostEmbeds.areDrawn, recordsVoice: Bool = VoicePosts.areDrawn
-    ) -> UIViewController {
-        textPost.makeTextPostScreen(
-            publisher: publisher, bookmarks: bookmarks, attaching: embed,
-            showsEmbeds: showsEmbeds, recordsVoice: recordsVoice
-        )
     }
 }

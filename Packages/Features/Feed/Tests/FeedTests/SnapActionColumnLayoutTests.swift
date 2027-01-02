@@ -451,11 +451,6 @@ struct SnapActionColumnLayoutTests {
         #expect(bar.emoteButton.isEnabled, "the emote button waits on a send")
         bar.isSending = false
         #expect(bar.trailingFace == .microphone && bar.debugTrailingIsEnabled)
-
-        // The draft post's wording.
-        bar.sendAccessibilityLabel = "Publish post"
-        bar.draftText = "Hello"
-        #expect(bar.debugTrailingLabel == "Publish post")
     }
 
     /// The field holds its emote button alone, at its end, in every state

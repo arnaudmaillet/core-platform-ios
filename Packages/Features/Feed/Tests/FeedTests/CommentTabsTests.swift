@@ -137,7 +137,6 @@ struct CommentTabsTests {
         let (controller, window) = panel(PagedComments(count: 5, pageSize: 20))
         defer { window.isHidden = true }
         #expect(await settle { Self.loaded(controller.recent) })
-        #expect(controller.showsPopular)
         #expect(controller.visibleStreamKind == .popular)
         #expect(controller.streamPager.isPagingEnabled, "the tabs don't page")
         #expect(controller.popular.pageView.superview != nil, "Popular isn't mounted")
@@ -148,7 +147,6 @@ struct CommentTabsTests {
         let (controller, window) = panel(PagedComments(count: 10, pageSize: 20))
         defer { window.isHidden = true }
         #expect(await settle { Self.loaded(controller.popular) })
-        #expect(controller.showsPopular)
         #expect(controller.visibleStreamKind == .popular)
         #expect(controller.streamPager.isPagingEnabled)
     }
@@ -158,7 +156,7 @@ struct CommentTabsTests {
     @Test func aPreviewOfAFewDoesNotKeepThePanelOnRecent() async {
         let (controller, window) = panel(PagedComments(count: 30, pageSize: 30, cachedPreview: 2))
         defer { window.isHidden = true }
-        #expect(await settle { controller.showsPopular }, "Popular never came")
+        #expect(await settle { Self.loaded(controller.popular) }, "Popular never came")
         #expect(controller.visibleStreamKind == .popular)
     }
 
@@ -166,7 +164,6 @@ struct CommentTabsTests {
     @Test func theOpenersCountOpensOnPopularFromTheFirstFrame() {
         let (controller, window) = panel(PagedComments(count: 40, pageSize: 20), seeded: 40)
         defer { window.isHidden = true }
-        #expect(controller.showsPopular)
         #expect(controller.visibleStreamKind == .popular)
     }
 

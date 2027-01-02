@@ -165,7 +165,7 @@ extension CommentStream {
     }
 
     /// The caption row's height at `width`, its words capped as the page
-    /// opens, or 0 when this stream has no post yet (a draft). Sized through
+    /// opens, or 0 while this stream knows no post yet. Sized through
     /// the real cell so the answer cannot drift from what the layout will
     /// produce.
     func captionRowHeight(width: CGFloat) -> CGFloat {

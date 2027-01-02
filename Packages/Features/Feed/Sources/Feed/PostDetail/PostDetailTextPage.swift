@@ -155,7 +155,8 @@ final class PostDetailTextPage {
     }
 
     private func present(replyingTo model: CommentDisplayModel?, raisesKeys: Bool, from field: UIView? = nil) {
-        guard let postID = host.viewModel.postID, let window = host.view.window, !composer.isPresented else { return }
+        guard let window = host.view.window, !composer.isPresented else { return }
+        let postID = host.viewModel.postID
         reply = model.map { (parentID: $0.parentID ?? $0.id, name: $0.authorName) }
         composer.bar.setReplyPlaceholder(name: reply?.name)
         composer.bar.adoptViewer(of: host.composeBar)

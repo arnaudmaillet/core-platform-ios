@@ -105,13 +105,6 @@ public final class PostDetailViewModel {
     /// only when the provider knows: the placeholder disc stays otherwise.
     public var onViewerIdentityChange: ((ViewerIdentity) -> Void)?
 
-    /// The draft's first message was published: this screen is that post now,
-    /// and every action from here on targets it.
-    var onPublished: ((FeedEntry) -> Void)?
-    /// Publishing failed: the text, which the composer had already cleared.
-    var onPublishFailed: ((String) -> Void)?
-    /// Why the last publish failed (a refused mention, #397); nil: plain.
-    private(set) var publishFailureReason: String?
     /// A comment the server didn't take: its text, and whether the author's setting refused it.
     var onCommentFailed: ((_ text: String, _ refused: Bool) -> Void)?
     /// The viewer's comment landed: its id, said just BEFORE the stream that
@@ -124,14 +117,7 @@ public final class PostDetailViewModel {
 
     /// Internal, not private: the compose bar's boost button spends against
     /// this identity, and the view controller is the one holding the wallet.
-    ///
-    /// ⚠️ NIL FOR A DRAFT — the "+" menu's Text Post, whose post does not exist
-    /// until its first message is sent. Every read says what a draft does
-    /// instead, and `adoptPublished` is the one place it is set afterwards.
-    private(set) var postID: PostID?
-    /// How a draft becomes a post. Nil for every screen showing one that exists.
-    private var draft: PostDetailDraft?
-    var isDraft: Bool { postID == nil }
+    let postID: PostID
     private let repository: any FeedProviding
     private let engagementProvider: (any EngagementProviding)?
     private let commentsProvider: (any CommentsProviding)?
@@ -174,9 +160,6 @@ public final class PostDetailViewModel {
     private var replyCursors: [String: String] = [:]
     /// The threads whose next replies are on their way — one fetch each.
     private(set) var replyLoads: Set<String> = []
-    /// Bumped by every reset, so a page from before it neither lands nor
-    /// frees the slot a newer fetch holds.
-    private var pagingGeneration = 0
     /// The first page's load is out: a near-end reached meanwhile is honoured
     /// as soon as it says whether there is more.
     /// Internal-readable for the test that overlaps two first-page loads.
@@ -255,9 +238,7 @@ public final class PostDetailViewModel {
     /// so the destination composes its chrome synchronously.
     private var authorStub: ProfileIdentityStub?
     private var load: Task<Void, Never>?
-    /// The face the composer — and, on a draft, the page's bars — is wearing.
-    /// A draft publishes as THIS rather than as a fresh lookup, which could
-    /// answer with a different profile, or with none.
+    /// The face the composer is wearing.
     private(set) var shownIdentity: ViewerIdentity?
 
     /// The same face twice is not news: the cached identity and the fetched
@@ -303,29 +284,6 @@ public final class PostDetailViewModel {
         observeEntity(postID)
     }
 
-    /// A post that does not exist yet: the "+" menu's Text Post. It fetches
-    /// nothing, shows an empty stream from its first frame, and its first send
-    /// PUBLISHES the post (`draft`) instead of commenting on one — after which
-    /// it is exactly the view model of that post.
-    init(
-        draft: PostDetailDraft,
-        repository: any FeedProviding,
-        engagementProvider: (any EngagementProviding)? = nil,
-        commentsProvider: (any CommentsProviding)? = nil,
-        router: (any Router)? = nil,
-        entities: (any EntityReading & EntityWriting)? = nil,
-        now: @escaping @Sendable () -> Date = { Date() }
-    ) {
-        self.postID = nil
-        self.draft = draft
-        self.repository = repository
-        self.engagementProvider = engagementProvider
-        self.commentsProvider = commentsProvider
-        self.router = router
-        self.entities = entities ?? EntityStore()
-        self.now = now
-    }
-
     /// Re-draws the like whenever the post's count moves in the store —
     /// whoever moved it.
     private func observeEntity(_ id: PostID) {
@@ -340,16 +298,6 @@ public final class PostDetailViewModel {
 
     public func viewDidLoad() {
         armRecovery()
-        // A DRAFT HAS NOTHING TO LOAD — no post, so no comments — and it shows
-        // a LOADED empty stream on its first frame rather than a skeleton: the
-        // page is empty because it is new, not because it is waiting. Only the
-        // viewer is asked for, because the viewer is the author.
-        guard !isDraft else {
-            showsAnswer = true
-            onCommentsChange?(.loaded([]))
-            loadViewerIdentity()
-            return
-        }
         // Comments FIRST, and not chained to the post.
         //
         // `loadComments` used to be called at the end of the post's load task,
@@ -383,7 +331,7 @@ public final class PostDetailViewModel {
     }
 
     public func refresh() {
-        guard load == nil, !isDraft else { return }
+        guard load == nil else { return }
         // Explicitly, because the comment load is no longer chained to the
         // post's: a pull-to-refresh that silently stopped refreshing the
         // comments would be the obvious cost of unchaining them.
@@ -409,7 +357,7 @@ public final class PostDetailViewModel {
     /// The post's live count — the store's, else the one it was loaded with.
     public var engagementState: EngagementState {
         var state = engagement
-        if let postID, let live = entities.post(postID)?.likeCount { state.likeCount = live }
+        if let live = entities.post(postID)?.likeCount { state.likeCount = live }
         return state
     }
 
@@ -418,7 +366,7 @@ public final class PostDetailViewModel {
     /// at a time. The point goes on the store's count, so every screen
     /// showing the post shows it (#896); the store's change re-draws this one.
     public func like() {
-        guard let engagementProvider, let postID, !likeInFlight, !isUnavailable else { return }
+        guard let engagementProvider, !likeInFlight, !isUnavailable else { return }
         let wasLiked = engagement.isLiked
         let before = engagementState.likeCount
         engagement.isLiked = true
@@ -453,14 +401,10 @@ public final class PostDetailViewModel {
     /// inserted at the END of its parent's reply block — the thread reads
     /// downward, oldest reply first, matching the repository's order.
     /// Empty/whitespace input is ignored.
-    ///
-    /// On a DRAFT the text is not a comment: it is the post, and sending it
-    /// publishes it (`publish(_:through:)`).
     public func submitComment(_ text: String, parentID: String? = nil) {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty, !isComposing else { return }
-        if let draft { return publish(body, through: draft) }
-        guard let commentsProvider, let postID, !isUnavailable else { return }
+        guard let commentsProvider, !isUnavailable else { return }
         let commentID: String
         if let unsent, unsent.body == body, unsent.parentID == parentID {
             commentID = unsent.commentID
@@ -495,94 +439,6 @@ public final class PostDetailViewModel {
         }
     }
 
-    /// Publishes the draft's first message as the post, authored by the face
-    /// the composer is wearing at the moment of sending — the doctrine
-    /// `adoptActiveViewer` states for comments: what you see is who it is by.
-    ///
-    /// ⚠️ THE TASK HOLDS THE DRAFT, NOT THE SCREEN. Closing the page while it
-    /// publishes must not cancel a post the viewer has already sent: it lands
-    /// with nobody here to become it, and the feed still receives it.
-    private func publish(_ body: String, through draft: PostDetailDraft) {
-        setComposing(true)
-        let commentsProvider = commentsProvider
-        let shown = shownIdentity?.author
-        let (showcase, place) = (draftShowcase, draftPlace())
-        Task { [weak self] in
-            // The face on screen; asked for only when none has been shown yet.
-            // And NEVER nil: an author-less publish goes out as the account's
-            // first profile — a post by someone the viewer did not see named.
-            var author = shown
-            if author == nil { author = await commentsProvider?.viewerIdentity()?.author }
-            // On a failure, composing ends BEFORE the text comes back: a host
-            // deciding from both (the Text Post page's swipe guard) must see
-            // writing to lose, not a post still on its way.
-            guard let author else {
-                self?.setComposing(false)
-                self?.onPublishFailed?(body)
-                return
-            }
-            do {
-                let entry: FeedEntry
-                // A showcase's words go with its card (#2216); with the card
-                // removed, they are a plain text post.
-                if let showcase, let publishShowcase = draft.publishShowcase {
-                    entry = try await publishShowcase(body, showcase.embed, place, author)
-                } else {
-                    entry = try await draft.publish(body, place, author)
-                }
-                self?.adoptPublished(entry)
-                self?.setComposing(false)
-            } catch {
-                self?.setComposing(false)
-                self?.publishFailureReason = (error as? LocalizedError)?.errorDescription
-                self?.onPublishFailed?(body)
-            }
-        }
-    }
-
-    /// Whether the draft's first message can be a voice (#2209).
-    var acceptsVoice: Bool { draft?.publishVoice != nil }
-
-    /// Whether the draft can publish a showcase (#2216): a card to attach.
-    var acceptsShowcase: Bool { draft?.publishShowcase != nil }
-
-    /// The card the first message is published with (#2216), set by a channel's
-    /// "Share as a Post". Nil: a plain text post.
-    var draftShowcase: DraftShowcase?
-    /// Where the row says the post stands (#3102), asked as it is sent.
-    var draftPlace: () -> PostPlaceChoice = { .offMap }
-
-    /// A voice post's first message (#2209): the take, with `text` (possibly
-    /// empty) under it, published as the post. A failure gives the take back
-    /// (`onVoicePublishFailed`) so the viewer can try again.
-    func publishVoice(_ voice: TextPostVoice, text: String) {
-        guard let draft, let publishVoice = draft.publishVoice else { return }
-        setComposing(true)
-        let commentsProvider = commentsProvider
-        let (shown, place) = (shownIdentity?.author, draftPlace())
-        Task { [weak self] in
-            var author = shown
-            if author == nil { author = await commentsProvider?.viewerIdentity()?.author }
-            guard let author else {
-                self?.setComposing(false)
-                self?.onVoicePublishFailed?(voice, text)
-                return
-            }
-            do {
-                let entry = try await publishVoice(text, voice, place, author)
-                self?.adoptPublished(entry)
-                self?.setComposing(false)
-            } catch {
-                self?.setComposing(false)
-                self?.publishFailureReason = (error as? LocalizedError)?.errorDescription
-                self?.onVoicePublishFailed?(voice, text)
-            }
-        }
-    }
-
-    /// A voice post that didn't go (#2209): its take and words, to try again.
-    var onVoicePublishFailed: ((TextPostVoice, String) -> Void)?
-
     // MARK: - Voice comments (#2309)
 
     /// A voice comment the viewer sent that the server doesn't hold yet: on
@@ -609,9 +465,8 @@ public final class PostDetailViewModel {
     private(set) var pendingVoiceComments: [PendingVoiceComment] = []
 
     /// Whether the comments' field records a voice comment (#2309): a post's
-    /// comments — never a draft, whose host records a voice POST (#2209) —
-    /// from a source that uploads voices.
-    var acceptsVoiceComments: Bool { !isDraft && commentsProvider?.uploadsCommentVoices == true }
+    /// comments, from a source that uploads voices.
+    var acceptsVoiceComments: Bool { commentsProvider?.uploadsCommentVoices == true }
 
     /// A voice comment failed: whether the author refused it (#397), rather
     /// than it simply failing. The row keeps it, with its retry.
@@ -623,7 +478,7 @@ public final class PostDetailViewModel {
     /// #2209), then the comment is created carrying it, and the server's
     /// comment takes the row's place.
     func submitVoiceComment(_ take: CommentVoiceTake, text: String, parentID: String?) {
-        guard acceptsVoiceComments, postID != nil, !isUnavailable, take.duration > 0 else { return }
+        guard acceptsVoiceComments, !isUnavailable, take.duration > 0 else { return }
         let pending = PendingVoiceComment(
             commentID: UUID().uuidString, take: take, body: text.trimmingCharacters(in: .whitespacesAndNewlines),
             parentID: parentID, createdAt: now()
@@ -646,9 +501,9 @@ public final class PostDetailViewModel {
     }
 
     private func sendVoiceComment(_ commentID: String) {
-        guard let commentsProvider, let postID,
+        guard let commentsProvider,
               let pending = pendingVoiceComments.first(where: { $0.commentID == commentID }) else { return }
-        Task { [weak self] in
+        Task { [weak self, postID] in
             do {
                 let voice: PostVoice
                 if let uploaded = pending.uploaded {
@@ -714,33 +569,6 @@ public final class PostDetailViewModel {
         }
     }
 
-    /// Becomes the post the draft just published — in ONE turn, so nothing can
-    /// observe a screen that is half draft and half post.
-    ///
-    /// ⚠️ THE POST FIRST, then the comments: the caption row has to exist before
-    /// the empty stream re-applies, or the empty page is sized as though there
-    /// were no caption above it and the published page scrolls.
-    private func adoptPublished(_ entry: FeedEntry) {
-        draft = nil
-        postID = entry.post.id
-        authorID = entry.author.id
-        authorStub = ProfileIdentityStub(handle: entry.author.handle, displayName: entry.author.displayName)
-        engagement = EngagementState(likeCount: entry.likeCount, isLiked: false)
-        observeEntity(entry.post.id)
-        entities.upsert([entry], tier: .recent, counts: .fresh)
-        phase = .content(PostDetailDisplayModel(entry: entry, now: now()))
-        comments = []
-        resetPaging()
-        popular.reset()
-        emitComments()
-        onEngagementChange?(engagementState)
-        onPublished?(entry)
-        // Refreshed as any post's comments are, but WITHOUT a skeleton: the
-        // empty stream on screen is already the answer, and the refresh only
-        // speaks if it finds a different one.
-        loadComments(showing: comments)
-    }
-
     /// Returns whether the comment is new to the stream.
     @discardableResult
     private func insertSubmitted(_ entry: CommentEntry) -> Bool {
@@ -753,7 +581,7 @@ public final class PostDetailViewModel {
             return false
         }
         comments = Self.inserting(entry, into: comments)
-        if let postID, !entry.isHeld { entities.addComments(1, to: postID) }
+        if !entry.isHeld { entities.addComments(1, to: postID) }
         // …and one more in its thread's (#637), or "View N more" would count it.
         if let parentID = entry.parentID,
            let parentIndex = comments.firstIndex(where: { $0.id == parentID }),
@@ -809,8 +637,6 @@ public final class PostDetailViewModel {
     // MARK: - Loading
 
     private func reload() {
-        // A draft has no post to load — see `postID`.
-        guard let postID else { return }
         load?.cancel()
         // ⚠️ THE WARM CACHE IS READ FIRST, SYNCHRONOUSLY (charter P7). A post
         // opened from a feed is in the repository's mirror already, and this
@@ -867,9 +693,9 @@ public final class PostDetailViewModel {
     ///
     /// `shown`: comments already on screen, treated exactly like a prefetched
     /// page — no skeleton, and silence unless the refresh finds different ones.
-    /// A just-published draft's empty stream is the one caller.
+    /// A held comment just reviewed is the one caller.
     private func loadComments(showing shown: [CommentEntry]? = nil) {
-        guard let commentsProvider, let postID else { return }
+        guard let commentsProvider else { return }
         // A prefetched first page renders NOW, with no skeleton in between.
         //
         // This is the whole point of the cache being synchronous: the panel
@@ -911,8 +737,8 @@ public final class PostDetailViewModel {
             // ⚠️ A FAILURE IS NOT AN EMPTY PAGE (#798). With nothing on screen
             // — the view sitting in `.loading` — it is said as `.failed`, with
             // a retry; with anything on screen (a prefetched page, the stream
-            // a refresh is checking, a published draft's, an answer an
-            // overlapping load landed), it changes nothing. Decided before the
+            // a refresh is checking, an answer an overlapping load landed),
+            // it changes nothing. Decided before the
             // later-pages branch below on purpose: that branch only runs with
             // comments shown, and keeps them too.
             guard let page else {
@@ -973,32 +799,26 @@ public final class PostDetailViewModel {
     /// already on its way. Appended, never reordering what is on screen; a
     /// failure is said (`olderCommentsLoad`) and retried on the next ask.
     func loadMoreComments() {
-        guard let commentsProvider, let postID, pageLoad == nil else { return }
+        guard let commentsProvider, pageLoad == nil else { return }
         guard let token = nextPageToken else {
             if isLoadingFirstPage { wantsNextPage = true }
             return
         }
-        let generation = pagingGeneration
         olderCommentsLoad = .loading
         pageLoad = Task { [weak self] in
-            await self?.appendPages(after: token, for: postID, from: commentsProvider, generation: generation)
+            await self?.appendPages(after: token, from: commentsProvider)
         }
     }
 
-    private func appendPages(
-        after token: String, for postID: PostID, from provider: any CommentsProviding, generation: Int
-    ) async {
+    private func appendPages(after token: String, from provider: any CommentsProviding) async {
         var token = token
         var fresh: [CommentEntry] = []
         for _ in 0..<Self.maxEmptyPagesInARow {
             let fetched = try? await provider.loadCommentsPage(for: postID, after: token)
             // A refresh replaced the stream while this was out.
-            guard pagingGeneration == generation, self.postID == postID, nextPageToken == token else {
-                // A reset already emptied the slot, and may have refilled it.
-                if pagingGeneration == generation {
-                    pageLoad = nil
-                    olderCommentsLoad = .idle
-                }
+            guard nextPageToken == token else {
+                pageLoad = nil
+                olderCommentsLoad = .idle
                 return
             }
             guard let page = fetched else {
@@ -1044,20 +864,20 @@ public final class PostDetailViewModel {
         // replies land in whichever holds it — a Popular "View more" that
         // looked in Recent alone did nothing.
         let held = comments + popular.shown
-        guard let commentsProvider, let postID, !replyLoads.contains(parentID),
+        guard let commentsProvider, !replyLoads.contains(parentID),
               let parent = held.first(where: { $0.id == parentID }) else { return }
         let loaded = Set(held.filter { $0.parentID == parentID }.map(\.id)).count
         let cursor = replyCursors[parentID]
         guard cursor != nil || (parent.replyCount ?? 0) > loaded else { return }
         replyLoads.insert(parentID)
-        let generation = pagingGeneration
+        let postID = postID
         Task { [weak self] in
             var token = cursor
             var fresh: [CommentEntry] = []
             var exhausted = false
             for _ in 0..<Self.maxEmptyPagesInARow {
                 let page = try? await commentsProvider.loadReplies(for: postID, to: parentID, after: token)
-                guard let self, self.pagingGeneration == generation, self.postID == postID else { return }
+                guard let self else { return }
                 guard let page else { break }
                 let known = Set((self.comments + self.popular.shown).map(\.id))
                 fresh = page.entries.filter { !known.contains($0.id) && $0.parentID == parentID }
@@ -1065,7 +885,7 @@ public final class PostDetailViewModel {
                 exhausted = token == nil
                 guard fresh.isEmpty, !exhausted else { break }
             }
-            guard let self, self.pagingGeneration == generation, self.postID == postID else { return }
+            guard let self else { return }
             self.replyLoads.remove(parentID)
             self.replyCursors[parentID] = token
             let list = Self.insertingReplies(fresh, under: parentID, exhausted: exhausted, into: self.comments)
@@ -1094,21 +914,6 @@ public final class PostDetailViewModel {
             list[parentIndex].replyCount = list.filter { $0.parentID == parentID }.count
         }
         return list
-    }
-
-    /// Internal, not private, for the one test that races a page against it:
-    /// in the app only a draft becoming a post resets, and a draft pages
-    /// nothing before that.
-    func resetPaging() {
-        pagingGeneration += 1
-        pageLoad?.cancel()
-        pageLoad = nil
-        olderCommentsLoad = .idle
-        nextPageToken = nil
-        hasLaterPages = false
-        wantsNextPage = false
-        replyCursors = [:]
-        replyLoads = []
     }
 
     /// A refreshed first page over a stream that runs past it: the page
@@ -1173,7 +978,7 @@ public final class PostDetailViewModel {
     /// Popular's first page, once — asked by the panel as it opens on the tab,
     /// before Recent has answered, when the opener's count already reaches the threshold.
     func loadPopularIfNeeded() {
-        guard let commentsProvider, let postID, !popular.hasAnswered else { return }
+        guard let commentsProvider, !popular.hasAnswered else { return }
         if popular.onChange == nil { popular.onChange = { [weak self] in self?.emitPopular() } }
         popular.loadFirst(postID: postID, from: commentsProvider)
     }
@@ -1189,7 +994,7 @@ public final class PostDetailViewModel {
     /// the text page nor in the comments sheet, whose Popular is its first
     /// page cut to the room (#2298).
     public func loadMorePopularComments() {
-        guard let commentsProvider, let postID else { return }
+        guard let commentsProvider else { return }
         popular.loadMore(postID: postID, from: commentsProvider)
     }
 
@@ -1280,7 +1085,7 @@ public final class PostDetailViewModel {
     /// the server answers, then shows to everyone or goes; a failure leaves
     /// it held and says so.
     public func reviewHeldComment(_ commentID: String, approve: Bool) {
-        guard let reviewer = commentsProvider as? any HeldCommentReviewing, let postID,
+        guard let reviewer = commentsProvider as? any HeldCommentReviewing,
               isViewerPostOwner, !reviewing.contains(commentID),
               comments.contains(where: { $0.id == commentID && $0.isHeld })
         else { return }

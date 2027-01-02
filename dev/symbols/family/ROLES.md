@@ -67,15 +67,12 @@ The rule is in `SymbolRole` (DesignSystem, `AppSymbol+Role.swift`). A glyph's ro
 |---|---|---|---|
 | CommentStream.swift:1279, :1280 | copy, select text | menu | = |
 | CommentStream.swift:1481, :1490 | chevrons | control | = |
-| PostDetailViewController+StreamValues.swift:75 | draft's empty page | mark | outline → **fill** |
 | PostDetailViewController.swift:725, SnapUnavailableBlock.swift:56, SnapFeedViewController+EmptyStatus.swift:10, SnapFeedViewController.swift:2481 (toast) | "This post isn't available" | mark | `eye.slash` → **core.empty.fill** (#2894, the owner's choice 2026-12-13) |
 | SnapMediaCardView.swift:603 | "Couldn't load this photo" | mark | `photo` → **core.empty.fill** (#2894); the conversation's full-screen viewer keeps its `exclamationmark.triangle` (an error, not an empty frame) |
-| CommentsInputBar.swift:1403 | the audience's Public | control | `globe` → **core.globe** (#2894) |
-| TextPostComposerViewController.swift:447 | the audience menu's Public | menu | `globe` → **core.globe** (#2894) |
 | PostDetailViewController.swift:1085 | "Copied" toast | mark | = fill (→ role API) |
-| PostDetailVoiceComments.swift:55, TextPostComposerViewController.swift:181 | voice hint toast | mark | outline → **fill** (toasts) |
+| PostDetailVoiceComments.swift | voice hint toast | mark | outline → **fill** (toasts) |
 | PostDetailWayBackBubble.swift:57 | chevrons | control | = |
-| TextPostComposerViewController.swift:904 | ☆ in the bar | control | = |
+| TextPostKeyboardLine.swift | @ and emotes over the keyboard (#3272) | control | = |
 | CommentRowView.swift:402 | like count under a caption | mark (read-only) | = (kept) |
 | CommentRowView.swift:1270, :1273 | replies chevrons | control | = |
 | LikesHeartView.swift:91 | comment row's like | control | = outline ↔ fill (→ role API) |

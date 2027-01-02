@@ -7,3 +7,4 @@ import UIKit
 
 extension SoundSheetGalleryViewController: GroundedScreen { var ground: ScreenGround { .content } }
 extension PostDraftsViewController: GroundedScreen { var ground: ScreenGround { .content } }
+extension TextPostComposerViewController: GroundedScreen { var ground: ScreenGround { .content } }
