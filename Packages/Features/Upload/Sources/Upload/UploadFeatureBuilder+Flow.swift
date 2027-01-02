@@ -16,9 +16,6 @@ extension UploadFeatureBuilder {
 
     /// The stack that carries `flow`, full screen.
     func makeNavigation(_ screens: [UIViewController], for flow: MediaPostFlow) -> UploadNavigationController {
-        // ⚠️ NOT A PLAIN `UINavigationController`: UIKit's full-width back-swipe
-        // would let a drag anywhere on the screen leave the flow, and this one is
-        // wanted from the window's edge only. See `UploadNavigationController`.
         let navigation = UploadNavigationController(rootViewController: screens[0])
         if screens.count > 1 { navigation.setViewControllers(screens, animated: false) }
         navigation.carry(flow.keeper)

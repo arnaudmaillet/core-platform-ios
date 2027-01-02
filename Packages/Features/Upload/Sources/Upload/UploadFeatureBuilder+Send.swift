@@ -77,6 +77,7 @@ extension UploadFeatureBuilder {
                 sheet.detents = [.large()]
                 sheet.selectedDetentIdentifier = .large
                 sheet.prefersGrabberVisible = true
+                sheet.delegate = navigation
             }
         }
         return navigation

@@ -1,6 +1,7 @@
 // `AVURLAsset` — the trim strip asks the FILE how long it is rather than
 // trusting the item's declared duration. See `refreshTimelineTrack`.
 import AVFoundation
+import CoreNavigation
 import DesignSystem
 // `VideoRenderView` — the surface a picked clip plays in, one page at a time.
 // See `MediaPreviewPlayer` for why this screen owns its player rather than
@@ -1906,49 +1907,14 @@ final class MediaEditorViewController: UIViewController {
         updateStackGestures()
     }
 
-    /// ⚠️ **ONE PREDICATE, SEVERAL OWNERS — AND WITH TWO OWNERS IT WAS A
-    /// DEFECT.** `setStackGesturesEnabled` keeps a single list of suspended
-    /// recognisers and refuses to suspend twice (`suspendedPans.isEmpty`), while
-    /// the strip's probe announces `false` on every lift and restored them
-    /// unconditionally. Enter crop mode, then brush the category strip, and the
-    /// back-swipe came back alive underneath a live crop surface — a rightward
-    /// drag on the picture would have taken the screen away. Asking one question
-    /// with every answer in it — every canvas lock, and the strip — is what
-    /// makes the single slot correct.
+    /// The stack's swipes are off while anything holds the canvas, or a finger
+    /// is on the strip: ONE QUESTION WITH EVERY ANSWER IN IT. Two owners asking
+    /// apart gave the back swipe back under a live crop surface.
     func updateStackGestures() {
-        setStackGesturesEnabled(canvasLocks.isEmpty && !isTouchingStrip)
+        backSwipePause.set(isTouching: !canvasLocks.isEmpty || isTouchingStrip, on: self)
     }
 
-    var suspendedPans: [(UIGestureRecognizer, Bool)] = []
-
-    /// Suspends every pan on the navigation controller's own container view for
-    /// the length of a touch on the strip.
-    ///
-    /// ⚠️ **THE STACK HAS TWO BACK-SWIPE RECOGNISERS AND
-    /// `interactivePopGestureRecognizer` VENDS ONLY ONE** — audited on the search
-    /// results screen, where gating the vended one looked right and popped the
-    /// screen anyway. Every pan on the container is suspended, each restored to
-    /// the value it had rather than to `true`, and only while this screen is the
-    /// top one.
-    ///
-    /// These lines also exist in Profile's relationship lists. Features cannot
-    /// import one another, so the choice was this or promoting the helper into
-    /// DesignSystem — a change with a wider blast radius than the one screen that
-    /// needed it.
-    private func setStackGesturesEnabled(_ isEnabled: Bool) {
-        if isEnabled {
-            for (recogniser, wasEnabled) in suspendedPans { recogniser.isEnabled = wasEnabled }
-            suspendedPans = []
-            return
-        }
-        guard navigationController?.topViewController === self,
-              suspendedPans.isEmpty,
-              let host = navigationController?.view
-        else { return }
-        let pans = (host.gestureRecognizers ?? []).filter { $0 is UIPanGestureRecognizer }
-        suspendedPans = pans.map { ($0, $0.isEnabled) }
-        for recogniser in pans { recogniser.isEnabled = false }
-    }
+    let backSwipePause = StackSwipePause()
 }
 
 // MARK: - The canvas reports its paging
@@ -2058,10 +2024,4 @@ extension MediaEditorViewController {
         guard played > 0, seconds < played else { return 0 }
         return seconds
     }
-}
-
-// MARK: - How it is left (#1144)
-
-extension MediaEditorViewController: StackScreen {
-    var leaving: ScreenLeaving { .nativeBack }
 }

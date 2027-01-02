@@ -26,7 +26,7 @@ Checked against the code on 2026-12-27 (`79f5fe519`, then the first batch of [#2
 | 12 Place page | #2843, first batch | None |
 | 13 Shop, country list | #2843, first batch | None. Pushed over a full-screen presentation, UIKit's own back rules (decision 3) |
 | 14 Wallet sheet | #2843, first batch: root, Stakes, Activity, How it works | None |
-| 15 Upload flow | **No** | `UploadNavigationController`'s edge-only gate, the pickers' pagers, the editor's surfaces |
+| 15 Upload flow | #2843, second batch: the gallery, the editor, the last step | None. The editor's surfaces are content |
 | 16 Presented sheets and overlays | **No** | The new message and sound sheets' stacks on UIKit's own back rules (decision 3); the quick composer's swipe down |
 
 ## Slots
@@ -308,18 +308,18 @@ Holding the field and sliding ← cancels the recording (100 pt, or released pas
 
 ### 15. Upload flow
 
-"Upload Media" and the camera are `UploadNavigationController`s presented `.fullScreen` (`UploadFeatureBuilder+Flow.swift`, `makeNavigation`). **A pull down from the top of the gallery closes it** (#3279, `PagePullDismissal`), only while it is the stack's root; the camera, the editor and the last step have none. Attaching media in a thread opens the same picker as a `.pageSheet` with `[.large]` (`UploadFeatureBuilder+Send.swift:63-75`). Back is **ours**: `Up/UploadNavigationController.swift` takes UIKit's full-width pan and lets it begin only within 20 pt of the edge, never inside `MediaEditorBandView` (`:150-243`); it does not read `leaving` or `NativePopPolicy`.
+"Upload Media" and the camera are `UploadNavigationController`s presented `.fullScreen` (`UploadFeatureBuilder+Flow.swift`, `makeNavigation`). **A pull down from the top of the gallery closes it** (#3279, `PagePullDismissal`), only while it is the stack's root; the camera, the editor and the last step have none. Attaching media in a thread opens the same picker as a `.pageSheet` with `[.large]` (`UploadFeatureBuilder+Send.swift:63-75`). Back is the app's one policy (`adoptBackPolicy`, decisions 3 and 4), from anywhere on a pushed step; what scrolls that way or owns its drag keeps it (`Up/UploadSwipes.swift`).
 
 **Picker** (stack root, `Up/MediaPickerViewController.swift`): albums are pages of a `HorizontalPagerView`, album strip `PagedTabBar`.
 
 | Slot | Today | Decided by | Equivalent | Flags |
 |---|---|---|---|---|
-| → L-edge | **Nothing, even on album 2 and later**: the stack gate refuses at depth 1 (`:161`) and the pager yields its 28 pt edge (`reservesLeadingEdge` default) | O both | Strip tap | — |
+| → L-edge | As → in (the flow's first screen has nothing behind it). Over the camera, pushed: the first album goes **back** to the camera | N paging; N pop | Strip tap; back chevron | — |
 | ← T-edge | Same as ← in | O | — | — |
 | ← in | Next album; last → band. Selection tray: long press then drag reorders (`SelectedMediaTrayView.swift:150`) | N paging in O pager; O tray | Album: strip tap or pill drag. Reorder: **none** | — |
 | → in | Previous album; first → band | Same | Strip tap | — |
 | ↑ in | Grid scrolls | N | VO scroll | — |
-| ↓ in | Grid scrolls; at the top, full screen: **close**, the page 1:1 under the finger, past a third or on a flick; with photos picked it resists, comes back and, past 60 pt of finger or on a flick, asks the ✕'s question (#3279). In the thread sheet: **close**, without the "Discard N items?" that ✕ asks | N, then O `PagePullDismissal` (full screen) / N sheet | ✕ (asks first; VO escape = ✕) | — |
+| ↓ in | Grid scrolls; at the top, full screen: **close**, the page 1:1 under the finger, past a third or on a flick; with photos picked it resists, comes back and, past 60 pt of finger or on a flick, asks the ✕'s question (#3279). In the thread sheet: **close**; with something picked it comes back and asks "Discard N items?" (decision 6) | N, then O `PagePullDismissal` (full screen) / N sheet | ✕ (asks first; VO escape = ✕) | — |
 
 **Two fingers change how many photos stand per row** (#3163): 5, 3 or 1, as in Photos (`Up/PickerGrid/`). The photo between the fingers stays there while the grid being left fades into the one being reached, lined up on it (`MediaGridZoomStage`, `MediaGridZoomModel`); the release lands on the level the pinch was heading for (`MediaGridLanding`). From the moment the pinch is recognised until the grid has settled, the grid's scroll, the swipe between albums and the album strip are off (`MediaPickerGridZoom.hold`); a swipe it interrupts lands on the album most in view, the only one that may take the fingers. VoiceOver: "Larger photos" and "Smaller photos" on every photo. Reduce Motion: nothing follows the fingers, the level cross-fades in at the release.
 
@@ -327,12 +327,11 @@ Holding the field and sliding ← cancels the recording (100 pt, or released pas
 
 | Slot | Today | Decided by | Equivalent | Flags |
 |---|---|---|---|---|
-| → L-edge (20 pt) | First item: **back** to the picker (`CarouselBackSwipe.yields`, `:54-89`). Later item: previous item. In the band: the band's control. Crop or overlay lock, or a touch on the strip: stack pans off (`:1903-1985`) | O gate on N pan | Back chevron (`:1301`) | — |
+| → L-edge, → in | First item: **back** to the gallery. Later item: previous item. In the band: the band's control. Crop or overlay lock, or a touch on the strip: stack pans off (`StackSwipePause`) | N pop, N paging | Back chevron | — |
 | ← T-edge, ← in | Next item; last → band | N paging | **None** found (page dots not interactive) | — |
-| → in | Previous item; first → band. **Never back** (the gate is edge-only) | N paging | Back chevron | — |
 | ↑ / ↓ in | Nothing (horizontal-only canvas) | — | — | — |
 
-Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurfaceView.swift:121`), overlay item (`Up/MediaOverlayItemView.swift:63`, VO Move/Bigger/Rotate), timeline track (`Up/MediaTimelineTrackView.swift:453-496`, adjustable), value ruler (`Up/MediaValueRulerView.swift:121`, adjustable), straighten dial (`Up/StraightenDialView.swift:172`, adjustable), `IconSelectorBar`, `MediaEditorBandView`. **Post finalisation** (`Up/NewPostViewController.swift`): → L-edge back; ←/→ in: the media strip scrolls, nothing elsewhere (never back); ↓ interactive keyboard dismissal.
+Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurfaceView.swift:121`), overlay item (`Up/MediaOverlayItemView.swift:63`, VO Move/Bigger/Rotate), timeline track (`Up/MediaTimelineTrackView.swift:453-496`, adjustable), value ruler (`Up/MediaValueRulerView.swift:121`, adjustable), straighten dial (`Up/StraightenDialView.swift:172`, adjustable), `IconSelectorBar`, `MediaEditorBandView`. **Post finalisation** (`Up/NewPostViewController.swift`): → back from anywhere, the media strip once at its first item; ← the media strip scrolls; ↓ interactive keyboard dismissal.
 
 ### 16. Presented sheets and overlays with their own drag
 
@@ -344,7 +343,7 @@ Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurface
 | Sound sheet | `Snap/Sound/SoundSheetViewController.swift:440-480` | pageSheet in a nav controller; pushes get UIKit's own back | N; the header's scrub makes ancestor pans wait (`Snap/PlayheadBar.swift:233-245`) | Close |
 | Share sheet (and the QR card) | `Packages/Core/ShareSheet/Sources/ShareSheet/ShareSheetViewController.swift:204-243` | pageSheet, content detent | N; **blocked while searching** (`isModalInPresentation`, `:758`) | Close |
 | New message | `Chat/ChatFeatureBuilder+NewMessage.swift:20-24` | pageSheet [.large], plain nav controller; pushes get UIKit's own back | N, unguarded | ✕ |
-| Thread media picker | §15 | pageSheet [.large] | N, **unguarded** (drops a selection) | Cancel (asks) |
+| Thread media picker | §15 | pageSheet [.large] | N; with something picked it asks | Cancel (asks) |
 | Search filters | `Packages/Features/Search/Sources/Search/Views/SearchFilterSheetViewController.swift:102-118` | pageSheet, content detent | N; **off while a segment is touched** (`setSheetDragEnabled`, `:276`) | Cancel / Done |
 | Full toast message | `DS/ToastMessageSheet.swift:77` | pageSheet | N | Close |
 | Sticker picker | `Up/Editor/MediaEditorOverlayMode.swift:254` | sheet [.medium, .large] | N | ? not found |
@@ -363,10 +362,10 @@ Search results (pushed, Posts/Users pager): a finger on the selector suspends pa
 
 **Same slot, different meaning on comparable screens**
 
-1. **→ in on a pushed screen** is back on the thread, Settings, the Shop, the place page, group info and a pushed profile's first tab; the previous tab on a pushed profile's later tabs; the previous item or nothing in the upload editor and finalisation, where back is edge-only (`UploadNavigationController` gate); a custom close on the full-screen post.
+1. **→ in on a pushed screen** is back on the thread, Settings, the Shop, the place page, group info and a pushed profile's first tab; the previous tab on a pushed profile's later tabs; ~~the previous item or nothing in the upload editor and finalisation, where back is edge-only~~ (back too at the first item since #2843); a custom close on the full-screen post.
 2. **← T-edge** means nothing of its own everywhere except two screens, which disagree: on the map it switches tab; on the full-screen post it pushes the author on a single media but opens the side list on a carousel.
 3. **← in on a content screen** opens the side list on a media post, pushes the author on a text page (after the Recent tab), pushes the peer in a 1:1 thread and does nothing in a group thread. "Open the author" is a ← in on two screens and an edge-only swipe on the third.
-4. **↓ on what is presented**: native sheets close; the full-screen post closes on its first post when opened by a hero or a plain push, but **blocks** when opened by a route (notification, deep link), ↑ on the last post likewise; ~~the full-screen upload picker has no swipe-down at all~~ (#3279), while the same picker as a sheet closes on a swipe and skips Cancel's discard question; the quick composer closes by our own swipe recogniser; a toast closes ↑ (it sits at the top).
+4. **↓ on what is presented**: native sheets close; the full-screen post closes on its first post when opened by a hero or a plain push, but **blocks** when opened by a route (notification, deep link), ↑ on the last post likewise; ~~the full-screen upload picker has no swipe-down at all~~ (#3279), ~~while the same picker as a sheet closes on a swipe and skips Cancel's discard question~~ (it asks, #2843); the quick composer closes by our own swipe recogniser; a toast closes ↑ (it sits at the top).
 5. **A hero-opened text page with no landing** has no drag close on any axis: back ‹ only.
 6. **Composer bar ↕**: pages the feed on the full-screen post (`onPageSwipe`), is consumed doing nothing in the thread and the comments sheet, closes the quick composer.
 7. **↓ at the top**: refresh on Messages, Profile, the place page, group and channel info, notifications and the person lists; none on Settings, the Shop, the wallet; older history in the thread.
@@ -374,7 +373,7 @@ Search results (pushed, Posts/Users pager): a finger on the selector suspends pa
 
 **An edge that does nothing where the interior acts (the owner's case)**
 
-9. **Upload picker, → L-edge**: nothing at any album, while → in pages back. The pager yields its strip to a back swipe the root does not have.
+9. ~~**Upload picker, → L-edge**~~ (gone, #2843): nothing at any album, while → in pages back. The pager yields its strip to a back swipe the root does not have.
 10. **Map, ← in vs ← T-edge**: the interior pans, and only a 28 pt strip reaches Messages; Messages' leading end reaches the map from anywhere on its first page. The reverse case of the owner's rule: the interior is the content's, so the edge carries the screen's action.
 11. **Pushed profile and person lists past the first tab** (**?**): the pager refuses 0–28 pt and the gate refuses the full-surface pop, so only UIKit's ~20 pt edge pop is left; 20–28 pt may do nothing.
 12. **Four edge widths** (20, 28, 36, 44 pt), and the emote strip starts taking touches at 24 pt (`backSwipeEdge`) inside the 28 pt close strip.

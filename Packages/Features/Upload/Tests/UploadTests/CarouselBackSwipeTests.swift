@@ -19,15 +19,15 @@ struct CarouselBackSwipeTests {
     // MARK: - The rule
 
     @Test func aCarouselAtItsFirstItemGivesARightwardDragToTheStack() {
-        #expect(CarouselBackSwipe.yields(translation: Self.right, isAtLeadingEdge: true, startedNearLeadingEdge: true))
+        #expect(CarouselBackSwipe.yields(translation: Self.right, isAtLeadingEdge: true))
     }
 
     @Test func aCarouselWithSomethingToItsLeftKeepsIt() {
-        #expect(CarouselBackSwipe.yields(translation: Self.right, isAtLeadingEdge: false, startedNearLeadingEdge: true) == false)
+        #expect(CarouselBackSwipe.yields(translation: Self.right, isAtLeadingEdge: false) == false)
     }
 
     @Test func aLeftwardDragIsAlwaysTheCarousels() {
-        #expect(CarouselBackSwipe.yields(translation: Self.left, isAtLeadingEdge: true, startedNearLeadingEdge: true) == false)
+        #expect(CarouselBackSwipe.yields(translation: Self.left, isAtLeadingEdge: true) == false)
     }
 
     /// ⚠️ THE ONE THAT PROTECTS THE FINALISATION SCREEN. Its strip lives inside a
@@ -35,38 +35,12 @@ struct CarouselBackSwipeTests {
     /// someone scrolling the page — handing that to the stack would make the
     /// screen leave under them.
     @Test func aMostlyVerticalDragIsNeverABackSwipe() {
-        #expect(CarouselBackSwipe.yields(translation: Self.mostlyDown, isAtLeadingEdge: true, startedNearLeadingEdge: true) == false)
+        #expect(CarouselBackSwipe.yields(translation: Self.mostlyDown, isAtLeadingEdge: true) == false)
     }
 
     @Test func aPurelyVerticalDragIsNotOneEither() {
         #expect(
-            CarouselBackSwipe.yields(translation: CGPoint(x: 0, y: 90), isAtLeadingEdge: true, startedNearLeadingEdge: true) == false
-        )
-    }
-
-    // MARK: - Where the finger started
-
-    /// ⚠️ **THE BRANCH THIS SUITE ALMOST SHIPPED UNCOVERED.** Every other case
-    /// here passes `startedNearLeadingEdge: true`, so deleting that guard would
-    /// leave the suite green. It exists because the stack only accepts a
-    /// back-swipe begun at the window's edge: a carousel that stood aside for a
-    /// drag starting mid-screen would hand the touch to a gesture that then
-    /// refuses it, and the drag would neither pop nor rubber-band.
-    @Test func aCarouselKeepsADragThatDidNotStartAtTheWindowsEdge() {
-        #expect(
-            CarouselBackSwipe.yields(
-                translation: Self.right, isAtLeadingEdge: true, startedNearLeadingEdge: false
-            ) == false,
-            "at its first item, but the finger began mid-screen: the carousel keeps it"
-        )
-    }
-
-    /// Both conditions are required, not either.
-    @Test func startingAtTheEdgeIsNotEnoughIfTheCarouselCanStillScrollBack() {
-        #expect(
-            CarouselBackSwipe.yields(
-                translation: Self.right, isAtLeadingEdge: false, startedNearLeadingEdge: true
-            ) == false
+            CarouselBackSwipe.yields(translation: CGPoint(x: 0, y: 90), isAtLeadingEdge: true) == false
         )
     }
 

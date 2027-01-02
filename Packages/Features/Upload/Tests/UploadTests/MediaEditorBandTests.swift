@@ -157,10 +157,9 @@ struct MediaEditorBandTests {
 
     // MARK: - The band claims its own drags
 
-    /// ⚠️ **THE EDGE BAND AND THE FIRST CHIP OVERLAP.** The stack's back-swipe
-    /// accepts anything within 20pt of the leading edge, and the row's first chip
-    /// starts at x=16 — so a drag begun on it was claimed as a back-swipe and the
-    /// row would not scroll. Reported from a device.
+    /// The stack's back swipe answers from anywhere, and the row's first chip
+    /// starts at x=16: a drag begun on it was taken as a back swipe and the row
+    /// would not scroll. Reported from a device.
     @Test func aTouchInsideTheBandBelongsToTheBand() {
         let screen = open(3)
         let strip = UIView()
@@ -172,7 +171,7 @@ struct MediaEditorBandTests {
         let inside = strip.convert(CGPoint(x: 8, y: strip.bounds.midY), to: root)
 
         #expect(
-            UploadNavigationController.beginsInsideTheEditingBand(inside, in: root),
+            screen.editor.claimsSwipe(.rightward, at: inside, in: root),
             "a drag on the band's tenant is the tenant's, not the stack's: \(inside)"
         )
     }
@@ -185,9 +184,7 @@ struct MediaEditorBandTests {
         let root = screen.editor.view!
 
         #expect(
-            UploadNavigationController.beginsInsideTheEditingBand(
-                CGPoint(x: 8, y: root.bounds.midY), in: root
-            ) == false,
+            screen.editor.claimsSwipe(.rightward, at: CGPoint(x: 8, y: root.bounds.midY), in: root) == false,
             "mid-canvas is nobody's accessory — the stack may still have it"
         )
     }

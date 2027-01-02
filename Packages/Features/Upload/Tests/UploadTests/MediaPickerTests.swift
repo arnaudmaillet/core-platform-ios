@@ -1,3 +1,4 @@
+import CoreNavigation
 import DesignSystem
 import Testing
 import UIKit
@@ -309,6 +310,38 @@ struct MediaPickerTests {
         let page = MediaAlbumPageView()
         let grid = try #require(page.subviews.compactMap { $0 as? UICollectionView }.first)
         #expect(!grid.topEdgeEffect.isHidden, "each album's grid")
+    }
+
+    // MARK: - Its swipes (#2843)
+
+    /// The flow's first screen has nothing behind it: its albums page from the
+    /// screen's very edge. Over the camera, → pages back, then goes back.
+    @Test func overTheCameraAnAlbumPagesBackThenTheCamera() async throws {
+        let screen = try await open(Self.library(photos: 3, videos: 1))
+        defer { screen.window.isHidden = true }
+        let pager = try #require(screen.picker.pager)
+        #expect(!pager.reservesLeadingEdge)
+        #expect(screen.picker.swipeTable(at: .zero) == SwipeTable())
+
+        screen.navigation.setViewControllers([UIViewController(), screen.picker], animated: false)
+        screen.picker.settleSwipes()
+        #expect(pager.reservesLeadingEdge)
+        #expect(screen.picker.swipeTable(at: .zero) == SwipeTable(), "on the first album the camera is behind")
+        pager.setActivePage(1, animated: false)
+        let previous = screen.picker.swipeTable(at: .zero)[.rightward]
+        #expect(previous == .action(SwipeAction(.page(.previous), equivalent: .control("Recents"))))
+    }
+
+    /// The sheet over a conversation: with something picked, a pull asks (the
+    /// owner's decision 6).
+    @Test func aSheetWithSomethingPickedIsNotPulledAway() async throws {
+        let screen = try await open(Self.library(photos: 3))
+        defer { screen.window.isHidden = true }
+        screen.navigation.modalPresentationStyle = .pageSheet
+        screen.picker.debugTapItem(at: 0)
+        #expect(screen.navigation.isModalInPresentation)
+        screen.picker.debugTapItem(at: 0)
+        #expect(!screen.navigation.isModalInPresentation)
     }
 
     /// The albums are TABS: one page each, and the strip selects between them.

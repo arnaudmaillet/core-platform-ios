@@ -29,7 +29,7 @@ import UIKit
 /// indicator at all to reveal it. Empty, this band reproduces the previous
 /// geometry exactly; filled, it grows by its content plus one gap.
 @MainActor
-final class MediaEditorBandView: UIView {
+final class MediaEditorBandView: UIView, HorizontalDragOwning {
     /// Collapses the band when it holds nothing. Deactivated while content is in.
     private var collapsed: NSLayoutConstraint!
 

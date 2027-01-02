@@ -1,3 +1,4 @@
+import DesignSystem
 import MediaPlayback
 import StickerKit
 import UIKit
@@ -29,7 +30,7 @@ import UIKit
 /// fail (`shouldBeRequiredToFailBy`). A tap on an overlay never toggles
 /// playback; a tap beside one still does.
 @MainActor
-final class MediaOverlayItemView: UIView, UIGestureRecognizerDelegate {
+final class MediaOverlayItemView: UIView, UIGestureRecognizerDelegate, HorizontalDragOwning {
     typealias Rasterize = @MainActor (FrameOverlay.Content, CGFloat, Double) -> CGImage?
 
     /// Where a gesture is in its life.
