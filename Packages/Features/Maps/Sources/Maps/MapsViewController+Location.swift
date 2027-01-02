@@ -73,10 +73,11 @@ extension MapsViewController {
             return
         }
         let frame = MapAuthorFlight.frame([place], size: view.bounds.size, insets: chromeInsets)
-        guard !MapLocateFlight.isThere(canvas.visibleRect, frame) else { return }
+        // On its way there already, or there: nothing starts again.
+        guard !canvas.isTravelling, !MapLocateFlight.isThere(canvas.visibleRect, frame) else { return }
         // The face heard till now is left behind: the rest looks again.
         (canvas as? MapboxCanvas)?.focusNav.viewerMoved()
-        canvas.setVisibleRect(frame, motion: MapSelectionFollower.flight)
+        canvas.setVisibleRect(frame, motion: .travel)
     }
 
     /// Whether a viewer sees the locked guest showcase: a guest whose location

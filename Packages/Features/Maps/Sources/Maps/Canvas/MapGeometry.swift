@@ -150,6 +150,10 @@ enum MapCameraMotion: Equatable {
     /// A flight over `duration`: out, across and back in where the engine
     /// draws one (Mapbox's `fly`), an ease where it does not.
     case fly(duration: TimeInterval)
+    /// To where the viewer is (#3278): one continuous movement from what the
+    /// map shows, however far, its length by the trip
+    /// (`MapCalmCamera.travelDuration`).
+    case travel
 
     /// `animated` as the map has always said it.
     init(animated: Bool) {

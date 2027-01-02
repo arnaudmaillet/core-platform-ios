@@ -5,7 +5,8 @@ import UIKit
 // The camera moves only for you (#2923, the MVP, the owner's
 // motion sickness #2582, #2599): every automatic move lasts at most a second,
 // in one of three shapes by distance, keeps north and the tilt as they are,
-// and stops at the first touch.
+// and stops at the first touch. The trip to where the viewer is, which they
+// asked for, is the one that travels (#3278).
 
 /// How an automatic camera move goes (#2923). Pure.
 enum MapCalmCamera {
@@ -17,6 +18,9 @@ enum MapCalmCamera {
         /// Farther: no flight. The map dips, the destination appears and
         /// settles.
         case dip
+        /// To where the viewer is (#3278): Mapbox's own flight, one curve out,
+        /// across and in — straight in when the place is on the screen.
+        case travel(duration: TimeInterval)
     }
 
     /// A step's farthest, in screen widths at the zoom now.
@@ -39,20 +43,29 @@ enum MapCalmCamera {
     static let dipWiden = 0.3
     /// The longest any automatic move lasts.
     static let longest: TimeInterval = 1
+    /// A travel's, from another continent. Left to itself Mapbox's flight
+    /// takes 2 to 7 s: too long for a tap.
+    static let longestTravel: TimeInterval = 2
+    /// Its length for no level crossed, and for each one.
+    static let travelBase: TimeInterval = 0.95
+    static let travelPerLevel: TimeInterval = 0.05
 
     /// The shape of a move `screens` screen widths away (at the zoom now)
     /// from `fromZoom` to `toZoom`; `asked`, the ease the caller wanted
-    /// (kept within `panDurations`). Under Reduce Motion,
-    /// the dip instead of the arc.
+    /// (kept within `panDurations`); `travels`, a trip to where the viewer is.
+    /// Under Reduce Motion, the dip instead of the arc and of the travel.
     static func shape(
-        screens: Double, fromZoom: Double, toZoom: Double, asked: TimeInterval?, reducesMotion: Bool
+        screens: Double, fromZoom: Double, toZoom: Double, asked: TimeInterval?, reducesMotion: Bool,
+        travels: Bool = false
     ) -> Shape {
         let zoomChange = abs(toZoom - fromZoom)
         if screens <= stepScreens, zoomChange <= panZoomChange {
             let duration = asked.map { min(max($0, panDurations.lowerBound), panDurations.upperBound) } ?? panDuration
             return .pan(duration: duration)
         }
-        guard !reducesMotion, screens <= cityScreens, zoomChange <= arcZoomChange else { return .dip }
+        guard !reducesMotion else { return .dip }
+        if travels { return .travel(duration: travelDuration(screens: screens, fromZoom: fromZoom, toZoom: toZoom)) }
+        guard screens <= cityScreens, zoomChange <= arcZoomChange else { return .dip }
         return .arc(duration: arcDuration, outZoom: outZoom(screens: screens, fromZoom: fromZoom, toZoom: toZoom))
     }
 
@@ -65,10 +78,18 @@ enum MapCalmCamera {
         return low - out
     }
 
+    /// How long a travel lasts: by the zoom levels it crosses, out to where
+    /// both ends show (log₂ of the distance, in screens) and back in.
+    static func travelDuration(screens: Double, fromZoom: Double, toZoom: Double) -> TimeInterval {
+        let top = min(fromZoom - log2(max(screens, 1)), toZoom)
+        let levels = (fromZoom - top) + (toZoom - top)
+        return min(travelBase + travelPerLevel * levels, longestTravel)
+    }
+
     /// How long `shape` lasts.
     static func duration(of shape: Shape) -> TimeInterval {
         switch shape {
-        case .pan(let duration), .arc(let duration, _): duration
+        case .pan(let duration), .arc(let duration, _), .travel(let duration): duration
         case .dip: dipOut + dipSettle
         }
     }
@@ -84,7 +105,7 @@ enum MapCalmCamera {
 extension MapboxCanvas {
     /// An automatic move (#2923): its shape by distance, north
     /// and the tilt kept, logged (`MAPMVP camera`).
-    func calmMove(to target: CameraOptions, asked: TimeInterval?, holdsFaces: Bool) {
+    func calmMove(to target: CameraOptions, asked: TimeInterval?, holdsFaces: Bool, travels: Bool = false) {
         var target = target
         // North stays up and the tilt as it is: no automatic move turns or
         // tilts the map.
@@ -94,13 +115,15 @@ extension MapboxCanvas {
         let toZoom = Double(target.zoom ?? state.zoom)
         let shape = MapCalmCamera.shape(
             screens: screensAway(target), fromZoom: Double(state.zoom), toZoom: toZoom, asked: asked,
-            reducesMotion: UIAccessibility.isReduceMotionEnabled
+            reducesMotion: UIAccessibility.isReduceMotionEnabled, travels: travels
         )
         print(String(
             format: "MAPMVP camera %@ screens=%.2f zoom=%.2f→%.2f duration=%.2fs", "\(shape)",
             screensAway(target), Double(state.zoom), toZoom, MapCalmCamera.duration(of: shape)
         ))
         calmMoveToken += 1
+        endTravel()
+        freeNavGlideGivesWay()
         if let cause = MapCalmCamera.usageCause(of: shape) { usageCause = cause }
         switch shape {
         case .pan(let duration):
@@ -109,7 +132,26 @@ extension MapboxCanvas {
             arc(to: target, outZoom: outZoom, duration: duration)
         case .dip:
             dip(to: target)
+        case .travel(let duration):
+            travel(to: target, duration: duration)
         }
+    }
+
+    /// Mapbox's own flight (#3278, the owner 2027-01-02), soft at both ends;
+    /// the faces stand aside on the way, and come back where it rests. A
+    /// touch stops it where it is (`stopCalmMove`).
+    private func travel(to target: CameraOptions, duration: TimeInterval) {
+        isTravelling = true
+        faces.standAside(true)
+        animateCalm { mapView.camera.fly(to: target, duration: duration, curve: .easeInOut, completion: $0) }
+    }
+
+    /// The travel is over: at rest (`endMoving`), or stopped by a touch or
+    /// another move.
+    func endTravel() {
+        guard isTravelling else { return }
+        isTravelling = false
+        faces.standAside(false)
     }
 
     /// How far `target`'s centre is from the camera's, in screen widths at
@@ -200,6 +242,7 @@ extension MapboxCanvas {
     /// back to the map as it was.
     func stopCalmMove() {
         calmMoveToken += 1
+        endTravel()
         mapView.camera.cancelAnimations()
         if mapView.alpha < 1 {
             mapView.layer.removeAllAnimations()

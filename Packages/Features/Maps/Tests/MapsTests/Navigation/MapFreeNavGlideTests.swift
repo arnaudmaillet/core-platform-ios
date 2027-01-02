@@ -163,4 +163,20 @@ struct MapFreeNavGlideTests {
         #expect(!glide.awaitsSlowdown && glide.lift == nil && glide.speed == nil)
         #expect(Self.hearings(&glide, speeds: [100], from: 1) == [false], "no glide: nothing to hear")
     }
+
+    /// The app takes the map from a glide (#3278): its move may start as
+    /// slowly as it likes, it is no glide standing still.
+    @Test(arguments: [false, true])
+    func aSlowStartIsAStopOnlyInAGlide(takenOver: Bool) {
+        var glide = MapFreeNavGlide()
+        glide.glideBegan()
+        if takenOver { glide.glideEnded() }
+        var time = 10.0
+        _ = glide.looksStill(centre: Self.centre, moved: nil, at: time)
+        let looks = (0..<MapFreeNav.stillSamples * 2).map { _ in
+            time += MapFreeNav.minSampleInterval * 2
+            return glide.looksStill(centre: Self.centre, moved: 0, at: time)
+        }
+        #expect(looks.contains(true) == !takenOver)
+    }
 }

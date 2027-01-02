@@ -298,6 +298,14 @@ extension MapboxCanvas {
         MapFreeNavLog.corrected(from: id, to: focusNav.focusID)
     }
 
+    /// The app moves the map while it still glides (#3278): the glide is over.
+    /// ⚠️ Left watched, the soft start of a travel looked like the glide
+    /// standing still, and the travel was stopped where it was.
+    func freeNavGlideGivesWay() {
+        guard freeNavGlide.isGliding else { return }
+        freeNavGlideOver()
+    }
+
     /// The glide is over or caught: the faces laid for the map as it is.
     private func freeNavGlideOver() {
         faces.setReticleAway(false)
