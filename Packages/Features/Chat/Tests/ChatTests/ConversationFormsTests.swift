@@ -1,6 +1,7 @@
 import CoreModels
 import TestSupport
 import Testing
+import Transitions
 import UIKit
 @testable import Chat
 
@@ -233,6 +234,43 @@ struct ConversationFormsTests {
         }
         #expect(service.drafts.map(\.name) == ["Night walks"])
         #expect(service.drafts.map(\.description) == ["Every Friday."])
+    }
+
+    /// Full screen, its ✕ and a pull down (#3279) lose no word unasked.
+    @Test func leavingAWrittenChannelAsks() async throws {
+        let service = Service()
+        let creation = ChannelCreationViewModel(service: service)
+        let screen = ChannelCreationViewController(viewModel: creation)
+        var left = 0
+        screen.onCancel = { left += 1 }
+        screen.loadViewIfNeeded()
+        let cross = try #require(screen.navigationItem.leftBarButtonItem)
+        let name = try #require(TypedInput("Channel name", in: screen.view))
+        name.type("  ")
+        #expect(screen.pagePull == .closes, "spaces are nothing to lose")
+        cross.primaryAction?.performWithSender(cross, target: nil)
+        #expect(left == 1)
+
+        name.type("Night walks")
+        #expect(screen.pagePull == .asks)
+        try await shown(screen) {
+            screen.askBeforeClosing()
+            #expect(await settle { screen.presentedViewController is UIAlertController })
+            let alert = screen.presentedViewController as? UIAlertController
+            #expect(alert?.title == "Discard this channel?")
+            #expect(alert?.actions.map(\.title) == ["Keep Editing", "Discard"])
+            #expect(left == 1 && name.text == "Night walks")
+            // ⚠️ Not waited for: a window with no scene never ends a dismissal.
+            screen.dismiss(animated: false)
+        }
+        creation.create()
+        #expect(screen.pagePull == .stays, "the channel is being made")
+        cross.primaryAction?.performWithSender(cross, target: nil)
+        #expect(left == 2, "its cross still leaves, at once")
+        service.answers.continuation.yield(false)
+        #expect(await settle { creation.phase != .creating })
+        screen.onCancel = nil
+        #expect(screen.pagePull == .stays, "pushed in a sheet, the sheet has its own pull")
     }
 
     /// A name longer than a channel takes is typed whole, and sent cut.

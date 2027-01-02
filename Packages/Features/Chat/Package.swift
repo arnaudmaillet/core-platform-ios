@@ -91,6 +91,7 @@ let package = Package(
                 "TestSupport",
                 "CoreModels",
                 "CoreNavigation",
+                .product(name: "Transitions", package: "CoreNavigation"),
                 "CoreNetworking",
                 "CoreStorage",
                 "DesignSystem",

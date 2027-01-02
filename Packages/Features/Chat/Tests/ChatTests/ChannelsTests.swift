@@ -8,6 +8,7 @@ import CoreStorage
 import Foundation
 import TestSupport
 import Testing
+import Transitions
 import UIKit
 @testable import Chat
 
@@ -723,7 +724,7 @@ struct ChannelsTests {
         let on = ChatFeatureBuilder(dependencies: .testing(repository: repository, channels: repository))
         let screen = try #require(on.makeChannelCreationViewController() as? UINavigationController)
         #expect(screen.viewControllers.first is ChannelCreationViewController)
-        #expect(screen.modalPresentationStyle == .fullScreen && screen.transitioningDelegate == nil)
+        #expect(screen.modalPresentationStyle == .fullScreen && screen.transitioningDelegate is PagePullDismissal)
         #expect(screen.viewControllers.first?.traitOverrides.userInterfaceLevel == .elevated, "grey in the dark, not black")
         let off = ChatFeatureBuilder(dependencies: .testing(repository: make(channels: false)))
         #expect(off.makeChannelCreationViewController() == nil)

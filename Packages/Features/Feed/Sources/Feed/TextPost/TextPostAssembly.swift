@@ -3,6 +3,7 @@ import CoreStorage
 import DesignSystem
 import FeedInterface
 import PostGrid
+import Transitions
 import UIKit
 
 /// Builds the writing page: the "+" menu's Text Post, and a channel's "Share as
@@ -33,6 +34,7 @@ struct TextPostAssembly {
         let navigation = UINavigationController(rootViewController: page)
         // As the gallery and New Channel: making something new is full screen.
         navigation.modalPresentationStyle = .fullScreen
+        PagePullDismissal.install(on: navigation)
         return navigation
     }
 

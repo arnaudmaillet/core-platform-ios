@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import Transitions
 import UIKit
 
 /// The new channel's screen (#2215): what a channel is, in two lines
@@ -55,7 +56,7 @@ final class ChannelCreationViewController: UIViewController {
             // The owner's ✕ (#2956): the system's `.cancel` draws the SF Symbol.
             navigationItem.leftBarButtonItem = BarItems.icon(
                 id: "channelCreation.cancel", image: AppSymbol.closeMark.image(role: .control), label: "Cancel"
-            ) { [weak self] in self?.onCancel?() }
+            ) { [weak self] in self?.cancelTapped() }
         }
         introLabel.text = ChannelCopy.whatItIs
         introLabel.font = .appFont(forTextStyle: .subheadline)
@@ -117,10 +118,28 @@ final class ChannelCreationViewController: UIViewController {
         render(viewModel.phase)
     }
 
+    /// Once: coming back from a pull let go, UIKit gives the keyboard back to
+    /// the field that had it.
+    private var hasAppeared = false
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        guard !hasAppeared else { return }
+        hasAppeared = true
         nameField.focus()
     }
+
+    /// ✕: straight out when nothing is written, and while the channel is being
+    /// made: leaving does not call that off, so nothing would be lost.
+    private func cancelTapped() {
+        guard viewModel.phase != .creating, viewModel.holdsSomething else { return leave() }
+        let alert = UIAlertController(title: "Discard this channel?", message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Discard", style: .destructive) { [weak self] _ in self?.leave() })
+        present(alert, animated: true)
+    }
+
+    private func leave() { onCancel?() }
 
     private func nameChanged() {
         let text = nameField.text
@@ -168,4 +187,13 @@ extension ChannelCreationViewController: StackScreen {
     /// Full screen (#3270): its ✕ alone. Pushed in the
     /// "New message" sheet (#2411, no Cancel): the chevron back to it.
     var leaving: ScreenLeaving { onCancel == nil ? .nativeBack : .controlsOnly }
+}
+
+/// Pulled down from its top (#3279), full screen: its ✕'s question.
+extension ChannelCreationViewController: PagePullClosing {
+    var pagePull: PagePull {
+        viewModel.phase == .creating || onCancel == nil ? .stays : viewModel.holdsSomething ? .asks : .closes
+    }
+
+    func askBeforeClosing() { cancelTapped() }
 }

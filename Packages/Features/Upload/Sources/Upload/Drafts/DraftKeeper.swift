@@ -228,7 +228,7 @@ final class DraftKeeper: PostDraftKeeping {
         navigation?.closePresentation()
     }
 
-    private func throwAway() {
+    func throwAway() {
         end()
         Task { await work.discard() }
     }

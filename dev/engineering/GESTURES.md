@@ -311,7 +311,7 @@ Holding the field and sliding ← cancels the recording (100 pt, or released pas
 
 ### 15. Upload flow
 
-"Upload Media" and the camera are `UploadNavigationController`s presented `.fullScreen` (`Packages/Features/Upload/Sources/Upload/UploadFeatureBuilder.swift:90-97, 173-178`): **no swipe-down**. Attaching media in a thread opens the same picker as a `.pageSheet` with `[.large]` (`UploadFeatureBuilder+Send.swift:63-75`). Back is **ours**: `Up/UploadNavigationController.swift` takes UIKit's full-width pan and lets it begin only within 20 pt of the edge, never inside `MediaEditorBandView` (`:150-243`); it does not read `leaving` or `NativePopPolicy`.
+"Upload Media" and the camera are `UploadNavigationController`s presented `.fullScreen` (`UploadFeatureBuilder+Flow.swift`, `makeNavigation`). **A pull down from the top of the gallery closes it** (#3279, `PagePullDismissal`), only while it is the stack's root; the camera, the editor and the last step have none. Attaching media in a thread opens the same picker as a `.pageSheet` with `[.large]` (`UploadFeatureBuilder+Send.swift:63-75`). Back is **ours**: `Up/UploadNavigationController.swift` takes UIKit's full-width pan and lets it begin only within 20 pt of the edge, never inside `MediaEditorBandView` (`:150-243`); it does not read `leaving` or `NativePopPolicy`.
 
 **Picker** (stack root, `Up/MediaPickerViewController.swift`): albums are pages of a `HorizontalPagerView`, album strip `PagedTabBar`.
 
@@ -322,7 +322,7 @@ Holding the field and sliding ← cancels the recording (100 pt, or released pas
 | ← in | Next album; last → band. Selection tray: long press then drag reorders (`SelectedMediaTrayView.swift:150`) | N paging in O pager; O tray | Album: strip tap or pill drag. Reorder: **none** | — |
 | → in | Previous album; first → band | Same | Strip tap | — |
 | ↑ in | Grid scrolls | N | VO scroll | — |
-| ↓ in | Grid scrolls; at the top: band when full screen; **close** in the thread sheet, without the "Discard N items?" that Cancel asks | N | Cancel (asks first; VO escape = Cancel, `:367`) | — |
+| ↓ in | Grid scrolls; at the top, full screen: **close**, the page 1:1 under the finger, past a third or on a flick; with photos picked it resists, comes back and, past 60 pt of finger or on a flick, asks the ✕'s question (#3279). In the thread sheet: **close**, without the "Discard N items?" that ✕ asks | N, then O `PagePullDismissal` (full screen) / N sheet | ✕ (asks first; VO escape = ✕) | — |
 
 **Two fingers change how many photos stand per row** (#3163): 5, 3 or 1, as in Photos (`Up/PickerGrid/`). The photo between the fingers stays there while the grid being left fades into the one being reached, lined up on it (`MediaGridZoomStage`, `MediaGridZoomModel`); the release lands on the level the pinch was heading for (`MediaGridLanding`). From the moment the pinch is recognised until the grid has settled, the grid's scroll, the swipe between albums and the album strip are off (`MediaPickerGridZoom.hold`); a swipe it interrupts lands on the album most in view, the only one that may take the fingers. VoiceOver: "Larger photos" and "Smaller photos" on every photo. Reduce Motion: nothing follows the fingers, the level cross-fades in at the release.
 
@@ -352,7 +352,8 @@ Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurface
 | Full toast message | `DS/ToastMessageSheet.swift:77` | pageSheet | N | Close |
 | Sticker picker | `Up/Editor/MediaEditorOverlayMode.swift:254` | sheet [.medium, .large] | N | ? not found |
 | Appeal | Settings `DecisionDetailViewController.swift:405` | `isModalInPresentation = true` | **block** | Cancel |
-| Upload, camera, Text Post (#3272), thread photo viewer | `UploadFeatureBuilder.swift`, `Feed/TextPost/TextPostAssembly.swift`, `Chat/Thread/ThreadMediaViewer.swift:34` | fullScreen | No; Text Post's ✕ asks when there is something to lose | Cancel / ✕ / tap |
+| Gallery, Text Post (#3272), New Channel (#3270) | `UploadFeatureBuilder+Flow.swift`, `Feed/TextPost/TextPostAssembly.swift`, `Chat/ChatFeatureBuilder.swift` | fullScreen | O `PagePullDismissal` (#3279): from the top bar or content at its top, once the content has nothing left to scroll; asks what the ✕ asks when something would be lost, past 60 pt of finger or on a flick; refused while sending or creating | ✕ |
+| Camera, thread photo viewer | `UploadFeatureBuilder.swift`, `Chat/Thread/ThreadMediaViewer.swift:34` | fullScreen | No | ✕ / tap |
 | Thread video | `ThreadMediaViewer.swift:27` | `AVPlayerViewController` | ? AVKit's own | AVKit's |
 | Profile switcher | `Packages/Features/Profile/Sources/Profile/Views/ProfileSwitcherMenuView.swift:68` | overFullScreen | ? not settled | VO escape (`:217`) |
 | Quick composer | `TK/QuickComposer.swift:158` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside (one on the field on its way down brings it back up, #3170). Neither while a voice take is in the field: it goes by its own controls | **None**; no VO escape found |
@@ -368,7 +369,7 @@ Search results (pushed, Posts/Users pager): a finger on the selector suspends pa
 1. **→ in on a pushed screen** is back on the thread, Settings, the Shop, the place page, group info and a pushed profile's first tab; the previous tab on a pushed profile's later tabs; the previous item or nothing in the upload editor and finalisation, where back is edge-only (`UploadNavigationController` gate); a custom close on the full-screen post.
 2. **← T-edge** means nothing of its own everywhere except two screens, which disagree: on the map it switches tab; on the full-screen post it pushes the author on a single media but opens the side list on a carousel.
 3. **← in on a content screen** opens the side list on a media post, pushes the author on a text page (after the Recent tab), pushes the peer in a 1:1 thread and does nothing in a group thread. "Open the author" is a ← in on two screens and an edge-only swipe on the third.
-4. **↓ on what is presented**: native sheets close; the full-screen post closes on its first post when opened by a hero or a plain push, but **blocks** when opened by a route (notification, deep link), ↑ on the last post likewise; the full-screen upload picker has no swipe-down at all, while the same picker as a sheet closes on a swipe and skips Cancel's discard question; the quick composer closes by our own swipe recogniser; a toast closes ↑ (it sits at the top).
+4. **↓ on what is presented**: native sheets close; the full-screen post closes on its first post when opened by a hero or a plain push, but **blocks** when opened by a route (notification, deep link), ↑ on the last post likewise; ~~the full-screen upload picker has no swipe-down at all~~ (#3279), while the same picker as a sheet closes on a swipe and skips Cancel's discard question; the quick composer closes by our own swipe recogniser; a toast closes ↑ (it sits at the top).
 5. **A hero-opened text page with no landing** has no drag close on any axis: back ‹ only.
 6. **Composer bar ↕**: pages the feed on the full-screen post (`onPageSwipe`), is consumed doing nothing in the thread and the comments sheet, closes the quick composer.
 7. **↓ at the top**: refresh on Messages, Profile, the place page, group and channel info, notifications and the person lists; none on Settings, the Shop, the wallet; older history in the thread.
@@ -412,7 +413,7 @@ One meaning per slot, app-wide, in the epic's resolution order (system → conte
 | **← in** | Content first. Then the screen's forward action: tab root → next page, then **next tab**; a post or a 1:1 thread → **open the author** (push); otherwise pass through → band | Full-screen post (side list moves to a button, see Q2); group thread unchanged (nothing) |
 | **→ in** | Content first. Then: tab root → previous page, then **previous tab**; pushed screen → previous page, then **back**; full-screen post → **close** | Upload editor and finalisation (back at the first item); text page and comments keep their tabs first |
 | **↑ in** | Content first (scroll, next post). At the end of a full-screen feed: **close**. Otherwise band | Route-opened post (closes instead of blocking) |
-| **↓ in** | Content first (scroll, previous post). At the top: **refresh** where the screen refreshes; on anything presented or full screen: **close**, unless the screen blocks for a stated reason or asks first because work would be lost | Route-opened post; full-screen upload picker (↓ closes, asking first as Cancel does); thread media picker (asks first) |
+| **↓ in** | Content first (scroll, previous post). At the top: **refresh** where the screen refreshes; on anything presented or full screen: **close**, unless the screen blocks for a stated reason or asks first because work would be lost | Route-opened post; ~~full-screen upload picker~~ (#3279); thread media picker (asks first) |
 
 Fixed with it: every declared action has its equivalent (§ Inconsistencies 19–24 get one, or are declared content); one edge width (28 pt) for every strip of ours.
 

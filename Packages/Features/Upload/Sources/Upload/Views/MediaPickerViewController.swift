@@ -64,15 +64,15 @@ final class MediaPickerViewController: UIViewController {
     /// merged, never replaced, because a selection made in one album keeps its
     /// thumbnails in the tray after the viewer moves to another.
     private var itemsByID: [String: MediaLibraryItem] = [:]
-    private var selection = MediaPickerSelection() {
+    private(set) var selection = MediaPickerSelection() {
         didSet { if selection != oldValue { onSelectionChange?(chosenItems) } }
     }
     private var chosenItems: [MediaLibraryItem] { selection.ids.compactMap { itemsByID[$0] } }
 
-    /// The flow's (#3106): the selection as it changes, Cancel, and "Drafts".
-    /// Without them (the send mode) Cancel asks on its own.
+    /// The flow's (#3106): the selection as it changes, the way out, and
+    /// "Drafts". Without them (the send mode) the picker asks on its own.
     var onSelectionChange: (([MediaLibraryItem]) -> Void)?
-    var onCancel: (() -> Void)?
+    var wayOut: WayOut?
     var onOpenDrafts: (() -> Void)?
 
     /// A draft's pictures, chosen again. Before the screen is shown.
@@ -310,34 +310,6 @@ final class MediaPickerViewController: UIViewController {
     }
 
     // MARK: - Bars
-
-    /// Cancel (#1904): nothing picked, the flow closes at once; a selection
-    /// is confirmed before it goes — full screen, there is no drag to stop
-    /// at, and Cancel is the only way out.
-    func cancel() {
-        if let onCancel { return onCancel() }
-        guard !selection.isEmpty else {
-            closePresentation()
-            return
-        }
-        let count = selection.count
-        let alert = UIAlertController(
-            title: count == 1 ? "Discard 1 item?" : "Discard \(count) items?",
-            message: nil, preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Discard", style: .destructive) { [weak self] _ in
-            self?.closePresentation()
-        })
-        present(alert, animated: true)
-    }
-
-    /// Escape (two-finger Z) is Cancel's.
-    override func accessibilityPerformEscape() -> Bool {
-        guard navigationItem.leftBarButtonItems?.isEmpty == false else { return false }
-        cancel()
-        return true
-    }
 
     private func configureBars() {
         navigationItem.leftBarButtonItems = [

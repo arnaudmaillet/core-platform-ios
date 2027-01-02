@@ -6,6 +6,7 @@ import FeedInterface
 import LaunchArguments
 import MapsInterface
 import MediaCore
+import Transitions
 import UIKit
 
 /// The "+" menu's Text Post (#3272): a full-screen page that is one free text.
@@ -115,11 +116,15 @@ final class TextPostComposerViewController: UIViewController {
         refreshPost()
     }
 
+    private var hasAppeared = false
+
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         // ⚠️ HERE, NOT ONCE IT HAS APPEARED: the keyboard then rises with the
-        // page, in one movement.
-        if !isPosting { field.focusAtEnd() }
+        // page, in one movement. At the words' end the first time; back from a
+        // pull let go (#3279) or from the drafts, where the cursor was.
+        if !isPosting { hasAppeared ? field.focus() : field.focusAtEnd() }
+        hasAppeared = true
         #if DEBUG
         runDebugHooks()
         #endif
@@ -322,4 +327,11 @@ extension TextPostComposerViewController: UIGestureRecognizerDelegate {
 extension TextPostComposerViewController: StackScreen {
     /// Its ✕ alone, which asks before it loses anything.
     var leaving: ScreenLeaving { .controlsOnly }
+}
+
+/// Pulled down from its top (#3279): its ✕'s question, or the keyboard and the
+/// page together.
+extension TextPostComposerViewController: PagePullClosing {
+    var pagePull: PagePull { isPosting ? .stays : hasUnsavedChanges ? .asks : .closes }
+    func askBeforeClosing() { cancelTapped() }
 }

@@ -1,6 +1,7 @@
 import CoreNavigation
 import DesignSystem
 import LaunchArguments
+import Transitions
 import UIKit
 
 /// The upload flow's stack, with its back-swipe held to the window's leading
@@ -143,12 +144,12 @@ final class UploadNavigationController: UINavigationController {
     }
 
     /// ⚠️ **IDENTITY, NOT CLASS NAME** — "a pan on the stack's view that is not
-    /// the vended one" — so a renamed private class in a future iOS does not
+    /// the vended one", nor ours that closes the page (#3279) — so a renamed private class in a future iOS does not
     /// silently restore the full-width gesture.
     private func holdTheBackSwipeToTheEdge() {
         for recogniser in view.gestureRecognizers ?? [] {
             guard let pan = recogniser as? UIPanGestureRecognizer,
-                  pan !== interactivePopGestureRecognizer
+                  pan !== interactivePopGestureRecognizer, !(pan is PagePullPan)
             else { continue }
             fullWidthPan = pan
             pan.delegate = self
