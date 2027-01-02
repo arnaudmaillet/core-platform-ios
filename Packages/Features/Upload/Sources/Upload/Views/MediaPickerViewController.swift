@@ -59,7 +59,7 @@ final class MediaPickerViewController: UIViewController {
     private let onChoose: (([MediaLibraryItem]) -> Void)?
     private let nextTitle: String
 
-    private var albums: [MediaLibraryAlbum] = []
+    private(set) var albums: [MediaLibraryAlbum] = []
     /// Every item this screen has seen, across every album it has opened —
     /// merged, never replaced, because a selection made in one album keeps its
     /// thumbnails in the tray after the viewer moves to another.
@@ -95,7 +95,7 @@ final class MediaPickerViewController: UIViewController {
     /// One page per album, in `albums` order. Built when the albums land,
     /// because `HorizontalPagerView` takes its pages at construction.
     private var pages: [MediaAlbumPageView] = []
-    private var pager: HorizontalPagerView?
+    private(set) var pager: HorizontalPagerView?
     /// Which albums have been fetched. A page is filled when it is first
     /// settled on, so opening the picker reads one album rather than all of them.
     private var loadedAlbumIDs: Set<String> = []
@@ -113,6 +113,9 @@ final class MediaPickerViewController: UIViewController {
     /// Built once the albums are known: a strip with no segments has nothing to
     /// lay out, and the toolbar stays down until there is something to show.
     private var albumBar: PagedTabBar?
+    /// Pushed over the camera (#2843, `UploadSwipes`).
+    let backSwipeOrder = PagerBackSwipeOrder(), backSwipePause = StackSwipePause()
+    private lazy var stripProbe = SelectorTouchProbe { [weak self] in self?.holdBackSwipe($0) }
     /// The screen's own empty state — no access, or no albums at all. An album
     /// that is merely empty says so on its own page.
     private let emptyState = EmptyStateView()
@@ -328,6 +331,7 @@ final class MediaPickerViewController: UIViewController {
     /// "Next" alone says nothing about what is going; "Next (3)" says what the
     /// step after this one will be handed.
     private func updateNextItem() {
+        holdSheet()
         let title = selection.isEmpty ? nextTitle : "\(nextTitle) (\(selection.count))"
         if nextItem.title != title {
             nextItem = makeNextItem(title: title)
@@ -351,10 +355,6 @@ final class MediaPickerViewController: UIViewController {
     // MARK: - The albums, as tabs
 
     /// The album strip, at the foot of the screen, and the pages it selects.
-    ///
-    /// No `SelectorTouchProbe` here, and that is not an oversight: the probe
-    /// suspends a stack's back-swipe while a finger is on the strip, and this
-    /// screen is the only one in its stack.
     private func showAlbums(_ albums: [MediaLibraryAlbum]) {
         self.albums = albums
         guard !albums.isEmpty else { return }
@@ -372,6 +372,7 @@ final class MediaPickerViewController: UIViewController {
             // many things are demanding an answer. A library is not an alarm.
             bar.badgeTint = .systemBlue
             albumBar = bar
+            stripProbe.attach(to: bar)
             toolbarItems = [BarItems.container(id: ItemID.albums, view: bar), .flexibleSpace()]
             navigationController?.setToolbarHidden(false, animated: true)
             configurePager(for: albums, bar: bar)
@@ -510,6 +511,7 @@ final class MediaPickerViewController: UIViewController {
         }
         updateTrayReserve()
         wakePlaceholders(near: pager.activeIndex)
+        settleSwipes()
     }
 
     /// Bones shimmer on the page in front and the two either side of it —
@@ -1088,9 +1090,3 @@ extension MediaPickerViewController {
     }
 }
 #endif
-
-// MARK: - How it is left (#1144)
-
-extension MediaPickerViewController: StackScreen {
-    var leaving: ScreenLeaving { .nativeBack }
-}

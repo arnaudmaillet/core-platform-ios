@@ -138,7 +138,7 @@ extension MediaEditorViewController {
     }
 
     /// Internal for tests: how many of the stack's pans are currently suspended.
-    var debugSuspendedPans: Int { suspendedPans.count }
+    var debugSuspendedPans: Int { backSwipePause.debugPausedCount }
     /// Internal for tests: the path the strip's touch probe takes.
     func debugSetTouchingStrip(_ isTouching: Bool) {
         isTouchingStrip = isTouching

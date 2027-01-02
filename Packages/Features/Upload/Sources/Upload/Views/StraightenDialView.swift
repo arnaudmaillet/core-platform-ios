@@ -75,7 +75,7 @@ enum StraightenDial {
 /// travelling a fixed track, which reads as "how far along" rather than "how many
 /// degrees", and it cannot spell the unit. A scroll view would bring its own
 /// recogniser into a band that has already had a drag stolen from it once — see
-/// `UploadNavigationController.beginsInsideTheEditingBand`. A pan on a plain view
+/// `MediaEditorBandView`. A pan on a plain view
 /// is the whole mechanism, and `StraightenDial` above is the whole rule.
 ///
 /// ⚠️ **NO BACKGROUND AND NO MATERIAL**, because the band has none: *"the canvas

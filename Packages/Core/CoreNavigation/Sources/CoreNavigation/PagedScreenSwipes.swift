@@ -62,6 +62,11 @@ public final class StackSwipePause {
 
     public init() {}
 
+    #if DEBUG
+    /// Internal for tests: how many pans are off now.
+    public var debugPausedCount: Int { paused.count }
+    #endif
+
     /// The pans off, while `screen` is its stack's top. A second call before
     /// `end()` changes nothing.
     public func begin(for screen: UIViewController) {
