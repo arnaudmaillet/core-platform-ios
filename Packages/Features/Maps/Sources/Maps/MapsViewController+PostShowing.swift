@@ -4,9 +4,10 @@ import DesignSystem
 import MapsInterface
 import UIKit
 
-// "View" on a post its author has just published (#3108): the map goes to it
-// and its face is the one being looked at — on the reticle, heard, in its
-// preview. A tap on the face then opens it, as any other.
+// "View" on a post its author has just published (#3108): the map travels to
+// it, as the tap on Home does to the viewer (#3278), and its face is the one
+// being looked at — on the reticle, heard, in its preview. A tap on the face
+// then opens it, as any other.
 extension MapsViewController: MapPostShowing {
     func showPost(_ post: PostID, at point: PostPlacePoint, unshown: @escaping @MainActor () -> Void) {
         mvp.postShowing.end()
@@ -23,17 +24,21 @@ extension MapsViewController: MapPostShowing {
         }
         let frame = PostPlaceScene.frame(around: point, size: view.bounds.size, insets: chromeInsets)
         if PostPlaceScene.flies(to: frame, from: canvas.visibleRect, isInView: faceInView(of: post, on: map) != nil) {
-            canvas.setVisibleRect(frame, animated: !mvp.postShowing.reducesMotion())
+            canvas.setVisibleRect(frame, motion: mvp.postShowing.reducesMotion() ? .instant : .travel)
             canvas.releaseHeldLayout()
         }
-        let touches = map.fingerTouches, looks = mvp.postShowing.looks
+        let touches = map.fingerTouches, pause = mvp.postShowing.pause
+        let allowed = mvp.postShowing.looks
         mvp.postShowing.task = Task { [weak self] in
-            for _ in 0..<looks {
+            var looks = allowed, onItsWay = MapPostShowingState.travelLooks
+            while looks > 0 {
                 guard let self, !Task.isCancelled else { return }
                 // A finger on the map meanwhile: the viewer went elsewhere.
                 guard map.fingerTouches == touches else { return mvp.postShowing.task = nil }
                 if !isRegionTransitioning, bringsUp(post, on: map) { return mvp.postShowing.task = nil }
-                try? await Task.sleep(for: MapPostShowingState.look)
+                // The trip takes nothing from the time the face has.
+                if canvas.isTravelling, onItsWay > 0 { onItsWay -= 1 } else { looks -= 1 }
+                await pause()
             }
             guard let self, !Task.isCancelled else { return }
             mvp.postShowing.task = nil
@@ -75,10 +80,15 @@ extension MapsViewController: MapPostShowing {
 /// heard.
 struct MapPostShowingState {
     var task: Task<Void, Never>?
-    /// The camera's flight, the tile and the face's picture: about 4 s, then
+    /// The tile and the face's picture, once the map is there: about 4 s, then
     /// the post opens without the map.
     var looks = 80
-    static let look: Duration = .milliseconds(50)
+    /// The trip before that (#3278), counted apart, and no longer than the
+    /// longest one: a travel that never says it ended gives up too.
+    static let travelLooks = Int((MapCalmCamera.longestTravel / look).rounded(.up))
+    static let look: TimeInterval = 0.05
+    /// Between two looks. A test's own.
+    var pause: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(look)) }
     var reducesMotion: @MainActor () -> Bool = { MotionPreference.reducesMotion }
 
     mutating func end() {

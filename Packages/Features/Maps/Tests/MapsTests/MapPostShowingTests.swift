@@ -143,8 +143,10 @@ struct MapPostShowingTests {
         #expect(unshown == 1 && map.mvp.postShowing.task == nil)
     }
 
+    /// It travels there, as the tap on Home does (#3278): never a cut, but
+    /// under Reduce Motion.
     @Test(arguments: [true, false])
-    func withReduceMotionTheMapIsThereAtOnce(reduced: Bool) async {
+    func theMapTravelsToThePost(reduced: Bool) async {
         await open(400)
         published.add(MapJustPublishedTests.entry("mine"))
         map.mvp.postShowing.reducesMotion = { reduced }
@@ -156,7 +158,48 @@ struct MapPostShowingTests {
         }
         map.showPost(mine, at: point) {}
         #expect(await isHeard())
-        #expect(motions == [reduced ? .instant : .standard])
+        #expect(motions == [reduced ? .instant : .travel])
+    }
+
+    /// The looks a trip of `travel` looks takes, the face drawn `late` looks
+    /// after the map is there. Nil: never.
+    private func show(travel: Int?, late: Int?) async -> (looks: Int, unshown: Int) {
+        await open(400)
+        published.add(MapJustPublishedTests.entry("mine"))
+        canvas.draws = { [mine] in ($0 as? MapAnnotation)?.pin.postID != mine }
+        let arrives = canvas.onVisibleRect
+        var target = canvas.visibleRect
+        canvas.onVisibleRect = { [canvas] rect, _ in
+            target = rect
+            canvas.isTravelling = true
+        }
+        var looks = 0, unshown = 0
+        map.mvp.postShowing.pause = { [canvas] in
+            looks += 1
+            if looks == travel {
+                canvas.isTravelling = false
+                arrives?(target, .travel)
+            }
+            if let travel, let late, looks == travel + late { canvas.draws = { _ in true } }
+            await Task.yield()
+        }
+        map.showPost(mine, at: point) { unshown += 1 }
+        #expect(await settle { map.mvp.postShowing.task == nil })
+        return (looks, unshown)
+    }
+
+    /// The longest trip, then a face 3 s late: it still has its 4 s.
+    @Test func theTripTakesNothingFromTheTimeTheFaceHas() async {
+        let trip = MapPostShowingState.travelLooks, late = Int(3 / MapPostShowingState.look)
+        let shown = await show(travel: trip, late: late)
+        #expect(shown.unshown == 0 && shown.looks >= trip + late, "\(shown)")
+        #expect(canvas.heard != nil && canvas.heard === marker)
+    }
+
+    @Test func aTripThatNeverEndsGivesUp() async {
+        let shown = await show(travel: nil, late: nil)
+        #expect(shown.unshown == 1, "\(shown)")
+        #expect(shown.looks == MapPostShowingState.travelLooks + map.mvp.postShowing.looks)
     }
 
     // MARK: - Published while the app was away
