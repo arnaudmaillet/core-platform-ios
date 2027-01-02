@@ -315,7 +315,6 @@ struct SnapActionColumnLayoutTests {
     private func hostedColumnBar(railFace: CommentsInputBar.RailFace = .empty) -> (CommentsInputBar, UIView) {
         let bar = CommentsInputBar()
         bar.railFace = railFace
-        bar.onPageSwipe = { _, _, _ in }
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
         host.addSubview(bar)
         bar.translatesAutoresizingMaskIntoConstraints = false

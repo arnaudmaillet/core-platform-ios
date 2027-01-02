@@ -35,6 +35,7 @@ struct TextPostAssembly {
         // As the gallery and New Channel: making something new is full screen.
         navigation.modalPresentationStyle = .fullScreen
         PagePullDismissal.install(on: navigation)
+        navigation.adoptBackPolicy(rootPlace: .presented)
         return navigation
     }
 

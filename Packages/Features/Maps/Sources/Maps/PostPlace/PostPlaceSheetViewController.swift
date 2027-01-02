@@ -1,5 +1,6 @@
 import CoreModels
 import DesignSystem
+import Transitions
 import UIKit
 
 /// Where a post shows on the map (#3102): the map with the post's face on
@@ -63,6 +64,7 @@ final class PostPlaceSheetViewController: UIViewController {
     func wrappedInSheet() -> UINavigationController {
         let navigation = UINavigationController(rootViewController: self)
         navigation.adoptSheet()?.prefersGrabberVisible = true
+        navigation.adoptBackPolicy(rootPlace: .presented)
         return navigation
     }
 

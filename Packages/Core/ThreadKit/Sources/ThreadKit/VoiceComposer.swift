@@ -611,6 +611,21 @@ public final class VoiceComposer {
         }
     }
 
+    /// The same, as a screen starts to leave: under a finger it may still come
+    /// back — a sheet pulled and let go, a back swipe given up — and the take
+    /// goes on as it was. It is left once the finger lets the screen go.
+    public func leave(with transition: (any UIViewControllerTransitionCoordinator)?) {
+        guard let transition, transition.isInteractive else { return leave() }
+        // Told too of a finger that takes the screen back on its way.
+        transition.notifyWhenInteractionChanges { context in
+            if !context.isCancelled, !context.isInteractive { self.leave() }
+        }
+        // And at its end, whatever drives it: nothing records off screen.
+        transition.animate(alongsideTransition: nil) { context in
+            if !context.isCancelled { self.leave() }
+        }
+    }
+
     // MARK: - The clock and the level
 
     private func startClock() {

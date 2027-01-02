@@ -78,7 +78,6 @@ struct ComposerSideListTests {
     /// at rest the whole bar still moves with the page.
     @Test func theRisenRowClearsTheKeyboardWhileTheBarIsMoved() throws {
         let bar = CommentsInputBar()
-        bar.onPageSwipe = { _, _, _ in }
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 360, height: 600))
         host.addSubview(bar)
         bar.translatesAutoresizingMaskIntoConstraints = false
@@ -130,7 +129,6 @@ struct ComposerSideListTests {
         let page = UIView(frame: window.bounds)
         window.addSubview(page)
         let bar = CommentsInputBar()
-        bar.onPageSwipe = { _, _, _ in }
         page.addSubview(bar)
         bar.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

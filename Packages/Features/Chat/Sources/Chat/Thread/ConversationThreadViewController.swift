@@ -437,7 +437,7 @@ class ConversationThreadViewController: UIViewController {
         // a locked or paused take as its draft (#2102).
         if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
             stopVoice()
-            voiceComposer?.leave()
+            voiceComposer?.leave(with: transitionCoordinator)
         }
         guard mode == .full else { return }
         // ⚠️ A POP THE FINGER DRIVES MAY BE CANCELLED: the footer goes and

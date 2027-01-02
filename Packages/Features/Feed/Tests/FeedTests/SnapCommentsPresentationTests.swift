@@ -334,20 +334,6 @@ struct SnapCommentsPresentationTests {
         #expect(hit.map { SnapFeedCollectionView.claimsTouches($0) } == true)
     }
 
-    /// The swipe exit's finger-connection curve: odd-symmetric, near-1:1
-    /// at small drags, saturating toward ±40 — the bar rides the finger
-    /// but never leaves its band.
-    @Test func swipeNudgeIsDampedAndSaturating() {
-        #expect(CommentsInputBar.nudgeOffset(for: 0) == 0)
-        #expect(CommentsInputBar.nudgeOffset(for: -20) == -CommentsInputBar.nudgeOffset(for: 20))
-        // Near-linear early…
-        let small = CommentsInputBar.nudgeOffset(for: 20)
-        #expect(small > 8 && small < 20)
-        // …saturating late, monotonically, under the cap.
-        let large = CommentsInputBar.nudgeOffset(for: 400)
-        #expect(large > CommentsInputBar.nudgeOffset(for: 100))
-        #expect(large < 40)
-    }
 
     // MARK: - Engaged card content
 
@@ -595,7 +581,6 @@ struct SnapCommentsPresentationTests {
     /// and no microphone without a recorder: the send waits, dimmed.
     @Test func composerFieldButtonFollowsTheText() throws {
         let bar = CommentsInputBar()
-        bar.onPageSwipe = { _, _, _ in }
         func button(_ label: String) -> UIButton? {
             bar.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == label }
         }
@@ -848,7 +833,6 @@ struct SnapCommentsPresentationTests {
     /// (the receipt face's square stake).
     @Test func composerRowsRunAvatarFieldToggleUnderTheStake() throws {
         let bar = CommentsInputBar()
-        bar.onPageSwipe = { _, _, _ in }
         let height = CommentsInputBar.restingHeight(for: .large, likeFace: false)
         bar.frame = CGRect(x: 0, y: 0, width: 340, height: height)
         bar.layoutIfNeeded()
@@ -1073,7 +1057,6 @@ struct SnapCommentsPresentationTests {
     /// slot that never changes with it.
     @Test func textPostBarMatchesTheMediaBar() throws {
         let bar = CommentsInputBar()
-        bar.onPageSwipe = { _, _, _ in } // feed engagement, text post
         bar.railFace = .repost
         #expect(bar.debugRailSymbol == PostActionSymbol.repost)
         for keyboard in [true, false] {
@@ -1438,7 +1421,6 @@ struct SnapCommentsPresentationTests {
     /// answer to "who am I posting as".
     @Test func placeholderNamesTheViewerAndFollowsAProfileSwitch() {
         let bar = CommentsInputBar()
-        bar.onPageSwipe = { _, _, _ in }
         #expect(Self.placeholderText(in: bar) == "Add a comment…")
 
         bar.setViewerIdentity(ViewerIdentity(name: "Ava Moreau", avatarURL: nil), imagePipeline: nil)
@@ -1478,7 +1460,6 @@ struct SnapCommentsPresentationTests {
     /// the host's reset seam, a drafted one does not.
     @Test func composerReplyStateSwapsPlaceholderAndResetsOnIdleDismiss() throws {
         let bar = CommentsInputBar()
-        bar.onPageSwipe = { _, _, _ in }
         func placeholder() -> String? { Self.placeholderText(in: bar) }
 
         // No viewer resolved: the generic prompt is the floor.
@@ -1574,7 +1555,6 @@ struct SnapCommentsPresentationTests {
         #expect(PostDetailViewController.animatesStreamApply(
             hasAppliedStream: true, introducesCaption: false) == true)
     }
-
 
     /// The cell is the theme's authority for everything it OWNS — its
     /// chrome and the hosted comment panel both inherit from its content view

@@ -124,7 +124,7 @@ public final class PostDetailViewModel {
     private let router: (any Router)?
     let now: @Sendable () -> Date
 
-    private var comments: [CommentEntry] = [] {
+    private(set) var comments: [CommentEntry] = [] {
         didSet { forgetUnsentIfItLanded() }
     }
     /// The comment that failed last — its text, its parent and the id it was
@@ -137,7 +137,7 @@ public final class PostDetailViewModel {
     /// the same parent it goes under the same id, so the server answers with
     /// the comment it already has instead of posting a twin. Edited text, or
     /// another parent, is a new comment and takes a new id.
-    private var unsent: (body: String, parentID: String?, commentID: String)?
+    var unsent: (body: String, parentID: String?, commentID: String)?
 
     /// ⚠️ **A FAILED COMMENT THAT TURNS UP IN THE STREAM DID LAND.** Its id is
     /// spent: kept, the viewer's next comment with the same words would go
@@ -172,7 +172,7 @@ public final class PostDetailViewModel {
     private var firstPageGeneration = 0
     /// The newest first-page load whose answer has landed: an OLDER answer
     /// arriving after it is stale and dropped.
-    private var appliedFirstPageGeneration = 0
+    private(set) var appliedFirstPageGeneration = 0
     /// The viewer's comments, each with the newest first-page load asked for
     /// BEFORE it landed (#993).
     ///

@@ -2,6 +2,7 @@ import CoreModels
 import CoreNavigation
 import DesignSystem
 import LaunchArguments
+import Transitions
 import UIKit
 
 // The compose item's "New message" sheet (#2411, the owner 2026-11-13).
@@ -19,6 +20,9 @@ extension ChatFeatureBuilder {
         )
         let sheet = UINavigationController(rootViewController: screen)
         sheet.adoptSheet()
+        // The people picker, the name, the channel: a swipe goes back from
+        // anywhere (#2843).
+        sheet.adoptBackPolicy(rootPlace: .presented)
         // One detent, large: the sheet never changes height while it is up,
         // so it covers the screen from the moment it presents.
         sheet.sheetPresentationController?.detents = [.large()]

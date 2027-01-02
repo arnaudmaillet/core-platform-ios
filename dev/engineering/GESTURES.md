@@ -19,15 +19,15 @@ Checked against the code on 2026-12-27 (`79f5fe519`, then the first batch of [#2
 | 6 Settings | Since #2842 | None. Its sub-screens declare nothing: the stack's back answers |
 | 7 Notifications list | Since #2842 | None |
 | 8 Full-screen media post | **No** | `SwipeStageArbiter` asked without a table, `ContentPopGating`, `SnapVerticalDragRouter`, `InteractiveSlideDismissal`, the hero grab, `SnapSideListEdgePull`, the foot's slide (`SnapFootSlide`) |
-| 9 Text post page | **No** | As 8, and the page's drive (`CommentsInputBar`'s page swipe, `PostPull`) |
-| 10 Comments sheet | **No** | The sheet's own detents, the composer bar's pan |
-| 11 Conversation thread | #2843, first batch | The composer bar's pan, consumed for nothing here (decision 10, with the comments sheet: one bar) |
+| 9 Text post page | **No** | As 8, and the page's drive (`PostPull`) |
+| 10 Comments sheet | **No** | The sheet's own detents |
+| 11 Conversation thread | #2843, first batch | None. The composer bar has no pan of its own since the third batch (decision 10) |
 | 11 Group and channel info | #2843, first batch | None |
 | 12 Place page | #2843, first batch | None |
 | 13 Shop, country list | #2843, first batch | None. Pushed over a full-screen presentation, UIKit's own back rules (decision 3) |
 | 14 Wallet sheet | #2843, first batch: root, Stakes, Activity, How it works | None |
 | 15 Upload flow | #2843, second batch: the gallery, the editor, the last step | None. The editor's surfaces are content |
-| 16 Presented sheets and overlays | **No** | The new message and sound sheets' stacks on UIKit's own back rules (decision 3); the quick composer's swipe down |
+| 16 Presented sheets and overlays | **No** | The quick composer's swipe down. Every stack a sheet pushes on has the one back policy since #2843's third batch (`BackPolicyGuardTests`) |
 
 ## Slots
 
@@ -265,8 +265,8 @@ Also: the voice hold on the empty field and on the microphone, keyboard up or do
 | ← T-edge | Same as ← in (the arbiter knows no edge) | O | As ← in | As ← in |
 | ← in | On a message that can be answered: **reply** (#3043; not on one on its way or failed, nor in a peek or a channel's reader). Elsewhere, 1:1 with the peer known: **push the peer's profile**, following the finger; the messages behind do not scroll, even on a diagonal drag, and a second finger does nothing (#3042). Declined (nothing, no band) on the composer, a text view, a voice panel, a sideways scroller (`ownsHorizontalDrag`), in a group or channel, peer loading, preview. Voice waveform: seeks; rest of the panel: **block** | O `SwipeStageArbiter` + `InteractivePushDriver` | Tap the peer pill (`didTapIdentity`); group: pill → group info. Seek: VO adjustable ±5 s | `-group-chats`, `-channels` (no push stage) |
 | → in | **Back** (full-surface). Voice bubble: seek / block. **?** On the composer: no code keeps the content pop off the field's text selection | N content pop via O proxy | Back button | — |
-| ↑ in | Scrolls to newer; band at the bottom. **Composer bar: block** (`CommentsInputBar.swipeRecognizer` begins on a vertical drag and does nothing: `onPageSwipe` is nil here, `TK/CommentsInputBar.swift:1641, 1945`). **?** That pan against a multi-line field's own scroll: no simultaneity rule. Holding the empty field, or the microphone beside it: slide up **locks** the recording; a tap on the microphone records locked at once (#3160) | N scroll; O bar pan; O `TK/VoiceComposer.swift`, `TK/VoiceHoldGesture.swift` | Lock: VO "Record voice message" | — |
-| ↓ in | Scrolls to older; near the top **loads older** (`:2296`); no pull to refresh (removed, `:568`). Keyboard up: interactive dismiss (`:559`). Composer bar: block | N scroll + keyboard; O loader | Keyboard: tap the stream | — |
+| ↑ in | Scrolls to newer; band at the bottom. **Composer bar:** passes through (it has no pan of its own since #2843). Holding the empty field, or the microphone beside it: slide up **locks** the recording; a tap on the microphone records locked at once (#3160) | N scroll; O `TK/VoiceComposer.swift`, `TK/VoiceHoldGesture.swift` | Lock: VO "Record voice message" | — |
+| ↓ in | Scrolls to older; near the top **loads older** (`:2296`); no pull to refresh (removed, `:568`). Keyboard up: interactive dismiss (`:559`). Composer bar: passes through (#2843) | N scroll + keyboard; O loader | Keyboard: tap the stream | — |
 
 Holding the field and sliding ← cancels the recording (100 pt, or released past 55 %); once locked, the strip's buttons and the bin. **Group info** (`-group-chats`, `ConversationInfoPageViewController`, a one-tab hero page): → L-edge and → in back, ← nothing, ↑ scrolls, ↓ at the top **refresh** (`heroPageRefresh()`), VO "Refresh" (#2843): the page is read again over what is shown, and the loader ends with the read. Until 2026-12-28 nothing ended it and the dots stayed over the title. A channel's info screen is the same class.
 
@@ -340,9 +340,9 @@ Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurface
 | Country offer | `Maps/Countries/CountryUnlockSheetViewController.swift:84-98` | pageSheet, one detent, map undimmed | N. **?** ↑ on a one-detent sheet is UIKit's. A Mapbox gesture behind closes it (no fly-back); a one-finger **snapped step does not** (it skips `onMapGesture`) | ✕ |
 | Comments | §10 | pageSheet, custom detents | N; refused with the keyboard up | ✕ |
 | Wallet | §14 | pageSheet, small + large | N | ✕ |
-| Sound sheet | `Snap/Sound/SoundSheetViewController.swift:440-480` | pageSheet in a nav controller; pushes get UIKit's own back | N; the header's scrub makes ancestor pans wait (`Snap/PlayheadBar.swift:233-245`) | Close |
+| Sound sheet | `Snap/Sound/SoundSheetViewController.swift:440-480` | pageSheet in a nav controller; pushes go back from anywhere (#2843) | N; the header's scrub makes ancestor pans wait (`Snap/PlayheadBar.swift:233-245`) | Close |
 | Share sheet (and the QR card) | `Packages/Core/ShareSheet/Sources/ShareSheet/ShareSheetViewController.swift:204-243` | pageSheet, content detent | N; **blocked while searching** (`isModalInPresentation`, `:758`) | Close |
-| New message | `Chat/ChatFeatureBuilder+NewMessage.swift:20-24` | pageSheet [.large], plain nav controller; pushes get UIKit's own back | N, unguarded | ✕ |
+| New message | `Chat/ChatFeatureBuilder+NewMessage.swift:20-24` | pageSheet [.large]; pushes go back from anywhere (#2843) | N, unguarded | ✕ |
 | Thread media picker | §15 | pageSheet [.large] | N; with something picked it asks | Cancel (asks) |
 | Search filters | `Packages/Features/Search/Sources/Search/Views/SearchFilterSheetViewController.swift:102-118` | pageSheet, content detent | N; **off while a segment is touched** (`setSheetDragEnabled`, `:276`) | Cancel / Done |
 | Full toast message | `DS/ToastMessageSheet.swift:77` | pageSheet | N | Close |
@@ -352,7 +352,7 @@ Content that **blocks** every slot it covers: crop surface (`Up/MediaCropSurface
 | Camera, thread photo viewer | `UploadFeatureBuilder.swift`, `Chat/Thread/ThreadMediaViewer.swift:34` | fullScreen | No | ✕ / tap |
 | Thread video | `ThreadMediaViewer.swift:27` | `AVPlayerViewController` | ? AVKit's own | AVKit's |
 | Profile switcher | `Packages/Features/Profile/Sources/Profile/Views/ProfileSwitcherMenuView.swift:68` | overFullScreen | ? not settled | VO escape (`:217`) |
-| Quick composer | `TK/QuickComposer.swift:158` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside (one on the field on its way down brings it back up, #3170). Neither while a voice take is in the field: it goes by its own controls | **None**; no VO escape found |
+| Quick composer | `TK/QuickComposer.swift:158` | overlay, not a sheet | O `UISwipeGestureRecognizer(.down)` on the bar; a touch outside (one on the field on its way down brings it back up, #3170). Neither while a voice take is in the field: it goes by its own controls | **None**; VO escape (#2843) |
 | Reaction rail (#3077, the ♥'s long press on a media page, a text page or in the comments sheet) | `Packages/Core/EmoteKit/Sources/EmoteKit/Reactions/ReactionRailOverlay.swift` (`+Drag`, `+Panel`), `Snap/SnapReactionRail.swift` | iOS's own popover (`ReactionPopover`, #3216), right over the ♥'s row, the page as it is under it (#3215); the pager held (`SnapPagerScrollLock`, `.reactionRail`) | **One vertical line** (`ReactionDrag`): the rail, the library. The library opens the way the arrow points, settled at the opening (`RailPlacement.Direction`): ↑ where it fits over the row (always on a media page), else ↓. **The hold's finger is the rail's alone**: as the rail opens, every other recogniser that tracks it, from the ♥ up to the window, is cancelled (`UIView.takeHeldTouch(for:)`: the page's pull, the pager, the tabs, the sheet, the back swipe, the hero's dismissal), and hears only the next touch; a second finger drags nothing until the first is up. **Toward it**: the hold's own finger carrying on past 6 pt, or a new touch on the rail or the arrow (O the bubble's pan, `ReactionRailOverlayView.gestureRecognizerShouldBegin`: more vertical than sideways; the rail's row never takes a vertical drag, `ReactionRailRow`) grows it 1:1; opened past a quarter of the way or on a flick. **Away from it**: the library back into the rail, 1:1, finished past halfway or on a flick, given back otherwise; 32 pt past the rail, iOS's own closing, the finger still down. It catches a spring where it stands. UIKit's own drags of its popover are off (`ReactionPopover.holdStill`). **On the library** (`ReactionRailOverlayView.cardPan`) only from its grid's end on that side: its top when it opened up, its foot when it opened down; the grid scrolls first (N), and pulled past that end in a scroll that began in it, it folds back (`EmotePickerView.onPullPastEnd`). **The hold's finger lifted without moving picks nothing**: its touch stays the ♥'s. **← → on the rail scroll its row** (N, `ReactionRailRow`: one row of every counted emote, #3086, passing behind the arrow, #3088; a drag that starts on an emote scrolls, its tap cancelled); the library's first row and its section bar the same. A tap outside the rail or the library closes, from the opening's first frame, and reaches nothing under it, the comment field included (O `ReactionOutsideTap`, on the window). A tap on an emote, ❤️ too, gives it or takes it back whole, and closes nothing; any close sends (#3216). **A long press on an emote** (O `ReactionRailOverlayView.hold`, 0.25 s, on a new touch, on the rail and in the library alike; it cancels the tap and the scrolls it beats) brings up its repeats over it, the next one up already chosen: lifting gives it, sliding goes to the other, sliding away gives nothing; with two other emotes given it only shakes. With `-economy`, a reaction closes, and under `-reaction-toggle` a tap on the viewer's own takes it back. A close from the library takes it home whole; the ♥ pressed again meanwhile opens the next one. The page popped, covered, left for another tab or hidden with the app takes the rail with it, at once (`ReactionPageWatch`) | A tap outside, the ♥ included; the arrow (VO "All emotes", "Back to reactions") opens and folds the library; VO escape |
 | Toast | `DS/ToastView.swift:1319, 1728` | overlay at the top | O pan: **↑ dismisses**, other directions band | VO "Dismiss" + escape only |
 
@@ -367,7 +367,7 @@ Search results (pushed, Posts/Users pager): a finger on the selector suspends pa
 3. **← in on a content screen** opens the side list on a media post, pushes the author on a text page (after the Recent tab), pushes the peer in a 1:1 thread and does nothing in a group thread. "Open the author" is a ← in on two screens and an edge-only swipe on the third.
 4. **↓ on what is presented**: native sheets close; the full-screen post closes on its first post when opened by a hero or a plain push, but **blocks** when opened by a route (notification, deep link), ↑ on the last post likewise; ~~the full-screen upload picker has no swipe-down at all~~ (#3279), ~~while the same picker as a sheet closes on a swipe and skips Cancel's discard question~~ (it asks, #2843); the quick composer closes by our own swipe recogniser; a toast closes ↑ (it sits at the top).
 5. **A hero-opened text page with no landing** has no drag close on any axis: back ‹ only.
-6. **Composer bar ↕**: pages the feed on the full-screen post (`onPageSwipe`), is consumed doing nothing in the thread and the comments sheet, closes the quick composer.
+6. **Composer bar ↕**: ~~consumed doing nothing in the thread and the comments sheet~~ passes through (#2843: the sheet follows it), closes the quick composer.
 7. **↓ at the top**: refresh on Messages, Profile, the place page, group and channel info, notifications and the person lists; none on Settings, the Shop, the wallet; older history in the thread.
 8. ~~**No neighbour**: past Profile's last tab and on a guest's map right edge, the tab switch rubber-bands the screen alone on black~~ (#2842: the content's own rubber band, everywhere).
 
@@ -381,11 +381,11 @@ Search results (pushed, Posts/Users pager): a finger on the selector suspends pa
 **Two recognisers for one slot**
 
 13. Full-screen post: the emote strip's trailing 44 pt against the arbiter's edge rule (both may run); the emote strip's 24–28 pt band against the close; the feed's pans under the open comments sheet; R opening's content pop against the carousel and the text page's tabs pager. All **?** above.
-14. Thread: ~~the arbiter recognises simultaneously with the stream's scroll, so a diagonal leftward drag can scroll and push at once~~ (fixed by #3042: the push locks the screen it leaves, so the stream's scroll is cancelled where it stands and a second finger does nothing); the composer bar's pan against the field's scroll (**?**); nothing suspends the back swipes during a voice hold (**?**).
-15. Quick composer: its swipe-down and the bar's own vertical pan, both on the bar, no delegate (**?**).
+14. Thread: ~~the arbiter recognises simultaneously with the stream's scroll, so a diagonal leftward drag can scroll and push at once~~ (fixed by #3042: the push locks the screen it leaves, so the stream's scroll is cancelled where it stands and a second finger does nothing); ~~the composer bar's pan against the field's scroll~~ (gone, #2843); nothing suspends the back swipes during a voice hold (**?**).
+15. ~~Quick composer: its swipe-down and the bar's own vertical pan, both on the bar, no delegate~~ (the bar's is gone, #2843).
 16. Map with the country offer open: a Mapbox gesture closes the offer; one finger is Mapbox's pan since #3037, so every pan does.
 17. Settings → follow requests: the leading row swipe (Confirm) against the full-surface back swipe; no code of ours settles it.
-18. Back is decided in three ways: the enabler on the tab stacks, the drawer's (#2842) and the wallet's (#2843); the upload stack's own edge gate; UIKit's default on the new message and sound sheets' stacks and on a Shop pushed over a full-screen presentation. The full-screen post also disables UIKit's edge pop outright and closes with its own gesture.
+18. ~~Back is decided in three ways~~ One policy on every stack that pushes, tabs and sheets (#2842, #2843; `BackPolicyGuardTests`). The full-screen post also disables UIKit's edge pop outright and closes with its own gesture.
 
 **Gesture-only actions**
 
@@ -393,7 +393,7 @@ Search results (pushed, Posts/Users pager): a finger on the selector suspends pa
 20. Map: pan, rotate (VO reads every visible face, and the zoom has VO "Zoom").
 21. ~~Pull to refresh on Profile, the place page, the person lists and group info~~ (VO "Refresh", #2842 and #2843).
 22. Upload: tray reorder, the editor's paging between items; timeline piece reorder (**?**, only seam actions found).
-23. Toast dismissal without VO; the quick composer has no VO escape.
+23. Toast dismissal without VO; ~~the quick composer has no VO escape~~ (#2843).
 24. Shop shelves other than Countries (no "See all").
 
 Stale doc comments met on the way, for whoever touches them: `ConversationListViewController.swift:19-24` (multi-selection editing that does not exist), `PostHistoryRowCell.swift:31` (a trailing swipe with no provider), `NotificationsDrawer.swift:47` (a screen pushed in the drawer).

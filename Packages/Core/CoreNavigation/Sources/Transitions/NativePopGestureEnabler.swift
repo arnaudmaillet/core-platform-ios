@@ -107,8 +107,9 @@ extension NativePopGestureEnabler: UIGestureRecognizerDelegate {
 public extension UINavigationController {
     /// ONE BACK POLICY ON EVERY STACK (the owner's decision 3): this stack's
     /// two pops go through the enabler, which it keeps. Idempotent. For a
-    /// stack built inside a sheet; the tab stacks' owner holds
-    /// theirs itself.
+    /// stack built inside a sheet; the tab stacks' owner holds theirs itself.
+    /// ⚠️ It loads the stack's view: a sheet whose detents measure its root
+    /// calls it once it is up.
     func adoptBackPolicy(rootPlace: SwipeContext.Place) {
         guard objc_getAssociatedObject(self, &backPolicyKey) == nil else { return }
         objc_setAssociatedObject(

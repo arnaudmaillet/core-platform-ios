@@ -17,6 +17,7 @@ protocol PostDetailVoiceCommentsHost: UIViewController {
     var viewModel: PostDetailViewModel { get }
     var commentsVoice: ComposerConfiguration.Voice { get }
     var replyTarget: (parentID: String, name: String)? { get }
+    func standingParentID(of target: (parentID: String, name: String)?) -> String?
     var expandedReplyParents: Set<String> { get set }
     func clearReplyState()
 }
@@ -76,9 +77,10 @@ final class PostDetailVoiceComments {
         MemberGates.perform(.comment, from: host) { [weak self] in
             guard let self else { return }
             // A reply must be visible where it lands, as a typed one's.
-            if let target { host.expandedReplyParents.insert(target.parentID) }
+            let parentID = host.standingParentID(of: target)
+            if let parentID { host.expandedReplyParents.insert(parentID) }
             let text = host.composeBar.draftText
-            host.viewModel.submitVoiceComment(take, text: text, parentID: target?.parentID)
+            host.viewModel.submitVoiceComment(take, text: text, parentID: parentID)
             if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { host.composeBar.draftText = "" }
             host.clearReplyState()
         }

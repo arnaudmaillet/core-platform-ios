@@ -119,6 +119,9 @@ final class SnapCommentsCoordinator {
     /// The page whose sheet warm is on its way, over the turns after its
     /// settle (`stageCommentsSheetWarm`).
     private var stagedCommentsWarm: PostID?
+    /// The words a closed comments sheet left unsent, by post, for as long as
+    /// this feed stands: its panel goes with the sheet.
+    private let unsentComments = SnapUnsentComments()
     /// The engaged comments UI — a child of THIS controller (thread data,
     /// scroll position, and reply drafts must never live in a recycled
     /// cell); the cell only hosts its view while engaged.
@@ -190,6 +193,8 @@ final class SnapCommentsCoordinator {
             // Bound to the page as it stands now: a warm one was dressed as
             // it was built.
             dressCommentsSheetPanel(detail, for: id)
+            // After the handover, whose session has just left its words.
+            unsentComments.putBack(in: detail, for: id)
         }
         // ⚠️ AFTER THE HANDOVER: a turned-around session ends inside
         // `handOverLanding`, and its end releases the sheet's hold — taken
@@ -206,8 +211,11 @@ final class SnapCommentsCoordinator {
                 guard let sheet = self?.commentsSheet?.sheet, sheet.presentedViewController == nil else { return }
                 sheet.present(make(), animated: true)
             } }
-        ) { [weak self] in
+        ) { [weak self, weak detail] in
             guard let self else { return }
+            // Closed by a pull as much as by its ✕: what was being written
+            // is there when the comments open again (#2843).
+            if let detail { unsentComments.keep(from: detail, for: id, open: { [weak self] in self?.openSheetPanel(of: id) }) }
             let route = commentsSheet?.content.routeOnceClosed
             commentsSheet = nil
             host.pagerScrollLock.release(.sheet)

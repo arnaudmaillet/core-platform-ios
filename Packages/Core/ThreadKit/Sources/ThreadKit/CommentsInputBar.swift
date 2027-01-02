@@ -486,20 +486,8 @@ public final class CommentsInputBar: UIView {
             onVoiceHold?(.cancelled)
         }
     }
-    /// One phase of an interactive vertical page-swipe born on the bar.
+    /// One phase of a vertical page-swipe, from the stream or the header band.
     public enum PageSwipePhase { case began, changed, ended }
-    /// A vertical drag anywhere on the bar (field, buttons, gaps) drives the
-    /// feed pager INTERACTIVELY — the bar forwards the raw translation and
-    /// velocity, and the host offsets the parent scroll view in real time
-    /// (the finger-linked page drag), settling on release. The bar OWNS the
-    /// pan because the feed pager cannot wrest a drag from the text-input
-    /// stack (empirically: neither cancellation opt-in nor arbitration
-    /// passthrough starts the pager's own pan here) — so the bar detects it
-    /// and the host drives `contentOffset` directly. `translation`/
-    /// `velocity` are the pan's vertical components; up (negative) pages to
-    /// the next post. Hosts that leave it nil (the pushed comments screen,
-    /// the conversation) have no page-swipe.
-    public var onPageSwipe: ((PageSwipePhase, _ translation: CGFloat, _ velocity: CGFloat) -> Void)?
 
     /// Disables sending while a comment is in flight (the send's spinner).
     public var isSending = false {
@@ -1146,17 +1134,9 @@ public final class CommentsInputBar: UIView {
         if speaksFromField { field.addGestureRecognizer(fieldVoiceHold) }
         updateFieldAction()
         updateFieldHeight()
-
-        // Vertical-intent pan for the swipe exit (the rail's begin rule:
-        // vertical wins, horizontal/taps pass through untouched).
-        swipeRecognizer = UIPanGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
-        addGestureRecognizer(swipeRecognizer!)
     }
 
-    private var swipeRecognizer: UIPanGestureRecognizer?
-
-    /// Vertical-intent gate for the swipe-exit pan only; every other
-    /// recognizer keeps UIKit's default answer.
+    /// The holds' answer; every other recognizer keeps UIKit's.
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         // A voice hold (#2183): over an empty field, nothing on its way. On the
         // field, at rest only — focused, it writes (2026-11-08) — on the
@@ -1165,12 +1145,7 @@ public final class CommentsInputBar: UIView {
         if gestureRecognizer === fieldVoiceHold {
             return recordsNow && (!textView.isFirstResponder || recordsReplyWhileWriting)
         }
-        guard gestureRecognizer === swipeRecognizer,
-              let pan = gestureRecognizer as? UIPanGestureRecognizer else {
-            return super.gestureRecognizerShouldBegin(gestureRecognizer)
-        }
-        let velocity = pan.velocity(in: self)
-        return abs(velocity.y) > abs(velocity.x)
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
     /// The bar owns its input row and its column's bubbles — not the empty
@@ -1406,43 +1381,6 @@ public final class CommentsInputBar: UIView {
 
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    /// The nudge's damped, saturating displacement: near-1:1 for the first
-    /// few points, asymptotic to ±40 — the bar feels physically attached
-    /// to the finger without ever leaving its band. Pure, for tests.
-    static func nudgeOffset(for translation: CGFloat) -> CGFloat {
-        40 * CGFloat(tanh(Double(translation) / 80))
-    }
-
-    @objc private func handleSwipe(_ pan: UIPanGestureRecognizer) {
-        // No drive on the pushed screen (no page-swipe), and NOT while the
-        // keyboard is up — a downward drag there is a keyboard dismissal,
-        // not a page change (the list's interactive dismiss handles that).
-        guard onPageSwipe != nil, !isKeyboardOpen else { return }
-        let dy = pan.translation(in: self).y
-        let vy = pan.velocity(in: self).y
-        switch pan.state {
-        case .began:
-            // The whole engaged layer (media card, comments, THIS bar — all
-            // in the leaving cell) rides the pager's contentOffset from
-            // here on; the bar no longer self-nudges (that would double the
-            // motion).
-            onPageSwipe?(.began, 0, 0)
-        case .changed:
-            onPageSwipe?(.changed, dy, vy)
-        case .ended:
-            #if DEBUG
-            if LaunchArgument.gestureLog.isPassed() {
-                print("GESTURELOG: bar page-swipe ended dy=\(dy) vy=\(vy)")
-            }
-            #endif
-            onPageSwipe?(.ended, dy, vy)
-        case .cancelled, .failed:
-            onPageSwipe?(.ended, dy, vy) // release: the host settles back
-        default:
-            break
-        }
-    }
 
     #if DEBUG
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

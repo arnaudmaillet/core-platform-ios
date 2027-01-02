@@ -1,8 +1,8 @@
 import CoreGraphics
 
 /// The hand-driven page swipe's arithmetic (#2056, #2058): the drive that
-/// pages a text page and an engaged media page — the composer's pan and the
-/// header band's, where the pager itself is disabled.
+/// pages a text page and an engaged media page — the stream's drag past its
+/// end and the header band's, where the pager itself is disabled.
 ///
 /// ⚠️ BOTH WAYS (the owner, 2026-11-02). Forward-only since #114, a downward
 /// drive settled home; it now steps to the previous post, down to the
