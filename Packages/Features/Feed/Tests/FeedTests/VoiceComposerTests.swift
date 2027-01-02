@@ -321,6 +321,50 @@ struct VoiceComposerTests {
         #expect(VoiceComposer.debugDraft(for: key) == nil, "the draft was shown and kept")
     }
 
+    /// A SHEET PULLED AND LET GO KEEPS ITS TAKE GOING (#2843): the screen
+    /// starts to leave under the finger, and comes back. Only a pull that
+    /// closes it leaves the take as its draft.
+    @Test func aTakeIsLeftOnlyOnceTheFingerLetsItsScreenGo() async {
+        let key = "comment-draft-\(UUID().uuidString)"
+        let (composer, bar, _) = composer(key: key)
+        composer.handle(.began)
+        #expect(await settle { composer.phase == .holding(revealed: true) })
+        composer.handle(.moved(leading: 0, up: 101))
+        device.currentTime = 5
+        let givenUp = FingerTransition()
+        composer.leave(with: givenUp)
+        #expect(composer.phase == .locked && bar.voiceOverlay != nil, "left as the pull began")
+        givenUp.catchAgain()
+        #expect(composer.phase == .locked, "left under a finger back on the sheet")
+        givenUp.letGo(cancelled: true)
+        givenUp.end(cancelled: true)
+        #expect(composer.phase == .locked && bar.voiceOverlay != nil, "the sheet came back without its take")
+        #expect(VoiceComposer.debugDraft(for: key) == nil)
+        #expect(device.pauses == 0, "the pull paused the recording")
+        let closes = FingerTransition()
+        composer.leave(with: closes)
+        closes.letGo(cancelled: false)
+        #expect(composer.phase == .idle)
+        #expect(VoiceComposer.debugDraft(for: key)?.duration == 5)
+    }
+
+    /// With no finger on it — the ✕, a route, a pop — the take is left at
+    /// once; and a screen gone without a word of its finger leaves it too.
+    @Test(arguments: [false, true]) func aTakeIsLeftWithNoFinger(untold: Bool) async {
+        let key = "comment-draft-\(UUID().uuidString)"
+        let (composer, _, _) = composer(key: key)
+        composer.handle(.began)
+        #expect(await settle { composer.phase == .holding(revealed: true) })
+        composer.handle(.moved(leading: 0, up: 101))
+        device.currentTime = 5
+        let transition = FingerTransition()
+        if !untold { transition.letGo(cancelled: false) }
+        composer.leave(with: transition)
+        if untold { transition.end(cancelled: false) }
+        #expect(composer.phase == .idle)
+        #expect(VoiceComposer.debugDraft(for: key)?.duration == 5)
+    }
+
     /// THE MICROPHONE (#3160): in the own bubble over an empty field, where the
     /// host records; the field's hold records too. A draft brings the send in
     /// its place, and neither hold records any more.
@@ -744,4 +788,69 @@ struct VoiceComposerTests {
         #expect(!bar.speaksFromField)
         #expect(!bar.debugFieldHoldBegins)
     }
+}
+
+/// A screen leaving under a finger, which the test lets go.
+@MainActor
+private final class FingerTransition: NSObject, UIViewControllerTransitionCoordinator {
+    private typealias Step = (any UIViewControllerTransitionCoordinatorContext) -> Void
+    private var changes: [Step] = []
+    private var ends: [Step] = []
+    private let container = UIView()
+    private(set) var isCancelled = false
+    private(set) var isInteractive = true
+
+    func letGo(cancelled: Bool) {
+        isCancelled = cancelled
+        isInteractive = false
+        changes.forEach { $0(self) }
+    }
+
+    /// A finger takes the transition back on its way: told too.
+    func catchAgain() {
+        isCancelled = false
+        isInteractive = true
+        changes.forEach { $0(self) }
+    }
+
+    /// The transition's end, whatever told of the finger.
+    func end(cancelled: Bool) {
+        isCancelled = cancelled
+        isInteractive = false
+        ends.forEach { $0(self) }
+    }
+
+    func animate(
+        alongsideTransition animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+        completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)? = nil
+    ) -> Bool {
+        completion.map { ends.append($0) }
+        return true
+    }
+
+    func animateAlongsideTransition(
+        in view: UIView?,
+        animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+        completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)? = nil
+    ) -> Bool { true }
+
+    func notifyWhenInteractionEnds(
+        _ handler: @escaping (any UIViewControllerTransitionCoordinatorContext) -> Void
+    ) {}
+    func notifyWhenInteractionChanges(
+        _ handler: @escaping (any UIViewControllerTransitionCoordinatorContext) -> Void
+    ) { changes.append(handler) }
+
+    var isAnimated: Bool { true }
+    var presentationStyle: UIModalPresentationStyle { .pageSheet }
+    var initiallyInteractive: Bool { true }
+    var isInterruptible: Bool { false }
+    var transitionDuration: TimeInterval { 0.35 }
+    var percentComplete: CGFloat { 0 }
+    var completionVelocity: CGFloat { 1 }
+    var completionCurve: UIView.AnimationCurve { .easeInOut }
+    var containerView: UIView { container }
+    var targetTransform: CGAffineTransform { .identity }
+    func viewController(forKey key: UITransitionContextViewControllerKey) -> UIViewController? { nil }
+    func view(forKey key: UITransitionContextViewKey) -> UIView? { nil }
 }

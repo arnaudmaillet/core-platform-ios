@@ -302,7 +302,7 @@ final class PostDetailViewController: UIViewController {
         let leaving = sequence(first: self as UIViewController, next: \.parent).contains {
             $0.isMovingFromParent || $0.isBeingDismissed || $0.navigationController?.isBeingDismissed == true
         }
-        if leaving { voiceComposer?.leave() }
+        if leaving { voiceComposer?.leave(with: transitionCoordinator) }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -474,10 +474,9 @@ final class PostDetailViewController: UIViewController {
             guard let self else { return }
             // A sent reply must be visible where it lands: expand its
             // thread before the reload-driven re-render.
-            if let target = self.replyTarget {
-                self.expandedReplyParents.insert(target.parentID)
-            }
-            self.viewModel.submitComment(text, parentID: self.replyTarget?.parentID)
+            let parentID = self.standingParentID(of: self.replyTarget)
+            if let parentID { self.expandedReplyParents.insert(parentID) }
+            self.viewModel.submitComment(text, parentID: parentID)
             self.clearReplyState()
         }
         // The reply state's natural exit: keyboard retired over an empty
@@ -830,14 +829,18 @@ final class PostDetailViewController: UIViewController {
     func enterReplyState(for model: CommentDisplayModel) {
         // A text page's reply opens its quick composer (#2844).
         guard feedPage == nil else { return textPage.openComposer(replyingTo: model) }
-        replyTarget = (parentID: model.parentID ?? model.id, name: model.authorName)
-        composeBar.setReplyPlaceholder(name: model.authorName)
+        setReplyTarget((parentID: model.parentID ?? model.id, name: model.authorName))
         composeBar.focusComposer()
     }
 
     func clearReplyState() {
-        replyTarget = nil
-        composeBar.setReplyPlaceholder(name: nil)
+        setReplyTarget(nil)
+    }
+
+    /// Whom the field answers, and its prompt with it; the keys stay as they are.
+    func setReplyTarget(_ target: (parentID: String, name: String)?) {
+        replyTarget = target
+        composeBar.setReplyPlaceholder(name: target?.name)
     }
 
     // MARK: - Voice comments (#2309)
