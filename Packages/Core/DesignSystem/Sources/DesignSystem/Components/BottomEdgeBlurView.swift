@@ -155,7 +155,8 @@ public final class BottomEdgeBlurView: UIView {
 
     /// The band `navigationController` carries, if any.
     public static func installed(in navigationController: UINavigationController?) -> BottomEdgeBlurView? {
-        navigationController?.viewIfLoaded?.subviews.lazy.compactMap { $0 as? BottomEdgeBlurView }.first
+        navigationController?.viewIfLoaded?.subviews.lazy
+            .compactMap { $0 as? BottomEdgeBlurView }.first { !$0.tracksView }
     }
 
     // MARK: - The screen's declaration (#2947)
@@ -222,6 +223,27 @@ public final class BottomEdgeBlurView: UIView {
             band.bottomAnchor.constraint(equalTo: screen.view.bottomAnchor),
             band.leadingAnchor.constraint(equalTo: screen.view.leadingAnchor),
             band.trailingAnchor.constraint(equalTo: screen.view.trailingAnchor)
+        ])
+        return band
+    }
+
+    /// A band of `bar`'s own, under it in the view it stands in: for a screen
+    /// whose pages slide beneath a bar that stays, and carry their own blur away
+    /// with them (#3263). `strength` says how much of it shows; nothing at first.
+    public static func stand(under bar: UIView) -> BottomEdgeBlurView? {
+        guard let container = bar.superview else { return nil }
+        let band = BottomEdgeBlurView()
+        band.trackedView = bar
+        band.strength = 0
+        band.translatesAutoresizingMaskIntoConstraints = false
+        container.insertSubview(band, belowSubview: bar)
+        let top = band.topAnchor.constraint(equalTo: bar.topAnchor)
+        band.reachTop = top
+        NSLayoutConstraint.activate([
+            top,
+            band.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            band.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            band.trailingAnchor.constraint(equalTo: container.trailingAnchor)
         ])
         return band
     }

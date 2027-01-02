@@ -1,3 +1,4 @@
+import CoreNavigation
 import QuartzCore
 import UIKit
 
@@ -107,8 +108,17 @@ final class SnapPagerSettle {
     /// (`step(at:)`).
     var stepsItself = true
 
-    /// Whether a settle is under way.
-    var isRunning: Bool { active != nil }
+    /// What the page's landing sets off, until the frame that shows it landed
+    /// is out.
+    ///
+    /// ⚠️ THE LAST FRAME FIRST. The landing starts the page (its clip, its
+    /// neighbours, the bars): 30 ms and more in the very turn that placed it, so
+    /// the page waited a few points short for 2 to 5 frames, then jumped (the
+    /// owner's iPhone, 2027-01-02).
+    private var landing: ((Bool) -> Void)?
+
+    /// Whether a settle is under way, its landing included.
+    var isRunning: Bool { active != nil || landing != nil }
     /// When the settle under way started, for a test stepping it.
     var startTime: CFTimeInterval? { active?.start }
     /// How the settle under way moves, for a test stepping it.
@@ -140,6 +150,7 @@ final class SnapPagerSettle {
 
     /// Stops the settle under way where it shows, unfinished.
     func stop() {
+        land()
         guard let ended = active else { return }
         end()
         ended.completion(false)
@@ -161,13 +172,23 @@ final class SnapPagerSettle {
         if progress >= 1 {
             end()
             pager.contentOffset.y = current.to
-            current.completion(true)
+            landing = current.completion
+            guard stepsItself else { return land() }
+            RunLoopTurn.afterCommit { [weak self] in self?.land() }
             return
         }
         let offset = current.from + (current.to - current.from) * current.timing.curve.value(at: progress)
         current.placed = offset
         active = current
         pager.contentOffset.y = offset
+    }
+
+    /// The page is there: what waited for its last frame, once. Someone taking
+    /// the pager first does not wait for it.
+    private func land() {
+        let landed = landing
+        landing = nil
+        landed?(true)
     }
 
     private func end() {

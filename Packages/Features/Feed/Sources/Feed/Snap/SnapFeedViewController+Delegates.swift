@@ -312,6 +312,9 @@ extension SnapFeedViewController: UICollectionViewDelegate {
         pageLoaders.updatePagingFooter(for: scrollView)
         // The card's crop is in the pager's own space, which its scroll moves.
         if scrollView === collectionView {
+            toolbarComposer.pagesSlid(offset: scrollView.contentOffset.y, pageHeight: scrollView.bounds.height) {
+                orderedIDs.indices.contains($0) && isTextPage(orderedIDs[$0])
+            }
             sideList?.pagerDidScroll()
             sideListSession.updateSideListRing(scrollView)
         }

@@ -6,6 +6,7 @@ import FeedInterface
 import LaunchArguments
 import PostGrid
 import PostSurfaces
+import QuartzCore
 import ThreadKit
 import UIKit
 
@@ -152,6 +153,7 @@ final class SnapToolbarComposer {
     /// The exit leg: the bar goes with the transition carrying the feed away, at
     /// once without one (a tab switch); a close given up puts it back.
     func concealToolbar() {
+        slideBlur?.strength = 0
         readerBar.show(false, with: host.transitionCoordinator)
     }
 
@@ -159,6 +161,7 @@ final class SnapToolbarComposer {
     func settleToolbarAfterDisappearance() {
         handedModel = nil
         guard let nav = toolbarHost, nav.topViewController !== host else { return }
+        slideBlur?.removeFromSuperview()
         readerBar.removeFromSuperview()
     }
 
@@ -185,8 +188,8 @@ final class SnapToolbarComposer {
     }
 
     /// Points the toolbar at `model`, the page in front: its items dressed in
-    /// place, the run handed over only when its list changes, animated where
-    /// the bar can be seen (R3).
+    /// place, the run handed over only when one comes, goes or is made again
+    /// for another count (#3263), animated where the bar can be seen (R3).
     func refreshPage(for model: FeedItemDisplayModel, animated: Bool) {
         handedModel = model
         handOver(animated: animated)
@@ -203,8 +206,47 @@ final class SnapToolbarComposer {
     private func handOver(animated: Bool) {
         let items = footerToolbarItems()
         guard !(readerBar.items ?? []).elementsEqual(items, by: ===) else { return }
-        readerBar.setItems(items, animated: animated && host.canAnimateBarItems)
+        let moves = animated && host.canAnimateBarItems
+        if moves { changesUntil = now() + Self.changeDuration }
+        readerBar.setItems(items, animated: moves)
     }
+
+    /// Whether UIKit is turning one run of items into another: it moves the glass
+    /// from the main thread, so a page built meanwhile holds it mid-blur
+    /// (filmed: 8 frames, then a jump).
+    var isChanging: Bool { now() < changesUntil }
+    /// The time it is read against; a test's own.
+    var now: () -> CFTimeInterval = CACurrentMediaTime
+    private var changesUntil: CFTimeInterval = 0
+    /// How long UIKit takes for it, and a little more.
+    private static let changeDuration: CFTimeInterval = 0.6
+
+    // MARK: - The blur under the bar
+
+    /// The bar's own blur, shown between two pages only.
+    private(set) weak var slideBlur: BottomEdgeBlurView?
+
+    /// The pages slid: what crosses the foot of the screen runs under a blur as
+    /// strong as a page's own.
+    ///
+    /// ⚠️ A TEXT PAGE'S BLUR SLIDES WITH IT (#2844), so between two pages nothing
+    /// was blurred under the bar: the next page's comments ran sharp there, then
+    /// its blur came up with its foot (the owner, 2027-01-02: "a sort of jump").
+    /// This one comes as the page's leaves and goes as the next one's arrives.
+    func pagesSlid(offset: CGFloat, pageHeight: CGFloat, isText: (Int) -> Bool) {
+        guard hasItems, pageHeight > 0 else { return }
+        let page = offset / pageHeight
+        let crosses = isText(Int(page.rounded(.down))) || isText(Int(page.rounded(.up)))
+        let strength = crosses ? Self.slideBlurStrength(away: abs(page - page.rounded()) * pageHeight) : 0
+        guard strength != slideBlur?.strength ?? 0 else { return }
+        if slideBlur == nil { slideBlur = BottomEdgeBlurView.stand(under: readerBar) }
+        slideBlur?.strength = strength
+    }
+
+    /// Whole once a page is this far from its place: what the bar's height lets
+    /// through.
+    static let slideBlurReach: CGFloat = 48
+    static func slideBlurStrength(away: CGFloat) -> CGFloat { min(1, max(0, away) / slideBlurReach) }
 
     /// The page's items, none while the bar has nothing to show.
     func footerToolbarItems() -> [UIBarButtonItem] {

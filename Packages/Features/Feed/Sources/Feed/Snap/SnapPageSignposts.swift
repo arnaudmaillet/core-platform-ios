@@ -1,5 +1,6 @@
 import os
 import CoreGraphics
+import QuartzCore
 
 /// The full-screen reader's page change, named stage by stage for
 /// Instruments (#3052, part A): an `os_signpost` interval around each piece
@@ -112,6 +113,10 @@ enum SnapPageSignposts {
 
     /// `body`, inside its stage's interval.
     static func measure<T>(_ stage: Stage, _ body: () throws -> T) rethrows -> T {
+        #if DEBUG
+        let started = CACurrentMediaTime()
+        defer { SnapSwipeTrace.stage(stage.name, since: started) }
+        #endif
         guard signposter.isEnabled else { return try body() }
         let interval = begin(stage)
         defer { end(interval) }

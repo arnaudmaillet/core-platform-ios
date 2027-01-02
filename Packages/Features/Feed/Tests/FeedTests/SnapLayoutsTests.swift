@@ -210,8 +210,8 @@ struct SnapLayoutsTests {
     }
 
     /// Text ↔ media, handed over at half a page then settled, in every order
-    /// (#2667, #2855): the bar never hides, the field and the read item are
-    /// the same instances on both kinds (R3), and the page's bottom safe area
+    /// (#2667, #2855): the bar never hides, the field is the same
+    /// instance on both kinds (R3), one read item tells the post's count, and the page's bottom safe area
     /// never moves.
     @Test func aPageChangeNeverHidesTheBarNorMovesTheBottom() throws {
         let screen = Self.screen(onScreen: true)
@@ -227,8 +227,6 @@ struct SnapLayoutsTests {
         #expect(bottom > (screen.window?.safeAreaInsets.bottom ?? 0), "the page holds no zone")
         func item(_ id: String) -> UIBarButtonItem? { feed.toolbarComposer.readerBar.items?.first { $0.identifier == id } }
         let write = try #require(item(SnapPageToolbar.ID.write))
-        let read = try #require(item(SnapPageToolbar.ID.read))
-        let label = try #require(read.customView as? StretchedBarLabel)
 
         let steps: [(handed: Int, settled: Int?)] = [
             (0, 0), (1, 1), (2, 2), (3, 3), (2, nil), (3, 3), (0, 0), (1, nil), (1, 1), (2, nil), (3, nil), (3, 3),
@@ -243,9 +241,60 @@ struct SnapLayoutsTests {
             #expect(item(SnapPageToolbar.ID.write) === write, "\(page): another field")
             #expect(abs(feed.view.safeAreaInsets.bottom - bottom) < 0.5, "\(page): the bottom moved")
             guard let count = pages[handed].cardMetrics?.comments, pages[handed].mediaURL != nil else { continue }
-            #expect(item(SnapPageToolbar.ID.read) === read, "\(page): another read item")
-            #expect(label.title == "\(count)", "\(page): counts \(label.title)")
+            let reads = (feed.toolbarComposer.readerBar.items ?? []).filter { $0.identifier == SnapPageToolbar.ID.read }
+            let titles = reads.map { ($0.customView as? StretchedBarLabel)?.title }
+            #expect(titles == ["\(count)"], "\(page): counts \(titles)")
         }
+        withExtendedLifetime(screen.window) {}
+    }
+
+    /// While UIKit turns one count into another, no page is built (#3263): what
+    /// it costs held the bar mid-blur, then it jumped (the owner, 2027-01-02).
+    @Test func noPageIsBuiltWhileTheBarChanges() throws {
+        let screen = Self.screen(onScreen: true)
+        let feed = screen.feed
+        let composer = feed.toolbarComposer
+        var time: CFTimeInterval = 100
+        composer.now = { time }
+        let pages = [Self.model(id: "m1", comments: 27), Self.model(id: "m2", comments: 3), Self.model(id: "m3", comments: 3)]
+        feed.seedProjection(pages)
+        feed.settledPageChrome.updateBarChrome(at: 0)
+        composer.presentToolbar()
+        time += 1
+        #expect(!composer.isChanging && feed.commentsCoordinator.isQuietForPanelBuilds)
+        composer.refreshPage(for: pages[1], animated: true)
+        #expect(composer.isChanging && !feed.commentsCoordinator.isQuietForPanelBuilds)
+        time += 1
+        #expect(!composer.isChanging && feed.commentsCoordinator.isQuietForPanelBuilds)
+        // The same words: the bar does not move, and nothing waits.
+        composer.refreshPage(for: pages[2], animated: true)
+        #expect(!composer.isChanging)
+        withExtendedLifetime(screen.window) {}
+    }
+
+    /// The foot stays blurred while a text page comes or goes (#3263): the page's
+    /// own blur slides away with it. Nothing at rest, nothing between two media
+    /// pages, whose foot is their own picture.
+    @Test func theFootStaysBlurredBetweenTwoPages() throws {
+        let screen = Self.screen(onScreen: true)
+        let feed = screen.feed
+        let composer = feed.toolbarComposer
+        feed.seedProjection([Self.model(id: "t", media: false)])
+        composer.presentToolbar()
+        func strength(at page: CGFloat, _ texts: Set<Int>) -> CGFloat {
+            composer.pagesSlid(offset: page * 800, pageHeight: 800) { texts.contains($0) }
+            return composer.slideBlur?.strength ?? 0
+        }
+        #expect(strength(at: 1, [0, 1, 2]) == 0 && composer.slideBlur == nil, "made before a page moved")
+        #expect(strength(at: 1.5, [0, 1, 2]) == 1)
+        #expect(composer.slideBlur?.superview === composer.readerBar.superview)
+        #expect(abs(strength(at: 1.03, [1]) - 0.5) < 0.001, "24 pt of 48")
+        #expect(strength(at: 1.5, [2]) == 1 && strength(at: 1.5, [1]) == 1)
+        #expect(strength(at: 1.5, [0, 3]) == 0, "two media pages")
+        #expect(strength(at: 1.5, [1]) == 1 && strength(at: 2, [1]) == 0)
+        _ = strength(at: 1.5, [1])
+        composer.concealToolbar()
+        #expect(composer.slideBlur?.strength == 0, "left over the screen that comes")
         withExtendedLifetime(screen.window) {}
     }
 

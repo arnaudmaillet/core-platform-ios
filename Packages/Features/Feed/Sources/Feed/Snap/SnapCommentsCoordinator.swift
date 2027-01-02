@@ -43,6 +43,8 @@ protocol SnapCommentsCoordinatorHost: UIViewController {
     var walletBadgeItem: UIBarButtonItem? { get }
     /// The bottom toolbar has items (`SnapToolbarComposer.hasItems`).
     var toolbarHasItems: Bool { get }
+    /// UIKit is changing the bar's items (`SnapToolbarComposer.isChanging`).
+    var toolbarIsChanging: Bool { get }
     /// Whether the bar wears the engagement's chrome.
     var engagedChromeOnBar: Bool { get set }
     var commentTabs: CommentTabsSelector { get }
@@ -588,6 +590,7 @@ final class SnapCommentsCoordinator {
             && !host.collectionView.isDragging
             && !host.collectionView.isDecelerating
             && !host.pagerDrive.isMoving
+            && !host.toolbarIsChanging
     }
 
     /// Warms the page that is active RIGHT NOW — the disengagement's tail,

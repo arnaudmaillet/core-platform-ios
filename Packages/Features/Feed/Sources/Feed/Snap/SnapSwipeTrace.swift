@@ -5,7 +5,7 @@ import UIKit
 
 /// `-swipe-trace` (#2855, the owner's device check 2026-12-12: "one swipe in
 /// three does not count"): every page gesture — who got it, what it chose and
-/// why — and every main-thread stall over 50 ms, timed on one clock.
+/// why — and every main-thread stall over 25 ms, timed on one clock.
 ///
 /// Read it top to bottom: a `touch` with no `pan begin` / `drive began` after
 /// it is a swallowed swipe; the `settle`, `lock` and `engage` lines around it
@@ -20,7 +20,14 @@ enum SnapSwipeTrace {
         print(String(format: "[swipe] %.3f ", CACurrentMediaTime()) + line())
     }
 
-    /// Frame gaps over 50 ms on the main thread, from the first call on.
+    /// A page change's stage (`SnapPageSignposts`) that took over 4 ms.
+    static func stage(_ name: StaticString, since started: CFTimeInterval) {
+        guard isOn else { return }
+        let elapsed = (CACurrentMediaTime() - started) * 1000
+        if elapsed > 4 { log("stage \(name) \(String(format: "%.1f", elapsed)) ms") }
+    }
+
+    /// Frame gaps over 25 ms on the main thread, from the first call on.
     static func watchStalls() {
         guard isOn, monitor == nil else { return }
         monitor = StallMonitor()
@@ -41,7 +48,7 @@ enum SnapSwipeTrace {
 
         @objc private func tick(_ link: CADisplayLink) {
             let now = link.timestamp
-            if last > 0, now - last > 0.05 {
+            if last > 0, now - last > 0.025 {
                 print(String(format: "[swipe] %.3f stall %.0f ms", CACurrentMediaTime(), (now - last) * 1000))
             }
             last = now
