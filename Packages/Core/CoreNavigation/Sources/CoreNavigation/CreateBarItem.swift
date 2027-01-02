@@ -2,7 +2,7 @@ import DesignSystem
 import UIKit
 
 /// The "+" in the map's top bar (the Home tab's), at the screen's edge, in
-/// the primary: `[bell] … (search) (+)` (#3139, the owner 2026-12-23; it stood
+/// the primary: `… (search) (+)` (#3139, the owner 2026-12-23; it stood
 /// just inboard of search from #2489 on). A guest's is "Sign in" in its place.
 ///
 /// It was the tab bar's detached trailing item until then, a `UISearchTab`

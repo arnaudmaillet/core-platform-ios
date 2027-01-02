@@ -17,7 +17,7 @@ Checked against the code on 2026-12-27 (`79f5fe519`, then the first batch of [#2
 | 4 Profile, tab root | Since #2842 | None |
 | 5 Someone else's profile, relationships, person lists | #2843, first batch | None. The pager still refuses its first 28 pt itself (inconsistency 11) |
 | 6 Settings | Since #2842 | None. Its sub-screens declare nothing: the stack's back answers |
-| 7 Drawer, notifications list | Since #2842 | None |
+| 7 Notifications list | Since #2842 | None |
 | 8 Full-screen media post | **No** | `SwipeStageArbiter` asked without a table, `ContentPopGating`, `SnapVerticalDragRouter`, `InteractiveSlideDismissal`, the hero grab, `SnapSideListEdgePull`, the foot's slide (`SnapFootSlide`) |
 | 9 Text post page | **No** | As 8, and the page's drive (`CommentsInputBar`'s page swipe, `PostPull`) |
 | 10 Comments sheet | **No** | The sheet's own detents, the composer bar's pan |
@@ -82,13 +82,12 @@ Every table below points at one of these.
 |---|---|---|
 | UIKit's edge pop | → L-edge on a pushed screen. Its delegate is taken by `NativePopGestureEnabler`, which asks `NativePopPolicy`: never at a root, never mid-transition, only when `StackScreen.leaving == .nativeBack`, never under a hero destination that owns its dismissal | N + O policy. `Tr/NativePopGestureEnabler.swift`, `CN/NativePopGate.swift`, `CN/NativePopPolicy.swift`, `Packages/Core/DesignSystem/Sources/DesignSystem/Foundation/StackScreen.swift` |
 | UIKit's full-surface pop (iOS 26, the app's minimum) | → in on a pushed screen. `ContentPopDelegateProxy` stands in front of UIKit's delegate (it lifts one private veto), adds the same policy, then the screen's claims and its table (`NativePopGate.contentPopBegins(on:)`). The full-screen post alone still answers through `ContentPopGating` | N + O. `CN/ContentPopDelegateProxy.swift`, `CN/NativePopGate.swift` |
-| Both pops: on which stacks | The enabler is installed on the three tab stacks (`Shell/MainTabCoordinator.swift`), on the drawer's (#2842) and on the wallet sheet's (`UINavigationController.adoptBackPolicy(rootPlace:)`, #2843). The new message and sound sheets' stacks keep UIKit's default delegate. The upload stack has its own edge-only gate | — |
+| Both pops: on which stacks | The enabler is installed on the three tab stacks (`Shell/MainTabCoordinator.swift`) and on the wallet sheet's (`UINavigationController.adoptBackPolicy(rootPlace:)`, #2843). The new message and sound sheets' stacks keep UIKit's default delegate. The upload stack has its own edge-only gate | — |
 | Custom back poppers | `InteractiveSlideDismissal` (full-surface slide, pulls) and `ZoomDismissInteractionController` (the hero grab). UIKit's pops `require(toFail:)` them (`NativePopSubordination`); `DismissalArbiter.heroCarries` says which of the two closes | O. `Tr/InteractiveSlideDismissal.swift`, `Tr/ZoomDismissInteractionController.swift`, `CN/NativePopSubordination.swift`, `Tr/DismissalArbiter.swift` |
 | Tab switch (#2821; the default with no flag since #2943, Debug and Release) | Since #2842 a tab root declares its swipe table (`SwipeDeclaring`; `TabSwitchParticipant` and `tabSwitchExits` are gone) and the shell asks `SwipeResolver`; it finds the neighbour from the bar's order (member: Map · Messages · Profile; guest: Map · Settings, where Settings now takes part from its whole surface). Fed by a pager's end-pull, the map's edge recogniser or Settings' surface recognisers. With no neighbour nothing answers: the content shows its own rubber band (Q4) | O. `CN/TabSwitch.swift`, `CN/TabSwitchTransition.swift`, `CN/TabSwitchEdgeRecognizer.swift`, `DS/PagerEndPull.swift`, `Shell/ShellTabBarController+TabSwitch.swift` |
 | Pagers | `HorizontalPagerView` and `HeroPagePager` refuse drags born in the 28 pt leading strip (`reservesLeadingEdge`, true by default; tab roots set false) and feed `endPullTarget` past their ends. `HorizontalDragClaiming` (an ancestor claims) and `HorizontalDragOwning` (a descendant owns) settle them against the screen | O on N scroll. `DS/HorizontalPagerView.swift`, `HP/HeroPagePager.swift` |
 | `SwipeStageArbiter` (#1525) | One pan per screen for horizontal stages: a panel, or an interactive push. Used by the full-screen post (side list, author push) and the conversation thread (peer profile push), whose table it asks first (#2843). A push locks the screen it leaves (`LeavingScreenLock`, #3042): its gestures in flight are cancelled, its scrolls stop, a new touch (a second finger) stops on a shield, until the push commits or springs back; a `viewDidAppear` safety net releases any lock left | O. `CN/SwipeStageArbiter.swift`, `CN/LeavingScreenLock.swift` |
 | `SnapVerticalDragRouter` (#2056) | Who owns a downward drag on the full-screen post: the pager (previous post) or the close | O. `Snap/SnapVerticalDragRouter.swift` |
-| Side drawer | The notifications drawer. `openRegion = .none` since #2821: the bell only. Its `closePan` and dim tap close it | O. `CN/SideDrawerContainerViewController.swift`, `Shell/NotificationsDrawer.swift` |
 | Pull to refresh | One rule (`PullRefreshRule`: 160 pt, fires during the drag, from the top only, never a fling): `AppRefreshControl` on lists, `HeroPullToRefreshView` on hero pages | O. `DS/Loader/PullRefreshRule.swift` |
 | Mapbox | Its own pan, pinch, rotate and two-finger tap. Changed: no double-tap zoom, no quick zoom (it zoomed in as the finger went down; ours replaces it, #2941), no pitch (`Maps/Canvas/Mapbox/MapboxCanvas+Events.swift`, `configureMapView`) | N (Mapbox 11.36) |
 
@@ -104,7 +103,7 @@ The tab bar and the system edges take no part in the slots. A horizontal drag al
 
 | Slot | Today | Decided by | Equivalent | Flags |
 |---|---|---|---|---|
-| → L-edge | Same as → in. No back (root), no drawer (`openRegion = .none`), no tab exit (exits `[.trailing]`), no edge zoom (#2941): nothing waits, the pan follows at once | N Mapbox | As → in | — |
+| → L-edge | Same as → in. No back (root), no tab exit (exits `[.trailing]`), no edge zoom (#2941): nothing waits, the pan follows at once | N Mapbox | As → in | — |
 | ← T-edge | **Member: switch to Messages**, interactive. The first 8 pt decide (leftward ≥ vertical); the edge zoom fails as soon as the thumb goes sideways past its 20° cone (#2941). **Guest:** switch to Settings. With something presented over the shell: the shell refuses, same as ← in. **?** Whether the country offer sheet counts as presented for the shell (`presentedViewController == nil`) depends on UIKit's presentation context, which the code does not settle | O `TabSwitchEdgeRecognizer` (`CN/TabSwitchEdgeRecognizer.swift`, `Maps/Canvas/Mapbox/MapboxCanvas+TabExit.swift`) | Tab bar | — |
 | ← in | **Map:** one finger pans freely — Mapbox's own pan, its glide a little shorter (`MapFreeNav.glideDeceleration`, 0.996 a millisecond against Mapbox's 0.998) — and frees the map: no face is heard while it moves. At the lift, the post the glide will stop on, in the viewfinder, is heard at once and grows while the map glides (below). **Row:** the row scrolls, snapping (`MapBarSnap`); the fold's chips rubber-band | N Mapbox, O `MapboxCanvas+FreeNav`, `MapFocusNavigator` (`Maps/Canvas/Mapbox/Navigation/`); N row | Pan: none. VoiceOver: every visible face is an element, activating one opens it, and VoiceOver's own swipe moves through them (`MapboxAccessibility`) | — |
 | → in | Mirror of ← in | Same | Same | Same |
@@ -196,18 +195,16 @@ Same controller, pushed, `.nativeBack`. Its table (`ProfileViewController+TabSwi
 
 Sub-screens are ordinary `.nativeBack` pushes. Some lists carry native row swipe actions: trailing Remove, Unmute, Unblock, Unrestrict, Restore, Log Out (Security), Delete (follow requests); **leading Confirm** on `FollowRequestsViewController.swift:53`, a rightward interior swipe on a pushed screen.
 
-### 7. Side drawer (bell) and the notifications list
+### 7. The notifications list
 
-`CN/SideDrawerContainerViewController.swift`, `Shell/NotificationsDrawer.swift`, list `Packages/Features/Notifications/Sources/Notifications/Views/NotificationsViewController(+Select).swift`. **Closed: no slot opens it** (`edgePan.shouldReceive` is false with `openRegion == .none`, `:728-736`). Open: `closePan` takes any horizontal drag, on the sliver or in the drawer, and every drag recogniser inside the drawer waits for it (`shouldBeRequiredToFailBy`, `:771-797`). Row swipe "Clear" and select mode exist only with the mock backend (`App/Composition/AppContainer+Notifications.swift:38-66`). Nothing is pushed on the drawer's own stack today: routes close the drawer and push on a tab stack.
+List `Packages/Features/Notifications/Sources/Notifications/Views/NotificationsViewController(+Select).swift`, pushed on Messages' stack by Chats' first row since #3259. The side drawer it stood in, opened by a bell, is gone with its gestures. Row swipe "Clear" and select mode exist only with the mock backend (`App/Composition/AppContainer+Notifications.swift`).
 
-| Slot | Today (open) | Decided by | Equivalent | Flags |
+| Slot | Today | Decided by | Equivalent | Flags |
 |---|---|---|---|---|
-| → L-edge | **block**: `closePan` takes it, the main screen rubber-bands past open and settles back | O `closePan`, `SideDrawerMotion` | — | — |
-| ← T-edge | From the sliver: **close**, following the finger | O `closePan` | Tap the sliver (`dimTap`); VO button "Close notifications"; VO escape (`:829-866`) | — |
-| ← in | **Close**. Mock: on a row offering Clear, the row's swipe instead (full swipe clears, with Undo) | O `closePan`, `SideDrawerDragClaiming` (`+Select.swift:226-233`); N row swipe | Close: as above. Clear: Select → Clear (n) / Clear All (mock). **?** whether UIKit exposes the row's swipe actions to VO is UIKit's, not in our code | (mock backend) |
-| → in | **block** (rubber-band, as → L-edge) | O | — | — |
-| ↑ in | In the drawer: the list scrolls (`closePan` refuses vertical, `:762-767`). On the sliver: **block** (the dim takes every touch) | N / O | VO scroll | — |
-| ↓ in | In the drawer: scroll; at the top **refresh** + large title. Sliver: block | N / O `AppRefreshControl` | VO "Refresh" (#2842); each reveal reloads | — |
+| → L-edge, → in | **Back**, as on every pushed screen | N, the enabler | Back button, VO escape | — |
+| ← T-edge, ← in | Mock: on a row offering Clear, the row's swipe (full swipe clears, with Undo). Otherwise nothing | `SwipeContentClaiming`; N row swipe | Select → Clear (n) / Clear All (mock). **?** whether UIKit exposes the row's swipe actions to VO is UIKit's, not in our code | (mock backend) |
+| ↑ in | The list scrolls | N | VO scroll | — |
+| ↓ in | Scroll; at the top **refresh** + large title | N / O `AppRefreshControl` | VO "Refresh" (#2842) | — |
 
 ### 8. Full-screen media post
 
@@ -445,4 +442,4 @@ The owner, in the working session, on 2026-12-11: "fais tes recommendations pour
 8. **Pull to refresh**: a VoiceOver custom action "Refresh" on refreshable screens, no visible button.
 9. **A hero-opened text page with no landing** falls back to the plain slide close, so every opening closes by a swipe.
 10. **The composer bar's vertical swipe** passes through where it has nothing to page (the thread, the comments sheet).
-11. **The drawer** opens by the bell only. Recorded as a rule of the grammar: no swipe opens a panel that a tab swipe could own.
+11. **The drawer** opens by the bell only (gone with the bell since #3259). Recorded as a rule of the grammar: no swipe opens a panel that a tab swipe could own.

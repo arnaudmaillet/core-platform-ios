@@ -18,7 +18,7 @@ import Notifications
 import NotificationsInterface
 import UIKit
 
-// Notifications (#2375): the drawer's repository and builder, and push
+// Notifications (#2375): the list's repository and builder, and push
 // notifications. Its properties are declared in `AppContainer.swift`, since an
 // extension holds no stored property; they are built here.
 extension AppContainer {
@@ -36,7 +36,7 @@ extension AppContainer {
         )
     }
 
-    /// The server's clear of the drawer (#1574): the mock's, reached
+    /// The server's clear of the list (#1574): the mock's, reached
     /// directly — notification.v1 carries no clear until backend #971. Nil on
     /// the fleet, where the trash is not offered.
     private var notificationsClear: NotificationsClearing? {
@@ -127,7 +127,7 @@ extension AppContainer {
             repository: notificationsRepository,
             router: routeResolver,
             imagePipeline: imagePipeline,
-            // The drawer's last 100 notifications (#897).
+            // The list's last 100 notifications (#897).
             localStore: localStore,
             // Pauses past 8 h and "until I turn it back on" (#1575): the mock
             // accepts them; the fleet will once backend #971 lands.
@@ -135,7 +135,7 @@ extension AppContainer {
             // Select, Clear All and the row swipe (#1574, #2730), where the
             // server can clear: the mock, until backends #971 and #1004.
             allowsClearAll: notificationsClear != nil && notificationsClearChosen != nil,
-            // A post notification opens the vertical feed above the drawer (#1577).
+            // A post notification opens the vertical feed above the list (#1577).
             openPost: { [unowned self] opening in NotificationPostFeed.open(opening, feed: self.feedFeature) },
             viewerEvents: viewerEvents
         ))

@@ -49,7 +49,7 @@ struct PagedTabBarFoldTargetTests {
         case .navigationBar:
             let item = BarSelectorItem(strip: strip, id: "test.selector")
             item.fit(BarSelectorBudget(barWidth: 440, leadingWidths: [BarSelectorBudget.platter]))
-            screen.navigationItem.leftBarButtonItems = item.leadingGroup(after: nil)
+            screen.navigationItem.leftBarButtonItems = [item.item]
             window.rootViewController = UINavigationController(rootViewController: screen)
         }
         window.makeKeyAndVisible()

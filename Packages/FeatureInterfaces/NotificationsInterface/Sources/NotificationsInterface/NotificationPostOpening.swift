@@ -1,8 +1,8 @@
 import UIKit
 
 /// A post notification asking the shell to open its post (#1577, the owner
-/// 2026-10-22): the vertical full-screen feed ABOVE the drawer — the drawer
-/// stays open beneath it, and every dismissal lands back on the list.
+/// 2026-10-22): the vertical full-screen feed ABOVE the list — the list
+/// stays beneath it, and every dismissal lands back on the list.
 ///
 /// Notifications knows neither Feed nor its models, so it hands over what it
 /// has: the post's id, the screen to present from, and the row's thumbnail as

@@ -44,9 +44,8 @@ import UIKit
 /// the whole navigation controller, stays above it too. Like the top band it
 /// belongs to no screen: pushes and pops slide the screens under it.
 ///
-/// Installed in the four tab stacks (`MainTabCoordinator`), the Rewards sheet
-/// (`WalletSheetViewController`) and the notifications drawer
-/// (`NotificationsDrawer`).
+/// Installed in the tab stacks (`MainTabCoordinator`) and the Rewards sheet
+/// (`WalletSheetViewController`).
 ///
 /// ## The screen declares how far up it reaches (#2947, the owner 2026-12-15)
 ///

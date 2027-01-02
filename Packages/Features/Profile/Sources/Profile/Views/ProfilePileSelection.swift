@@ -89,7 +89,7 @@ final class ProfilePileSelection {
     }
 
     /// "Remove from History (n)" / "Remove from Saved (n)", while selecting:
-    /// in the selector's place in the bar, after the bell (#2475), in red.
+    /// in the selector's place in the bar (#2475), in red.
     ///
     /// ⚠️ A NEW ITEM WHEN ITS WORD CHANGES, under the same identifier: a bar
     /// freezes an item's width when the item is made, and the count changes

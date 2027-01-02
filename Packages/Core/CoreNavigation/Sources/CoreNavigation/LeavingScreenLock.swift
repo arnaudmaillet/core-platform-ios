@@ -145,7 +145,7 @@ public enum LeavingScreenLock {
     }
 
     /// Stops a screen covered by something coming in that holds its touches
-    /// itself (a drawer's dim): its gestures in flight are cancelled, its
+    /// itself: its gestures in flight are cancelled, its
     /// scrolls stop where they stand.
     public static func stopMotion(in screen: UIViewController) {
         guard let view = screen.viewIfLoaded else { return }

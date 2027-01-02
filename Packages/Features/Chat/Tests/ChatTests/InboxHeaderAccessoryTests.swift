@@ -3,10 +3,10 @@ import Testing
 import UIKit
 @testable import Chat
 
-/// **The inbox header's injected items — the shell's bell, and no balance.**
+/// **The inbox header's injected items — none since #3259, and no balance.**
 ///
-/// Items the shell injects are held by the screen and composed into its bar:
-/// `[bell][selector] …`, the search stacked under the bar. The balance left
+/// An item the shell injects is held by the screen and composed into its bar,
+/// `[selector] …`, the search stacked under the bar. The balance left
 /// Messages (#2336, the owner 2026-11-12): no heart, no spend, no claim here.
 /// These inboxes have no search composed, so no field
 /// (`InboxSystemSearchTests` pins the one with search); the selector in the
@@ -85,7 +85,7 @@ struct InboxHeaderAccessoryTests {
 
     /// With nothing injected and no search composed, the bar holds the
     /// selector alone (#2337): no search field that would open nothing, no
-    /// separator before a bell that is not there.
+    /// bell (#3259), no balance (#2336).
     @Test func withoutSearchTheBarHoldsTheSelectorAlone() throws {
         let screen = inbox()
         screen.loadViewIfNeeded()
@@ -95,25 +95,6 @@ struct InboxHeaderAccessoryTests {
         let leading = try #require(screen.navigationItem.leftBarButtonItems)
         #expect(leading.count == 1)
         #expect(leading.first?.identifier == MessagesInboxViewController.selectorItemID)
-    }
-
-    /// ⚠️ THE BELL LEADS, THE SELECTOR FOLLOWS, AND NOTHING TRAILS (#2336,
-    /// #2337): the shell hands the inbox its bell alone —
-    /// `MessagesTabCoordinator` builds no balance — the selector comes right
-    /// after it, and the bar reserves no trailing slot: that group is empty.
-    @Test func theShellsBellLeadsAndNothingTrails() throws {
-        let screen = inbox()
-        let bell = item("Bell")
-        // Injected BEFORE the view loads — the shell's order — so the load's
-        // own write of the bar must pick it up rather than erase it.
-        screen.setLeadingAccessoryItem(bell)
-        screen.loadViewIfNeeded()
-
-        let leading = try #require(screen.navigationItem.leftBarButtonItems)
-        #expect(leading.count == 3 && leading.first === bell)
-        #expect(leading.last?.identifier == MessagesInboxViewController.selectorItemID)
-        #expect(screen.navigationItem.rightBarButtonItems?.isEmpty ?? true,
-                "the inbox's trailing group holds an item the shell no longer hands it")
     }
 
     /// The protocol's trailing slot still works if anything ever fills it: a

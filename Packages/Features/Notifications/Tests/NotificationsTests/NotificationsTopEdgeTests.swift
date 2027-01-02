@@ -12,7 +12,7 @@ private actor EmptyProvider: NotificationsProviding {
     func unreadCount() async throws -> Int { 0 }
 }
 
-/// The notifications drawer is the one list that KEEPS UIKit's top edge
+/// The notifications are the one list that KEEPS UIKit's top edge
 /// effect (every other list hides it — `prefersClearTopEdge`). Pinned here
 /// because the failure is silent: a list that hides it, or one the bar does
 /// not track, simply shows its rows under the title with nothing between.

@@ -5,7 +5,7 @@ import PackageDescription
 // it in this list:
 //
 //   Instrumentation   interaction latency, the zoom census, settle watches
-//   CoreNavigation    routes, tabs, the drawer, the arbiters, the viewport
+//   CoreNavigation    routes, tabs, the arbiters, the viewport
 //                     share and the screen covers
 //   Transitions       the hero, zoom, reveal and slide transition engine
 //   DebugDashboard    the DEBUG dashboard and its interface tools
@@ -26,7 +26,7 @@ let package = Package(
     dependencies: [
         .package(path: "../../Kit/LaunchArguments"),
         .package(path: "../../Kit/CoreModels"),
-        // `MotionPreference`: the hero motion policy and the drawer honour the
+        // `MotionPreference`: the hero motion policy honours the
         // app-level Reduce Motion alongside the iOS setting (#468).
         .package(path: "../DesignSystem"),
         // The tests' wait for a condition (#2389).

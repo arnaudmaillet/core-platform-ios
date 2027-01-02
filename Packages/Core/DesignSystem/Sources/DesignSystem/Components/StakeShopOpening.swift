@@ -81,7 +81,7 @@ public enum StakeShop {
         if let tabs = controller as? UITabBarController { return navigation(in: tabs.selectedViewController) }
         if let stack = controller as? UINavigationController { return stack }
         if let stack = controller.navigationController { return stack }
-        // A tab bar first: a shell's sibling (a side drawer) may hold a
+        // A tab bar first: a shell's sibling may hold a
         // stack of its own that is not where the viewer is.
         let children = controller.children.filter { $0 is UITabBarController }
             + controller.children.filter { !($0 is UITabBarController) }

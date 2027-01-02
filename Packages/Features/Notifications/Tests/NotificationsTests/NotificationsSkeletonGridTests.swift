@@ -42,7 +42,7 @@ struct NotificationsSkeletonGridTests {
             viewModel: NotificationsViewModel(repository: provider), imagePipeline: nil
         )
         controller.skeletonClock = time.clock
-        // The drawer's stack (`NotificationsDrawer`): a large title, and a
+        // Its stack: a large title, and a
         // toolbar at the foot as the Mute bar stands.
         let navigation = UINavigationController(rootViewController: controller)
         navigation.navigationBar.prefersLargeTitles = true

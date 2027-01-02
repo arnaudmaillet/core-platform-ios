@@ -33,8 +33,6 @@ struct ScreenPanGuardTests {
         // The contract's executors and containers.
         "Packages/Core/CoreNavigation/Sources/CoreNavigation/SwipeStageArbiter.swift":
             Entry(count: 1, reason: "the contract's one pan for a screen's stages"),
-        "Packages/Core/CoreNavigation/Sources/CoreNavigation/SideDrawerContainerViewController.swift":
-            Entry(count: 1, reason: "the drawer's drag back: a container, on the resolver"),
         // The transitions: the ways a full-screen page closes under a finger.
         "Packages/Core/CoreNavigation/Sources/Transitions/InteractiveSlideDismissal.swift":
             Entry(count: 1, reason: "the slide's close, one for every screen that slides"),

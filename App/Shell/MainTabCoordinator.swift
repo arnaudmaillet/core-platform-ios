@@ -31,8 +31,8 @@ import UploadInterface
 /// (`ProfileTabCoordinator`) — it is the canonical entry point, so it is the one
 /// place the settings gear, the profile switcher and Log Out belong. It replaced
 /// the avatar button that used to sit in the map's nav bar (the Home tab,
-/// then called Maps); the map header now carries the notifications bell, the
-/// wallet and search. Its "+" left with #152 — making a post starts from the
+/// then called Maps); the map header now carries the wallet and
+/// search. Its "+" left with #152 — making a post starts from the
 /// "+" beside the map's search (`CreateBarItem`).
 ///
 /// **Every bar button is a tab.** For You (slot 1 from 2026-10, Feed and
@@ -483,8 +483,8 @@ extension MainTabCoordinator: UITabBarControllerDelegate {
     /// A viewer standing on a tab that leaves (a member on Messages who logs
     /// out) lands on Home — set before the bar changes, so the bar never
     /// holds a selection it no longer has.
-    /// The traits the bars' baked glyphs are drawn for — the tab icons and
-    /// the badged bell: the window's, the app's appearance (#1501).
+    /// The traits the bars' baked glyphs are drawn for — the tab
+    /// icons: the window's, the app's appearance (#1501).
     var barTraits: UITraitCollection {
         tabBarController.view.window?.traitCollection ?? tabBarController.view.traitCollection
     }

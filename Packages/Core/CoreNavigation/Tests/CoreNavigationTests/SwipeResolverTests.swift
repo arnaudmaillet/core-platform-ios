@@ -19,7 +19,6 @@ struct SwipeResolverTests {
     private static let tabRoot = SwipeContext(place: .tabRoot, tabSwitch: .available(neighbours: [.previous, .next]))
     private static let pushed = SwipeContext(place: .pushed, back: .available(.native))
     private static let presented = SwipeContext(place: .presented, closesDownward: true)
-    private static let drawer = SwipeContext(place: .drawer)
 
     private func resolve(
         _ slot: SwipeSlot,
@@ -77,15 +76,11 @@ struct SwipeResolverTests {
         #expect(resolve(.rightward, context: Self.pushed) == resolution(.action(.back), .container),
                 "UIKit's full-surface pop")
         #expect(resolve(.downward, context: Self.presented) == resolution(.action(.close), .container))
-        #expect(resolve(.leftward, context: Self.drawer) == resolution(.action(.close), .container))
-        #expect(resolve(.rightward, context: Self.drawer) == resolution(.action(.close), .container),
-                "the rightward overshoot is the close drag's own band")
     }
 
     @Test func nothingAnsweringLeavesTheRubberBand() {
         #expect(resolve(.upward, context: Self.tabRoot) == resolution(.rubberBand, .rubberBand))
         #expect(resolve(.leftward, context: Self.pushed) == resolution(.rubberBand, .rubberBand))
-        #expect(resolve(.downward, context: Self.drawer) == resolution(.rubberBand, .rubberBand))
         let unclosable = SwipeContext(place: .presented, closesDownward: false)
         #expect(resolve(.downward, context: unclosable) == resolution(.rubberBand, .rubberBand))
     }
@@ -104,7 +99,6 @@ struct SwipeResolverTests {
         #expect(resolve(.fromTrailingEdge, context: Self.tabRoot) == resolution(.action(.switchTab(.next)), .container))
         #expect(resolve(.fromLeadingEdge, context: Self.tabRoot)
             == resolution(.action(.switchTab(.previous)), .container))
-        #expect(resolve(.fromTrailingEdge, context: Self.drawer) == resolution(.action(.close), .container))
     }
 
     @Test func anEdgeThatPassesThroughLeavesScrollingContentItsDrag() {
@@ -210,7 +204,7 @@ struct SwipeResolverTests {
 
     @Test func everyContainerActionCarriesItsEquivalent() {
         let contexts = [
-            Self.tabRoot, Self.pushed, Self.presented, Self.drawer,
+            Self.tabRoot, Self.pushed, Self.presented,
             SwipeContext(place: .pushed, back: .available(.own), closesDownward: true)
         ]
         var actions = 0
@@ -227,7 +221,7 @@ struct SwipeResolverTests {
                 }
             }
         }
-        #expect(actions == 14, "every container action was visited")
+        #expect(actions == 10, "every container action was visited")
     }
 
     @Test func aScreenActionKeepsTheEquivalentItWasBuiltWith() {
@@ -242,7 +236,7 @@ struct SwipeResolverTests {
         ])
         #expect(screen.violations(at: .tabRoot)
             == [.opensPanelOnTabRoot(.fromLeadingEdge), .opensPanelOnTabRoot(.rightward)],
-                "decision 11: the drawer opens by the bell only")
+                "decision 11: no swipe opens a panel a tab swipe could own")
         #expect(screen.violations(at: .presented).isEmpty)
     }
 

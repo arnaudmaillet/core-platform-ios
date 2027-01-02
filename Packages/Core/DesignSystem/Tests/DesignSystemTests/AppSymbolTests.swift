@@ -146,7 +146,7 @@ struct AppSymbolTests {
     }
 
     /// The badged bell draws its badge in the palette's first colour, as the
-    /// system's `bell.badge` (`NotificationsBell` bakes it in the accent).
+    /// system's `bell.badge`.
     @Test func theBadgedBellsFirstPaletteColourIsTheBadge() throws {
         let configuration = AppSymbol.fixed(40).applying(UIImage.SymbolConfiguration(paletteColors: [.red, .black]))
         let image = try #require(AppSymbol.bellBadge.image(configuration))

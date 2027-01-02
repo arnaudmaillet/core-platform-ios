@@ -2,7 +2,7 @@ import UIKit
 
 /// A toolbar-family currency badge: the coin glyph and the spendable
 /// balance in one capsule. Two hosts wear it — the map's navigation bar
-/// (next to the bell, where tapping opens the claim sheet) and the snap
+/// (where tapping opens the claim sheet) and the snap
 /// feed's trailing run (display-only, left of the author pill) — which is
 /// why it lives in DesignSystem: one face for the one number, wherever it
 /// shows. A custom-view bar item (an image-only item can't carry the

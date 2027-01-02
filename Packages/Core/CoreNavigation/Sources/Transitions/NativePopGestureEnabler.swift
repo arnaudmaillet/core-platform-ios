@@ -18,9 +18,9 @@ import UIKit
 /// suppression) plus this app's one exclusion: snap surfaces own their
 /// dismissal gestures and must never race a competing edge pop.
 ///
-/// One enabler per tab stack, installed by `MainTabCoordinator`, and one on
-/// the notifications drawer's (#2842, the owner's decision 3: one back policy
-/// on every stack), each retained for the stack's lifetime — the policy is
+/// One enabler per tab stack, installed by `MainTabCoordinator` (the owner's
+/// decision 3, #2842: one back policy on every stack), each retained for the
+/// stack's lifetime — the policy is
 /// evaluated per swipe, so no install/uninstall choreography is needed
 /// around pushes. A sheet's stack takes it with
 /// `UINavigationController.adoptBackPolicy(rootPlace:)` (#2843): here, not in
@@ -33,7 +33,7 @@ import UIKit
 @MainActor
 public final class NativePopGestureEnabler: NSObject {
     private weak var navigationController: UINavigationController?
-    /// Where the stack's root stands: a tab root, the drawer, a sheet.
+    /// Where the stack's root stands: a tab root, a sheet.
     private let rootPlace: SwipeContext.Place
 
     public init(taking navigationController: UINavigationController, rootPlace: SwipeContext.Place = .tabRoot) {
@@ -107,8 +107,8 @@ extension NativePopGestureEnabler: UIGestureRecognizerDelegate {
 public extension UINavigationController {
     /// ONE BACK POLICY ON EVERY STACK (the owner's decision 3): this stack's
     /// two pops go through the enabler, which it keeps. Idempotent. For a
-    /// stack built inside a sheet; the tab stacks' owner and the drawer hold
-    /// theirs themselves.
+    /// stack built inside a sheet; the tab stacks' owner holds
+    /// theirs itself.
     func adoptBackPolicy(rootPlace: SwipeContext.Place) {
         guard objc_getAssociatedObject(self, &backPolicyKey) == nil else { return }
         objc_setAssociatedObject(

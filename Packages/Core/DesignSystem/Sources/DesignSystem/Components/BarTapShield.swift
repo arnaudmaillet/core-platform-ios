@@ -29,7 +29,7 @@ import UIKit
 ///   once (`declareBar(_:items:)`) and guarded like a native one.
 /// - **The left edge too.** It used to be left alone for the edge swipes, but
 ///   a swipe is never the shield's: it fails as soon as the finger moves past
-///   `slop`, so the drawer's edge pan and the back swipe start as before.
+///   `slop`, so the back swipe starts as before.
 ///
 /// The one exception is VoiceOver: it activates elements without a finger
 /// on screen.

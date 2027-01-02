@@ -70,7 +70,7 @@ public enum AppSymbol: String, CaseIterable, Sendable {
     case searchFill = "core.search.fill"
     /// Notifications: the owner's bell (#2457); slashed when muted, and a
     /// badge for unread (layer 0 the badge, layer 1 the bell, as the
-    /// system's `bell.badge`, for `NotificationsBell`'s palette).
+    /// system's `bell.badge`).
     case bell = "core.bell"
     case bellFill = "core.bell.fill"
     case bellSlash = "core.bell.slash"

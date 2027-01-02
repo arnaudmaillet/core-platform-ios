@@ -17,7 +17,7 @@ let package = Package(
         .package(path: "../../Core/CoreNetworking"),
         .package(path: "../../Core/DesignSystem"),
         .package(path: "../../Core/MediaCore"),
-        // The drawer's last notifications on the device (#897).
+        // The list's last notifications on the device (#897).
         .package(path: "../../Core/CacheKit"),
         .package(path: "../../Core/LocalStore")
     ],

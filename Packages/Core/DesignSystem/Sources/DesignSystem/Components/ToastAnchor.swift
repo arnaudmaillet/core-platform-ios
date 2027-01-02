@@ -144,9 +144,7 @@ enum ToastAnchor {
             } else if let tabs = screen as? UITabBarController, let selected = tabs.selectedViewController {
                 screen = selected
             } else if let child = largestVisibleChild(of: screen) {
-                // Any other container — the notifications drawer, beside the
-                // tab shell it pushes aside: into the child that takes most
-                // of it.
+                // Any other container: into the child that takes most of it.
                 screen = child
             } else {
                 return screen
@@ -155,8 +153,7 @@ enum ToastAnchor {
     }
 
     /// The child of a custom container covering the most of it, if that is
-    /// at least half of it — the open notifications drawer takes ~85 % and
-    /// the shell it pushed aside the rest (#2143: at 90 % the drawer was
+    /// at least half of it (#2143: at 90 % a panel open beside the shell was
     /// missed, and the toast fell into its bar). Going into a leaf screen's
     /// own big child (a pager's page) is harmless: its bar and its chrome
     /// are found walking back up.

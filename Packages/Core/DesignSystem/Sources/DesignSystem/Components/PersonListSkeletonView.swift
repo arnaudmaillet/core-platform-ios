@@ -20,7 +20,7 @@ import UIKit
 /// ⚠️ **ON THE LIST'S OWN GRID, NEVER FLOWN IN ROW BY ROW (#2880).** A host
 /// lays it where its list's content starts — below the bars, from the
 /// safe area its list is inset by — never from the view's edge. Pinned to
-/// the edges in the notifications drawer, its rows ran under the large
+/// the edges in the notifications, its rows ran under the large
 /// title and the Mute toolbar, and the bars' edge treatment drew them
 /// squeezed onto each other there (the owner's device, 2026-12-12; the
 /// trace showed every row frame at its pitch the whole time). And the rows

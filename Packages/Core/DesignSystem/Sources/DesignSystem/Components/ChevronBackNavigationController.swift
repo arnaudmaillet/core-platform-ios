@@ -143,7 +143,7 @@ open class ChevronBackNavigationController: UINavigationController {
 
     /// Whether this stack's screen on top sets the window's status band:
     /// a stack in front — nothing presented over it — that is the app's own
-    /// (a tab's, the drawer's) or presented over the whole screen. A sheet
+    /// (a tab's) or presented over the whole screen. A sheet
     /// leaves the band, which lies over what its presenter shows behind the
     /// clock, at its presenter's strength.
     var setsStatusBand: Bool {

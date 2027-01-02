@@ -73,7 +73,6 @@ struct BarSelectorItemTests {
             barWidth: barWidth, leadingWidths: [44], trailingWidths: [44],
             interGroupGap: BarSelectorBudget.leadingGap
         )
-        #expect(budget.balancesGaps)
         #expect(budget.trailingGap == BarSelectorBudget.leadingGap)
         let spent = BarSelectorBudget.margin(forBarWidth: barWidth) * 2 + BarSelectorBudget.platter * 2
             + BarSelectorBudget.leadingGap + budget.room + budget.trailingGap
@@ -93,13 +92,10 @@ struct BarSelectorItemTests {
     }
 
     /// iOS 26 keeps 24pt before the trailing group (not measured locally):
-    /// no balance there, which would sweep the group into a `•••`. Nor
-    /// without a bell or a trailing group: there is no second gap.
-    @Test func noBalanceWhereUIKitKeepsMoreThanTheLeadingSpacing() {
-        #expect(!BarSelectorBudget(barWidth: 402, leadingWidths: [44], trailingWidths: [44], interGroupGap: 24)
-            .balancesGaps)
-        #expect(!BarSelectorBudget(barWidth: 402, leadingWidths: [44], interGroupGap: 12).balancesGaps)
-        #expect(!BarSelectorBudget(barWidth: 402, trailingWidths: [44], interGroupGap: 12).balancesGaps)
+    /// less would sweep the group into a `•••`.
+    @Test func theRoomKeptAtTheTrailingEndIsTheSystems() {
+        #expect(BarSelectorBudget(barWidth: 402, leadingWidths: [44], trailingWidths: [44], interGroupGap: 24)
+            .trailingGap == 24)
         // Without a trailing group the bar's own reserve applies: the
         // leading spacing and a safety on iOS 27 (#2601), August's on iOS 26.
         #expect(BarSelectorBudget(barWidth: 402, leadingWidths: [44], interGroupGap: 12).trailingGap
@@ -409,15 +405,7 @@ struct BarSelectorItemTests {
                 sourceLocation: sourceLocation)
     }
 
-    /// `[lead][separator][selector]`, or the selector alone; the same
-    /// separator every time, so an unchanged group compares identical.
-    @Test func theLeadingGroup() {
-        let selector = BarSelectorItem(strip: strip(), id: "test.selector")
-        let bell = UIBarButtonItem(customView: UIView())
-        let group = selector.leadingGroup(after: bell)
-        #expect(group.count == 3 && group[0] === bell && group[2] === selector.item)
-        #expect(selector.leadingGroup(after: bell)[1] === group[1])
-        #expect(selector.leadingGroup(after: nil).count == 1)
-        #expect(selector.strip.hosting == .platter)
+    @Test func theBarsGlassDrawsTheCapsule() {
+        #expect(BarSelectorItem(strip: strip(), id: "test.selector").strip.hosting == .platter)
     }
 }

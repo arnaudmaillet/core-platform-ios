@@ -33,7 +33,6 @@ public enum BarItems {
     public enum SharedID {
         public static let walletBalance = "shell.wallet-balance"
         public static let search = "foryou.search"
-        public static let notificationsBell = "shell.notifications-bell"
     }
 
     /// An icon-only control (R1): a stock image item running `action`.

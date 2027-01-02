@@ -60,7 +60,7 @@ import UIKit
 ///   did before the sheet came up, and never over a sheet's own content or
 ///   grabber. The camera is such a sheet: its preview is never blurred.
 /// - **Blur over blur** where something under the band draws an effect of its
-///   own: the notifications drawer (its soft edge, once scrolled) and the
+///   own: the notifications (their soft edge, once scrolled) and the
 ///   Messages thread (a frosted top of its own). Kept on purpose: one more
 ///   backdrop over 62pt, and no rule about which screen is on top to get
 ///   wrong mid-transition. (The map: the band is the only blur there.)

@@ -6,7 +6,7 @@ import UIKit.UIGestureRecognizerSubclass
 /// l'écran"). Installed on the row's collection view (`MapFilterBarView`).
 ///
 /// **Priority.** Every pan on a view that holds the row — the stack's back
-/// swipes, the drawer's pans, anything a container adds later — waits for
+/// swipes, the tab swipe, anything a container adds later — waits for
 /// this recognizer to fail, and it fails only when the touch ends: a touch
 /// that starts in the row belongs to the row's scroll. It only sees touches
 /// that land in the row, so a drag anywhere else on the screen is never

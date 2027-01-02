@@ -21,7 +21,7 @@ import UIKit
 ///   or a grab carrying the live screen off: read from the host's own
 ///   presentation layer, as the part of it inside the window
 ///   (`trackArrival`, `trackDeparture`);
-/// - the host's own pager or drawer, reported as a fraction (`report`);
+/// - the host's own pager, reported as a fraction (`report`);
 /// - **a cover over the host's level** — a sheet expanded, a full-screen
 ///   presentation, a declared overlay (#1970, `ScreenCovers`): the share
 ///   reads 0 while it covers, and what the other sources say once it ends.
@@ -120,7 +120,7 @@ public final class ViewportShare {
     /// the sheet, not of the display.
     public var reference: (() -> UIView?)?
 
-    /// A fraction from a source of the host's own (a pager, a drawer).
+    /// A fraction from a source of the host's own (a pager).
     public func report(_ value: CGFloat) {
         let clamped = min(1, max(0, value))
         guard abs(clamped - measured) > 0.001 else { return }

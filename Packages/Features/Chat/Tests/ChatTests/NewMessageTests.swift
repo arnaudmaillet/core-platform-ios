@@ -258,7 +258,7 @@ struct NewMessageViewModelTests {
 
 // MARK: - The compose item
 
-/// **The compose item (#2411):** `[bell][selector] ——— [✎]`, a stock item,
+/// **The compose item (#2411):** `[selector] ——— [✎]`, a stock item,
 /// prominent, in the brand primary, opening the "New message" sheet. The
 /// selector's container narrows for it and scrolls; no title shrinks for
 /// it, and the selected tab stays whole.
@@ -321,14 +321,13 @@ struct InboxComposeItemTests {
         #expect(screen.navigationItem.rightBarButtonItems?.isEmpty ?? true)
     }
 
-    /// An iPhone SE's bar, the bell leading, counts 43 and 99+: the compose
+    /// An iPhone SE's bar, counts 43 and 99+: the compose
     /// item takes its platter first, the selector's container takes what is
     /// left — narrower than its content, so it scrolls — at the titles' own
     /// size. Selecting the last tab keeps it whole in view.
     @Test func theSelectorNarrowsScrollsAndKeepsTheSelectedTabInView() throws {
         func hosted(composes: Bool) -> (MessagesInboxViewController, UIWindow) {
             let (screen, surfaces) = inbox(composes: composes)
-            screen.setLeadingAccessoryItem(UIBarButtonItem(customView: UIView()))
             let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 667))
             window.rootViewController = UINavigationController(rootViewController: screen)
             window.isHidden = false
@@ -365,22 +364,15 @@ struct InboxComposeItemTests {
                 "the selected tab is cut: \(pill) in \(strip.debugViewportWidth)")
     }
 
-    /// #2577: `[bell][selector] ——— [✎]` in a real bar, the shell's bell, at
-    /// an iPhone 18 Pro's width and an SE's — once the screen is on show, the
-    /// gap the bar drew after the bell equals the one before the compose
-    /// item, to within a point, and nothing went into a `•••`. (iOS 26 keeps
-    /// its own 24pt before the trailing group: not balanced there.)
+    /// `[selector] ——— [✎]` in a real bar, at an iPhone 18 Pro's width and an
+    /// SE's: once the screen is on show both are in the bar, the strip left
+    /// of the compose item, and nothing went into a `•••`.
     @Test(arguments: [CGSize(width: 402, height: 874), CGSize(width: 375, height: 667)])
-    func theGapsEitherSideOfTheSelectorAreEqual(size: CGSize) async throws {
+    func theSelectorAndTheComposeItemAreBothInTheBar(size: CGSize) async throws {
         let (screen, surfaces) = inbox(composes: true)
-        let bell = BarItems.icon(
-            id: BarItems.SharedID.notificationsBell, image: UIImage(systemName: "bell"),
-            label: "Notifications", action: {}
-        )
-        bell.sharesBackground = false
-        screen.setLeadingAccessoryItem(bell)
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.rootViewController = UINavigationController(rootViewController: screen)
+        let navigation = UINavigationController(rootViewController: screen)
+        window.rootViewController = navigation
         window.isHidden = false
         defer { window.isHidden = true }
         surfaces[0].publish(44)
@@ -388,20 +380,16 @@ struct InboxComposeItemTests {
         window.layoutIfNeeded()
 
         let label = "\(Int(size.width))pt"
-        let balances = BarSelectorBudget.systemInterGroupGap <= BarSelectorBudget.leadingGap
-        func settled() -> Bool {
-            guard let gaps = screen.debugSelectorGaps else { return false }
-            return !balances || abs(gaps.leading - gaps.trailing) <= 1
-        }
-        for _ in 0..<100 where !settled() {
+        let bar = navigation.navigationBar
+        let strip = screen.debugSelector
+        for _ in 0..<100 where strip.window == nil || BarSelectorItem.showsOverflow(in: bar) {
             try await Task.sleep(for: .milliseconds(50))
             window.layoutIfNeeded()
         }
-        let gaps = try #require(screen.debugSelectorGaps, "\(label): the selector or a neighbour is not in the bar")
-        if balances {
-            #expect(abs(gaps.leading - gaps.trailing) <= 1,
-                    "\(label): bell → selector \(gaps.leading), selector → compose \(gaps.trailing)")
-        }
-        #expect(screen.debugSelector.window != nil, "\(label): the selector went into a •••")
+        #expect(strip.window != nil, "\(label): the selector went into a •••")
+        #expect(!BarSelectorItem.showsOverflow(in: bar), "\(label): the compose item went into a •••")
+        let end = strip.convert(strip.bounds, to: bar).maxX
+        #expect(end <= bar.bounds.width - BarSelectorBudget.platter,
+                "\(label): the selector ends at \(end), over the compose item")
     }
 }

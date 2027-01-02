@@ -16,9 +16,9 @@ public extension UIResponder {
     /// ⚠️ FROM A SHEET, THE PRESENTER'S CHILDREN ARE ASKED TOO (#2565). UIKit
     /// does not present from the controller `present` was called on: it
     /// forwards the presentation to the controller that covers the screen,
-    /// the window's root, which is the notifications drawer's container. Its
-    /// CHILD is the shell's tab bar controller that adopts these protocols.
-    /// A presented controller's next responder is that container, then the
+    /// the window's root. That was the notifications drawer's container until
+    /// #3259, and its CHILD the shell's tab bar controller that adopts these
+    /// protocols. A presented controller's next responder is that container, then the
     /// window: the shell was never on the way, so a sheet's stake menu had
     /// no Shop, its comments bar no gate, its tags and mentions no opener
     /// (checked in the app with lldb, 2026-11-25). So the climb leaves a

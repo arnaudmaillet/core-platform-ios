@@ -15,15 +15,14 @@ public enum SwipeContent: Equatable, Sendable {
 }
 
 /// The container's side of a drag, built by the container the screen stands
-/// in: the shell for a tab root, the navigation stack for a pushed screen,
-/// the drawer when it is open.
+/// in: the shell for a tab root, the navigation stack for a pushed
+/// screen.
 public struct SwipeContext: Equatable, Sendable {
     /// Where the screen stands.
     public enum Place: Equatable, Sendable {
         case tabRoot
         case pushed
         case presented
-        case drawer
     }
 
     /// Who carries back.
@@ -118,8 +117,7 @@ public struct SwipeResolution: Equatable, Sendable {
 /// 6. the screen's interior slot — an edge slot that passes through is read
 ///    here as its direction's (the owner's rule);
 /// 7. the container: a tab root's ← and → switch tab, a pushed screen's →
-///    is back, ↓ closes what closes downward (fixed rule F2), a drawer's ←
-///    and → close it;
+///    is back, ↓ closes what closes downward (fixed rule F2);
 /// 8. nothing answered: the rubber band.
 ///
 /// ⚠️ EVERY EDGE THAT ACTS BEATS A SCROLLER UNDER THE FINGER (levels 4 before
@@ -171,8 +169,6 @@ public enum SwipeResolver {
             case .held(let reason):
                 return .block(reason: reason)
             }
-        case (.drawer, .leftward), (.drawer, .rightward):
-            return .action(SwipeAction(.close, equivalent: .accessibilityEscape))
         default:
             return .passThrough
         }

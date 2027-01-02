@@ -125,7 +125,7 @@ public enum Palette {
     public static let onPrimaryContainer = dynamic(theme.onPrimaryContainer)
 
     /// Every unread mark, pill and badge — the tab bar's badges, the Messages
-    /// selector's, the bell's dot, the inbox's unread pills, the profile
+    /// selector's, the notifications row's dot, the inbox's unread pills, the profile
     /// switcher's counts (#2062: solid, never a gradient): the primary, the
     /// same in both appearances, under a white count (3.17:1, a bold count;
     /// 6.01:1 with Increased Contrast).

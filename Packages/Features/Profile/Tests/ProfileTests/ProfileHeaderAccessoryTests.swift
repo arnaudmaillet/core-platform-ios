@@ -8,8 +8,8 @@ import UIKit
 @testable import Profile
 @testable import ProfileData
 
-/// **The shell's items on the profile's bar (#2475).** The bell leads the
-/// own profile's bar; a balance the shell hands in is never shown — no
+/// **The shell's items on the profile's bar (#2475).** A balance
+/// the shell hands in is never shown — no
 /// profile, own or someone else's, wears the wallet's badge any more
 /// (revising #2336): the wallet is Settings' (Wallet and Purchases).
 @MainActor
@@ -19,7 +19,7 @@ struct ProfileHeaderAccessoryTests {
     }
 
     /// The OWN profile, built with an `onLogout`, which is what gives it the
-    /// gear and the bell.
+    /// gear.
     private func ownProfile() -> ProfileViewController {
         ProfileViewController(
             viewModel: ProfileViewModel(repository: StubAccessoryProfiles()),
@@ -188,44 +188,13 @@ struct ProfileHeaderAccessoryTests {
         #expect(screen.debugTrailingIDs == ["profile.more"])
     }
 
-    // MARK: - The leading item (the shell's bell)
-
-    /// ⚠️ THE BELL LEADS, ALONE: `[bell]`. The source filter that stood
-    /// beside it is gone; its sources are tabs at the foot (#772).
-    @Test func theInjectedBellLeadsAlone() throws {
+    /// Nothing leads the own profile's bar at rest: the bell went (#3259),
+    /// and its sources are tabs at the foot (#772).
+    @Test func nothingLeadsTheOwnProfilesBar() {
         let screen = ownProfile()
         screen.loadViewIfNeeded()
-        let bell = accessory()
-
-        screen.setLeadingAccessoryItem(bell)
-
-        let items = try #require(screen.navigationItem.leftBarButtonItems)
-        #expect(items.count == 1)
-        #expect(items.first === bell)
-    }
-
-    /// And it survives a rebuild of the bar.
-    @Test func theBellSurvivesARebuild() throws {
-        let screen = ownProfile()
-        let bell = accessory()
-        screen.setLeadingAccessoryItem(bell)
-        screen.loadViewIfNeeded()
-
+        #expect(screen.navigationItem.leftBarButtonItems?.isEmpty != false)
         screen.debugRebuildNavigationState()
-
-        let items = try #require(screen.navigationItem.leftBarButtonItems)
-        #expect(items.first === bell, "a rebuild dropped the bell")
-    }
-
-    /// Clearing it leaves the leading group empty: no filter stands there any
-    /// more (#772).
-    @Test func clearingTheBellEmptiesTheLeadingGroup() {
-        let screen = ownProfile()
-        screen.loadViewIfNeeded()
-
-        screen.setLeadingAccessoryItem(accessory())
-        screen.setLeadingAccessoryItem(nil)
-
         #expect(screen.navigationItem.leftBarButtonItems?.isEmpty != false)
     }
 }
